@@ -310,6 +310,56 @@ test("keeps an iPhone's details without the order line or source icons", async (
 
 const TABLET = { width: 900, height: 800 } as const;
 
+const EVERY_KIND: SeriesOverview = {
+  ...OVERVIEW,
+  bookCount: 20,
+  sections: [
+    { section: "volumes", bookCount: 12, readCount: 9 },
+    { section: "chapters", bookCount: 6, readCount: 0 },
+    { section: "specials", bookCount: 2, readCount: 0 },
+  ],
+};
+
+async function countLineOn(
+  platform: Platform,
+  size: { readonly width: number; readonly height: number } = PHONE,
+) {
+  await page.viewport(size.width, size.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform(platform);
+  const screen = await render(SeriesAbout, {
+    overview: EVERY_KIND,
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  return screen
+    .getByText(/^Manga · /)
+    .element()
+    .textContent.trim();
+}
+
+test("counts an Android phone's series kind by kind under its name", async () => {
+  const line = await countLineOn("android");
+
+  expect(line).toBe("Manga · 12 volumes · 6 chapters · 2 specials");
+});
+
+test("keeps counting books under the name on an iPhone", async () => {
+  const line = await countLineOn("ios");
+
+  expect(line).toBe("Manga · 20 books");
+});
+
+test("keeps counting books under the name on an Android tablet", async () => {
+  const line = await countLineOn("android", TABLET);
+
+  expect(line).toBe("Manga · 20 books");
+});
+
 async function aboutOn(
   platform: Platform,
   connection: SeriesOverview["connection"],

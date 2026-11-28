@@ -38,13 +38,19 @@
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone, isPointer } from "#lib/page/platform.ts";
+  import {
+    currentPlatform,
+    isPhone,
+    isPointer,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
 
   import AboutCover from "./AboutCover.svelte";
+  import { booksByKind } from "./books-by-kind.ts";
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
@@ -135,7 +141,14 @@
   let areDetailsOpen = $state(false);
   let details: HTMLElement | undefined = $state();
 
-  const books = $derived(m.library_series_books({ count: overview.bookCount }));
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  const books = $derived(
+    isAndroidPhone
+      ? booksByKind(overview)
+      : m.library_series_books({ count: overview.bookCount }),
+  );
 
   async function showAllCreators(): Promise<void> {
     areDetailsOpen = true;
