@@ -99,6 +99,7 @@
     onMark,
     onBookmark,
     onRemoveBookmark,
+    onSwipeBookmark,
     onDelete,
     onShowFile,
     onSwiped,
@@ -118,6 +119,7 @@
     onMark: (books: BookId[], mark: ReadMark) => void;
     onBookmark?: ((book: BookId) => void) | undefined;
     onRemoveBookmark?: ((book: BookId) => void) | undefined;
+    onSwipeBookmark?: ((book: SeriesBook) => void) | undefined;
     onDelete?: ((book: BookId) => void) | undefined;
     onShowFile?: ((book: BookId) => void) | undefined;
     onSwiped: (book: SeriesBook, mark: ReadMark, how: SwipeHow) => void;
@@ -167,17 +169,10 @@
   }
 
   function bookmarkingDeed(book: SeriesBook): SwipeDeed {
-    return book.isBookmarked
-      ? {
-          icon: BookmarkMinus,
-          label: m.series_remove_bookmark(),
-          act: () => onRemoveBookmark?.(book.id),
-        }
-      : {
-          icon: Bookmark,
-          label: m.series_bookmark(),
-          act: () => onBookmark?.(book.id),
-        };
+    const act = () => onSwipeBookmark?.(book);
+    return book.isFirstPageBookmarked
+      ? { icon: BookmarkMinus, label: m.series_remove_bookmark(), act }
+      : { icon: Bookmark, label: m.series_bookmark(), act };
   }
 
   function swipeDeedOf(

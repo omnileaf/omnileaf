@@ -2303,6 +2303,8 @@
   "series_mark_all_read": "⟦Ṁáŕķ áļļ ŕéáð······⟧",
   "series_marked_book_read": "⟦Ṁáŕķéð {title} ŕéáð········⟧",
   "series_marked_book_unread": "⟦Ṁáŕķéð {title} ûñŕéáð·········⟧",
+  "series_bookmarked_book": "⟦Ɓööķɱáŕķéð {title}········⟧",
+  "series_removed_book_bookmark": "⟦Ɓööķɱáŕķ ŕéɱöṽéð ƒŕöɱ {title}············⟧",
   "series_mark_all_unread": "⟦Ṁáŕķ áļļ ûñŕéáð······⟧",
   "series_about": "⟦Áƀöûţ ţĥíš šéŕíéš·······⟧",
   "series_cover": "⟦Çöṽéŕ öƒ {title}·······⟧",

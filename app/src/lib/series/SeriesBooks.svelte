@@ -79,6 +79,7 @@
     onMark,
     onBookmark,
     onRemoveBookmarks,
+    onBookmarkFirstPage,
     onRemove,
     onShowInFolder,
     onNotConnected,
@@ -100,6 +101,7 @@
     onMark: SeriesBookCommands["mark"];
     onBookmark: SeriesBookCommands["bookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
+    onBookmarkFirstPage: SeriesBookCommands["bookmarkFirstPage"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
     onNotConnected: (book: SeriesBook) => void;
@@ -296,6 +298,21 @@
         },
       });
     }
+  }
+
+  async function swipeBookmark(book: SeriesBook): Promise<void> {
+    const isBookmarking = !book.isFirstPageBookmarked;
+    if (!(await onBookmarkFirstPage(book.id, isBookmarking))) {
+      return;
+    }
+    notices.offerUndo({
+      title: isBookmarking
+        ? m.series_bookmarked_book({ title: book.title })
+        : m.series_removed_book_bookmark({ title: book.title }),
+      undo: () => {
+        void onBookmarkFirstPage(book.id, !isBookmarking);
+      },
+    });
   }
 
   async function mark(read: ReadMark): Promise<void> {
@@ -677,6 +694,11 @@
       onRemoveBookmark={isBookmarkedFromSheet
         ? (book: BookId) => {
             void removeBookmark(book);
+          }
+        : undefined}
+      onSwipeBookmark={isBookmarkedFromSheet
+        ? (book: SeriesBook) => {
+            void swipeBookmark(book);
           }
         : undefined}
       onDelete={isRowDeletable

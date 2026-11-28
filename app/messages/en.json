@@ -2304,6 +2304,8 @@
   "series_mark_all_read": "Mark all read",
   "series_marked_book_read": "Marked {title} read",
   "series_marked_book_unread": "Marked {title} unread",
+  "series_bookmarked_book": "Bookmarked {title}",
+  "series_removed_book_bookmark": "Bookmark removed from {title}",
   "series_mark_all_unread": "Mark all unread",
   "series_about": "About this series",
   "series_cover": "Cover of {title}",
