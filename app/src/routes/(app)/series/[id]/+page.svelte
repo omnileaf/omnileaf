@@ -27,7 +27,11 @@
     listenForLibraryChanges,
     listenForReadingSaved,
   } from "#lib/library/library-changes.ts";
-  import { realLook, standInLook } from "#lib/library/series-look.ts";
+  import {
+    realLook,
+    type ShownCover,
+    standInLook,
+  } from "#lib/library/series-look.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -418,6 +422,33 @@
   });
 </script>
 
+{#snippet continueReading(overview: SeriesOverview, cover: ShownCover)}
+  {#if isNotConnected}
+    <SeriesNotConnectedCard
+      title={m.series_not_connected_title({ title: overview.title })}
+      body={m.series_not_connected_body()}
+      onFind={findFolder}
+      onCheckAgain={() => {
+        void checkAgain();
+      }}
+    />
+  {:else if partlyAway !== undefined}
+    <SeriesNotConnectedCard
+      title={partlyAway.title}
+      body={partlyAway.body}
+      onFind={findFolder}
+    />
+  {/if}
+  <ContinueCard
+    progress={overview}
+    words={SERIES_CONTINUE_WORDS}
+    {cover}
+    {coverUrl}
+    isWide={isWide.current}
+    onFind={findBookFolder}
+  />
+{/snippet}
+
 {#if hasToolbar && data.appInfo.platform === "macos"}
   <PageToolbar>
     <SeriesTitleBar
@@ -493,6 +524,9 @@
     <div
       class="flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl"
     >
+      {#snippet continueUnderHead()}
+        {@render continueReading(overview, cover)}
+      {/snippet}
       <SeriesAbout
         {overview}
         details={sourcedDetails}
@@ -501,6 +535,9 @@
         isWide={isWide.current}
         onMarkAll={markAll}
         onEditDetails={keepsDetailEdits ? editDetails : undefined}
+        underHead={isAndroidPhone && overview.bookCount > 0
+          ? continueUnderHead
+          : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
@@ -510,30 +547,9 @@
             onShowFolder={showInFolder}
           />
         {:else}
-          {#if isNotConnected}
-            <SeriesNotConnectedCard
-              title={m.series_not_connected_title({ title: overview.title })}
-              body={m.series_not_connected_body()}
-              onFind={findFolder}
-              onCheckAgain={() => {
-                void checkAgain();
-              }}
-            />
-          {:else if partlyAway !== undefined}
-            <SeriesNotConnectedCard
-              title={partlyAway.title}
-              body={partlyAway.body}
-              onFind={findFolder}
-            />
+          {#if !isAndroidPhone}
+            {@render continueReading(overview, cover)}
           {/if}
-          <ContinueCard
-            progress={overview}
-            words={SERIES_CONTINUE_WORDS}
-            {cover}
-            {coverUrl}
-            isWide={isWide.current}
-            onFind={findBookFolder}
-          />
           {#key foundId}
             <SeriesSections
               sections={found.overview.sections}

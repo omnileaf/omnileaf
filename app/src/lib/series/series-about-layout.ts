@@ -4,6 +4,8 @@ export const ABOUT_COLUMN =
 export const ABOUT_HEAD =
   "flex flex-col items-center gap-native-series-gap text-center expanded:items-start expanded:text-start android:max-medium:flex-row android:max-medium:items-start android:max-medium:text-start";
 
+export const ABOUT_HEAD_AND_CONTINUE = "flex flex-col gap-lg";
+
 export const ABOUT_COVER =
   "aspect-cover shrink-0 inline-series-cover expanded:inline-native-series-cover-wide android:max-medium:inline-native-series-hero-cover android:max-medium:rounded-native-cover";
 

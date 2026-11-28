@@ -279,6 +279,44 @@ test.describe(
       expect(start.y).toBeGreaterThan(cover.y + cover.height);
     });
 
+    test("puts Continue straight under the name block on an Android phone, before the reading state", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const cover = await boxOf(
+        page
+          .getByRole("region", { name: "About this series" })
+          .getByRole("img", { name: /^Cover of/ }),
+      );
+      const card = await boxOf(continueCard(page));
+      const state = await boxOf(readingState(page));
+
+      expect(card.y - (cover.y + cover.height)).toBeCloseTo(16, 0);
+      expect(state.y - (card.y + card.height)).toBeCloseTo(24, 0);
+    });
+
+    test("keeps Continue below the details on an iPhone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "ios") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const card = await boxOf(continueCard(page));
+      const row = await boxOf(details(page));
+
+      expect(card.y).toBeGreaterThan(row.y + row.height);
+    });
+
     test("draws a book in the continue card's cover slot when the series has no cover", async ({
       page,
       platform,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronDown, ChevronUp, Info, Pencil } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
 
@@ -63,6 +63,7 @@
     ABOUT_COLUMN,
     ABOUT_DETAILS_CARD,
     ABOUT_HEAD,
+    ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
     ABOUT_TAG,
@@ -114,6 +115,7 @@
     isWide,
     onMarkAll,
     onEditDetails,
+    underHead,
   }: {
     overview: SeriesOverview;
     details?: SeriesDetails | undefined;
@@ -122,6 +124,7 @@
     isWide: boolean;
     onMarkAll: (mark: ReadMark) => Promise<void>;
     onEditDetails: (() => void) | undefined;
+    underHead?: Snippet | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -164,7 +167,7 @@
   }
 </script>
 
-<section aria-label={m.series_about()} class={ABOUT_COLUMN}>
+{#snippet head()}
   <div class={ABOUT_HEAD}>
     <AboutCover
       title={overview.title}
@@ -200,6 +203,17 @@
       {/if}
     </div>
   </div>
+{/snippet}
+
+<section aria-label={m.series_about()} class={ABOUT_COLUMN}>
+  {#if underHead === undefined}
+    {@render head()}
+  {:else}
+    <div class={ABOUT_HEAD_AND_CONTINUE}>
+      {@render head()}
+      {@render underHead()}
+    </div>
+  {/if}
   {#if overview.bookCount > 0}
     <SeriesActions {overview} {isWide} {onMarkAll} />
   {/if}
