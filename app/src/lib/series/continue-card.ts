@@ -1,4 +1,4 @@
-import type { SeriesBook } from "#lib/ipc/bindings.ts";
+import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export interface ContinueProgress {
@@ -30,3 +30,31 @@ export const VOLUME_CONTINUE_WORDS: ContinueWords = {
   allReadBody: m.series_volume_all_read_body,
   readCount: m.series_volume_read_count,
 };
+
+export const VOLUMES_CONTINUE_WORDS: ContinueWords = {
+  ...SERIES_CONTINUE_WORDS,
+  readCount: m.series_volumes_read_count,
+};
+
+export interface CountedContinue {
+  readonly progress: ContinueProgress;
+  readonly words: ContinueWords;
+}
+
+export function countedByVolumes(
+  overview: ContinueProgress & Pick<SeriesOverview, "sections">,
+): CountedContinue {
+  const volumes = overview.sections.find(
+    ({ section }) => section === "volumes",
+  );
+  return volumes === undefined
+    ? { progress: overview, words: SERIES_CONTINUE_WORDS }
+    : {
+        progress: {
+          ...overview,
+          bookCount: volumes.bookCount,
+          readCount: volumes.readCount,
+        },
+        words: VOLUMES_CONTINUE_WORDS,
+      };
+}

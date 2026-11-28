@@ -54,7 +54,10 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import { SERIES_CONTINUE_WORDS } from "#lib/series/continue-card.ts";
+  import {
+    countedByVolumes,
+    SERIES_CONTINUE_WORDS,
+  } from "#lib/series/continue-card.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { seriesBookList } from "#lib/series/series-books.svelte.ts";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -439,9 +442,12 @@
       onFind={findFolder}
     />
   {/if}
+  {@const counted = isAndroidPhone
+    ? countedByVolumes(overview)
+    : { progress: overview, words: SERIES_CONTINUE_WORDS }}
   <ContinueCard
-    progress={overview}
-    words={SERIES_CONTINUE_WORDS}
+    progress={counted.progress}
+    words={counted.words}
     {cover}
     {coverUrl}
     isWide={isWide.current}

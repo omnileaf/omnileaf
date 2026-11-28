@@ -2325,6 +2325,22 @@
   ],
   "series_volume_folder": "{series} › {volume}",
   "series_volume_folder_note": "In this volume’s folder",
+  "series_volumes_read_count": [
+    {
+      "declarations": [
+        "input read",
+        "input total",
+        "local totalPlural = total: plural",
+        "local formattedRead = read: number",
+        "local formattedTotal = total: number"
+      ],
+      "selectors": ["totalPlural"],
+      "match": {
+        "totalPlural=one": "{formattedRead} of {formattedTotal} volume read",
+        "totalPlural=other": "{formattedRead} of {formattedTotal} volumes read"
+      }
+    }
+  ],
   "series_volume_all_read": "You’ve read every chapter in this volume",
   "series_volume_all_read_body": "New chapters in its folder show up here.",
   "series_volume_read_count": [

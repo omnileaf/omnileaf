@@ -1,6 +1,22 @@
 import { expect, test } from "vitest";
 
-import { VOLUME_CONTINUE_WORDS } from "./continue-card.ts";
+import type { SeriesSection } from "#lib/ipc/bindings.ts";
+
+import {
+  countedByVolumes,
+  SERIES_CONTINUE_WORDS,
+  VOLUME_CONTINUE_WORDS,
+} from "./continue-card.ts";
+
+function seriesOf(sections: SeriesSection[]) {
+  return {
+    upNext: null,
+    bookCount: 20,
+    readCount: 10,
+    secondsLeft: null,
+    sections,
+  };
+}
 
 test("counts a volume's read chapters", () => {
   const counted = VOLUME_CONTINUE_WORDS.readCount({ read: 2, total: 8 });
@@ -24,4 +40,38 @@ test("says every chapter in a volume is read and where new ones show up", () => 
     "You’ve read every chapter in this volume",
     "New chapters in its folder show up here.",
   ]);
+});
+
+test("counts a series holding volumes by its volumes read", () => {
+  const { progress, words } = countedByVolumes(
+    seriesOf([
+      { section: "volumes", bookCount: 12, readCount: 9 },
+      { section: "chapters", bookCount: 6, readCount: 1 },
+      { section: "specials", bookCount: 2, readCount: 0 },
+    ]),
+  );
+
+  expect([
+    progress.readCount,
+    progress.bookCount,
+    words.readCount({ read: progress.readCount, total: progress.bookCount }),
+  ]).toEqual([9, 12, "9 of 12 volumes read"]);
+});
+
+test("counts one volume in the singular", () => {
+  const { words } = countedByVolumes(
+    seriesOf([{ section: "volumes", bookCount: 1, readCount: 0 }]),
+  );
+
+  expect(words.readCount({ read: 0, total: 1 })).toBe("0 of 1 volume read");
+});
+
+test("counts a series without volumes by every book read", () => {
+  const series = seriesOf([
+    { section: "chapters", bookCount: 20, readCount: 10 },
+  ]);
+
+  const counted = countedByVolumes(series);
+
+  expect(counted).toEqual({ progress: series, words: SERIES_CONTINUE_WORDS });
 });
