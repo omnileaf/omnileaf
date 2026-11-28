@@ -1,6 +1,8 @@
 import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+export type ContinuePlace = "pageOfPages" | "howFarIn";
+
 export interface ContinueProgress {
   readonly upNext: SeriesBook | null;
   readonly bookCount: number;
@@ -57,4 +59,21 @@ export function countedByVolumes(
         },
         words: VOLUMES_CONTINUE_WORDS,
       };
+}
+
+const HOW_FAR_IN: readonly {
+  readonly from: number;
+  readonly words: () => string;
+}[] = [
+  { from: 0.87, words: m.series_strip_nearly_done },
+  { from: 0.62, words: m.series_strip_three_quarters_in },
+  { from: 0.37, words: m.series_strip_halfway },
+  { from: 0.12, words: m.series_strip_quarter_in },
+];
+
+export function howFarThrough(share: number): string {
+  const reached = HOW_FAR_IN.find(({ from }) => share >= from);
+  return reached === undefined
+    ? m.series_strip_just_started()
+    : reached.words();
 }

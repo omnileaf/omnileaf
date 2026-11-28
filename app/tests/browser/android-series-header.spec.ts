@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 async function openSeries(page: Page, title: string): Promise<void> {
   await page.goto("/");
@@ -72,6 +73,83 @@ test.describe(
       await openSeries(page, "Sample Series 11");
 
       await expect(continueCard(page)).toContainText(/\d+ of 154 read/);
+    });
+  },
+);
+
+const STRIP_SHELF = new FakeShelf(
+  [{ state: "read" }, { state: "started", page: 33 }],
+  {},
+  64,
+);
+
+async function openShelfSeries(
+  page: Page,
+  stored: Readonly<Record<string, string>>,
+): Promise<void> {
+  await page.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) {
+      localStorage.setItem(key, value);
+    }
+  }, stored);
+  await page.goto(`/series/${SERIES_ID}`);
+}
+
+test.describe(
+  "the continue card of a long strip on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: STRIP_SHELF.backend() });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's series header");
+    });
+
+    test("says how far in the chapter is when the series looked like a long strip", async ({
+      page,
+    }) => {
+      await openShelfSeries(page, {
+        [`omnileaf.detectedStrip.${SERIES_ID}`]: "strip",
+      });
+
+      await expect(continueCard(page)).toContainText(
+        `${SERIES_TITLE} v02, halfway`,
+      );
+    });
+
+    test("says how far in the chapter is when the series is set to read as a long strip", async ({
+      page,
+    }) => {
+      await openShelfSeries(page, {
+        [`omnileaf.readingDirection.${SERIES_ID}`]: "longStrip",
+      });
+
+      await expect(continueCard(page)).toContainText(
+        `${SERIES_TITLE} v02, halfway`,
+      );
+    });
+
+    test("keeps the page when the series is set to read in pages", async ({
+      page,
+    }) => {
+      await openShelfSeries(page, {
+        [`omnileaf.readingDirection.${SERIES_ID}`]: "leftToRight",
+        [`omnileaf.detectedStrip.${SERIES_ID}`]: "strip",
+      });
+
+      await expect(continueCard(page)).toContainText(
+        `${SERIES_TITLE} v02, page 33 of 64`,
+      );
+    });
+
+    test("keeps the page when nothing says the series reads as a long strip", async ({
+      page,
+    }) => {
+      await openShelfSeries(page, {});
+
+      await expect(continueCard(page)).toContainText(
+        `${SERIES_TITLE} v02, page 33 of 64`,
+      );
     });
   },
 );

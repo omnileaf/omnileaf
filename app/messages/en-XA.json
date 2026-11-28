@@ -1890,6 +1890,12 @@
     }
   ],
   "series_time_left": "⟦{where} · áƀöûţ {time} ļéƒţ íñ ţĥé šéŕíéš·················⟧",
+  "series_continue_how_far": "⟦{title}, {where}·······⟧",
+  "series_strip_just_started": "⟦ĵûšţ šţáŕţéð·····⟧",
+  "series_strip_quarter_in": "⟦á ǫûáŕţéŕ íñ·····⟧",
+  "series_strip_halfway": "⟦ĥáļƒŵáý···⟧",
+  "series_strip_three_quarters_in": "⟦ţĥŕéé ǫûáŕţéŕš íñ·······⟧",
+  "series_strip_nearly_done": "⟦ñéáŕļý ðöñé·····⟧",
   "series_continue_where_unknown": [
     {
       "declarations": [

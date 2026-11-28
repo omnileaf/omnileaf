@@ -4,6 +4,7 @@ import type { SeriesSection } from "#lib/ipc/bindings.ts";
 
 import {
   countedByVolumes,
+  howFarThrough,
   SERIES_CONTINUE_WORDS,
   VOLUME_CONTINUE_WORDS,
 } from "./continue-card.ts";
@@ -74,4 +75,19 @@ test("counts a series without volumes by every book read", () => {
   const counted = countedByVolumes(series);
 
   expect(counted).toEqual({ progress: series, words: SERIES_CONTINUE_WORDS });
+});
+
+test.each([
+  [0, "just started"],
+  [0.1199, "just started"],
+  [0.12, "a quarter in"],
+  [0.3699, "a quarter in"],
+  [0.37, "halfway"],
+  [0.6199, "halfway"],
+  [0.62, "three quarters in"],
+  [0.8699, "three quarters in"],
+  [0.87, "nearly done"],
+  [1, "nearly done"],
+])("says a long strip read %f of the way through is %s", (share, words) => {
+  expect(howFarThrough(share)).toBe(words);
 });

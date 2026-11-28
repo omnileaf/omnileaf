@@ -55,9 +55,11 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
+    type ContinuePlace,
     countedByVolumes,
     SERIES_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
+  import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { seriesBookList } from "#lib/series/series-books.svelte.ts";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -159,6 +161,12 @@
     }),
   );
   const foundId = $derived(found?.overview.id);
+  const continuePlace: ContinuePlace = $derived(
+    isAndroidPhone &&
+      seriesReadingDirection(data.id, null, null).mode === "longStrip"
+      ? "howFarIn"
+      : "pageOfPages",
+  );
   const holdsBooks = $derived((found?.overview.bookCount ?? 0) > 0);
 
   function volumePage(volume: number): ResolvedPathname {
@@ -452,6 +460,7 @@
     {coverUrl}
     isWide={isWide.current}
     onFind={findBookFolder}
+    place={continuePlace}
   />
 {/snippet}
 

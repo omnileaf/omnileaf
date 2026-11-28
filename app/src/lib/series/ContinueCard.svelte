@@ -21,7 +21,12 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
 
-  import type { ContinueProgress, ContinueWords } from "./continue-card.ts";
+  import {
+    type ContinuePlace,
+    type ContinueProgress,
+    type ContinueWords,
+    howFarThrough,
+  } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
 
   let {
@@ -31,6 +36,7 @@
     coverUrl,
     isWide,
     onFind,
+    place = "pageOfPages",
   }: {
     progress: ContinueProgress;
     words: ContinueWords;
@@ -38,6 +44,7 @@
     coverUrl: CoverUrl;
     isWide: boolean;
     onFind: (book: SeriesBook) => void;
+    place?: ContinuePlace;
   } = $props();
 
   const NO_COVER_ICON_SIZE = 24;
@@ -79,8 +86,14 @@
       if (reading.page === null) {
         return title;
       }
-      return pageCount === null
-        ? m.series_continue_where_unknown({ title, page: reading.page })
+      if (pageCount === null) {
+        return m.series_continue_where_unknown({ title, page: reading.page });
+      }
+      return place === "howFarIn"
+        ? m.series_continue_how_far({
+            title,
+            where: howFarThrough((reading.page - 1) / pageCount),
+          })
         : m.series_continue_where({
             title,
             page: reading.page,
