@@ -129,6 +129,18 @@ test.describe(
       );
     });
 
+    test("says how far in the chapter is when new series read as a long strip and the series has no mode of its own", async ({
+      page,
+    }) => {
+      await openShelfSeries(page, {
+        "omnileaf.readingMode.newSeries": "longStrip",
+      });
+
+      await expect(continueCard(page)).toContainText(
+        `${SERIES_TITLE} v02, halfway`,
+      );
+    });
+
     test("keeps the page when the series is set to read in pages", async ({
       page,
     }) => {
