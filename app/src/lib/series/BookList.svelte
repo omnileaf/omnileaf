@@ -191,6 +191,11 @@
     }
   }
 
+  function tapRevealed(deed: SwipeDeed): void {
+    swipe.close();
+    deed.act("tapped");
+  }
+
   function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
     if (outcome.kind === "act") {
       swipeDeedOf(
@@ -332,8 +337,7 @@
               ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
               : "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target"}
             onclick={() => {
-              swipe.close();
-              deed.act("tapped");
+              tapRevealed(deed);
             }}
           >
             <span
