@@ -9,7 +9,6 @@ import {
 
 import type { SwipeSide } from "./swipe";
 
-/** What a swipe does to a book; marking read marks a read book unread, and bookmarking a bookmarked book takes its bookmark off. */
 export type SwipeAction = "bookmark" | "markRead" | "nothing";
 
 export interface SwipeChoices {
