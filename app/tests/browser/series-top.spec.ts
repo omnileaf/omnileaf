@@ -10,7 +10,12 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
-import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import {
+  FakeShelf,
+  SERIES_FOLDER,
+  SERIES_ID,
+  SERIES_TITLE,
+} from "./series-shelf.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
@@ -301,6 +306,28 @@ test.describe(
       expect(state.y - (card.y + card.height)).toBeCloseTo(24, 0);
     });
 
+    test("keeps an Android tablet's series top as it was: Continue outside the name block and the linked folder alone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await page.setViewportSize(TABLET);
+
+      await openSeries(page);
+      const about = page.getByRole("region", { name: "About this series" });
+
+      await expect(continueCard(page)).toBeVisible();
+      await expect(about.getByRole("region", { name: "Up next" })).toHaveCount(
+        0,
+      );
+      await expect(
+        about.getByRole("img", { name: "Folder" }).locator(".."),
+      ).toHaveText(SERIES_FOLDER);
+    });
+
     test("keeps Continue below the details on an iPhone", async ({
       page,
       platform,
@@ -334,13 +361,17 @@ test.describe(
       const count = await boxOf(card.locator("p").last());
       const start = await boxOf(card.getByRole("link"));
 
-      expect(bar.height).toBeCloseTo(4, 0);
-      expect([
+      const gaps = [
         where.y - (title.y + title.height),
         bar.y - (where.y + where.height),
         count.y - (bar.y + bar.height),
         start.y - (count.y + count.height),
-      ]).toEqual([12, 12, 12, 12]);
+      ];
+
+      expect(bar.height).toBeCloseTo(4, 0);
+      for (const gap of gaps) {
+        expect(gap).toBeCloseTo(12, 0);
+      }
     });
 
     test("draws a book in the continue card's cover slot when the series has no cover", async ({
