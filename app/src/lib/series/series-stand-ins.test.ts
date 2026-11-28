@@ -129,6 +129,18 @@ test("shows a stand-in summary that names nothing of the series", () => {
   );
 });
 
+test("stands in each folder down to the series' own, as the folder line names them", () => {
+  const standIn = standInOverview({
+    ...overview(),
+    folderPath: ["Hidden Shelf", "Hidden Story"],
+  });
+
+  expect(standIn.folderPath).toEqual([
+    folderStandIn("Hidden Shelf"),
+    folderStandIn("Hidden Story"),
+  ]);
+});
+
 test("names a history entry's series as the library does and its book by its place in the series", () => {
   const entry = readEntry();
 
