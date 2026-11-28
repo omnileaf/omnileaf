@@ -41,6 +41,7 @@ import {
   numberingOf,
   type SampleNumbering,
   sectionsOf,
+  volumesReadOf,
 } from "./sample-numbers.ts";
 
 import {
@@ -1898,14 +1899,17 @@ export function sampleBackend(
       await seriesReady();
       const series = seriesWith(id);
       const numberings = booksOf(series).map((book) => numberingOf(book.title));
-      const readNumberings = booksOf(series)
-        .filter(isRead)
-        .map((book) => numberingOf(book.title));
       return {
         id,
         title: titleOf(series),
         year: yearOf(series),
-        sections: sectionsOf({ placed: numberings, read: readNumberings }),
+        sections: sectionsOf(numberings),
+        volumesRead: volumesReadOf(
+          booksOf(series).map((book) => ({
+            numbering: numberingOf(book.title),
+            isRead: isRead(book),
+          })),
+        ),
         missingVolumes: missingVolumes(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,

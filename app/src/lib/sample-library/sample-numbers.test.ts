@@ -6,6 +6,7 @@ import {
   missingVolumes,
   numberingOf,
   sectionsOf,
+  volumesReadOf,
 } from "./sample-numbers.ts";
 
 test("merges the volumes missing up to the highest into runs", () => {
@@ -21,15 +22,38 @@ test("merges the volumes missing up to the highest into runs", () => {
 });
 
 test("counts the books in each section a series' books fall in, in reading order", () => {
-  const placed = ["Chapter 2", "Sketches", "Volume 1", "Chapter 3"].map(
+  const books = ["Chapter 2", "Sketches", "Volume 1", "Chapter 3"].map(
     numberingOf,
   );
-  const read = ["Chapter 3"].map(numberingOf);
 
-  expect(sectionsOf({ placed, read })).toEqual([
-    { section: "volumes", bookCount: 1, readCount: 0 },
-    { section: "chapters", bookCount: 2, readCount: 1 },
+  expect(sectionsOf(books)).toEqual([
+    { section: "volumes", bookCount: 1 },
+    { section: "chapters", bookCount: 2 },
   ]);
+});
+
+test("counts each volume once, read once every book filed in it is read", () => {
+  const books = [
+    ["Volume 1", true],
+    ["Volume 2 · Chapter 3", true],
+    ["Volume 2 · Chapter 4", false],
+    ["Volume 3 · Chapter 5", true],
+    ["Chapter 9", true],
+  ] as const;
+
+  const counted = volumesReadOf(
+    books.map(([title, isRead]) => ({ numbering: numberingOf(title), isRead })),
+  );
+
+  expect(counted).toEqual({ volumes: 3, read: 2 });
+});
+
+test("counts no volumes in a series of loose chapters", () => {
+  const counted = volumesReadOf([
+    { numbering: numberingOf("Chapter 9"), isRead: true },
+  ]);
+
+  expect(counted).toBeNull();
 });
 
 test("names the highest volume as the last one", () => {

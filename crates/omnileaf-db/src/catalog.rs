@@ -125,7 +125,7 @@ pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
 pub use series_overview::{
-    SeriesOverview, series_numberings, series_overview, series_read_numberings,
+    SeriesOverview, VolumesRead, series_numberings, series_overview, series_volumes_read,
 };
 pub use series_page::{SeriesSummary, series_page};
 pub use series_search::{SeriesSearch, search_count, search_page};

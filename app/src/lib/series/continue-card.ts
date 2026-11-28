@@ -44,18 +44,16 @@ export interface CountedContinue {
 }
 
 export function countedByVolumes(
-  overview: ContinueProgress & Pick<SeriesOverview, "sections">,
+  overview: ContinueProgress & Pick<SeriesOverview, "volumesRead">,
 ): CountedContinue {
-  const volumes = overview.sections.find(
-    ({ section }) => section === "volumes",
-  );
-  return volumes === undefined
+  const { volumesRead } = overview;
+  return volumesRead === null
     ? { progress: overview, words: SERIES_CONTINUE_WORDS }
     : {
         progress: {
           ...overview,
-          bookCount: volumes.bookCount,
-          readCount: volumes.readCount,
+          bookCount: volumesRead.volumes,
+          readCount: volumesRead.read,
         },
         words: VOLUMES_CONTINUE_WORDS,
       };

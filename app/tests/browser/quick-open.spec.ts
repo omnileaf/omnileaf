@@ -108,6 +108,7 @@ const SEARCHING_BACKEND: FakeBackend = {
       secondsLeft: null,
       year: null,
       sections: [],
+      volumesRead: null,
       missingVolumes: [],
       lastVolume: null,
     };

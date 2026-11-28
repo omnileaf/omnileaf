@@ -147,9 +147,9 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
         [
             json!(2019),
             json!([
-                {"section": "volumes", "bookCount": 5, "readCount": 0},
-                {"section": "chapters", "bookCount": 1, "readCount": 0},
-                {"section": "specials", "bookCount": 1, "readCount": 0},
+                {"section": "volumes", "bookCount": 5},
+                {"section": "chapters", "bookCount": 1},
+                {"section": "specials", "bookCount": 1},
             ]),
             json!([
                 {"first": 2.0, "last": 2.0},
@@ -162,20 +162,15 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
 }
 
 #[tokio::test]
-async fn counts_the_books_marked_read_in_each_section() {
-    let sample = Sample::scan("overview-section-reads", SERIES_04_BOOKS).await;
+async fn counts_the_volumes_and_those_whose_every_book_is_read() {
+    let sample = Sample::scan("overview-volumes-read", SERIES_04_BOOKS).await;
     let library = &sample.scanned.library;
     let read = sample
         .listed(None)
         .await
         .into_iter()
         .filter(|book| {
-            [
-                "Sample Series 04 c001",
-                "Sample Series 04 v03",
-                "Sample Series 04 Extras",
-            ]
-            .contains(&book.title.as_str())
+            ["Sample Series 04 c001", "Sample Series 04 v03"].contains(&book.title.as_str())
         })
         .map(|book| book.id)
         .collect();
@@ -185,12 +180,8 @@ async fn counts_the_books_marked_read_in_each_section() {
 
     let served = serde_json::to_value(overview).unwrap();
     assert_eq!(
-        served.get("sections").cloned().unwrap(),
-        json!([
-            {"section": "volumes", "bookCount": 5, "readCount": 2},
-            {"section": "chapters", "bookCount": 1, "readCount": 0},
-            {"section": "specials", "bookCount": 1, "readCount": 1},
-        ])
+        served.get("volumesRead").cloned().unwrap(),
+        json!({"volumes": 4, "read": 1})
     );
 }
 

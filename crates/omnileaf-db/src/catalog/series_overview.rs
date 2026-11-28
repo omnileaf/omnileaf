@@ -42,12 +42,14 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
-const NUMBERING_OF_READ_BOOKS: &str = "SELECT book.kind, book.first_number, book.last_number,
-        book.number_source, book.volume_number, book.volume_source
-    FROM book JOIN book_state ON book_state.book_id = book.id
-    WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
-        AND book.kind IS NOT NULL AND book_state.is_read = 1
-    ORDER BY book.reading_order_key, book.id";
+const VOLUMES_READ: &str = "SELECT count(*) AS volumes, coalesce(sum(is_read), 0) AS read
+    FROM (
+        SELECT min(coalesce(book_state.is_read, 0)) AS is_read
+        FROM book LEFT JOIN book_state ON book_state.book_id = book.id
+        WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+            AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))
+        GROUP BY CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END
+    )";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,18 +117,25 @@ pub fn series_numberings(
     Ok(placed)
 }
 
-/// The numbering of each of a series' books placed by number and marked read, in reading order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VolumesRead {
+    pub volumes: u32,
+    pub read: u32,
+}
+
 #[tracing::instrument(skip_all, fields(%series))]
-pub fn series_read_numberings(
+pub fn series_volumes_read(
     connection: &Connection,
     series: SeriesId,
-) -> Result<Vec<Numbering>, Error> {
-    let mut statement = connection.prepare(NUMBERING_OF_READ_BOOKS)?;
-    let read = statement
-        .query_map([series.as_bytes()], stored_numbering)?
-        .filter_map(Result::transpose)
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(read)
+) -> Result<VolumesRead, Error> {
+    Ok(connection
+        .prepare(VOLUMES_READ)?
+        .query_row([series.as_bytes()], |row| {
+            Ok(VolumesRead {
+                volumes: row.get("volumes")?,
+                read: row.get("read")?,
+            })
+        })?)
 }
 
 fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
@@ -217,18 +226,21 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_numbering_of_a_series_read_books_in_reading_order_by_index_without_sorting() {
-        let scratch = ScratchLibrary::new("series-read-numberings-plan");
+    fn counts_a_series_volumes_read_through_its_books_by_index() {
+        let scratch = ScratchLibrary::new("series-volumes-read-plan");
 
-        let plan = scratch.query_plan(NUMBERING_OF_READ_BOOKS);
+        let plan = scratch.query_plan(VOLUMES_READ);
 
         assert_eq!(
             plan,
             [
-                "SEARCH book USING INDEX book_by_series (series_local_id=?)",
+                "CO-ROUTINE (subquery-2)",
+                "SEARCH book USING INDEX book_by_series_and_added (series_local_id=?)",
                 "SCALAR SUBQUERY 1",
                 "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
-                "SEARCH book_state USING PRIMARY KEY (book_id=?)",
+                "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
+                "USE TEMP B-TREE FOR GROUP BY",
+                "SCAN (subquery-2)",
             ]
         );
     }

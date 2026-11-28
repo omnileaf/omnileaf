@@ -13,9 +13,9 @@ use omnileaf_db::{
         BookDetails, BookFile, BookListing, BookNumber, BookSection, BookSummary, BooksShown,
         ChapterVolume, NewRoot, NewSeries, NumberRange, Numbering, PageRequest, PageSize, RootId,
         RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesListing, SeriesOrder, SeriesSort,
-        SortDirection, Sourced, ValueSource, VolumeOverview, add_root, record_moved_books,
-        record_scanned_books, series_books, series_chapter_volumes, series_numberings, series_page,
-        series_read_numberings, series_volume,
+        SortDirection, Sourced, ValueSource, VolumeOverview, VolumesRead, add_root,
+        record_moved_books, record_scanned_books, series_books, series_chapter_volumes,
+        series_numberings, series_page, series_volume, series_volumes_read,
     },
     rusqlite::types::Value,
 };
@@ -148,6 +148,14 @@ impl Library {
         let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
         self.database
             .read(move |connection| series_chapter_volumes(connection, series))
+            .await
+            .unwrap()
+    }
+
+    async fn volumes_read(&self) -> VolumesRead {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| series_volumes_read(connection, series))
             .await
             .unwrap()
     }
@@ -1132,33 +1140,79 @@ async fn reads_the_numbering_of_every_placed_book_of_a_series_in_reading_order()
 }
 
 #[tokio::test]
-async fn reads_the_numbering_of_only_the_placed_books_marked_read() {
-    let library = Library::open("series-read-numberings").await;
-    let found = every_section(&library);
-    let read = ["Volume 1", "c011", "Sketches", "Not placed"];
-    let expected: Vec<Numbering> = found
-        .iter()
-        .filter(|book| read.contains(&book.title.as_str()))
-        .filter_map(|book| book.numbering)
-        .collect();
-    library.record(found).await;
+async fn counts_each_volume_once_and_reads_it_once_every_book_filed_in_it_is_read() {
+    let library = Library::open("series-volumes-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Volume 1", 1000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+            volume_numbered(&library, "Volume 3", 3000),
+            chapter_numbered(&library, "c010", Some(10_000)),
+            library.found("Sketches", Some(Numbering::Special { number: None })),
+        ])
+        .await;
     library
         .run(
             "INSERT INTO book_state (book_id, is_read)
-                SELECT id, 1 FROM book WHERE title IN ('Volume 1', 'c011', 'Sketches', 'Not placed');
-             INSERT INTO book_state (book_id, is_read, position_page)
-                SELECT id, 0, 3 FROM book WHERE title = 'c012';",
+                SELECT id, 1 FROM book WHERE title IN ('Volume 1', 'v02 c003', 'c010', 'Sketches');",
         )
         .await;
-    let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
 
-    let numberings = library
-        .database
-        .read(move |connection| series_read_numberings(connection, series))
-        .await
-        .unwrap();
+    let counted = library.volumes_read().await;
 
-    assert_eq!(numberings, expected);
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn reads_a_volume_of_chapters_once_its_last_chapter_is_read() {
+    let library = Library::open("series-volume-of-chapters-read").await;
+    library
+        .record(vec![
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+        ])
+        .await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('v02 c003', 'v02 c004');",
+        )
+        .await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 1,
+            read: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_no_volumes_in_a_series_of_loose_chapters() {
+    let library = Library::open("series-no-volumes-read").await;
+    library
+        .record(vec![chapter_numbered(&library, "c010", Some(10_000))])
+        .await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 0,
+            read: 0
+        }
+    );
 }
 
 #[tokio::test]

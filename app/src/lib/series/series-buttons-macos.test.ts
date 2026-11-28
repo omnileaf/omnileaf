@@ -53,6 +53,7 @@ const OVERVIEW: SeriesOverview = {
   related: [],
   secondsLeft: null,
   sections: [],
+  volumesRead: null,
   missingVolumes: [],
   lastVolume: null,
 };

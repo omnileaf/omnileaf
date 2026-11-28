@@ -91,6 +91,7 @@ function overview(): SeriesOverview {
     secondsLeft: null,
     year: null,
     sections: [],
+    volumesRead: null,
     missingVolumes: [],
     lastVolume: null,
   };

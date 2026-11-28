@@ -122,11 +122,24 @@ export class SectionShelf {
         section,
         bookCount: this.#books.filter((book) => book.section === section)
           .length,
-        readCount: this.#books.filter(
-          (book) => book.section === section && book.reading.state === "read",
-        ).length,
       }))
       .filter(({ bookCount }) => bookCount > 0);
+  }
+
+  #volumesRead(): WireOverview["volumesRead"] {
+    const readByVolume = new Map<number, boolean>();
+    for (const book of this.#books) {
+      const volume =
+        book.kind === "volume" ? (book.numbers?.first ?? null) : book.volume;
+      if (volume !== null) {
+        const isRead = book.reading.state === "read";
+        readByVolume.set(volume, (readByVolume.get(volume) ?? true) && isRead);
+      }
+    }
+    const read = [...readByVolume.values()].filter(Boolean).length;
+    return readByVolume.size === 0
+      ? null
+      : { volumes: readByVolume.size, read };
   }
 
   #lastVolume(): number | null {
@@ -163,6 +176,7 @@ export class SectionShelf {
           related: [],
           secondsLeft: null,
           sections: this.#sections(),
+          volumesRead: this.#volumesRead(),
           missingVolumes: [...this.#missing],
           lastVolume: this.#lastVolume(),
         };

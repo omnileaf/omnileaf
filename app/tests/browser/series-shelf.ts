@@ -129,6 +129,7 @@ export class FakeShelf {
           ...this.#details,
           year: null,
           sections: [],
+          volumesRead: null,
           missingVolumes: [],
           lastVolume: null,
         };

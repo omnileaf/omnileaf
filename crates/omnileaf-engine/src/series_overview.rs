@@ -25,7 +25,6 @@ pub struct SeriesOverview {
     pub connection: SeriesConnection,
     pub cover: Option<CoverPath>,
     pub folder: Option<String>,
-    /// The folders from inside the linked folder down to the series' own, empty for a series filed by name.
     pub folder_path: Vec<String>,
     /// The book reading goes on from, absent once every book is read.
     pub up_next: Option<SeriesBook>,
@@ -40,6 +39,7 @@ pub struct SeriesOverview {
     /// The sections holding at least one book, in reading order.
     pub sections: Vec<SeriesSection>,
     pub missing_volumes: Vec<NumberRange>,
+    pub volumes_read: Option<VolumesRead>,
     /// Absent when the series holds no volume and no chapter filed inside one.
     pub last_volume: Option<BookNumber>,
 }
@@ -73,7 +73,13 @@ impl SeriesConnection {
 pub struct SeriesSection {
     pub section: BookSection,
     pub book_count: u32,
-    pub read_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumesRead {
+    pub volumes: u32,
+    pub read: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -191,6 +197,7 @@ impl SeriesOverview {
             seconds_left,
             sections: Vec::new(),
             missing_volumes: Vec::new(),
+            volumes_read: None,
             last_volume: None,
         }
     }
@@ -209,19 +216,14 @@ impl SeriesOverview {
         }
     }
 
-    pub(crate) fn counting_read(self, read: &[Numbering]) -> Self {
-        let sections = self
-            .sections
-            .into_iter()
-            .map(|counted| SeriesSection {
-                read_count: read
-                    .iter()
-                    .filter(|numbering| BookSection::from(numbering.section()) == counted.section)
-                    .fold(0, |count: u32, _| count.saturating_add(1)),
-                ..counted
-            })
-            .collect();
-        Self { sections, ..self }
+    pub(crate) fn with_volumes_read(self, counted: catalog::VolumesRead) -> Self {
+        Self {
+            volumes_read: (counted.volumes > 0).then_some(VolumesRead {
+                volumes: counted.volumes,
+                read: counted.read,
+            }),
+            ..self
+        }
     }
 
     pub(crate) fn numbered_by(self, placed: &[Numbering]) -> Self {
@@ -257,7 +259,6 @@ fn counted_sections(placed: &[Numbering]) -> Vec<SeriesSection> {
             _ => counted.push(SeriesSection {
                 section,
                 book_count: 1,
-                read_count: 0,
             }),
         }
     }
@@ -435,41 +436,43 @@ mod tests {
                 SeriesSection {
                     section: BookSection::Volumes,
                     book_count: 1,
-                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Chapters,
                     book_count: 3,
-                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Specials,
                     book_count: 2,
-                    read_count: 0,
                 },
             ]
         );
     }
 
     #[test]
-    fn counts_the_books_marked_read_in_each_section() {
-        let placed = [volume(), volume(), chapter(), chapter(), special()];
-        let read = [volume(), chapter(), chapter()];
-
-        let overview = sample_overview().numbered_by(&placed).counting_read(&read);
+    fn counts_the_volumes_and_those_read() {
+        let overview = sample_overview().with_volumes_read(catalog::VolumesRead {
+            volumes: 12,
+            read: 9,
+        });
 
         assert_eq!(
-            overview
-                .sections
-                .iter()
-                .map(|section| (section.section, section.read_count))
-                .collect::<Vec<_>>(),
-            [
-                (BookSection::Volumes, 1),
-                (BookSection::Chapters, 2),
-                (BookSection::Specials, 0),
-            ]
+            overview.volumes_read,
+            Some(VolumesRead {
+                volumes: 12,
+                read: 9
+            })
         );
+    }
+
+    #[test]
+    fn counts_no_volumes_read_in_a_series_without_volumes() {
+        let overview = sample_overview().with_volumes_read(catalog::VolumesRead {
+            volumes: 0,
+            read: 0,
+        });
+
+        assert_eq!(overview.volumes_read, None);
     }
 
     #[test]
