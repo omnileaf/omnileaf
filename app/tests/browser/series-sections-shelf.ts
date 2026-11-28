@@ -102,6 +102,7 @@ export class SectionShelf {
       reading: book.reading ?? { state: "notStarted" },
       pageCount: PAGES,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
       file: { kind: "present" },
       kind: book.kind,

@@ -43,6 +43,7 @@ function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
     reading: index === 0 ? { state: "read" } : { state: "notStarted" },
     pageCount: PAGES,
     isBookmarked: false,
+    isFirstPageBookmarked: false,
     isNew: false,
     file: { kind: "present" },
     kind: null,

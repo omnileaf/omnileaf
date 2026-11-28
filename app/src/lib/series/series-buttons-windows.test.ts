@@ -24,6 +24,7 @@ const BOOK: SeriesBook = {
   reading: { state: "notStarted" },
   pageCount: 180,
   isBookmarked: false,
+  isFirstPageBookmarked: false,
   isNew: false,
   file: { kind: "present" },
   kind: null,

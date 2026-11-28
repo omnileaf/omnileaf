@@ -1130,6 +1130,8 @@ export function sampleBackend(
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
       isBookmarked: book.isBookmarked,
+      isFirstPageBookmarked:
+        bookmarks.get(bookIdIn(series, index))?.has(0) ?? false,
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...numberingOf(book.title),

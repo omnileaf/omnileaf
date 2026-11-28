@@ -157,7 +157,9 @@ const BOOK_DETAILS: &str = "SELECT book.title, book.added_at_ms, book.page_count
         book.kind, book.first_number, book.last_number, book.number_source,
         book.volume_number, book.volume_source,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
-        EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id) AS is_bookmarked
+        EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id) AS is_bookmarked,
+        EXISTS (SELECT 1 FROM book_bookmark
+            WHERE book_bookmark.book_id = book.id AND book_bookmark.page = 0) AS is_first_page_bookmarked
     FROM book
     LEFT JOIN book_file AS cover
         ON cover.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = book.id)
@@ -192,6 +194,7 @@ pub struct BookSummary {
     /// Absent for a book found before the library read numbers from names, until it is scanned again.
     pub numbering: Option<Numbering>,
     pub is_bookmarked: bool,
+    pub is_first_page_bookmarked: bool,
     pub is_connected: bool,
 }
 
@@ -540,6 +543,7 @@ fn fill_details(details: &mut Statement<'_>, book: &mut BookSummary) -> Result<(
         book.page_count,
         book.numbering,
         book.is_bookmarked,
+        book.is_first_page_bookmarked,
     ) = details.query_row([book.id.as_bytes()], |row| {
         Ok((
             row.get("title")?,
@@ -548,6 +552,7 @@ fn fill_details(details: &mut Statement<'_>, book: &mut BookSummary) -> Result<(
             row.get("page_count")?,
             stored_numbering(row)?,
             row.get("is_bookmarked")?,
+            row.get("is_first_page_bookmarked")?,
         ))
     })?;
     Ok(())
@@ -571,6 +576,7 @@ fn stored_book(
         page_count: None,
         numbering: None,
         is_bookmarked: false,
+        is_first_page_bookmarked: false,
         is_connected: true,
     };
     let position = Position::Book {
