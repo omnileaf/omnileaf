@@ -1,7 +1,14 @@
 <script lang="ts">
-  import { Eye, EyeOff } from "@lucide/svelte";
+  import {
+    Bookmark,
+    BookmarkMinus,
+    Eye,
+    EyeOff,
+    type LucideIcon,
+  } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
+  import { assertNever } from "#lib/assert-never.ts";
   import { LongPress } from "#lib/components/long-press.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
@@ -30,9 +37,20 @@
   import BookSheet from "./BookSheet.svelte";
   import { ACT_PAST_OPEN_PX, REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
   import type { SwipeOutcome } from "./swipe";
-  import { getSwipeActionsSetting } from "./swipe-actions.svelte";
+  import {
+    getSwipeActionsSetting,
+    type SwipeAction,
+    swipeChoicesOn,
+  } from "./swipe-actions.svelte";
 
   type BookId = SeriesBook["id"];
+  type SwipeHow = "swiped" | "tapped";
+
+  interface SwipeDeed {
+    readonly icon: LucideIcon;
+    readonly label: string;
+    readonly act: (how: SwipeHow) => void;
+  }
 
   const SWIPE_ICON_SIZE = 20;
   const CAPSULE_GAP_PX = 8;
@@ -102,11 +120,7 @@
     onRemoveBookmark?: ((book: BookId) => void) | undefined;
     onDelete?: ((book: BookId) => void) | undefined;
     onShowFile?: ((book: BookId) => void) | undefined;
-    onSwiped: (
-      book: SeriesBook,
-      mark: ReadMark,
-      how: "swiped" | "tapped",
-    ) => void;
+    onSwiped: (book: SeriesBook, mark: ReadMark, how: SwipeHow) => void;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onFindFolder?: ((book: SeriesBook) => void) | undefined;
   } = $props();
@@ -136,16 +150,58 @@
   });
   const ids = $derived(books.map((book) => book.id));
   const swipeActions = getSwipeActionsSetting();
+  const swipeChoices = $derived(swipeChoicesOn(phonePlatform));
   const swipe = new RowSwipe(
-    (side) => swipeActions.actionFor(side) !== "nothing",
+    (side) => swipeActions.actionFor(side, swipeChoices) !== "nothing",
   );
 
+  function markingDeed(book: SeriesBook): SwipeDeed {
+    const mark = bookActions(book.reading).mark;
+    return {
+      icon: mark === "read" ? Eye : EyeOff,
+      label: mark === "read" ? m.series_mark_read() : m.series_mark_unread(),
+      act: (how) => {
+        onSwiped(book, mark, how);
+      },
+    };
+  }
+
+  function bookmarkingDeed(book: SeriesBook): SwipeDeed {
+    return book.isBookmarked
+      ? {
+          icon: BookmarkMinus,
+          label: m.series_remove_bookmark(),
+          act: () => onRemoveBookmark?.(book.id),
+        }
+      : {
+          icon: Bookmark,
+          label: m.series_bookmark(),
+          act: () => onBookmark?.(book.id),
+        };
+  }
+
+  function swipeDeedOf(
+    book: SeriesBook,
+    action: SwipeAction,
+  ): SwipeDeed | undefined {
+    switch (action) {
+      case "markRead":
+        return markingDeed(book);
+      case "bookmark":
+        return bookmarkingDeed(book);
+      case "nothing":
+        return undefined;
+      default:
+        return assertNever(action);
+    }
+  }
+
   function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
-    if (
-      outcome.kind === "act" &&
-      swipeActions.actionFor(outcome.side) === "markRead"
-    ) {
-      onSwiped(book, bookActions(book.reading).mark, "swiped");
+    if (outcome.kind === "act") {
+      swipeDeedOf(
+        book,
+        swipeActions.actionFor(outcome.side, swipeChoices),
+      )?.act("swiped");
     }
   }
 
@@ -248,15 +304,17 @@
   {:else}
     {@const side = swipe.sideOf(book.id)}
     {@const action =
-      side === undefined ? "nothing" : swipeActions.actionFor(side)}
-    {@const mark = bookActions(book.reading).mark}
+      side === undefined
+        ? "nothing"
+        : swipeActions.actionFor(side, swipeChoices)}
+    {@const deed = swipeDeedOf(book, action)}
     {@const isCapsule = phone?.isSwipeCapsule === true && action === "markRead"}
     {@const whyAway =
       marksNotConnected && book.file.kind === "notConnected"
         ? onNotConnected
         : undefined}
     <div class="relative overflow-hidden">
-      {#if side !== undefined && action === "markRead"}
+      {#if side !== undefined && deed !== undefined}
         <div
           class={[
             "absolute inset-none flex items-center",
@@ -280,7 +338,7 @@
               : "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target"}
             onclick={() => {
               swipe.close();
-              onSwiped(book, mark, "tapped");
+              deed.act("tapped");
             }}
           >
             <span
@@ -292,13 +350,8 @@
                   : "shrink-0",
               ]}
             >
-              {#if mark === "read"}
-                <Eye size={SWIPE_ICON_SIZE} aria-hidden="true" />
-                {m.series_mark_read()}
-              {:else}
-                <EyeOff size={SWIPE_ICON_SIZE} aria-hidden="true" />
-                {m.series_mark_unread()}
-              {/if}
+              <deed.icon size={SWIPE_ICON_SIZE} aria-hidden="true" />
+              {deed.label}
             </span>
           </Button>
         </div>

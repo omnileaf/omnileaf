@@ -24,15 +24,15 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone } from "#lib/page/platform.ts";
+  import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import { hasVolumeKeys } from "#lib/reader/volume-keys.ts";
   import type { SwipeSide } from "#lib/series/swipe.ts";
   import {
     getSwipeActionsSetting,
-    SWIPE_ACTIONS,
     type SwipeAction,
+    swipeChoicesOn,
   } from "#lib/series/swipe-actions.svelte.ts";
   import SmartFeaturesSection from "#lib/reader/SmartFeaturesSection.svelte";
   import {
@@ -54,6 +54,7 @@
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
 
   const SWIPE_LABELS = {
+    bookmark: m.reading_swipe_bookmark,
     markRead: m.reading_swipe_mark_read,
     nothing: m.reading_swipe_nothing,
   } satisfies Record<SwipeAction, () => string>;
@@ -65,6 +66,7 @@
   const guideRows: Snippet = tapGuideRows;
   const switches: Snippet = deviceSwitches;
   const skipSwitch: Snippet = skipUpNextSwitch;
+  const flushSwipes: Snippet = flushSwipeRows;
 
   const defaults = readerDefaults();
   const hints = readerHints();
@@ -73,6 +75,12 @@
   const android = androidListLook();
   const isAndroid = currentPlatform() === "android";
   const isOnPhone = $derived(isPhone(currentPlatform(), width.current));
+  const isAndroidPhone = $derived(
+    phoneOf(currentPlatform(), width.current) === "android",
+  );
+  const swipeChoices = $derived(
+    swipeChoicesOn(phoneOf(currentPlatform(), width.current)),
+  );
 
   const skipUpNext = getSkipUpNextSetting();
   const swipeActions = getSwipeActionsSetting();
@@ -163,6 +171,29 @@
       class={android.isOn ? "" : CARD_SWITCH}
     />
   {/if}
+{/snippet}
+
+{#snippet flushSwipeRows()}
+  <div data-settings-group class="flex flex-col">
+    <h2 id={swipesId} class={FLUSH_LIST_HEADING}>{m.reading_swipes()}</h2>
+    {#each SWIPES as { side, label } (side)}
+      <SettingChoiceRow
+        title={label()}
+        value={SWIPE_LABELS[swipeActions.actionFor(side, swipeChoices)]()}
+        choices={swipeChoices.actions.map((action) => ({
+          value: action,
+          label: SWIPE_LABELS[action](),
+        }))}
+        chosen={swipeActions.actionFor(side, swipeChoices)}
+        onChoose={(action: SwipeAction) => {
+          swipeActions.choose(side, action);
+        }}
+      />
+    {/each}
+    {#if !isAndroidPhone}
+      <p class={FLUSH_FOOTER}>{m.reading_swipes_help()}</p>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet skipUpNextSwitch()}
@@ -265,38 +296,43 @@
     </section>
   {/if}
   {#if android.isOn}
-    <div data-settings-group class="flex flex-col">
-      <h2 class={FLUSH_LIST_HEADING}>{m.reader_auto_scroll()}</h2>
-      <div class={FLUSH_STACKED_ROW}>
-        <p id={speedId}>
-          {m.reading_long_strip_speed({
-            count: defaults.look.screensPerMinute,
-          })}
-        </p>
-        <Slider
-          aria-labelledby={speedId}
-          min={SCREENS_PER_MINUTE.slowest}
-          max={SCREENS_PER_MINUTE.fastest}
-          step={SCREENS_PER_MINUTE.step}
-          bind:value={
-            () => defaults.look.screensPerMinute,
-            (screens: number) => {
-              defaults.change("screensPerMinute", screens);
+    {#if !isAndroidPhone}
+      <div data-settings-group class="flex flex-col">
+        <h2 class={FLUSH_LIST_HEADING}>{m.reader_auto_scroll()}</h2>
+        <div class={FLUSH_STACKED_ROW}>
+          <p id={speedId}>
+            {m.reading_long_strip_speed({
+              count: defaults.look.screensPerMinute,
+            })}
+          </p>
+          <Slider
+            aria-labelledby={speedId}
+            min={SCREENS_PER_MINUTE.slowest}
+            max={SCREENS_PER_MINUTE.fastest}
+            step={SCREENS_PER_MINUTE.step}
+            bind:value={
+              () => defaults.look.screensPerMinute,
+              (screens: number) => {
+                defaults.change("screensPerMinute", screens);
+              }
             }
-          }
-        />
-        <p class="text-native-row-subtitle/native-row-subtitle text-muted">
-          {m.reading_long_strip_speed_help({
-            slowest: SCREENS_PER_MINUTE.slowest,
-            fastest: SCREENS_PER_MINUTE.fastest,
-          })}
-        </p>
+          />
+          <p class="text-native-row-subtitle/native-row-subtitle text-muted">
+            {m.reading_long_strip_speed_help({
+              slowest: SCREENS_PER_MINUTE.slowest,
+              fastest: SCREENS_PER_MINUTE.fastest,
+            })}
+          </p>
+        </div>
       </div>
-    </div>
+    {/if}
     <div data-settings-group class="flex flex-col">
       <h2 id={endId} class={FLUSH_LIST_HEADING}>{m.reader_end_of_book()}</h2>
       {@render skipSwitch()}
     </div>
+    {#if isAndroidPhone}
+      {@render flushSwipes()}
+    {/if}
   {:else}
     <section aria-labelledby={endId} class={SWITCH_CARD}>
       <h2 id={endId} class="font-semibold">{m.reader_end_of_book()}</h2>
@@ -309,24 +345,9 @@
     class={android.isOn ? "" : SETTING_CARD}
   />
   {#if android.isOn}
-    <div data-settings-group class="flex flex-col">
-      <h2 id={swipesId} class={FLUSH_LIST_HEADING}>{m.reading_swipes()}</h2>
-      {#each SWIPES as { side, label } (side)}
-        <SettingChoiceRow
-          title={label()}
-          value={SWIPE_LABELS[swipeActions.actionFor(side)]()}
-          choices={SWIPE_ACTIONS.map((action) => ({
-            value: action,
-            label: SWIPE_LABELS[action](),
-          }))}
-          chosen={swipeActions.actionFor(side)}
-          onChoose={(action: SwipeAction) => {
-            swipeActions.choose(side, action);
-          }}
-        />
-      {/each}
-      <p class={FLUSH_FOOTER}>{m.reading_swipes_help()}</p>
-    </div>
+    {#if !isAndroidPhone}
+      {@render flushSwipes()}
+    {/if}
   {:else}
     <section aria-labelledby={swipesId} class={SWITCH_CARD}>
       <h2 id={swipesId} class="font-semibold">{m.reading_swipes()}</h2>
@@ -338,9 +359,9 @@
           {label()}
         </span>
         <SegmentedControl
-          options={SWIPE_ACTIONS}
+          options={swipeChoices.actions}
           labels={SWIPE_LABELS}
-          chosen={swipeActions.actionFor(side)}
+          chosen={swipeActions.actionFor(side, swipeChoices)}
           labelledBy="{swipesId}-{side}"
           describedBy="{swipesId}-hint"
           size="small"
