@@ -5,6 +5,7 @@ import type { VolumesRead } from "#lib/ipc/bindings.ts";
 import {
   countedByVolumes,
   howFarThrough,
+  placeInChapter,
   SERIES_CONTINUE_WORDS,
   VOLUME_CONTINUE_WORDS,
 } from "./continue-card.ts";
@@ -82,4 +83,28 @@ test.each([
   [1, "nearly done"],
 ])("says a long strip read %f of the way through is %s", (share, words) => {
   expect(howFarThrough(share)).toBe(words);
+});
+
+test.each([
+  [1, 1, "halfway"],
+  [1, 2, "a quarter in"],
+  [2, 2, "three quarters in"],
+  [1, 3, "a quarter in"],
+  [2, 3, "halfway"],
+  [3, 3, "three quarters in"],
+  [1, 8, "just started"],
+  [4, 8, "halfway"],
+  [8, 8, "nearly done"],
+  [1, 64, "just started"],
+  [32, 64, "halfway"],
+  [64, 64, "nearly done"],
+])(
+  "places page %i of a %i-page long strip chapter as %s",
+  (page, pages, words) => {
+    expect(placeInChapter(page, pages)).toBe(words);
+  },
+);
+
+test("says no place in a chapter of no pages", () => {
+  expect(placeInChapter(1, 0)).toBeUndefined();
 });

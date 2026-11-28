@@ -75,3 +75,16 @@ export function howFarThrough(share: number): string {
     ? m.series_strip_just_started()
     : reached.words();
 }
+
+const MIDDLE_OF_A_PAGE = 0.5;
+
+export function placeInChapter(
+  page: number,
+  pages: number,
+): string | undefined {
+  if (pages <= 0) {
+    return undefined;
+  }
+  const share = (page - MIDDLE_OF_A_PAGE) / pages;
+  return howFarThrough(Math.min(1, Math.max(0, share)));
+}

@@ -25,7 +25,7 @@
     type ContinuePlace,
     type ContinueProgress,
     type ContinueWords,
-    howFarThrough,
+    placeInChapter,
   } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
 
@@ -77,6 +77,13 @@
         });
   }
 
+  function howFarIn(title: string, page: number, pages: number | null): string {
+    const where = pages === null ? undefined : placeInChapter(page, pages);
+    return where === undefined
+      ? title
+      : m.series_continue_how_far({ title, where });
+  }
+
   function where(book: SeriesBook | null): string {
     if (book === null) {
       return words.allReadBody();
@@ -86,14 +93,11 @@
       if (reading.page === null) {
         return title;
       }
-      if (pageCount === null) {
-        return m.series_continue_where_unknown({ title, page: reading.page });
+      if (place === "howFarIn") {
+        return howFarIn(title, reading.page, pageCount);
       }
-      return place === "howFarIn"
-        ? m.series_continue_how_far({
-            title,
-            where: howFarThrough((reading.page - 1) / pageCount),
-          })
+      return pageCount === null
+        ? m.series_continue_where_unknown({ title, page: reading.page })
         : m.series_continue_where({
             title,
             page: reading.page,

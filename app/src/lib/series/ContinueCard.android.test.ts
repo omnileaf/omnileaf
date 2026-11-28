@@ -197,3 +197,25 @@ test("says the page reading has got to in a paged chapter", async () => {
     .element(screen.getByText("Volume 3, page 14 of 192", { exact: true }))
     .toBeVisible();
 });
+
+test("names only the chapter of a long strip whose pages aren't counted", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+
+  const screen = await render(ContinueCardHarness, {
+    overview: {
+      ...OVERVIEW,
+      upNext: {
+        ...BOOK,
+        title: "Chapter 138",
+        reading: { state: "started", page: 1 },
+        pageCount: 0,
+      },
+    },
+    place: "howFarIn",
+  });
+
+  await expect
+    .element(screen.getByText("Chapter 138", { exact: true }))
+    .toBeVisible();
+});
