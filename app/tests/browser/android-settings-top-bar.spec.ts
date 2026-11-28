@@ -4,6 +4,7 @@ import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
 
 const STATUS_BAR = 24;
 const TOP_APP_BAR = 64;
+const TITLE_UNDER_BAR = 4;
 const SHORT_PHONE = { width: 412, height: 600 };
 const SCROLLED_PAST_TITLE = 400;
 
@@ -77,6 +78,18 @@ test.describe(
         expect(box.height).toBeCloseTo(STATUS_BAR + TOP_APP_BAR, 0);
       });
     }
+
+    test("rests a page's large title 4px under the top app bar", async ({
+      page,
+    }) => {
+      await openUnderStatusBar(page, "/settings/reading");
+
+      const title = await boxOf(
+        page.getByRole("heading", { level: 1, name: "Reader" }),
+      );
+
+      expect(title.y).toBe(STATUS_BAR + TOP_APP_BAR + TITLE_UNDER_BAR);
+    });
 
     test("keeps the way back in the bar while a page scrolls", async ({
       page,
