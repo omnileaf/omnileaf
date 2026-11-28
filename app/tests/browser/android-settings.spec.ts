@@ -386,6 +386,34 @@ test.describe(
   },
 );
 
+const ONE_LINE_ROWS = [
+  { route: "/settings/accessibility", name: "Larger tap targets" },
+  { route: "/settings/advanced", name: "Hold it while hovered or focused" },
+  { route: "/settings/reading", name: "Tap guide" },
+] as const;
+const ONE_LINE_ROW = 56;
+
+test.describe(
+  "one-line switch rows on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's list rows");
+    });
+
+    for (const { route, name } of ONE_LINE_ROWS) {
+      test(`sets ${name} on ${route} 56px tall`, async ({ page }) => {
+        await page.goto(route);
+        const row = page.getByRole("switch", { name, exact: true });
+
+        await row.scrollIntoViewIfNeeded();
+
+        expect((await boxOf(row)).height).toBe(ONE_LINE_ROW);
+      });
+    }
+  },
+);
+
 test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's list rows");

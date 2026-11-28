@@ -13,6 +13,29 @@ const PAGES = [
   { route: "/settings/about/licences", title: "Open-source licences" },
 ] as const;
 
+const TITLED_PAGES = [
+  {
+    route: "/settings/privacy",
+    title: "Privacy and security",
+    shape: "a short page",
+  },
+  {
+    route: "/settings/about/licences",
+    title: "Open-source licences",
+    shape: "a long page",
+  },
+  {
+    route: "/settings/reading",
+    title: "Reader",
+    shape: "a page with a description under its title",
+  },
+  {
+    route: "/settings/privacy/permissions",
+    title: "Permissions",
+    shape: "a page two levels deep",
+  },
+] as const;
+
 async function openUnderStatusBar(page: Page, route: string): Promise<void> {
   await page.setViewportSize(SHORT_PHONE);
   await page.addInitScript((top) => {
@@ -79,17 +102,19 @@ test.describe(
       });
     }
 
-    test("rests a page's large title 4px under the top app bar", async ({
-      page,
-    }) => {
-      await openUnderStatusBar(page, "/settings/reading");
+    for (const { route, title, shape } of TITLED_PAGES) {
+      test(`rests the large title 4px under the top app bar on ${shape}`, async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page, route);
 
-      const title = await boxOf(
-        page.getByRole("heading", { level: 1, name: "Reader" }),
-      );
+        const heading = await boxOf(
+          page.getByRole("heading", { level: 1, name: title }),
+        );
 
-      expect(title.y).toBe(STATUS_BAR + TOP_APP_BAR + TITLE_UNDER_BAR);
-    });
+        expect(heading.y).toBe(STATUS_BAR + TOP_APP_BAR + TITLE_UNDER_BAR);
+      });
+    }
 
     test("keeps the way back in the bar while a page scrolls", async ({
       page,
