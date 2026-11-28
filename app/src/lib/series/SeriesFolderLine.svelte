@@ -1,11 +1,22 @@
 <script lang="ts">
   import { Folder } from "@lucide/svelte";
 
+  import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { ABOUT_META } from "./series-about-layout.ts";
 
-  let { folder }: { folder: string } = $props();
+  const NO_BREAK_SPACE = "\u00a0";
+  const SEPARATOR_KEPT_AT_THE_EDGE = PLACE_SEPARATOR.replaceAll(
+    " ",
+    NO_BREAK_SPACE,
+  );
+
+  let { folders }: { folders: readonly [string, ...string[]] } = $props();
+
+  const own = $derived(folders.at(-1) ?? folders[0]);
+  const above = $derived(folders.slice(0, -1).join(PLACE_SEPARATOR));
+  const ownAfterAbove = $derived(`${SEPARATOR_KEPT_AT_THE_EDGE}${own}`);
 </script>
 
 <p class={["flex items-center gap-icon-gap max-inline-full", ABOUT_META]}>
@@ -14,7 +25,16 @@
     aria-label={m.series_folder()}
     class="shrink-0 block-native-series-icon inline-native-series-icon"
   />
-  <span class="truncate font-mono text-native-series-path/native-series-path">
-    {folder}
-  </span>
+  {#if above === ""}
+    <span class="truncate font-mono text-native-series-path/native-series-path">
+      {own}
+    </span>
+  {:else}
+    <span
+      class="flex font-mono text-native-series-path/native-series-path min-inline-none"
+    >
+      <span class="truncate min-inline-none">{above}</span>
+      <span class="shrink-0 truncate max-inline-full">{ownAfterAbove}</span>
+    </span>
+  {/if}
 </p>

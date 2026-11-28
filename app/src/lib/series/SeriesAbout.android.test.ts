@@ -45,6 +45,8 @@ const OVERVIEW: SeriesOverview = {
 };
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.removeAttribute("dir");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -360,13 +362,99 @@ async function folderLineOn(platform: Platform) {
   return screen
     .getByRole("img", { name: "Folder" })
     .element()
-    .parentElement?.textContent.trim();
+    .parentElement?.textContent.replaceAll(/\s+/gu, " ")
+    .trim();
 }
 
 test("names an Android phone's linked folder and then the series' own folder", async () => {
   const line = await folderLineOn("android");
 
   expect(line).toBe("Comics › Sample Series 04");
+});
+
+const LARGEST_TEXT_SCALE = "2";
+const LONG_NAME = "A Very Long Folder Name That Cannot Fit Beside The Cover";
+const OWN_FOLDER = "Folder 04";
+
+interface FolderParts {
+  readonly line: DOMRect;
+  readonly linked: { box: DOMRect; isCut: boolean };
+  readonly own: { box: DOMRect; isCut: boolean };
+}
+
+async function folderPartsOn(
+  folder: string,
+  ownFolder: string,
+  scale: string,
+): Promise<FolderParts> {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.style.setProperty("--text-scale", scale);
+  followCorePlatform("android");
+  const screen = await render(SeriesAbout, {
+    overview: { ...OVERVIEW, folder, folderPath: [ownFolder] },
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  const part = (name: string) => {
+    const element = screen.getByText(name, { exact: true }).element();
+    return {
+      box: element.getBoundingClientRect(),
+      isCut: element.scrollWidth > element.clientWidth,
+    };
+  };
+  const line = screen
+    .getByRole("img", { name: "Folder" })
+    .element()
+    .parentElement?.getBoundingClientRect();
+  if (line === undefined) {
+    throw new Error("the folder line has no box");
+  }
+  return { line, linked: part(folder), own: part(`› ${ownFolder}`) };
+}
+
+test.each(["1", LARGEST_TEXT_SCALE])(
+  "cuts a long linked folder's name to keep the series' own folder whole at text scale %s",
+  async (scale) => {
+    const { line, linked, own } = await folderPartsOn(
+      LONG_NAME,
+      OWN_FOLDER,
+      scale,
+    );
+
+    expect({
+      isLinkedCut: linked.isCut,
+      isOwnCut: own.isCut,
+      isOwnInside: own.box.right <= line.right + 0.5,
+    }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
+  },
+);
+
+test.each(["1", LARGEST_TEXT_SCALE])(
+  "cuts a series' own folder at its end only when it alone does not fit at text scale %s",
+  async (scale) => {
+    const { line, own } = await folderPartsOn("Comics", LONG_NAME, scale);
+
+    expect({
+      isOwnCut: own.isCut,
+      isOwnInside: own.box.right <= line.right + 0.5,
+    }).toEqual({ isOwnCut: true, isOwnInside: true });
+  },
+);
+
+test("keeps the series' own folder whole when the page reads right to left", async () => {
+  document.documentElement.dir = "rtl";
+
+  const { line, linked, own } = await folderPartsOn(LONG_NAME, OWN_FOLDER, "1");
+
+  expect({
+    isLinkedCut: linked.isCut,
+    isOwnCut: own.isCut,
+    isOwnInside: own.box.left >= line.left - 0.5,
+  }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
 });
 
 test("keeps naming only the linked folder on an iPhone", async () => {

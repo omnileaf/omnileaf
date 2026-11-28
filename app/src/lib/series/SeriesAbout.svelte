@@ -34,7 +34,6 @@
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
-  import { PLACE_SEPARATOR } from "#lib/library/folder-location.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
@@ -148,10 +147,10 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
-  const folderLine = $derived(
-    overview.folder === null || !isAndroidPhone
-      ? overview.folder
-      : [overview.folder, ...overview.folderPath].join(PLACE_SEPARATOR),
+  const folderLine: readonly [string, ...string[]] | undefined = $derived(
+    overview.folder === null
+      ? undefined
+      : [overview.folder, ...(isAndroidPhone ? overview.folderPath : [])],
   );
   const books = $derived(
     isAndroidPhone
@@ -198,8 +197,8 @@
           <NotConnectedTag class="ms-xs align-middle" />
         {/if}
       </p>
-      {#if folderLine !== null}
-        <SeriesFolderLine folder={folderLine} />
+      {#if folderLine !== undefined}
+        <SeriesFolderLine folders={folderLine} />
       {/if}
     </div>
   </div>
