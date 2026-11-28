@@ -75,6 +75,19 @@ test("keeps Nothing for a swipe toward the start chosen before Bookmark was offe
   ).toBe("nothing");
 });
 
+test("keeps every choice stored before Bookmark was offered, on either side", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.swipeTowardEnd", "nothing");
+  store.setItem("omnileaf.swipeTowardStart", "markRead");
+
+  const setting = new SwipeActionsSetting(store);
+
+  expect([
+    setting.actionFor("towardEnd", ANDROID_PHONE_SWIPES),
+    setting.actionFor("towardStart", ANDROID_PHONE_SWIPES),
+  ]).toEqual(["nothing", "markRead"]);
+});
+
 test("remembers Bookmark on an Android phone", () => {
   const store = memoryStore();
 
