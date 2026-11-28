@@ -342,6 +342,37 @@ async function countLineOn(
     .textContent.trim();
 }
 
+async function folderLineOn(platform: Platform) {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform(platform);
+  const screen = await render(SeriesAbout, {
+    overview: { ...OVERVIEW, folderPath: ["Sample Series 04"] },
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  return screen
+    .getByRole("img", { name: "Folder" })
+    .element()
+    .parentElement?.textContent.trim();
+}
+
+test("names an Android phone's linked folder and then the series' own folder", async () => {
+  const line = await folderLineOn("android");
+
+  expect(line).toBe("Comics › Sample Series 04");
+});
+
+test("keeps naming only the linked folder on an iPhone", async () => {
+  const line = await folderLineOn("ios");
+
+  expect(line).toBe("Comics");
+});
+
 test("counts an Android phone's series kind by kind under its name", async () => {
   const line = await countLineOn("android");
 
