@@ -336,6 +336,35 @@ async fn finds_the_folder_a_series_is_filed_by_inside_its_linked_folder() {
 }
 
 #[tokio::test]
+async fn names_the_folder_holding_the_series_first_book_when_it_spans_two_folders() {
+    let placing = Placing::tagged_in_a_dated_folder();
+    let library = Library::with_books_in(
+        RootLocator::Path(PathBuf::from(ROOT_FOLDER)),
+        &["Volume 01"],
+        &placing,
+    )
+    .await;
+    library
+        .database
+        .write(|transaction| {
+            transaction.execute(
+                "INSERT INTO series_folder (root_id, location, series_local_id, group_location)
+                    SELECT root_id, CAST('Another Shelf/Sample Series 01' AS BLOB),
+                        series_local_id, CAST('Another Shelf' AS BLOB)
+                    FROM series_folder",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let overview = library.overview_of(placing.series.id()).await.unwrap();
+
+    assert_eq!(overview.series_folder, Some(PathBuf::from(SERIES)));
+}
+
+#[tokio::test]
 async fn knows_no_folder_of_its_own_for_a_series_filed_by_name() {
     let library = Library::with_files(&["Volume 01"]).await;
 

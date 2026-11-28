@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
@@ -23,9 +23,12 @@ const OVERVIEW_OF_SERIES: &str = concat!(
             AND EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id))
             AS bookmark_count,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
-        (SELECT min(series_folder.location) FROM series_folder INDEXED BY series_folder_by_series
+        (SELECT max(series_folder.location) FROM series_folder INDEXED BY series_folder_by_series
             WHERE series_folder.series_local_id = series.local_id
-                AND series_folder.root_id = cover.root_id) AS series_folder
+                AND series_folder.root_id = cover.root_id
+                AND substr(cover.location, 1, length(series_folder.location)) = series_folder.location
+                AND substr(cover.location, length(series_folder.location) + 1, length(?2)) = ?2)
+            AS series_folder
     FROM series ",
     crate::catalog::cover::join_series_cover!(),
     " LEFT JOIN library_root ON library_root.id = cover.root_id
@@ -61,7 +64,6 @@ pub struct SeriesOverview {
     /// The cover the library shows for the series, absent while none of its books has a file.
     pub cover: Option<Cover>,
     pub folder: Option<RootLocator>,
-    /// The series' own folder inside the linked folder holding its cover, absent for a series filed by name.
     pub series_folder: Option<PathBuf>,
     /// Absent while a book not marked read has no page count.
     pub pages_left: Option<u32>,
@@ -85,9 +87,10 @@ pub fn series_overview(
     series: SeriesId,
 ) -> Result<Option<SeriesOverview>, Error> {
     let _snapshot = snapshot(connection)?;
+    let separator = native_path::to_bytes(Path::new(MAIN_SEPARATOR_STR));
     let Some(overview) = connection
         .prepare(OVERVIEW_OF_SERIES)?
-        .query_row([series.as_bytes()], overview)
+        .query_row((series.as_bytes(), separator), overview)
         .optional()?
     else {
         return Ok(None);
