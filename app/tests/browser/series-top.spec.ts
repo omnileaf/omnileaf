@@ -317,6 +317,32 @@ test.describe(
       expect(card.y).toBeGreaterThan(row.y + row.height);
     });
 
+    test("spaces an Android phone's continue card 12px a line around a 4px bar", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const card = continueCard(page);
+      const title = await boxOf(card.getByRole("heading"));
+      const where = await boxOf(card.locator("p").first());
+      const bar = await boxOf(card.getByRole("progressbar"));
+      const count = await boxOf(card.locator("p").last());
+      const start = await boxOf(card.getByRole("link"));
+
+      expect(bar.height).toBeCloseTo(4, 0);
+      expect([
+        where.y - (title.y + title.height),
+        bar.y - (where.y + where.height),
+        count.y - (bar.y + bar.height),
+        start.y - (count.y + count.height),
+      ]).toEqual([12, 12, 12, 12]);
+    });
+
     test("draws a book in the continue card's cover slot when the series has no cover", async ({
       page,
       platform,

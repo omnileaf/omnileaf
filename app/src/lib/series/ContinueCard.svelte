@@ -97,7 +97,7 @@
   <Card
     role="region"
     aria-labelledby={titleId}
-    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:border-0 android:max-medium:bg-chip!"
+    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:gap-y-md android:max-medium:border-0 android:max-medium:bg-chip!"
   >
     <span
       data-continue-cover
@@ -121,6 +121,7 @@
       aria-labelledby={countId}
       max={progress.bookCount}
       value={progress.readCount}
+      class="android:max-medium:block-progress-thin"
     />
     <p
       id={countId}
@@ -132,7 +133,11 @@
       })}
     </p>
     {#if next !== null}
-      <ContinueLink book={next} class="col-span-full mbs-sm" {onFind} />
+      <ContinueLink
+        book={next}
+        class="col-span-full mbs-sm android:max-medium:mbs-none"
+        {onFind}
+      />
     {/if}
   </Card>
 {:else}
