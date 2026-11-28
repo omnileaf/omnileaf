@@ -402,13 +402,14 @@ test.describe(
     });
 
     for (const { route, name } of ONE_LINE_ROWS) {
-      test(`sets ${name} on ${route} 56px tall`, async ({ page }) => {
+      test(`gives ${name} on ${route} the one-line row's 56px floor`, async ({
+        page,
+      }) => {
         await page.goto(route);
+
         const row = page.getByRole("switch", { name, exact: true });
 
-        await row.scrollIntoViewIfNeeded();
-
-        expect((await boxOf(row)).height).toBe(ONE_LINE_ROW);
+        await expect(row).toHaveCSS("min-height", `${String(ONE_LINE_ROW)}px`);
       });
     }
   },

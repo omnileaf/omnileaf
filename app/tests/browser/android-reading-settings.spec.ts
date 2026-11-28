@@ -178,7 +178,7 @@ test.describe(
       await expect(page.getByRole("slider")).toHaveCount(0);
     });
 
-    test("sets the one-line rows 56px tall and the two-line rows 72px", async ({
+    test("gives the one-line rows a 56px floor and the two-line rows a 72px one", async ({
       page,
     }) => {
       await page.goto("/settings/reading");
@@ -194,11 +194,29 @@ test.describe(
       ];
 
       for (const row of oneLine) {
-        expect((await boxOf(row)).height).toBe(ONE_LINE_ROW);
+        await expect(row).toHaveCSS("min-height", `${String(ONE_LINE_ROW)}px`);
       }
       for (const row of twoLine) {
-        expect((await boxOf(row)).height).toBe(TWO_LINE_ROW);
+        await expect(row).toHaveCSS("min-height", `${String(TWO_LINE_ROW)}px`);
       }
+    });
+
+    test("sets a short one-line row 56px tall and a short two-line row 72px", async ({
+      page,
+    }) => {
+      await page.goto("/settings/reading");
+
+      const oneLine = await boxOf(
+        page.getByRole("switch", { name: "Tap guide" }),
+      );
+      const twoLine = await boxOf(
+        page.getByRole("button", { name: /^Tap zones/ }),
+      );
+
+      expect([oneLine.height, twoLine.height]).toEqual([
+        ONE_LINE_ROW,
+        TWO_LINE_ROW,
+      ]);
     });
   },
 );
