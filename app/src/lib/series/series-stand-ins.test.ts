@@ -76,6 +76,7 @@ function overview(): SeriesOverview {
     connection: { kind: "connected" },
     cover: null,
     folder: null,
+    folderPath: [],
     upNext: seriesBook(3),
     format: "Manga",
     creators: [

@@ -73,10 +73,18 @@ export function isFiledInVolume(
   );
 }
 
-export function sectionsOf(books: readonly SampleNumbering[]): SeriesSection[] {
+export interface PlacedBooks {
+  readonly placed: readonly SampleNumbering[];
+  readonly read: readonly SampleNumbering[];
+}
+
+export function sectionsOf({ placed, read }: PlacedBooks): SeriesSection[] {
+  const inSection = (section: BookSection) => (book: SampleNumbering) =>
+    book.section === section;
   return SECTIONS_IN_ORDER.map((section) => ({
     section,
-    bookCount: books.filter((book) => book.section === section).length,
+    bookCount: placed.filter(inSection(section)).length,
+    readCount: read.filter(inSection(section)).length,
   })).filter(({ bookCount }) => bookCount > 0);
 }
 

@@ -1089,6 +1089,8 @@ export type SeriesOverview = {
 	connection: SeriesConnection,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	folder: string | null,
+	/**  The folders from inside the linked folder down to the series' own, empty for a series filed by name. */
+	folderPath: string[],
 	/**  The book reading goes on from, absent once every book is read. */
 	upNext: SeriesBook | null,
 	format: string | null,
@@ -1119,6 +1121,7 @@ export type SeriesPerson = {
 export type SeriesSection = {
 	section: BookSection,
 	bookCount: number,
+	readCount: number,
 };
 
 export type SeriesVolume = {

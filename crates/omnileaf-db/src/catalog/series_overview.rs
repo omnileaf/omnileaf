@@ -1,10 +1,12 @@
+use std::path::PathBuf;
+
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
 
 use crate::{
     Error,
     catalog::{
-        Cover, Numbering, RootLocator, Sourced, ValueSource, cover::stored_cover,
+        Cover, Numbering, RootLocator, Sourced, ValueSource, cover::stored_cover, native_path,
         numbering::stored_numbering, root::stored_locator, series_connection::books_not_connected,
         staged_rows::snapshot, stored_id::stored_id,
     },
@@ -20,7 +22,10 @@ const OVERVIEW_OF_SERIES: &str = concat!(
         (SELECT count(*) FROM book WHERE book.series_local_id = series.local_id
             AND EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id))
             AS bookmark_count,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        (SELECT min(series_folder.location) FROM series_folder INDEXED BY series_folder_by_series
+            WHERE series_folder.series_local_id = series.local_id
+                AND series_folder.root_id = cover.root_id) AS series_folder
     FROM series ",
     crate::catalog::cover::join_series_cover!(),
     " LEFT JOIN library_root ON library_root.id = cover.root_id
@@ -34,6 +39,12 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
+const NUMBERING_OF_READ_BOOKS: &str = "SELECT book.kind, book.first_number, book.last_number,
+        book.number_source, book.volume_number, book.volume_source
+    FROM book JOIN book_state ON book_state.book_id = book.id
+    WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+        AND book.kind IS NOT NULL AND book_state.is_read = 1
+    ORDER BY book.reading_order_key, book.id";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +61,8 @@ pub struct SeriesOverview {
     /// The cover the library shows for the series, absent while none of its books has a file.
     pub cover: Option<Cover>,
     pub folder: Option<RootLocator>,
+    /// The series' own folder inside the linked folder holding its cover, absent for a series filed by name.
+    pub series_folder: Option<PathBuf>,
     /// Absent while a book not marked read has no page count.
     pub pages_left: Option<u32>,
     pub is_rated_adult: bool,
@@ -99,6 +112,20 @@ pub fn series_numberings(
     Ok(placed)
 }
 
+/// The numbering of each of a series' books placed by number and marked read, in reading order.
+#[tracing::instrument(skip_all, fields(%series))]
+pub fn series_read_numberings(
+    connection: &Connection,
+    series: SeriesId,
+) -> Result<Vec<Numbering>, Error> {
+    let mut statement = connection.prepare(NUMBERING_OF_READ_BOOKS)?;
+    let read = statement
+        .query_map([series.as_bytes()], stored_numbering)?
+        .filter_map(Result::transpose)
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(read)
+}
+
 fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
     let cover = stored_cover(row)?;
     let folder = cover
@@ -115,12 +142,21 @@ fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
         read_count: row.get("read_count")?,
         cover,
         folder,
+        series_folder: stored_series_folder(row)?,
         pages_left: counted_pages_left(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,
         bookmark_count: row.get("bookmark_count")?,
         books_not_connected: 0,
     })
+}
+
+fn stored_series_folder(row: &Row<'_>) -> rusqlite::Result<Option<PathBuf>> {
+    let column = row.as_ref().column_index("series_folder")?;
+    let stored: Option<Vec<u8>> = row.get(column)?;
+    stored
+        .map(|_| native_path::stored_native_path(row, column))
+        .transpose()
 }
 
 fn sourced<T: FromSql>(
@@ -157,7 +193,7 @@ mod tests {
         let mut expected = with_covers(
             [
                 "SEARCH series USING INDEX sqlite_autoindex_series_1 (id=?)",
-                "CORRELATED SCALAR SUBQUERY 3",
+                "CORRELATED SCALAR SUBQUERY 4",
                 "SEARCH series_emptied_place USING INTEGER PRIMARY KEY (rowid=?)",
             ]
             .map(ToOwned::to_owned)
@@ -169,10 +205,29 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 2",
                 "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
                 "SEARCH book_bookmark EXISTS USING PRIMARY KEY (book_id=?)",
+                "CORRELATED SCALAR SUBQUERY 3",
+                "SEARCH series_folder USING INDEX series_folder_by_series (series_local_id=?)",
             ]
             .map(ToOwned::to_owned),
         );
         assert_eq!(plan, expected);
+    }
+
+    #[test]
+    fn reads_the_numbering_of_a_series_read_books_in_reading_order_by_index_without_sorting() {
+        let scratch = ScratchLibrary::new("series-read-numberings-plan");
+
+        let plan = scratch.query_plan(NUMBERING_OF_READ_BOOKS);
+
+        assert_eq!(
+            plan,
+            [
+                "SEARCH book USING INDEX book_by_series (series_local_id=?)",
+                "SCALAR SUBQUERY 1",
+                "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
+                "SEARCH book_state USING PRIMARY KEY (book_id=?)",
+            ]
+        );
     }
 
     #[test]

@@ -21,13 +21,14 @@ test("merges the volumes missing up to the highest into runs", () => {
 });
 
 test("counts the books in each section a series' books fall in, in reading order", () => {
-  const books = ["Chapter 2", "Sketches", "Volume 1", "Chapter 3"].map(
+  const placed = ["Chapter 2", "Sketches", "Volume 1", "Chapter 3"].map(
     numberingOf,
   );
+  const read = ["Chapter 3"].map(numberingOf);
 
-  expect(sectionsOf(books)).toEqual([
-    { section: "volumes", bookCount: 1 },
-    { section: "chapters", bookCount: 2 },
+  expect(sectionsOf({ placed, read })).toEqual([
+    { section: "volumes", bookCount: 1, readCount: 0 },
+    { section: "chapters", bookCount: 2, readCount: 1 },
   ]);
 });
 

@@ -1898,11 +1898,14 @@ export function sampleBackend(
       await seriesReady();
       const series = seriesWith(id);
       const numberings = booksOf(series).map((book) => numberingOf(book.title));
+      const readNumberings = booksOf(series)
+        .filter(isRead)
+        .map((book) => numberingOf(book.title));
       return {
         id,
         title: titleOf(series),
         year: yearOf(series),
-        sections: sectionsOf(numberings),
+        sections: sectionsOf({ placed: numberings, read: readNumberings }),
         missingVolumes: missingVolumes(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
@@ -1912,6 +1915,7 @@ export function sampleBackend(
         connection: connectionOf(series),
         cover: coverOf(series),
         folder: LIBRARY_FOLDER_NAME,
+        folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
         creators: peopleOf(series).map((creator) => ({

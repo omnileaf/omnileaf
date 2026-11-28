@@ -378,7 +378,7 @@ test("lists only the books of the section asked for", async () => {
   expect(counts).toEqual([8, 0]);
 });
 
-test("sums up each series by its year, the books in each section, the volumes it misses and its last volume", async () => {
+test("sums up each series by its year, the books and books read in each section, the volumes it misses and its last volume", async () => {
   const { backend } = backendFor();
   const summed = async (series: number) => {
     const overview = await backend.seriesOverview(sampleSeriesId(series));
@@ -393,8 +393,8 @@ test("sums up each series by its year, the books in each section, the volumes it
   const overviews = [await summed(4), await summed(11)];
 
   expect(overviews).toEqual([
-    [2008, [{ section: "volumes", bookCount: 8 }], [], 8],
-    [2015, [{ section: "chapters", bookCount: 154 }], [], null],
+    [2008, [{ section: "volumes", bookCount: 8, readCount: 2 }], [], 8],
+    [2015, [{ section: "chapters", bookCount: 154, readCount: 147 }], [], null],
   ]);
 });
 

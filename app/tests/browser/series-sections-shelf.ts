@@ -122,6 +122,9 @@ export class SectionShelf {
         section,
         bookCount: this.#books.filter((book) => book.section === section)
           .length,
+        readCount: this.#books.filter(
+          (book) => book.section === section && book.reading.state === "read",
+        ).length,
       }))
       .filter(({ bookCount }) => bookCount > 0);
   }
@@ -151,6 +154,7 @@ export class SectionShelf {
           connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: null,
           format: null,
           creators: [],

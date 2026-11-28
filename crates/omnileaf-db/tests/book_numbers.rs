@@ -15,7 +15,7 @@ use omnileaf_db::{
         RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesListing, SeriesOrder, SeriesSort,
         SortDirection, Sourced, ValueSource, VolumeOverview, add_root, record_moved_books,
         record_scanned_books, series_books, series_chapter_volumes, series_numberings, series_page,
-        series_volume,
+        series_read_numberings, series_volume,
     },
     rusqlite::types::Value,
 };
@@ -1125,6 +1125,36 @@ async fn reads_the_numbering_of_every_placed_book_of_a_series_in_reading_order()
     let numberings = library
         .database
         .read(move |connection| series_numberings(connection, series))
+        .await
+        .unwrap();
+
+    assert_eq!(numberings, expected);
+}
+
+#[tokio::test]
+async fn reads_the_numbering_of_only_the_placed_books_marked_read() {
+    let library = Library::open("series-read-numberings").await;
+    let found = every_section(&library);
+    let read = ["Volume 1", "c011", "Sketches", "Not placed"];
+    let expected: Vec<Numbering> = found
+        .iter()
+        .filter(|book| read.contains(&book.title.as_str()))
+        .filter_map(|book| book.numbering)
+        .collect();
+    library.record(found).await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('Volume 1', 'c011', 'Sketches', 'Not placed');
+             INSERT INTO book_state (book_id, is_read, position_page)
+                SELECT id, 0, 3 FROM book WHERE title = 'c012';",
+        )
+        .await;
+    let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+
+    let numberings = library
+        .database
+        .read(move |connection| series_read_numberings(connection, series))
         .await
         .unwrap();
 

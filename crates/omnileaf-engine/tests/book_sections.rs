@@ -147,9 +147,9 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
         [
             json!(2019),
             json!([
-                {"section": "volumes", "bookCount": 5},
-                {"section": "chapters", "bookCount": 1},
-                {"section": "specials", "bookCount": 1},
+                {"section": "volumes", "bookCount": 5, "readCount": 0},
+                {"section": "chapters", "bookCount": 1, "readCount": 0},
+                {"section": "specials", "bookCount": 1, "readCount": 0},
             ]),
             json!([
                 {"first": 2.0, "last": 2.0},
@@ -158,6 +158,57 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
             ]),
             json!(9.5),
         ]
+    );
+}
+
+#[tokio::test]
+async fn counts_the_books_marked_read_in_each_section() {
+    let sample = Sample::scan("overview-section-reads", SERIES_04_BOOKS).await;
+    let library = &sample.scanned.library;
+    let read = sample
+        .listed(None)
+        .await
+        .into_iter()
+        .filter(|book| {
+            [
+                "Sample Series 04 c001",
+                "Sample Series 04 v03",
+                "Sample Series 04 Extras",
+            ]
+            .contains(&book.title.as_str())
+        })
+        .map(|book| book.id)
+        .collect();
+    library.mark_books(read, ReadMark::Read).await.unwrap();
+
+    let overview = library.series_overview(sample.series).await.unwrap();
+
+    let served = serde_json::to_value(overview).unwrap();
+    assert_eq!(
+        served.get("sections").cloned().unwrap(),
+        json!([
+            {"section": "volumes", "bookCount": 5, "readCount": 2},
+            {"section": "chapters", "bookCount": 1, "readCount": 0},
+            {"section": "specials", "bookCount": 1, "readCount": 1},
+        ])
+    );
+}
+
+#[tokio::test]
+async fn names_the_series_own_folder_inside_its_linked_folder() {
+    let sample = Sample::scan("overview-folder-path", SERIES_04_BOOKS).await;
+
+    let overview = sample
+        .scanned
+        .library
+        .series_overview(sample.series)
+        .await
+        .unwrap();
+
+    let served = serde_json::to_value(overview).unwrap();
+    assert_eq!(
+        served.get("folderPath").cloned().unwrap(),
+        json!(["Sample Series 04 (2019)"])
     );
 }
 

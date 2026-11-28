@@ -124,6 +124,7 @@ export class FakeShelf {
           connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: this.#upNext() ?? null,
           ...this.#details,
           year: null,

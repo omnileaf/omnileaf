@@ -1,6 +1,8 @@
 use omnileaf_db::catalog::{
     self, BookSummary, Numbering, PersonRole, PersonSeries, SeriesFileDetails,
 };
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -23,6 +25,8 @@ pub struct SeriesOverview {
     pub connection: SeriesConnection,
     pub cover: Option<CoverPath>,
     pub folder: Option<String>,
+    /// The folders from inside the linked folder down to the series' own, empty for a series filed by name.
+    pub folder_path: Vec<String>,
     /// The book reading goes on from, absent once every book is read.
     pub up_next: Option<SeriesBook>,
     pub format: Option<String>,
@@ -69,6 +73,7 @@ impl SeriesConnection {
 pub struct SeriesSection {
     pub section: BookSection,
     pub book_count: u32,
+    pub read_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -176,6 +181,7 @@ impl SeriesOverview {
             folder: overview
                 .folder
                 .map(|locator| folder_name(&root_folder(&locator))),
+            folder_path: folder_path(overview.series_folder.as_deref()),
             up_next: up_next.map(SeriesBook::from),
             format: None,
             creators: Vec::new(),
@@ -203,6 +209,21 @@ impl SeriesOverview {
         }
     }
 
+    pub(crate) fn counting_read(self, read: &[Numbering]) -> Self {
+        let sections = self
+            .sections
+            .into_iter()
+            .map(|counted| SeriesSection {
+                read_count: read
+                    .iter()
+                    .filter(|numbering| BookSection::from(numbering.section()) == counted.section)
+                    .fold(0, |count: u32, _| count.saturating_add(1)),
+                ..counted
+            })
+            .collect();
+        Self { sections, ..self }
+    }
+
     pub(crate) fn numbered_by(self, placed: &[Numbering]) -> Self {
         Self {
             sections: counted_sections(placed),
@@ -211,6 +232,14 @@ impl SeriesOverview {
             ..self
         }
     }
+}
+
+fn folder_path(series_folder: Option<&Path>) -> Vec<String> {
+    series_folder
+        .into_iter()
+        .flat_map(Path::components)
+        .map(|folder| folder.as_os_str().to_string_lossy().into_owned())
+        .collect()
 }
 
 fn counted_sections(placed: &[Numbering]) -> Vec<SeriesSection> {
@@ -228,6 +257,7 @@ fn counted_sections(placed: &[Numbering]) -> Vec<SeriesSection> {
             _ => counted.push(SeriesSection {
                 section,
                 book_count: 1,
+                read_count: 0,
             }),
         }
     }
@@ -288,6 +318,7 @@ mod tests {
             read_count: 2,
             cover: None,
             folder: None,
+            series_folder: None,
             pages_left: Some(PAGES_LEFT),
             is_rated_adult: false,
             is_marked_adult: false,
@@ -404,15 +435,39 @@ mod tests {
                 SeriesSection {
                     section: BookSection::Volumes,
                     book_count: 1,
+                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Chapters,
                     book_count: 3,
+                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Specials,
                     book_count: 2,
+                    read_count: 0,
                 },
+            ]
+        );
+    }
+
+    #[test]
+    fn counts_the_books_marked_read_in_each_section() {
+        let placed = [volume(), volume(), chapter(), chapter(), special()];
+        let read = [volume(), chapter(), chapter()];
+
+        let overview = sample_overview().numbered_by(&placed).counting_read(&read);
+
+        assert_eq!(
+            overview
+                .sections
+                .iter()
+                .map(|section| (section.section, section.read_count))
+                .collect::<Vec<_>>(),
+            [
+                (BookSection::Volumes, 1),
+                (BookSection::Chapters, 2),
+                (BookSection::Specials, 0),
             ]
         );
     }
@@ -466,6 +521,27 @@ mod tests {
         let overview = overview_with(Some(PAGES_LEFT), Some(SECONDS_PER_PAGE));
 
         assert_eq!(overview.seconds_left, Some(PAGES_LEFT * SECONDS_PER_PAGE));
+    }
+
+    #[test]
+    fn names_each_folder_from_inside_the_linked_folder_down_to_the_series_own() {
+        let overview = SeriesOverview::new(
+            catalog::SeriesOverview {
+                series_folder: Some(Path::new("Manga").join("Sample Series 04")),
+                ..catalog_overview()
+            },
+            None,
+            None,
+        );
+
+        assert_eq!(overview.folder_path, ["Manga", "Sample Series 04"]);
+    }
+
+    #[test]
+    fn names_no_folder_path_for_a_series_filed_by_name() {
+        let overview = SeriesOverview::new(catalog_overview(), None, None);
+
+        assert_eq!(overview.folder_path, Vec::<String>::new());
     }
 
     #[test]

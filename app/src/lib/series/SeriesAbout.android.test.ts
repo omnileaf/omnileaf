@@ -27,6 +27,7 @@ const OVERVIEW: SeriesOverview = {
   connection: { kind: "connected" },
   cover: null,
   folder: "Comics",
+  folderPath: [],
   upNext: null,
   format: "Manga",
   creators: [],

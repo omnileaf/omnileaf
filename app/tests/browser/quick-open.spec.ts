@@ -98,6 +98,7 @@ const SEARCHING_BACKEND: FakeBackend = {
       connection: { kind: "connected" },
       cover: null,
       folder: null,
+      folderPath: [],
       upNext: null,
       format: null,
       creators: [],
