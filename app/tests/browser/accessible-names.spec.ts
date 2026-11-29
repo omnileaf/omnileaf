@@ -124,7 +124,7 @@ test.describe(
         const computed =
           browserName === "chromium" ? await controlsInComputedTree(page) : [];
 
-        expect(snapshot).toEqual(expect.arrayContaining(screen.named));
+        expect(snapshot).toEqual(expect.arrayContaining([...screen.named]));
         expect({
           snapshot: snapshot.filter(isUnnamed),
           computed: computed.filter(isUnnamed),
