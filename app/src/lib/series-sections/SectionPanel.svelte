@@ -103,7 +103,16 @@
 {:else if books?.list.kind === "loaded" && section !== undefined}
   {@const tiles = tilesOf(books.list.items, books.list.isComplete)}
   {#if books.list.isComplete && tiles.length === 0 && (isSearching || shown !== "all")}
-    <NoShownBooks {phone} {search} {shown} {onClearSearch} {onShowAll} />
+    <NoShownBooks
+      {phone}
+      {search}
+      {shown}
+      tab={phone === "android" && series.sections.length > 1
+        ? section
+        : undefined}
+      {onClearSearch}
+      {onShowAll}
+    />
   {/if}
   {#key section}
     <PickedCovers

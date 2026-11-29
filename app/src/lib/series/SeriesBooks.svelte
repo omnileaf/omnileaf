@@ -594,6 +594,9 @@
       phone={phonePlatform}
       {search}
       shown={listing.shown}
+      tab={phonePlatform === "android" && sections.length > 1
+        ? (listing.section ?? undefined)
+        : undefined}
       onClearSearch={clearSearch}
       onShowAll={() => {
         onListing({ shown: "all" });
