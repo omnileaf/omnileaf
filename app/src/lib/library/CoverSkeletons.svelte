@@ -16,7 +16,12 @@
   let {
     coversPerRow = DEFAULT_LIBRARY_VIEW.coversPerRow,
     showsCount = true,
-  }: { coversPerRow?: CoversPerRow; showsCount?: boolean } = $props();
+    showsProgress = true,
+  }: {
+    coversPerRow?: CoversPerRow;
+    showsCount?: boolean;
+    showsProgress?: boolean;
+  } = $props();
 
   const look = $derived(coverLook(coversPerRow));
   const captions = coverSkeletonLook(currentPlatform());
@@ -35,16 +40,16 @@
   role="status"
   aria-busy="true"
   aria-label={m.library_loading()}
-  class={["grid grid-cols-covers-per-row", look.gap]}
+  class={["grid grid-cols-covers-per-row", look.gap, captions.grid]}
   {style}
 >
   {#each { length: count }, index (index)}
     <div class={captions.tile}>
-      <Skeleton class="aspect-cover rounded-cover" />
-      <div class={captions.caption}>
-        <Skeleton class={[captions.title, "inline-4/5"]} />
+      <Skeleton class={["aspect-cover rounded-cover", captions.cover]} />
+      <div class={[captions.caption, showsProgress && captions.progressRoom]}>
+        <Skeleton class={captions.title} />
         {#if showsCount}
-          <Skeleton class={[captions.meta, "inline-9/20"]} />
+          <Skeleton class={captions.meta} />
         {/if}
       </div>
     </div>

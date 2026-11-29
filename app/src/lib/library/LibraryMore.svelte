@@ -48,7 +48,7 @@
     trigger = $bindable(null),
   }: {
     keepsLabels: boolean;
-    onSelect: () => void;
+    onSelect?: (() => void) | undefined;
     folded?: FoldedChoices | undefined;
     trigger?: HTMLElement | null;
   } = $props();
@@ -107,14 +107,16 @@
         {m.library_view_options()}
       </DropdownMenuItem>
     {/if}
-    <DropdownMenuItem {onSelect}>
-      {#if platform === "android"}
-        <Icon name="square-check" size={ANDROID_ITEM_ICON_SIZE} />
-      {:else}
-        <SquareCheck size={ITEM_ICON_SIZE} aria-hidden="true" />
-      {/if}
-      {m.library_select_series()}
-    </DropdownMenuItem>
+    {#if onSelect !== undefined}
+      <DropdownMenuItem {onSelect}>
+        {#if platform === "android"}
+          <Icon name="square-check" size={ANDROID_ITEM_ICON_SIZE} />
+        {:else}
+          <SquareCheck size={ITEM_ICON_SIZE} aria-hidden="true" />
+        {/if}
+        {m.library_select_series()}
+      </DropdownMenuItem>
+    {/if}
     <DropdownMenuItem
       onSelect={() => {
         void goto(resolve("/(app)/settings/library/tabs"));

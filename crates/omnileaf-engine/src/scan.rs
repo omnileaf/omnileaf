@@ -90,25 +90,13 @@ pub(crate) async fn scan(
     store: &Store,
     target: Target,
     layout: Layout,
-    mut on_progress: impl FnMut(ScanProgress) + Send,
+    on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<FolderScan, LibraryError> {
-    let total = saturating_u32(layout.books.len());
     let mut tally = Tally::default();
-    on_progress(ScanProgress::Reading { scanned: 0, total });
-    let reader = BookReader::new(target.clone());
-    for batch in layout.books.chunks(BOOKS_PER_BATCH) {
-        let found = tally.count(reader.read(batch.to_vec()).await?);
-        bring_back_marked(store, &found).await?;
-        let filed_in = store
-            .database()
-            .write(move |transaction| record_scanned_books(transaction, &found))
-            .await?;
-        tally.series.extend(filed_in);
-        on_progress(ScanProgress::Reading {
-            scanned: tally.scanned,
-            total,
-        });
-    }
+    let recorded = record_batches(store, &target, &layout, &mut tally, on_progress).await;
+    let settled = store.database().settle_volume_counts().await;
+    recorded?;
+    settled?;
     Ok(FolderScan {
         name: folder_name(&target.folder),
         series: saturating_u32(tally.series.len()),
@@ -118,6 +106,34 @@ pub(crate) async fn scan(
         unreadable_folders: saturating_u32(layout.unreadable_folders.len()),
         skipped_types: tally.unread.skipped.into(),
     })
+}
+
+async fn record_batches(
+    store: &Store,
+    target: &Target,
+    layout: &Layout,
+    tally: &mut Tally,
+    mut on_progress: impl FnMut(ScanProgress) + Send,
+) -> Result<(), LibraryError> {
+    let total = saturating_u32(layout.books.len());
+    on_progress(ScanProgress::Reading { scanned: 0, total });
+    let reader = BookReader::new(target.clone());
+    for batch in layout.books.chunks(BOOKS_PER_BATCH) {
+        let found = tally.count(reader.read(batch.to_vec()).await?);
+        bring_back_marked(store, &found).await?;
+        let filed_in = store
+            .database()
+            .write_deferring_volume_counts(move |transaction| {
+                record_scanned_books(transaction, &found)
+            })
+            .await?;
+        tally.series.extend(filed_in);
+        on_progress(ScanProgress::Reading {
+            scanned: tally.scanned,
+            total,
+        });
+    }
+    Ok(())
 }
 
 impl Tally {
