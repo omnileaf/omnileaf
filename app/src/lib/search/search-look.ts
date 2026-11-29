@@ -89,14 +89,17 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   chapterFind: "",
 };
 
+export const ANDROID_PHONE_ICON_BUTTON_STATES =
+  "not-disabled:hover:before:bg-transparent not-disabled:active:before:bg-transparent hover:tint-hover active:tint-pressed";
+
 const ANDROID_PHONE_FIND =
-  "relative text-muted block-native-button inline-native-button -me-lg before:absolute before:block-touch-target before:inline-touch-target";
+  "relative text-muted block-native-button inline-native-button -me-lg before:absolute before:inset-e-none before:block-touch-target before:inline-touch-target";
 
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   mark: "text-foreground",
   find: `flex shrink-0 items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
-  chapterFind: ANDROID_PHONE_FIND,
+  chapterFind: `${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
 };
 
 export const ANDROID_SEARCH_LOOK: SearchLook = {
