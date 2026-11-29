@@ -1,5 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
-
 import type { Locator, Page } from "@playwright/test";
 
 import type {
@@ -13,6 +11,7 @@ import {
   describeFrames,
   framesOnceShown,
   framesUntilAtRest,
+  libraryFrameNow,
   startRecordingFrames,
   watchLibraryFrames,
 } from "./library-frames.ts";
@@ -23,11 +22,19 @@ const REAL_NAME = /Sample Series/;
 const STAND_IN = /(?<!Sample )Series \d{2,3}/;
 const HALFWAY = 0.5;
 const SCREEN_CORNER_PX = 32;
-const SERIES_ANSWER_HELD_MS = 800;
 
 let swipes: FakeChannel<BackSwipe> | undefined;
 let iconActions: FakeChannel<IconAction> | undefined;
-let holdsSeries = false;
+let seriesGate: Promise<void> | undefined;
+let openSeriesGate: () => void = () => undefined;
+let seriesAskedWhileHeld = 0;
+let seriesAnsweredWhileHeld = 0;
+
+function holdSeriesAnswers(): void {
+  seriesGate = new Promise((open) => {
+    openSeriesGate = open;
+  });
+}
 
 function backendOn(platform: Platform) {
   const sample = sampleLibraryOn(platform);
@@ -36,9 +43,13 @@ function backendOn(platform: Platform) {
     librarySeries: async (
       ...asked: Parameters<typeof sample.librarySeries>
     ) => {
-      if (holdsSeries) {
-        await delay(SERIES_ANSWER_HELD_MS);
+      const gate = seriesGate;
+      if (gate === undefined) {
+        return sample.librarySeries(...asked);
       }
+      seriesAskedWhileHeld += 1;
+      await gate;
+      seriesAnsweredWhileHeld += 1;
       return sample.librarySeries(...asked);
     },
     appInfo: () => fakeAppInfo(platform),
@@ -88,7 +99,10 @@ async function expectNothingReal(behind: Locator): Promise<void> {
 test.beforeEach(() => {
   swipes = undefined;
   iconActions = undefined;
-  holdsSeries = false;
+  openSeriesGate();
+  seriesGate = undefined;
+  seriesAskedWhileHeld = 0;
+  seriesAnsweredWhileHeld = 0;
 });
 
 test.describe("on an iPhone", () => {
@@ -139,8 +153,9 @@ test.describe("on the Library left before screenshot mode's reload lands", () =>
     await page.setViewportSize(PHONE);
     await page.goto("/");
     await expect(page.getByRole("main")).toContainText(REAL_NAME);
-    holdsSeries = true;
+    holdSeriesAnswers();
     await turnOnFromTheIcon(page);
+    await expect.poll(() => seriesAskedWhileHeld).toBeGreaterThan(0);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "History", exact: true })
@@ -148,14 +163,31 @@ test.describe("on the Library left before screenshot mode's reload lands", () =>
     await expect(
       page.getByRole("heading", { level: 1, name: "History" }),
     ).toBeVisible();
+    expect(seriesAnsweredWhileHeld).toBe(0);
 
     await startRecordingFrames(page);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Library", exact: true })
       .click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Library" }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.__omnileafLibraryFrames?.some(
+              (frame) => frame.isLibraryShown,
+            ) ?? false,
+        ),
+      )
+      .toBe(true);
+    const whileHeld = await libraryFrameNow(page);
+    openSeriesGate();
     const frames = framesOnceShown(await framesUntilAtRest(page));
 
+    expect(whileHeld.covers, JSON.stringify(whileHeld)).toBe(0);
     expect(frames[0]?.covers, describeFrames(frames)).toBe(0);
   });
 });
