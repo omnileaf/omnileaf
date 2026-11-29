@@ -32,6 +32,7 @@ export type CrowdedShow = "menu" | "own-row";
 export interface JumpListPhoneLook extends JumpListLook {
   readonly sort: ButtonVariant;
   readonly sortTone: string;
+  readonly sheetList: string;
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
 }
@@ -86,6 +87,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     currentTitle: "text-native-on-jump-current",
     sort: "secondary",
     sortTone: "",
+    sheetList: "pbs-md",
     crowdedShow: "menu",
     crowdedButton: "secondary",
   },
@@ -105,6 +107,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     detailIcon: "shrink-0 block-lg inline-lg",
     sort: "plain",
     sortTone: "text-muted",
+    sheetList: "pbs-sm",
     crowdedShow: "own-row",
     crowdedButton: "outline",
   },

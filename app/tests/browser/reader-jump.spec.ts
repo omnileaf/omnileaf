@@ -35,6 +35,7 @@ const IOS_TOUCH_TARGET_PX = 44;
 const ANDROID_TITLE_BELOW_TOP = 48;
 const ANDROID_FIND_HEIGHT = 56;
 const ANDROID_FIND_ICON = 24;
+const ANDROID_FIND_BELOW_HEADER = 8;
 
 function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
   const id = `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`;
@@ -464,7 +465,13 @@ test.describe("a long series on an Android phone", { tag: "@native" }, () => {
     );
     const field = sheet.locator("[data-slot=input-group]");
 
+    const subtitle = await boxOf(
+      sheet.getByText(/books$/, { exact: false }).first(),
+    );
     expect(Math.round(title.y - top)).toBe(ANDROID_TITLE_BELOW_TOP);
+    expect(
+      Math.round((await boxOf(field)).y - (subtitle.y + subtitle.height)),
+    ).toBe(ANDROID_FIND_BELOW_HEADER);
     expect(Math.round((await boxOf(field)).height)).toBe(ANDROID_FIND_HEIGHT);
     expect(
       await field.evaluate((element) =>
