@@ -163,6 +163,18 @@ test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the 
   expect(style(item("Mark read")).columnGap).toBe("12px");
 });
 
+test("leads a chosen Android phone radio item with its check, 12 from the label as Android's menus space them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const grid = radio("Grid");
+
+  expect(style(grid).columnGap).toBe("12px");
+  expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
+    page.getByText("Grid").element().getBoundingClientRect().left,
+  );
+});
+
 test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
