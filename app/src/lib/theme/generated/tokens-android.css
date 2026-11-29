@@ -277,7 +277,7 @@
   --native-spacing-action-group: 100%;
   --native-radius-sheet: 28px;
   --native-spacing-sheet-medium: fit-content;
-  --native-spacing-reader-sheet: calc(100dvh - var(--system-inset-top, 0px) - 88px);
+  --native-spacing-reader-sheet: max(var(--spacing-reader-sheet), calc(100dvh - var(--system-inset-top, 0px) - 88px));
   --native-spacing-sheet-large: calc(100dvh - var(--system-inset-top, 0px) - 80px);
   --native-spacing-sheet-handle: 32px;
   --native-spacing-sheet-handle-thickness: 4px;

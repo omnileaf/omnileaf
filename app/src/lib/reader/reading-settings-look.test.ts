@@ -84,6 +84,7 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
 const TITLE_BELOW_SHEET_TOP = 48;
 const LIST_BELOW_TITLE = 16;
 const FULLY_OPEN_TOP = 88;
+const SHORT_WINDOW = 200;
 
 function dialog(): HTMLElement {
   const element = page
@@ -131,4 +132,13 @@ test("keeps the other platforms' sheet at 85% of the screen", async () => {
     PHONE.height * 0.85,
     0,
   );
+});
+
+test("never opens Android's sheet shorter than 85% of a short window", async () => {
+  await openSheet("android");
+  await page.viewport(PHONE.width, SHORT_WINDOW);
+
+  await expect
+    .poll(() => dialog().getBoundingClientRect().height)
+    .toBeCloseTo(SHORT_WINDOW * 0.85, 0);
 });
