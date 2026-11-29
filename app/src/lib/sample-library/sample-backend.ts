@@ -1923,17 +1923,16 @@ export function sampleBackend(
       await seriesReady();
       const series = seriesWith(id);
       const numberings = booksOf(series).map((book) => numberingOf(book.title));
+      const readNumberings = booksOf(series).map((book) => ({
+        numbering: numberingOf(book.title),
+        isRead: isRead(book),
+      }));
       return {
         id,
         title: titleOf(series),
         year: yearOf(series),
-        sections: sectionsOf(numberings),
-        volumesRead: volumesReadOf(
-          booksOf(series).map((book) => ({
-            numbering: numberingOf(book.title),
-            isRead: isRead(book),
-          })),
-        ),
+        sections: sectionsOf(readNumberings),
+        volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,

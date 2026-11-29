@@ -10,6 +10,7 @@
     readonly iconName: IconName;
     readonly label: string;
     readonly summary?: string;
+    readonly hasChevron?: boolean;
   }
 </script>
 
@@ -21,6 +22,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
+    ItemChevron,
     ItemContent,
     ItemDescription,
     ItemTitle,
@@ -57,6 +59,9 @@
                   <ItemDescription>{entry.summary}</ItemDescription>
                 {/if}
               </ItemContent>
+              {#if phone.isOn && entry.hasChevron === true}
+                <ItemChevron shownOn="everywhere" />
+              {/if}
             </a>
           {/snippet}
         </Item>

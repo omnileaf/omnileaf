@@ -10,6 +10,7 @@
   import type { LockAfter } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
@@ -28,6 +29,7 @@
 
   const notices = getNotices();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const setting = $derived(
     new AppLockSetting(data.appLock, APP_LOCK_CHANGES, {
       onFailure: () => {
@@ -58,7 +60,10 @@
   ]}
 >
   <AppLockNote />
-  <section class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}>
+  <section
+    data-settings-end={phone.isOn ? "" : undefined}
+    class={android.isOn ? ANDROID_SWITCH_CARD : SWITCH_CARD}
+  >
     <SettingSwitch
       class={android.isOn ? ANDROID_CARD_SWITCH : CARD_SWITCH}
       label={m.app_lock_switch()}
@@ -72,7 +77,10 @@
     />
   </section>
   {#if lock.isOn}
-    <div class={[android.isOn && "pbs-md"]}>
+    <div
+      data-settings-group={phone.isOn ? "" : undefined}
+      class={[android.isOn && "pbs-md"]}
+    >
       <SettingRadios
         title={m.app_lock_start()}
         options={LOCK_DELAYS}

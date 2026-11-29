@@ -51,6 +51,17 @@ test.describe("quick open on Android", { tag: "@native" }, () => {
     await expect(panel).toHaveCSS("border-top-width", "0px");
   });
 
+  test("shows its field's placeholder and no Esc key on a phone", async ({
+    page,
+  }) => {
+    const panel = page.getByRole("dialog", { name: "Quick open" });
+
+    await expect(
+      panel.getByRole("combobox", { name: "Search or go to a page" }),
+    ).toHaveAttribute("placeholder", "Search or go to a page");
+    await expect(panel.getByText("Esc", { exact: true })).toHaveCount(0);
+  });
+
   test("sets group headings in sentence case, not capitals", async ({
     page,
   }) => {

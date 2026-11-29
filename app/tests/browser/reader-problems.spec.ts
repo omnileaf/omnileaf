@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
@@ -221,6 +222,94 @@ test.describe("a book whose folder or drive is away", () => {
     });
   }
 });
+
+const PHONE_WIDTH = 390;
+const BAR_BACK = 40;
+const BAR_START = 8;
+const BAR_TITLE_START = 52;
+const PROBLEM_ICON = 48;
+const PROBLEM_INSET = 40;
+const PROBLEM_GAP = 16;
+const PROBLEM_BUTTON_ICON = 20;
+
+test.describe(
+  "a book that isn't connected, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...failingWith("bookNotConnected", PLACE),
+        bookMissingFolder: () => AWAY_FOLDER,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's problem screen");
+    });
+
+    test("leads the bar with a 40px back button and the series name 4px after it", async ({
+      page,
+    }) => {
+      await page.goto(`/read/${BOOK_ID}`);
+      const nav = page.getByRole("navigation");
+      const back = await boxOf(
+        nav.getByRole("link", { name: `Back to ${BOOK_SERIES_TITLE}` }),
+      );
+      const title = await boxOf(
+        nav.getByText(BOOK_SERIES_TITLE, { exact: true }).first(),
+      );
+
+      expect([back.x, back.width, back.height]).toEqual([
+        BAR_START,
+        BAR_BACK,
+        BAR_BACK,
+      ]);
+      expect(title.x).toBe(BAR_TITLE_START);
+    });
+
+    test("stacks a plain 48px icon, the 22px heading, the words and both buttons 16px apart, 40px from each edge", async ({
+      page,
+    }) => {
+      await page.goto(`/read/${BOOK_ID}`);
+      const heading = page.getByRole("heading", {
+        name: "This book isn’t connected",
+      });
+      const icon = problem(page).locator('[data-slot="empty-media"]');
+      const words = problem(page).getByText(
+        "Its folder or drive may be disconnected. Your reading progress is safe.",
+      );
+      const find = problem(page).getByRole("button", {
+        name: "Find the folder",
+      });
+      const back = problem(page).getByRole("link", {
+        name: "Back to the series",
+      });
+      const boxes = await Promise.all(
+        [icon, heading, words, find, back].map((part) => boxOf(part)),
+      );
+      const wordsBox = await boxOf(words);
+
+      await expect(icon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(heading).toHaveCSS("font-size", "22px");
+      await expect(heading).toHaveCSS("line-height", "28px");
+      expect((await boxOf(icon)).height).toBe(PROBLEM_ICON);
+      expect(wordsBox.x).toBe(PROBLEM_INSET);
+      expect(PHONE_WIDTH - (wordsBox.x + wordsBox.width)).toBe(PROBLEM_INSET);
+      for (const [above, below] of boxes
+        .slice(0, -1)
+        .map((box, index) => [box, boxes[index + 1]])) {
+        expect((below?.y ?? 0) - ((above?.y ?? 0) + (above?.height ?? 0))).toBe(
+          PROBLEM_GAP,
+        );
+      }
+      for (const button of [find, back]) {
+        expect((await boxOf(button.locator("[data-icon], svg"))).width).toBe(
+          PROBLEM_BUTTON_ICON,
+        );
+      }
+    });
+  },
+);
 
 test.describe("a book whose folder can't be shown", () => {
   test.use({

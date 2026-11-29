@@ -73,6 +73,7 @@ impl SeriesConnection {
 pub struct SeriesSection {
     pub section: BookSection,
     pub book_count: u32,
+    pub read_count: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -226,6 +227,24 @@ impl SeriesOverview {
         }
     }
 
+    pub(crate) fn with_sections_read(self, counted: &[catalog::SectionRead]) -> Self {
+        let sections = self
+            .sections
+            .iter()
+            .map(|shown| {
+                counted
+                    .iter()
+                    .find(|read| BookSection::from(read.section) == shown.section)
+                    .map_or(*shown, |read| SeriesSection {
+                        section: shown.section,
+                        book_count: read.books,
+                        read_count: read.read,
+                    })
+            })
+            .collect();
+        Self { sections, ..self }
+    }
+
     pub(crate) fn numbered_by(self, placed: &[Numbering]) -> Self {
         Self {
             sections: counted_sections(placed),
@@ -259,6 +278,7 @@ fn counted_sections(placed: &[Numbering]) -> Vec<SeriesSection> {
             _ => counted.push(SeriesSection {
                 section,
                 book_count: 1,
+                read_count: 0,
             }),
         }
     }
@@ -436,14 +456,56 @@ mod tests {
                 SeriesSection {
                     section: BookSection::Volumes,
                     book_count: 1,
+                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Chapters,
                     book_count: 3,
+                    read_count: 0,
                 },
                 SeriesSection {
                     section: BookSection::Specials,
                     book_count: 2,
+                    read_count: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn counts_the_books_read_in_each_section_over_the_books_it_counts() {
+        let placed = [volume(), chapter(), chapter(), special()];
+
+        let overview = sample_overview().numbered_by(&placed).with_sections_read(&[
+            catalog::SectionRead {
+                section: catalog::BookSection::Volumes,
+                books: 1,
+                read: 1,
+            },
+            catalog::SectionRead {
+                section: catalog::BookSection::Chapters,
+                books: 2,
+                read: 1,
+            },
+        ]);
+
+        assert_eq!(
+            overview.sections,
+            [
+                SeriesSection {
+                    section: BookSection::Volumes,
+                    book_count: 1,
+                    read_count: 1,
+                },
+                SeriesSection {
+                    section: BookSection::Chapters,
+                    book_count: 2,
+                    read_count: 1,
+                },
+                SeriesSection {
+                    section: BookSection::Specials,
+                    book_count: 1,
+                    read_count: 0,
                 },
             ]
         );

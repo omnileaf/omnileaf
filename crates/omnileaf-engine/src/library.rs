@@ -26,9 +26,9 @@ use omnileaf_db::{
         relocate_roots, remember_root_share, remove_book_files, remove_books_without_files,
         remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
         series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_titles, series_volume, series_volumes_read, show_root_while_missing,
-        store_page_dimensions, unread_books, up_next, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page, writers,
+        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
+        show_root_while_missing, store_page_dimensions, unread_books, up_next, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -964,17 +964,19 @@ impl Library {
                     ),
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
+                    series_sections_read(connection, series)?,
                     related_series(connection, series, related_wanted)?,
                 )))
             })
             .await?;
-        let (overview, up_next, details, placed, read, related) =
+        let (overview, up_next, details, placed, read, sections_read, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
         Ok(
             SeriesOverview::new(overview, up_next, self.seconds_per_page().await?)
                 .described_by(details)
                 .numbered_by(&placed)
                 .with_volumes_read(read)
+                .with_sections_read(&sections_read)
                 .related_to(related, adult.setting()),
         )
     }

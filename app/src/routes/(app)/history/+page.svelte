@@ -39,6 +39,7 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -71,6 +72,7 @@
 
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
+  const undo = getUndoSetting();
   const timeFormat = getTimeFormatSetting();
   const formats = $derived(whenFormats(getLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
@@ -125,6 +127,9 @@
     await history.load();
     notices.offerUndo({
       title: m.history_removed(),
+      ...(android.isOn && !undo.rules.isOffered
+        ? { body: m.history_undo_off() }
+        : {}),
       undo: () => {
         void commands
           .restoreToHistory(entry.book, removed.data)
@@ -342,6 +347,7 @@
   {#if matching.trim() !== ""}
     <EmptyState
       icon={Search}
+      class="android:max-medium:-mbe-xl android:max-medium:px-sm"
       title={m.history_no_match({ text: matching.trim() })}
       body={m.history_no_match_body()}
     />

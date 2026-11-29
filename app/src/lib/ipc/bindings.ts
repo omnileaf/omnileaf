@@ -1130,6 +1130,7 @@ export type SeriesPerson = {
 export type SeriesSection = {
 	section: BookSection,
 	bookCount: number,
+	readCount: number,
 };
 
 export type SeriesVolume = {

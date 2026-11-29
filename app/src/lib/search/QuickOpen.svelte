@@ -9,6 +9,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     commands,
     type HistoryEntry,
@@ -52,6 +53,7 @@
     readonly start: number;
   }
 
+  const android = new AndroidPhone();
   const SERIES_SHOWN = 6;
   const UNFINISHED_SHOWN = 2;
   const RECENT_SHOWN = 3;
@@ -425,6 +427,7 @@
             <Input
               {...props}
               aria-label={m.quick_open_field()}
+              placeholder={android.isOn ? m.quick_open_field() : undefined}
               aria-labelledby={undefined}
               aria-expanded={choices.length > 0}
               aria-controls={listboxId}
@@ -440,7 +443,9 @@
             />
           {/snippet}
         </Command.Input>
-        <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
+        {#if !android.isOn}
+          <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
+        {/if}
       </InputGroup>
       <Command.List
         id={listboxId}

@@ -14,6 +14,7 @@ import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 import {
   standInBook,
+  standInBookPlace,
   standInHistoryEntry,
   standInOpenedBook,
   standInOverview,
@@ -222,4 +223,30 @@ test("hides a volume's folder, its cover and the chapter to go on with behind st
     cover: null,
     upNext: { ...seriesBook(9), title: "Book 9" },
   });
+});
+
+test("names a book's place by its series' stand-in and an unnumbered book, since its place in the series is unknown, keeping its ids", () => {
+  const book = bookIdIn("0190a3e4-0000-8000-8000-0000000000b1");
+  if (book === undefined) {
+    throw new Error("a sample book needs an id's shape");
+  }
+  const place = {
+    id: book,
+    title: "Sample Series 01 v02",
+    series: SERIES,
+    seriesTitle: "Sample Series 01",
+    isInLibrary: true,
+  };
+
+  const named = standInBookPlace(place);
+
+  expect(named.seriesTitle).toBe(
+    standInLook({ id: SERIES, title: "", cover: null }).title,
+  );
+  expect(named.title).toBe(`${named.seriesTitle} · Book`);
+  expect([named.id, named.series, named.isInLibrary]).toEqual([
+    book,
+    SERIES,
+    true,
+  ]);
 });
