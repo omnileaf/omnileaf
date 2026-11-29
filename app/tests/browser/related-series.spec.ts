@@ -41,6 +41,7 @@ const RELATED = [
 ] as const;
 
 const ADULT_TITLE = "Sample Series 07";
+const ROOM_TO_SCROLL = "2000px";
 
 function backendWith(
   related: readonly (typeof RELATED)[number][],
@@ -205,3 +206,63 @@ test.describe("a series with nothing like it in the library", () => {
     await expect(section(page)).toHaveCount(0);
   });
 });
+
+test.describe(
+  "an 18+ series like it under an Android phone's top bar",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendWith(RELATED, "blur") });
+
+    test("leaves the bar on top, so Back still goes back", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android phones' series page");
+      await openSeries(page);
+      const veiled = section(page).getByRole("button", {
+        name: `Show the cover of ${ADULT_TITLE}`,
+      });
+      const back = page.getByRole("link", { name: "Back to the library" });
+      await page.getByRole("main").evaluate((main, room) => {
+        const below = document.createElement("div");
+        below.style.blockSize = room;
+      below.style.flexShrink = "0";
+        main.append(below);
+      }, ROOM_TO_SCROLL);
+      await veiled.scrollIntoViewIfNeeded();
+      const bar = await back.boundingBox();
+      const cover = await veiled.boundingBox();
+      if (bar === null || cover === null) {
+        throw new Error("the bar or the veiled cover has no box");
+      }
+      await page.getByRole("main").evaluate(
+        (main, by) => {
+          main.scrollBy(0, by);
+        },
+        cover.y + cover.height / 2 - (bar.y + bar.height / 2),
+      );
+      const centre = {
+        x: bar.x + bar.width / 2,
+        y: bar.y + bar.height / 2,
+      };
+      await expect
+        .poll(async () => {
+          const box = await veiled.boundingBox();
+          return (
+            box !== null && box.y < centre.y && box.y + box.height > centre.y
+          );
+        })
+        .toBe(true);
+
+      const onTop = await page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest("a")?.getAttribute("href"),
+        centre,
+      );
+      await page.touchscreen.tap(centre.x, centre.y);
+
+      expect(onTop).toBe("/");
+      await expect(page).toHaveURL(/\/$/);
+    });
+  },
+);

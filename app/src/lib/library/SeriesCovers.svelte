@@ -47,7 +47,7 @@
   import { AndroidPhone } from "./android-phone.svelte.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
-  import AdultVeil from "./AdultVeil.svelte";
+  import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
   import CoverImage from "./CoverImage.svelte";
   import CoverSheets from "./CoverSheets.svelte";
   import DownloadedMark from "./DownloadedMark.svelte";
@@ -426,6 +426,7 @@
           <div
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+              VEIL_HOST,
               tile.cover,
               pickedRing(one),
             ]}
@@ -533,6 +534,7 @@
       <div
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -625,6 +627,7 @@
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}

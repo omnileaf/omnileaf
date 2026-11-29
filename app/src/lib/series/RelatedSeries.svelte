@@ -8,7 +8,7 @@
     RelatedReason,
     RelatedSeries,
   } from "#lib/ipc/bindings.ts";
-  import AdultVeil from "#lib/library/AdultVeil.svelte";
+  import AdultVeil, { VEIL_HOST } from "#lib/library/AdultVeil.svelte";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
@@ -102,7 +102,10 @@
             {...revealing(series, named.title)}
           >
             <span
-              class="relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip"
+              class={[
+                "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+                VEIL_HOST,
+              ]}
             >
               <CoverImage cover={named.cover} {coverUrl} isBlurred={veiled} />
               {#if veiled}

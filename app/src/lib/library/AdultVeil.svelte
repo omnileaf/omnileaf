@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export const VEIL_HOST = "isolate";
+</script>
+
 <script lang="ts">
   import { EyeOff } from "@lucide/svelte";
 
