@@ -254,7 +254,7 @@ export const ANDROID_SEARCH_VIEW = {
   ground:
     "-ms-page-start -me-page-end isolate shrink-0 -mbs-page-top -mbe-xl bg-native-search-view ps-page-start pe-page-end pbs-safe-top before:fixed before:inset-none before:-z-10 before:bg-native-search-view min-block-dvh",
   results: "pbe-safe-bottom",
-  bar: "-ms-page-start -me-page-end shrink-0 border-be border-native-button-outline-edge px-sm block-native-search-view-bar",
+  bar: "-ms-page-start -me-page-end shrink-0 border-be border-native-button-outline-edge px-sm min-block-native-search-view-bar",
   field:
     "flex-1 gap-md rounded-none border-0 bg-transparent px-xs shadow-none block-auto min-inline-none min-block-none",
   back: "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target",
