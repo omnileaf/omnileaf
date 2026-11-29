@@ -31,6 +31,9 @@ import kotlin.math.roundToInt
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
+internal const val SCROLLER_ACCESSIBILITY = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+internal const val IS_SCROLLER_KEY_FOCUSABLE = false
+
 internal class LockCover(
     private val activity: Activity,
     private val onUnlock: () -> Unit,
@@ -93,7 +96,8 @@ internal class LockCover(
         val scroller =
             ScrollView(themed).apply {
                 isFillViewport = true
-                isFocusable = false
+                isFocusable = IS_SCROLLER_KEY_FOCUSABLE
+                importantForAccessibility = SCROLLER_ACCESSIBILITY
                 addView(column, FrameLayout.LayoutParams(MATCH, WRAP))
             }
         val root =
