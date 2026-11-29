@@ -2334,6 +2334,7 @@
   "series_mark_all_unread": "Mark all unread",
   "series_about": "About this series",
   "series_cover": "Cover of {title}",
+  "series_cover_stand_in": "Cover of {title}, a stand-in",
   "series_volume_about": "About this volume",
   "series_volume_counts": "Volume · {chapters}",
   "series_volume_counts_pages": "Volume · {chapters} · {pages}",
