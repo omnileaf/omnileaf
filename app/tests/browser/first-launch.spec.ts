@@ -2017,3 +2017,28 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   }
 }
+
+for (const platform of ["ios", "android", "linux"] as const) {
+  test.describe(`the choices on ${platform}`, () => {
+    test.use({
+      backend: {
+        ...FIRST_LAUNCH_BACKEND,
+        appInfo: onPlatform(platform).backend.appInfo,
+      },
+    });
+
+    test("offers Learn my reading speed only on an Android phone", async ({
+      page,
+    }) => {
+      await goTo(page, "A few choices", platform);
+      const isAndroidPhone =
+        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("switch", { name: "Learn my reading speed" }),
+      ).toHaveCount(isAndroidPhone ? 1 : 0);
+    });
+  });
+}

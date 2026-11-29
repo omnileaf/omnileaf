@@ -76,12 +76,13 @@ const MANGA: WireFolder = {
 let folders: WireFolder[] = [HOME];
 let endScan: () => void = () => undefined;
 let foundLibrary: FoundLibrary | null = null;
+let hasFinished = false;
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("android"),
-    firstLaunchFinished: () => false,
+    firstLaunchFinished: () => hasFinished,
     libraryFolders: () => ({ folders: [...folders], next: null }),
     foundLibrary: () => foundLibrary,
     libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 38),
@@ -104,6 +105,7 @@ test.use({
 test.beforeEach(() => {
   folders = [HOME];
   foundLibrary = null;
+  hasFinished = false;
   endScan = () => undefined;
 });
 
@@ -503,6 +505,26 @@ test.describe(
           localStorage.getItem("omnileaf.smartFeatures"),
         ),
       ).toContain('"learnsReadingSpeed":false');
+    });
+
+    test("turns off the same Learn my reading speed as Settings › Reader", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, /^Skip/);
+      await page
+        .getByRole("main")
+        .getByRole("switch", { name: "Learn my reading speed" })
+        .click();
+      hasFinished = true;
+
+      await page.goto("/settings/reading");
+
+      await expect(
+        page.getByRole("switch", { name: "Learn my reading speed" }),
+      ).not.toBeChecked();
     });
   },
 );
