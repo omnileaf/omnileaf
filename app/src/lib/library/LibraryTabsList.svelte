@@ -37,6 +37,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
 
+  import { AndroidPhone } from "./android-phone.svelte";
   import { IosPhone } from "./ios-phone.svelte.ts";
   import { type ArrangedTab, tabKey } from "./library-tabs.ts";
   import { RowDrag, type Slot } from "./row-drag.ts";
@@ -82,6 +83,7 @@
   } = $props();
 
   const android = androidListLook();
+  const androidPhone = new AndroidPhone();
   const ios = new IosPhone();
   const isDesktopLook = $derived(!android.isOn && !ios.isOn);
   const isMac = currentPlatform() === "macos";
@@ -297,7 +299,7 @@
 </script>
 
 {#snippet menuIcon(Lucide: typeof ArrowUp, name: IconName)}
-  {#if android.isOn}
+  {#if androidPhone.isOn}
     <Icon {name} size={ANDROID_MENU_ICON_SIZE} />
   {:else}
     <Lucide size={ICON_SIZE} aria-hidden="true" />

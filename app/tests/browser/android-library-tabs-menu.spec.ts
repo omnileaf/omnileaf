@@ -41,3 +41,30 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "a Library tab's menu on an Android tablet",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: { width: 820, height: 1180 } });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("keeps each item's icon as it was before the phone's Material symbols", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tabs");
+
+      await page.getByRole("button", { name: "More for Reading" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+
+      await expect(menu.locator("[data-icon]")).toHaveCount(0);
+      await expect(menu.locator("svg")).toHaveCount(
+        await menu.getByRole("menuitem").count(),
+      );
+    });
+  },
+);
