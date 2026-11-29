@@ -52,6 +52,7 @@ function volume(
       reading,
       pageCount: 190,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
       file: { kind: "present" },
       kind: "volume",

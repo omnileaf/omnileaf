@@ -14,6 +14,8 @@ import { m } from "#lib/paraglide/messages.js";
 
 type BookId = SeriesBook["id"];
 
+const FIRST_PAGE = 0;
+
 export interface BookmarkOutcome {
   readonly newlyBookmarked: number;
   readonly failed: boolean;
@@ -23,6 +25,10 @@ export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
   readonly removeBookmarks: (picked: BookId[]) => Promise<boolean>;
+  readonly bookmarkFirstPage: (
+    book: BookId,
+    isBookmarked: boolean,
+  ) => Promise<boolean>;
   readonly remove: (
     targets: RemovalTarget[],
     deleteFiles: boolean,
@@ -74,7 +80,7 @@ export function seriesBookCommands({
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     const results = await Promise.all(
-      toBookmark.map((id) => commands.bookmarkPages(id, [0], true)),
+      toBookmark.map((id) => commands.bookmarkPages(id, [FIRST_PAGE], true)),
     );
     const bookmarked = results.filter((result) => result.status === "ok");
     const failed = bookmarked.length < toBookmark.length;
@@ -100,6 +106,19 @@ export function seriesBookCommands({
     return cleared.status === "ok";
   }
 
+  async function bookmarkFirstPage(
+    book: BookId,
+    isBookmarked: boolean,
+  ): Promise<boolean> {
+    const kept = await commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked);
+    if (kept.status === "error") {
+      reportError(kept.error);
+      sayBookmarkFailed();
+    }
+    readAgain();
+    return kept.status === "ok";
+  }
+
   async function remove(
     targets: RemovalTarget[],
     deleteFiles: boolean,
@@ -117,6 +136,7 @@ export function seriesBookCommands({
     mark,
     bookmark,
     removeBookmarks,
+    bookmarkFirstPage,
     remove,
     showFile: (book) => {
       showBookFile(book, notices);

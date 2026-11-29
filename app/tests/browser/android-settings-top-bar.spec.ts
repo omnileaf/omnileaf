@@ -4,12 +4,36 @@ import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
 
 const STATUS_BAR = 24;
 const TOP_APP_BAR = 64;
+const TITLE_UNDER_BAR = 4;
 const SHORT_PHONE = { width: 412, height: 600 };
 const SCROLLED_PAST_TITLE = 400;
 
 const PAGES = [
   { route: "/settings", title: "Settings" },
   { route: "/settings/about/licences", title: "Open-source licences" },
+] as const;
+
+const TITLED_PAGES = [
+  {
+    route: "/settings/privacy",
+    title: "Privacy and security",
+    shape: "a short page",
+  },
+  {
+    route: "/settings/about/licences",
+    title: "Open-source licences",
+    shape: "a long page",
+  },
+  {
+    route: "/settings/reading",
+    title: "Reader",
+    shape: "a page with a description under its title",
+  },
+  {
+    route: "/settings/privacy/permissions",
+    title: "Permissions",
+    shape: "a page two levels deep",
+  },
 ] as const;
 
 async function openUnderStatusBar(page: Page, route: string): Promise<void> {
@@ -75,6 +99,20 @@ test.describe(
         const box = await boxOf(bar);
         expect(box.y).toBeCloseTo(0, 0);
         expect(box.height).toBeCloseTo(STATUS_BAR + TOP_APP_BAR, 0);
+      });
+    }
+
+    for (const { route, title, shape } of TITLED_PAGES) {
+      test(`rests the large title 4px under the top app bar on ${shape}`, async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page, route);
+
+        const heading = await boxOf(
+          page.getByRole("heading", { level: 1, name: title }),
+        );
+
+        expect(heading.y).toBe(STATUS_BAR + TOP_APP_BAR + TITLE_UNDER_BAR);
       });
     }
 

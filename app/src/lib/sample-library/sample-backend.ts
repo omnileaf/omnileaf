@@ -1121,6 +1121,7 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
+    const kept = bookmarks.get(bookIdIn(series, index));
     return {
       id: bookIdIn(series, index),
       position: index + 1,
@@ -1129,7 +1130,8 @@ export function sampleBackend(
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: book.isBookmarked,
+      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
+      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...numberingOf(book.title),
