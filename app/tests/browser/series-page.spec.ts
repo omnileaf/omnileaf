@@ -1254,7 +1254,9 @@ test.describe("when marking books fails", () => {
     overviewsRead = 0;
   });
 
-  test("reports the failure and reads nothing again", async ({ page }) => {
+  test("says so without offering a problem report, and reads nothing again", async ({
+    page,
+  }) => {
     await openSeries(page);
     const readBefore = overviewsRead;
     await pickBooks(page, 4);
@@ -1266,7 +1268,8 @@ test.describe("when marking books fails", () => {
     await expect(
       page.getByRole("main").getByText("Couldn't mark those books. Try again."),
     ).toBeVisible();
-    await expect.poll(() => reported).toHaveLength(1);
+    await framesPassed(page);
+    expect(reported).toEqual([]);
     expect(overviewsRead).toBe(readBefore);
   });
 });

@@ -10,9 +10,9 @@ import {
 
 const TABBED: HeadedSeries = {
   sections: [
-    { section: "volumes", bookCount: 10 },
-    { section: "chapters", bookCount: 6 },
-    { section: "specials", bookCount: 2 },
+    { section: "volumes", bookCount: 10, readCount: 7 },
+    { section: "chapters", bookCount: 6, readCount: 2 },
+    { section: "specials", bookCount: 2, readCount: 1 },
   ],
   missingVolumes: [{ first: 5, last: 6 }],
   lastVolume: 12,
@@ -21,7 +21,7 @@ const TABBED: HeadedSeries = {
 };
 
 const VOLUMES_ONLY: HeadedSeries = {
-  sections: [{ section: "volumes", bookCount: 5 }],
+  sections: [{ section: "volumes", bookCount: 5, readCount: 2 }],
   missingVolumes: [],
   lastVolume: 5,
   volumesRead: { volumes: 5, read: 2 },
@@ -45,8 +45,8 @@ test("says only how many volumes are read when none is missing", () => {
 test("counts a volume made of chapters once", () => {
   const filed: HeadedSeries = {
     sections: [
-      { section: "volumes", bookCount: 8 },
-      { section: "chapters", bookCount: 2 },
+      { section: "volumes", bookCount: 8, readCount: 4 },
+      { section: "chapters", bookCount: 2, readCount: 0 },
     ],
     missingVolumes: [],
     lastVolume: 2,
@@ -60,23 +60,36 @@ test("counts a volume made of chapters once", () => {
 test("places the chapters after the last volume", () => {
   expect(sectionHeading("chapters", TABBED)).toEqual({
     title: "6 chapters",
-    line: "After Volume 12",
+    line: "After Volume 12 · 2 read",
   });
 });
 
-test("adds no line to the specials heading", () => {
+test("says how many specials are read", () => {
   expect(sectionHeading("specials", TABBED)).toEqual({
     title: "2 specials",
-    line: "",
+    line: "1 read",
   });
+});
+
+test("says how many chapters are read when no volume comes before them", () => {
+  const chapters: HeadedSeries = {
+    ...TABBED,
+    sections: [
+      { section: "chapters", bookCount: 6, readCount: 2 },
+      { section: "specials", bookCount: 2, readCount: 1 },
+    ],
+    lastVolume: null,
+  };
+
+  expect(sectionHeading("chapters", chapters).line).toBe("2 read");
 });
 
 test("counts the volumes tab by number, gap included", () => {
   const counted: readonly SeriesSection[] = numberedSections(TABBED);
 
   expect(counted).toEqual([
-    { section: "volumes", bookCount: 12 },
-    { section: "chapters", bookCount: 6 },
-    { section: "specials", bookCount: 2 },
+    { section: "volumes", bookCount: 12, readCount: 7 },
+    { section: "chapters", bookCount: 6, readCount: 2 },
+    { section: "specials", bookCount: 2, readCount: 1 },
   ]);
 });

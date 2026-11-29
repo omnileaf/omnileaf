@@ -1,6 +1,7 @@
 import { BookmarkX } from "@lucide/svelte";
 
 import {
+  type ClearedBookmarks,
   commands,
   type ReadMark,
   type RemovalReport,
@@ -24,7 +25,12 @@ export interface BookmarkOutcome {
 export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
-  readonly removeBookmarks: (picked: BookId[]) => Promise<boolean>;
+  readonly removeBookmarks: (
+    picked: BookId[],
+  ) => Promise<ClearedBookmarks[] | undefined>;
+  readonly restoreBookmarks: (
+    cleared: readonly ClearedBookmarks[],
+  ) => Promise<boolean>;
   readonly bookmarkFirstPage: (
     book: BookId,
     isBookmarked: boolean,
@@ -59,7 +65,6 @@ export function seriesBookCommands({
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
     const marked = await commands.markBooks(picked, read);
     if (marked.status === "error") {
-      reportError(marked.error);
       return false;
     }
     readAgain();
@@ -84,11 +89,6 @@ export function seriesBookCommands({
     );
     const bookmarked = results.filter((result) => result.status === "ok");
     const failed = bookmarked.length < toBookmark.length;
-    for (const result of results) {
-      if (result.status === "error") {
-        reportError(result.error);
-      }
-    }
     if (failed) {
       sayBookmarkFailed();
     }
@@ -96,14 +96,32 @@ export function seriesBookCommands({
     return { newlyBookmarked: bookmarked.length, failed };
   }
 
-  async function removeBookmarks(picked: BookId[]): Promise<boolean> {
+  async function removeBookmarks(
+    picked: BookId[],
+  ): Promise<ClearedBookmarks[] | undefined> {
     const cleared = await commands.clearBookmarks(picked);
+    readAgain();
     if (cleared.status === "error") {
-      reportError(cleared.error);
+      sayBookmarkFailed();
+      return undefined;
+    }
+    return cleared.data;
+  }
+
+  async function restoreBookmarks(
+    cleared: readonly ClearedBookmarks[],
+  ): Promise<boolean> {
+    const results = await Promise.all(
+      cleared.map(({ book, pages }) =>
+        commands.bookmarkPages(book, pages, true),
+      ),
+    );
+    readAgain();
+    const isKept = results.every((result) => result.status === "ok");
+    if (!isKept) {
       sayBookmarkFailed();
     }
-    readAgain();
-    return cleared.status === "ok";
+    return isKept;
   }
 
   async function bookmarkFirstPage(
@@ -112,7 +130,6 @@ export function seriesBookCommands({
   ): Promise<boolean> {
     const kept = await commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked);
     if (kept.status === "error") {
-      reportError(kept.error);
       sayBookmarkFailed();
     }
     readAgain();
@@ -136,6 +153,7 @@ export function seriesBookCommands({
     mark,
     bookmark,
     removeBookmarks,
+    restoreBookmarks,
     bookmarkFirstPage,
     remove,
     showFile: (book) => {

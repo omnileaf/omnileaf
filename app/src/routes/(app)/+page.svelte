@@ -524,8 +524,7 @@
     selection.end();
   }
 
-  function sayFailed(error: unknown, title: string): void {
-    reportError(error);
+  function sayFailed(title: string): void {
     notices.show({
       tone: "warning",
       icon: TriangleAlert,
@@ -534,8 +533,8 @@
     });
   }
 
-  function sayLabelsFailed(error: unknown): void {
-    sayFailed(error, m.library_labels_failed());
+  function sayLabelsFailed(): void {
+    sayFailed(m.library_labels_failed());
   }
 
   function markPickedRead(): void {
@@ -1072,7 +1071,7 @@
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
-      sayFailed(removed.error, m.library_remove_failed());
+      sayFailed(m.library_remove_failed());
       return;
     }
     selection.end();
@@ -1087,7 +1086,7 @@
   async function markRead(series: SeriesId[]): Promise<void> {
     const marked = await commands.markSeriesRead(series);
     if (marked.status !== "ok") {
-      sayFailed(marked.error, m.library_mark_read_failed());
+      sayFailed(m.library_mark_read_failed());
       return;
     }
     selection.end();
@@ -1524,7 +1523,7 @@
   <UpdateBanner
     checking={updateCheck}
     release={updateCheck.shownRelease}
-    class="mbe-sm"
+    class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
   />
 {/if}
 <div

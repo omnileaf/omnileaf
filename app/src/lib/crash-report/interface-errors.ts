@@ -1,3 +1,4 @@
+import { thrownWords } from "#lib/errors/thrown-words.ts";
 import type { InterfaceError } from "#lib/ipc/bindings.ts";
 
 const ANNOUNCED_ERROR = "omnileaf:interface-error";
@@ -10,13 +11,10 @@ function isResizeLoopNotice(event: ErrorEvent): boolean {
 }
 
 export function describeInterfaceError(reason: unknown): InterfaceError {
-  if (reason instanceof Error) {
-    return {
-      message: `${reason.name}: ${reason.message}`,
-      stack: reason.stack ?? null,
-    };
-  }
-  return { message: String(reason), stack: null };
+  return {
+    message: thrownWords(reason),
+    stack: reason instanceof Error ? (reason.stack ?? null) : null,
+  };
 }
 
 export function listenForInterfaceErrors(

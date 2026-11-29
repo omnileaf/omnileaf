@@ -74,11 +74,15 @@ export function isFiledInVolume(
   );
 }
 
-export function sectionsOf(books: readonly SampleNumbering[]): SeriesSection[] {
-  return SECTIONS_IN_ORDER.map((section) => ({
-    section,
-    bookCount: books.filter((book) => book.section === section).length,
-  })).filter(({ bookCount }) => bookCount > 0);
+export function sectionsOf(books: readonly ReadNumbering[]): SeriesSection[] {
+  return SECTIONS_IN_ORDER.map((section) => {
+    const held = books.filter(({ numbering }) => numbering.section === section);
+    return {
+      section,
+      bookCount: held.length,
+      readCount: held.filter(({ isRead }) => isRead).length,
+    };
+  }).filter(({ bookCount }) => bookCount > 0);
 }
 
 export interface ReadNumbering {

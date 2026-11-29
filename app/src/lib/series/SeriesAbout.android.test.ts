@@ -317,9 +317,9 @@ const EVERY_KIND: SeriesOverview = {
   ...OVERVIEW,
   bookCount: 20,
   sections: [
-    { section: "volumes", bookCount: 12 },
-    { section: "chapters", bookCount: 6 },
-    { section: "specials", bookCount: 2 },
+    { section: "volumes", bookCount: 12, readCount: 0 },
+    { section: "chapters", bookCount: 6, readCount: 0 },
+    { section: "specials", bookCount: 2, readCount: 0 },
   ],
   volumesRead: { volumes: 12, read: 9 },
 };
