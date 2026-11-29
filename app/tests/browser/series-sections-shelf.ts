@@ -43,7 +43,7 @@ function readInVolume(book: WireBook): number | null {
 
 function fileName(book: ShelvedBook): string {
   const first = String(book.numbers?.first ?? 0).padStart(2, "0");
-  return book.title ?? `${SERIES_TITLE} ${book.kind} ${first}.cbz`;
+  return book.title ?? `${SERIES_TITLE} ${book.kind ?? "book"} ${first}.cbz`;
 }
 
 const SPECIALS_FIRST = 0;
