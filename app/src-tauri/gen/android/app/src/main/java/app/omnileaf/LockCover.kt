@@ -33,6 +33,7 @@ private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 internal const val SCROLLER_ACCESSIBILITY = View.IMPORTANT_FOR_ACCESSIBILITY_YES
 internal const val IS_SCROLLER_KEY_FOCUSABLE = false
+internal const val IS_COVER_FOCUS_HIGHLIGHTED = false
 
 internal class LockCover(
     private val activity: Activity,
@@ -98,6 +99,7 @@ internal class LockCover(
                 isFillViewport = true
                 isFocusable = IS_SCROLLER_KEY_FOCUSABLE
                 importantForAccessibility = SCROLLER_ACCESSIBILITY
+                defaultFocusHighlightEnabled = IS_COVER_FOCUS_HIGHLIGHTED
                 addView(column, FrameLayout.LayoutParams(MATCH, WRAP))
             }
         val root =
@@ -106,6 +108,7 @@ internal class LockCover(
                 isClickable = true
                 isFocusable = true
                 isFocusableInTouchMode = true
+                defaultFocusHighlightEnabled = IS_COVER_FOCUS_HIGHLIGHTED
                 addView(scroller, FrameLayout.LayoutParams(MATCH, MATCH))
             }
         keepClearOfSystemAreas(root, column)

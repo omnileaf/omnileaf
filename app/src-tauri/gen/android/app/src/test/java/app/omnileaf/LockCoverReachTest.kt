@@ -11,4 +11,9 @@ class LockCoverReachTest {
 
         assertEquals(listOf(View.IMPORTANT_FOR_ACCESSIBILITY_YES, false), reach)
     }
+
+    @Test
+    fun `draws no focus veil over the cover or its scroll area when a key moves focus`() {
+        assertEquals(false, IS_COVER_FOCUS_HIGHLIGHTED)
+    }
 }
