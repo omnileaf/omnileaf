@@ -53,20 +53,3 @@ export function groupSeconds({ entries }: HistoryGroup): number {
   );
   return [...perDay.values()].reduce((sum, seconds) => sum + seconds, 0);
 }
-
-export interface ShownGroup {
-  readonly group: HistoryGroup;
-  readonly entries: readonly HistoryEntry[];
-}
-
-export function groupsShowing(
-  groups: readonly HistoryGroup[],
-  shown: number,
-): readonly ShownGroup[] {
-  let before = 0;
-  return groups.flatMap((group) => {
-    const entries = group.entries.slice(0, Math.max(0, shown - before));
-    before += group.entries.length;
-    return entries.length === 0 ? [] : [{ group, entries }];
-  });
-}

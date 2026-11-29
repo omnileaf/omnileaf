@@ -6,7 +6,6 @@ import { screenshotModeTurned } from "../../../tests/components/screenshot-mode.
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import AppNavigation from "./AppNavigation.svelte";
 import type { Section } from "./sections.ts";
-import { tabArrival } from "./tab-arrival.svelte.ts";
 
 const NavigationWithAppContext = WithAppContext<
   ComponentProps<typeof AppNavigation>
@@ -60,22 +59,4 @@ test("fills only the current section's icon", async () => {
   for (const label of ["Library", "History", "Settings"]) {
     expect(filledIn(label)).toBe(false);
   }
-});
-
-test("says a tab is arriving from the change of section until the tab bar is still", async () => {
-  const screen = await renderNavigation("library");
-
-  await screen.rerender({ pageProps: { current: "history" } });
-  const isArrivingAtOnce = tabArrival.isArriving;
-
-  expect(isArrivingAtOnce).toBe(true);
-  await expect.poll(() => tabArrival.isArriving).toBe(false);
-});
-
-test("says no tab is arriving when the section stays the same", async () => {
-  const screen = await renderNavigation("library");
-
-  await screen.rerender({ pageProps: { current: "library" } });
-
-  expect(tabArrival.isArriving).toBe(false);
 });

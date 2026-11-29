@@ -22,7 +22,6 @@
   import {
     groupSeconds,
     type HistoryGroupName,
-    groupsShowing,
     historyGroups,
   } from "#lib/history/history-groups.ts";
   import { readingTime } from "#lib/history/reading-time.ts";
@@ -43,8 +42,6 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
-  import { FrameFill } from "#lib/paging/frame-fill.svelte.ts";
-  import { tabArrival } from "#lib/navigation/tab-arrival.svelte.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -104,17 +101,6 @@
   );
   const groups = $derived(
     listed === undefined ? [] : historyGroups(listed.items, calendar),
-  );
-  const fill = new FrameFill({
-    total: () => listed?.items.length ?? 0,
-    isHeld: () => tabArrival.isArriving,
-  });
-  const shownGroups = $derived(groupsShowing(groups, fill.shown));
-  const isFilling = $derived(
-    listed !== undefined && listed.items.length > 0 && fill.shown === 0,
-  );
-  const isFilled = $derived(
-    listed !== undefined && fill.shown === listed.items.length,
   );
 
   const actions: HistoryEntryActions = {
@@ -333,7 +319,7 @@
 
 {#if history.list.kind === "failed"}
   <p class="mbs-sm text-muted">{m.history_failed()}</p>
-{:else if history.list.kind === "loading" || isFilling}
+{:else if history.list.kind === "loading"}
   <div
     role="status"
     aria-label={m.history_loading()}
@@ -380,7 +366,7 @@
     class="mbs-md flex flex-col gap-md large:mbs-lg android:max-medium:mbs-none android:max-medium:gap-none"
     onkeydown={moveThroughEntries}
   >
-    {#each shownGroups as { group, entries }, index (group.name)}
+    {#each groups as group, index (group.name)}
       <section aria-labelledby={`${headingId}-${String(index)}`}>
         <div
           class="flex items-baseline justify-between px-xs android:px-none android:pbs-lg android:pbe-sm"
@@ -401,7 +387,7 @@
           aria-labelledby={`${headingId}-${String(index)}`}
           class="flex flex-col large:divide-y large:divide-border"
         >
-          {#each entries as entry (entry.book)}
+          {#each group.entries as entry (entry.book)}
             <HistoryEntryRow
               {entry}
               group={group.name}
@@ -414,7 +400,7 @@
         </ul>
       </section>
     {/each}
-    {#if !listed.isComplete && isFilled}
+    {#if !listed.isComplete}
       {#key listed.items.length}
         <div
           aria-hidden="true"
