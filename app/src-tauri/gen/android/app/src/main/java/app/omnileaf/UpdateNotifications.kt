@@ -51,7 +51,7 @@ internal class UpdateNotifications(
             .Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_update)
             .setContentTitle(shown.titleFor(release.version))
-            .setContentText(release.headline)
+            .withBody(UpdateNoticeBody.of(release))
             .setContentIntent(openApp())
             .setAutoCancel(true)
             .setDeleteIntent(answer(UpdateNoticeAction.SNOOZE, version))
