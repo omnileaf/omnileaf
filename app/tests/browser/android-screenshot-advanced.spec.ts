@@ -46,6 +46,7 @@ test.describe("Screenshot mode on an Android phone", { tag: "@native" }, () => {
     expect(titleBox.x - box.x).toBeCloseTo(24, 0);
     await expect(title).toHaveCSS("font-size", "22px");
     await expect(title).toHaveCSS("line-height", "28px");
+    await expect(title).toHaveCSS("letter-spacing", "normal");
     await expect(title).toHaveCSS(
       "color",
       await tokenColour(page, "--color-on-accent-soft"),

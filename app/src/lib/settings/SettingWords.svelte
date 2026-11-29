@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { cn } from "#lib/components/cn.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 
   import { LIST_LINE, LIST_TITLE, LIST_WORDS } from "./grouped-rows-look.ts";
@@ -61,7 +62,7 @@
 </script>
 
 <span bind:this={words} class={[classes.words, className]}>
-  <span id="{id}-label" class={[classes.label, labelClass]}>{label}</span>
+  <span id="{id}-label" class={cn(classes.label, labelClass)}>{label}</span>
   {#if description !== undefined}
     <span id="{id}-description" class={classes.description}>{description}</span>
   {/if}
