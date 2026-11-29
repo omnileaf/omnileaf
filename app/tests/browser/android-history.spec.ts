@@ -487,6 +487,34 @@ test.describe(
       await expect(title).toBeVisible();
       expect((await boxOf(title)).height).toBe(EMPTY_TITLE_LINE);
     });
+
+    test("centres the no-match note between the bar and the navigation bar", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const bar = await boxOf(
+        page
+          .getByRole("searchbox", { name: "Search History" })
+          .locator("xpath=ancestor::div[2]"),
+      );
+      const navigation = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      const icon = await boxOf(
+        page.locator('[data-slot="empty"] [data-slot="empty-media"]'),
+      );
+      const words = await boxOf(
+        page.getByText("History searches series and book titles."),
+      );
+      const noteCentre = (icon.y + words.y + words.height) / 2;
+      const gapCentre = (bar.y + bar.height + navigation.y) / 2;
+
+      expect(Math.abs(noteCentre - gapCentre)).toBeLessThanOrEqual(1);
+    });
   },
 );
 
