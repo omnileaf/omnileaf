@@ -2134,6 +2134,7 @@
       }
     }
   ],
+  "creator_no_series": "No series in your library",
   "creator_series_list": "Series by {name}",
   "creator_empty": "No series by {name} in your library",
   "creator_empty_body": "Their files may have moved or been removed. Nothing else in your library has changed.",
@@ -2149,11 +2150,16 @@
   "series_show_folder": "Show the folder",
   "series_show_in_folder": "Show in folder",
   "series_no_match": "No book in this series matches “{search}”.",
+  "series_no_volume_match": "No volume matches “{search}”.",
+  "series_no_chapter_match": "No chapter matches “{search}”.",
+  "series_no_special_match": "No special matches “{search}”.",
   "series_find_book": "Find a book",
   "series_sort": "Sort: {order}",
   "series_show_choice": "Show: {shown}",
   "series_order_first_first": "In order",
   "series_order_last_first": "Last first",
+  "series_order_newest_first": "Newest first",
+  "series_ordered_line": "{order} · {line}",
   "series_column_book": "Book",
   "series_column_added": "Added",
   "series_column_progress": "Progress",
@@ -2232,6 +2238,30 @@
       "declarations": ["input read", "local formattedRead = read: number"],
       "match": {
         "*": "{formattedRead} read"
+      }
+    }
+  ],
+  "series_in_folder_and_read": [
+    {
+      "declarations": [
+        "input inFolder",
+        "input read",
+        "local formattedInFolder = inFolder: number",
+        "local formattedRead = read: number"
+      ],
+      "match": {
+        "*": "{formattedInFolder} in the folder · {formattedRead} read"
+      }
+    }
+  ],
+  "series_after_volume": [
+    {
+      "declarations": [
+        "input number",
+        "local formattedNumber = number: number"
+      ],
+      "match": {
+        "*": "After Volume {formattedNumber}"
       }
     }
   ],
