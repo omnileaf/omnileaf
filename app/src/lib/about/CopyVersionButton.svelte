@@ -12,6 +12,8 @@
 <CopyButton
   {copying}
   look="about-copy"
+  class={look === "android" &&
+    "native-target block-native-button inline-native-button"}
   iconSize={ROW_ICON_SIZES[look]}
   hidesLabel
   labels={{

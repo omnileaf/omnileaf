@@ -77,12 +77,24 @@
 
 <SectionHeading title={m.about_title()} />
 <div
-  class="mbs-pane-gap flex flex-col gap-xl android:mbs-none two-pane:max-inline-section"
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none two-pane:max-inline-section",
+    look === "android" ? "gap-none" : "gap-xl",
+  ]}
 >
   {#if offersUpdateCheck(data.appInfo) && updateCheck.shownRelease !== undefined}
-    <UpdateBanner checking={updateCheck} release={updateCheck.shownRelease} />
+    <UpdateBanner
+      checking={updateCheck}
+      release={updateCheck.shownRelease}
+      class={look === "android" && "mbs-sm"}
+    />
   {/if}
-  <div class="flex flex-col items-center gap-xs text-center min-inline-none">
+  <div
+    class={[
+      "flex flex-col items-center text-center min-inline-none",
+      look === "android" ? "gap-sm py-xl" : "gap-xs",
+    ]}
+  >
     <img
       src={appIcon}
       alt=""
@@ -90,23 +102,30 @@
         ? "block-pane-app-icon inline-pane-app-icon"
         : [
             "block-app-icon inline-app-icon",
-            look === "android" && "rounded-full",
+            look === "android" && "mbe-sm rounded-full",
           ]}
     />
     <h2
       class={[
-        "mbs-xs wrap-anywhere",
+        "wrap-anywhere",
         look === "android"
           ? "text-app-name font-regular"
           : [
-              "font-bold",
+              "mbs-xs font-bold",
               look === "phone" ? "text-app-name" : "text-group-title",
             ],
       ]}
     >
       {m.app_name()}
     </h2>
-    <p class="text-footnote text-muted select-text">
+    <p
+      class={[
+        "text-muted select-text",
+        look === "android"
+          ? "text-native-row-subtitle/native-row-subtitle"
+          : "text-footnote",
+      ]}
+    >
       {versionLine}
     </p>
   </div>
@@ -182,7 +201,12 @@
     </ul>
     <AboutFailures {copying} {opening} />
   </div>
-  <p class="px-md text-center text-footnote text-muted">
+  <p
+    class={[
+      "px-md text-center text-footnote text-muted",
+      look === "android" && "pbs-xl",
+    ]}
+  >
     {m.about_licence()}
   </p>
 </div>

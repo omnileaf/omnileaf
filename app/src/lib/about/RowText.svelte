@@ -33,7 +33,7 @@
 </script>
 
 {#if look === "android"}
-  <MaterialIcon name={iconName} class="shrink-0" />
+  <MaterialIcon name={iconName} class="shrink-0 text-muted" />
 {:else}
   <ItemMedia aria-hidden="true" class="shrink-0">
     <Icon size={ROW_ICON_SIZES[look]} />
