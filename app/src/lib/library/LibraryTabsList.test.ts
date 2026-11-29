@@ -277,12 +277,12 @@ test("ends a category's menu with Rename and then Delete in the danger colour", 
   ]);
   const remove = screen.getByRole("menuitem", { name: "Delete" }).element();
   expect(remove.classList.contains("text-danger")).toBe(true);
-  expect(remove.querySelector("svg")).not.toBeNull();
+  expect(remove.querySelector("[data-icon='trash']")).not.toBeNull();
   expect(
     screen
       .getByRole("menuitem", { name: "Rename" })
       .element()
-      .querySelector("svg"),
+      .querySelector("[data-icon='pencil']"),
   ).not.toBeNull();
   expect(
     document.querySelectorAll('[role="menu"] [role="separator"]'),
