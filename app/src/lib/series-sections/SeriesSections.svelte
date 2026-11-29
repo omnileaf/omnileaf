@@ -36,6 +36,7 @@
     shownSection,
   } from "./section-listing";
   import type { ChapterVolumes } from "./chapter-volumes";
+  import { holdScrollPlace } from "./scroll-place";
   import { numberedSections, sectionHeading } from "./section-heading";
   import { tabWords } from "./section-names";
   import { showsSectionNotes } from "./section-note";
@@ -103,9 +104,14 @@
   let heldPanel = $state<number | undefined>();
   let heldThroughTabChange = $state<number | undefined>();
   const heldPanelSize = $derived(
-    heldPanel === undefined && heldThroughTabChange === undefined
+    heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+  );
+  let tabsArea = $state<HTMLElement | null>(null);
+  let releaseScrollPlace: (() => void) | undefined;
+  const heldTabsSize = $derived(
+    heldThroughTabChange === undefined
       ? undefined
-      : `${String(Math.max(heldPanel ?? 0, heldThroughTabChange ?? 0))}px`,
+      : `min-block-size: ${String(heldThroughTabChange)}px`,
   );
   let isFinding = $state(false);
   let isSorting = $state(false);
@@ -127,6 +133,10 @@
     onListing(change);
   }
 
+  $effect(() => () => {
+    releaseScrollPlace?.();
+  });
+
   $effect(() => {
     if (heldThroughTabChange === undefined) {
       return undefined;
@@ -136,6 +146,8 @@
       return undefined;
     }
     return afterNextPaint(() => {
+      releaseScrollPlace?.();
+      releaseScrollPlace = undefined;
       heldThroughTabChange = undefined;
     });
   });
@@ -249,9 +261,11 @@
     };
   }
 
-  function holdPanelThroughTabChange(): void {
-    if (panelArea !== null) {
-      heldThroughTabChange = panelArea.offsetHeight;
+  function holdTabsThroughTabChange(): void {
+    if (tabsArea !== null) {
+      releaseScrollPlace?.();
+      releaseScrollPlace = holdScrollPlace(tabsArea);
+      heldThroughTabChange = tabsArea.offsetHeight;
     }
   }
 
@@ -297,10 +311,12 @@
 
 {#if tabs.length > 0 && section !== undefined}
   <Tabs
+    bind:ref={tabsArea}
+    style={heldTabsSize}
     value={section}
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
-        holdPanelThroughTabChange();
+        holdTabsThroughTabChange();
         search = "";
         heldPanel = undefined;
         const chosenView = sectionView(
