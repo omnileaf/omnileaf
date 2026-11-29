@@ -15,7 +15,7 @@ const SPECIALS: ShelvedBook[] = [
   { kind: "special", title: "Summer Short" },
   { kind: "special", title: "Art Book" },
 ];
-const SCROLLED_PAST_TABS_PX = 400;
+const TABS_BELOW_THE_TOP_PX = 200;
 const WIDE_ENOUGH_FOR_TABS = 1100;
 const SETTLED_FRAMES = 30;
 
@@ -44,7 +44,7 @@ async function openScrolledSeries(page: Page): Promise<void> {
   await expect(
     page.getByRole("tabpanel").getByRole("listitem").first(),
   ).toBeVisible();
-  await scroller(page).evaluate(async (main, past) => {
+  await scroller(page).evaluate(async (main, below) => {
     const tablist = document.querySelector('[role="tablist"]');
     if (!(tablist instanceof HTMLElement)) {
       throw new Error("no tabs");
@@ -53,9 +53,9 @@ async function openScrolledSeries(page: Page): Promise<void> {
       tablist.getBoundingClientRect().top -
       main.getBoundingClientRect().top +
       main.scrollTop;
-    main.scrollTo({ top: top + past });
+    main.scrollTo({ top: top - below });
     await new Promise((settled) => requestAnimationFrame(settled));
-  }, SCROLLED_PAST_TABS_PX);
+  }, TABS_BELOW_THE_TOP_PX);
 }
 
 async function watchScroll(page: Page): Promise<void> {
@@ -82,9 +82,6 @@ async function watched(page: Page): Promise<Watch> {
 
 async function choose(page: Page, name: string, hasTouch: boolean) {
   const tab = tabs(page).getByRole("tab", { name: new RegExp(`^${name}`) });
-  await tab.evaluate((element) => {
-    element.scrollIntoView({ block: "nearest" });
-  });
   if (hasTouch) {
     await tab.tap();
   } else {
@@ -122,9 +119,6 @@ test.describe(
       hasTouch,
     }) => {
       await openScrolledSeries(page);
-      await tabs(page).evaluate((list) => {
-        list.scrollIntoView({ block: "nearest" });
-      });
       const place = await scroller(page).evaluate((main) => main.scrollTop);
       expect(place).toBeGreaterThan(0);
       await watchScroll(page);
@@ -143,9 +137,6 @@ test.describe(
       hasTouch,
     }) => {
       await openScrolledSeries(page);
-      await tabs(page).evaluate((list) => {
-        list.scrollIntoView({ block: "nearest" });
-      });
       const place = await scroller(page).evaluate((main) => main.scrollTop);
       await watchScroll(page);
 
@@ -162,9 +153,6 @@ test.describe(
       page,
     }) => {
       await openScrolledSeries(page);
-      await tabs(page).evaluate((list) => {
-        list.scrollIntoView({ block: "nearest" });
-      });
       const place = await scroller(page).evaluate((main) => main.scrollTop);
       await tabs(page)
         .getByRole("tab", { selected: true })
