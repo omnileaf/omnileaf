@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -10,6 +10,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { screenshotModeTurned } from "../../../tests/components/screenshot-mode";
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import ReadingSettingsHarness from "./ReadingSettingsHarness.svelte";
+import SheetSwitchRowHarness from "./SheetSwitchRowHarness.svelte";
 
 const SheetWithAppContext = WithAppContext<{ platform: Platform }>;
 
@@ -201,23 +202,14 @@ test("puts Screens a minute above a Material slider as wide as the sheet's rows"
 });
 
 const TEXT_SCALES = [1, 1.3, 2] as const;
-
-function linesIn(found: HTMLElement): number {
-  const words = asElement(found.firstElementChild);
-  return Array.from(words.children).reduce((sum, child) => {
-    const lineHeight = Number.parseFloat(getComputedStyle(child).lineHeight);
-    return sum + Math.round(child.getBoundingClientRect().height / lineHeight);
-  }, 0);
-}
-
-function switchOffset(found: HTMLElement): { top: number; centre: number } {
-  const box = found.getBoundingClientRect();
-  const track = trackOf(found);
-  return {
-    top: track.top - box.top,
-    centre: track.top + track.height / 2 - (box.top + box.height / 2),
-  };
-}
+const CENTRED = "centred";
+const AT_THE_TITLE = "at the title";
+const ROWS_OF_KNOWN_LINES = [
+  ["a title alone", CENTRED, undefined],
+  ["a title over one line", CENTRED, "B"],
+  ["a title over two lines", AT_THE_TITLE, "B\nB"],
+  ["a title over three lines", AT_THE_TITLE, "B\nB\nB"],
+] as const;
 
 function framesPassed(): Promise<void> {
   return new Promise((done) => {
@@ -229,21 +221,32 @@ function framesPassed(): Promise<void> {
   });
 }
 
-test.each(TEXT_SCALES)(
-  "centres a two-line row's switch and lines a longer row's up with its title at %sx text",
-  async (scale) => {
-    await openSheet();
-    document.documentElement.style.setProperty("--text-scale", String(scale));
-    await framesPassed();
+function switchPlace(found: HTMLElement): string {
+  const box = found.getBoundingClientRect();
+  const track = trackOf(found);
+  const centreOffset =
+    track.top + track.height / 2 - (box.top + box.height / 2);
+  if (Math.round(centreOffset) === 0) {
+    return CENTRED;
+  }
+  return Math.round(track.top - box.top) === THREE_LINE_PADDING
+    ? AT_THE_TITLE
+    : `${String(Math.round(track.top - box.top))}px down`;
+}
 
-    const offsets = ["Skip Up next", "Learn my reading speed"].map((name) => {
-      const found = row(name);
-      const offset = switchOffset(found);
-      return linesIn(found) <= 2
-        ? Math.round(offset.centre)
-        : Math.round(offset.top) - THREE_LINE_PADDING;
-    });
+describe.each(TEXT_SCALES)("at %sx text", (scale) => {
+  test.each(ROWS_OF_KNOWN_LINES)(
+    "places the switch of %s %s",
+    async (_name, place, line) => {
+      document.body.replaceChildren();
+      followCorePlatform("android");
+      document.documentElement.dataset.theme = "dark";
+      document.documentElement.style.setProperty("--text-scale", String(scale));
+      await page.viewport(PHONE.width, PHONE.height);
+      await render(SheetSwitchRowHarness, { line });
+      await framesPassed();
 
-    expect(offsets).toEqual([0, 0]);
-  },
-);
+      expect(switchPlace(row("A"))).toBe(place);
+    },
+  );
+});
