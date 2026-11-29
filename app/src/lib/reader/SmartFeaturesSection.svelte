@@ -3,7 +3,6 @@
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
-  import { Switch } from "#lib/components/ui/switch/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -15,6 +14,11 @@
   import { DISABLED_ROW, TINTED } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
+  import {
+    type SheetSwitchRowLook,
+    TODAYS_SWITCH_ROW,
+  } from "./sheet-switch-row-look.ts";
+  import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import {
     getSmartFeatures,
     type SmartFeature,
@@ -36,8 +40,6 @@
 
   const ROW =
     "flex items-center py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
-  const SWITCH_ROW = `${ROW} gap-md`;
 
   const FLUSH_ACTION_ROW = `${FLUSH_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body min-block-native-row`;
 
@@ -64,6 +66,16 @@
       description: "text-caption text-muted",
     },
   } satisfies Record<Size, Look>;
+
+  const SWITCH_ROWS = {
+    small: TODAYS_SWITCH_ROW,
+    regular: {
+      ...TODAYS_SWITCH_ROW,
+      label: LOOKS.regular.label,
+      line: LOOKS.regular.description,
+    },
+    flat: TODAYS_SWITCH_ROW,
+  } satisfies Record<Size, SheetSwitchRowLook>;
 
   const FLUSH_LOOK = {
     section: "",
@@ -186,29 +198,16 @@
           bleeds
         />
       {:else}
-        <Switch
-          bind:checked={
-            () => isOn,
-            (turnedOn: boolean) => {
-              features.turn(feature, turnedOn);
-            }
-          }
+        <SheetSwitchRow
+          {label}
+          line={description}
+          {isOn}
           disabled={isDisabled}
-          aria-labelledby="{id}-{feature}"
-          aria-describedby={description === undefined
-            ? undefined
-            : `${id}-${feature}-description`}
-          class={[SWITCH_ROW, isDisabled && "text-muted"]}
-        >
-          <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-            <span id="{id}-{feature}" class={look.label}>{label}</span>
-            {#if description !== undefined}
-              <span id="{id}-{feature}-description" class={look.description}>
-                {description}
-              </span>
-            {/if}
-          </span>
-        </Switch>
+          look={SWITCH_ROWS[size]}
+          onToggle={(turnedOn: boolean) => {
+            features.turn(feature, turnedOn);
+          }}
+        />
       {/if}
     {/each}
     {#if offersTurnAllOff}
