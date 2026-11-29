@@ -374,7 +374,11 @@
       </p>
     {/if}
   {/if}
-  <div class={isInCard ? "mbs-sm" : "contents"}>
+  <div
+    class={isInCard
+      ? "mbs-sm android:max-medium:has-[>[role=status]:empty]:mbs-none"
+      : "contents"}
+  >
     <FolderNotice
       {adding}
       {notices}

@@ -33,6 +33,7 @@ const ICON_BUTTON = 40;
 const BUTTON_GAP = 8;
 const ROW_END = 366;
 const ROW_INSET = 12;
+const GROUP_GAP = 8;
 
 test.use({
   backend: {
@@ -107,6 +108,21 @@ test.describe(
       expect((await boxOf(row.getByText("Comics", { exact: true }))).y).toBe(
         rowBox.y + ROW_INSET,
       );
+    });
+
+    test("leaves 8px under Add a folder before the next group's rule", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library");
+      const add = page.getByRole("button", { name: "Add a folder" });
+      const rescans = page
+        .getByRole("button", { name: /^Rescan folders/ })
+        .locator("xpath=ancestor::*[@data-settings-group][1]");
+
+      const addBox = await boxOf(add);
+      const rule = (await boxOf(rescans)).y;
+
+      expect(rule - (addBox.y + addBox.height)).toBe(GROUP_GAP);
     });
 
     for (const colorScheme of ["light", "dark"] as const) {

@@ -31,7 +31,7 @@
 </script>
 
 <div
-  class="mbs-sm flex flex-wrap items-baseline justify-between gap-x-sm px-xs"
+  class="mbs-sm flex flex-wrap items-baseline justify-between gap-x-sm px-xs android:max-medium:mbs-none android:max-medium:has-[>[role=status]>p]:mbs-sm"
 >
   <div role="status" class="flex-1">
     {#if shown?.kind === "finding" || shown?.kind === "reading"}
