@@ -4,6 +4,8 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  FAKE_APP_VERSION,
+  FAKE_REPORT_CODE,
   MEDIUM_MIN_WIDTH,
   tabTo,
   test,
@@ -27,6 +29,8 @@ const WAYS = ["Open on GitHub", "Copy report", "Save as a file"] as const;
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 const SCREENS = { phone: PHONE, tablet: TABLET } as const;
+const TABLET_GAP_UNDER_SEND = 17;
+const PHONE_GAP_UNDER_SEND = 9;
 
 const HINTED_ROWS = ["Version and device", "Log"] as const;
 
@@ -80,6 +84,100 @@ test.describe(
         "background-color",
         "rgba(0, 0, 0, 0)",
       );
+    });
+
+    test("leaves 8px and a line under Send to Omnileaf's note", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+
+      await expect
+        .poll(() => gapUnderSend(page))
+        .toBeCloseTo(PHONE_GAP_UNDER_SEND, 0);
+    });
+
+    test("sets Send to Omnileaf's note 12px under it", async ({ page }) => {
+      await page.goto("/settings/about/report");
+      const send = page.getByRole("button", { name: "Send to Omnileaf" });
+      const sendBox = await boxOf(send);
+      const note = await boxOf(page.getByText(/^No account needed/));
+
+      expect(note.y - (sendBox.y + sendBox.height)).toBeCloseTo(12, 0);
+    });
+
+    test("starts what the report holds right under the intro", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const intro = await boxOf(
+        page.getByText(/^Nothing is sent until you choose/),
+      );
+      const rows = await boxOf(
+        page.getByRole("region", { name: "What's included" }),
+      );
+
+      expect(rows.y - (intro.y + intro.height)).toBeCloseTo(0, 0);
+    });
+
+    test.describe("with a log to show", () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          problemReport: () => ({
+            code: FAKE_REPORT_CODE,
+            version: FAKE_APP_VERSION,
+            system: null,
+            log: ["opened the library"],
+          }),
+        },
+      });
+
+      test("sets the log's Show as a 40px plain button in 14px type, 24px in from the end", async ({
+        page,
+      }) => {
+        await page.goto("/settings/about/report");
+        const show = page.getByRole("button", { name: "Show" });
+        const box = await boxOf(show);
+
+        expect(box.height).toBeCloseTo(40, 0);
+        expect(PHONE.width - (box.x + box.width)).toBeCloseTo(24, 0);
+        await expect(show).toHaveCSS("font-size", "14px");
+        await expect(show).toHaveCSS(
+          "color",
+          await tokenColour(page, "--native-color-on-button-plain"),
+        );
+      });
+    });
+
+    test("sets the reply email's hint in 12/16 type, 16px into the field", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const field = await boxOf(
+        page.getByRole("textbox", { name: REPLY_EMAIL }),
+      );
+      const hint = page.getByText(/^Used only to answer you/);
+      const start = await hint.evaluate((element) =>
+        parseFloat(getComputedStyle(element).paddingInlineStart),
+      );
+
+      await expect(hint).toHaveCSS("font-size", "12px");
+      await expect(hint).toHaveCSS("line-height", "16px");
+      expect((await boxOf(hint)).x + start - field.x).toBeCloseTo(16, 0);
+    });
+
+    test("sets Send to Omnileaf 56px tall in 16px type with a 24px icon", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const send = page.getByRole("button", { name: "Send to Omnileaf" });
+
+      expect((await boxOf(send)).height).toBeCloseTo(56, 0);
+      await expect(send).toHaveCSS("font-size", "16px");
+      expect(await boxOf(send.locator("[data-icon=send]"))).toMatchObject({
+        width: 24,
+        height: 24,
+      });
     });
 
     test("fills Send to Omnileaf in the accent, full width", async ({
@@ -241,16 +339,12 @@ test.describe(
       }
     }
 
-    test("leaves the same gap under Send to Omnileaf as on a phone", async ({
-      page,
-    }) => {
-      await page.setViewportSize(PHONE);
+    test("keeps its own 17px gap under Send to Omnileaf", async ({ page }) => {
       await page.goto("/settings/about/report");
-      const onPhone = await gapUnderSend(page);
 
-      await page.setViewportSize(TABLET);
-
-      await expect.poll(() => gapUnderSend(page)).toBeCloseTo(onPhone, 0);
+      await expect
+        .poll(() => gapUnderSend(page))
+        .toBeCloseTo(TABLET_GAP_UNDER_SEND, 0);
     });
   },
 );

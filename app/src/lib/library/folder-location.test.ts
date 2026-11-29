@@ -131,8 +131,24 @@ test("names the top of the Android internal storage on its own", () => {
   expect(onAndroid("/storage/emulated/0")).toBe("Internal storage");
 });
 
-test("keeps the path of an Android folder outside the shared storage", () => {
-  expect(onAndroid("/data/user/0/app.omnileaf/files/Omnileaf")).toBe(
-    "/data/user/0/app.omnileaf/files/Omnileaf",
+test("names the Android home folder in the app's own storage as app storage", () => {
+  expect(onAndroid("/data/user/0/app.omnileaf")).toBe("App storage");
+});
+
+test("names the folders inside the app's own storage under app storage", () => {
+  expect(onAndroid("/data/data/app.omnileaf/files/Omnileaf")).toBe(
+    "App storage › files › Omnileaf",
+  );
+});
+
+test("names the app's own storage of a second Android user as app storage", () => {
+  expect(onAndroid("/data/user/10/app.omnileaf")).toBe("App storage");
+});
+
+test("keeps the path of a linked Android folder outside the shared storage", () => {
+  const path = "/data/user/0/app.omnileaf/files/Omnileaf";
+
+  expect(folderLocation({ kind: "linked", location: path }, "android")).toBe(
+    path,
   );
 });

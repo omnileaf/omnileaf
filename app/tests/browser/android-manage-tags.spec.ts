@@ -51,7 +51,7 @@ test.describe("Manage tags on an Android phone", { tag: "@native" }, () => {
     );
   });
 
-  test("lists the tags flat, each a 16px name over a 14px count with Rename and Delete 48px buttons at the end", async ({
+  test("lists the tags flat, each a 16px name over a 14px count with Rename and Delete 40px buttons at the end", async ({
     page,
   }) => {
     await page.goto("/settings/library/tags");
@@ -69,8 +69,67 @@ test.describe("Manage tags on an Android phone", { tag: "@native" }, () => {
     await expect(count).toHaveCSS("font-size", "14px");
     await expect(count).toHaveCSS("line-height", "20px");
     expect((await boxOf(row)).height).toBeGreaterThanOrEqual(72);
-    expect(await boxOf(rename)).toMatchObject({ width: 48, height: 48 });
-    expect(await boxOf(remove)).toMatchObject({ width: 48, height: 48 });
+    expect(await boxOf(rename)).toMatchObject({ width: 40, height: 40 });
+    expect(await boxOf(remove)).toMatchObject({ width: 40, height: 40 });
     expect((await boxOf(name)).x - (await boxOf(row)).x).toBeCloseTo(16, 0);
+  });
+
+  test("puts Rename and Delete 8px apart, 24px in from the end, with 24px muted icons", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    const row = page
+      .getByRole("list", { name: "Tags" })
+      .getByRole("listitem")
+      .filter({ hasText: "Seinen" });
+    const rowBox = await boxOf(row);
+    const rename = await boxOf(
+      row.getByRole("button", { name: "Rename Seinen" }),
+    );
+    const remove = await boxOf(
+      row.getByRole("button", { name: "Delete Seinen" }),
+    );
+    const icons = row.getByRole("button").locator("[data-icon]");
+
+    expect(remove.x - (rename.x + rename.width)).toBeCloseTo(8, 0);
+    expect(rowBox.x + rowBox.width - (remove.x + remove.width)).toBeCloseTo(
+      24,
+      0,
+    );
+    for (const icon of await icons.all()) {
+      expect(await boxOf(icon)).toMatchObject({ width: 24, height: 24 });
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    }
+  });
+
+  test("leads the search field with a 24px icon in the text colour, the words 56px in", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    const field = page.getByRole("searchbox", { name: "Find a tag" });
+    const pill = field.locator("xpath=..");
+    const icon = pill.locator("[data-icon=search]");
+
+    expect(await boxOf(icon)).toMatchObject({ width: 24, height: 24 });
+    await expect(icon).toHaveCSS(
+      "color",
+      await field.evaluate((element) => getComputedStyle(element).color),
+    );
+    expect((await boxOf(field)).x - (await boxOf(pill)).x).toBeCloseTo(56, 0);
+  });
+
+  test("starts the tags 60px under the search field, past an 8px gap and the count line", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    const pill = await boxOf(
+      page.getByRole("searchbox", { name: "Find a tag" }).locator("xpath=.."),
+    );
+    const list = await boxOf(page.getByRole("list", { name: "Tags" }));
+
+    expect(list.y - (pill.y + pill.height)).toBeCloseTo(60, 0);
   });
 });

@@ -338,7 +338,14 @@ const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
 const TOUCH_PRIMARY_HEIGHT = 52;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
-const STACKED_BUTTON_GAP = 6;
+const PHONE_STACKED_BUTTON_GAP = 8;
+const TABLET_STACKED_BUTTON_GAP = 6;
+
+function stackedButtonGap(page: Page): number {
+  return viewportOf(page).width < MEDIUM_MIN_WIDTH
+    ? PHONE_STACKED_BUTTON_GAP
+    : TABLET_STACKED_BUTTON_GAP;
+}
 const LARGE_TEXT_SCALE = 1.3;
 
 test.describe("buttons on a desktop", () => {
@@ -384,7 +391,9 @@ test.describe("buttons on android", () => {
     expect(shape.radius).toBeGreaterThanOrEqual(ANDROID_PRIMARY_HEIGHT / 2);
   });
 
-  test("stacks Continue 6px over Skip on a phone", async ({ page }) => {
+  test("stacks Continue 8px over Skip on a phone and 6px on a tablet", async ({
+    page,
+  }) => {
     test.skip(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH,
       "the full-screen step's stack of buttons",
@@ -397,7 +406,7 @@ test.describe("buttons on android", () => {
       boxOf(page.getByRole("button", { name: /^Skip/ })),
     ]);
 
-    expect(skip.y - (next.y + next.height)).toBe(STACKED_BUTTON_GAP);
+    expect(skip.y - (next.y + next.height)).toBe(stackedButtonGap(page));
   });
 
   test("grows the step buttons' words with the text size", async ({ page }) => {
@@ -1169,6 +1178,8 @@ function lookOf(control: Locator): Promise<ControlLook> {
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const LONG_ADD_FOLDER_HEIGHT = 52;
+const PHONE_ADD_FOLDER_HEIGHT = 56;
+const CHOICE_NAME_WEIGHT = { ios: "700", android: "500" } as const;
 const HAS_PHONE_CORNERS = {
   ios: (radius: number) => radius === 14,
   android: (radius: number) => radius >= LONG_ADD_FOLDER_HEIGHT / 2,
@@ -1183,9 +1194,13 @@ test.describe("Add a folder on android", () => {
     },
   });
 
-  test("draws Add a folder as one long outlined accent button with a plus", async ({
+  test("draws Add a folder as one long outlined accent button with a plus from a tablet up", async ({
     page,
   }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "a phone draws its own outlined button",
+    );
     await goTo(page, "Already have comics or books?");
     const add = page
       .getByRole("region", { name: "Folders" })
@@ -1200,6 +1215,29 @@ test.describe("Add a folder on android", () => {
     expect(look.background).toBe(TRANSPARENT);
     await expect(add).toHaveCSS("color", await colorOf(page, "--color-accent"));
     await expect(add.locator("svg")).toHaveCount(1);
+  });
+
+  test("draws Add a folder on a phone as a 56px outlined button with muted words", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "a phone's outlined button",
+    );
+    await goTo(page, "Already have comics or books?");
+    const add = page
+      .getByRole("region", { name: "Folders" })
+      .getByRole("button", { name: "Add a folder" });
+
+    const look = await lookOf(add);
+
+    expect(look.height).toBe(PHONE_ADD_FOLDER_HEIGHT);
+    expect(look.border).toBe(
+      `1px solid ${await colorOf(page, "--native-color-button-outline-edge")}`,
+    );
+    expect(look.background).toBe(TRANSPARENT);
+    await expect(add).toHaveCSS("color", await colorOf(page, "--color-muted"));
+    await expect(add.locator('[data-icon="plus"]')).toHaveCount(1);
   });
 });
 
@@ -1237,7 +1275,7 @@ for (const platform of ["ios", "android"] as const) {
       expect(HAS_PHONE_CORNERS[platform](look.radius)).toBe(true);
     });
 
-    test("names each choice in bold, then its control, then its help, with no card", async ({
+    test("names each choice in its platform's weight, then its control, then its help, with no card", async ({
       page,
     }) => {
       await goTo(page, "A few choices", platform);
@@ -1257,7 +1295,10 @@ for (const platform of ["ios", "android"] as const) {
 
       expect(controlBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
       expect(helpBox.y).toBeGreaterThan(controlBox.y + controlBox.height);
-      expect(nameStyle).toEqual({ size: "14px", weight: "700" });
+      expect(nameStyle).toEqual({
+        size: "14px",
+        weight: CHOICE_NAME_WEIGHT[platform],
+      });
       expect(card.background).toBe(TRANSPARENT);
       expect(card.border.startsWith("0px")).toBe(true);
     });
@@ -1975,4 +2016,29 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(violations).toEqual([]);
     });
   }
+}
+
+for (const platform of ["ios", "android", "linux"] as const) {
+  test.describe(`the choices on ${platform}`, () => {
+    test.use({
+      backend: {
+        ...FIRST_LAUNCH_BACKEND,
+        appInfo: onPlatform(platform).backend.appInfo,
+      },
+    });
+
+    test("offers Learn my reading speed only on an Android phone", async ({
+      page,
+    }) => {
+      await goTo(page, "A few choices", platform);
+      const isAndroidPhone =
+        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("switch", { name: "Learn my reading speed" }),
+      ).toHaveCount(isAndroidPhone ? 1 : 0);
+    });
+  });
 }

@@ -17,6 +17,13 @@ const STRIP_COLUMNS = 3;
 const PILL = { width: 56, height: 32 };
 const PANEL_SIDE_PADDING = 16;
 const STRIP_OVERHANG = 8;
+const SLIDER_ROW = 44;
+const ANDROID_ROW_GAP = 4;
+const ANDROID_TIME_ICON = 16;
+const PREVIEW_COUNT = 6;
+const PREVIEW_TILE = { width: 52, height: 86 };
+const PREVIEW_PAGE = { width: 40, height: 60 };
+const PREVIEW_GAP = 6;
 
 async function openHud(
   platform: Platform,
@@ -25,6 +32,7 @@ async function openHud(
     isLit?: boolean;
     canPlay?: boolean;
     hidesSlider?: boolean;
+    showsPreviews?: boolean;
   } = {},
 ): Promise<void> {
   document.body.replaceChildren();
@@ -56,6 +64,14 @@ function pillOf(item: HTMLElement): HTMLElement {
     throw new Error("the quick setting drew no icon pill");
   }
   return pill;
+}
+
+function timeLeft(): HTMLElement {
+  const element = page.getByText(/left in this chapter/).element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the reader drew no time left");
+  }
+  return element;
 }
 
 afterEach(() => {
@@ -162,4 +178,122 @@ test("leaves the page slider to the strip's own scrubber once the strip is on sc
   await openHud("android", { canPlay: true, hidesSlider: true });
 
   expect(page.getByRole("slider").elements()).toHaveLength(0);
+});
+
+test("stacks Android's quick settings, the slider row and the time left 4 apart", async () => {
+  await openHud("android");
+
+  const quick = strip().getBoundingClientRect();
+  const time = timeLeft().getBoundingClientRect();
+
+  expect(time.top - quick.bottom).toBeCloseTo(
+    SLIDER_ROW + 2 * ANDROID_ROW_GAP,
+    0,
+  );
+});
+
+test("sets Android's time left in the muted 12 medium label type with a 16 clock", async () => {
+  await openHud("android");
+  const style = getComputedStyle(timeLeft());
+  const [, , light] = items();
+
+  expect([style.fontSize, style.fontWeight, style.letterSpacing]).toEqual([
+    "12px",
+    "500",
+    "0.5px",
+  ]);
+  expect(style.color).toBe(getComputedStyle(light as HTMLElement).color);
+  expect(
+    timeLeft().querySelector("svg, [data-icon]")?.getBoundingClientRect().width,
+  ).toBe(ANDROID_TIME_ICON);
+});
+
+test("drops Android's time left while the page previews show", async () => {
+  await openHud("android", { showsPreviews: true });
+
+  page.getByRole("slider").element().focus();
+
+  await expect
+    .element(page.getByRole("list", { name: "Nearby pages" }))
+    .toBeInTheDocument();
+  expect(page.getByText(/left in this chapter/).elements()).toHaveLength(0);
+});
+
+test("keeps the time left under the page previews on the other platforms", async () => {
+  await openHud("ios", { showsPreviews: true });
+
+  page.getByRole("slider").element().focus();
+
+  await expect
+    .element(page.getByRole("list", { name: "Nearby pages" }))
+    .toBeInTheDocument();
+  expect(page.getByText(/left in this chapter/).elements()).toHaveLength(1);
+});
+
+function previews(): HTMLElement[] {
+  return [
+    ...page
+      .getByRole("list", { name: "Nearby pages" })
+      .element()
+      .querySelectorAll("button"),
+  ].filter(
+    (button): button is HTMLButtonElement =>
+      button instanceof HTMLButtonElement && button.offsetParent !== null,
+  );
+}
+
+test("draws Android's page previews as 52 by 86 tiles 6 apart, each a 40 by 60 page over a 12 medium number", async () => {
+  await openHud("android", { showsPreviews: true });
+  page.getByRole("slider").element().focus();
+  await expect
+    .element(page.getByRole("list", { name: "Nearby pages" }))
+    .toBeInTheDocument();
+
+  const tiles = previews();
+  const boxes = tiles.map((tile) => tile.getBoundingClientRect());
+  const [first, second] = boxes;
+  const picture = tiles[0]?.firstElementChild?.getBoundingClientRect();
+  const number = getComputedStyle(tiles[0]?.lastElementChild ?? document.body);
+
+  expect(boxes).toHaveLength(PREVIEW_COUNT);
+  expect([first?.width, first?.height]).toEqual([
+    PREVIEW_TILE.width,
+    PREVIEW_TILE.height,
+  ]);
+  expect((second?.left ?? 0) - (first?.right ?? 0)).toBeCloseTo(PREVIEW_GAP, 0);
+  expect([picture?.width, picture?.height]).toEqual([
+    PREVIEW_PAGE.width,
+    PREVIEW_PAGE.height,
+  ]);
+  expect([number.fontSize, number.fontWeight, number.letterSpacing]).toEqual([
+    "12px",
+    "500",
+    "0.5px",
+  ]);
+});
+
+test("marks Android's shown page preview in the accent, leaving the others at full strength", async () => {
+  await openHud("android", { showsPreviews: true });
+  page.getByRole("slider").element().focus();
+  await expect
+    .element(page.getByRole("list", { name: "Nearby pages" }))
+    .toBeInTheDocument();
+  const shown = document.querySelector("[aria-current='page'] button");
+  const other = document.querySelector("li:not([aria-current]) button");
+
+  expect(shown && getComputedStyle(shown).color).toBe(
+    resolvedColour("--native-color-button-primary", "color"),
+  );
+  expect(
+    shown?.firstElementChild &&
+      getComputedStyle(shown.firstElementChild).outlineColor,
+  ).toBe(resolvedColour("--native-color-button-primary", "outlineColor"));
+  expect(
+    other?.firstElementChild &&
+      getComputedStyle(other.firstElementChild).opacity,
+  ).toBe("1");
+  const [, , light] = items();
+  expect(other && getComputedStyle(other).color).toBe(
+    getComputedStyle(light as HTMLElement).color,
+  );
 });

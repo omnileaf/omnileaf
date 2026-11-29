@@ -27,11 +27,15 @@ const WINDOWS_LOOK: WelcomeStepLook = {
 };
 
 const ANDROID_LOOK: WelcomeStepLook = {
-  badge: "pbs-xl",
-  appIcon: "block-app-icon inline-app-icon rounded-full",
-  promises: "gap-promise-gap",
-  promise: "items-center gap-lg",
-  marker: "text-foreground",
+  badge: "pbs-xl android:max-medium:pbs-none",
+  appIcon:
+    "block-app-icon inline-app-icon rounded-full android:max-medium:block-first-launch-app-icon android:max-medium:inline-first-launch-app-icon",
+  promises:
+    "gap-promise-gap android:max-medium:-mx-lg android:max-medium:mbs-none android:max-medium:gap-none",
+  promise:
+    "items-center gap-lg android:max-medium:px-lg android:max-medium:py-md android:max-medium:min-block-native-row-two",
+  marker:
+    "text-foreground android:max-medium:list-row-lead android:max-medium:items-start android:max-medium:text-muted",
   title: ROW_TITLE_TYPE,
   detail: ROW_SUBTITLE_TYPE,
   usesMaterialIcons: true,
