@@ -64,6 +64,8 @@
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
     readonly isSwipeCapsule: boolean;
+    readonly pickedRow: string;
+    readonly checkTarget: string;
   }
 
   const PHONE_LISTS: Readonly<Record<PhonePlatform, PhoneList>> = {
@@ -74,6 +76,8 @@
       more: "menu",
       longPress: "menu",
       isSwipeCapsule: true,
+      pickedRow: "",
+      checkTarget: "contents",
     },
     android: {
       plate: "-ms-page-start -me-page-end",
@@ -82,6 +86,10 @@
       more: "sheet",
       longPress: "pick",
       isSwipeCapsule: false,
+      pickedRow:
+        "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
+      checkTarget:
+        "flex shrink-0 items-center justify-center block-native-button inline-native-button",
     },
   };
 
@@ -248,22 +256,28 @@
 {#snippet row(book: SeriesBook)}
   {@const isPicked = selection.has(book.id)}
   {#if selection.isSelecting && phone !== undefined}
-    <Item look="row" data-picked={isPicked || undefined} class="cursor-pointer">
+    <Item
+      look="row"
+      data-picked={isPicked || undefined}
+      class={["cursor-pointer", phone.pickedRow]}
+    >
       {#snippet child({ props })}
         <label {...props}>
-          <Checkbox
-            bind:checked={
-              () => isPicked,
-              () => {
-                selection.toggle(book.id);
-                if (selection.count === 0) {
-                  onPickedNone();
+          <span class={phone.checkTarget}>
+            <Checkbox
+              bind:checked={
+                () => isPicked,
+                () => {
+                  selection.toggle(book.id);
+                  if (selection.count === 0) {
+                    onPickedNone();
+                  }
                 }
               }
-            }
-            aria-label={m.series_select_book({ title: book.title })}
-            class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
-          />
+              aria-label={m.series_select_book({ title: book.title })}
+              class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
+            />
+          </span>
           <PhoneBookRowText
             {book}
             progress={phone.progress}
