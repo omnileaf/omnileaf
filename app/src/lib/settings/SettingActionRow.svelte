@@ -2,10 +2,16 @@
   import type { ClassValue } from "svelte/elements";
 
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
 
   import { FLUSH_BLEED } from "./android-flush-look.ts";
-  import { ANDROID_ROW, ROW, TINTED } from "./setting-row-look.ts";
+  import {
+    ANDROID_ROW,
+    androidRowHeight,
+    ROW,
+    TINTED,
+  } from "./setting-row-look.ts";
   import SettingWords from "./SettingWords.svelte";
 
   interface Props {
@@ -26,12 +32,19 @@
 
   const id = $props.id();
   const android = androidListLook();
+  const phone = new AndroidPhone();
 </script>
 
 <button
   type="button"
   class={[
-    android.isOn ? [ANDROID_ROW, bleeds ? FLUSH_BLEED : "inline-full"] : ROW,
+    android.isOn
+      ? [
+          ANDROID_ROW,
+          androidRowHeight(description, phone),
+          bleeds ? FLUSH_BLEED : "inline-full",
+        ]
+      : ROW,
     TINTED,
     "transition-control",
     ROW_FOCUS_RING,

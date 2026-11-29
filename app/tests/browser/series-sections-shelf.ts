@@ -102,6 +102,7 @@ export class SectionShelf {
       reading: book.reading ?? { state: "notStarted" },
       pageCount: PAGES,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
       file: { kind: "present" },
       kind: book.kind,
@@ -124,6 +125,22 @@ export class SectionShelf {
           .length,
       }))
       .filter(({ bookCount }) => bookCount > 0);
+  }
+
+  #volumesRead(): WireOverview["volumesRead"] {
+    const readByVolume = new Map<number, boolean>();
+    for (const book of this.#books) {
+      const volume =
+        book.kind === "volume" ? (book.numbers?.first ?? null) : book.volume;
+      if (volume !== null) {
+        const isRead = book.reading.state === "read";
+        readByVolume.set(volume, (readByVolume.get(volume) ?? true) && isRead);
+      }
+    }
+    const read = [...readByVolume.values()].filter(Boolean).length;
+    return readByVolume.size === 0
+      ? null
+      : { volumes: readByVolume.size, read };
   }
 
   #lastVolume(): number | null {
@@ -151,6 +168,7 @@ export class SectionShelf {
           connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: null,
           format: null,
           creators: [],
@@ -159,6 +177,7 @@ export class SectionShelf {
           related: [],
           secondsLeft: null,
           sections: this.#sections(),
+          volumesRead: this.#volumesRead(),
           missingVolumes: [...this.#missing],
           lastVolume: this.#lastVolume(),
         };

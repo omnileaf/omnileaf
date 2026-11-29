@@ -21,7 +21,12 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
 
-  import type { ContinueProgress, ContinueWords } from "./continue-card.ts";
+  import {
+    type ContinuePlace,
+    type ContinueProgress,
+    type ContinueWords,
+    longStripWhere,
+  } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
 
   let {
@@ -31,6 +36,7 @@
     coverUrl,
     isWide,
     onFind,
+    place = "pageOfPages",
   }: {
     progress: ContinueProgress;
     words: ContinueWords;
@@ -38,6 +44,7 @@
     coverUrl: CoverUrl;
     isWide: boolean;
     onFind: (book: SeriesBook) => void;
+    place?: ContinuePlace;
   } = $props();
 
   const NO_COVER_ICON_SIZE = 24;
@@ -76,6 +83,9 @@
     }
     const { title, reading, pageCount } = book;
     if (reading.state === "started") {
+      if (place === "howFarIn") {
+        return longStripWhere(title, reading.page, pageCount);
+      }
       if (reading.page === null) {
         return title;
       }
@@ -97,7 +107,7 @@
   <Card
     role="region"
     aria-labelledby={titleId}
-    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:border-0 android:max-medium:bg-chip!"
+    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:gap-y-md android:max-medium:border-0 android:max-medium:bg-chip!"
   >
     <span
       data-continue-cover
@@ -121,6 +131,7 @@
       aria-labelledby={countId}
       max={progress.bookCount}
       value={progress.readCount}
+      class="android:max-medium:block-progress-thin"
     />
     <p
       id={countId}
@@ -132,7 +143,11 @@
       })}
     </p>
     {#if next !== null}
-      <ContinueLink book={next} class="col-span-full mbs-sm" {onFind} />
+      <ContinueLink
+        book={next}
+        class="col-span-full mbs-sm android:max-medium:mbs-none"
+        {onFind}
+      />
     {/if}
   </Card>
 {:else}
