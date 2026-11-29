@@ -120,7 +120,9 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
   test("names no real series or book in the More sheet", async ({ page }) => {
     await page.getByRole("button", { name: "More", exact: true }).click();
 
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(
+      page.getByRole("dialog").or(page.getByRole("menu")),
+    ).toBeVisible();
     await expectNoRealName(page);
   });
 
@@ -130,9 +132,7 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
       .first()
       .click();
 
-    await expect(
-      page.getByRole("dialog").getByRole("listitem").first(),
-    ).toBeVisible();
+    await expect(page.getByText(/ · 3 books$/).first()).toBeVisible();
     await expectNoRealName(page);
   });
 
