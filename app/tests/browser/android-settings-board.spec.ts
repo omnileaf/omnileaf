@@ -267,6 +267,104 @@ test.describe(
       expect((await boxOf(main)).x).toBeLessThan(group.x);
     });
 
+    test("keeps Report a problem's row icons in the text colour, its 40px Send and 14px hint", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const row = page
+        .getByRole("region", { name: "What's included" })
+        .getByRole("listitem")
+        .first();
+      const send = page.getByRole("button", { name: "Send to Omnileaf" });
+
+      await expect(row.locator("[data-icon]").first()).toHaveCSS(
+        "color",
+        await row
+          .getByText("Version and device", { exact: true })
+          .evaluate((element) => getComputedStyle(element).color),
+      );
+      expect((await boxOf(send)).height).toBeCloseTo(40, 0);
+      await expect(page.getByText(/^Used only to answer you/)).toHaveCSS(
+        "font-size",
+        "14px",
+      );
+    });
+
+    test("keeps Your reports in an inset card", async ({ page }) => {
+      await page.addInitScript(
+        (kept) => {
+          window.localStorage.setItem("omnileaf.yourReports", kept);
+        },
+        JSON.stringify([{ code: "R-2QX9", madeAtMs: 1760551500000 }]),
+      );
+      await page.goto("/settings/about/reports");
+      const list = await boxOf(
+        page.getByRole("list", { name: "Your reports" }),
+      );
+
+      expect(list.x).toBeGreaterThan(0);
+    });
+
+    test("keeps Language's 48px rows and 13px system language", async ({
+      page,
+    }) => {
+      await page.goto("/settings/general/language");
+      const english = page.getByRole("radio", { name: "English", exact: true });
+      const systemName = page
+        .getByRole("radio", { name: /Use the system language/ })
+        .locator("[lang]");
+
+      expect((await boxOf(english)).height).toBeCloseTo(48, 0);
+      await expect(systemName).toHaveCSS("font-size", "13px");
+    });
+
+    test("keeps the licences on 48px rows", async ({ page }) => {
+      await page.goto("/settings/about/licences");
+      const row = page
+        .locator('main a[href^="/settings/about/licences/"]')
+        .first();
+
+      expect((await boxOf(row)).height).toBeCloseTo(48, 0);
+    });
+
+    test("keeps Animations' 16px intro and 13px Reduce motion note", async ({
+      page,
+    }) => {
+      await page.goto("/settings/advanced/animations");
+
+      await expect(
+        page.getByText(/^All four are on until you turn them off/),
+      ).toHaveCSS("font-size", "16px");
+      await expect(page.getByText(/^Reduce motion in your/)).toHaveCSS(
+        "font-size",
+        "13px",
+      );
+    });
+
+    test("keeps a wrapped switch row's 8px padding at the largest text size", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.goto("/settings/privacy/screenshot-mode");
+      const row = page.getByRole("switch", {
+        name: /^Blank the pages in the reader/,
+      });
+      const words = await boxOf(
+        row.locator("[id$=-label]").locator("xpath=.."),
+      );
+
+      expect(words.y - (await boxOf(row)).y).toBeCloseTo(8, 0);
+    });
+
+    test("keeps Storage's bar parts free to shrink to nothing", async ({
+      page,
+    }) => {
+      await page.goto("/settings/storage");
+      const part = page.getByRole("meter").locator(":scope > span").first();
+
+      await expect(part).toHaveCSS("min-width", "auto");
+    });
+
     test("keeps Storage's cache rows 70px tall", async ({ page }) => {
       await page.goto("/settings/storage");
       const row = page
