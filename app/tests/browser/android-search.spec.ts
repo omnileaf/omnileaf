@@ -418,3 +418,251 @@ test.describe(
     });
   },
 );
+
+const SCOPE_UNDER_BAR = 12;
+const FIRST_HEADING_UNDER_BAR = 8;
+const HEADING_HEIGHT = 44;
+const SECTION_GAP = 16;
+const CHECK = 18;
+const CHIP_START = 8;
+const RESULT_HEIGHT = 88;
+const RESULT_COVER = { x: 16, width: 37, height: 56 };
+const RESULT_TEXT_START = 69;
+const NOTHING_CENTRE_UNDER_BAR = 358;
+const SYSTEM_INSET = 24;
+const FIELD_CHIP_REMOVE = 24;
+const FIELD_CHIP_END = 4;
+const CLEAR_END = 4;
+const FILTER_WORD_HEIGHT = 24;
+const NOTHING_HINT_WIDTH = 320;
+const SOURCES_BUTTON = 40;
+const SOURCES_ICON = 20;
+
+function sectionHeading(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("heading", { level: 2, name });
+}
+
+async function barEnd(page: Page): Promise<number> {
+  const bar = await boxOf(page.locator("[data-search-bar]"));
+  return bar.y + bar.height;
+}
+
+test.describe(
+  "the library's search laid out as drawn, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material search");
+    });
+
+    test("heads each start section 44px tall, 16px under the one above", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const searchFor = await boxOf(sectionHeading(page, "You can search for"));
+      const filters = await boxOf(
+        sectionHeading(page, "Type a filter to narrow"),
+      );
+      const lastSearchable = await boxOf(
+        page.getByText("Words inside books", { exact: true }).locator(".."),
+      );
+
+      expect(searchFor.y - (await barEnd(page))).toBe(FIRST_HEADING_UNDER_BAR);
+      expect(searchFor.height).toBe(HEADING_HEIGHT);
+      expect(filters.height).toBe(HEADING_HEIGHT);
+      expect(
+        filters.y - (lastSearchable.y + lastSearchable.height),
+      ).toBeGreaterThanOrEqual(SECTION_GAP);
+    });
+
+    test("sets each filter word in 14px type on a 24px chip with a 4px corner", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const word = page.locator("code").filter({ hasText: "unread" });
+
+      await expect(word).toHaveCSS("font-size", "14px");
+      await expect(word).toHaveCSS("line-height", "20px");
+      await expect(word).toHaveCSS("border-top-left-radius", "4px");
+      await expect(word).toHaveCSS("padding-left", "6px");
+      expect((await boxOf(word)).height).toBe(FILTER_WORD_HEIGHT);
+    });
+
+    test("puts the scope chips 12px under the bar and the results heading 8px under them", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = await boxOf(
+        chips.getByRole("button", { name: "Everything" }),
+      );
+      const heading = await boxOf(sectionHeading(page, /^Series and books/));
+
+      expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
+      expect(heading.height).toBe(HEADING_HEIGHT);
+      expect(heading.y - (everything.y + everything.height)).toBe(12);
+    });
+
+    test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill(NOTHING);
+      const icon = page.locator("[data-slot=empty-media]");
+      const title = page.getByRole("heading", { name: /^Nothing matches/ });
+      const hint = page.getByText("Check the spelling", { exact: false });
+      const sources = page.getByRole("button", { name: "Search your sources" });
+      const coming = page.getByText("Coming with Browse.");
+      await expect(title).toBeVisible();
+      const boxes = await Promise.all(
+        [icon, title, hint, sources, coming].map((part) => boxOf(part)),
+      );
+      const [iconBox, , , sourcesBox] = boxes;
+
+      const comingBox = boxes.at(-1);
+      const centre =
+        ((iconBox?.y ?? 0) + (comingBox?.y ?? 0) + (comingBox?.height ?? 0)) /
+        2;
+      expect(
+        Math.abs(centre - (await barEnd(page)) - NOTHING_CENTRE_UNDER_BAR),
+      ).toBeLessThanOrEqual(1);
+      for (const [index, below] of boxes.slice(1).entries()) {
+        const above = boxes[index];
+        expect(below.y - ((above?.y ?? 0) + (above?.height ?? 0))).toBe(
+          SECTION_GAP,
+        );
+      }
+      await expect(hint).toHaveCSS(
+        "max-width",
+        `${String(NOTHING_HINT_WIDTH)}px`,
+      );
+      expect(sourcesBox?.height).toBe(SOURCES_BUTTON);
+      expect((await boxOf(sources.locator("[data-icon], svg"))).width).toBe(
+        SOURCES_ICON,
+      );
+    });
+
+    test("draws a typed filter as a clear outlined chip 4px past its 24px cross", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      await field.fill("unread sample");
+      const chip = field
+        .locator("xpath=..")
+        .getByRole("listitem")
+        .filter({ hasText: "Unread" });
+      const remove = chip.getByRole("button", {
+        name: "Remove the Unread filter",
+      });
+      const chipBox = await boxOf(chip);
+      const removeBox = await boxOf(remove);
+
+      await expect(chip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(chip).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      expect([removeBox.width, removeBox.height]).toEqual([
+        FIELD_CHIP_REMOVE,
+        FIELD_CHIP_REMOVE,
+      ]);
+      expect(
+        Math.abs(
+          chipBox.x +
+            chipBox.width -
+            (removeBox.x + removeBox.width) -
+            FIELD_CHIP_END,
+        ),
+      ).toBeLessThanOrEqual(1);
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const clear = await boxOf(
+        page
+          .locator("[data-search-bar]")
+          .getByRole("button", { name: "Clear" }),
+      );
+
+      expect((page.viewportSize()?.width ?? 0) - (clear.x + clear.width)).toBe(
+        CLEAR_END,
+      );
+    });
+
+    test("starts each result list under its heading and heads chapter titles 16px under the series", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const seriesHeading = await boxOf(
+        sectionHeading(page, /^Series and books/),
+      );
+      const series = await boxOf(
+        page.getByRole("listbox", { name: "Series found" }),
+      );
+      const chapters = await boxOf(sectionHeading(page, /^Chapter titles/));
+
+      expect(series.y).toBe(seriesHeading.y + seriesHeading.height);
+      expect(chapters.y - (series.y + series.height)).toBe(SECTION_GAP);
+    });
+
+    test("ticks the chosen scope with an 18px check 8px in, in the soft accent's ink", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = chips.getByRole("button", { name: "Everything" });
+      const check = await boxOf(everything.locator("svg"));
+      const chip = await boxOf(everything);
+
+      expect(check.width).toBe(CHECK);
+      expect(check.x - chip.x).toBe(CHIP_START);
+      await expect(everything).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-secondary"),
+      );
+    });
+
+    test("draws each result as an 88px row across the screen with a 37 by 56 cover", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const result = page
+        .getByRole("listbox", { name: "Series found" })
+        .getByRole("option")
+        .first();
+      const row = await boxOf(result);
+      const cover = await boxOf(result.locator('[data-slot="list-cover"]'));
+      const title = await boxOf(
+        result.getByText(CATALOG[0]?.title ?? "", { exact: true }),
+      );
+
+      expect([row.x, row.width, row.height]).toEqual([
+        0,
+        page.viewportSize()?.width ?? 0,
+        RESULT_HEIGHT,
+      ]);
+      expect([
+        cover.x,
+        Math.round(cover.width),
+        Math.round(cover.height),
+      ]).toEqual([RESULT_COVER.x, RESULT_COVER.width, RESULT_COVER.height]);
+      expect(Math.round(title.x)).toBe(RESULT_TEXT_START);
+    });
+  },
+);

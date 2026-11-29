@@ -2,6 +2,7 @@
   import { Compass, Search, ZoomOut } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Empty,
     EmptyDescription,
@@ -27,6 +28,7 @@
   const ANDROID_HINT = ROW_SUBTITLE_MUTED_TYPE;
   const NATIVE_SUGGESTION = "text-accent underline underline-offset-2";
   const SOURCES_ICON_SIZE = 16;
+  const ANDROID_SOURCES_ICON_SIZE = 20;
   const SUGGESTION_SPOT = "\u0000";
 
   let {
@@ -54,7 +56,10 @@
 
 <Empty
   aria-labelledby={titleId}
-  class="flex-1 justify-center px-2xl pbe-nothing-found-lift"
+  class={[
+    "flex-1 justify-center",
+    isMaterial ? "gap-lg px-lg pbe-xl" : "px-2xl pbe-nothing-found-lift",
+  ]}
 >
   <EmptyMedia
     class={isNative
@@ -76,7 +81,7 @@
     class={isNative
       ? NATIVE_TITLE
       : isMaterial
-        ? ANDROID_TITLE
+        ? `${ANDROID_TITLE} mbs-none`
         : "large:text-heading macos:text-native-empty/native-empty macos:font-native-empty-title macos:tracking-native-empty"}
   >
     {nothingFoundTitle(text)}
@@ -84,7 +89,9 @@
   {#if text !== ""}
     <EmptyDescription
       class={[
-        "max-inline-nothing-found",
+        isMaterial
+          ? "max-inline-nothing-found-android"
+          : "max-inline-nothing-found",
         isNative ? NATIVE_HINT : isMaterial ? ANDROID_HINT : "text-lead",
       ]}
     >
@@ -110,16 +117,28 @@
         {/if}
       {/if}
     </EmptyDescription>
-    <div class="mbs-lg flex flex-col items-center gap-sm">
-      <Button
-        type="button"
-        look="outline"
-        disabled
-        class="flex items-center gap-xs rounded-full px-lg font-medium text-muted min-block-pointer-button disabled:opacity-60 touch:min-block-touch-target"
-      >
-        <Compass size={SOURCES_ICON_SIZE} aria-hidden="true" />
-        {m.search_your_sources()}
-      </Button>
+    <div
+      class={[
+        "flex flex-col items-center",
+        isMaterial ? "gap-lg" : "mbs-lg gap-sm",
+      ]}
+    >
+      {#if isMaterial}
+        <Button type="button" variant="outline" disabled class="gap-sm">
+          <Icon name="compass" size={ANDROID_SOURCES_ICON_SIZE} />
+          {m.search_your_sources()}
+        </Button>
+      {:else}
+        <Button
+          type="button"
+          look="outline"
+          disabled
+          class="flex items-center gap-xs rounded-full px-lg font-medium text-muted min-block-pointer-button disabled:opacity-60 touch:min-block-touch-target"
+        >
+          <Compass size={SOURCES_ICON_SIZE} aria-hidden="true" />
+          {m.search_your_sources()}
+        </Button>
+      {/if}
       <p class={isMaterial ? ANDROID_HINT : "text-detail text-muted"}>
         {m.search_sources_coming()}
       </p>

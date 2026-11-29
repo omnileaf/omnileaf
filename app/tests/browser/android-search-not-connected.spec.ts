@@ -4,12 +4,17 @@ import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
 
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   MEDIUM_MIN_WIDTH,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+
+const PHONE_WIDTH = 390;
+const FIND_BUTTON = 40;
 
 const AWAY_AT = 1;
 const CATALOG = sampleSeries(2).map((series, index) =>
@@ -168,6 +173,42 @@ test.describe(
           `book ${CHAPTER_HITS[1]?.book ?? ""}`,
           `relocate ${FOLDER.folder.id}`,
         ]);
+    });
+
+    test("ends each away row with a 40px muted find button at the screen's edge", async ({
+      page,
+    }) => {
+      await search(page);
+      const chapterFind = page.getByRole("button", {
+        name: `Find the folder for ${AWAY_TITLE}`,
+      });
+      const seriesFind = awaySeries(page).locator("[title='Find the folder']");
+
+      for (const find of [chapterFind, seriesFind]) {
+        const box = await boxOf(find);
+        expect([box.width, box.height]).toEqual([FIND_BUTTON, FIND_BUTTON]);
+        expect(box.x + box.width).toBe(PHONE_WIDTH);
+        await expect(find).toHaveCSS(
+          "color",
+          await tokenColour(page, "--color-muted"),
+        );
+      }
+    });
+
+    test("inks the matched words of an away title like a connected one", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("sample");
+      const match = awaySeries(page).locator("mark");
+
+      await expect(match).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-foreground"),
+      );
     });
 
     test("says why instead of opening a chapter that isn't connected", async ({

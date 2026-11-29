@@ -26,6 +26,11 @@ const STATUS_BAR_HEIGHT = 24;
 const BAR_START = 12;
 const BAR_END_INSET = 8;
 const MENU_REACH = 80;
+const MENU_ICON = 20;
+const MORE_BUTTON = 40;
+const MORE_END_INSET = 12;
+const CLEAR_END_INSET = 4;
+const EMPTY_TITLE_LINE = 28;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
@@ -186,6 +191,40 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const moreBox = await more.boundingBox();
     const menuBox = await menu.boundingBox();
     expect(menuBox?.y).toBeLessThan((moreBox?.y ?? 0) + MENU_REACH);
+  });
+
+  test("lists the entry's actions with 20px muted icons and no rule before Remove", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "More for Volume 4" }).click();
+    const menu = page.getByRole("menu");
+    const icons = menu.getByRole("menuitem").locator("[data-icon]");
+
+    await expect(menu.getByRole("separator")).toHaveCount(0);
+    await expect(icons).toHaveCount(3);
+    for (const icon of await icons.all()) {
+      await expect(icon).toHaveCSS("width", `${String(MENU_ICON)}px`);
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    }
+  });
+
+  test("draws each entry's more button 40px wide, 12px from the edge, ending the menu at its edge", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const more = page.getByRole("button", { name: "More for Volume 4" });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menuBox = await boxOf(page.getByRole("menu"));
+
+    expect(moreBox.width).toBe(MORE_BUTTON);
+    expect(moreBox.height).toBe(MORE_BUTTON);
+    expect(PHONE.width - (moreBox.x + moreBox.width)).toBe(MORE_END_INSET);
+    expect(menuBox.x + menuBox.width).toBeCloseTo(moreBox.x + moreBox.width, 0);
   });
 
   test("spans each entry's progress track across the text column", async ({
@@ -417,3 +456,118 @@ test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
     ]);
   });
 });
+
+test.describe(
+  "searching History on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: (_after, of) => ({
+          entries: of.kind === "books" && of.matching !== "" ? [] : [...BOOKS],
+          next: null,
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's empty History");
+    });
+
+    test("says nothing matches on one line", async ({ page }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const title = page.getByRole("heading", {
+        name: "Nothing in History matches “harbor”",
+      });
+
+      await expect(title).toBeVisible();
+      expect((await boxOf(title)).height).toBe(EMPTY_TITLE_LINE);
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const clear = await boxOf(page.getByRole("button", { name: "Clear" }));
+
+      expect(PHONE.width - (clear.x + clear.width)).toBe(CLEAR_END_INSET);
+    });
+
+    test("centres the no-match note between the bar and the navigation bar", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const bar = await boxOf(
+        page
+          .getByRole("searchbox", { name: "Search History" })
+          .locator("xpath=ancestor::div[2]"),
+      );
+      const navigation = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      const icon = await boxOf(
+        page.locator('[data-slot="empty"] [data-slot="empty-media"]'),
+      );
+      const words = await boxOf(
+        page.getByText("History searches series and book titles."),
+      );
+      const noteCentre = (icon.y + words.y + words.height) / 2;
+      const gapCentre = (bar.y + bar.height + navigation.y) / 2;
+
+      expect(Math.abs(noteCentre - gapCentre)).toBeLessThanOrEqual(1);
+    });
+  },
+);
+
+test.describe(
+  "History with Undo turned off on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: () => ({ entries: [...BOOKS], next: null }),
+      },
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's History notice");
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+    });
+
+    test("says where Undo is turned off when an entry is removed", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "More for Volume 4" }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+
+      await expect(page.getByText("Removed from History")).toBeVisible();
+      await expect(
+        page.getByText("Undo is off in Settings › Advanced."),
+      ).toBeVisible();
+    });
+  },
+);

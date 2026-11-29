@@ -112,45 +112,6 @@ export function bookProblemLook(
       };
 }
 
-export interface PlainProblemLook {
-  readonly column: string;
-  readonly stack: string;
-  readonly media: string;
-  readonly iconSize: number;
-  readonly title: string;
-  readonly actions: string;
-  readonly hasKitIcons: boolean;
-}
-
-const ANDROID_PHONE_PLAIN_LOOK: PlainProblemLook = {
-  column: "px-lg",
-  stack: "flex flex-col items-center gap-lg",
-  media: "bg-transparent text-muted block-auto inline-auto",
-  iconSize: 48,
-  title: "text-native-empty/native-empty font-normal tracking-native-empty",
-  actions: "gap-lg",
-  hasKitIcons: true,
-};
-
-export function plainProblemLook(
-  platform: Platform,
-  width: WidthClass,
-): PlainProblemLook {
-  if (phoneOf(platform, width) === "android") {
-    return ANDROID_PHONE_PLAIN_LOOK;
-  }
-  const look = problemLook(platform);
-  return {
-    column: "",
-    stack: "flex flex-col items-center gap-sm",
-    media: look.media,
-    iconSize: look.iconSize,
-    title: look.bookTitle,
-    actions: "",
-    hasKitIcons: false,
-  };
-}
-
 const WINDOWS_ACTION_GROUP: ActionGroupLook = {
   group: "flex flex-wrap items-center gap-sm",
   main: variantClasses("primary", "regular", false, "windows"),
