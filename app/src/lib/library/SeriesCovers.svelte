@@ -568,6 +568,7 @@
             />
           {/if}
           <p
+            aria-hidden="true"
             class={[
               "line-clamp-2 leading-band font-semibold wrap-anywhere text-on-band @max-cover-title:sr-only",
               tile.compactTitle,
@@ -591,6 +592,7 @@
           {/if}
         </div>
       {/if}
+      <p class="sr-only">{shown.title}</p>
     </SeriesLink>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}

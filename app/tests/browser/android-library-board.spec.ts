@@ -2,6 +2,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { Locator, Page } from "@playwright/test";
 
+import type { LibraryDisplay } from "../../src/lib/ipc/bindings.ts";
+import { defaultLibraryView } from "../../src/lib/library/library-view.ts";
 import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { answeringLikeAPhone } from "./library-frames.ts";
@@ -149,6 +151,31 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       await page.mouse.up();
 
       expect(atRest).toBe("rgba(0, 0, 0, 0)");
+    });
+  });
+
+  test.describe("in each display", () => {
+    let display: LibraryDisplay = "grid";
+    const sample = sampleLibraryOn("android");
+    test.use({
+      backend: {
+        ...sample,
+        libraryView: () => ({ ...defaultLibraryView("android"), display }),
+      },
+    });
+
+    test("names a compact tile with the same words in the same order as a grid tile", async ({
+      page,
+    }) => {
+      display = "grid";
+      await page.goto("/");
+      const grid = await firstCover(page).ariaSnapshot();
+      display = "compact";
+      await page.reload();
+
+      const compact = await firstCover(page).ariaSnapshot();
+
+      expect(compact.split("\n")[0]).toBe(grid.split("\n")[0]);
     });
   });
 
