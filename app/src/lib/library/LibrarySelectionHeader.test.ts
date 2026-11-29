@@ -273,7 +273,7 @@ for (const { platform, screen, where } of [
     await page.viewport(screen.width, screen.height);
     followCorePlatform(platform);
 
-    render(LibrarySelectionHeader, {
+    await render(LibrarySelectionHeader, {
       platform,
       count: 3,
       onSelectAll: vi.fn(),
@@ -296,7 +296,7 @@ for (const { platform, screen, where } of [
     await page.viewport(screen.width, screen.height);
     followCorePlatform(platform);
 
-    render(LibrarySelectionHeader, {
+    await render(LibrarySelectionHeader, {
       platform,
       count: 3,
       onSelectAll: vi.fn(),
