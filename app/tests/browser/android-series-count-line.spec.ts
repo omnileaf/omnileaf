@@ -6,6 +6,7 @@ import {
 } from "../../src/lib/ipc/bindings.ts";
 import { expect, test } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { sampleSeries } from "./series-catalog.ts";
 import {
   choose,
   openViewOptions,
@@ -113,5 +114,52 @@ test.describe(
         );
       });
     }
+  },
+);
+
+test.describe(
+  "The count under a series that holds a file of several volumes on Android",
+  { tag: "@native" },
+  () => {
+    const [rangeFile, rangeFileAndChapters] = sampleSeries(2).map(
+      (series, index) => ({
+        ...series,
+        bookCount: 3,
+        volumeCount: index === 0 ? 5 : 3,
+        chapterCount: index === 0 ? 0 : 12,
+      }),
+    );
+
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        libraryView: () => VIEW_WITH_COUNTS_UNDER_COVERS,
+        librarySeries: () => ({
+          series: [rangeFile, rangeFileAndChapters],
+          next: null,
+        }),
+        librarySeriesCount: () => 2,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android counts volumes and chapters");
+    });
+
+    test("counts the volume numbers its files hold, not the files", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expect(seriesTile(page, rangeFile.title)).toContainText(
+        "5 volumes",
+      );
+      await expect(seriesTile(page, rangeFile.title)).not.toContainText(
+        "3 volumes",
+      );
+      await expect(seriesTile(page, rangeFileAndChapters.title)).toContainText(
+        "3 volumes · 12 chapters",
+      );
+    });
   },
 );
