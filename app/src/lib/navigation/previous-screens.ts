@@ -6,6 +6,11 @@ export interface ScreenCopy {
   readonly scrollTop: number;
 }
 
+interface KeptCopy {
+  readonly copy: ScreenCopy;
+  readonly usesStandIns: boolean;
+}
+
 export interface ScreenArea {
   readonly left: number;
   readonly top: number;
@@ -28,15 +33,21 @@ export function showCopy(shown: ScreenCopy): Attachment<HTMLElement> {
 }
 
 export class PreviousScreens {
-  readonly #copies = new Map<string, ScreenCopy>();
+  readonly #copies = new Map<string, KeptCopy>();
   #landingOn: string | undefined;
 
+  constructor(private readonly usesStandIns: () => boolean) {}
+
   keep(pathname: string, screen: HTMLElement): void {
-    this.#copies.set(pathname, copyOf(screen));
+    this.#copies.set(pathname, {
+      copy: copyOf(screen),
+      usesStandIns: this.usesStandIns(),
+    });
   }
 
   of(pathname: string): ScreenCopy | undefined {
-    return this.#copies.get(pathname);
+    const kept = this.#copies.get(pathname);
+    return kept?.usesStandIns === this.usesStandIns() ? kept.copy : undefined;
   }
 
   landOn(pathname: string): void {
