@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 
-import { folderStandIn, standInName, standInNumberFor } from "./stand-ins";
+import {
+  folderStandIn,
+  standInName,
+  standInNumberFor,
+  writerStandIn,
+} from "./stand-ins";
 
 test("names a series by its stand-in number, with at least two digits", () => {
   expect(standInName("series", 4)).toBe("Series 04");
@@ -47,4 +52,11 @@ test("names a folder by a number drawn from its name, so it keeps it on every sc
     folderStandIn("Sample Library"),
     folderStandIn("Sample Library"),
   ]).toEqual(["Folder 571", "Folder 571"]);
+});
+
+test("names a writer by a number drawn from their name, so they keep it on every screen", () => {
+  const first = writerStandIn("Author A");
+
+  expect(first).toMatch(/^Writer \d{2,3}$/);
+  expect(writerStandIn("Author A")).toBe(first);
 });
