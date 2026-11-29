@@ -110,11 +110,41 @@ test("draws Android's connected buttons with the chosen one filled", async () =>
   ).toBeCloseTo(2, 0);
 });
 
-test("leaves Android's connected buttons unpadded, so three labels share a phone's row", async () => {
+function spareAround(name: string): number {
+  const label = segment(name).querySelector(":scope > span");
+  if (label === null) {
+    throw new Error(`the ${name} segment drew no label`);
+  }
+  return (
+    segment(name).getBoundingClientRect().width -
+    label.getBoundingClientRect().width
+  );
+}
+
+test("sizes an Android phone's connected buttons to their names with 16 either side, sharing the row's spare width", async () => {
   followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+
+  const spare = ["Light", "Dark", "System"].map(spareAround);
+
+  expect(getComputedStyle(segment("Light")).paddingInlineStart).toBe("16px");
+  expect(getComputedStyle(segment("System")).paddingInlineEnd).toBe("16px");
+  expect(spare[1]).toBeCloseTo(spare[0] ?? 0, 0);
+  expect(spare[2]).toBeCloseTo(spare[0] ?? 0, 0);
+  expect(spare[0]).toBeGreaterThan(32);
+});
+
+test("keeps an Android tablet's connected buttons unpadded and equally wide", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
   await renderThemeChoice();
 
   expect(getComputedStyle(segment("Light")).paddingInlineStart).toBe("0px");
+  expect(segment("System").getBoundingClientRect().width).toBeCloseTo(
+    segment("Dark").getBoundingClientRect().width,
+    0,
+  );
 });
 
 test("rounds both outer ends of Android's connected buttons and keeps 8 inside, as Android draws them", async () => {

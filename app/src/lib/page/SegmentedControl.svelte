@@ -111,6 +111,11 @@
   const ANDROID_PHONE_SMALL_FACE =
     "max-medium:gap-sm max-medium:px-lg max-medium:text-native-segment max-medium:leading-native-segment max-medium:tracking-native-segment";
 
+  const ANDROID_PHONE_REGULAR = {
+    face: "max-medium:px-lg",
+    onRow: "max-medium:flex-auto",
+  };
+
   const MACOS_SMALL = {
     track: "min-block-native-button-small rounded-native-button-small",
     segment:
@@ -183,8 +188,11 @@
       return `${look.face} ${ANDROID_PHONE_SMALL_FACE}`;
     }
     if (usesNativeTokens && size === "regular") {
-      return hugsLabels
-        ? `${NATIVE_LOOK.face} ${HUGGING.face}`
+      if (hugsLabels) {
+        return `${NATIVE_LOOK.face} ${HUGGING.face}`;
+      }
+      return isAndroid
+        ? `${NATIVE_LOOK.face} ${ANDROID_PHONE_REGULAR.face}`
         : NATIVE_LOOK.face;
     }
     return look.face;
@@ -196,6 +204,9 @@
     }
     if (hugsLabels) {
       return HUGGING.segment;
+    }
+    if (isAndroid && size === "regular") {
+      return `${look.onRow} ${ANDROID_PHONE_REGULAR.onRow}`;
     }
     return isMacosSmall ? "flex-auto" : look.onRow;
   }
