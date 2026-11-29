@@ -78,7 +78,7 @@
 <StepFrame step="home" {onBack}>
   <StepHeader>
     {#snippet badge()}
-      <StepBadge icon={Library} />
+      <StepBadge icon={Library} androidIcon="library" />
     {/snippet}
     {m.first_launch_found_title()}
     {#snippet lead()}

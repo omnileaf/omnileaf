@@ -1,0 +1,99 @@
+import type { Page } from "@playwright/test";
+
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_TITLE,
+  readerBackend,
+  servePages,
+} from "./reader-book.ts";
+
+const MENU_WIDTH = 280;
+const PANEL_WIDTH = 288;
+const SCREEN_EDGE_GAP = 16;
+const ABOVE_THE_BUTTONS = 24;
+
+test.use({ backend: readerBackend(DEFAULT_BACKEND) });
+
+async function openBook(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
+  ).toBeAttached();
+}
+
+function quickSettings(page: Page) {
+  return page.getByRole("group", { name: "Quick settings" });
+}
+
+test.describe(
+  "The reader's Direction menu and Light panel on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's phone bar");
+    });
+
+    test("opens Direction as a 280px menu 16px from the screen's edge and 24px above the buttons, the button lit", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button").first();
+      const pill = direction.locator("[data-pill]");
+      const restingPill = await pill.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+
+      await direction.click();
+      const menu = page.getByRole("menu", { name: "Reading direction" });
+      await settle(menu);
+      const box = await boxOf(menu);
+      const buttons = await boxOf(quickSettings(page));
+
+      expect(Math.round(box.width)).toBe(MENU_WIDTH);
+      expect(Math.round(box.x)).toBe(SCREEN_EDGE_GAP);
+      expect(Math.round(buttons.y - (box.y + box.height))).toBe(
+        ABOVE_THE_BUTTONS,
+      );
+      await expect(pill).not.toHaveCSS("background-color", restingPill);
+    });
+
+    test("opens Light as a 288px panel 16px from the screen's edge and 24px above the buttons, its words as the board sets them", async ({
+      page,
+    }) => {
+      await openBook(page);
+
+      await quickSettings(page).getByRole("button", { name: "Light" }).click();
+      const panel = page.getByRole("dialog", {
+        name: "Light, for this reader only",
+      });
+      await settle(panel);
+      const box = await boxOf(panel);
+      const buttons = await boxOf(quickSettings(page));
+
+      expect(Math.round(box.width)).toBe(PANEL_WIDTH);
+      expect(Math.round(viewportOf(page).width - (box.x + box.width))).toBe(
+        SCREEN_EDGE_GAP,
+      );
+      expect(Math.round(buttons.y - (box.y + box.height))).toBe(
+        ABOVE_THE_BUTTONS,
+      );
+      await expect(panel.getByText("Light, for this reader only")).toHaveCSS(
+        "font-weight",
+        "500",
+      );
+      await expect(panel.getByText("Brightness")).toHaveCSS(
+        "font-weight",
+        "400",
+      );
+    });
+  },
+);

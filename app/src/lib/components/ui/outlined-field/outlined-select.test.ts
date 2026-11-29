@@ -30,3 +30,14 @@ test("marks keyboard focus with the accent outline alone and no second ring", as
     resolvedColour("--color-accent", "backgroundColor"),
   );
 });
+
+test("ends the field in Material's filled drop-down arrow", async () => {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+  await render(OutlinedSelectHarness);
+
+  const field = page.getByRole("combobox").element().parentElement;
+
+  expect(field?.querySelector("[data-icon='arrow-drop-down']")).not.toBeNull();
+  expect(field?.querySelectorAll("svg, [data-icon]")).toHaveLength(1);
+});

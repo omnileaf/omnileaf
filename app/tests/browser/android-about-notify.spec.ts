@@ -12,9 +12,18 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
+  setTextScale,
   test,
   testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
+import {
+  settingRowLines,
+  THREE_LINE_PADDING,
+  THREE_LINES,
+} from "./setting-row-lines.ts";
 
 const HINT =
   "Even when Omnileaf is closed. Android asks to allow notifications first.";
@@ -91,6 +100,36 @@ test("sits under the automatic check, off, saying Android asks first", async ({
   await expect(rows.nth(2)).toContainText("Notify me about updates");
   await expect(notifySwitch(page)).not.toBeChecked();
   await expect(notifySwitch(page)).toHaveAccessibleDescription(HINT);
+});
+
+test("sets Notify me about updates as a three-line row, its words and switch 12px from the top", async ({
+  page,
+}) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  await page.goto("/settings/about");
+  const { row, title, track, lines, linesHeight } = await settingRowLines(
+    notifySwitch(page),
+  );
+
+  expect(lines).toBeGreaterThanOrEqual(THREE_LINES);
+  expect(row.height).toBeCloseTo(linesHeight + 2 * THREE_LINE_PADDING, 0);
+  expect(title.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
+  expect(track.y).toBeCloseTo(title.y, 0);
+});
+
+test("grows Notify me about updates around its words at the largest text size", async ({
+  page,
+}) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  await setTextScale(page, LARGEST_TEXT_SCALE);
+  await page.goto("/settings/about");
+  const { row, words } = await settingRowLines(notifySwitch(page));
+
+  expect(words.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
+  expect(row.y + row.height - (words.y + words.height)).toBeCloseTo(
+    THREE_LINE_PADDING,
+    0,
+  );
 });
 
 test("works only while the automatic check is on", async ({ page }) => {

@@ -37,6 +37,7 @@ type FolderId = Parameters<RemoveFolder>[0];
 
 type WireFolder = Omit<LibraryFolder, "id"> & { readonly id: string };
 
+const ANDROID_TABLET = { width: 820, height: 1180 } as const;
 const HOME: WireFolder = {
   id: "1",
   kind: "home",
@@ -379,6 +380,27 @@ test("titles the home folder's row Home folder rather than its folder on disk", 
   await expect
     .element(home.getByText("app.omnileaf", { exact: true }))
     .not.toBeInTheDocument();
+});
+
+test("names the home folder in the app's own storage App storage on an Android tablet too", async () => {
+  serveFolders([
+    {
+      id: "1",
+      kind: "home",
+      name: "app.omnileaf",
+      location: "/data/user/0/app.omnileaf",
+      isAvailable: true,
+    },
+  ]);
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
+  followCorePlatform("android");
+
+  const { home } = await renderSettings({ platform: "android" });
+
+  await expect.element(home.getByText("App storage")).toBeVisible();
+  expect(home.getByText("/data/user/0/app.omnileaf").elements()).toHaveLength(
+    0,
+  );
 });
 
 test("offers Remove on linked folders only", async () => {
@@ -1931,7 +1953,7 @@ test("gives each folder found empty its own named warning on an iPhone", async (
   ).toHaveLength(2);
 });
 
-test("keeps the looks empty warning under its folder's row on an Android phone", async () => {
+test("puts the looks empty warning above the folders on an Android phone", async () => {
   serveFolders([HOME, COMICS]);
   await page.viewport(390, 844);
   followCorePlatform("android");
@@ -1943,12 +1965,13 @@ test("keeps the looks empty warning under its folder's row on an Android phone",
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(
-      comicsRow(folders).getByRole("heading", {
-        name: "Sample Comics looks empty",
-      }),
-    )
+    .element(page.getByRole("heading", { name: "Sample Comics looks empty" }))
     .toBeVisible();
+  expect(
+    comicsRow(folders)
+      .getByRole("heading", { name: "Sample Comics looks empty" })
+      .elements(),
+  ).toHaveLength(0);
 });
 
 test("drops a folder's warning while its removal can still be undone on an iPhone", async () => {

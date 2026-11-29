@@ -4,6 +4,7 @@ export const ICON_NAMES = [
   "app-window",
   "arrow-down",
   "arrow-down-up",
+  "arrow-drop-down",
   "arrow-left",
   "arrow-left-right",
   "arrow-right",

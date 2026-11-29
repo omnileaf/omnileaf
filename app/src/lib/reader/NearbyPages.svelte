@@ -10,11 +10,8 @@
   import { pagesByUrgency } from "./page-requests.ts";
   import { previewWindow } from "./preview-window.ts";
   import { ThumbRest } from "./thumb-rest.svelte.ts";
+  import { nearbyPagesLook } from "./nearby-pages-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
-  import {
-    WINDOWS_CURRENT_PAGE_INK,
-    WINDOWS_OTHER_PAGE_INK,
-  } from "./windows-reader-bar.ts";
 
   const WIDE_REACH = { before: 3, after: 7 };
   const PHONE_REACH = { before: 1, after: 4 };
@@ -37,14 +34,7 @@
   } = $props();
 
   const chrome = getReaderChrome();
-  const currentInk = $derived(
-    chrome.isCommandBar ? WINDOWS_CURRENT_PAGE_INK : "font-bold text-on-reader",
-  );
-  const otherInk = $derived(
-    chrome.isCommandBar
-      ? WINDOWS_OTHER_PAGE_INK
-      : "font-medium text-reader-muted",
-  );
+  const look = $derived(nearbyPagesLook(chrome.platform, chrome.width));
   const wide = $derived(previewWindow(shown, pages.length, WIDE_REACH));
   const phone = $derived(previewWindow(shown, pages.length, PHONE_REACH));
   const shownAtThisWidth = $derived(chrome.width === "expanded" ? wide : phone);
@@ -99,22 +89,26 @@
 <ol
   dir={isReversed ? "rtl" : "ltr"}
   aria-label={m.reader_nearby_pages()}
-  class="flex items-end justify-center gap-reader-filmstrip-gap pbs-xs pbe-sm expanded:gap-reader-filmstrip-gap-wide"
+  class={["flex items-end justify-center pbs-xs pbe-sm", look.list]}
 >
   {#each near as { index, page } (index)}
     {@const isShown = index === shown}
     <li
       aria-current={isShown ? "page" : undefined}
       class={[
-        "flex flex-1 text-reader-thumbnail max-inline-reader-thumbnail-wide min-inline-none",
-        isShown ? currentInk : otherInk,
+        "flex",
+        look.item,
+        isShown ? look.shownInk : look.otherInk,
         (index < phone.first || index > phone.last) && "max-expanded:hidden",
       ]}
     >
       <button
         type="button"
         aria-label={m.reader_page({ page: index + 1 })}
-        class="flex flex-col items-center gap-xs inline-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        class={[
+          "flex flex-col items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          look.button,
+        ]}
         onclick={() => {
           onPick(index);
         }}
@@ -124,10 +118,9 @@
             aria-hidden="true"
             style:aspect-ratio={ratioOf(page)}
             class={[
-              "rounded-reader-thumbnail bg-reader-grey inline-full",
-              isShown
-                ? "outline-2 outline-offset-2 outline-reader-accent"
-                : "opacity-70",
+              "rounded-reader-thumbnail bg-reader-grey",
+              look.picture,
+              isShown ? look.shownPicture : look.otherPicture,
             ]}
           ></span>
         {:else if page !== undefined}
@@ -139,10 +132,9 @@
             draggable="false"
             style:aspect-ratio={ratioOf(page)}
             class={[
-              "rounded-reader-thumbnail bg-reader-page object-cover inline-full",
-              isShown
-                ? "outline-2 outline-offset-2 outline-reader-accent"
-                : "opacity-70",
+              "rounded-reader-thumbnail bg-reader-page object-cover",
+              look.picture,
+              isShown ? look.shownPicture : look.otherPicture,
             ]}
           />
         {/if}

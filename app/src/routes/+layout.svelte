@@ -161,7 +161,7 @@
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
-  setPreviousScreens(new PreviousScreens());
+  setPreviousScreens(new PreviousScreens(() => screenshotMode.isOn));
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
