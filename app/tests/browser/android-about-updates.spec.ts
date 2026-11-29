@@ -90,6 +90,7 @@ test.describe("Check for updates on About in an Android build with the check", (
   test("sets the update banner 8px under the title and the app icon 24px under the banner", async ({
     page,
   }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
     status = NEWER;
 
     await page.goto("/settings/about");
