@@ -9,6 +9,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
+import PageLoading from "./PageLoading.svelte";
 import PageProblem from "./PageProblem.svelte";
 
 const PHONE = { width: 390, height: 844 };
@@ -184,4 +185,157 @@ test("keeps a slow page's words muted on an iPhone", async () => {
   const label = screen.getByText("Loading page 15").element();
 
   expect(getComputedStyle(label).color).toBe(colourOfClass("text-muted"));
+});
+
+const LOOKS = [
+  { appTheme: "light", controls: "dark" },
+  { appTheme: "light", controls: "matchApp" },
+  { appTheme: "dark", controls: "dark" },
+  { appTheme: "dark", controls: "matchApp" },
+] as const;
+const TEXT_CONTRAST = 4.5;
+const OUTLINE_CONTRAST = 3;
+
+type Look = (typeof LOOKS)[number];
+
+async function showOnThePage(
+  state: { failedPage?: number; slowPage?: number },
+  look: Look,
+) {
+  document.body.replaceChildren();
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = look.appTheme;
+  await page.viewport(PHONE.width, PHONE.height);
+  const reader = document.createElement("main");
+  if (look.controls === "dark") {
+    reader.dataset.theme = "dark";
+  }
+  reader.className = "text-on-reader";
+  document.body.append(reader);
+  return render(PageProblem, {
+    target: reader,
+    props: {
+      failedPage: state.failedPage,
+      slowPage: state.slowPage,
+      bookTitle: "Volume 3",
+      onTryAgain: () => undefined,
+      onNextPage: () => undefined,
+    },
+  });
+}
+
+function channelsOver(ground: string, colour: string): readonly number[] {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (context === null) {
+    throw new Error("the browser drew no canvas");
+  }
+  for (const layer of [ground, colour]) {
+    context.fillStyle = layer;
+    context.fillRect(0, 0, 1, 1);
+  }
+  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}
+
+function luminanceOf(channels: readonly number[]): number {
+  const [red = 0, green = 0, blue = 0] = channels.map((channel) => {
+    const share = channel / 255;
+    return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastOnThePage(colour: string): number {
+  const ground = resolvedColour("--reader-page", "backgroundColor");
+  const page = luminanceOf(channelsOver(ground, ground));
+  const ink = luminanceOf(channelsOver(ground, colour));
+  return (Math.max(page, ink) + 0.05) / (Math.min(page, ink) + 0.05);
+}
+
+for (const look of LOOKS) {
+  test(`keeps a page that can't be shown readable on the page with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+    const screen = await showOnThePage({ failedPage: FAILED_PAGE }, look);
+
+    const title = screen.getByRole("heading").element();
+    const words = screen.getByText(/^Page 15 may be damaged/).element();
+    const tryAgain = screen
+      .getByRole("button", { name: "Try again" })
+      .element();
+    const icon = drawn(
+      screen.container.querySelector("[data-slot=empty-media] [data-icon]"),
+    );
+
+    for (const part of [title, words, tryAgain]) {
+      expect(
+        contrastOnThePage(getComputedStyle(part).color),
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    }
+    expect(
+      contrastOnThePage(getComputedStyle(tryAgain).borderTopColor),
+    ).toBeGreaterThanOrEqual(OUTLINE_CONTRAST);
+    expect(
+      contrastOnThePage(getComputedStyle(icon).color),
+    ).toBeGreaterThanOrEqual(OUTLINE_CONTRAST);
+  });
+
+  test(`keeps a slow page's words readable on the page with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+    const screen = await showOnThePage({ slowPage: FAILED_PAGE }, look);
+
+    const label = screen.getByText("Loading page 15").element();
+
+    expect(
+      contrastOnThePage(getComputedStyle(label).color),
+    ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+  });
+}
+
+test("draws a page that can't be shown in the board's dark colours whatever the app's theme", async () => {
+  const screen = await showOnThePage(
+    { failedPage: FAILED_PAGE },
+    { appTheme: "light", controls: "matchApp" },
+  );
+
+  const title = screen.getByRole("heading").element();
+  const words = screen.getByText(/^Page 15 may be damaged/).element();
+
+  expect([
+    getComputedStyle(title).color,
+    getComputedStyle(words).color,
+  ]).toEqual(["rgb(222, 232, 223)", "rgb(164, 174, 165)"]);
+});
+
+async function showLoading(platform: Platform) {
+  document.body.replaceChildren();
+  followCorePlatform(platform);
+  document.documentElement.dataset.theme = "dark";
+  await page.viewport(PHONE.width, PHONE.height);
+  const cell = document.createElement("div");
+  cell.className = "flex flex-col items-center gap-sm";
+  document.body.append(cell);
+  return render(PageLoading, {
+    target: cell,
+    props: { label: "Loading page 15" },
+  });
+}
+
+function gapUnderSpinner(container: Element): number {
+  const spinner = container.querySelector("[data-slot=spinner]");
+  const label = [...container.querySelectorAll("p")].find(
+    (paragraph) => paragraph.textContent === "Loading page 15",
+  );
+  return boxOf(label).top - boxOf(spinner).bottom;
+}
+
+test("sets a loading page's words 16px under its spinner on an Android phone, wherever it shows", async () => {
+  const screen = await showLoading("android");
+
+  expect(gapUnderSpinner(screen.container)).toBe(16);
+});
+
+test("keeps a loading page's words 8px under its spinner on an iPhone", async () => {
+  const screen = await showLoading("ios");
+
+  expect(gapUnderSpinner(screen.container)).toBe(8);
 });

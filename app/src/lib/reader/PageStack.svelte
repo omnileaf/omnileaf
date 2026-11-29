@@ -746,7 +746,7 @@
                     {#if !isLoadingSaidAtRest(index)}
                       <div
                         {@attach showWhenSlow}
-                        class="absolute inset-none flex flex-col items-center justify-center gap-sm text-center"
+                        class="absolute inset-none flex flex-col items-center justify-center text-center"
                       >
                         <PageLoading
                           label={m.reader_page_loading({ page: index + 1 })}

@@ -37,6 +37,7 @@
 <svelte:element
   this={isFailed ? "section" : "div"}
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
+  data-theme={look.theme}
   class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
 >
   <div role="status" class={look.words}>

@@ -6,6 +6,7 @@ import { phoneOf } from "#lib/page/platform.ts";
 import { KIT_BUTTON_ICON_SIZE } from "#lib/page/problem-look.ts";
 
 export interface PageProblemLook {
+  readonly theme: "dark" | undefined;
   readonly words: string;
   readonly media: string;
   readonly iconSize: number;
@@ -20,6 +21,7 @@ const TODAYS_BUTTON =
   "flex items-center gap-sm rounded-shadcn-button px-lg text-body font-medium transition-control min-block-touch-target expanded:text-small expanded:min-block-pointer-button";
 
 const TODAYS_LOOK: PageProblemLook = {
+  theme: undefined,
   words:
     "flex flex-col items-center gap-sm text-center max-inline-page-problem",
   media: "",
@@ -32,6 +34,7 @@ const TODAYS_LOOK: PageProblemLook = {
 };
 
 const ANDROID_PHONE_LOOK: PageProblemLook = {
+  theme: "dark",
   words:
     "flex flex-col items-center gap-lg text-center max-inline-page-problem-android",
   media: "bg-transparent text-muted block-auto inline-auto",

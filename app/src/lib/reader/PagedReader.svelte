@@ -1607,7 +1607,7 @@
   <div
     data-book-loading
     aria-hidden="true"
-    class="flex flex-col items-center justify-center gap-sm px-xl text-center block-full inline-full"
+    class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
   >
     {#if view.isOnScreen}
       <PageLoading {label} />
