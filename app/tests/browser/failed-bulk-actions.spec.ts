@@ -15,7 +15,7 @@ import {
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
-import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const HELD_MS = 800;
 const LIBRARY = sampleSeries(4);
@@ -165,6 +165,67 @@ test.describe(
         page,
         "Couldn't change the categories and tags",
       );
+    });
+  },
+);
+
+test.describe(
+  "an Undo of Mark every book whose write is refused, on a phone",
+  { tag: "@native" },
+  () => {
+    const unread = { state: "notStarted" } as const;
+    let marksAllowed = 0;
+    let everyBook = new FakeShelf([]);
+
+    test.use({
+      backend: {
+        ...refusingWrites(),
+        seriesOverview: (id) => everyBook.backend().seriesOverview(id),
+        seriesBooks: (id, listing, after) =>
+          everyBook.backend().seriesBooks(id, listing, after),
+        markBooks: (books, mark) => {
+          if (marksAllowed === 0) {
+            throw WRITE_REFUSED;
+          }
+          marksAllowed -= 1;
+          return everyBook.backend().markBooks(books, mark);
+        },
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === undefined, "the phone's series menu");
+      everyBook = new FakeShelf([unread, unread, unread]);
+      marksAllowed = 1;
+    });
+
+    test("says the Undo failed, in a notice and with no error dialog", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES_ID}`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .first()
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Mark every book read" })
+        .click();
+      const marked = notices(page).filter({ hasText: "Marked 3 books read" });
+      await expect(marked).toBeVisible();
+
+      await marked.getByRole("button", { name: "Undo" }).click();
+
+      await expect(
+        notices(page)
+          .filter({ hasText: "Couldn't mark those books. Try again." })
+          .first(),
+      ).toBeVisible();
+      await framesPassed(page);
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+      expect(offeredReports).toEqual([]);
     });
   },
 );

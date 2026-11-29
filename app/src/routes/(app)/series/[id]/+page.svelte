@@ -324,23 +324,30 @@
     const changing = all.list.items
       .filter((book) => (book.reading.state === "read") !== (read === "read"))
       .map((book) => book.id);
-    if (changing.length === 0) {
-      return;
-    }
-    if (!(await bookCommands.mark(changing, read))) {
-      notices.show({
-        tone: "warning",
-        icon: TriangleAlert,
-        title: m.series_mark_failed(),
-      });
+    if (changing.length === 0 || !(await markOrSay(changing, read))) {
       return;
     }
     notices.offerUndo({
       title: markedTitle(read, changing.length),
       undo: () => {
-        void bookCommands.mark(changing, opposite(read));
+        void markOrSay(changing, opposite(read));
       },
     });
+  }
+
+  async function markOrSay(
+    books: SeriesBook["id"][],
+    read: ReadMark,
+  ): Promise<boolean> {
+    const isMarked = await bookCommands.mark(books, read);
+    if (!isMarked) {
+      notices.show({
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.series_mark_failed(),
+      });
+    }
+    return isMarked;
   }
 
   $effect(() => {
