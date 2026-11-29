@@ -23,7 +23,7 @@
     readonly isOn: boolean;
     readonly onToggle: () => void;
     readonly class?: ClassValue;
-    readonly labelClass?: ClassValue;
+    readonly labelClass?: ClassValue | undefined;
     readonly bleeds?: boolean;
     readonly grouped?: boolean;
     readonly disabled?: boolean;

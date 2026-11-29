@@ -33,7 +33,7 @@
     readonly description: string | undefined;
     readonly look?: WordsLook;
     readonly class?: ClassValue;
-    readonly labelClass?: ClassValue;
+    readonly labelClass?: ClassValue | undefined;
   }
 
   let {

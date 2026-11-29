@@ -86,7 +86,7 @@
     <UpdateBanner
       checking={updateCheck}
       release={updateCheck.shownRelease}
-      class={look === "android" && "mbs-sm"}
+      class={[look === "android" && "mbs-sm"]}
     />
   {/if}
   <div

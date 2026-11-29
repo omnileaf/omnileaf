@@ -5,6 +5,9 @@
 
   import { type AboutLook, ROW_ICON_SIZES } from "./look";
 
+  const ANDROID_BUTTON =
+    "native-target block-native-button inline-native-button";
+
   let { copying, look }: { copying: DetailsCopying; look: AboutLook } =
     $props();
 </script>
@@ -12,8 +15,7 @@
 <CopyButton
   {copying}
   look="about-copy"
-  class={look === "android" &&
-    "native-target block-native-button inline-native-button"}
+  class={[look === "android" && ANDROID_BUTTON]}
   iconSize={ROW_ICON_SIZES[look]}
   hidesLabel
   labels={{
