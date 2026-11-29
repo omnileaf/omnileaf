@@ -22,6 +22,7 @@
   } from "#lib/reader/quick-setting.ts";
   import { getReaderChrome } from "#lib/reader/reader-chrome.svelte.ts";
   import QuickSettingIcon from "#lib/reader/QuickSettingIcon.svelte";
+  import { readerPopupLook } from "#lib/reader/reader-popup-look.ts";
   import {
     DIRECTION_CHOICES,
     type DirectionChoice,
@@ -60,6 +61,7 @@
 
   const chrome = getReaderChrome();
   const look = $derived(quickSettingLook(chrome.platform, chrome.width));
+  const popup = $derived(readerPopupLook(chrome.platform, chrome.width));
   let isOpen = $state(false);
 
   $effect(() => {
@@ -117,7 +119,12 @@
 
 <DropdownMenu.Root bind:open={isOpen} {onOpenChange}>
   <DropdownMenu.Trigger
-    class={cn(look.button, reading.direction === "rightToLeft" && look.lit)}
+    class={cn(
+      look.button,
+      (reading.direction === "rightToLeft" ||
+        (isOpen && popup.isLitWhileOpen)) &&
+        look.lit,
+    )}
   >
     <QuickSettingIcon
       name="arrow-left-right"
@@ -144,7 +151,13 @@
       />
     {/if}
   </DropdownMenu.Trigger>
-  <DropdownMenuContent to="main" aria-label={m.reader_direction()}>
+  <DropdownMenuContent
+    to="main"
+    aria-label={m.reader_direction()}
+    sideOffset={popup.openerGap}
+    collisionPadding={popup.screenEdgeGap}
+    class={popup.menu}
+  >
     <p class="px-sm py-icon-gap text-caption font-medium text-muted">
       {m.reader_direction()}
     </p>

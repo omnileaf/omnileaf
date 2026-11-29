@@ -1,9 +1,10 @@
-export type SliderLayout = "panel" | "beside" | "above";
+export type SliderLayout = "panel" | "card" | "beside" | "above";
 
 export interface SliderLayoutLook {
   readonly list: string;
   readonly row: string;
   readonly control: string | undefined;
+  readonly label: string;
 }
 
 const SLIDER_LAYOUTS = {
@@ -11,16 +12,25 @@ const SLIDER_LAYOUTS = {
     list: "flex flex-col gap-md",
     row: "flex flex-col gap-sm",
     control: undefined,
+    label: "text-small font-medium",
+  },
+  card: {
+    list: "flex flex-col gap-lg",
+    row: "flex flex-col gap-xs",
+    control: undefined,
+    label: "text-small",
   },
   beside: {
     list: "flex flex-col divide-y divide-border",
     row: "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row",
     control: "inline-setting-control",
+    label: "text-small font-medium",
   },
   above: {
     list: "flex flex-col",
     row: "flex flex-col gap-sm py-setting-grid-pad",
     control: undefined,
+    label: "text-small font-medium",
   },
 } as const satisfies Record<SliderLayout, SliderLayoutLook>;
 

@@ -707,6 +707,8 @@ export const TOKEN_THEME = {
     "reader-guide-labels",
     "reader-guide-wide",
     "reader-light",
+    "reader-light-card",
+    "reader-menu",
     "reader-note",
     "reader-panel-bottom",
     "reader-panel-bottom-wide",
