@@ -489,3 +489,43 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "History with Undo turned off on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: () => ({ entries: [...BOOKS], next: null }),
+      },
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's History notice");
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+    });
+
+    test("says where Undo is turned off when an entry is removed", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "More for Volume 4" }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+
+      await expect(page.getByText("Removed from History")).toBeVisible();
+      await expect(
+        page.getByText("Undo is off in Settings › Advanced."),
+      ).toBeVisible();
+    });
+  },
+);
