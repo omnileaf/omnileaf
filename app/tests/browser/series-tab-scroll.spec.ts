@@ -17,7 +17,8 @@ const SPECIALS: ShelvedBook[] = [
 ];
 const TABS_BELOW_THE_TOP_PX = 200;
 const WIDE_ENOUGH_FOR_TABS = 1100;
-const SETTLED_FRAMES = 30;
+const SETTLED_FRAMES = 10;
+const PAGE_DOWN_AT_LEAST_PX = 100;
 
 interface Watch {
   readonly lowest: number;
@@ -70,7 +71,22 @@ async function watchScroll(page: Page): Promise<void> {
   });
 }
 
+async function settled(page: Page): Promise<void> {
+  const panel = page.getByRole("tabpanel");
+  await expect(
+    panel.getByRole("listitem").or(panel.getByRole("row")).first(),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-slot="tabs"]')
+        .evaluate((root) => (root as HTMLElement).style.minBlockSize),
+    )
+    .toBe("");
+}
+
 async function watched(page: Page): Promise<Watch> {
+  await settled(page);
   return page.evaluate(async (frames) => {
     for (let frame = 0; frame < frames; frame += 1) {
       await new Promise((settled) => requestAnimationFrame(settled));
@@ -95,6 +111,61 @@ async function bottomOf(page: Page): Promise<number> {
     (main) => main.scrollHeight - main.clientHeight,
   );
 }
+
+let releaseChapters: (() => void) | undefined;
+
+function shelfWithSlowChapters(shelf: SectionShelf) {
+  const backend = shelf.backend();
+  return {
+    ...backend,
+    seriesBooks: async (...asked: Parameters<typeof backend.seriesBooks>) => {
+      if (asked[1].section === "chapters") {
+        await new Promise<void>((release) => {
+          releaseChapters = release;
+        });
+      }
+      return backend.seriesBooks(...asked);
+    },
+  };
+}
+
+test.describe(
+  "scrolling while a series' new section tab is still read",
+  { tag: "@native" },
+  () => {
+    const shelf = new SectionShelf([
+      ...volumes(...VOLUME_NUMBERS),
+      ...chapters(...CHAPTER_NUMBERS),
+      ...SPECIALS,
+    ]);
+    test.use({ backend: shelfWithSlowChapters(shelf) });
+
+    test.beforeEach(({ platform, viewport }) => {
+      releaseChapters = undefined;
+      test.skip(
+        platform === undefined && (viewport?.width ?? 0) < 600,
+        "a narrow window of the shared look keeps one list without tabs",
+      );
+    });
+
+    test("lets the page scroll before the new list comes", async ({
+      page,
+      hasTouch,
+    }) => {
+      await openScrolledSeries(page);
+      const place = await scroller(page).evaluate((main) => main.scrollTop);
+      await choose(page, "Chapters", hasTouch);
+      await expect.poll(() => releaseChapters).toBeDefined();
+
+      await page.keyboard.press("PageDown");
+
+      await expect
+        .poll(() => scroller(page).evaluate((main) => main.scrollTop))
+        .toBeGreaterThan(place + PAGE_DOWN_AT_LEAST_PX);
+      releaseChapters?.();
+    });
+  },
+);
 
 test.describe(
   "changing a series' section tab after scrolling down",
