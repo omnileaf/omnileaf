@@ -26,6 +26,7 @@ const BOOK: SeriesBook = {
   reading: { state: "notStarted" },
   pageCount: 180,
   isBookmarked: false,
+  isFirstPageBookmarked: false,
   isNew: false,
   file: { kind: "present" },
   kind: null,
@@ -44,6 +45,7 @@ const OVERVIEW: SeriesOverview = {
   connection: { kind: "connected" },
   cover: null,
   folder: null,
+  folderPath: [],
   upNext: BOOK,
   format: null,
   creators: [],
@@ -52,6 +54,7 @@ const OVERVIEW: SeriesOverview = {
   related: [],
   secondsLeft: null,
   sections: [],
+  volumesRead: null,
   missingVolumes: [],
   lastVolume: null,
 };

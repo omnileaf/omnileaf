@@ -10,7 +10,12 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
-import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import {
+  FakeShelf,
+  SERIES_FOLDER,
+  SERIES_ID,
+  SERIES_TITLE,
+} from "./series-shelf.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
@@ -277,6 +282,96 @@ test.describe(
       expect(cover.width).toBeCloseTo(CONTINUE_COVER_WIDTH[platform], 0);
       expect(start.height).toBeCloseTo(CONTINUE_HEIGHT[platform], 0);
       expect(start.y).toBeGreaterThan(cover.y + cover.height);
+    });
+
+    test("puts Continue straight under the name block on an Android phone, before the reading state", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const cover = await boxOf(
+        page
+          .getByRole("region", { name: "About this series" })
+          .getByRole("img", { name: /^Cover of/ }),
+      );
+      const card = await boxOf(continueCard(page));
+      const state = await boxOf(readingState(page));
+
+      expect(card.y - (cover.y + cover.height)).toBeCloseTo(16, 0);
+      expect(state.y - (card.y + card.height)).toBeCloseTo(24, 0);
+    });
+
+    test("keeps an Android tablet's series top as it was: Continue outside the name block and the linked folder alone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await page.setViewportSize(TABLET);
+
+      await openSeries(page);
+      const about = page.getByRole("region", { name: "About this series" });
+
+      await expect(continueCard(page)).toBeVisible();
+      await expect(about.getByRole("region", { name: "Up next" })).toHaveCount(
+        0,
+      );
+      await expect(
+        about.getByRole("img", { name: "Folder" }).locator(".."),
+      ).toHaveText(SERIES_FOLDER);
+    });
+
+    test("keeps Continue below the details on an iPhone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "ios") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const card = await boxOf(continueCard(page));
+      const row = await boxOf(details(page));
+
+      expect(card.y).toBeGreaterThan(row.y + row.height);
+    });
+
+    test("spaces an Android phone's continue card 12px a line around a 4px bar", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+
+      await openSeries(page);
+      const card = continueCard(page);
+      const title = await boxOf(card.getByRole("heading"));
+      const where = await boxOf(card.locator("p").first());
+      const bar = await boxOf(card.getByRole("progressbar"));
+      const count = await boxOf(card.locator("p").last());
+      const start = await boxOf(card.getByRole("link"));
+
+      const gaps = [
+        where.y - (title.y + title.height),
+        bar.y - (where.y + where.height),
+        count.y - (bar.y + bar.height),
+        start.y - (count.y + count.height),
+      ];
+
+      expect(bar.height).toBeCloseTo(4, 0);
+      for (const gap of gaps) {
+        expect(gap).toBeCloseTo(12, 0);
+      }
     });
 
     test("draws a book in the continue card's cover slot when the series has no cover", async ({

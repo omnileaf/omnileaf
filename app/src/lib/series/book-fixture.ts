@@ -13,6 +13,7 @@ export function book(
     reading,
     pageCount: 188,
     isBookmarked: false,
+    isFirstPageBookmarked: false,
     isNew: false,
     file: { kind: "present" },
     kind: null,
