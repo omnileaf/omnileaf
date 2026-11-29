@@ -233,7 +233,7 @@ test("keeps a problem's content inset and a damaged notice's title weight on an 
   expect(getComputedStyle(noticeTitle).fontWeight).toBe("600");
 });
 
-test("sets a missing book's headline and circle as an Android phone's", async () => {
+test("sets a missing book's headline and plain icon as an Android phone's", async () => {
   await onAndroid();
   const screen = await render(BookProblem, {
     kind: "missing",
@@ -248,10 +248,11 @@ test("sets a missing book's headline and circle as an Android phone's", async ()
   const media = title.parentElement?.querySelector("[data-slot=empty-media]");
 
   if (media === undefined || media === null) {
-    throw new Error("the problem drew no icon circle");
+    throw new Error("the problem drew no icon");
   }
-  expect(metricsOf(title)).toEqual(["24px", "32px", "400"]);
-  expect(sizeOf(media)).toEqual([56, 56]);
+  expect(metricsOf(title)).toEqual(["22px", "28px", "400"]);
+  expect(sizeOf(media)).toEqual([48, 48]);
+  expect(getComputedStyle(media).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("shows a damaged book's file from its Show the file button", async () => {
@@ -308,7 +309,7 @@ test("draws a damaged book's actions with the Material icons on an Android phone
       .element()
       .querySelector("[data-icon]")
       ?.getBoundingClientRect();
-    expect([box?.width, box?.height]).toEqual([18, 18]);
+    expect([box?.width, box?.height]).toEqual([20, 20]);
   }
 });
 
