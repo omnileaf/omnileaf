@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use books::write_book;
 use omnileaf_engine::{
-    Library, LibraryListing, ProbedFormat, ResourceRouter, SeriesBookListing, SeriesId,
-    SmartFilter, UtcOffset,
+    Library, LibraryListing, ProbedFormat, ReadingArrival, ResourceRouter, SeriesBookListing,
+    SeriesId, SmartFilter, UtcOffset,
 };
 use stepped_clock::SteppedClock;
 use support::ScratchFolder;
@@ -96,7 +96,12 @@ impl Shelf {
             .await
             .unwrap();
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         self.library.close_book(opened.id).await.unwrap();

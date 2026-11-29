@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 
-import { folderStandIn, standInName, standInNumberFor } from "./stand-ins";
+import {
+  fileStandIn,
+  folderStandIn,
+  standInName,
+  standInNumberFor,
+} from "./stand-ins";
 
 test("names a series by its stand-in number, with at least two digits", () => {
   expect(standInName("series", 4)).toBe("Series 04");
@@ -47,4 +52,20 @@ test("names a folder by a number drawn from its name, so it keeps it on every sc
     folderStandIn("Sample Library"),
     folderStandIn("Sample Library"),
   ]).toEqual(["Folder 571", "Folder 571"]);
+});
+
+test("names a file by a stand-in number, keeping its extension", () => {
+  expect(fileStandIn("Sample Series 01 v02.cbr")).toMatch(
+    /^File \d{2,3}\.cbr$/,
+  );
+});
+
+test("gives the same file name the same stand-in every time", () => {
+  expect(fileStandIn("Sample Series 01 v02.cbz")).toBe(
+    fileStandIn("Sample Series 01 v02.cbz"),
+  );
+});
+
+test("names a file without an extension by its stand-in alone", () => {
+  expect(fileStandIn("Sample Series 01 v02")).toMatch(/^File \d{2,3}$/);
 });

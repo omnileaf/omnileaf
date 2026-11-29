@@ -40,6 +40,7 @@ mod root_files;
 mod root_share;
 mod scanned_book;
 mod search_text;
+mod sections_read;
 mod series;
 pub(crate) mod series_books;
 mod series_connection;
@@ -114,6 +115,7 @@ pub use root_files::{StoredFile, remove_book_files, root_book_count, root_files}
 pub use root_share::{remember_root_share, root_share};
 pub use scanned_book::{BookFile, ScannedBook, record_moved_books, record_scanned_books};
 pub use search_text::SearchText;
+pub use sections_read::{SectionRead, series_sections_read};
 pub use series::{NamedSeries, NewSeries, SeriesFolder, SeriesNaming, add_series};
 pub use series_books::{
     BookListing, BookReading, BookSummary, BooksShown, series_books, unread_books, up_next,

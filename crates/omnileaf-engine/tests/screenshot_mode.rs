@@ -22,8 +22,8 @@ use std::sync::{
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf,
-    LabelChanges, Library, LibraryListing, LibrarySearch, ProbedFormat, ReadMark, ResourceRouter,
-    SeriesBookListing, UtcOffset,
+    LabelChanges, Library, LibraryListing, LibrarySearch, ProbedFormat, ReadMark, ReadingArrival,
+    ResourceRouter, SeriesBookListing, UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -194,7 +194,12 @@ impl Scanned {
             .await
             .unwrap();
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         self.library

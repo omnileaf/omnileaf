@@ -226,7 +226,7 @@ test("says the details are saved, and Undo puts back what they were", async ({
 
   await expect(page.getByText("Details saved")).toBeVisible();
   await expect(
-    page.getByText("Your changes show only in Omnileaf", { exact: true }),
+    page.getByText("Your changes show only in Omnileaf.", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 

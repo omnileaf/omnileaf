@@ -5,19 +5,23 @@
     FolderOpen,
     FolderSearch,
     Library,
+    type LucideProps,
     TriangleAlert,
     Unplug,
   } from "@lucide/svelte";
-  import { untrack } from "svelte";
+  import { type Component, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
+  import { cn } from "#lib/components/cn.ts";
   import {
     Empty,
     EmptyDescription,
     EmptyMedia,
   } from "#lib/components/ui/empty/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { BookPlace, Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { phoneOf } from "#lib/page/platform.ts";
   import {
     bookProblemLook,
     KIT_BUTTON_ICON_SIZE,
@@ -33,29 +37,60 @@
   import type { BookProblem } from "./opened-book.ts";
   import { readerSettings } from "./reader-settings.svelte.ts";
 
+  interface Saying {
+    readonly icon: Component<LucideProps>;
+    readonly iconName: IconName;
+    readonly title: () => string;
+    readonly body: () => string;
+  }
+
   const BUTTON_ICON_SIZE = 16;
+  const TODAYS_FRAME = {
+    column: "px-xl pbe-xl",
+    stack: "",
+    words: "gap-sm",
+    body: "",
+    actions: "",
+    media: undefined,
+    iconSize: undefined,
+    title: undefined,
+  };
+  const ANDROID_PHONE_FRAME = {
+    column: "px-lg pbe-3xl",
+    stack: "px-xl text-wrap max-inline-full",
+    words: "gap-lg",
+    body: "self-stretch",
+    actions: "gap-lg",
+    media: "bg-transparent text-muted block-auto inline-auto",
+    iconSize: 48,
+    title: "text-native-empty/native-empty font-normal tracking-native-empty",
+  };
   const SAYINGS = {
     missing: {
       icon: FolderSearch,
+      iconName: "folder-search",
       title: m.reader_not_found,
       body: m.reader_not_found_body,
     },
     unreadable: {
       icon: FileX,
+      iconName: "file-x",
       title: m.reader_unreadable,
       body: m.reader_unreadable_body,
     },
     failed: {
       icon: TriangleAlert,
+      iconName: "triangle-alert",
       title: m.reader_failed_title,
       body: m.reader_failed,
     },
     notConnected: {
       icon: Unplug,
+      iconName: "unplug",
       title: m.reader_not_connected,
       body: m.reader_not_connected_body,
     },
-  } satisfies Record<BookProblem, unknown>;
+  } satisfies Record<BookProblem, Saying>;
 
   let {
     kind,
@@ -83,6 +118,11 @@
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
   const look = $derived(bookProblemLook(platform, width.current));
+  const frame = $derived(
+    phoneOf(platform, width.current) === "android"
+      ? ANDROID_PHONE_FRAME
+      : TODAYS_FRAME,
+  );
   const actions = $derived(
     problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
   );
@@ -99,20 +139,31 @@
   class="flex flex-col bg-background text-foreground min-block-dvh touch:bg-native-grouped-ground"
 >
   <BookBackNav {place} {platform} {wayBack} {onBack} />
-  <div class="flex flex-1 items-center justify-center px-xl pbe-xl">
+  <div class={["flex flex-1 items-center justify-center", frame.column]}>
     <Empty
-      class="gap-lg max-inline-book-problem expanded:max-inline-book-problem-wide"
+      class={[
+        "gap-lg max-inline-book-problem expanded:max-inline-book-problem-wide",
+        frame.stack,
+      ]}
     >
-      <div class="flex flex-col items-center gap-sm">
-        <EmptyMedia class={look.media}>
-          <saying.icon size={look.iconSize} aria-hidden="true" />
+      <div class={["flex flex-col items-center", frame.words]}>
+        <EmptyMedia class={frame.media ?? look.media}>
+          <ReaderIcon
+            name={saying.iconName}
+            fallback={saying.icon}
+            isKit={look.hasKitIcons}
+            size={frame.iconSize ?? look.iconSize}
+            kitSize={frame.iconSize ?? look.iconSize}
+          />
         </EmptyMedia>
-        <h1 tabindex="-1" class={look.bookTitle}>
+        <h1 tabindex="-1" class={frame.title ?? look.bookTitle}>
           {saying.title()}
         </h1>
-        <EmptyDescription class="text-small">{saying.body()}</EmptyDescription>
+        <EmptyDescription class={["text-small", frame.body]}>
+          {saying.body()}
+        </EmptyDescription>
       </div>
-      <div class={actions.group}>
+      <div class={cn(actions.group, frame.actions)}>
         {#if kind === "notConnected" && onFind !== undefined}
           <button type="button" class={actions.main} onclick={onFind}>
             <ReaderIcon
@@ -133,11 +184,13 @@
           }}
           class={backLook}
         >
-          {#if wayBack.href === libraryHref}
-            <Library size={BUTTON_ICON_SIZE} aria-hidden="true" />
-          {:else}
-            <ArrowLeft size={BUTTON_ICON_SIZE} aria-hidden="true" />
-          {/if}
+          <ReaderIcon
+            name={wayBack.href === libraryHref ? "library" : "arrow-left"}
+            fallback={wayBack.href === libraryHref ? Library : ArrowLeft}
+            isKit={look.hasKitIcons}
+            size={BUTTON_ICON_SIZE}
+            kitSize={KIT_BUTTON_ICON_SIZE}
+          />
           {wayBack.genericLabel}
         </a>
         {#if kind === "unreadable" && onShowFile !== undefined}

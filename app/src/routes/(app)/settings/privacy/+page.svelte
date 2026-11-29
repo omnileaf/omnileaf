@@ -12,6 +12,7 @@
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import WidthWording from "#lib/page/WidthWording.svelte";
   import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
   import { isPointer } from "#lib/page/platform.ts";
@@ -47,6 +48,7 @@
 
   const note: Snippet = nothingLeaves;
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const crashReports = getCrashReportSetting();
   const screenshotMode = getScreenshotMode();
   const timeFormat = getTimeFormatSetting();
@@ -103,6 +105,7 @@
               icon: Lock,
               iconName: "lock",
               label: m.app_lock_title(),
+              hasChevron: true,
               ...(data.appLock.kind === "read"
                 ? { summary: appLockSummary(data.appLock.lock) }
                 : {}),
@@ -146,7 +149,7 @@
       crashReports.choose(choice);
     }}
   />
-  <div class="mbs-md">{@render note()}</div>
+  <div class={[!phone.isOn && "mbs-md"]}>{@render note()}</div>
 {:else}
   <section
     aria-labelledby={headingId}

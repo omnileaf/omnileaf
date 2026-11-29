@@ -26,9 +26,9 @@ use omnileaf_db::{
         relocate_roots, remember_root_share, remove_book_files, remove_books_without_files,
         remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
         series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_titles, series_volume, series_volumes_read, show_root_while_missing,
-        store_page_dimensions, unread_books, up_next, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page, writers,
+        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
+        show_root_while_missing, store_page_dimensions, unread_books, up_next, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -52,16 +52,17 @@ use tokio::{
 
 use crate::{
     AdultContent, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace, BookSessions,
-    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, CoversPerRowOutOfRange,
-    CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor, FolderGroupCursor,
-    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary,
-    HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeChoice, LibraryChanges,
-    LibraryFilter, LibraryFilterChoices, LibraryFolder, LibraryFolderGroup, LibraryListing,
-    LibrarySearch, LibraryTab, LibraryView, LibraryWriter, LocalDay, LogStandIns, MissingFolder,
-    Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
-    RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup,
-    UnreachableShare, UtcOffset, WriterCursor, WriterPage,
+    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, ClearedBookmarks,
+    CoversPerRowOutOfRange, CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor,
+    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
+    FolderScan, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
+    HomeChoice, LibraryChanges, LibraryFilter, LibraryFilterChoices, LibraryFolder,
+    LibraryFolderGroup, LibraryListing, LibrarySearch, LibraryTab, LibraryView, LibraryWriter,
+    LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary, ReadingWeek,
+    RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesOverview,
+    SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare, UtcOffset, WriterCursor,
+    WriterPage,
     adult_content::{AdultSeen, AdultView},
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
@@ -84,7 +85,7 @@ use crate::{
     network_share::unreachable_share_of,
     opened_file::OpenedFiles,
     reading_pace::ReadingPaceSeen,
-    reading_progress::{ReadingProgress, ReadingSaved},
+    reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
     rescan::{Rescan, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
@@ -963,17 +964,19 @@ impl Library {
                     ),
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
+                    series_sections_read(connection, series)?,
                     related_series(connection, series, related_wanted)?,
                 )))
             })
             .await?;
-        let (overview, up_next, details, placed, read, related) =
+        let (overview, up_next, details, placed, read, sections_read, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
         Ok(
             SeriesOverview::new(overview, up_next, self.seconds_per_page().await?)
                 .described_by(details)
                 .numbered_by(&placed)
                 .with_volumes_read(read)
+                .with_sections_read(&sections_read)
                 .related_to(related, adult.setting()),
         )
     }
@@ -1317,35 +1320,38 @@ impl Library {
             .await?)
     }
 
-    /// Takes every bookmark off the books in one write, giving how many bookmarked pages that cleared.
+    /// Takes every bookmark off the books in one write, giving the pages it cleared in each book that had any, in the order asked.
     #[tracing::instrument(skip_all, fields(books = books.len()))]
-    pub async fn clear_bookmarks(&self, books: Vec<BookId>) -> Result<u32, LibraryError> {
+    pub async fn clear_bookmarks(
+        &self,
+        books: Vec<BookId>,
+    ) -> Result<Vec<ClearedBookmarks>, LibraryError> {
         let held = self
             .store
             .database()
             .read(move |connection| {
-                books
-                    .iter()
-                    .collect::<std::collections::HashSet<_>>()
-                    .into_iter()
-                    .map(|book| {
-                        Ok(book_bookmarks(connection, book.0)?
-                            .into_iter()
-                            .map(|page| (book.0, page))
-                            .collect::<Vec<_>>())
-                    })
-                    .collect::<Result<Vec<_>, omnileaf_db::Error>>()
-            })
-            .await?
-            .concat();
-        let cleared = saturating_u32(held.len());
-        self.store
-            .write(move |writer| {
-                held.iter()
-                    .try_for_each(|&(book, page)| writer.set_bookmark(book, page, false))
+                let mut asked = std::collections::HashSet::new();
+                let mut held = Vec::new();
+                for book in books.into_iter().filter(|book| asked.insert(*book)) {
+                    let pages = book_bookmarks(connection, book.0)?;
+                    if !pages.is_empty() {
+                        held.push(ClearedBookmarks { book, pages });
+                    }
+                }
+                Ok(held)
             })
             .await?;
-        Ok(cleared)
+        let cleared = held.clone();
+        self.store
+            .write(move |writer| {
+                cleared.iter().try_for_each(|held| {
+                    held.pages
+                        .iter()
+                        .try_for_each(|&page| writer.set_bookmark(held.book.0, page, false))
+                })
+            })
+            .await?;
+        Ok(held)
     }
 
     pub(crate) async fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, LibraryError> {
@@ -1382,8 +1388,13 @@ impl Library {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), LibraryError> {
-        self.reading.restored(book, page, utc_offset).await
+        self.reading.restored(book, page, utc_offset, arrival).await
+    }
+
+    pub async fn turned_past_end(&self, book: BookId) -> Result<(), LibraryError> {
+        self.reading.turned_past_end(book).await
     }
 
     /// Saves the page within a moment, unless the reader hasn't restored the book yet or has closed it.

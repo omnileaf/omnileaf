@@ -12,10 +12,11 @@ use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, BookListing, BookNumber, BookSection, BookSummary, BooksShown,
         ChapterVolume, NewRoot, NewSeries, NumberRange, Numbering, PageRequest, PageSize, RootId,
-        RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesListing, SeriesOrder, SeriesSort,
-        SortDirection, Sourced, ValueSource, VolumeOverview, VolumesRead, add_root,
+        RootKind, RootLocator, ScannedBook, SectionRead, SeriesFilter, SeriesListing, SeriesOrder,
+        SeriesSort, SortDirection, Sourced, ValueSource, VolumeOverview, VolumesRead, add_root,
         record_moved_books, record_scanned_books, remove_root, series_books,
-        series_chapter_volumes, series_numberings, series_page, series_volume, series_volumes_read,
+        series_chapter_volumes, series_numberings, series_page, series_sections_read,
+        series_volume, series_volumes_read,
     },
     rusqlite::types::Value,
 };
@@ -148,6 +149,14 @@ impl Library {
         let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
         self.database
             .read(move |connection| series_chapter_volumes(connection, series))
+            .await
+            .unwrap()
+    }
+
+    async fn sections_read(&self) -> Vec<SectionRead> {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| series_sections_read(connection, series))
             .await
             .unwrap()
     }
@@ -1336,6 +1345,50 @@ async fn counts_overlapping_ranges_by_the_numbers_they_cover() {
             volumes: 6,
             read: 2
         }
+    );
+}
+
+#[tokio::test]
+async fn counts_each_section_s_books_and_those_read_over_the_same_books() {
+    let library = Library::open("series-sections-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Vol 01", 1000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_numbered(&library, "c010", Some(10_000)),
+            chapter_numbered(&library, "c011", Some(11_000)),
+            chapter_numbered(&library, "Oneshot", None),
+            special_numbered(&library, "Extra 1", 1000),
+            library.found("Loose", None),
+        ])
+        .await;
+    mark_read(
+        &library,
+        "'v02 c003', 'c010', 'Oneshot', 'Extra 1', 'Loose'",
+    )
+    .await;
+
+    let counted = library.sections_read().await;
+
+    assert_eq!(
+        counted,
+        vec![
+            SectionRead {
+                section: BookSection::Volumes,
+                books: 2,
+                read: 1
+            },
+            SectionRead {
+                section: BookSection::Chapters,
+                books: 3,
+                read: 2
+            },
+            SectionRead {
+                section: BookSection::Specials,
+                books: 1,
+                read: 1
+            },
+        ]
     );
 }
 

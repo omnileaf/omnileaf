@@ -12,6 +12,10 @@
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
+  import {
+    DOCKED_BAR_TOAST_ROOM,
+    makesToastRoom,
+  } from "#lib/notices/toast-room.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -75,6 +79,7 @@
     role="group"
     aria-label={m.library_selection_toolbar()}
     data-picking-bar
+    {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
     class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end shrink-0 bg-bar pbe-safe-bottom {DOCKED_BAR}"
   >
     <ul class="flex px-lg {rowSpacing} {DOCKED_ROW}">
