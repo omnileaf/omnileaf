@@ -756,7 +756,7 @@
             isBlurred={veiled}
             class={[rowLook.cover, dimmed(one)]}
           />
-          {#if !isIosPhone && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
+          {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
             <DownloadedMark class="absolute inset-e-xs inset-bs-xs" />
           {/if}
         </span>
@@ -787,16 +787,21 @@
             </span>
           </span>
         {:else}
-          <span class="flex flex-col gap-xs min-inline-none">
+          <span class={rowLook.text}>
             <span data-slot="item-title" class={rowLook.title}>
               {shown.title}
             </span>
             <span class="flex flex-wrap items-center gap-sm">
               <span class={rowLook.meta}>
-                {seriesCountLine(one, platform)}
+                {androidPhone.isOn
+                  ? m.library_series_books({ count: one.bookCount })
+                  : seriesCountLine(one, platform)}
               </span>
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
-                <LanguageBadge language={one.language} class="bg-chip" />
+                <LanguageBadge
+                  language={one.language}
+                  class={rowLook.language}
+                />
               {/if}
               {#if view.onCovers.showsUnreadCount && !veiled}
                 <UnreadCount
@@ -816,7 +821,7 @@
                   count: one.bookCount,
                 })}
                 value={share}
-                class={["block-xs inline-list-progress", dimmed(one)]}
+                class={[rowLook.progress, dimmed(one)]}
               />
             {/if}
           </span>
@@ -826,7 +831,9 @@
         <ContinueDisc
           book={continues}
           series={shown.title}
-          class="shrink-0 bg-transparent text-foreground shadow-none hover:bg-hover"
+          look={rowLook.continueLook}
+          class={rowLook.continueButton}
+          markClass={rowLook.continueMark}
         />
       {/if}
     </div>

@@ -22,6 +22,8 @@ const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const WINDOW_FILL = "rgb(247, 250, 245)";
 const ON_SURFACE = "rgb(44, 53, 46)";
+const CONTROL_FILL = "rgb(219, 229, 220)";
+const MUTED = "rgb(88, 97, 90)";
 
 const STARTED = "Harbour Lights";
 const UNOPENED = "Salt Roads";
@@ -291,4 +293,77 @@ test("keeps an Android tablet's grid tile as it was", async () => {
       cover.right -
       boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]')).right,
   }).toEqual({ tag: "6px", title: 8, layer: "none", disc: 8 });
+});
+
+test("draws an Android phone list row's language tag 16px tall with 4px corners", async () => {
+  await drawn("list");
+
+  const tag = cellOf(STARTED).querySelector('[aria-label="Japanese"]');
+  const style = getComputedStyle(tag ?? document.body);
+
+  expect({
+    height: boxOf(tag).height,
+    corner: style.borderTopLeftRadius,
+    fill: style.backgroundColor,
+    type: [style.fontSize, style.lineHeight, style.fontWeight],
+  }).toEqual({
+    height: 16,
+    corner: "4px",
+    fill: CONTROL_FILL,
+    type: ["11px", "16px", "500"],
+  });
+});
+
+test("runs an Android phone's list rows edge to edge, 72px tall or 88px with progress", async () => {
+  await drawn("list");
+
+  const list = boxOf(cellOf(STARTED).closest("ul"));
+  const rows = [UNOPENED, STARTED].map((title) => {
+    const row = cellOf(title);
+    return {
+      width: boxOf(row).width - list.width,
+      height: boxOf(row).height,
+      coverStart: coverBoxOf(title).left - boxOf(row).left,
+    };
+  });
+
+  expect(rows).toEqual([
+    { width: 32, height: 72, coverStart: 16 },
+    { width: 32, height: 88, coverStart: 16 },
+  ]);
+});
+
+test("counts an Android phone list row's books and draws no downloaded mark", async () => {
+  await drawn("list");
+
+  const cell = cellOf(STARTED);
+
+  expect({
+    books: textOf(cell, "4 books").textContent.trim(),
+    downloaded: cell.querySelectorAll('[aria-label="Downloaded chapters"]')
+      .length,
+  }).toEqual({ books: "4 books", downloaded: 0 });
+});
+
+test("ends an Android phone list row with Continue as a muted 40px icon button at its top", async () => {
+  await drawn("list");
+
+  const row = boxOf(cellOf(STARTED));
+  const button = cellOf(STARTED).querySelector('a[href^="/read/"]');
+  const box = boxOf(button);
+  const style = getComputedStyle(button ?? document.body);
+
+  expect({
+    size: [box.width, box.height],
+    mark: boxOf(button?.querySelector("svg")).width,
+    place: [row.right - box.right, box.top - row.top],
+    colour: style.color,
+    fill: style.backgroundColor,
+  }).toEqual({
+    size: [40, 40],
+    mark: 24,
+    place: [12, 0],
+    colour: MUTED,
+    fill: "rgba(0, 0, 0, 0)",
+  });
 });
