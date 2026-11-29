@@ -1931,7 +1931,7 @@ test("gives each folder found empty its own named warning on an iPhone", async (
   ).toHaveLength(2);
 });
 
-test("keeps the looks empty warning under its folder's row on an Android phone", async () => {
+test("puts the looks empty warning above the folders on an Android phone", async () => {
   serveFolders([HOME, COMICS]);
   await page.viewport(390, 844);
   followCorePlatform("android");
@@ -1943,12 +1943,13 @@ test("keeps the looks empty warning under its folder's row on an Android phone",
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(
-      comicsRow(folders).getByRole("heading", {
-        name: "Sample Comics looks empty",
-      }),
-    )
+    .element(page.getByRole("heading", { name: "Sample Comics looks empty" }))
     .toBeVisible();
+  expect(
+    comicsRow(folders)
+      .getByRole("heading", { name: "Sample Comics looks empty" })
+      .elements(),
+  ).toHaveLength(0);
 });
 
 test("drops a folder's warning while its removal can still be undone on an iPhone", async () => {
