@@ -40,6 +40,11 @@ const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const STEP_CONTENT_TOP = 252;
 const LARGE_BUTTON = 56;
+const SHEET_TITLE_TOP = 572;
+const SHEET_INSET = 16;
+const SHEET_BUTTON_WIDTH = 358;
+const SHEET_BUTTON_GAP = 8;
+const SHEET_BUTTONS_END = SCREEN_HEIGHT - NAVIGATION_BAR - 16;
 const ICON_SIZE = 24;
 const HOME_CARD_HEIGHT = THREE_LINE_ROW + 3 * TWO_LINE_ROW;
 const STEP_COUNT_END = 386;
@@ -354,6 +359,30 @@ test.describe(
       );
       await expect(hint).toHaveCSS("font-size", "12px");
       await expect(hint).toHaveCSS("line-height", "16px");
+    });
+
+    test("sets the Pick a folder sheet 16px from its sides with its buttons 8px apart", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await page.getByRole("button", { name: "Add a folder" }).click();
+      const sheet = page.getByRole("alertdialog");
+      const title = sheet.getByRole("heading", { name: "Pick a folder" });
+      const next = await boxOf(sheet.getByRole("button", { name: "Continue" }));
+      const notNow = await boxOf(
+        sheet.getByRole("button", { name: "Not now" }),
+      );
+
+      expect(await topOf(title)).toBe(SHEET_TITLE_TOP);
+      await expect(
+        sheet.getByText(/^Android shows its folder picker/),
+      ).toHaveCSS("line-height", "20px");
+      expect(next).toMatchObject({ x: SHEET_INSET, width: SHEET_BUTTON_WIDTH });
+      expect(notNow.y - (next.y + next.height)).toBe(SHEET_BUTTON_GAP);
+      expect(notNow.y + notNow.height).toBe(SHEET_BUTTONS_END);
     });
   },
 );

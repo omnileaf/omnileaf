@@ -353,6 +353,7 @@ export const TOKEN_THEME = {
     "first-launch-lede",
     "first-launch-open-top",
     "first-launch-row-three",
+    "first-launch-sheet-bottom",
     "floating-bar",
     "floating-clearance",
     "floating-gap",
