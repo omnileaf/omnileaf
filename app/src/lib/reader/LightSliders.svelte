@@ -1,23 +1,26 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
 
-  import LightSlider from "./LightSlider.svelte";
+  import SettingSlider from "./SettingSlider.svelte";
   import type { ReaderLight } from "./reader-settings.svelte.ts";
+  import { type SliderLayout, sliderLayoutLook } from "./slider-layout.ts";
 
   let {
     light,
-    isInRows = false,
+    layout = "panel",
     showsWarmth = true,
     onChange,
   }: {
     light: ReaderLight;
-    isInRows?: boolean;
+    layout?: SliderLayout;
     showsWarmth?: boolean;
     onChange: (light: ReaderLight) => void;
   } = $props();
 
+  const LIGHT = { min: 0, max: 100, step: 1 } as const;
+
   const id = $props.id();
-  const control = $derived(isInRows ? "inline-setting-control" : undefined);
+  const look = $derived(sliderLayoutLook(layout));
 
   function setBrightness(brightness: number): void {
     onChange({ ...light, isOn: true, brightness });
@@ -28,37 +31,27 @@
   }
 </script>
 
-<div class={["flex flex-col", isInRows ? "divide-y divide-border" : "gap-md"]}>
-  <div
-    class={[
-      "flex flex-col gap-sm",
-      isInRows &&
-        "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row",
-    ]}
-  >
-    <p id="{id}-brightness" class="text-small font-medium">
+<div class={look.list}>
+  <div class={look.row}>
+    <p id="{id}-brightness" class={look.label}>
       {m.reader_brightness()}
     </p>
-    <LightSlider
+    <SettingSlider
+      {...LIGHT}
       labelledBy="{id}-brightness"
       value={light.brightness}
-      class={control}
+      class={look.control}
       onChange={setBrightness}
     />
   </div>
   {#if showsWarmth}
-    <div
-      class={[
-        "flex flex-col gap-sm",
-        isInRows &&
-          "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row",
-      ]}
-    >
-      <p id="{id}-warmth" class="text-small font-medium">{m.reader_warmth()}</p>
-      <LightSlider
+    <div class={look.row}>
+      <p id="{id}-warmth" class={look.label}>{m.reader_warmth()}</p>
+      <SettingSlider
+        {...LIGHT}
         labelledBy="{id}-warmth"
         value={light.warmth}
-        class={control}
+        class={look.control}
         onChange={setWarmth}
       />
     </div>

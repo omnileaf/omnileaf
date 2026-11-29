@@ -76,7 +76,10 @@
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
-  import { seriesBooksHeading } from "#lib/series/books-heading.ts";
+  import {
+    chaptersOnlyHeading,
+    seriesBooksHeading,
+  } from "#lib/series/books-heading.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -95,6 +98,7 @@
   } from "#lib/series/series-stand-ins.ts";
   import {
     firstDirection,
+    isChaptersOnly,
     type ListingChange,
     sectionListing,
   } from "#lib/series-sections/section-listing.ts";
@@ -107,6 +111,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const SHOWS_FOLDERS: readonly Platform[] = [...DESKTOPS, "android"];
   const TRY_AGAIN_ICON_SIZE = 16;
+  const TRY_AGAIN_ICON_SIZE_ANDROID = 20;
   const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift";
   const TRY_AGAIN = {
     look: "outline",
@@ -556,6 +561,13 @@
       {#snippet continueUnderHead()}
         {@render continueReading(overview, cover)}
       {/snippet}
+      {#snippet withoutBooks()}
+        <SeriesWithoutBooks
+          platform={data.appInfo.platform}
+          onRescan={rescan}
+          onShowFolder={showInFolder}
+        />
+      {/snippet}
       <SeriesAbout
         {overview}
         details={sourcedDetails}
@@ -564,17 +576,17 @@
         isWide={isWide.current}
         onMarkAll={markAll}
         onEditDetails={keepsDetailEdits ? editDetails : undefined}
-        underHead={isAndroidPhone && overview.bookCount > 0
-          ? continueUnderHead
+        underHead={isAndroidPhone
+          ? overview.bookCount > 0
+            ? continueUnderHead
+            : withoutBooks
           : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
-          <SeriesWithoutBooks
-            platform={data.appInfo.platform}
-            onRescan={rescan}
-            onShowFolder={showInFolder}
-          />
+          {#if !isAndroidPhone}
+            {@render withoutBooks()}
+          {/if}
         {:else}
           {#if !isAndroidPhone}
             {@render continueReading(overview, cover)}
@@ -584,6 +596,8 @@
               sections={found.overview.sections}
               missingVolumes={found.overview.missingVolumes}
               lastVolume={found.overview.lastVolume}
+              volumesRead={found.overview.volumesRead}
+              readCount={found.overview.readCount}
               chapterVolumes={{
                 counts: found.chapterVolumes,
                 pageOf: volumePage,
@@ -605,8 +619,17 @@
                     books={loadedBooks}
                     {sections}
                     seriesTitle={overview.title}
-                    heading={seriesBooksHeading(found.overview)}
-                    {listing}
+                    heading={isAndroidPhone && isChaptersOnly(sections)
+                      ? chaptersOnlyHeading(
+                          {
+                            ...found.overview,
+                            chapterCount:
+                              found.overview.sections[0]?.bookCount ?? 0,
+                          },
+                          listing.direction,
+                        )
+                      : seriesBooksHeading(found.overview)}
+                    listing={listed}
                     onListing={choose}
                     isComplete={books.list.isComplete}
                     onNearEnd={() => {
@@ -665,10 +688,10 @@
           <Button
             type="button"
             variant="outline"
-            class="mbs-sm"
+            class="mbs-sm text-muted"
             onclick={readAgain}
           >
-            <Icon name="refresh-cw" />
+            <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
             {m.library_try_again()}
           </Button>
         {:else}

@@ -35,6 +35,11 @@ type OpenedBook = ReturnType<typeof readerBook>;
 type VolumeKeyCall = "capture" | "release";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
+const SERIES_LOOK_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
+
+function storedAt(page: Page, key: string): Promise<string | null> {
+  return page.evaluate((found) => localStorage.getItem(found), key);
+}
 const STRIP_SEEN_KEYS = [
   "omnileaf.readerGuide.strip",
   `omnileaf.stripFound.${BOOK_SERIES_ID}`,
@@ -233,13 +238,19 @@ test.describe("on Android", () => {
     await openBookWith(page, TURNS_PAGES);
     await expect.poll(() => calls).toEqual(["capture"]);
     await openSettings(page);
+    const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
+    const [changedKey, keptKey] = isPhone
+      ? [SERIES_LOOK_KEY, LOOK_KEY]
+      : [LOOK_KEY, SERIES_LOOK_KEY];
+    const keptBefore = await storedAt(page, keptKey);
 
     await backgroundChoice(page)
       .getByRole("radio", { name: "White", exact: true })
       .click();
     await expect
-      .poll(() => page.evaluate((key) => localStorage.getItem(key), LOOK_KEY))
+      .poll(() => storedAt(page, changedKey))
       .toContain('"background":"white"');
+    expect(await storedAt(page, keptKey)).toBe(keptBefore);
     await framesPassed(page);
 
     expect(calls).toEqual(["capture"]);

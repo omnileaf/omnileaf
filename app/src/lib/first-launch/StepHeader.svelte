@@ -28,7 +28,9 @@
 <div
   class={[
     "flex flex-col",
-    isSetupPage ? "items-start gap-sm" : "gap-step-intro text-center",
+    isSetupPage
+      ? "items-start gap-sm"
+      : "gap-step-intro text-center android:max-medium:gap-lg",
   ]}
 >
   <div class={["flex", !isSetupPage && "justify-center"]}>
@@ -50,7 +52,7 @@
     class={[
       "text-muted",
       isSetupPage ? "text-label" : "text-step-body",
-      "android:max-medium:text-native-first-launch-lede/native-first-launch-lede android:max-medium:font-native-first-launch-lede android:max-medium:tracking-native-first-launch-lede android:max-medium:max-inline-first-launch-lede",
+      "android:max-medium:self-center android:max-medium:text-native-first-launch-lede/native-first-launch-lede android:max-medium:font-native-first-launch-lede android:max-medium:tracking-native-first-launch-lede android:max-medium:max-inline-first-launch-lede",
     ]}
   >
     {@render lead()}

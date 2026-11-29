@@ -29,14 +29,24 @@ export function showCopy(shown: ScreenCopy): Attachment<HTMLElement> {
 
 export class PreviousScreens {
   readonly #copies = new Map<string, ScreenCopy>();
+  readonly #madeWithStandIns = new WeakMap<ScreenCopy, boolean>();
   #landingOn: string | undefined;
 
+  constructor(private readonly usesStandIns: () => boolean) {}
+
   keep(pathname: string, screen: HTMLElement): void {
-    this.#copies.set(pathname, copyOf(screen));
+    const copy = copyOf(screen);
+    this.#madeWithStandIns.set(copy, this.usesStandIns());
+    this.#copies.set(pathname, copy);
+  }
+
+  isCurrent(copy: ScreenCopy): boolean {
+    return this.#madeWithStandIns.get(copy) === this.usesStandIns();
   }
 
   of(pathname: string): ScreenCopy | undefined {
-    return this.#copies.get(pathname);
+    const copy = this.#copies.get(pathname);
+    return copy !== undefined && this.isCurrent(copy) ? copy : undefined;
   }
 
   landOn(pathname: string): void {

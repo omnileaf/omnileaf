@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -12,8 +12,19 @@ const LABEL = "Show the label";
 const DESCRIPTION = "At the top of the screen.";
 const PHONE = { width: 390, height: 844 };
 
+const LONG_LABEL =
+  "Keep the pages of every series you open on this phone ready offline";
+const THREE_LINE_LABEL =
+  "Keep the pages of every series you open on this phone ready to read offline, even when the folder they came from is out of reach";
+const SHORT_LABEL = "Keep pages ready offline for later";
+const LARGEST_TEXT_SCALE = "2";
+const THREE_LINE_PADDING = "12px";
+const TWO_LINE_PADDING = "8px";
+const TABLET_WIDTH = 700;
+
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
 });
 
 test("is a switch named by its label and described by its help", async () => {
@@ -221,3 +232,88 @@ test.each(DISABLED_TRACKS)(
     ]);
   },
 );
+
+async function renderAndroidPhoneRow(
+  label: string,
+  description: string | undefined,
+): Promise<Element> {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+  await render(SettingSwitch, {
+    label,
+    description,
+    isOn: false,
+    onToggle: () => undefined,
+  });
+  return page.getByRole("switch").element();
+}
+
+async function expectThreeLineLook(row: Element): Promise<void> {
+  await expect
+    .poll(() => getComputedStyle(row).paddingTop)
+    .toBe(THREE_LINE_PADDING);
+  expect(getComputedStyle(row).alignItems).toBe("flex-start");
+}
+
+test("takes the three-line look on an Android phone when its title wraps over a one-line description", async () => {
+  const row = await renderAndroidPhoneRow(LONG_LABEL, DESCRIPTION);
+
+  await expectThreeLineLook(row);
+});
+
+test("takes the three-line look on an Android phone when its title alone wraps to three lines", async () => {
+  const row = await renderAndroidPhoneRow(THREE_LINE_LABEL, undefined);
+
+  await expectThreeLineLook(row);
+});
+
+test("takes the three-line look at the largest text size when its title wraps over a one-line description", async () => {
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    LARGEST_TEXT_SCALE,
+  );
+
+  const row = await renderAndroidPhoneRow(SHORT_LABEL, DESCRIPTION);
+
+  await expectThreeLineLook(row);
+});
+
+test("takes the three-line look at the largest text size when its title alone wraps to three lines", async () => {
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    LARGEST_TEXT_SCALE,
+  );
+
+  const row = await renderAndroidPhoneRow(LONG_LABEL, undefined);
+
+  await expectThreeLineLook(row);
+});
+
+test("keeps a two-line Android phone row centred with 8px above its words", async () => {
+  const row = await renderAndroidPhoneRow(LABEL, DESCRIPTION);
+
+  expect(getComputedStyle(row).paddingTop).toBe(TWO_LINE_PADDING);
+  expect(getComputedStyle(row).alignItems).toBe("center");
+});
+
+for (const [platform, width] of [
+  ["ios", PHONE.width],
+  ["linux", PHONE.width],
+  ["android", TABLET_WIDTH],
+] as const) {
+  test(`measures no words on ${platform} at ${String(width)}px`, async () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+
+    try {
+      await renderOn(platform, width);
+      const words = wordsOf(LABEL);
+      const observed = observe.mock.calls.map(([target]) => target);
+
+      expect(observed.filter((target) => words.contains(target))).toHaveLength(
+        0,
+      );
+    } finally {
+      observe.mockRestore();
+    }
+  });
+}

@@ -1,4 +1,8 @@
-import type { SeriesOverview, SeriesVolume } from "#lib/ipc/bindings.ts";
+import type {
+  SeriesOverview,
+  SeriesVolume,
+  SortDirection,
+} from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export interface BooksHeading {
@@ -37,5 +41,36 @@ export function volumeBooksHeading({
       folder === null
         ? m.series_read_only({ read: readCount })
         : m.series_volume_folder_note(),
+  };
+}
+
+export interface ChapterCounts {
+  readonly bookCount: number;
+  readonly chapterCount: number;
+  readonly readCount: number;
+  readonly bookmarkCount: number;
+}
+
+export function chaptersOnlyHeading(
+  { bookCount, chapterCount, readCount, bookmarkCount }: ChapterCounts,
+  direction: SortDirection,
+): BooksHeading {
+  const { title, line } = seriesBooksHeading({
+    bookCount,
+    readCount,
+    bookmarkCount,
+  });
+  return {
+    title:
+      chapterCount === bookCount
+        ? m.series_chapter_count({ count: chapterCount })
+        : title,
+    line:
+      direction === "descending"
+        ? m.series_ordered_line({
+            order: m.series_order_newest_first(),
+            line,
+          })
+        : line,
   };
 }
