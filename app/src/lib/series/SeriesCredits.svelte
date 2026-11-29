@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SeriesCreator } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone } from "#lib/page/platform.ts";
+  import { currentPlatform, isPhone, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { roleName } from "./creator-role.ts";
@@ -9,7 +9,7 @@
   import { creditsOf } from "./credits.ts";
 
   const SLOT = "\u0000";
-  const SEPARATOR = " · ";
+  const SEPARATOR = " ·";
 
   let {
     creators,
@@ -34,14 +34,15 @@
         .split(SLOT);
       return [{ before, names: credits.names, after }];
     }
+    const last = credits.credits.length - 1;
     return credits.credits.map(({ role, name }, index) => {
       const [before = "", after = ""] = m
         .series_credit({ role: roleName(role), name: SLOT })
         .split(SLOT);
       return {
-        before: index === 0 ? before : `${SEPARATOR}${before}`,
+        before,
         names: [name],
-        after,
+        after: index === last ? after : `${after}${SEPARATOR}`,
       };
     });
   });
@@ -50,25 +51,40 @@
 {#if credits !== undefined}
   <p class="text-native-series-meta/native-series-meta text-muted">
     {#each lines as { before, names, after }, index (index)}
-      {before}<CreatorNames {names} {creators} {from} />{after}
-    {/each}
-    {#if credits.more > 0}
-      <button
-        type="button"
-        aria-label={m.series_show_all_creators({
-          more: m.series_more_creators({ count: credits.more }),
-          count: creators.length,
-        })}
-        class={[
-          "touch-target-around font-medium underline-offset-4 hover:underline focus-visible:underline",
-          isPhone(platform, width.current)
-            ? "text-native-on-button-plain"
-            : "text-foreground",
-        ]}
-        onclick={onShowAll}
+      {#if index > 0}{" "}{/if}<span
+        data-credit
+        class="android:max-medium:whitespace-nowrap"
       >
-        {m.series_more_creators({ count: credits.more })}
-      </button>
-    {/if}
+        {before}<CreatorNames
+          {names}
+          {creators}
+          {from}
+        />{after}{#if index === lines.length - 1 && credits.more > 0}{" "}{@render more(
+            credits.more,
+          )}{/if}
+      </span>
+    {/each}
   </p>
 {/if}
+
+{#snippet more(count: number)}
+  <button
+    type="button"
+    aria-label={m.series_show_all_creators({
+      more: m.series_more_creators({ count }),
+      count: creators.length,
+    })}
+    class={[
+      "touch-target-around underline-offset-4 hover:underline focus-visible:underline",
+      phoneOf(platform, width.current) === "android"
+        ? "font-normal"
+        : "font-medium",
+      isPhone(platform, width.current)
+        ? "text-native-on-button-plain"
+        : "text-foreground",
+    ]}
+    onclick={onShowAll}
+  >
+    {m.series_more_creators({ count })}
+  </button>
+{/snippet}
