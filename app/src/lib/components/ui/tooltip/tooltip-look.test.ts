@@ -28,8 +28,8 @@ const LOOKS: readonly TooltipLook[] = [
   },
   {
     platform: "android",
-    padding: "6px 12px",
-    hasArrow: true,
+    padding: "4px 8px",
+    hasArrow: false,
     edge: "0px",
     keyFill: "color-mix(in oklch, var(--background) 20%, transparent)",
   },
