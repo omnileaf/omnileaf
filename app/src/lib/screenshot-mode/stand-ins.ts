@@ -1,11 +1,12 @@
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-export type StandInKind = "series" | "folder";
+export type StandInKind = "series" | "folder" | "file";
 
 const STAND_IN_NAMES = {
   series: m.stand_in_series,
   folder: m.stand_in_folder,
+  file: m.stand_in_file,
 } satisfies Record<StandInKind, (inputs: { number: string }) => string>;
 
 const MINIMUM_DIGITS = 2;
@@ -40,4 +41,11 @@ export function standInNumberFor(id: string): number {
 /** A folder's stand-in, drawn from its name since a folder shows by name wherever it appears. */
 export function folderStandIn(name: string): string {
   return standInName("folder", standInNumberFor(name));
+}
+
+const EXTENSION = /\.[^.\s]+$/;
+
+export function fileStandIn(name: string): string {
+  const extension = EXTENSION.exec(name)?.[0] ?? "";
+  return `${standInName("file", standInNumberFor(name))}${extension}`;
 }

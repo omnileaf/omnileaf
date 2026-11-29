@@ -208,10 +208,7 @@ test.describe(
       }) => {
         const bar = await pickACover(page);
         await bar.getByRole("button", { name: "Mark read" }).click();
-        await page
-          .getByRole("alertdialog")
-          .getByRole("button", { name: "Don't send" })
-          .click();
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
         expect(await gapAbove(bar, snackbar(page, LOW_SPACE))).toBeCloseTo(
           GAP,
           0,
