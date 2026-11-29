@@ -2144,6 +2144,7 @@
       }
     }
   ],
+  "creator_no_series": "No series in your library",
   "creator_series_list": "Series by {name}",
   "creator_empty": "No series by {name} in your library",
   "creator_empty_body": "Their files may have moved or been removed. Nothing else in your library has changed.",
