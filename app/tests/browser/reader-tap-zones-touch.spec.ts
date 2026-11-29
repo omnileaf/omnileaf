@@ -30,6 +30,71 @@ const OPENING = {
 const BOTTOM_LEFT = { across: 0.1, down: 0.95 };
 const BOTTOM_RIGHT = { across: 0.9, down: 0.95 };
 const BOTTOM_MIDDLE = { across: 0.5, down: 0.95 };
+const MIDDLE = { across: 0.5, down: 0.5 };
+const PHONE = { width: 390, height: 844 };
+const LEFT_EDGE_X = 39;
+const CENTRE_X = 195;
+const RIGHT_EDGE_X = 351;
+const TOP_BAND_Y = 100;
+const MID_HEIGHT_Y = 420;
+const ABOVE_TOP_EDGE_Y = 230;
+const BELOW_TOP_EDGE_Y = 245;
+const ABOVE_BOTTOM_EDGE_Y = 570;
+const BELOW_BOTTOM_EDGE_Y = 580;
+
+type TapAction = "previous" | "next" | "controls";
+
+interface Probe {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+const BAND_PROBES: readonly Probe[] = [
+  { name: "top band", x: CENTRE_X, y: TOP_BAND_Y },
+  {
+    name: "left edge above the top band's edge",
+    x: LEFT_EDGE_X,
+    y: ABOVE_TOP_EDGE_Y,
+  },
+  {
+    name: "left edge below the top band's edge",
+    x: LEFT_EDGE_X,
+    y: BELOW_TOP_EDGE_Y,
+  },
+  {
+    name: "right edge above the top band's edge",
+    x: RIGHT_EDGE_X,
+    y: ABOVE_TOP_EDGE_Y,
+  },
+  {
+    name: "right edge below the top band's edge",
+    x: RIGHT_EDGE_X,
+    y: BELOW_TOP_EDGE_Y,
+  },
+  {
+    name: "centre above the top band's edge",
+    x: CENTRE_X,
+    y: ABOVE_TOP_EDGE_Y,
+  },
+  {
+    name: "centre below the top band's edge",
+    x: CENTRE_X,
+    y: BELOW_TOP_EDGE_Y,
+  },
+  {
+    name: "centre above the bottom zone's edge",
+    x: CENTRE_X,
+    y: ABOVE_BOTTOM_EDGE_Y,
+  },
+  {
+    name: "centre below the bottom zone's edge",
+    x: CENTRE_X,
+    y: BELOW_BOTTOM_EDGE_Y,
+  },
+  { name: "left column at mid-height", x: LEFT_EDGE_X, y: MID_HEIGHT_Y },
+  { name: "right column at mid-height", x: RIGHT_EDGE_X, y: MID_HEIGHT_Y },
+];
 
 interface Spot {
   readonly across: number;
@@ -100,6 +165,87 @@ async function touch(
   });
 }
 
+function hideZone(page: Page) {
+  return page.locator(
+    '[data-tap-zones] > button[aria-label="Hide the controls"]',
+  );
+}
+
+async function pageNumber(page: Page): Promise<number> {
+  const said = await page
+    .getByRole("slider", { name: "Page" })
+    .getAttribute("aria-valuetext");
+  return Number(/Page (\d+)/.exec(said ?? "")?.[1]);
+}
+
+async function actionAt(
+  page: Page,
+  session: CDPSession,
+  { x, y }: Probe,
+): Promise<TapAction> {
+  const before = await pageNumber(page);
+
+  await touch(page, session, {
+    across: x / PHONE.width,
+    down: y / PHONE.height,
+  });
+
+  await expect
+    .poll(
+      async () =>
+        (await hideZone(page).count()) > 0 ||
+        (await pageNumber(page)) !== before,
+    )
+    .toBe(true);
+  if ((await hideZone(page).count()) > 0) {
+    await touch(page, session, MIDDLE);
+    await expect(hideZone(page)).toHaveCount(0);
+    return "controls";
+  }
+  return (await pageNumber(page)) < before ? "previous" : "next";
+}
+
+async function actionsAt(
+  page: Page,
+  session: CDPSession,
+): Promise<Record<string, TapAction>> {
+  const actions: Record<string, TapAction> = {};
+  for (const probe of BAND_PROBES) {
+    actions[probe.name] = await actionAt(page, session, probe);
+  }
+  return actions;
+}
+
+const BOARD_BANDS_LEFT_TO_RIGHT: Record<string, TapAction> = {
+  "top band": "previous",
+  "left edge above the top band's edge": "previous",
+  "left edge below the top band's edge": "previous",
+  "right edge above the top band's edge": "previous",
+  "right edge below the top band's edge": "next",
+  "centre above the top band's edge": "previous",
+  "centre below the top band's edge": "controls",
+  "centre above the bottom zone's edge": "controls",
+  "centre below the bottom zone's edge": "next",
+  "left column at mid-height": "previous",
+  "right column at mid-height": "next",
+};
+
+const BOARD_BANDS_RIGHT_TO_LEFT: Record<string, TapAction> = {
+  ...BOARD_BANDS_LEFT_TO_RIGHT,
+  "left edge below the top band's edge": "next",
+  "right edge below the top band's edge": "previous",
+  "left column at mid-height": "next",
+  "right column at mid-height": "previous",
+};
+
+const EVEN_BANDS: Record<string, TapAction> = {
+  ...BOARD_BANDS_LEFT_TO_RIGHT,
+  "left edge below the top band's edge": "previous",
+  "right edge below the top band's edge": "previous",
+  "centre below the top band's edge": "previous",
+  "centre below the bottom zone's edge": "controls",
+};
+
 async function expectOnPage(page: Page, number: number): Promise<void> {
   await expect(page.getByRole("slider", { name: "Page" })).toHaveAttribute(
     "aria-valuetext",
@@ -123,6 +269,17 @@ test.describe("L-shaped tap zones on Android", { tag: "@native" }, () => {
     await touch(page, session, BOTTOM_RIGHT);
 
     await expectOnPage(page, 15);
+  });
+
+  test("ends the top band at 28% and the middle at 68% of the phone's height, as the board draws them", async ({
+    page,
+  }) => {
+    test.skip(!isPhoneWide(page), "a phone draws the board's bands");
+    const session = await openWithLShape(page);
+
+    const actions = await actionsAt(page, session);
+
+    expect(actions).toEqual(BOARD_BANDS_LEFT_TO_RIGHT);
   });
 
   test("keeps the bottom band across the width on a tablet", async ({
@@ -151,6 +308,17 @@ test.describe(
       },
     });
 
+    test("mirrors the board's bands read right to left on a phone", async ({
+      page,
+    }) => {
+      test.skip(!isPhoneWide(page), "a phone draws the board's bands");
+      const session = await openWithLShape(page);
+
+      const actions = await actionsAt(page, session);
+
+      expect(actions).toEqual(BOARD_BANDS_RIGHT_TO_LEFT);
+    });
+
     test("turns back from the bottom-right corner on a phone and on from the bottom-left", async ({
       page,
     }) => {
@@ -167,3 +335,40 @@ test.describe(
     });
   },
 );
+
+test.describe("L-shaped tap zones elsewhere", () => {
+  test.describe("on an iPhone", () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND, OPENING),
+        appInfo: () => fakeAppInfo("ios"),
+      },
+    });
+
+    test("keeps the bands at three tenths, four and three", async ({
+      page,
+    }) => {
+      test.skip(!isPhoneWide(page), "an iPhone is phone wide");
+      const session = await openWithLShape(page);
+
+      const actions = await actionsAt(page, session);
+
+      expect(actions).toEqual(EVEN_BANDS);
+    });
+  });
+
+  test.describe("on an Android tablet", () => {
+    test.use({ backend: androidReader });
+
+    test("keeps the bands at three tenths, four and three", async ({
+      page,
+    }) => {
+      test.skip(isPhoneWide(page), "a tablet keeps its older zones");
+      const session = await openWithLShape(page);
+
+      const actions = await actionsAt(page, session);
+
+      expect(actions).toEqual(EVEN_BANDS);
+    });
+  });
+});
