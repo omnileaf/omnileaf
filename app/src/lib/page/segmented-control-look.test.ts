@@ -4,12 +4,15 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
+
 import { followDisplayModes } from "./display-modes";
 import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
 
 const ANDROID_PHONE = { width: 390, height: 844 };
 const ANDROID_TABLET = { width: 820, height: 1180 };
+const DESKTOP = { width: 1280, height: 800 };
 
 const OPTIONS = ["light", "dark", "system"] as const;
 
@@ -188,6 +191,30 @@ test("wraps an Android phone row once 12 no longer fits either side of each name
   await squeezeTo(labels + 3 * 2 * 10 + 2 * 2);
 
   await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
+});
+
+function measuringRows(): number {
+  return track().querySelectorAll(':scope > [aria-hidden="true"]').length;
+}
+
+test("measures a second, roomier row only on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+
+  expect(measuringRows()).toBe(2);
+});
+
+test.each<[Platform, { width: number; height: number }]>([
+  ["android", ANDROID_TABLET],
+  ["ios", ANDROID_PHONE],
+  ["linux", DESKTOP],
+])("measures only the one row on %s at %o", async (platform, viewport) => {
+  followCorePlatform(platform);
+  await page.viewport(viewport.width, viewport.height);
+  await renderThemeChoice();
+
+  expect(measuringRows()).toBe(1);
 });
 
 test("keeps an Android tablet's connected buttons unpadded and equally wide", async () => {

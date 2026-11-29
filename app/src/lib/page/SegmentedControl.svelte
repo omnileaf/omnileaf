@@ -9,7 +9,8 @@
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
 
-  import { currentPlatform, hasNativeLook } from "./platform";
+  import { WindowWidth } from "./breakpoints";
+  import { currentPlatform, hasNativeLook, phoneOf } from "./platform";
   import { followFittingColumns, followLineOfItsOwn } from "./segment-columns";
   import SegmentFace from "./SegmentFace.svelte";
 
@@ -202,8 +203,11 @@
     return look.face;
   });
 
+  const width = new WindowWidth();
   const givesUpPadding = $derived(
-    isAndroid && size === "regular" && !hugsLabels,
+    phoneOf(platform, width.current) === "android" &&
+      size === "regular" &&
+      !hugsLabels,
   );
   const rulerFace = $derived(
     givesUpPadding ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
