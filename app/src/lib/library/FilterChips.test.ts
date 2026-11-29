@@ -199,7 +199,7 @@ function chipLook(label: string) {
   return { border: style.borderTopWidth, fill: style.backgroundColor };
 }
 
-test("keeps the bordered chips on an iPad and an Android phone", async () => {
+test("keeps the bordered chips on an iPad, and draws an Android phone's as an outline with no fill", async () => {
   await chipsOn("ios", TABLET, FEW);
   expect(chipLook("Unread")).toEqual({
     border: "1px",
@@ -209,7 +209,7 @@ test("keeps the bordered chips on an iPad and an Android phone", async () => {
   await chipsOn("android", PHONE, FEW);
   expect(chipLook("Unread")).toEqual({
     border: "1px",
-    fill: resolvedColour("--card", "backgroundColor"),
+    fill: "rgba(0, 0, 0, 0)",
   });
 });
 

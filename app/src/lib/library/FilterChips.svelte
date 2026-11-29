@@ -85,7 +85,7 @@
             class={look.more}
             onclick={onMore}
           >
-            + {folded}
+            {look.moreLabel(folded)}
           </Button>
         </li>
       {/if}
@@ -105,7 +105,7 @@
           />
         {/each}
         <li class="flex shrink-0">
-          <span class={look.more}>+ {chips.length}</span>
+          <span class={look.more}>{look.moreLabel(chips.length)}</span>
         </li>
       </ul>
     {/key}
@@ -114,8 +114,8 @@
     <Button
       type="button"
       variant="plain"
-      size="small"
-      class="shrink-0"
+      size={phone === "android" ? "regular" : "small"}
+      class={["shrink-0", phone === "android" && "-me-md"]}
       onclick={onClearAll}
     >
       {m.library_clear_all()}
