@@ -57,10 +57,10 @@ async function expectPillType(pill: Locator): Promise<void> {
 }
 
 test.describe("the page count on an Android phone", { tag: "@native" }, () => {
-  test.beforeEach(({ page }) => {
+  test.beforeEach(({ page, platform }) => {
     test.skip(
-      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-      "the Android phone look is drawn below 600 wide",
+      platform === "ios" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look is drawn on Android below 600 wide",
     );
   });
 
