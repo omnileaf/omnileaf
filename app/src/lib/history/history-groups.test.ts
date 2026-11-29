@@ -2,7 +2,11 @@ import { expect, test } from "vitest";
 
 import type { HistoryEntry } from "#lib/ipc/bindings.ts";
 
-import { groupSeconds, historyGroups } from "./history-groups.ts";
+import {
+  groupSeconds,
+  groupsShowing,
+  historyGroups,
+} from "./history-groups.ts";
 
 const THURSDAY = 20_369;
 const MONDAY = THURSDAY - 3;
@@ -63,4 +67,39 @@ test("totals a group's time once per day, not once per book read that day", () =
   );
 
   expect(group === undefined ? 0 : groupSeconds(group)).toBe(900);
+});
+
+test("shows the first entries in the order read, up to how many are shown, under their whole groups", () => {
+  const groups = historyGroups(
+    [readOn(THURSDAY, "a"), readOn(THURSDAY, "b"), readOn(MONDAY, "c")],
+    CALENDAR,
+  );
+
+  const shown = groupsShowing(groups, 2);
+
+  expect(
+    shown.map(({ group, entries }) => [
+      group.entries.length,
+      entries.map(({ book }) => book),
+    ]),
+  ).toEqual([[2, ["a", "b"]]]);
+});
+
+test("shows a group once one of its entries is shown", () => {
+  const groups = historyGroups(
+    [readOn(THURSDAY, "a"), readOn(MONDAY, "c"), readOn(MONDAY, "d")],
+    CALENDAR,
+  );
+
+  const shown = groupsShowing(groups, 2);
+
+  expect(
+    shown.map(({ group, entries }) => [
+      group.name,
+      entries.map(({ book }) => book),
+    ]),
+  ).toEqual([
+    ["today", ["a"]],
+    ["thisWeek", ["c"]],
+  ]);
 });
