@@ -292,6 +292,59 @@ test.describe(
   },
 );
 
+const BADGED_COUNTS = [9, 12, 100] as const;
+
+function missingFolders(count: number): (typeof MISSING_COMICS)[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...MISSING_COMICS,
+    folder: {
+      ...MISSING_COMICS.folder,
+      id: `5a4d1e00-0000-4000-8002-${String(index).padStart(12, "0")}`,
+      name: `Folder ${String(index + 1)}`,
+    },
+  }));
+}
+
+for (const count of BADGED_COUNTS) {
+  test.describe(
+    `Needs attention's count of ${String(count)} in the Library's top app bar on an Android phone`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: pagedSeries(() => LIBRARY),
+          librarySeriesCount: () => LIBRARY.length,
+          missingLibraryFolders: () => missingFolders(count),
+          libraryHiddenSeriesCount: () => MISSING_COMICS.hiddenSeries,
+        },
+      });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's top app bar");
+      });
+
+      test("stays inside the button, starting at the icon's centre while it fits", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const button = await boxOf(barButton(page));
+        const badge = barButton(page).locator("[data-slot=badge]");
+        await expect(badge).toHaveText(String(count));
+        const badgeBox = await boxOf(badge);
+
+        expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(
+          button.x + button.width + 0.5,
+        );
+        expect(badgeBox.x - button.x).toBeCloseTo(
+          Math.min(BADGE_OFFSET.x, button.width - badgeBox.width),
+          0,
+        );
+      });
+    },
+  );
+}
+
 test.describe(
   "Needs attention in the Library's top app bar on an Android tablet, which keeps its own look",
   { tag: "@native" },

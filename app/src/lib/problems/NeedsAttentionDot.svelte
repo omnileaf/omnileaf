@@ -53,13 +53,15 @@
     {#if phone.isOn}
       <span class="relative flex">
         <TriangleAlert aria-hidden="true" size={ANDROID_PHONE_ICON_SIZE} />
-        <Badge
-          look="count"
-          aria-hidden="true"
-          class={["absolute inset-s-1/2 -inset-bs-2xs", ANDROID_PHONE_BADGE]}
+        <span
+          class="absolute inset-s-1/2 -inset-e-sm -inset-bs-2xs flex justify-end"
         >
-          {numbers.format(count)}
-        </Badge>
+          <span class="flex shrink-0 min-inline-full">
+            <Badge look="count" aria-hidden="true" class={ANDROID_PHONE_BADGE}>
+              {numbers.format(count)}
+            </Badge>
+          </span>
+        </span>
       </span>
     {:else}
       <TriangleAlert aria-hidden="true" size={ICON_SIZE} />

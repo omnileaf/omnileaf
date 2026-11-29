@@ -260,6 +260,8 @@ test.describe("Needs attention on an Android phone", () => {
       "background-color",
       await tokenColour(page, "--color-danger-fill"),
     );
-    await expect(badge).toHaveCSS("top", "-2px");
+    expect(
+      (await boxOf(badge)).y - (await boxOf(attention(page).locator("svg"))).y,
+    ).toBeCloseTo(-2, 0);
   });
 });
