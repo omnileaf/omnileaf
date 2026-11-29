@@ -11,6 +11,11 @@ export interface ChoiceStorage<Value> {
   readonly fallback: Value;
 }
 
+export interface ChoiceFailures {
+  readonly readFailed: (error: IpcError) => void;
+  readonly notKept: () => void;
+}
+
 export type ChoiceReading<Value> =
   | { readonly kind: "reading" }
   | { readonly kind: "read"; readonly value: Value };
@@ -25,7 +30,7 @@ export class StoredChoice<Value> {
 
   constructor(
     private readonly storage: ChoiceStorage<Value>,
-    private readonly onFailure: (error: IpcError) => void,
+    private readonly failures: ChoiceFailures,
     kept?: Value,
   ) {
     if (kept !== undefined) {
@@ -38,7 +43,7 @@ export class StoredChoice<Value> {
   async load(): Promise<void> {
     const result = await this.storage.read();
     if (result.status === "error") {
-      this.onFailure(result.error);
+      this.failures.readFailed(result.error);
     }
     if (this.reading.kind === "reading") {
       this.reading = {
@@ -79,7 +84,7 @@ export class StoredChoice<Value> {
         this.#unstored = undefined;
         const result = await this.storage.store(value);
         if (result.status === "error") {
-          this.onFailure(result.error);
+          this.failures.notKept();
         }
       }
     } finally {

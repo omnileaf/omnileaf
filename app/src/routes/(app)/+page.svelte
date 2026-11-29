@@ -138,6 +138,7 @@
   import { itemsDrawnIn } from "#lib/virtual-grid/drawn-items.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
@@ -220,9 +221,7 @@
       store: (chosen: LibraryListing) => commands.setLibraryListing(chosen),
       fallback: NEW_LIBRARY_LISTING,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.listing,
   );
   const view = new StoredChoice<LibraryView>(
@@ -231,9 +230,7 @@
       store: (chosen: LibraryView) => commands.setLibraryView(chosen),
       fallback: defaultLibraryView(untrack(() => data.appInfo.platform)),
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.view,
   );
   const adultContent = new StoredChoice<AdultContent>(
@@ -242,9 +239,7 @@
       store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.adultContent,
   );
   const tab = new LibraryTab();

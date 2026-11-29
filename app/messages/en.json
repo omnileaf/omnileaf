@@ -546,6 +546,7 @@
   "library_labels_failed": "Couldn't change the categories and tags",
   "library_remove_failed": "Couldn't remove the series",
   "library_action_failed_body": "Nothing in your library has changed. Try again in a moment.",
+  "choice_not_kept": "Couldn't keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
   "library_selection_more": "More",
   "library_tags": "Tags",
