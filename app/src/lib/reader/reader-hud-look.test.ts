@@ -285,7 +285,8 @@ test("marks Android's shown page preview in the accent, leaving the others at fu
     resolvedColour("--color-reader-accent", "color"),
   );
   expect(
-    other?.firstElementChild && getComputedStyle(other.firstElementChild).opacity,
+    other?.firstElementChild &&
+      getComputedStyle(other.firstElementChild).opacity,
   ).toBe("1");
   const [, , light] = items();
   expect(other && getComputedStyle(other).color).toBe(
