@@ -1,0 +1,99 @@
+import type { Locator, Page } from "@playwright/test";
+
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  LARGE_MIN_WIDTH,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
+import {
+  bookTitle,
+  entry,
+  seriesTitle,
+  THURSDAY_EVENING,
+} from "./history-entries.ts";
+
+const BOOKS = [
+  entry(4, "2026-10-08T21:40:00.000Z", {
+    state: "page",
+    page: 14,
+    pageCount: 192,
+  }),
+  entry(7, "2026-10-08T08:12:00.000Z", { state: "end" }),
+];
+const reports = new ErrorReports();
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    readingHistory: () => ({ entries: BOOKS, next: null }),
+    removeFromHistory: refused,
+    clearHistory: refused,
+    offerInterfaceErrorReport: reports.offer,
+  },
+});
+
+test.beforeEach(() => {
+  reports.clear();
+});
+
+function isDesktop(page: Page): boolean {
+  return viewportOf(page).width >= LARGE_MIN_WIDTH;
+}
+
+function rows(page: Page): Locator {
+  return page.getByRole("main").getByRole("listitem");
+}
+
+async function openHistory(page: Page): Promise<void> {
+  await page.clock.setFixedTime(THURSDAY_EVENING);
+  await page.goto("/history");
+  await expect(rows(page)).toHaveCount(BOOKS.length);
+}
+
+test("says an entry couldn't be removed from History, keeps it and offers no error dialog", async ({
+  page,
+}) => {
+  await openHistory(page);
+  await rows(page)
+    .filter({ hasText: seriesTitle(7) })
+    .getByRole("button", { name: `More for ${bookTitle(7)}` })
+    .click();
+  const menu = isDesktop(page)
+    ? page.getByRole("menu")
+    : page.getByRole("dialog");
+
+  await (
+    isDesktop(page)
+      ? menu.getByRole("menuitem", { name: "Remove from History" })
+      : menu.getByRole("button", { name: "Remove from History" })
+  ).click();
+
+  await expectOnlyTheFailureNotice(
+    page,
+    "Couldn't remove it from History. Try again.",
+    reports,
+  );
+  await expect(rows(page)).toHaveCount(BOOKS.length);
+});
+
+test("says History couldn't be cleared, keeps it and offers no error dialog", async ({
+  page,
+}) => {
+  await openHistory(page);
+
+  await page.getByRole("button", { name: "Clear History" }).click();
+
+  await expectOnlyTheFailureNotice(
+    page,
+    "Couldn't clear History. Try again.",
+    reports,
+  );
+  await expect(rows(page)).toHaveCount(BOOKS.length);
+});
