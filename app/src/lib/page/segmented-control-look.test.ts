@@ -56,6 +56,7 @@ function track(): HTMLElement {
 }
 
 afterEach(() => {
+  document.body.style.inlineSize = "";
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   followDisplayModes({ contrast: undefined, transparency: undefined });
@@ -133,6 +134,56 @@ test("sizes an Android phone's connected buttons to their names with 16 either s
   expect(spare[1]).toBeCloseTo(spare[0] ?? 0, 0);
   expect(spare[2]).toBeCloseTo(spare[0] ?? 0, 0);
   expect(spare[0]).toBeGreaterThan(32);
+});
+
+function labelsWidth(): number {
+  return ["Light", "Dark", "System"]
+    .map(
+      (name) =>
+        segment(name).querySelector(":scope > span")?.getBoundingClientRect()
+          .width ?? 0,
+    )
+    .reduce((sum, width) => sum + width, 0);
+}
+
+const REFIT_FRAMES = 6;
+
+async function squeezeTo(width: number): Promise<void> {
+  document.body.style.inlineSize = `${String(width)}px`;
+  for (let frame = 0; frame < REFIT_FRAMES; frame += 1) {
+    await new Promise((settled) => requestAnimationFrame(settled));
+  }
+}
+
+function rowsOfThemeChoice(): number {
+  return new Set(
+    ["Light", "Dark", "System"].map(
+      (name) => segment(name).getBoundingClientRect().top,
+    ),
+  ).size;
+}
+
+test("keeps a tight Android phone row on one line while 12 still fits either side of each name", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 12 + 2 * 2 + 1);
+
+  expect(rowsOfThemeChoice()).toBe(1);
+  expect(segment("Light").getBoundingClientRect().height).toBeCloseTo(40, 0);
+});
+
+test("wraps an Android phone row once 12 no longer fits either side of each name", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 10 + 2 * 2);
+
+  await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
 });
 
 test("keeps an Android tablet's connected buttons unpadded and equally wide", async () => {

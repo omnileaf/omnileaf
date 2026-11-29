@@ -113,7 +113,8 @@
 
   const ANDROID_PHONE_REGULAR = {
     face: "max-medium:px-lg",
-    onRow: "max-medium:flex-auto",
+    onRow: "max-medium:flex-auto max-medium:min-inline-none",
+    tightestFace: "max-medium:px-md",
   };
 
   const MACOS_SMALL = {
@@ -197,6 +198,12 @@
     }
     return look.face;
   });
+
+  const rulerFace = $derived(
+    isAndroid && size === "regular" && !hugsLabels
+      ? cn(face, ANDROID_PHONE_REGULAR.tightestFace)
+      : face,
+  );
 
   function onRowOf(): string {
     if (hasEqualMacosColumns) {
@@ -361,7 +368,7 @@
       <span
         class={cn(
           "flex flex-none items-center",
-          face,
+          rulerFace,
           isMacosSmall && MACOS_SMALL.segment,
           segmentClass,
         )}
