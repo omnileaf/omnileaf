@@ -5,6 +5,7 @@ import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   settle,
@@ -572,18 +573,22 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     await expect(sampleComicsRow(page)).toBeFocused();
   });
 
-  test("warns under the folder's row on an Android phone", async ({
+  test("warns above the folders with a warning triangle on an Android phone", async ({
     page,
     platform,
   }) => {
-    test.skip(platform !== "android", "Android warns under the row");
+    test.skip(platform !== "android", "Android warns above the folders");
     await rescanSampleComics(page);
+    const warning = warningOf(page);
+    const folders = page.getByRole("heading", { name: "Folders" });
 
+    await expect(warning.locator('[data-icon="triangle-alert"]')).toBeVisible();
     await expect(
-      sampleComicsRow(page)
-        .getByRole("status")
-        .getByRole("heading", { name: "Sample Comics looks empty" }),
-    ).toBeVisible();
+      sampleComicsRow(page).getByRole("status").filter({
+        hasText: "looks empty",
+      }),
+    ).toHaveCount(0);
+    expect((await boxOf(warning)).y).toBeLessThan((await boxOf(folders)).y);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {

@@ -13,6 +13,7 @@
     EMPTIED_FOLDER_LOOKS,
     type EmptiedFolderLook,
   } from "./emptied-folder-looks";
+  import { AndroidPhone } from "./android-phone.svelte";
   import { folderTitle } from "./folder-title";
   import type { EmptiedFolder } from "./rescans.svelte";
 
@@ -35,15 +36,16 @@
   const titleId = $props.id();
   const look: EmptiedFolderLook = $derived(EMPTIED_FOLDER_LOOKS[emptied]);
   const name = $derived(folderTitle(folder));
+  const android = new AndroidPhone();
 </script>
 
 <Alert
   tone="warning"
   icon={look.icon}
-  iconName={look.iconName}
+  iconName={android.isOn ? "triangle-alert" : look.iconName}
   role={look.role}
   aria-labelledby={titleId}
-  class="mx-sm mbe-sm"
+  class="mx-sm mbe-sm android:max-medium:mx-lg android:max-medium:mbs-sm android:max-medium:mbe-lg"
 >
   <AlertTitle id={titleId} level={3}>{look.title({ name })}</AlertTitle>
   <AlertDescription class="text-body text-foreground opacity-100">

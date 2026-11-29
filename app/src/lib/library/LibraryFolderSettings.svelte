@@ -14,6 +14,7 @@
 
   import type { AddFolder } from "./add-folder";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "./android-phone.svelte";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
@@ -72,6 +73,8 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
+  const androidPhone = new AndroidPhone();
+  const warnsAboveFolders = $derived(isNative || androidPhone.isOn);
 
   const folders = new LibraryFolders(
     (after) => listFolders(after),
@@ -301,8 +304,8 @@
     {usesStandIns}
     {onShowBooks}
     rowAction={rescanButton}
-    rowNotice={isNative ? undefined : emptiedNotice}
-    listNotice={isNative ? emptiedNotices : undefined}
+    rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
+    listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
       rescans.emptied(folder) !== undefined}
   >
