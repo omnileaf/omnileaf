@@ -220,3 +220,19 @@ test("says the page of a long strip's chapter whose pages aren't counted", async
     .element(screen.getByText("Chapter 138, page 1", { exact: true }))
     .toBeVisible();
 });
+
+test("sets a stand-in cover in the page colour on an Android phone's continue card, as a card's missing cover", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+
+  await render(ContinueCardHarness, {
+    overview: OVERVIEW,
+    cover: { kind: "standIn" },
+  });
+  const well = document.querySelector("[data-continue-cover]");
+
+  expect(
+    well === null ? undefined : getComputedStyle(well).backgroundColor,
+  ).toBe(getComputedStyle(document.body).backgroundColor);
+});
