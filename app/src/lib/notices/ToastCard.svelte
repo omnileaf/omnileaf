@@ -7,14 +7,17 @@
   import type { Snippet } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { InfoBarSeverity } from "./info-bar-severity";
   import type { NoticeAction, NoticeTone } from "./notices";
-  import { toastLook } from "./toast-look";
+  import { titleAndBody } from "./title-and-body";
+  import { SNACKBAR, toastLook } from "./toast-look";
   import WindowsInfoBar from "./WindowsInfoBar.svelte";
 
   const DISMISS_ICON_SIZE = 16;
@@ -70,8 +73,18 @@
 
   const platform = currentPlatform();
   const look = toastLook(platform);
+  const width = new WindowWidth();
+  const isSnackbar = $derived(phoneOf(platform, width.current) === "android");
+  const isStacked = $derived(actions !== undefined);
   const isTall = $derived(
-    body !== undefined || children !== undefined || actions !== undefined,
+    body !== undefined || children !== undefined || isStacked,
+  );
+  const runsTitleIntoBody = $derived(
+    isSnackbar &&
+      !isStacked &&
+      children === undefined &&
+      typeof title === "string" &&
+      body !== undefined,
   );
 </script>
 
@@ -93,17 +106,27 @@
 {:else}
   <div
     class={[
-      "flex gap-md border py-md ps-lg pe-sm font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
-      actions === undefined ? "items-center" : "flex-wrap items-start",
+      "flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
+      isSnackbar
+        ? SNACKBAR.card[isStacked ? "stacked" : "row"]
+        : [
+            "gap-md py-md ps-lg pe-sm",
+            isStacked ? "flex-wrap items-start" : "items-center",
+          ],
       TONES[tone],
       look.card,
-      isTall ? look.tallCard : look.oneLineCard,
+      !isSnackbar && (isTall ? look.tallCard : look.oneLineCard),
     ]}
   >
     <div
       class={[
-        "flex flex-1 items-start gap-md min-inline-none",
-        !isTall && look.oneLineWords,
+        "flex flex-1 items-start min-inline-none",
+        isSnackbar
+          ? [
+              SNACKBAR.words[isStacked ? "stacked" : "row"],
+              action === undefined && !isStacked && SNACKBAR.wordsBeforeDismiss,
+            ]
+          : ["gap-md", !isTall && look.oneLineWords],
       ]}
     >
       {#if icon !== undefined}
@@ -114,8 +137,24 @@
           {@render icon()}
         </span>
       {/if}
-      <div class="flex flex-1 flex-col gap-2xs min-inline-none">
-        <p class={["text-label font-medium", look.title]}>
+      <div
+        class={[
+          "flex flex-1 flex-col min-inline-none",
+          isSnackbar ? "gap-none" : "gap-2xs",
+        ]}
+      >
+        {#if runsTitleIntoBody && typeof title === "string" && body !== undefined}
+          <p aria-hidden="true" class={["text-label", look.body]}>
+            {titleAndBody(title, body)}
+          </p>
+        {/if}
+        <p
+          class={[
+            "text-label font-medium",
+            look.title,
+            runsTitleIntoBody && "sr-only",
+          ]}
+        >
           {#if typeof title === "string"}
             {title}
           {:else}
@@ -123,7 +162,16 @@
           {/if}
         </p>
         {#if body !== undefined}
-          <p class={["text-label", BODY_TONES[tone], look.body]}>{body}</p>
+          <p
+            class={[
+              "text-label",
+              BODY_TONES[tone],
+              look.body,
+              runsTitleIntoBody && "sr-only",
+            ]}
+          >
+            {body}
+          </p>
         {/if}
         {@render children?.()}
       </div>
@@ -161,15 +209,25 @@
           <Button
             {...props}
             look="dismiss"
-            class="-my-sm shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target desktop:my-none desktop:block-dismiss desktop:inline-dismiss"
+            class={isSnackbar
+              ? SNACKBAR.dismiss[isStacked ? "stacked" : "row"]
+              : "-my-sm shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target desktop:my-none desktop:block-dismiss desktop:inline-dismiss"}
           >
-            <X aria-hidden="true" size={DISMISS_ICON_SIZE} class="relative" />
+            {#if isSnackbar}
+              <Icon name="x" class="relative" />
+            {:else}
+              <X aria-hidden="true" size={DISMISS_ICON_SIZE} class="relative" />
+            {/if}
           </Button>
         {/snippet}
       </Tooltip>
     {/if}
     {#if actions !== undefined}
-      <div class="flex basis-full flex-wrap justify-end gap-sm pe-sm">
+      <div
+        class={isSnackbar
+          ? SNACKBAR.stackedActions
+          : "flex basis-full flex-wrap justify-end gap-sm pe-sm"}
+      >
         {@render actions()}
       </div>
     {/if}
