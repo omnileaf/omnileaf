@@ -89,6 +89,14 @@ const LANGUAGE_BADGE_ON_A_PHONE = {
   windows: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
 } satisfies Record<Platform, { fill: string; label: string }>;
 
+const LANGUAGE_BADGE_ON_A_TABLET = {
+  android: { fill: "rgb(239, 245, 238)", label: "rgb(44, 53, 46)" },
+  ios: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
+  linux: { fill: "oklch(1 0 0)", label: "oklch(0.148 0.004 228.8)" },
+  macos: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
+  windows: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
+} satisfies Record<Platform, { fill: string; label: string }>;
+
 const UNREAD_BOX = {
   android: {
     phone: { top: 4, start: 4, height: 16, outline: "none" },
@@ -319,5 +327,22 @@ test.each(
     });
 
     expect(boxOf(unread)).toEqual(UNREAD_BOX[platform][size]);
+  },
+);
+
+test.each(PLATFORMS)(
+  "keeps the language badge's colours on a %s tablet",
+  async (platform) => {
+    const { language } = await badgesOn({
+      platform,
+      theme: "light",
+      contrast: undefined,
+      screen: SCREENS.tablet,
+    });
+    const style = getComputedStyle(language);
+
+    expect({ fill: style.backgroundColor, label: style.color }).toEqual(
+      LANGUAGE_BADGE_ON_A_TABLET[platform],
+    );
   },
 );

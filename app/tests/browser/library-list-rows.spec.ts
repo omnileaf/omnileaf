@@ -9,6 +9,8 @@ const TABLET = { width: 820, height: 1180 };
 const ANDROID_COVER_HEIGHT = 56;
 const ANDROID_COVER_WIDTH = (ANDROID_COVER_HEIGHT * 2) / 3;
 const ANDROID_ROW_HEIGHT = 72;
+const IPHONE_ROW_HEIGHT = 92;
+const TABLET_ROW_HEIGHT = 101;
 
 const ROW_TITLE_SIZE = { ios: "17px", android: "16px" } as const;
 const RULE = {
@@ -32,6 +34,13 @@ test.use({
     libraryView: () => ({ ...DEFAULT_LIBRARY_VIEW, display: "list" }),
   },
 });
+
+async function firstRowHeight(page: Page): Promise<number | undefined> {
+  await page.goto("/");
+  const row = rows(page).first().locator("[data-series-id]");
+  await expect(row).toBeVisible();
+  return (await row.boundingBox())?.height;
+}
 
 function rows(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -108,6 +117,25 @@ test.describe("the library's list view on a phone", { tag: "@native" }, () => {
     expect(coverBox?.width).toBeCloseTo(ANDROID_COVER_WIDTH, 1);
     expect(coverBox?.height).toBeCloseTo(ANDROID_COVER_HEIGHT, 1);
     expect(rowBox?.height).toBeCloseTo(ANDROID_ROW_HEIGHT, 0);
+  });
+
+  test("keeps an iPhone row's height", async ({ page, platform }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+
+    const height = await firstRowHeight(page);
+
+    expect(height).toBeCloseTo(IPHONE_ROW_HEIGHT, 0);
+  });
+
+  test("keeps a tablet row's height", async ({ page }) => {
+    await page.setViewportSize(TABLET);
+
+    const height = await firstRowHeight(page);
+
+    expect(height).toBeCloseTo(TABLET_ROW_HEIGHT, 0);
   });
 
   test("keeps today's ruled rows on a tablet", async ({ page }) => {
