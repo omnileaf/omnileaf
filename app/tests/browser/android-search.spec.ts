@@ -420,6 +420,7 @@ test.describe(
 );
 
 const SCOPE_UNDER_BAR = 12;
+const HEADING_UNDER_SCOPE = 12;
 const FIRST_HEADING_UNDER_BAR = 8;
 const HEADING_HEIGHT = 44;
 const SECTION_GAP = 16;
@@ -463,16 +464,18 @@ test.describe(
       const filters = await boxOf(
         sectionHeading(page, "Type a filter to narrow"),
       );
-      const lastSearchable = await boxOf(
-        page.getByText("Words inside books", { exact: true }).locator(".."),
+      const searchables = await boxOf(
+        page
+          .getByRole("region", { name: "You can search for" })
+          .getByRole("list"),
       );
 
       expect(searchFor.y - (await barEnd(page))).toBe(FIRST_HEADING_UNDER_BAR);
       expect(searchFor.height).toBe(HEADING_HEIGHT);
       expect(filters.height).toBe(HEADING_HEIGHT);
-      expect(
-        filters.y - (lastSearchable.y + lastSearchable.height),
-      ).toBeGreaterThanOrEqual(SECTION_GAP);
+      expect(filters.y - (searchables.y + searchables.height)).toBe(
+        SECTION_GAP,
+      );
     });
 
     test("sets each filter word in 14px type on a 24px chip with a 4px corner", async ({
@@ -488,7 +491,7 @@ test.describe(
       expect((await boxOf(word)).height).toBe(FILTER_WORD_HEIGHT);
     });
 
-    test("puts the scope chips 12px under the bar and the results heading 8px under them", async ({
+    test("puts the scope chips 12px under the bar and the results heading 12px under the chips", async ({
       page,
     }) => {
       const chips = await openSearch(page);
@@ -499,7 +502,9 @@ test.describe(
 
       expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
       expect(heading.height).toBe(HEADING_HEIGHT);
-      expect(heading.y - (everything.y + everything.height)).toBe(12);
+      expect(heading.y - (everything.y + everything.height)).toBe(
+        HEADING_UNDER_SCOPE,
+      );
     });
 
     test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
