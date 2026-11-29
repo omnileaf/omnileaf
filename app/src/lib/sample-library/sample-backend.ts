@@ -54,6 +54,7 @@ import {
   sampleLibrary,
   sampleSeriesId,
 } from "./sample-library.ts";
+import { readingRestoredOn, readingShownOn } from "./sample-reading.ts";
 
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
@@ -1038,6 +1039,14 @@ export function sampleBackend(
       ...skipped,
       firstLocations: [...skipped.firstLocations],
     }));
+  }
+
+  function keepReading(id: string, reading: SampleReading): void {
+    setReading(id, reading);
+    events.emit("reading-saved", {
+      book: id,
+      series: sampleSeriesId(bookWith(id).series.number),
+    });
   }
 
   function setReading(id: string, reading: SampleReading): void {
@@ -2169,19 +2178,24 @@ export function sampleBackend(
       return cleared;
     },
     croppedPagePaths: (paths) => paths,
-    readingRestored: () => null,
+    readingRestored: (id, page) => {
+      const { series, index } = bookWith(id);
+      const book = series.books[index];
+      if (book === undefined) {
+        return null;
+      }
+      const reading = readingRestoredOn(page, book.pageCount, book.reading);
+      if (reading !== book.reading) {
+        keepReading(id, reading);
+      }
+      return null;
+    },
     pageShown: (id, page) => {
       const { series, index } = bookWith(id);
       const book = series.books[index];
-      const isLastPage = book !== undefined && page >= book.pageCount;
-      setReading(
-        id,
-        isLastPage ? { state: "read" } : { state: "started", page },
-      );
-      events.emit("reading-saved", {
-        book: id,
-        series: sampleSeriesId(series.number),
-      });
+      if (book !== undefined) {
+        keepReading(id, readingShownOn(page, book.pageCount));
+      }
       return null;
     },
     closeBook: () => null,
