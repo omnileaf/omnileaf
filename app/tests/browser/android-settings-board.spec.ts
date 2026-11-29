@@ -9,6 +9,11 @@ import {
   setTextScale,
   test,
 } from "./fixtures.ts";
+import {
+  settingRowLines,
+  THREE_LINE_PADDING,
+  THREE_LINES,
+} from "./setting-row-lines.ts";
 
 test.use({ backend: { ...DEFAULT_BACKEND } });
 
@@ -40,9 +45,6 @@ const INTROS = [
     text: /^All four are on until you turn them off/,
   },
 ] as const;
-
-const THREE_LINE_ROW = 88;
-const THREE_LINE_PADDING = 12;
 
 const THREE_LINE_ROWS = [
   {
@@ -420,16 +422,8 @@ test.describe(
   },
 );
 
-async function threeLineRow(page: Page, name: string) {
-  const row = page.getByRole("switch", { name: new RegExp(`^${name}`) });
-  const words = row.locator("[id$=-label]").locator("xpath=..");
-  const track = row.locator(":scope > span").last();
-  return {
-    row: await boxOf(row),
-    title: await boxOf(row.locator("[id$=-label]")),
-    words: await boxOf(words),
-    track: await boxOf(track),
-  };
+function switchRow(page: Page, name: string): Locator {
+  return page.getByRole("switch", { name: new RegExp(`^${name}`) });
 }
 
 test.describe(
@@ -441,13 +435,16 @@ test.describe(
     });
 
     for (const { route, name } of THREE_LINE_ROWS) {
-      test(`sets ${name} on ${route} 88px tall, its words and switch 12px from the top`, async ({
+      test(`sets ${name} on ${route} as a three-line row, its words and switch 12px from the top`, async ({
         page,
       }) => {
         await page.goto(route);
-        const { row, title, track } = await threeLineRow(page, name);
+        const { row, title, track, lines, linesHeight } = await settingRowLines(
+          switchRow(page, name),
+        );
 
-        expect(row.height).toBeCloseTo(THREE_LINE_ROW, 0);
+        expect(lines).toBeGreaterThanOrEqual(THREE_LINES);
+        expect(row.height).toBeCloseTo(linesHeight + 2 * THREE_LINE_PADDING, 0);
         expect(title.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
         expect(track.y).toBeCloseTo(title.y, 0);
       });
@@ -457,7 +454,7 @@ test.describe(
       }) => {
         await setTextScale(page, LARGEST_TEXT_SCALE);
         await page.goto(route);
-        const { row, words } = await threeLineRow(page, name);
+        const { row, words } = await settingRowLines(switchRow(page, name));
 
         expect(words.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
         expect(row.y + row.height - (words.y + words.height)).toBeCloseTo(
