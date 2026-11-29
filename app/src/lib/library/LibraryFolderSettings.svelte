@@ -8,13 +8,12 @@
   import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { phoneOf } from "#lib/page/platform.ts";
+  import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
 
   import type { AddFolder } from "./add-folder";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { AndroidPhone } from "./android-phone.svelte";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
@@ -73,8 +72,7 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
-  const androidPhone = new AndroidPhone();
-  const warnsAboveFolders = $derived(isNative || androidPhone.isOn);
+  const warnsAboveFolders = $derived(isPhone(platform, width.current));
 
   const folders = new LibraryFolders(
     (after) => listFolders(after),
