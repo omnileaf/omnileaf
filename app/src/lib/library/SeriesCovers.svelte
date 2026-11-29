@@ -348,6 +348,10 @@
     )[view.display],
   );
 
+  const namesTitleAfterProgress = $derived(
+    androidPhone.isOn && view.onCovers.showsReadingProgress,
+  );
+
   const PERCENT = 100;
   const NARROW_DISC =
     "@max-cover-disc:continue-disc-small @max-cover-continue:hidden";
@@ -568,7 +572,7 @@
             />
           {/if}
           <p
-            aria-hidden="true"
+            aria-hidden={namesTitleAfterProgress || undefined}
             class={[
               "line-clamp-2 leading-band font-semibold wrap-anywhere text-on-band @max-cover-title:sr-only",
               tile.compactTitle,
@@ -592,7 +596,9 @@
           {/if}
         </div>
       {/if}
-      <p class="sr-only">{shown.title}</p>
+      {#if namesTitleAfterProgress}
+        <p class="sr-only">{shown.title}</p>
+      {/if}
     </SeriesLink>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
