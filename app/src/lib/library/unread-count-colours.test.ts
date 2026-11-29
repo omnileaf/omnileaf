@@ -82,7 +82,7 @@ const WINDOWS_BLUE = {
   dark: "rgb(76, 194, 255)",
 } satisfies Record<Theme, string>;
 const LANGUAGE_BADGE_ON_A_PHONE = {
-  android: { fill: "rgb(208, 232, 215)", label: "rgb(65, 87, 73)" },
+  android: { fill: "rgb(247, 250, 245)", label: "rgb(44, 53, 46)" },
   ios: { fill: "rgba(255, 255, 255, 0.78)", label: "rgb(0, 0, 0)" },
   linux: { fill: "oklch(1 0 0)", label: "oklch(0.148 0.004 228.8)" },
   macos: { fill: "oklch(1 0 0)", label: "oklch(0.145 0 0)" },
