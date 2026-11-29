@@ -4,12 +4,14 @@
 
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { commands, type LibraryTag } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
@@ -23,11 +25,23 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
   const ICON_SIZE = 16;
+  const PHONE_ICON_SIZE = 24;
   const ANDROID_NOTE = `pbs-sm pbe-sm text-muted ${ROW_SUBTITLE_TYPE}`;
+  const PHONE_NOTE = `mbs-sm pbs-xs pbe-sm text-muted ${ROW_SUBTITLE_TYPE}`;
+  const PHONE_ROW_BUTTON =
+    "native-target rounded-full text-muted block-native-button inline-native-button hover:bg-hover active:bg-pressed";
   const ROW_BUTTON =
     "transition-control block-touch-target inline-touch-target hover:bg-hover active:bg-pressed ios:rounded-ios-button desktop:rounded-shadcn-control desktop:block-compact-button desktop:inline-compact-button";
 
   const android = androidListLook();
+  const phone = new AndroidPhone();
+  const noteLook = $derived(
+    phone.isOn
+      ? PHONE_NOTE
+      : android.isOn
+        ? ANDROID_NOTE
+        : "text-footnote text-muted",
+  );
   const ios = new IosPhone();
   const swipe = new RowSwipe((side) => side === "towardStart");
   const notices = getNotices();
@@ -110,7 +124,15 @@
         ? "gap-lg rounded-full bg-android-container-high ps-lg pe-lg text-muted block-native-row"
         : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target"}
     >
-      <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      {#if phone.isOn}
+        <Icon
+          name="search"
+          size={PHONE_ICON_SIZE}
+          class="shrink-0 text-foreground"
+        />
+      {:else}
+        <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      {/if}
       <Input
         type="search"
         value={found}
@@ -123,11 +145,11 @@
       />
     </InputGroup>
     {#if tags.length === 0}
-      <p class={android.isOn ? ANDROID_NOTE : "text-footnote text-muted"}>
+      <p class={noteLook}>
         {m.manage_tags_none()}
       </p>
     {:else}
-      <p class={android.isOn ? ANDROID_NOTE : "text-footnote text-muted"}>
+      <p class={noteLook}>
         {m.manage_tags_intro({ count: tags.length })}
       </p>
       <ul
@@ -187,7 +209,10 @@
               class={[
                 "flex items-center",
                 android.isOn
-                  ? "gap-sm py-sm ps-lg pe-sm min-block-native-row-two"
+                  ? [
+                      "gap-sm py-sm ps-lg min-block-native-row-two",
+                      phone.isOn ? "pe-xl" : "pe-sm",
+                    ]
                   : "gap-sm py-sm ps-list-row pe-sm",
               ]}
             >
@@ -219,13 +244,17 @@
                   <Button
                     {...props}
                     look="icon"
-                    class={ROW_BUTTON}
+                    class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
                     aria-label={m.manage_tags_rename({ tag: tag.name })}
                     onclick={() => {
                       renaming = tag.name;
                     }}
                   >
-                    <Pencil size={ICON_SIZE} aria-hidden="true" />
+                    {#if phone.isOn}
+                      <Icon name="pencil" size={PHONE_ICON_SIZE} />
+                    {:else}
+                      <Pencil size={ICON_SIZE} aria-hidden="true" />
+                    {/if}
                   </Button>
                 {/snippet}
               </Tooltip>
@@ -234,13 +263,17 @@
                   <Button
                     {...props}
                     look="icon"
-                    class={ROW_BUTTON}
+                    class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
                     aria-label={m.manage_tags_delete({ tag: tag.name })}
                     onclick={() => {
                       void remove(tag.name);
                     }}
                   >
-                    <Trash size={ICON_SIZE} aria-hidden="true" />
+                    {#if phone.isOn}
+                      <Icon name="trash" size={PHONE_ICON_SIZE} />
+                    {:else}
+                      <Trash size={ICON_SIZE} aria-hidden="true" />
+                    {/if}
                   </Button>
                 {/snippet}
               </Tooltip>

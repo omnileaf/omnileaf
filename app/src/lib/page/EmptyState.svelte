@@ -9,6 +9,8 @@
     EmptyTitle,
   } from "#lib/components/ui/empty/index.ts";
   import { emptyLook } from "#lib/components/ui/empty/looks.ts";
+  import { Icon as NamedIcon } from "#lib/components/ui/icon/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 
   import { WindowWidth } from "./breakpoints";
@@ -17,6 +19,7 @@
 
   let {
     icon: Icon,
+    iconName,
     title,
     body,
     role,
@@ -24,6 +27,7 @@
     children,
   }: {
     icon: Glyph;
+    iconName?: IconName | undefined;
     title: string;
     body: string;
     role?: "alert";
@@ -56,7 +60,9 @@
       ? "bg-transparent text-muted block-auto inline-auto"
       : ""}
   >
-    {#if android.isOn}
+    {#if android.isOn && iconName !== undefined}
+      <NamedIcon name={iconName} size={ANDROID_ICON_SIZE} />
+    {:else if android.isOn}
       <Icon size={ANDROID_ICON_SIZE} />
     {:else}
       <Icon size={ICON_SIZE} class="block-empty-icon inline-empty-icon" />

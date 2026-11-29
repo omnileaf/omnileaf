@@ -116,3 +116,16 @@ test("leaves the iPhone readout plain", async () => {
     page.getByRole("button", { name: /^Auto scroll speed/ }).elements(),
   ).toHaveLength(0);
 });
+
+test("keeps the Android readout's labels on one line beside Slower, Faster and Stop", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
+  const title = page.getByRole("heading", { name: "Auto scroll" }).element();
+  const [, speedLine = document.body] =
+    title.parentElement?.querySelectorAll("p") ?? [];
+
+  for (const label of [title, speedLine]) {
+    expect(label.getBoundingClientRect().height).toBe(
+      Number.parseFloat(getComputedStyle(label).lineHeight),
+    );
+  }
+});

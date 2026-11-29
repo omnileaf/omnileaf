@@ -23,6 +23,11 @@
     "lucide": "arrow-down-up",
     "material": "swap_vert"
   },
+  "arrow-drop-down": {
+    "framework7": "arrowtriangle_down_fill",
+    "lucide": "chevron-down",
+    "material": "arrow_drop_down"
+  },
   "arrow-left": {
     "framework7": "arrow_left",
     "lucide": "arrow-left",

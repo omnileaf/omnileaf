@@ -1170,6 +1170,175 @@ async fn counts_each_volume_once_and_reads_it_once_every_book_filed_in_it_is_rea
     );
 }
 
+fn volumes_held(library: &Library, title: &str, first: u32, last: u32) -> ScannedBook {
+    library.found(
+        title,
+        Some(Numbering::Volume {
+            numbers: numbers(first, last, ValueSource::FileName),
+        }),
+    )
+}
+
+async fn mark_read(library: &Library, titles: &'static str) {
+    let statement = format!(
+        "INSERT INTO book_state (book_id, is_read) SELECT id, 1 FROM book WHERE title IN ({titles});"
+    );
+    library.run(Box::leak(statement.into_boxed_str())).await;
+}
+
+#[tokio::test]
+async fn counts_a_file_holding_three_volumes_as_three_volumes_read() {
+    let library = Library::open("series-volumes-read-range").await;
+    library
+        .record(vec![volumes_held(&library, "Vol 01-03", 1000, 3000)])
+        .await;
+    mark_read(&library, "'Vol 01-03'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 3
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_file_and_single_volumes_by_their_numbers() {
+    let library = Library::open("series-volumes-read-range-and-singles").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 04", 4000),
+            volume_numbered(&library, "Vol 06", 6000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-03', 'Vol 06'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 5,
+            read: 4
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_volume_two_files_hold_once_and_reads_it_once_both_are_read() {
+    let library = Library::open("series-volumes-read-overlap").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 03", 3000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-03'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 2
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_fractional_volume_by_its_own_number() {
+    let library = Library::open("series-volumes-read-fraction").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Vol 01", 1000),
+            volume_numbered(&library, "Vol 01.5", 1500),
+            volumes_held(&library, "Vol 01.5-02.5", 1500, 2500),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01.5'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_wider_than_any_series_as_given_without_walking_it() {
+    let library = Library::open("series-volumes-read-wide-range").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-4000000", 1000, 4_000_000_000),
+            volume_numbered(&library, "Vol 02", 2000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-4000000'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 4_000_000,
+            read: 3_999_999
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_inside_another_once() {
+    let library = Library::open("series-volumes-read-nested").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-10", 1000, 10_000),
+            volumes_held(&library, "Vol 03-05", 3000, 5000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 03-05'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 10,
+            read: 0
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_overlapping_ranges_by_the_numbers_they_cover() {
+    let library = Library::open("series-volumes-read-overlapping-ranges").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-04", 1000, 4000),
+            volumes_held(&library, "Vol 03-06", 3000, 6000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-04'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 6,
+            read: 2
+        }
+    );
+}
+
 #[tokio::test]
 async fn reads_a_volume_of_chapters_once_its_last_chapter_is_read() {
     let library = Library::open("series-volume-of-chapters-read").await;

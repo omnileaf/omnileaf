@@ -17,6 +17,7 @@
   import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { everyBookIn } from "./every-book.ts";
+  import { jumpListPhoneLook } from "./jump-list-look.ts";
   import JumpToBookList from "./JumpToBookList.svelte";
   import {
     READER_GLASS,
@@ -45,6 +46,7 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
+  const phoneLook = $derived(jumpListPhoneLook(chrome.platform, chrome.width));
   const titleId = $props.id();
   let books: SeriesBook[] | undefined = $state();
   const screenshotMode = getScreenshotMode();
@@ -163,9 +165,9 @@
         </div>
       {/if}
       <div
-        class={isOnPhone
-          ? "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom"
-          : "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom"}
+        class={phoneLook === undefined
+          ? "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom"
+          : ["flex-1 overflow-y-auto pbe-sheet-bottom", phoneLook.sheetList]}
       >
         <JumpToBookList
           books={shownBooks}

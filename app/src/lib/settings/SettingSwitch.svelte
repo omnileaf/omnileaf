@@ -25,6 +25,7 @@
     readonly isOn: boolean;
     readonly onToggle: () => void;
     readonly class?: ClassValue;
+    readonly labelClass?: ClassValue | undefined;
     readonly bleeds?: boolean;
     readonly grouped?: boolean;
     readonly disabled?: boolean;
@@ -36,6 +37,7 @@
     isOn,
     onToggle,
     class: className,
+    labelClass,
     bleeds = false,
     grouped = false,
     disabled = false,
@@ -50,6 +52,11 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  let lineCount = $state(0);
+
+  function countLines(lines: number): void {
+    lineCount = lines;
+  }
   const look: WordsLook = $derived(
     android.isOn ? "android" : grouped ? "grouped" : "todays",
   );
@@ -57,7 +64,7 @@
     look === "android"
       ? [
           ANDROID_ROW,
-          androidRowHeight(description, phone),
+          androidRowHeight({ description, lineCount }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
           !disabled && TINTED,
         ]
@@ -104,6 +111,8 @@
       {label}
       {description}
       {look}
+      {labelClass}
+      onLineCount={phone.isOn ? countLines : undefined}
       class={[disabled && look === "android" && DISABLED_ROW]}
     />
   </Switch>

@@ -33,6 +33,7 @@ type Motion =
 interface PreviewContext {
   readonly isMotionReduced: () => boolean;
   readonly pageBehind: () => ScreenCopy | undefined;
+  readonly isCurrent: (copy: ScreenCopy) => boolean;
 }
 
 export interface PreviewScheduler {
@@ -89,7 +90,15 @@ export class AndroidBackPreview {
   }
 
   get behind(): ScreenCopy | undefined {
-    return this.#behind;
+    return this.#current(this.#behind);
+  }
+
+  get leavingCopy(): ScreenCopy | undefined {
+    return this.#current(this.commit?.copy);
+  }
+
+  #current(copy: ScreenCopy | undefined): ScreenCopy | undefined {
+    return copy !== undefined && this.#look.isCurrent(copy) ? copy : undefined;
   }
 
   get commit(): Commit | undefined {

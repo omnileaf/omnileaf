@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Switch } from "#lib/components/ui/switch/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ApplyToChoice from "./ApplyToChoice.svelte";
@@ -24,6 +23,7 @@
     type TapZones,
   } from "./reader-settings.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
+  import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import SkipUpNextSwitch from "./SkipUpNextSwitch.svelte";
   import { getSmartFeatures } from "./smart-features.svelte.ts";
   import SmartFeaturesSection from "./SmartFeaturesSection.svelte";
@@ -54,6 +54,7 @@
     readingSettingsContentLook(chrome.platform, chrome.width),
   );
   const control = $derived(content.control);
+  const switchRow = $derived(content.switchRow);
 </script>
 
 {#if isStrip}
@@ -97,10 +98,10 @@
         {m.reader_screen_title()}
       </h3>
       <div class={content.group}>
-        <CropBordersSwitch {settings} />
-        <KeepScreenOnSwitch {settings} />
+        <CropBordersSwitch {settings} look={switchRow} />
+        <KeepScreenOnSwitch {settings} look={switchRow} />
         <LightSliders
-          isInRows
+          layout={content.sliders}
           showsWarmth={false}
           light={look.light}
           onChange={(light: ReaderLight) => {
@@ -140,19 +141,21 @@
           </p>
         </SettingChoice>
         {#if autoScrollChoice === "set"}
-          <AutoScrollSpeedSetting {settings} {seriesTitle} {control} />
+          <AutoScrollSpeedSetting
+            {settings}
+            {seriesTitle}
+            {control}
+            sliders={content.sliders}
+          />
         {/if}
-        <Switch
-          bind:checked={
-            () => look.pausesAtEnd,
-            (isOn: boolean) => {
-              settings.change("pausesAtEnd", isOn);
-            }
-          }
-          class="flex items-center gap-md py-setting-grid-pad text-start text-small font-medium min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <span class="flex-1">{m.reader_pause_at_end()}</span>
-        </Switch>
+        <SheetSwitchRow
+          label={m.reader_pause_at_end()}
+          isOn={look.pausesAtEnd}
+          look={switchRow}
+          onToggle={(isOn: boolean) => {
+            settings.change("pausesAtEnd", isOn);
+          }}
+        />
       </div>
     </section>
     <section
@@ -164,27 +167,16 @@
         {m.reader_end_of_book()}
       </h3>
       <div class={content.group}>
-        <Switch
-          bind:checked={
-            () => features.showsBookSummary,
-            (isOn: boolean) => {
-              features.turn("showsBookSummary", isOn);
-            }
-          }
-          aria-labelledby="{id}-summary"
-          aria-describedby="{id}-summary-description"
-          class="flex items-center gap-md py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <span class="flex flex-1 flex-col gap-2xs">
-            <span id="{id}-summary" class="text-small font-medium">
-              {m.reader_book_summary()}
-            </span>
-            <span id="{id}-summary-description" class="text-caption text-muted">
-              {m.reader_book_summary_help()}
-            </span>
-          </span>
-        </Switch>
-        <SkipUpNextSwitch />
+        <SheetSwitchRow
+          label={m.reader_book_summary()}
+          line={m.reader_book_summary_help()}
+          isOn={features.showsBookSummary}
+          look={switchRow}
+          onToggle={(isOn: boolean) => {
+            features.turn("showsBookSummary", isOn);
+          }}
+        />
+        <SkipUpNextSwitch look={switchRow} />
       </div>
     </section>
   </div>
@@ -302,7 +294,7 @@
         <span class={content.heading}>{m.reader_light_title()}</span>
       </legend>
       <LightSliders
-        isInRows
+        layout={content.sliders}
         light={look.light}
         onChange={(light: ReaderLight) => {
           settings.change("light", light);
@@ -318,9 +310,9 @@
         {m.reader_screen_title()}
       </h3>
       <div class={content.group}>
-        <KeepScreenOnSwitch {settings} />
-        <CropBordersSwitch {settings} />
-        <VolumeKeysSwitch {settings} />
+        <KeepScreenOnSwitch {settings} look={switchRow} />
+        <CropBordersSwitch {settings} look={switchRow} />
+        <VolumeKeysSwitch {settings} look={switchRow} />
       </div>
     </section>
     <section
@@ -331,7 +323,7 @@
       <h3 id="{id}-end" class={content.heading}>
         {m.reader_end_of_book()}
       </h3>
-      <SkipUpNextSwitch />
+      <SkipUpNextSwitch look={switchRow} />
     </section>
     <SmartFeaturesSection
       heading="h3"

@@ -24,11 +24,15 @@
   import { sharedNotice } from "#lib/problem-report/shared-notice.ts";
   import WaysToSend from "#lib/problem-report/WaysToSend.svelte";
   import { yourReportsForDocument } from "#lib/problem-report/your-reports.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
+
+  const phone = new AndroidPhone();
 
   const notices = getNotices();
   const yourReports = yourReportsForDocument();
@@ -98,8 +102,15 @@
   title={m.about_report_problem()}
   parent={{ route: "/(app)/settings/about", title: m.about_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-sm android:mbs-none">
-  <p class="text-detail text-muted">{m.report_intro()}</p>
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-sm",
+  ]}
+>
+  <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+    {m.report_intro()}
+  </p>
   {#if data.report.status === "ok"}
     <IncludedRows report={data.report.data} />
     <SendToOmnileaf {sharing} />

@@ -69,13 +69,13 @@
 {:else}
   <section
     aria-labelledby={titleId}
-    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell"
+    class="flex flex-col overflow-hidden rounded-card border border-border bg-card ios:bg-ios-cell android:max-medium:border-0 android:max-medium:bg-background android:max-medium:inset-ring android:max-medium:inset-ring-border"
   >
     <div
-      class="relative flex items-center gap-md p-md ps-home-card android:gap-lg"
+      class="relative flex items-center gap-md p-md ps-home-card android:gap-lg android:max-medium:ps-lg android:max-medium:pe-xl android:max-medium:min-block-native-row-two"
     >
       <span
-        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto"
+        class="flex shrink-0 items-center justify-center rounded-control bg-chip block-icon-tile inline-icon-tile android:self-start android:bg-transparent android:pbs-2xs android:block-auto android:inline-auto android:max-medium:pbs-none android:max-medium:text-muted"
       >
         {#if android.isOn}
           <Icon name="folder" />
@@ -84,7 +84,9 @@
         {/if}
       </span>
       {#if android.isOn}
-        <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+        <div
+          class="flex flex-1 flex-col gap-2xs min-inline-none android:max-medium:gap-none"
+        >
           <h2 id={titleId} class={ROW_TITLE_TYPE}>
             {title}
           </h2>
@@ -112,11 +114,11 @@
       </code>
     {/if}
     <dl
-      class="grid grid-cols-details divide-y divide-border border-bs border-border android:max-medium:flex android:max-medium:flex-col"
+      class="grid grid-cols-details divide-y divide-border border-bs border-border android:max-medium:flex android:max-medium:flex-col android:max-medium:divide-y-0 android:max-medium:border-bs-0"
     >
       {#each facts as fact (fact.term)}
         <div
-          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:max-medium:flex android:max-medium:flex-col android:max-medium:py-sm"
+          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:px-lg android:max-medium:py-sm android:max-medium:rule-above android:max-medium:min-block-native-row-two"
         >
           <dt
             class="text-footnote text-muted min-inline-home-term android:max-medium:text-body android:max-medium:tracking-native-row-title android:max-medium:text-foreground"

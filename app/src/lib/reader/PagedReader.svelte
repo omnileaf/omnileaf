@@ -14,7 +14,6 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
-  import { cn } from "#lib/components/cn.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -29,7 +28,7 @@
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
+  import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -92,10 +91,14 @@
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
-  import { tapZonesFor } from "#lib/reader/tap-zones.ts";
+  import {
+    L_SHAPE_GRIDS,
+    lShapeBottomFor,
+    tapZonesFor,
+  } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import { READER_CAPSULE } from "#lib/reader/reader-bar.ts";
+  import { restingCountLook } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
     setReaderChrome,
@@ -364,9 +367,12 @@
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
   const WARMEST = 0.35;
-  const leftTurn = $derived(inReadingOrder("previous", reading.direction));
-  const rightTurn = $derived(inReadingOrder("next", reading.direction));
-  const zoneLayout = $derived(tapZonesFor(look.tapZones, leftTurn, rightTurn));
+  const sides = $derived({
+    left: inReadingOrder("previous", reading.direction),
+    right: inReadingOrder("next", reading.direction),
+  });
+  const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.width));
+  const zoneLayout = $derived(tapZonesFor(look.tapZones, sides, lShapeBottom));
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
@@ -435,6 +441,12 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  const isStripFoundDue = $derived(
+    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
+  );
+  const hidesControlsUnderStripFound = $derived(
+    isStripFoundDue && phoneOf(platform, chrome.width) === "android",
+  );
   const previousOpensOn = $derived(book.previous?.pageCount ?? undefined);
   const nextOpensOn = $derived(
     book.next === null ? undefined : pageOpenedOn(book.next),
@@ -462,6 +474,9 @@
   });
   const isUpNextCurrent = $derived(
     turner.isPastEnd && leaving === undefined && !isStripShown,
+  );
+  const countLook = $derived(
+    restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
   const restingCount = $derived.by(() => {
     switch (leaving) {
@@ -1367,7 +1382,7 @@
   }
 
   onMount(() => {
-    if (isGuideDue || isPagedInto) {
+    if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
       controls.hide();
     }
     sayWhereItOpened();
@@ -1514,7 +1529,7 @@
     data-tap-zones
     class={[
       "absolute inset-none",
-      look.tapZones === "lShape" ? "grid grid-l-zones" : "flex",
+      look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
       isPagePanning ? "touch-manipulation" : "touch-pan-y touch-pinch-zoom",
     ]}
   >
@@ -1525,7 +1540,8 @@
           aria-label={TURN_LABELS[zone.turn]()}
           class={[
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
-            zone.shape,
+            zone.place,
+            zone.cursor,
           ]}
           onclick={(event) => {
             onZone(event, zone.turn);
@@ -1873,18 +1889,19 @@
     {#if restingCount !== undefined && !controls.isShown && autoScroll === "off"}
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center"
+        class={[
+          "pointer-events-none absolute inset-x-none flex justify-center",
+          countLook.place,
+        ]}
       >
-        <span
-          data-reader-resting-count
-          class={cn(
-            "rounded-full px-sm py-2xs text-caption font-semibold tabular-nums",
-            chrome.floats
-              ? [READER_CAPSULE, "px-md"]
-              : "bg-reader-glass text-reader-muted",
-          )}
-        >
-          {restingCount}
+        <span data-reader-resting-count class={countLook.pill}>
+          {countLook.wording === "bookAndPage"
+            ? m.reader_book_at_page({
+                title: named.title,
+                page: pageNumber,
+                count: pageCount,
+              })
+            : restingCount}
         </span>
       </div>
     {/if}
@@ -1929,7 +1946,7 @@
         openShortcuts(false);
       }}
     />
-    {#if reading.isStripDetected && !isStripFoundSeen && !isOffPages}
+    {#if isStripFoundDue}
       <StripFoundCard
         onChange={() => {
           seeStripFound();

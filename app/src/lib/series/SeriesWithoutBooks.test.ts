@@ -58,3 +58,26 @@ test("keeps the filled card on an Android tablet", async () => {
 
   expect(card.backgroundColor).not.toBe(CLEAR);
 });
+
+test("draws an Android phone's empty series with the folder glyph and muted 20px button icons", async () => {
+  await cardOn("android");
+  const glyph = document.querySelector("[data-icon]");
+  const show = page.getByRole("button", { name: "Show the folder" }).element();
+  const rescan = page
+    .getByRole("button", { name: "Rescan the folder" })
+    .element();
+  const iconWidth = (button: Element) =>
+    button.querySelector("[data-icon]")?.getBoundingClientRect().width;
+
+  expect({
+    glyph: glyph?.getAttribute("data-icon"),
+    showColour: getComputedStyle(show).color,
+    showIcon: iconWidth(show),
+    rescanIcon: iconWidth(rescan),
+  }).toEqual({
+    glyph: "folder-search",
+    showColour: "rgb(88, 97, 90)",
+    showIcon: 20,
+    rescanIcon: 20,
+  });
+});
