@@ -575,6 +575,7 @@ test.describe(
 
       const drawn = await linesIn(page);
 
+      expect(drawn.groupCount).toBe(2);
       expect(drawn.lined).toHaveLength(1);
       expectOnlyTheLine(drawn);
     });
