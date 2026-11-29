@@ -13,6 +13,8 @@
   import type { OpenedBook, SeriesBook } from "#lib/ipc/bindings.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { everyBookIn } from "./every-book.ts";
   import JumpToBookList from "./JumpToBookList.svelte";
@@ -45,6 +47,10 @@
   const isOnPhone = $derived(chrome.isOnPhone);
   const titleId = $props.id();
   let books: SeriesBook[] | undefined = $state();
+  const screenshotMode = getScreenshotMode();
+  const shownBooks = $derived(
+    books !== undefined && screenshotMode.isOn ? books.map(standInBook) : books,
+  );
   let isAsked = false;
 
   const subtitle = $derived(
@@ -99,7 +105,12 @@
         </Button>
       </div>
       <div class="flex-1 overflow-y-auto px-lg pbe-lg">
-        <JumpToBookList {books} current={book.id} {currentPage} {onClose} />
+        <JumpToBookList
+          books={shownBooks}
+          current={book.id}
+          {currentPage}
+          {onClose}
+        />
       </div>
     </aside>
   {/if}
@@ -156,7 +167,12 @@
           ? "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom"
           : "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom"}
       >
-        <JumpToBookList {books} current={book.id} {currentPage} {onClose} />
+        <JumpToBookList
+          books={shownBooks}
+          current={book.id}
+          {currentPage}
+          {onClose}
+        />
       </div>
     </DrawerContent>
   </Dialog.Root>
