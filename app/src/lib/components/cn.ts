@@ -278,6 +278,7 @@ export const TOKEN_THEME = {
     "checkbox-row",
     "chip-remove",
     "chip-remove-wide",
+    "choice-dialog",
     "colour-swatch",
     "compact-button",
     "compact-continue-lift",

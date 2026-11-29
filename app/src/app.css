@@ -318,6 +318,7 @@
   --spacing-icon-tile: 2.25rem;
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
+  --spacing-choice-dialog: 19.5rem;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-edit-dialog: 37.5rem;
   --spacing-edit-dialog-height: min(45rem, calc(100% - 6px - 2em));
