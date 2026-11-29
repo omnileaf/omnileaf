@@ -222,7 +222,11 @@
     <ModalContent
       wideLook="sheet"
       wideClass="inline-filter-panel"
-      phoneClass={isIos ? "" : "inset-bs-sheet-top block-auto"}
+      phoneClass={isIos
+        ? ""
+        : isAndroidPhone
+          ? "inset-bs-large-sheet-top block-auto"
+          : "inset-bs-sheet-top block-auto"}
       phoneHeight={isIos ? "large" : "fit"}
       phoneGround={isIos ? "grouped" : "plain"}
       onDismiss={close}
