@@ -37,6 +37,7 @@ type FolderId = Parameters<RemoveFolder>[0];
 
 type WireFolder = Omit<LibraryFolder, "id"> & { readonly id: string };
 
+const ANDROID_TABLET = { width: 820, height: 1180 } as const;
 const HOME: WireFolder = {
   id: "1",
   kind: "home",
@@ -379,6 +380,27 @@ test("titles the home folder's row Home folder rather than its folder on disk", 
   await expect
     .element(home.getByText("app.omnileaf", { exact: true }))
     .not.toBeInTheDocument();
+});
+
+test("names the home folder in the app's own storage App storage on an Android tablet too", async () => {
+  serveFolders([
+    {
+      id: "1",
+      kind: "home",
+      name: "app.omnileaf",
+      location: "/data/user/0/app.omnileaf",
+      isAvailable: true,
+    },
+  ]);
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
+  followCorePlatform("android");
+
+  const { home } = await renderSettings({ platform: "android" });
+
+  await expect.element(home.getByText("App storage")).toBeVisible();
+  expect(home.getByText("/data/user/0/app.omnileaf").elements()).toHaveLength(
+    0,
+  );
 });
 
 test("offers Remove on linked folders only", async () => {
