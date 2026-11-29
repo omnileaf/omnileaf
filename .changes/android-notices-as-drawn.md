@@ -3,4 +3,4 @@ type: fix
 area: notices
 credit: [kaiserbh]
 ---
-On Android phones, notices no longer cover the bottom bars, and the update notification shows its whole headline when you expand it.
+On Android phones, notices sit just above the bottom bar instead of over it, and a notice's title and details read as one line where they fit.
