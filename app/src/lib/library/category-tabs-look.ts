@@ -94,7 +94,7 @@ const ANDROID_PHONE_LOOK: CategoryTabsLook = {
     "text-native-on-tab-current after:absolute after:inset-x-lg after:inset-be-none after:rounded-ss-native-tab-indicator after:rounded-se-native-tab-indicator after:bg-native-tab-indicator after:block-native-tab-indicator",
   otherTab: "text-native-on-tab",
   arrow:
-    "mx-xs shrink-0 text-native-on-tab block-touch-target inline-touch-target active:bg-native-row-pressed",
+    "touch-target-around mx-xs shrink-0 text-native-on-tab block-native-button inline-native-button active:bg-native-row-pressed",
   arrowFace: "",
   sheet: {
     ...SHARED_SHEET,

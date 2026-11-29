@@ -270,6 +270,24 @@ test.describe(
         );
       });
 
+      test("draws the arrow as a 40px icon button 4px from the row's end", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        const row = await boxOf(tabs(page).locator("xpath=.."));
+
+        const arrow = await boxOf(
+          page.getByRole("button", { name: "Every category" }),
+        );
+
+        expect([
+          arrow.width,
+          arrow.height,
+          row.x + row.width - (arrow.x + arrow.width),
+          arrow.y - row.y,
+        ]).toEqual([40, 40, 4, 4]);
+      });
+
       test("has no accessibility violations", async ({ page }) => {
         await openLibrary(page);
 
