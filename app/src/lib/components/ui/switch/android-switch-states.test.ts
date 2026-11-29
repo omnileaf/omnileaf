@@ -26,7 +26,7 @@ const KIT: Record<Theme, KitSwitchColours> = {
   },
   dark: {
     focusRing: "rgb(180, 204, 187)",
-    thumbOn: "rgb(0, 57, 29)",
+    thumbOn: "rgb(31, 72, 51)",
     thumbOnFocused: "rgb(50, 91, 68)",
   },
 };
