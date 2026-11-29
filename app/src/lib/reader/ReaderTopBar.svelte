@@ -30,6 +30,7 @@
     READER_CAPSULE,
     READER_GLASS,
     readerBackLook,
+    readerButton,
     readerCommandButton,
     readerIconSize,
   } from "./reader-bar.ts";
@@ -123,7 +124,7 @@
           chrome.spans
             ? [
                 EDGE_TO_EDGE_BARS,
-                "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
+                "box-content ps-sm pe-xs pbs-safe-top min-block-native-top-bar",
               ]
             : [
                 READER_GLASS,
@@ -154,7 +155,9 @@
         aria-label={backLabel}
         aria-keyshortcuts={isWindows ? WINDOWS_BACK_KEYS : undefined}
         class={cn(
-          readerBackLook(platform, chrome.width),
+          chrome.spans
+            ? cn(readerButton(platform, chrome.width), "text-foreground")
+            : readerBackLook(platform, chrome.width),
           floats && "text-native-on-top-bar",
           !isOnPhone &&
             "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",
