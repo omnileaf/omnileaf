@@ -12,7 +12,9 @@
   const SEPARATOR = " ·";
   const BETWEEN_ROLES = " ";
   const PHONE_CREDIT =
-    "android:max-medium:inline-block android:max-medium:max-inline-full android:max-medium:truncate android:max-medium:align-top";
+    "android:max-medium:inline-flex android:max-medium:max-inline-full android:max-medium:items-baseline android:max-medium:gap-x-xs android:max-medium:align-top";
+  const PHONE_CREDIT_WORDS =
+    "android:max-medium:truncate android:max-medium:min-inline-none";
 
   let {
     creators,
@@ -52,10 +54,14 @@
 </script>
 
 {#if credits !== undefined}
-  <p class="text-native-series-meta/native-series-meta text-muted">
+  <p
+    class="text-native-series-meta/native-series-meta text-muted android:max-medium:self-stretch android:max-medium:min-inline-none"
+  >
     {#each lines as { before, names, after }, index (index)}
       {#if index > 0}{BETWEEN_ROLES}{/if}<span data-credit class={PHONE_CREDIT}>
-        {before}<CreatorNames {names} {creators} {from} />{after}
+        <span data-credit-words class={PHONE_CREDIT_WORDS}>
+          {before}<CreatorNames {names} {creators} {from} />{after}
+        </span>
         {#if index === lines.length - 1 && credits.more > 0}
           {@render more(credits.more)}
         {/if}
@@ -72,7 +78,7 @@
       count: creators.length,
     })}
     class={[
-      "touch-target-around underline-offset-4 hover:underline focus-visible:underline",
+      "touch-target-around shrink-0 underline-offset-4 hover:underline focus-visible:underline",
       phoneOf(platform, width.current) === "android"
         ? "font-regular"
         : "font-medium",
