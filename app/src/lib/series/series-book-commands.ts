@@ -65,7 +65,6 @@ export function seriesBookCommands({
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
     const marked = await commands.markBooks(picked, read);
     if (marked.status === "error") {
-      reportError(marked.error);
       return false;
     }
     readAgain();
@@ -90,11 +89,6 @@ export function seriesBookCommands({
     );
     const bookmarked = results.filter((result) => result.status === "ok");
     const failed = bookmarked.length < toBookmark.length;
-    for (const result of results) {
-      if (result.status === "error") {
-        reportError(result.error);
-      }
-    }
     if (failed) {
       sayBookmarkFailed();
     }
@@ -108,7 +102,6 @@ export function seriesBookCommands({
     const cleared = await commands.clearBookmarks(picked);
     readAgain();
     if (cleared.status === "error") {
-      reportError(cleared.error);
       sayBookmarkFailed();
       return undefined;
     }
@@ -124,14 +117,11 @@ export function seriesBookCommands({
       ),
     );
     readAgain();
-    const failures = results.filter((result) => result.status === "error");
-    for (const failure of failures) {
-      reportError(failure.error);
-    }
-    if (failures.length > 0) {
+    const isKept = results.every((result) => result.status === "ok");
+    if (!isKept) {
       sayBookmarkFailed();
     }
-    return failures.length === 0;
+    return isKept;
   }
 
   async function bookmarkFirstPage(
@@ -140,7 +130,6 @@ export function seriesBookCommands({
   ): Promise<boolean> {
     const kept = await commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked);
     if (kept.status === "error") {
-      reportError(kept.error);
       sayBookmarkFailed();
     }
     readAgain();

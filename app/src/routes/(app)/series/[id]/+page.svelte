@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    RefreshCw,
+    TriangleAlert,
+    Unplug,
+  } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -314,14 +319,23 @@
     const changing = all.list.items
       .filter((book) => (book.reading.state === "read") !== (read === "read"))
       .map((book) => book.id);
-    if (changing.length > 0 && (await bookCommands.mark(changing, read))) {
-      notices.offerUndo({
-        title: markedTitle(read, changing.length),
-        undo: () => {
-          void bookCommands.mark(changing, opposite(read));
-        },
-      });
+    if (changing.length === 0) {
+      return;
     }
+    if (!(await bookCommands.mark(changing, read))) {
+      notices.show({
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.series_mark_failed(),
+      });
+      return;
+    }
+    notices.offerUndo({
+      title: markedTitle(read, changing.length),
+      undo: () => {
+        void bookCommands.mark(changing, opposite(read));
+      },
+    });
   }
 
   $effect(() => {
