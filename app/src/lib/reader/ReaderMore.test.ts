@@ -150,3 +150,41 @@ test("tints and rings the keyboard-focused Android phone More row", async () => 
     resolvedColour("--color-accent", "outlineColor"),
   ]);
 });
+
+const TITLE_BELOW_SHEET_TOP = 48;
+const SHEET_INSET = 16;
+const ROW_ICON = 20;
+const BELOW_THE_LAST_ROW = 8;
+
+function moreSheet(): DOMRect {
+  return page.getByRole("dialog").element().getBoundingClientRect();
+}
+
+test("heads the Android phone More sheet 48px below its top, 16px in", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  const title = page.getByRole("heading").element().getBoundingClientRect();
+
+  expect(title.top - moreSheet().top).toBeCloseTo(TITLE_BELOW_SHEET_TOP, 0);
+  expect(title.left - moreSheet().left).toBeCloseTo(SHEET_INSET, 0);
+});
+
+test("draws the Android phone More rows' icons 20px and ends the sheet 8px under the last row", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  const icons = [...ROWS.map(actionRow), backRow()].map(
+    (row) =>
+      row.querySelector("[data-icon], svg")?.getBoundingClientRect().width,
+  );
+
+  expect(icons).toEqual(Array(icons.length).fill(ROW_ICON));
+  await expect
+    .poll(() => moreSheet().bottom - backRow().getBoundingClientRect().bottom)
+    .toBeCloseTo(BELOW_THE_LAST_ROW, 0);
+});
+
+test("keeps the iPhone's More as its menu", async () => {
+  await openMore("ios", PHONE, vi.fn());
+
+  expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
