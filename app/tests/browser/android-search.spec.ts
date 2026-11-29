@@ -435,6 +435,7 @@ const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
 const TOUCH_TARGET = 48;
 const SEARCH_BAR_HEIGHT = 72;
+const TAP_OFF_CENTRE = 20;
 const CLEAR_END = 4;
 const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
@@ -680,6 +681,67 @@ test.describe(
       expect(await scrolled()).toBe(0);
     });
 
+    for (const offset of [-TAP_OFF_CENTRE, TAP_OFF_CENTRE]) {
+      test(`removes a typed filter from a tap ${String(Math.abs(offset))}px ${offset < 0 ? "above" : "below"} its cross`, async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("unread sample");
+        const remove = page.getByRole("button", {
+          name: "Remove the Unread filter",
+        });
+        const cross = await boxOf(remove);
+        const finger = {
+          x: cross.x + cross.width / 2,
+          y: cross.y + cross.height / 2 + offset,
+        };
+        const devtools = await page.context().newCDPSession(page);
+
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [finger],
+        });
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+
+        await expect(remove).toHaveCount(0);
+      });
+    }
+
+    test("keeps the typed filters' row from scrolling up and down or past its chips", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started finished sample");
+      const row = page.getByRole("list", { name: "Filters" });
+      await expect(row.getByRole("listitem")).toHaveCount(3);
+
+      const sizes = await row.evaluate((list) => {
+        const chips = [...list.children].map((chip) =>
+          chip.getBoundingClientRect(),
+        );
+        const first = chips[0];
+        const last = chips.at(-1);
+        return {
+          scrollHeight: list.scrollHeight,
+          clientHeight: list.clientHeight,
+          scrollWidth: list.scrollWidth,
+          chipsWidth: Math.ceil((last?.right ?? 0) - (first?.left ?? 0)),
+        };
+      });
+
+      expect(sizes.scrollHeight).toBe(sizes.clientHeight);
+      expect(sizes.scrollWidth).toBe(sizes.chipsWidth);
+    });
+
     test("ends the clear button 4px from the screen's edge", async ({
       page,
     }) => {
@@ -755,3 +817,103 @@ test.describe(
     });
   },
 );
+
+const LONG_CATALOG = sampleSeries(12);
+
+for (const [bar, inset] of [
+  ["a gesture bar", 24],
+  ["a three-button bar", 48],
+  ["the keyboard open", 0],
+] as const) {
+  test.describe(
+    `the library's search above ${bar}, on an Android phone`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearch: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearchCount: () => LONG_CATALOG.length,
+        },
+      });
+
+      test.beforeEach(async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Material search");
+        await page.addInitScript((bottom) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.setProperty(
+              "--system-inset-top",
+              "24px",
+            );
+            document.documentElement.style.setProperty(
+              "--system-inset-bottom",
+              `${String(bottom)}px`,
+            );
+          });
+        }, inset);
+      });
+
+      test("leaves the start screen with nothing to scroll", async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            "omnileaf.recentSearches",
+            JSON.stringify(
+              ["harbour gate", "unread manga", "Author A"].map((text) => ({
+                text,
+                atMs: Date.now(),
+              })),
+            ),
+          );
+        });
+        await page.goto("/search");
+        await expect(
+          page.getByRole("heading", { name: "Type a filter to narrow" }),
+        ).toBeVisible();
+
+        const overflow = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollHeight - main.clientHeight);
+
+        expect(overflow).toBe(0);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+      });
+
+      test("scrolls the last result clear of the system bar, keeping its own bar whole and the page still", async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("sample");
+        const results = page.getByRole("listbox", { name: "Series found" });
+        await expect(results.getByRole("option").first()).toBeVisible();
+
+        await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: main.scrollHeight });
+        });
+        const last = results.getByRole("option", {
+          name: new RegExp(LONG_CATALOG.at(-1)?.title ?? ""),
+        });
+        await expect(last).toBeVisible();
+        const lastBox = await boxOf(last);
+        const height = page.viewportSize()?.height ?? 0;
+
+        expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(height - inset);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollHeight - window.innerHeight,
+          ),
+        ).toBe(0);
+      });
+    },
+  );
+}

@@ -467,6 +467,7 @@
     "flex flex-col min-block-full ios:max-medium:flex-none",
     isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
+    isAndroidPhone && isLookingFor && ANDROID_SEARCH_VIEW.results,
     hasToolbar && !(isMacToolbar && isLookingFor) && "pbs-xl",
     hasTabsAtTop && "pbs-below-top-tab-bar",
     isGroupedStart && GROUPED_GROUND,
