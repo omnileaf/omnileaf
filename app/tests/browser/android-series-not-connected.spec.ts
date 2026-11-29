@@ -31,7 +31,9 @@ const FOLDER: MissingFolder = {
 
 const PHONE_WIDTH = 390;
 const CARD_INSET = 32;
-const CARD_HEIGHT = 164;
+const CARD_PADDING = 16;
+const CARD_TITLE_GAP = 4;
+const CARD_ACTIONS_GAP = 8;
 const CARD_TITLE_LINE = 20;
 const CARD_TO_UP_NEXT = 24;
 
@@ -125,6 +127,12 @@ test.describe(
       const title = await boxOf(
         card(page).getByText(`${SERIES_TITLE} isn’t connected`),
       );
+      const words = await boxOf(
+        card(page).getByText("Its folder or drive may be disconnected."),
+      );
+      const actions = await boxOf(
+        card(page).getByRole("button", { name: "Find the folder" }),
+      );
       const upNext = await boxOf(
         page
           .locator("[role=region]")
@@ -133,8 +141,13 @@ test.describe(
 
       expect(warning.x).toBe(CARD_INSET);
       expect(PHONE_WIDTH - (warning.x + warning.width)).toBe(CARD_INSET);
+      expect(title.y - warning.y).toBe(CARD_PADDING);
       expect(title.height).toBe(CARD_TITLE_LINE);
-      expect(warning.height).toBe(CARD_HEIGHT);
+      expect(words.y - (title.y + title.height)).toBe(CARD_TITLE_GAP);
+      expect(actions.y - (words.y + words.height)).toBe(CARD_ACTIONS_GAP);
+      expect(warning.y + warning.height - (actions.y + actions.height)).toBe(
+        CARD_PADDING,
+      );
       expect(upNext.y - (warning.y + warning.height)).toBe(CARD_TO_UP_NEXT);
     });
 
