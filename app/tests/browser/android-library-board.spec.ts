@@ -122,6 +122,10 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         title: [24, 342],
         room: [room[1], room[1]],
       });
+      await expect(page.getByRole("button", { name: "Try again" })).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-outline"),
+      );
     });
   });
 });
