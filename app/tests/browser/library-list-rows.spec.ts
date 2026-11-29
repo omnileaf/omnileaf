@@ -8,12 +8,12 @@ const TABLET = { width: 820, height: 1180 };
 
 const ANDROID_COVER_HEIGHT = 56;
 const ANDROID_COVER_WIDTH = (ANDROID_COVER_HEIGHT * 2) / 3;
-const ANDROID_ROW_HEIGHT = 76;
+const ANDROID_ROW_HEIGHT = 72;
 
 const ROW_TITLE_SIZE = { ios: "17px", android: "16px" } as const;
 const RULE = {
   ios: { colour: "rgba(60, 60, 67, 0.12)", height: "1px" },
-  android: { colour: "rgba(0, 0, 0, 0)", height: "0px" },
+  android: { colour: "rgba(0, 0, 0, 0)", height: "auto" },
 } as const;
 
 interface RowLook {
