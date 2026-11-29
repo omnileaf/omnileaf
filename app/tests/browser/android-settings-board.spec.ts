@@ -126,16 +126,19 @@ test.describe(
       test.skip(platform !== "android", "Android's settings pages");
     });
 
-    test("lists only the permissions Omnileaf asks for today", async ({
+    test("lists only the permissions Omnileaf can hold on Android, local network with its state", async ({
       page,
     }) => {
       await page.goto("/settings/privacy/permissions");
       const rows = page
         .getByRole("list", { name: "Permissions" })
         .getByRole("listitem");
+      const localNetwork = rows.filter({ hasText: "Local network" });
 
-      await expect(rows).toHaveCount(2);
-      await expect(page.getByText("Local network")).toHaveCount(0);
+      await expect(rows).toHaveCount(3);
+      await expect(localNetwork.locator("[data-slot=state]")).toHaveText(
+        "Not asked yet",
+      );
       await expect(page.getByText("Camera")).toHaveCount(0);
     });
 

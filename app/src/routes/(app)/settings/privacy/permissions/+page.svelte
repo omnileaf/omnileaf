@@ -72,7 +72,7 @@
     }
   });
   const settingsLabel = $derived(systemSettingsLabel(data.appInfo.platform));
-  const askedToday: readonly PermissionRow[] = $derived([
+  const heldOnAndroid: readonly PermissionRow[] = $derived([
     {
       icon: Folder,
       iconName: "folder",
@@ -92,8 +92,6 @@
         updateNotices.access,
       ),
     },
-  ]);
-  const askedByLaterFeatures: readonly PermissionRow[] = [
     {
       icon: Wifi,
       iconName: "wifi",
@@ -101,6 +99,8 @@
       description: m.permissions_local_network_help(),
       state: "notAsked",
     },
+  ]);
+  const heldElsewhere: readonly PermissionRow[] = [
     {
       icon: Camera,
       iconName: "camera",
@@ -110,7 +110,7 @@
     },
   ];
   const rows = $derived(
-    phone.isOn ? askedToday : [...askedToday, ...askedByLaterFeatures],
+    phone.isOn ? heldOnAndroid : [...heldOnAndroid, ...heldElsewhere],
   );
 
   function openSystemSettings(): Promise<void> {
