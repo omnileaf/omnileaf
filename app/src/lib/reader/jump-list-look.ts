@@ -9,6 +9,7 @@ import { GROUP_PLATE } from "#lib/page/plates.ts";
 export interface JumpListLook {
   readonly root: string;
   readonly find: string;
+  readonly findIconSize: number;
   readonly tools: string;
   readonly list: string;
   readonly row: ItemLook;
@@ -17,6 +18,7 @@ export interface JumpListLook {
   readonly title: string;
   readonly currentTitle: string;
   readonly currentDetail: string;
+  readonly missingRow: string;
   readonly missingTitle: string;
   readonly readTitle: string;
   readonly readingBadge: string;
@@ -29,6 +31,7 @@ export type CrowdedShow = "menu" | "own-row";
 
 export interface JumpListPhoneLook extends JumpListLook {
   readonly sort: ButtonVariant;
+  readonly sortTone: string;
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
 }
@@ -36,6 +39,7 @@ export interface JumpListPhoneLook extends JumpListLook {
 export const JUMP_LIST_LOOK: JumpListLook = {
   root: "flex flex-col gap-sm",
   find: "gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted min-block-touch-target focus-within:border-accent expanded:min-block-pointer-button",
+  findIconSize: 16,
   tools: "flex items-stretch gap-sm",
   list: "flex flex-col overflow-hidden max-expanded:divide-y max-expanded:divide-border max-expanded:rounded-shadcn-control max-expanded:border max-expanded:border-border expanded:gap-2xs",
   row: "reader-jump-row",
@@ -44,6 +48,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   title: "truncate text-body font-medium expanded:text-small",
   currentTitle: "",
   currentDetail: "",
+  missingRow: "text-muted",
   missingTitle: "line-through",
   readTitle: "text-muted",
   readingBadge: "",
@@ -56,6 +61,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
 const PHONE_LOOK: JumpListLook = {
   root: "flex flex-col gap-md",
   find: "mx-lg gap-sm rounded-full bg-input-group px-md text-muted min-block-native-target focus-within:focus-ring",
+  findIconSize: 16,
   tools: "flex items-center gap-sm px-lg",
   list: "row-rules flex flex-col overflow-hidden",
   row: "row",
@@ -64,6 +70,7 @@ const PHONE_LOOK: JumpListLook = {
   title: "truncate",
   currentTitle: "",
   currentDetail: "",
+  missingRow: "text-muted",
   missingTitle: "",
   readTitle: "text-muted",
   readingBadge: "",
@@ -78,6 +85,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
     currentTitle: "text-native-on-jump-current",
     sort: "secondary",
+    sortTone: "",
     crowdedShow: "menu",
     crowdedButton: "secondary",
   },
@@ -88,11 +96,15 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     currentTitle: "text-native-on-jump-current",
     currentDetail: "text-native-on-jump-current",
     readTitle: "",
+    find: "mx-lg gap-sm rounded-full bg-input-group px-lg text-foreground min-block-native-outlined-field focus-within:focus-ring",
+    findIconSize: 24,
+    missingRow: "opacity-38",
     readingBadge:
       "bg-native-button-primary px-sm text-native-on-button-primary block-filter-badge",
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
     sort: "plain",
+    sortTone: "text-muted",
     crowdedShow: "own-row",
     crowdedButton: "outline",
   },

@@ -119,7 +119,7 @@
 <div class={look.root}>
   {#if isSearchable}
     <InputGroup class={look.find}>
-      <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      <Search size={look.findIconSize} aria-hidden="true" class="shrink-0" />
       <Input
         type="search"
         aria-label={m.series_find_book()}
@@ -208,6 +208,7 @@
         <Button
           type="button"
           variant={phoneLook.sort}
+          class={phoneLook.sortTone}
           iconOnly
           label={sortLabel}
           onclick={toggleDirection}
@@ -268,7 +269,7 @@
         {#if book.file.kind === "missing"}
           <Item
             look={look.row}
-            class={cn(look.rowLayout, "pointer-events-none text-muted")}
+            class={cn(look.rowLayout, "pointer-events-none", look.missingRow)}
           >
             <ItemTitle class={cn(look.title, look.missingTitle)}>
               {book.title}
@@ -322,14 +323,16 @@
                       aria-label={m.series_book_bookmarked()}
                       class="flex shrink-0"
                     >
-                      <ReaderIcon
-                        name="bookmark"
-                        fallback={Bookmark}
-                        isKit={look.hasKitIcons}
-                        size={DETAIL_ICON_SIZE}
-                        isFilled
-                        class={look.detailIcon}
-                      />
+                      {#if look.hasKitIcons}
+                        <Icon name="bookmark" filled class={look.detailIcon} />
+                      {:else}
+                        <Bookmark
+                          size={DETAIL_ICON_SIZE}
+                          aria-hidden="true"
+                          fill="currentColor"
+                          class={look.detailIcon}
+                        />
+                      {/if}
                     </span>
                   {/if}
                   {#if isCurrent}

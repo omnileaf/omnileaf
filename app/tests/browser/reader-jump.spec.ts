@@ -32,6 +32,9 @@ const PAGES = 30;
 const PHONE_TITLE_TRIGGER_PX = 48;
 const DESKTOP_CRUMB_TRIGGER_PX = 32;
 const IOS_TOUCH_TARGET_PX = 44;
+const ANDROID_TITLE_BELOW_TOP = 48;
+const ANDROID_FIND_HEIGHT = 56;
+const ANDROID_FIND_ICON = 24;
 
 function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
   const id = `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`;
@@ -425,6 +428,38 @@ test.describe("a long series on a phone", { tag: "@native" }, () => {
   });
 });
 
+test.describe("a long series on an Android phone", { tag: "@native" }, () => {
+  test.use({ backend: shelfOf(LONG_SERIES) });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "the Android phone's sheet");
+  });
+
+  test("heads the sheet 48px below its top and draws Find a book 56px tall and round, as the board does", async ({
+    page,
+  }) => {
+    await openBook(page);
+    const sheet = await openJumpList(page);
+    const top = (await boxOf(sheet)).y;
+
+    const title = await boxOf(
+      sheet.getByRole("heading", { name: "Jump to a book" }),
+    );
+    const field = sheet.locator("[data-slot=input-group]");
+
+    expect(Math.round(title.y - top)).toBe(ANDROID_TITLE_BELOW_TOP);
+    expect(Math.round((await boxOf(field)).height)).toBe(ANDROID_FIND_HEIGHT);
+    expect(
+      await field.evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      ),
+    ).toBeGreaterThanOrEqual(ANDROID_FIND_HEIGHT / 2);
+    expect(Math.round((await boxOf(field.locator("svg").first())).width)).toBe(
+      ANDROID_FIND_ICON,
+    );
+  });
+});
+
 test.describe("on an iPhone with a long series name", () => {
   const LONG_SERIES_TITLE =
     "Sample_Series_Scanned_From_The_Collectors_Edition_Box_Set_Volumes_01_To_24";
@@ -616,6 +651,32 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
         platform === "ios" ? ".lucide-check" : "[data-icon='check']",
       ),
     ).toHaveCount(1);
+  });
+
+  test("dims the whole row of a book whose file is missing, fills the bookmark and draws Sort in the muted colour on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "the Android phone's sheet");
+    await openBook(page);
+    const sheet = await openJumpList(page);
+
+    const missing = sheet
+      .getByRole("listitem")
+      .filter({ hasText: MISSING.title })
+      .locator("> *");
+    const bookmark = sheet.locator("[data-icon='bookmark']");
+    const sort = sheet.getByRole("button", { name: /^Sort/ });
+
+    await expect(missing).toHaveCSS("opacity", "0.38");
+    await expect(bookmark).toHaveAttribute("data-filled", "");
+    const readLine = sheet
+      .getByRole("link", { name: READ.title })
+      .locator("[data-slot=item-description]");
+    await expect(sort).toHaveCSS(
+      "color",
+      await readLine.evaluate((element) => getComputedStyle(element).color),
+    );
   });
 
   test("keeps the phone's current book in its own colours when the tab pill changes", async ({
