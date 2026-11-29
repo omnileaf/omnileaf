@@ -3177,6 +3177,7 @@
     }
   ],
   "drop_what_it_reads": "It reads CBZ, CB7 and folders of images.",
+  "drop_failed": "Couldn't use those files. Try again.",
   "drop_copied": [
     {
       "declarations": [

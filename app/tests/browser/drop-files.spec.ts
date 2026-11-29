@@ -6,6 +6,11 @@ import type {
   DropOutcome,
   DropSummary,
 } from "../../src/lib/ipc/bindings.ts";
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -256,5 +261,37 @@ test.describe("with some files the library cannot use dragged over the window", 
       page.getByText("notes.pdf isn't a comic or book Omnileaf reads."),
     ).toBeVisible();
     await expect(page.getByText("Add to your library")).toBeVisible();
+  });
+});
+
+test.describe("with files the core refuses to use", () => {
+  const reports = new ErrorReports();
+
+  test.use({
+    backend: {
+      ...backendFor(USABLE),
+      dropFiles: refused,
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test.beforeEach(() => {
+    reports.clear();
+  });
+
+  test("says the files couldn't be used, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await dragOver(page, PATHS, page.getByText("Read now"));
+    const add = page.locator('[data-drop-target="add"]');
+    await expect(add).toBeVisible();
+
+    await dropOn(page, add);
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't use those files. Try again.",
+      reports,
+    );
   });
 });

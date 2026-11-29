@@ -69,6 +69,16 @@ export function unreadableFileNotice(error: unknown): Notice | undefined {
   }
 }
 
+export function droppedFailureNotice(error: unknown): Notice {
+  return (
+    unreadableFileNotice(error) ?? {
+      tone: "warning",
+      icon: TriangleAlert,
+      title: m.drop_failed(),
+    }
+  );
+}
+
 export function reportFileFailure(
   notices: Pick<Notices, "show">,
   error: unknown,

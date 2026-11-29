@@ -4,6 +4,7 @@ import type { FolderScan } from "#lib/ipc/bindings.ts";
 import type { Notice } from "#lib/notices/notices.ts";
 
 import {
+  droppedFailureNotice,
   droppedNotices,
   reportFileFailure,
   unreadableFileNotice,
@@ -131,4 +132,16 @@ test("reports a failure it has no explanation for", () => {
 
   expect(shown).toEqual([]);
   expect(reported).toEqual([failure]);
+});
+
+test("says dropped files couldn't be used when the failure has no explanation of its own", () => {
+  expect(
+    droppedFailureNotice({ code: "internal", message: "broken" }).title,
+  ).toBe("Couldn't use those files. Try again.");
+});
+
+test("keeps the explanation of an unreadable dropped file", () => {
+  expect(
+    droppedFailureNotice({ code: "bookUnreadable", message: "damaged" }).title,
+  ).toBe("This book couldn't be opened");
 });
