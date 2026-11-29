@@ -45,7 +45,7 @@
   iconName={android.isOn ? "triangle-alert" : look.iconName}
   role={look.role}
   aria-labelledby={titleId}
-  class="mx-sm mbe-sm android:max-medium:mx-lg android:max-medium:mbs-sm android:max-medium:mbe-lg"
+  class="mx-sm mbe-sm android:max-medium:mx-none android:max-medium:mbs-sm"
 >
   <AlertTitle id={titleId} level={3}>{look.title({ name })}</AlertTitle>
   <AlertDescription class="text-body text-foreground opacity-100">
