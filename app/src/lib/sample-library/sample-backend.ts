@@ -41,6 +41,7 @@ import {
   numberingOf,
   type SampleNumbering,
   sectionsOf,
+  volumeCountOf,
   volumesReadOf,
 } from "./sample-numbers.ts";
 
@@ -912,7 +913,9 @@ export function sampleBackend(
       id: sampleSeriesId(series.number),
       title: titleOf(series),
       bookCount: series.books.length,
-      volumeCount: booksNumberedAs(series, "volume"),
+      volumeCount: volumeCountOf(
+        series.books.map((book) => numberingOf(book.title)),
+      ),
       chapterCount: booksNumberedAs(series, "chapter"),
       unreadCount: unreadCountOf(series),
       cover: coverOf(series),
