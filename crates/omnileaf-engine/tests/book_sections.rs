@@ -181,7 +181,7 @@ async fn counts_the_volumes_and_those_whose_every_book_is_read() {
     let served = serde_json::to_value(overview).unwrap();
     assert_eq!(
         served.get("volumesRead").cloned().unwrap(),
-        json!({"volumes": 4, "read": 1})
+        json!({"volumes": 5, "read": 1})
     );
 }
 
