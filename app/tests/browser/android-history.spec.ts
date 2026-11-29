@@ -188,6 +188,17 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(menuBox?.y).toBeLessThan((moreBox?.y ?? 0) + MENU_REACH);
   });
 
+  test("keeps the entry's three actions in one group with no rule", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "More for Volume 4" }).click();
+    const menu = page.getByRole("menu");
+
+    await expect(menu.getByRole("menuitem")).toHaveCount(3);
+    await expect(menu.getByRole("separator")).toHaveCount(0);
+  });
+
   test("spans each entry's progress track across the text column", async ({
     page,
   }) => {

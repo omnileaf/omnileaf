@@ -13,6 +13,7 @@
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -20,6 +21,7 @@
 
   const ICON_SIZE = 16;
   const platform = currentPlatform();
+  const androidPhone = new AndroidPhone();
 
   let {
     entry,
@@ -73,7 +75,9 @@
       <LibraryBig size={ICON_SIZE} aria-hidden="true" />
       {m.history_open_the_series()}
     </DropdownMenuItem>
-    <DropdownMenuSeparator />
+    {#if !androidPhone.isOn}
+      <DropdownMenuSeparator />
+    {/if}
     <DropdownMenuItem
       onSelect={() => {
         actions.remove(entry);
