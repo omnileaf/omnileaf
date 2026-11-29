@@ -284,7 +284,7 @@
             <div
               class={[
                 ANDROID_FILTER_SHEET.header,
-                scrollRules.above && ANDROID_FILTER_SHEET.rule,
+                scrollRules.above && ANDROID_FILTER_SHEET.headRule,
               ]}
             >
               <DialogTitle id={titleId} class={ANDROID_FILTER_SHEET.title}>

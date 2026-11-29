@@ -42,8 +42,9 @@
     {labels}
     {chosen}
     labelledBy="{id}-label"
+    size="small"
     isFullWidth={!isRow}
-    class={isRow ? "flex-2 min-inline-none" : ""}
+    isAtRowEnd={isRow}
     {onChoose}
   />
 </div>
