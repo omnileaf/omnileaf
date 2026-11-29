@@ -37,6 +37,18 @@ test("describes an error by its kind, message and stack", () => {
   });
 });
 
+test("describes a core failure in words rather than as an object", () => {
+  const described = describeInterfaceError({
+    code: "internal",
+    message: "something went wrong inside the app",
+  });
+
+  expect(described).toEqual({
+    message: "internal: something went wrong inside the app",
+    stack: null,
+  });
+});
+
 test("describes anything else thrown by its text", () => {
   const described = describeInterfaceError(42);
 
