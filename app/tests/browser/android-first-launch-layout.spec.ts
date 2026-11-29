@@ -32,6 +32,11 @@ const PROMISES_TOP = 316;
 const TWO_LINE_ROW = 72;
 const THREE_LINE_ROW = 88;
 const THREE_LINE_ICON_INSET = 12;
+const READY_MARK_SIZE = 80;
+const READY_HEADING_TOP = OPEN_STEP_TOP + READY_MARK_SIZE + 8 + HERO_GAP;
+const EMPTY_ICON_SIZE = 32;
+const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
 
 const HOME: WireFolder = {
   id: "1",
@@ -203,6 +208,56 @@ test.describe(
           page.getByRole("main").getByRole("button", { name: /^Skip/ }),
         ),
       ).toBe(BOTTOM_BUTTON_END);
+    });
+
+    test("sets the empty library's bare accent folder above its title", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, /^Skip/);
+      await leaveWith(page, "Continue");
+      const icon = stepIcon(page);
+
+      expect(await boxOf(icon)).toMatchObject({
+        y: OPEN_STEP_TOP,
+        width: EMPTY_ICON_SIZE,
+        height: EMPTY_ICON_SIZE,
+      });
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-plain"),
+      );
+      await expect(icon.locator("xpath=..")).toHaveCSS(
+        "background-color",
+        TRANSPARENT,
+      );
+      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
+        EMPTY_HEADING_TOP,
+      );
+    });
+
+    test("sets the 80px ready seal above its title once folders are linked", async ({
+      page,
+    }) => {
+      folders = [HOME, COMICS];
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const seal = page.getByRole("main").locator("[data-ready-seal]");
+
+      expect(await boxOf(seal)).toMatchObject({
+        y: OPEN_STEP_TOP,
+        width: READY_MARK_SIZE,
+        height: READY_MARK_SIZE,
+      });
+      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
+        READY_HEADING_TOP,
+      );
     });
   },
 );

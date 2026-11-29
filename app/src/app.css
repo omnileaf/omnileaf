@@ -351,6 +351,9 @@
   --spacing-ready-leaf: 1.75rem;
   --spacing-ready-leaf-reach: 1.125rem;
   --spacing-ready-leaf-lift: 0.375rem;
+  --spacing-ready-seal: 5rem;
+  --spacing-ready-seal-leaf-reach: 0.875rem;
+  --spacing-ready-seal-leaf-lift: 0.625rem;
   --spacing-shelf: 6rem;
   --spacing-shelf-cover: 3.25rem;
   --spacing-long-button: 3.5rem;
