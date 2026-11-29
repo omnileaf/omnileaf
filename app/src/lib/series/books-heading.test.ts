@@ -51,7 +51,7 @@ test("heads with how many are read the chapters of a volume their file names num
 
 test("heads a series of chapters alone with their count, newest first", () => {
   const heading = chaptersOnlyHeading(
-    { bookCount: 142, readCount: 137, bookmarkCount: 0 },
+    { bookCount: 142, readCount: 137 },
     "descending",
   );
 
@@ -61,9 +61,9 @@ test("heads a series of chapters alone with their count, newest first", () => {
   });
 });
 
-test("leaves the order and the bookmarks out of a chapters heading in reading order", () => {
+test("leaves the order out of a chapters heading in reading order", () => {
   const heading = chaptersOnlyHeading(
-    { bookCount: 12, readCount: 11, bookmarkCount: 1 },
+    { bookCount: 12, readCount: 11 },
     "ascending",
   );
 
