@@ -339,7 +339,7 @@ const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
 const TOUCH_PRIMARY_HEIGHT = 52;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
-const STACKED_BUTTON_GAP = 6;
+const STACKED_BUTTON_GAP = 8;
 const LARGE_TEXT_SCALE = 1.3;
 
 test.describe("buttons on a desktop", () => {
@@ -385,7 +385,7 @@ test.describe("buttons on android", () => {
     expect(shape.radius).toBeGreaterThanOrEqual(ANDROID_PRIMARY_HEIGHT / 2);
   });
 
-  test("stacks Continue 6px over Skip on a phone", async ({ page }) => {
+  test("stacks Continue 8px over Skip on a phone", async ({ page }) => {
     test.skip(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH,
       "the full-screen step's stack of buttons",

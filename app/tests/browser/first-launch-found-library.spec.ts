@@ -24,7 +24,7 @@ const HOME_HEADING = "Where your library lives";
 const FOUND_HEADING = "A library is already here";
 const USE_LIBRARY = "Use this library";
 const START_NEW_LIBRARY = "Start a new library instead";
-const STACKED_BUTTON_GAP = 6;
+const STACKED_BUTTON_GAP = 8;
 const DESKTOP_CHANGE_HEIGHT = 38;
 const ANDROID_CHANGE_ROW = "Home folder";
 const DESKTOP_HOME_HEADER_HEIGHT = 62;
@@ -479,7 +479,7 @@ test.describe("a library already in the home folder on an android phone", () => 
     await expect.poll(() => asked.chosen.length).toBe(0);
   });
 
-  test("stacks Use this library 6px over Start a new library instead", async ({
+  test("stacks Use this library 8px over Start a new library instead", async ({
     page,
   }) => {
     test.skip(

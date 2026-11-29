@@ -139,7 +139,8 @@
     class={[
       "flex flex-1 flex-col gap-lg px-xl pbs-sm expanded:flex-none expanded:px-step-dialog-inline expanded:pbs-xl expanded:pbe-xl",
       hasFooter ? "pbe-lg" : "pbe-sheet-bottom",
-      !hasTopBar && "pbs-step-open-top expanded:pbs-step-dialog-block",
+      !hasTopBar &&
+        "pbs-step-open-top expanded:pbs-step-dialog-block android:max-medium:pbs-first-launch-open-top",
     ]}
   >
     {@render children()}
@@ -147,7 +148,7 @@
   {#if hasFooter}
     <footer
       {@attach !isDialog.current && makesToastRoom(STEP_TOAST_ROOM)}
-      class="flex flex-col gap-xs px-xl pbs-sm pbe-sheet-bottom expanded:flex-row expanded:items-center expanded:gap-sm expanded:px-step-dialog-inline expanded:pbe-step-dialog-block"
+      class="flex flex-col gap-xs px-xl pbs-sm pbe-sheet-bottom expanded:flex-row expanded:items-center expanded:gap-sm expanded:px-step-dialog-inline expanded:pbe-step-dialog-block android:max-medium:pbe-page-bottom"
     >
       {#if onBack !== undefined}
         <span class="hidden expanded:contents">
@@ -158,7 +159,7 @@
       {/if}
       {#if actions !== undefined}
         <div
-          class="flex flex-col gap-step-actions expanded:ms-auto expanded:flex-row-reverse expanded:items-center expanded:gap-sm"
+          class="flex flex-col gap-step-actions expanded:ms-auto expanded:flex-row-reverse expanded:items-center expanded:gap-sm android:max-medium:gap-sm"
         >
           {@render actions()}
         </div>

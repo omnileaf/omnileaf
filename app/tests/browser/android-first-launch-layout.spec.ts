@@ -1,0 +1,208 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
+
+type WireFolder = Awaited<
+  ReturnType<FakeBackend["libraryFolders"]>
+>["folders"][number];
+
+const STATUS_BAR = 24;
+const NAVIGATION_BAR = 24;
+const SCREEN_HEIGHT = 844;
+const BOTTOM_BUTTON_END = SCREEN_HEIGHT - NAVIGATION_BAR - 24;
+const OPEN_STEP_TOP = STATUS_BAR + 64;
+const HERO_GAP = 16;
+const STEP_ICON_TOP = 96;
+const STEP_HEADING_TOP = 144;
+const STEP_LEDE_TOP = 196;
+const LEDE_WIDTH = 320;
+const SCREEN_CENTRE = 195;
+const WELCOME_ICON_SIZE = 96;
+const WELCOME_HEADING_TOP = 208;
+const WELCOME_LEDE_TOP = 260;
+const PROMISES_TOP = 316;
+const TWO_LINE_ROW = 72;
+const THREE_LINE_ROW = 88;
+const THREE_LINE_ICON_INSET = 12;
+
+const HOME: WireFolder = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/storage/emulated/0/Documents/Omnileaf",
+  isAvailable: true,
+};
+const COMICS: WireFolder = {
+  id: "2",
+  kind: "linked",
+  name: "Comics",
+  location: "/storage/emulated/0/Comics",
+  isAvailable: true,
+};
+
+let folders: WireFolder[] = [HOME];
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    appInfo: () => fakeAppInfo("android"),
+    firstLaunchFinished: () => false,
+    libraryFolders: () => ({ folders: [...folders], next: null }),
+  },
+});
+
+test.beforeEach(() => {
+  folders = [HOME];
+});
+
+async function openFirstLaunch(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ top, bottom }) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const root = document.documentElement.style;
+        root.setProperty("--system-inset-top", `${String(top)}px`);
+        root.setProperty("--system-inset-bottom", `${String(bottom)}px`);
+      });
+    },
+    { top: STATUS_BAR, bottom: NAVIGATION_BAR },
+  );
+  await page.goto("/first-launch");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+async function leaveWith(page: Page, name: string | RegExp): Promise<void> {
+  await page
+    .getByRole("main")
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+}
+
+function stepIcon(page: Page): Locator {
+  return page
+    .getByRole("heading", { level: 1 })
+    .locator("xpath=preceding-sibling::div[1]")
+    .locator("svg")
+    .first();
+}
+
+function ledeOf(page: Page): Locator {
+  return page.getByRole("main").locator("h1 + p");
+}
+
+async function topOf(locator: Locator): Promise<number> {
+  return (await boxOf(locator)).y;
+}
+
+async function bottomOf(locator: Locator): Promise<number> {
+  const box = await boxOf(locator);
+  return box.y + box.height;
+}
+
+test.describe(
+  "first launch on an Android phone, as its boards draw it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's setup steps");
+    });
+
+    test("sets the welcome's 96px app icon, title and words under the status bar", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      const icon = page.getByRole("main").locator("img").first();
+      const lede = ledeOf(page);
+
+      expect(await boxOf(icon)).toMatchObject({
+        y: OPEN_STEP_TOP,
+        width: WELCOME_ICON_SIZE,
+        height: WELCOME_ICON_SIZE,
+      });
+      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
+        WELCOME_HEADING_TOP,
+      );
+      const ledeBox = await boxOf(lede);
+      expect(ledeBox.y).toBe(WELCOME_LEDE_TOP);
+      expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
+    });
+
+    test("draws the welcome's promises as list items with muted icons", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      const promises = page.getByRole("main").getByRole("listitem");
+      const muted = await tokenColour(page, "--color-muted");
+
+      const first = await boxOf(promises.nth(0));
+      const second = await boxOf(promises.nth(1));
+      const secondIcon = await boxOf(
+        promises.nth(1).locator("[data-icon]").first(),
+      );
+
+      expect(first.y).toBe(PROMISES_TOP);
+      expect(first.height).toBe(TWO_LINE_ROW);
+      expect(second.y).toBe(PROMISES_TOP + TWO_LINE_ROW);
+      expect(second.height).toBe(THREE_LINE_ROW);
+      expect(secondIcon.y).toBe(second.y + THREE_LINE_ICON_INSET);
+      for (const icon of await promises.locator("[data-icon]").all()) {
+        await expect(icon).toHaveCSS("color", muted);
+      }
+    });
+
+    test("ends each step's bottom button 24px over the navigation bar", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+
+      expect(
+        await bottomOf(page.getByRole("button", { name: "Get started" })),
+      ).toBe(BOTTOM_BUTTON_END);
+      await leaveWith(page, "Get started");
+      expect(
+        await bottomOf(
+          page.getByRole("main").getByRole("button", { name: "Continue" }),
+        ),
+      ).toBe(BOTTOM_BUTTON_END);
+    });
+
+    test("spaces the step icon, title and words 16px apart, the words centred", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      const lede = ledeOf(page);
+
+      expect(await topOf(stepIcon(page))).toBe(STEP_ICON_TOP);
+      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
+        STEP_HEADING_TOP,
+      );
+      const ledeBox = await boxOf(lede);
+      expect(ledeBox).toMatchObject({ y: STEP_LEDE_TOP, width: LEDE_WIDTH });
+      expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
+    });
+
+    test("ends Skip under Continue 24px over the navigation bar", async ({
+      page,
+    }) => {
+      folders = [HOME, COMICS];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+
+      expect(
+        await bottomOf(
+          page.getByRole("main").getByRole("button", { name: /^Skip/ }),
+        ),
+      ).toBe(BOTTOM_BUTTON_END);
+    });
+  },
+);
