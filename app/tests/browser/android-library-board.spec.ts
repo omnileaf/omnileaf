@@ -12,6 +12,22 @@ function firstCover(page: Page): Locator {
     .first();
 }
 
+async function roomAround(
+  page: Page,
+  lastAction: Locator,
+): Promise<readonly [number, number]> {
+  const header = await boxOf(page.locator("main header").first());
+  const icon = await boxOf(page.locator("[data-slot=empty] svg").first());
+  const action = await boxOf(lastAction);
+  const navigation = await boxOf(
+    page.getByRole("navigation", { name: "Main" }),
+  );
+  return [
+    Math.round(icon.y - (header.y + header.height)),
+    Math.round(navigation.y - (action.y + action.height)),
+  ];
+}
+
 async function pressOf(link: Locator): Promise<string> {
   return link.evaluate(
     (element) => getComputedStyle(element, "::after").backgroundColor,
@@ -56,6 +72,56 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       await page.mouse.up();
 
       expect(atRest).toBe("rgba(0, 0, 0, 0)");
+    });
+  });
+
+  test.describe("when it is empty", () => {
+    test.use({ backend: sampleLibraryOn("android", { library: "empty" }) });
+
+    test("centres the empty state between the title and the navigation bar", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const heading = page.getByRole("heading", {
+        name: "Your library is empty",
+      });
+      await expect(heading).toBeVisible();
+
+      const body = await boxOf(page.getByText(/^Add a folder of comics/));
+      const room = await roomAround(
+        page,
+        page.getByRole("button", { name: "Add a folder" }),
+      );
+
+      expect({ body: [body.x, body.width], room }).toEqual({
+        body: [35, 320],
+        room: [room[1], room[1]],
+      });
+    });
+  });
+
+  test.describe("when it fails to load", () => {
+    test.use({ backend: sampleLibraryOn("android", { library: "failed" }) });
+
+    test("sets the failure 24px in from the screen's edges", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const heading = page.getByRole("heading", {
+        name: /^Couldn’t load|^Couldn't load/,
+      });
+      await expect(heading).toBeVisible();
+
+      const title = await boxOf(heading);
+      const room = await roomAround(
+        page,
+        page.getByRole("button", { name: "Try again" }),
+      );
+
+      expect({ title: [title.x, title.width], room }).toEqual({
+        title: [24, 342],
+        room: [room[1], room[1]],
+      });
     });
   });
 });

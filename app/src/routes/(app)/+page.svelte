@@ -147,6 +147,7 @@
   import NeedsAttentionBarButton from "#lib/problems/NeedsAttentionBarButton.svelte";
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
@@ -187,6 +188,9 @@
   const seriesGrid: Snippet<[TabPage, CoversLook]> = pageCovers;
 
   const TRY_AGAIN_ICON_SIZE = 16;
+  const ANDROID_TRY_AGAIN_ICON_SIZE = 20;
+  const LIBRARY_EMPTY_STATE =
+    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:text-wrap android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
   const FILTER_PANEL_ID = "library-filter";
   const ALL_TAB: LibraryTabId = { kind: "all" };
   const BESIDE_PHONE_TABS = 1;
@@ -1521,6 +1525,7 @@
         icon={FolderOpen}
         title={m.library_empty()}
         body={m.library_empty_body()}
+        class={LIBRARY_EMPTY_STATE}
       >
         <div
           class="{EMPTY_ACTION_GAP} flex flex-col items-center gap-md max-inline-prose"
@@ -1548,6 +1553,7 @@
         title={m.library_series_failed()}
         body={m.library_unchanged()}
         role="alert"
+        class={LIBRARY_EMPTY_STATE}
       >
         <Button
           type="button"
@@ -1565,7 +1571,11 @@
             void library.load();
           }}
         >
-          <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+          {#if androidPhone.isOn}
+            <Icon name="refresh-cw" size={ANDROID_TRY_AGAIN_ICON_SIZE} />
+          {:else}
+            <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+          {/if}
           {m.library_try_again()}
         </Button>
       </EmptyState>

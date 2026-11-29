@@ -48,6 +48,7 @@
 
   const ICON_SIZE = 16;
   const LIST_ROW_ICON_SIZE = 22;
+  const EMPTY_STATE_ICON_SIZE = 20;
 
   let {
     adding,
@@ -102,6 +103,8 @@
     >
       {#if placement === "list-row" && android.isOn}
         <Icon name="plus" />
+      {:else if placement === "empty-state" && android.isOn}
+        <Icon name="plus" size={EMPTY_STATE_ICON_SIZE} />
       {:else}
         <Plus
           size={placement === "list-row" ? LIST_ROW_ICON_SIZE : ICON_SIZE}
