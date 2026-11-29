@@ -39,6 +39,7 @@
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
+  import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { type CoverUrl, coverUrl } from "#lib/library/cover-url.ts";
   import type { SeriesMenuActions } from "#lib/library/series-menu.ts";
@@ -258,6 +259,9 @@
   let keptTabs = $state<readonly KeptTab[]>(
     returnedTo?.tabs ?? NEW_LIBRARY_TABS,
   );
+  let areCategoriesRead = $state(returnedTo !== undefined);
+  let areKeptTabsRead = $state(returnedTo !== undefined);
+  const areTabsRead = $derived(areCategoriesRead && areKeptTabsRead);
   const shownTabs = $derived(
     arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
   );
@@ -688,12 +692,29 @@
       (loaded.series.items.length > 0 ||
         (emptyCause !== undefined && keepsListChrome(emptyCause))),
   );
-  const offersTabs = $derived(hasBooks && tabsShown && !selection.isSelecting);
+  const isLoadingOnPhone = $derived(
+    androidPhone.isOn &&
+      library.list.kind === "loading" &&
+      seriesCount.count !== 0,
+  );
+  const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
+  const offersTabs = $derived(
+    hasLibraryChrome && tabsShown && !selection.isSelecting,
+  );
+  const reservesTabRow = $derived(
+    isLoadingOnPhone &&
+      !areTabsRead &&
+      groupBy === "none" &&
+      (libraryView ?? defaultLibraryView(data.appInfo.platform))
+        .showsCategoryTabs,
+  );
   const showsLibraryTools = $derived(
     library.list.kind !== "failed" && !isEmpty,
   );
   const showsItemCounts = $derived(
-    hasBooks && loaded?.view.showsItemCounts === true,
+    hasLibraryChrome &&
+      (loaded?.view ?? libraryView ?? defaultLibraryView(data.appInfo.platform))
+        .showsItemCounts,
   );
   const isListLong = $derived(
     loaded !== undefined && !loaded.series.isComplete,
@@ -899,6 +920,7 @@
     const kept = await commands.libraryCategories();
     if (kept.status === "ok") {
       categories = kept.data;
+      areCategoriesRead = true;
     }
   }
 
@@ -906,6 +928,7 @@
     const kept = await commands.libraryTabs();
     if (kept.status === "ok") {
       keptTabs = kept.data;
+      areKeptTabsRead = true;
     }
   }
 
@@ -1295,13 +1318,11 @@
 {/snippet}
 
 {#snippet shownCount()}
-  {#if seriesCount.count !== undefined}
-    <SeriesCount
-      count={seriesCount.count}
-      hidden={hiddenSeries}
-      groupBy={androidPhone.isOn ? groupBy : "none"}
-    />
-  {/if}
+  <SeriesCount
+    count={seriesCount.count}
+    hidden={hiddenSeries}
+    groupBy={androidPhone.isOn ? groupBy : "none"}
+  />
 {/snippet}
 
 <svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
@@ -1391,7 +1412,7 @@
     leading={showsAttentionDot && isIosPhone ? attentionBarButton : undefined}
     count={isMac && selection.isSelecting
       ? pickedCount
-      : showsItemCounts && seriesCount.count !== undefined
+      : showsItemCounts && (seriesCount.count !== undefined || androidPhone.isOn)
         ? shownCount
         : undefined}
   >
@@ -1489,6 +1510,7 @@
 {/if}
 <div
   bind:offsetHeight={headHeight}
+  data-library-head
   class="desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end"
 >
   {#if offersTabs && !isMac}
@@ -1497,6 +1519,8 @@
       chosen={chosenTabKey}
       onChoose={chooseTab}
     />
+  {:else if reservesTabRow}
+    <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
   {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
     <ActiveFilters

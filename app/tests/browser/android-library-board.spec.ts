@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
+import { answeringLikeAPhone } from "./library-frames.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const BAR_UNDER_ACTIONS = 12;
@@ -28,6 +29,50 @@ async function roomAround(
     Math.round(icon.y - (header.y + header.height)),
     Math.round(navigation.y - (action.y + action.height)),
   ];
+}
+
+interface HeadFrame {
+  readonly header: number;
+  readonly tabs: number;
+  readonly count: string;
+  readonly covers: number;
+}
+
+declare global {
+  interface Window {
+    __omnileafHeadFrames?: HeadFrame[];
+  }
+}
+
+function recordHeadFrames(): void {
+  window.__omnileafHeadFrames = [];
+  const record = (): void => {
+    const header = document.querySelector("main header");
+    if (header !== null) {
+      const count = header.querySelector("[data-slot=series-count]");
+      window.__omnileafHeadFrames?.push({
+        header: header.getBoundingClientRect().height,
+        tabs:
+          document.querySelector("[data-library-head]")?.getBoundingClientRect()
+            .height ?? -1,
+        count: count?.textContent.trim() ?? "",
+        covers: document.querySelectorAll("main a[href^='/series/']").length,
+      });
+    }
+    requestAnimationFrame(record);
+  };
+  requestAnimationFrame(record);
+}
+
+async function headFramesUntilCovers(page: Page): Promise<HeadFrame[]> {
+  await expect(firstCover(page)).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        setTimeout(done, 300);
+      }),
+  );
+  return page.evaluate(() => window.__omnileafHeadFrames ?? []);
 }
 
 async function pressOf(link: Locator): Promise<string> {
@@ -74,6 +119,31 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       await page.mouse.up();
 
       expect(atRest).toBe("rgba(0, 0, 0, 0)");
+    });
+  });
+
+  test.describe("while it loads", () => {
+    test.use({ backend: answeringLikeAPhone(sampleLibraryOn("android")) });
+
+    test("holds the count line and the tabs still from the first frame to the covers, with no made-up count", async ({
+      page,
+    }) => {
+      await serveSampleArt(page);
+      await page.addInitScript(recordHeadFrames);
+      await page.goto("/");
+
+      const frames = await headFramesUntilCovers(page);
+      const last = frames.at(-1);
+
+      expect(last?.covers).toBeGreaterThan(0);
+      expect(
+        frames.filter(
+          (frame) =>
+            frame.header !== last?.header ||
+            frame.tabs !== last.tabs ||
+            (frame.count !== "" && frame.count !== last.count),
+        ),
+      ).toEqual([]);
     });
   });
 
