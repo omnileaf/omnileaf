@@ -5,16 +5,18 @@ export const ROW =
 
 export const ANDROID_ROW = "flex gap-lg ps-lg pe-xl text-start text-body";
 
+const THREE_LINES = 3;
+
 export interface AndroidRowWords {
   readonly description: string | undefined;
-  readonly isWrapped: boolean;
+  readonly lineCount: number;
 }
 
 export function androidRowHeight(
-  { description, isWrapped }: AndroidRowWords,
+  { description, lineCount }: AndroidRowWords,
   phone: AndroidListLook,
 ): string {
-  if (phone.isOn && isWrapped) {
+  if (phone.isOn && lineCount >= THREE_LINES) {
     return "items-start py-md min-block-native-row-two";
   }
   return phone.isOn && description === undefined

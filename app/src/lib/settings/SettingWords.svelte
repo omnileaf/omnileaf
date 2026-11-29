@@ -27,6 +27,8 @@
 <script lang="ts">
   import type { ClassValue } from "svelte/elements";
 
+  import { watchLineCount } from "./line-count.ts";
+
   interface Props {
     readonly id: string;
     readonly label: string;
@@ -34,7 +36,7 @@
     readonly look?: WordsLook;
     readonly class?: ClassValue;
     readonly labelClass?: ClassValue | undefined;
-    isWrapped?: boolean;
+    readonly onLineCount?: ((lines: number) => void) | undefined;
   }
 
   let {
@@ -44,34 +46,23 @@
     look = "todays",
     class: className,
     labelClass,
-    isWrapped = $bindable(false),
+    onLineCount,
   }: Props = $props();
 
-  const LINE_SLACK = 1.5;
-
   const classes = $derived(WORDS_LOOKS[look]);
-  let descriptionElement = $state<HTMLElement | undefined>();
-  let descriptionHeight = $state(0);
+  let words = $state<HTMLElement | undefined>();
 
   $effect(() => {
-    isWrapped =
-      descriptionElement !== undefined &&
-      descriptionHeight >
-        Number.parseFloat(getComputedStyle(descriptionElement).lineHeight) *
-          LINE_SLACK;
+    if (words === undefined || onLineCount === undefined) {
+      return;
+    }
+    return watchLineCount(words, onLineCount);
   });
 </script>
 
-<span class={[classes.words, className]}>
+<span bind:this={words} class={[classes.words, className]}>
   <span id="{id}-label" class={[classes.label, labelClass]}>{label}</span>
   {#if description !== undefined}
-    <span
-      bind:this={descriptionElement}
-      bind:clientHeight={descriptionHeight}
-      id="{id}-description"
-      class={classes.description}
-    >
-      {description}
-    </span>
+    <span id="{id}-description" class={classes.description}>{description}</span>
   {/if}
 </span>

@@ -52,7 +52,11 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const phone = new AndroidPhone();
-  let isWrapped = $state(false);
+  let lineCount = $state(0);
+
+  function countLines(lines: number): void {
+    lineCount = lines;
+  }
   const look: WordsLook = $derived(
     android.isOn ? "android" : grouped ? "grouped" : "todays",
   );
@@ -60,7 +64,7 @@
     look === "android"
       ? [
           ANDROID_ROW,
-          androidRowHeight({ description, isWrapped }, phone),
+          androidRowHeight({ description, lineCount }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
           !disabled && TINTED,
         ]
@@ -108,7 +112,7 @@
       {description}
       {look}
       {labelClass}
-      bind:isWrapped
+      onLineCount={phone.isOn ? countLines : undefined}
       class={[disabled && look === "android" && DISABLED_ROW]}
     />
   </Switch>

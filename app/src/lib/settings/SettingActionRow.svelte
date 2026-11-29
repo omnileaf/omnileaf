@@ -33,7 +33,11 @@
   const id = $props.id();
   const android = androidListLook();
   const phone = new AndroidPhone();
-  let isWrapped = $state(false);
+  let lineCount = $state(0);
+
+  function countLines(lines: number): void {
+    lineCount = lines;
+  }
 </script>
 
 <button
@@ -42,7 +46,7 @@
     android.isOn
       ? [
           ANDROID_ROW,
-          androidRowHeight({ description, isWrapped }, phone),
+          androidRowHeight({ description, lineCount }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
         ]
       : ROW,
@@ -58,6 +62,6 @@
     {label}
     {description}
     look={android.isOn ? "android" : "todays"}
-    bind:isWrapped
+    onLineCount={phone.isOn ? countLines : undefined}
   />
 </button>
