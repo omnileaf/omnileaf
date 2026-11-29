@@ -1,5 +1,7 @@
 import type { CDPSession, Page } from "@playwright/test";
 
+import type { FakeBackend } from "./fake-backend.ts";
+
 import {
   DEFAULT_BACKEND,
   expect,
@@ -37,6 +39,7 @@ const CENTRE_X = 195;
 const RIGHT_EDGE_X = 351;
 const TOP_BAND_Y = 100;
 const MID_HEIGHT_Y = 420;
+const BOTTOM_CORNER_Y = 800;
 const ABOVE_TOP_EDGE_Y = 230;
 const BELOW_TOP_EDGE_Y = 245;
 const ABOVE_BOTTOM_EDGE_Y = 570;
@@ -94,6 +97,8 @@ const BAND_PROBES: readonly Probe[] = [
   },
   { name: "left column at mid-height", x: LEFT_EDGE_X, y: MID_HEIGHT_Y },
   { name: "right column at mid-height", x: RIGHT_EDGE_X, y: MID_HEIGHT_Y },
+  { name: "bottom-left corner", x: LEFT_EDGE_X, y: BOTTOM_CORNER_Y },
+  { name: "bottom-right corner", x: RIGHT_EDGE_X, y: BOTTOM_CORNER_Y },
 ];
 
 interface Spot {
@@ -228,6 +233,8 @@ const BOARD_BANDS_LEFT_TO_RIGHT: Record<string, TapAction> = {
   "centre below the bottom zone's edge": "next",
   "left column at mid-height": "previous",
   "right column at mid-height": "next",
+  "bottom-left corner": "previous",
+  "bottom-right corner": "next",
 };
 
 const BOARD_BANDS_RIGHT_TO_LEFT: Record<string, TapAction> = {
@@ -236,14 +243,24 @@ const BOARD_BANDS_RIGHT_TO_LEFT: Record<string, TapAction> = {
   "right edge below the top band's edge": "previous",
   "left column at mid-height": "next",
   "right column at mid-height": "previous",
+  "bottom-left corner": "next",
+  "bottom-right corner": "previous",
 };
 
-const EVEN_BANDS: Record<string, TapAction> = {
+const EVEN_BANDS_LEFT_TO_RIGHT: Record<string, TapAction> = {
   ...BOARD_BANDS_LEFT_TO_RIGHT,
   "left edge below the top band's edge": "previous",
   "right edge below the top band's edge": "previous",
   "centre below the top band's edge": "previous",
   "centre below the bottom zone's edge": "controls",
+  "bottom-left corner": "next",
+  "bottom-right corner": "next",
+};
+
+const EVEN_BANDS_RIGHT_TO_LEFT: Record<string, TapAction> = {
+  ...EVEN_BANDS_LEFT_TO_RIGHT,
+  "left column at mid-height": "next",
+  "right column at mid-height": "previous",
 };
 
 async function expectOnPage(page: Page, number: number): Promise<void> {
@@ -336,39 +353,68 @@ test.describe(
   },
 );
 
+const readRightToLeft = (backend: FakeBackend): FakeBackend => ({
+  ...backend,
+  openBook: () => ({
+    ...readerBook(OPENING),
+    readingDirection: "rightToLeft",
+  }),
+});
+
+const iPhoneReader: FakeBackend = {
+  ...readerBackend(DEFAULT_BACKEND, OPENING),
+  appInfo: () => fakeAppInfo("ios"),
+};
+
+const EVEN_BAND_GUARDS = [
+  {
+    name: "an iPhone",
+    backend: iPhoneReader,
+    isPhone: true,
+    direction: "left to right",
+    expected: EVEN_BANDS_LEFT_TO_RIGHT,
+  },
+  {
+    name: "an iPhone",
+    backend: readRightToLeft(iPhoneReader),
+    isPhone: true,
+    direction: "right to left",
+    expected: EVEN_BANDS_RIGHT_TO_LEFT,
+  },
+  {
+    name: "an Android tablet",
+    backend: androidReader,
+    isPhone: false,
+    direction: "left to right",
+    expected: EVEN_BANDS_LEFT_TO_RIGHT,
+  },
+  {
+    name: "an Android tablet",
+    backend: readRightToLeft(androidReader),
+    isPhone: false,
+    direction: "right to left",
+    expected: EVEN_BANDS_RIGHT_TO_LEFT,
+  },
+] as const;
+
 test.describe("L-shaped tap zones elsewhere", () => {
-  test.describe("on an iPhone", () => {
-    test.use({
-      backend: {
-        ...readerBackend(DEFAULT_BACKEND, OPENING),
-        appInfo: () => fakeAppInfo("ios"),
-      },
+  for (const guard of EVEN_BAND_GUARDS) {
+    test.describe(`on ${guard.name}, read ${guard.direction}`, () => {
+      test.use({ backend: guard.backend });
+
+      test("keeps the bands at three tenths, four and three, with the bottom band across the width", async ({
+        page,
+      }) => {
+        test.skip(
+          isPhoneWide(page) !== guard.isPhone,
+          `${guard.name} is drawn at its own width`,
+        );
+        const session = await openWithLShape(page);
+
+        const actions = await actionsAt(page, session);
+
+        expect(actions).toEqual(guard.expected);
+      });
     });
-
-    test("keeps the bands at three tenths, four and three", async ({
-      page,
-    }) => {
-      test.skip(!isPhoneWide(page), "an iPhone is phone wide");
-      const session = await openWithLShape(page);
-
-      const actions = await actionsAt(page, session);
-
-      expect(actions).toEqual(EVEN_BANDS);
-    });
-  });
-
-  test.describe("on an Android tablet", () => {
-    test.use({ backend: androidReader });
-
-    test("keeps the bands at three tenths, four and three", async ({
-      page,
-    }) => {
-      test.skip(isPhoneWide(page), "a tablet keeps its older zones");
-      const session = await openWithLShape(page);
-
-      const actions = await actionsAt(page, session);
-
-      expect(actions).toEqual(EVEN_BANDS);
-    });
-  });
+  }
 });
