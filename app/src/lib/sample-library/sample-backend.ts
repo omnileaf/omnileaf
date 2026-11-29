@@ -34,13 +34,14 @@ import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import {
+  chapterCountOf,
   isFiledInVolume,
   isListedIn,
   lastVolume,
   missingVolumes,
   numberingOf,
-  type SampleNumbering,
   sectionsOf,
+  volumeCountOf,
   volumesReadOf,
 } from "./sample-numbers.ts";
 
@@ -901,21 +902,17 @@ export function sampleBackend(
       : bookIdIn(series, index);
   }
 
-  function booksNumberedAs(
-    series: SampleSeries,
-    kind: SampleNumbering["kind"],
-  ): number {
-    return series.books.filter((book) => numberingOf(book.title).kind === kind)
-      .length;
-  }
-
   function wireSeries(series: SampleSeries) {
     return {
       id: sampleSeriesId(series.number),
       title: titleOf(series),
       bookCount: series.books.length,
-      volumeCount: booksNumberedAs(series, "volume"),
-      chapterCount: booksNumberedAs(series, "chapter"),
+      volumeCount: volumeCountOf(
+        series.books.map((book) => numberingOf(book.title)),
+      ),
+      chapterCount: chapterCountOf(
+        series.books.map((book) => numberingOf(book.title)),
+      ),
       unreadCount: unreadCountOf(series),
       cover: coverOf(series),
       language: languageOf(series),

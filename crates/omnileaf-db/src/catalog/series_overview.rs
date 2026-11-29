@@ -14,7 +14,9 @@ use crate::{
         series_connection::books_not_connected,
         staged_rows::snapshot,
         stored_id::stored_id,
-        volumes_read::{HeldVolumes, VolumesRead},
+        volumes_read::{
+            HeldVolumes, VolumesRead, book_holds_volumes, first_volume_held, last_volume_held,
+        },
     },
 };
 
@@ -48,13 +50,18 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
-const VOLUMES_HELD: &str = "SELECT
-        CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END AS first,
-        CASE book.kind WHEN 'volume' THEN book.last_number ELSE book.volume_number END AS last,
+const VOLUMES_HELD: &str = concat!(
+    "SELECT ",
+    first_volume_held!(),
+    " AS first, ",
+    last_volume_held!(),
+    " AS last,
         coalesce(book_state.is_read, 0) AS is_read
     FROM book LEFT JOIN book_state ON book_state.book_id = book.id
     WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
-        AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))";
+        AND ",
+    book_holds_volumes!()
+);
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
