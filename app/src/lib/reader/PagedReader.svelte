@@ -28,7 +28,7 @@
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
+  import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -302,6 +302,12 @@
     seenOnce(`omnileaf.stripFound.${seriesKey}`),
   );
   let isStripFoundSeen = $state(stripFound.isSeen);
+  const isStripFoundDue = $derived(
+    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
+  );
+  const hidesControlsUnderStripFound = $derived(
+    isStripFoundDue && phoneOf(platform, chrome.width) === "android",
+  );
 
   function seeStripFound(): void {
     stripFound.see();
@@ -1376,7 +1382,7 @@
   }
 
   onMount(() => {
-    if (isGuideDue || isPagedInto) {
+    if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
       controls.hide();
     }
     sayWhereItOpened();
@@ -1940,7 +1946,7 @@
         openShortcuts(false);
       }}
     />
-    {#if reading.isStripDetected && !isStripFoundSeen && !isOffPages}
+    {#if isStripFoundDue}
       <StripFoundCard
         onChange={() => {
           seeStripFound();
