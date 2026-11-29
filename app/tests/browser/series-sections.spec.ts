@@ -54,6 +54,12 @@ function covers(page: Page, section: string) {
   return page.getByRole("list", { name: section }).getByRole("link");
 }
 
+function heldHeightOf(page: Page): Promise<string> {
+  return page
+    .getByRole("tabpanel")
+    .evaluate((panel) => (panel as HTMLElement).style.minBlockSize);
+}
+
 function scrollTopOf(page: Page): Promise<number> {
   return page.getByRole("main").evaluate((main) => main.scrollTop);
 }
@@ -376,6 +382,17 @@ test.describe("a series' section tabs on an iPhone", { tag: "@native" }, () => {
         .or(page.getByRole("list", { name: "Books" })),
     ).toContainText(/chapter 13/);
     await expect(covers(page, "Volumes")).toHaveCount(0);
+  });
+
+  test("lets the volumes tab shrink to a search with no match", async ({
+    page,
+  }) => {
+    await openSeries(page);
+
+    await page.getByRole("searchbox", { name: "Find a book" }).fill("zzz");
+
+    await expect(covers(page, "Volumes")).toHaveCount(0);
+    expect(await heldHeightOf(page)).toBe("");
   });
 });
 
@@ -727,6 +744,40 @@ test.describe(
       expect([close.width, close.height]).toEqual([TOUCH_TARGET, TOUCH_TARGET]);
       expect(typed).toEqual(close);
       await expect(findField(page)).toHaveValue("Summer");
+    });
+
+    test("keeps the find field in place while a search empties the tab", async ({
+      page,
+    }) => {
+      await openFinding(page);
+      const before = await boxOf(searchView(page));
+
+      await findField(page).fill("Nothing like it");
+
+      await expect(covers(page, "Volumes")).toHaveCount(0);
+      expect(await boxOf(searchView(page))).toEqual(before);
+    });
+
+    test("holds no more than a screen's height while searching", async ({
+      page,
+    }) => {
+      await openFinding(page);
+
+      await findField(page).fill("Nothing like it");
+
+      const held = Number.parseFloat(await heldHeightOf(page));
+      expect(held).toBeLessThanOrEqual(PHONE_IN_PORTRAIT.height);
+    });
+
+    test("lets the tab shrink again once Clear the search empties the field", async ({
+      page,
+    }) => {
+      await openFinding(page);
+      await findField(page).fill("Nothing like it");
+
+      await page.getByRole("button", { name: "Clear the search" }).click();
+
+      expect(await heldHeightOf(page)).toBe("");
     });
 
     test.describe("on a page long enough to scroll", () => {
@@ -1203,6 +1254,26 @@ test.describe(
     });
   },
 );
+
+test.describe("a series' tabs on a desktop window", () => {
+  const shelf = new SectionShelf(EVERY_KIND);
+  test.use({
+    platform: "linux",
+    backend: shelf.backend(),
+    viewport: { width: 1280, height: 800 },
+  });
+
+  test("lets the volumes tab shrink to a search with no match", async ({
+    page,
+  }) => {
+    await openSeries(page);
+
+    await page.getByRole("searchbox", { name: "Find a book" }).fill("zzz");
+
+    await expect(covers(page, "Volumes")).toHaveCount(0);
+    expect(await heldHeightOf(page)).toBe("");
+  });
+});
 
 test.describe("a series on a narrow linux window", () => {
   const shelf = new SectionShelf(EVERY_KIND);

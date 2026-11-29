@@ -187,6 +187,7 @@
     phone: phoneOf(screen.platform, screen.width),
     onClearSearch: () => {
       search = "";
+      heldPanel = undefined;
     },
     onShowAll: () => {
       onListing({ shown: "all" });
@@ -200,10 +201,10 @@
   }
 
   function holdPanelWhileSearching(typed: string): void {
-    if (typed === "") {
+    if (typed === "" || !hasHeading) {
       heldPanel = undefined;
-    } else if (search === "") {
-      heldPanel = panelArea?.offsetHeight;
+    } else if (search === "" && panelArea !== null) {
+      heldPanel = Math.min(panelArea.offsetHeight, window.innerHeight);
     }
   }
 
