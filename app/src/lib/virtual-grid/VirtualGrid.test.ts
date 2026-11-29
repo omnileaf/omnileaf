@@ -65,6 +65,7 @@ async function renderGrid(
   );
   const list = screen.getByRole("list", { name: LABEL });
   await expect.element(list.getByRole("listitem").first()).toBeVisible();
+  await nextFrame();
   return { screen, list };
 }
 
