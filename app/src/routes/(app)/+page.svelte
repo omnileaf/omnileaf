@@ -193,7 +193,7 @@
   const PAGE_STRIDE = "100% + var(--spacing-pager-gap)";
   const PAGE_INSET = "pe-page-end max-medium:ps-page-start medium:ps-gutter";
   const PAGE_BLEED = "-me-page-end max-medium:-ms-page-start medium:-ms-gutter";
-  const COVERS_GAP = "mbs-lg medium:mbs-xl";
+  const COVERS_GAP = "mbs-lg medium:mbs-xl android:max-medium:mbs-sm";
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
@@ -1539,7 +1539,7 @@
         </div>
       </EmptyState>
     {:else if library.list.kind === "loading"}
-      <div class="mbs-lg medium:mbs-xl">
+      <div class={COVERS_GAP}>
         {@render loadingCovers()}
       </div>
     {:else if library.list.kind === "failed"}
