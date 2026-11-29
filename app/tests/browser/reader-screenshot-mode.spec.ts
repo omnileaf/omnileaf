@@ -25,7 +25,7 @@ const REAL_NAMES = [
 
 function shelfBook(index: number, title: string, id: string): WireBook {
   return {
-    id: id as WireBook["id"],
+    id,
     position: index + 1,
     title,
     addedAtMs: 0,
@@ -47,10 +47,7 @@ const BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   openBook: () => {
     const book = readerBook(NOT_STARTED);
-    return {
-      ...book,
-      next: { ...NEXT_BOOK, cover: NEXT_COVER },
-    } as ReturnType<typeof readerBook>;
+    return { ...book, next: { ...NEXT_BOOK, cover: NEXT_COVER } };
   },
   seriesBooks: () => ({
     books: [
