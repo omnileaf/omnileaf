@@ -17,7 +17,9 @@ use omnileaf_engine::{
     LibraryListing, LibrarySeries, OpenedBook, ProbedFormat, READING_SAVE_DELAY, ReadMark,
     ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
 };
-use omnileaf_testkit::{ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg};
+use omnileaf_testkit::{
+    ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg, strip_jpeg,
+};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
     sync::{
@@ -31,6 +33,8 @@ use tokio::{
 const SEED: u64 = 47;
 const PAGES: u32 = 6;
 const LAST_PAGE: u32 = PAGES - 1;
+const SMALL_PAGE_WIDTH: u16 = 32;
+const SMALL_PAGE_HEIGHT: u16 = 48;
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const FIRST_BOOK: &str = "Sample Series 01 v01";
@@ -55,6 +59,17 @@ impl Shelf {
         let series = comics.path().join(FOLDER).join(SERIES);
         write_book(&series.join(format!("{FIRST_BOOK}.cbz")), SEED);
         write_book(&series.join(format!("{SECOND_BOOK}.cbz")), SEED + 1);
+        Self::on(name, comics).await
+    }
+
+    async fn with_a_book_of(name: &str, pages: u32) -> Self {
+        let comics = ScratchFolder::new(&format!("{name}-comics"));
+        let series = comics.path().join(FOLDER).join(SERIES);
+        write_small_book(&series.join(format!("{FIRST_BOOK}.cbz")), pages);
+        Self::on(name, comics).await
+    }
+
+    async fn on(name: &str, comics: ScratchFolder) -> Self {
         let home = ScratchFolder::new(&format!("{name}-home"));
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
@@ -176,8 +191,23 @@ fn write_book(path: &Path, seed: u64) {
             bytes: page_jpeg(seed, index, PageShape::Portrait).unwrap(),
         })
         .collect();
+    write_entries(path, &entries);
+}
+
+fn write_small_book(path: &Path, pages: u32) {
+    let page = strip_jpeg(SMALL_PAGE_WIDTH, SMALL_PAGE_HEIGHT).unwrap();
+    let entries: Vec<ArchiveEntry> = (0..pages)
+        .map(|index| ArchiveEntry {
+            name: format!("{:03}.jpg", index + 1),
+            bytes: page.clone(),
+        })
+        .collect();
+    write_entries(path, &entries);
+}
+
+fn write_entries(path: &Path, entries: &[ArchiveEntry]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+    fs::write(path, cbz(entries, Compression::Stored).unwrap()).unwrap();
 }
 
 /// Waits for the next save, failing on the real clock rather than hanging, since a paused clock's timeout would fire while the store writes on its own thread.
@@ -326,6 +356,103 @@ async fn marks_a_read_book_unread_once_a_page_before_its_last_is_saved() {
     shelf.close(&again).await;
 
     assert_eq!(shelf.reading(0).await, started_on(4));
+}
+
+const LONG_BOOK_PAGES: u32 = 192;
+
+struct LastPageCase {
+    name: &'static str,
+    pages: u32,
+    shown_after_the_first: Vec<u32>,
+    reading: BookReading,
+}
+
+fn last_page_cases_shared_with_the_sample_library() -> [LastPageCase; 8] {
+    let last = LONG_BOOK_PAGES - 1;
+    [
+        LastPageCase {
+            name: "one-page",
+            pages: 1,
+            shown_after_the_first: vec![],
+            reading: BookReading::Read,
+        },
+        LastPageCase {
+            name: "two-pages-first",
+            pages: 2,
+            shown_after_the_first: vec![],
+            reading: BookReading::NotStarted,
+        },
+        LastPageCase {
+            name: "two-pages-second",
+            pages: 2,
+            shown_after_the_first: vec![1],
+            reading: BookReading::Read,
+        },
+        LastPageCase {
+            name: "long-second-to-last",
+            pages: LONG_BOOK_PAGES,
+            shown_after_the_first: vec![last - 1],
+            reading: started_on(last),
+        },
+        LastPageCase {
+            name: "long-last",
+            pages: LONG_BOOK_PAGES,
+            shown_after_the_first: vec![last],
+            reading: BookReading::Read,
+        },
+        LastPageCase {
+            name: "long-back-from-last",
+            pages: LONG_BOOK_PAGES,
+            shown_after_the_first: vec![last, last - 1],
+            reading: started_on(last),
+        },
+        LastPageCase {
+            name: "spreads-ending-single",
+            pages: LONG_BOOK_PAGES,
+            shown_after_the_first: (1..last).step_by(2).chain([last]).collect(),
+            reading: BookReading::Read,
+        },
+        LastPageCase {
+            name: "long-strip",
+            pages: LONG_BOOK_PAGES,
+            shown_after_the_first: (1..LONG_BOOK_PAGES).collect(),
+            reading: BookReading::Read,
+        },
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn marks_a_book_read_once_its_last_page_is_shown_and_started_on_any_other() {
+    let mut read = Vec::new();
+
+    for case in last_page_cases_shared_with_the_sample_library() {
+        let shelf = Shelf::with_a_book_of(case.name, case.pages).await;
+        let opened = shelf.restore(0).await;
+        for page in case.shown_after_the_first {
+            shelf.show(&opened, page).await;
+        }
+        shelf.close(&opened).await;
+        read.push((case.name, shelf.reading(0).await, case.reading));
+    }
+
+    for (name, reading, expected) in read {
+        assert_eq!(reading, expected, "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn marks_a_book_read_when_it_opens_on_its_last_page() {
+    let shelf = Shelf::with_two_books("opened-at-end").await;
+    let opened = shelf.open(0).await;
+    shelf
+        .library
+        .reading_restored(opened.id, LAST_PAGE, UtcOffset::UTC)
+        .await
+        .unwrap();
+
+    shelf.close(&opened).await;
+
+    assert_eq!(shelf.reading(0).await, BookReading::Read);
 }
 
 #[tokio::test(start_paused = true)]

@@ -287,8 +287,21 @@ impl Keeper {
             }
             opening
         });
+        self.queue_saving_the_last_page_restored_to();
         answer(None, self.save().await);
         self.record_reading().await
+    }
+
+    fn queue_saving_the_last_page_restored_to(&mut self) {
+        let Some(open) = self.session.as_ref() else {
+            return;
+        };
+        if open.unsaved().is_some() {
+            return;
+        }
+        if let Some(reached) = open.on_page().filter(|reached| reached.is_last()) {
+            self.left_unsaved.entry(reached.book).or_insert(reached);
+        }
     }
 
     /// Stops reading `book` and saves the page reached in it, which later saves try again should this one fail.
