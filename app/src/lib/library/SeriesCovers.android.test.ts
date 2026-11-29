@@ -26,6 +26,7 @@ const CONTROL_FILL = "rgb(219, 229, 220)";
 const MUTED = "rgb(88, 97, 90)";
 
 const STARTED = "Harbour Lights";
+const TAG_SIDES = 8;
 const UNOPENED = "Salt Roads";
 
 async function listed(): Promise<readonly LibrarySeries[]> {
@@ -125,6 +126,12 @@ function boxOf(element: Element | null | undefined): DOMRect {
   return element.getBoundingClientRect();
 }
 
+function labelWidthOf(tag: Element | null): number {
+  const range = document.createRange();
+  range.selectNodeContents(tag ?? document.body);
+  return range.getBoundingClientRect().width;
+}
+
 function textOf(cell: HTMLElement, text: string): HTMLElement {
   const found = [...cell.querySelectorAll<HTMLElement>("p, span")].find(
     (element) => element.textContent.trim() === text,
@@ -175,7 +182,7 @@ test("sets the book count 4px under an Android phone grid title", async () => {
   expect(count.top - boxOf(title).bottom).toBe(4);
 });
 
-test("draws the language on an Android phone cover as a 16px tag on the window colour", async () => {
+test("draws the language on an Android phone cover as a 16px tag, 4px either side of its letters, on the window colour", async () => {
   await drawn("grid");
 
   const tag = cellOf(STARTED).querySelector('[aria-label="Japanese"]');
@@ -183,17 +190,15 @@ test("draws the language on an Android phone cover as a 16px tag on the window c
   const cover = coverBoxOf(STARTED);
 
   expect({
-    height: boxOf(tag).height,
+    size: [Math.round(boxOf(tag).width - labelWidthOf(tag)), boxOf(tag).height],
     corner: style.borderTopLeftRadius,
-    sides: style.paddingInlineStart,
     fill: style.backgroundColor,
     label: style.color,
     type: [style.fontSize, style.lineHeight, style.fontWeight],
     inset: [cover.right - boxOf(tag).right, boxOf(tag).top - cover.top],
   }).toEqual({
-    height: 16,
+    size: [TAG_SIDES, 16],
     corner: "4px",
-    sides: "4px",
     fill: WINDOW_FILL,
     label: ON_SURFACE,
     type: ["11px", "16px", "500"],
@@ -223,6 +228,15 @@ test.each([
 
 test("insets Continue 4px into the corner of an Android phone's stacked cover", async () => {
   await drawn("grid", 3, true);
+
+  const cover = coverBoxOf(STARTED);
+  const box = boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]'));
+
+  expect([cover.right - box.right, cover.bottom - box.bottom]).toEqual([4, 4]);
+});
+
+test("draws an Android phone's covers-only view as the grid, Continue 4px into the corner", async () => {
+  await drawn("covers");
 
   const cover = coverBoxOf(STARTED);
   const box = boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]'));
@@ -308,19 +322,19 @@ test("keeps an Android tablet's grid tile as it was", async () => {
   }).toEqual({ tag: "6px", title: 8, layer: "none", disc: 8 });
 });
 
-test("draws an Android phone list row's language tag 16px tall with 4px corners", async () => {
+test("draws an Android phone list row's language tag 16px tall, 4px either side of its letters, with 4px corners", async () => {
   await drawn("list");
 
   const tag = cellOf(STARTED).querySelector('[aria-label="Japanese"]');
   const style = getComputedStyle(tag ?? document.body);
 
   expect({
-    height: boxOf(tag).height,
+    size: [Math.round(boxOf(tag).width - labelWidthOf(tag)), boxOf(tag).height],
     corner: style.borderTopLeftRadius,
     fill: style.backgroundColor,
     type: [style.fontSize, style.lineHeight, style.fontWeight],
   }).toEqual({
-    height: 16,
+    size: [TAG_SIDES, 16],
     corner: "4px",
     fill: CONTROL_FILL,
     type: ["11px", "16px", "500"],
