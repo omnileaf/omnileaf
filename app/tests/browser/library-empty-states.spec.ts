@@ -89,13 +89,16 @@ function libraryHeading(page: Page) {
 }
 
 async function waitForAnswers(page: Page): Promise<void> {
-  await waitForAnswersBut(page, 0);
+  await waitForAnswersBut(page, () => 0);
 }
 
-async function waitForAnswersBut(page: Page, held: number): Promise<void> {
+async function waitForAnswersBut(
+  page: Page,
+  held: () => number,
+): Promise<void> {
   await expect
-    .poll(async () => (await commandsAsked(page)).unanswered)
-    .toBe(held);
+    .poll(async () => (await commandsAsked(page)).unanswered - held())
+    .toBe(0);
 }
 
 async function openOnStoredTab(page: Page, tab: string): Promise<void> {
@@ -553,7 +556,7 @@ test.describe(
     }) => {
       await openOnStoredTab(page, "test");
       await expect.poll(() => releases.length).toBeGreaterThan(0);
-      await waitForAnswersBut(page, releases.length);
+      await waitForAnswersBut(page, () => releases.length);
 
       await expect(emptyCategory(page, "Test")).toHaveCount(0);
       await expect(noMatches(page)).toHaveCount(0);
@@ -571,7 +574,7 @@ test.describe(
       storedListing = UNREAD_ONLY;
       await page.goto("/");
       await expect.poll(() => releases.length).toBeGreaterThan(0);
-      await waitForAnswersBut(page, releases.length);
+      await waitForAnswersBut(page, () => releases.length);
 
       await expect(noMatches(page)).toHaveCount(0);
       releaseEveryCount();
@@ -718,7 +721,7 @@ test.describe(
       inTest = LIBRARY.slice(0, 1);
 
       await emitFakeEvent(page, "library-changed");
-      await waitForAnswersBut(page, releases.length);
+      await waitForAnswersBut(page, () => releases.length);
       for (const release of releases.splice(0)) {
         release();
       }
