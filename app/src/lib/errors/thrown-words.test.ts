@@ -18,16 +18,6 @@ test("gives a core failure its code and message", () => {
   expect(thrownWords(failure)).toBe("labelsNotKept: the disk is full");
 });
 
-test("gives a failure with only a message its message", () => {
-  expect(thrownWords({ message: "the write was refused" })).toBe(
-    "the write was refused",
-  );
-});
-
-test("gives a failure with only a code its code", () => {
-  expect(thrownWords({ code: "internal" })).toBe("internal");
-});
-
 test("says nothing was given for undefined and null", () => {
   expect([thrownWords(undefined), thrownWords(null)]).toEqual([
     "Nothing was thrown (undefined)",
@@ -35,47 +25,71 @@ test("says nothing was given for undefined and null", () => {
   ]);
 });
 
-test("spells out a plain object rather than calling it an object", () => {
-  expect(thrownWords({ page: 3, isRead: false })).toBe(
-    '{"page":3,"isRead":false}',
-  );
+test("names only the kind of an object that isn't a core failure, never its fields", () => {
+  const holdingAPath = {
+    title: "Sample Series 03",
+    path: "/home/someone/comics/Sample Series 03/v01.cbz",
+    message: "couldn't open /home/someone/comics",
+  };
+
+  expect(thrownWords(holdingAPath)).toBe("Thrown: an object");
 });
 
-test("says an object that writes out as nothing can't be written out", () => {
-  expect(thrownWords({ toJSON: () => undefined })).toBe(
-    "An object that can't be written out",
-  );
-});
+test("names only the kind of anything else thrown", () => {
+  function refusedWrite(): void {}
 
-test("names an object that can't be spelled out by its kind", () => {
-  const looped: Record<string, unknown> = {};
-  looped["self"] = looped;
-
-  expect(thrownWords(looped)).toBe("An object that can't be written out");
-});
-
-test("gives a number, a boolean or a symbol as text", () => {
   expect([
     thrownWords(42),
     thrownWords(false),
     thrownWords(Symbol("lost")),
-  ]).toEqual(["42", "false", "Symbol(lost)"]);
+    thrownWords(refusedWrite),
+    thrownWords(["a", "b"]),
+  ]).toEqual([
+    "Thrown: a number",
+    "Thrown: a boolean",
+    "Thrown: a symbol",
+    "Thrown: a function",
+    "Thrown: an array",
+  ]);
 });
 
-test("names a function by its name", () => {
-  function refusedWrite(): void {}
+test("names a circular object by its kind without writing it out", () => {
+  const looped: Record<string, unknown> = {};
+  looped["self"] = looped;
 
-  expect(thrownWords(refusedWrite)).toBe("A function named refusedWrite");
+  expect(thrownWords(looped)).toBe("Thrown: an object");
+});
+
+test("never throws, even for an error whose message can't be read", () => {
+  const unreadable = new Error("hidden");
+  Object.defineProperty(unreadable, "message", {
+    get: () => {
+      throw new Error("no reading this");
+    },
+  });
+
+  expect(thrownWords(unreadable)).toBe(
+    "A thrown value that can't be described",
+  );
+});
+
+test("never throws for an object whose fields can't be read", () => {
+  const unreadable = new Proxy(
+    {},
+    {
+      ownKeys: () => {
+        throw new Error("no listing these");
+      },
+    },
+  );
+
+  expect(thrownWords(unreadable)).toBe(
+    "A thrown value that can't be described",
+  );
 });
 
 test("never answers with [object Object]", () => {
-  const values: unknown[] = [
-    {},
-    Object.create(null),
-    { toString: undefined },
-    [],
-    new Map(),
-  ];
+  const values: unknown[] = [{}, Object.create(null), { toString: undefined }];
 
   expect(values.map(thrownWords)).not.toContain("[object Object]");
 });

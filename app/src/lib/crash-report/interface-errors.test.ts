@@ -49,10 +49,10 @@ test("describes a core failure in words rather than as an object", () => {
   });
 });
 
-test("describes anything else thrown by its text", () => {
+test("describes anything else thrown by its kind", () => {
   const described = describeInterfaceError(42);
 
-  expect(described).toEqual({ message: "42", stack: null });
+  expect(described).toEqual({ message: "Thrown: a number", stack: null });
 });
 
 test("hears an error nothing caught", () => {

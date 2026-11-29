@@ -1,58 +1,52 @@
-const UNWRITABLE_OBJECT = "An object that can't be written out";
+const UNDESCRIBABLE = "A thrown value that can't be described";
 
-function textField(
+function isCoreFailure(
   value: object,
-  field: "code" | "message",
-): string | undefined {
-  const found: unknown = Reflect.get(value, field);
-  return typeof found === "string" && found !== "" ? found : undefined;
+): value is { readonly code: string; readonly message: string } {
+  const fields = Object.keys(value).toSorted();
+  return (
+    fields.length === 2 &&
+    fields[0] === "code" &&
+    fields[1] === "message" &&
+    typeof Reflect.get(value, "code") === "string" &&
+    typeof Reflect.get(value, "message") === "string"
+  );
 }
 
-function failureWords(value: object): string | undefined {
-  const code = textField(value, "code");
-  const message = textField(value, "message");
-  if (code !== undefined && message !== undefined) {
-    return `${code}: ${message}`;
+function kindOf(value: unknown): string {
+  if (Array.isArray(value)) {
+    return "an array";
   }
-  return message ?? code;
-}
-
-/** `JSON.stringify` answers undefined for a value whose `toJSON` gives undefined, though its type says a string. */
-const jsonOf = (value: object): string | undefined => JSON.stringify(value);
-
-function writtenOut(value: object): string {
-  try {
-    return jsonOf(value) ?? UNWRITABLE_OBJECT;
-  } catch {
-    return UNWRITABLE_OBJECT;
+  switch (typeof value) {
+    case "object":
+      return "an object";
+    case "undefined":
+      return "undefined";
+    default:
+      return `a ${typeof value}`;
   }
 }
 
-function objectWords(value: object | null): string {
-  if (value === null) {
-    return "Nothing was thrown (null)";
+function describe(reason: unknown): string {
+  if (typeof reason === "string") {
+    return reason;
   }
-  if (value instanceof Error) {
-    return `${value.name}: ${value.message}`;
+  if (reason instanceof Error) {
+    return `${reason.name}: ${reason.message}`;
   }
-  return failureWords(value) ?? writtenOut(value);
+  if (reason === undefined || reason === null) {
+    return `Nothing was thrown (${String(reason)})`;
+  }
+  if (typeof reason === "object" && isCoreFailure(reason)) {
+    return `${reason.code}: ${reason.message}`;
+  }
+  return `Thrown: ${kindOf(reason)}`;
 }
 
 export function thrownWords(reason: unknown): string {
-  switch (typeof reason) {
-    case "string":
-      return reason;
-    case "number":
-    case "boolean":
-    case "bigint":
-      return String(reason);
-    case "symbol":
-      return reason.toString();
-    case "function":
-      return `A function named ${reason.name === "" ? "nothing" : reason.name}`;
-    case "undefined":
-      return "Nothing was thrown (undefined)";
-    case "object":
-      return objectWords(reason);
+  try {
+    return describe(reason);
+  } catch {
+    return UNDESCRIBABLE;
   }
 }
