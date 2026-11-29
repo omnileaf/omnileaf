@@ -14,7 +14,7 @@ type WireOverview = Awaited<ReturnType<FakeBackend["seriesOverview"]>>;
 type WireSection = WireOverview["sections"][number];
 
 export interface ShelvedBook {
-  readonly kind: NonNullable<WireBook["kind"]>;
+  readonly kind: WireBook["kind"];
   readonly numbers?: WireRange;
   readonly volume?: number;
   readonly title?: string;
@@ -28,7 +28,10 @@ const SECTION_OF = {
   special: "specials",
 } as const;
 
-function sectionOf(book: ShelvedBook): NonNullable<WireBook["section"]> {
+function sectionOf(book: ShelvedBook): WireBook["section"] {
+  if (book.kind === null) {
+    return null;
+  }
   return book.kind === "chapter" && book.volume !== undefined
     ? "volumes"
     : SECTION_OF[book.kind];
@@ -73,6 +76,10 @@ export function volumes(...numbers: readonly number[]): ShelvedBook[] {
     kind: "volume",
     numbers: { first, last: first },
   }));
+}
+
+export function notPlacedYet(...titles: readonly string[]): ShelvedBook[] {
+  return titles.map((title) => ({ kind: null, title }));
 }
 
 export function chapters(...numbers: readonly number[]): ShelvedBook[] {

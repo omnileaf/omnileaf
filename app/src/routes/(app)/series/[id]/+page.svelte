@@ -178,9 +178,9 @@
   function chapterCounts(shown: SeriesOverview): ChapterCounts {
     const [chapters] = shown.sections;
     return {
-      bookCount: chapters?.bookCount ?? 0,
+      bookCount: shown.bookCount,
       chapterCount: chapters?.bookCount ?? 0,
-      readCount: chapters?.readCount ?? 0,
+      readCount: shown.readCount,
       bookmarkCount: shown.bookmarkCount,
     };
   }
