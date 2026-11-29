@@ -11,6 +11,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
@@ -65,7 +66,9 @@
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
-      : m.series_start({ title: book.title });
+      : m.series_start({
+          title: isAndroidPhone ? bookWords(book) : book.title,
+        });
   }
 </script>
 

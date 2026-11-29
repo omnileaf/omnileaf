@@ -56,7 +56,7 @@
   <ModalContent
     wideClass={DIALOG}
     phoneLook="dialog"
-    phoneClass={DIALOG}
+    phoneClass={`${DIALOG} android:inline-choice-dialog`}
     phoneOverlayClass="bg-native-scrim"
     wideOverlayClass="bg-native-scrim"
     onDismiss={onClose}

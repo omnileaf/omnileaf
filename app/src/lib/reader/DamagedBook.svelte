@@ -80,10 +80,17 @@
     }}
   />
   <div
-    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg"
+    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg android:max-medium:pbs-sm android:max-medium:pbe-android-problem-foot"
   >
-    <section class="flex flex-col gap-lg inline-full max-inline-damaged-book">
-      <ProblemHeading icon={FileExclamationPoint} {platform} {look}>
+    <section
+      class="flex flex-col gap-lg inline-full max-inline-damaged-book android:max-medium:gap-android-problem-gap"
+    >
+      <ProblemHeading
+        icon={FileExclamationPoint}
+        kitIcon={look.hasKitIcons ? "file-exclamation-point" : undefined}
+        {platform}
+        {look}
+      >
         {m.reader_damaged_title({ title: book.title })}
       </ProblemHeading>
       <p class={["text-body expanded:text-small", PROBLEM_TEXT[layout]]}>

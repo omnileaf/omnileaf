@@ -85,3 +85,46 @@ test("closes from Got it and asks for every change from See all changes", async 
 
   expect(pressed).toEqual(["see all", "close"]);
 });
+
+const UNDER_THE_TITLE = 16;
+
+function boxOf(element: Element): DOMRect {
+  return element.getBoundingClientRect();
+}
+
+test("leaves 16px under the title before the first kind's heading on an Android phone", async () => {
+  await openSheet();
+  await expect.element(sheet()).toBeVisible();
+
+  const title = boxOf(
+    sheet().getByRole("heading", { name: "What’s new in 0.2.0" }).element(),
+  );
+  const heading = boxOf(
+    sheet().getByRole("heading", { level: 3 }).first().element(),
+  );
+
+  expect(heading.top - title.bottom).toBeCloseTo(UNDER_THE_TITLE, 0);
+});
+
+test("sets the buttons' row straight under the last list on an Android phone", async () => {
+  await openSheet();
+  await expect.element(sheet()).toBeVisible();
+
+  const lastList = boxOf(sheet().getByRole("list").last().element());
+  const seeAll = sheet()
+    .getByRole("button", { name: "See all changes" })
+    .element();
+  const row = seeAll.parentElement === null ? seeAll : seeAll.parentElement;
+
+  expect(boxOf(row).top).toBeCloseTo(lastList.bottom, 0);
+});
+
+test("opens on an Android phone with no button in focus", async () => {
+  await openSheet();
+  await expect.element(sheet()).toBeVisible();
+
+  await expect
+    .poll(() => sheet().element().contains(document.activeElement))
+    .toBe(true);
+  expect(document.activeElement?.tagName).not.toBe("BUTTON");
+});

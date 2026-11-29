@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    RefreshCw,
+    TriangleAlert,
+    Unplug,
+  } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -72,6 +77,7 @@
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
   import {
+    type ChapterCounts,
     chaptersOnlyHeading,
     seriesBooksHeading,
   } from "#lib/series/books-heading.ts";
@@ -173,6 +179,16 @@
       : "pageOfPages",
   );
   const holdsBooks = $derived((found?.overview.bookCount ?? 0) > 0);
+
+  function chapterCounts(shown: SeriesOverview): ChapterCounts {
+    const [chapters] = shown.sections;
+    return {
+      bookCount: shown.bookCount,
+      chapterCount: chapters?.bookCount ?? 0,
+      readCount: shown.readCount,
+      bookmarkCount: shown.bookmarkCount,
+    };
+  }
 
   function volumePage(volume: number): ResolvedPathname {
     return resolve("/(app)/series/[id]/volume/[volume]", {
@@ -319,14 +335,30 @@
     const changing = all.list.items
       .filter((book) => (book.reading.state === "read") !== (read === "read"))
       .map((book) => book.id);
-    if (changing.length > 0 && (await bookCommands.mark(changing, read))) {
-      notices.offerUndo({
-        title: markedTitle(read, changing.length),
-        undo: () => {
-          void bookCommands.mark(changing, opposite(read));
-        },
+    if (changing.length === 0 || !(await markOrSay(changing, read))) {
+      return;
+    }
+    notices.offerUndo({
+      title: markedTitle(read, changing.length),
+      undo: () => {
+        void markOrSay(changing, opposite(read));
+      },
+    });
+  }
+
+  async function markOrSay(
+    books: SeriesBook["id"][],
+    read: ReadMark,
+  ): Promise<boolean> {
+    const isMarked = await bookCommands.mark(books, read);
+    if (!isMarked) {
+      notices.show({
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.series_mark_failed(),
       });
     }
+    return isMarked;
   }
 
   $effect(() => {
@@ -607,11 +639,7 @@
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)
                       ? chaptersOnlyHeading(
-                          {
-                            ...found.overview,
-                            chapterCount:
-                              found.overview.sections[0]?.bookCount ?? 0,
-                          },
+                          chapterCounts(found.overview),
                           listing.direction,
                         )
                       : seriesBooksHeading(found.overview)}
@@ -625,6 +653,7 @@
                     onMark={bookCommands.mark}
                     onBookmark={bookCommands.bookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
+                    onRestoreBookmarks={bookCommands.restoreBookmarks}
                     onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}

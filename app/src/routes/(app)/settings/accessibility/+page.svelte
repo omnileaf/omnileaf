@@ -25,6 +25,7 @@
   } from "#lib/components/ui/item/index.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { commands } from "#lib/ipc/bindings.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { contrastChoice } from "#lib/page/contrast-choice.svelte.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
@@ -40,6 +41,7 @@
   import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
 
   const animations = getAnimationsSetting();
+  const phone = new AndroidPhone();
   const notices = getNotices();
   const systemReducesMotion = new MediaQuery(
     "(prefers-reduced-motion: reduce)",
@@ -91,7 +93,7 @@
     <h2 id={textHeadingId} class={FLUSH_LIST_HEADING}>
       {m.accessibility_text()}
     </h2>
-    <div class={FLUSH_STACKED_ROW}>
+    <div class={[FLUSH_STACKED_ROW, phone.isOn && "pe-xl"]}>
       <SettingWords
         id={textSizeId}
         look="android"
@@ -164,7 +166,7 @@
         touchChoices.chooseLargerTargets(!touchChoices.hasLargerTargets);
       }}
     />
-    <div class={FLUSH_STACKED_ROW}>
+    <div class={[FLUSH_STACKED_ROW, phone.isOn && "pe-xl"]}>
       <SettingWords
         id={longPressId}
         look="android"
