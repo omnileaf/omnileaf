@@ -2,6 +2,7 @@ import {
   ITEM_LOOKS,
   ROW_FOCUS_RING,
   ROW_SUBTITLE_MUTED_TYPE,
+  ROW_SUBTITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
 import {
   ACCENT_COVER_RING,
@@ -174,6 +175,7 @@ export interface StartLook {
 const TODAYS_WORD_BOX =
   "rounded-badge bg-chip px-sm py-2xs font-mono text-detail";
 const TODAYS_WORD = `${TODAYS_WORD_BOX} text-foreground`;
+const ANDROID_WORD_BOX = `block rounded-filter-word bg-chip px-filter-word py-2xs font-mono ${ROW_SUBTITLE_TYPE}`;
 const NATIVE_WORD =
   "flex items-center rounded-full bg-native-button-outline font-ui px-md text-foreground text-native-button/native-button font-native-button tracking-native-button min-block-native-segment";
 
@@ -232,8 +234,8 @@ export const ANDROID_START_LOOK: StartLook = {
   filterSection: "flex flex-col",
   example: `${ROW_SUBTITLE_MUTED_TYPE} pbe-sm`,
   filters: "flex flex-wrap gap-sm pbe-sm",
-  word: TODAYS_WORD,
-  soonWord: `${TODAYS_WORD_BOX} text-muted`,
+  word: `${ANDROID_WORD_BOX} text-foreground`,
+  soonWord: `${ANDROID_WORD_BOX} text-muted`,
 };
 
 export function startLook(isNative: boolean, isMaterial = false): StartLook {

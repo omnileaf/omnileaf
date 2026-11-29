@@ -433,6 +433,7 @@ const SYSTEM_INSET = 24;
 const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
 const CLEAR_END = 4;
+const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
 const SOURCES_BUTTON = 40;
 const SOURCES_ICON = 20;
@@ -472,6 +473,19 @@ test.describe(
       expect(
         filters.y - (lastSearchable.y + lastSearchable.height),
       ).toBeGreaterThanOrEqual(SECTION_GAP);
+    });
+
+    test("sets each filter word in 14px type on a 24px chip with a 4px corner", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const word = page.locator("code").filter({ hasText: "unread" });
+
+      await expect(word).toHaveCSS("font-size", "14px");
+      await expect(word).toHaveCSS("line-height", "20px");
+      await expect(word).toHaveCSS("border-top-left-radius", "4px");
+      await expect(word).toHaveCSS("padding-left", "6px");
+      expect((await boxOf(word)).height).toBe(FILTER_WORD_HEIGHT);
     });
 
     test("puts the scope chips 12px under the bar and the results heading 8px under them", async ({
