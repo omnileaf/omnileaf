@@ -40,6 +40,10 @@
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
   import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
+  import {
+    KnownLibraryTabs,
+    type TabsReading,
+  } from "#lib/library/known-library-tabs.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { type CoverUrl, coverUrl } from "#lib/library/cover-url.ts";
   import type { SeriesMenuActions } from "#lib/library/series-menu.ts";
@@ -259,9 +263,13 @@
   let keptTabs = $state<readonly KeptTab[]>(
     returnedTo?.tabs ?? NEW_LIBRARY_TABS,
   );
-  let areCategoriesRead = $state(false);
-  let areKeptTabsRead = $state(false);
-  const areTabsRead = $derived(areCategoriesRead && areKeptTabsRead);
+  let categoriesReading = $state<TabsReading>("pending");
+  let keptTabsReading = $state<TabsReading>("pending");
+  const areTabsSettled = $derived(
+    categoriesReading !== "pending" && keptTabsReading !== "pending",
+  );
+  const knownTabs = new KnownLibraryTabs();
+  const areTabsExpected = knownTabs.areExpected;
   const shownTabs = $derived(
     arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
   );
@@ -699,17 +707,24 @@
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
   const offersTabs = $derived(
-    (hasBooks || (isLoadingOnPhone && areTabsRead)) &&
+    (hasBooks || (isLoadingOnPhone && areTabsSettled)) &&
       tabsShown &&
       !selection.isSelecting,
   );
   const reservesTabRow = $derived(
-    isLoadingOnPhone &&
-      !areTabsRead &&
+    androidPhone.isOn &&
+      hasLibraryChrome &&
+      !areTabsSettled &&
+      areTabsExpected &&
       groupBy === "none" &&
       (libraryView ?? defaultLibraryView(data.appInfo.platform))
         .showsCategoryTabs,
   );
+  $effect(() => {
+    if (categoriesReading === "read" && keptTabsReading === "read") {
+      knownTabs.note(showsTabs(shownTabs));
+    }
+  });
   const showsLibraryTools = $derived(
     library.list.kind !== "failed" && !isEmpty,
   );
@@ -922,16 +937,16 @@
     const kept = await commands.libraryCategories();
     if (kept.status === "ok") {
       categories = kept.data;
-      areCategoriesRead = true;
     }
+    categoriesReading = kept.status === "ok" ? "read" : "failed";
   }
 
   async function loadTabs(): Promise<void> {
     const kept = await commands.libraryTabs();
     if (kept.status === "ok") {
       keptTabs = kept.data;
-      areKeptTabsRead = true;
     }
+    keptTabsReading = kept.status === "ok" ? "read" : "failed";
   }
 
   async function loadLabelSupport(): Promise<void> {
@@ -1415,7 +1430,8 @@
     count={isMac && selection.isSelecting
       ? pickedCount
       : showsItemCounts &&
-          (seriesCount.count !== undefined || androidPhone.isOn)
+          (seriesCount.count !== undefined ||
+            (androidPhone.isOn && seriesCount.reading.kind === "counting"))
         ? shownCount
         : undefined}
   >

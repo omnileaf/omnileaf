@@ -1,10 +1,15 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
+import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { answeringLikeAPhone } from "./library-frames.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const BAR_UNDER_ACTIONS = 12;
+const SETTLE_MS = 300;
+const SLOW_READ_MS = 1500;
 
 function firstCover(page: Page): Locator {
   return page
@@ -31,10 +36,17 @@ async function roomAround(
   ];
 }
 
+interface Place {
+  readonly top: number;
+  readonly height: number;
+}
+
 interface HeadFrame {
-  readonly header: number;
-  readonly tabs: number;
-  readonly count: string;
+  readonly header: Place | undefined;
+  readonly count: Place | undefined;
+  readonly countText: string;
+  readonly head: Place | undefined;
+  readonly hasTabs: boolean;
   readonly covers: number;
 }
 
@@ -46,16 +58,20 @@ declare global {
 
 function recordHeadFrames(): void {
   window.__omnileafHeadFrames = [];
+  const placeOf = (element: Element | null): Place | undefined => {
+    const box = element?.getBoundingClientRect();
+    return box === undefined ? undefined : { top: box.top, height: box.height };
+  };
   const record = (): void => {
     const header = document.querySelector("main header");
     if (header !== null) {
       const count = header.querySelector("[data-slot=series-count]");
       window.__omnileafHeadFrames?.push({
-        header: header.getBoundingClientRect().height,
-        tabs:
-          document.querySelector("[data-library-head]")?.getBoundingClientRect()
-            .height ?? -1,
-        count: count?.textContent.trim() ?? "",
+        header: placeOf(header),
+        count: placeOf(count),
+        countText: count?.textContent.trim() ?? "",
+        head: placeOf(document.querySelector("[data-library-head]")),
+        hasTabs: document.querySelector("main [role=tablist]") !== null,
         covers: document.querySelectorAll("main a[href^='/series/']").length,
       });
     }
@@ -67,12 +83,26 @@ function recordHeadFrames(): void {
 async function headFramesUntilCovers(page: Page): Promise<HeadFrame[]> {
   await expect(firstCover(page)).toBeVisible();
   await page.evaluate(
-    () =>
+    (settle) =>
       new Promise((done) => {
-        setTimeout(done, 300);
+        setTimeout(done, settle);
       }),
+    SETTLE_MS,
   );
   return page.evaluate(() => window.__omnileafHeadFrames ?? []);
+}
+
+function framesThatMoved(frames: readonly HeadFrame[]): HeadFrame[] {
+  const last = frames.at(-1);
+  const same = (one: Place | undefined, other: Place | undefined): boolean =>
+    one?.top === other?.top && one?.height === other?.height;
+  return frames.filter(
+    (frame) =>
+      !same(frame.header, last?.header) ||
+      !same(frame.count, last?.count) ||
+      !same(frame.head, last?.head) ||
+      (frame.countText !== "" && frame.countText !== last?.countText),
+  );
 }
 
 async function pressOf(link: Locator): Promise<string> {
@@ -123,27 +153,112 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
   });
 
   test.describe("while it loads", () => {
-    test.use({ backend: answeringLikeAPhone(sampleLibraryOn("android")) });
+    let categoriesHeldMs = 0;
+    let categoriesFail = false;
+    let hasCategories = true;
+    const sample = sampleLibraryOn("android");
+    test.use({
+      backend: answeringLikeAPhone({
+        ...sample,
+        libraryCategories: async () => {
+          await delay(categoriesHeldMs);
+          if (categoriesFail) {
+            throw new CommandFailure({
+              code: "internal",
+              message: "the categories could not be read",
+            });
+          }
+          return hasCategories ? sample.libraryCategories() : [];
+        },
+      }),
+    });
+
+    test.beforeEach(async ({ page }) => {
+      categoriesHeldMs = 0;
+      categoriesFail = false;
+      hasCategories = true;
+      await serveSampleArt(page);
+      await page.addInitScript(recordHeadFrames);
+    });
 
     test("holds the count line and the tabs still from the first frame to the covers, with no made-up count", async ({
       page,
     }) => {
-      await serveSampleArt(page);
-      await page.addInitScript(recordHeadFrames);
+      await page.goto("/");
+      await expect(page.getByRole("tablist")).toBeVisible();
+
+      await page.reload();
+      const frames = await headFramesUntilCovers(page);
+
+      expect(frames.at(-1)?.hasTabs).toBe(true);
+      expect(framesThatMoved(frames)).toEqual([]);
+    });
+
+    test("draws no room for tabs in a library without categories", async ({
+      page,
+    }) => {
+      hasCategories = false;
       await page.goto("/");
 
       const frames = await headFramesUntilCovers(page);
-      const last = frames.at(-1);
 
-      expect(last?.covers).toBeGreaterThan(0);
-      expect(
-        frames.filter(
-          (frame) =>
-            frame.header !== last?.header ||
-            frame.tabs !== last.tabs ||
-            (frame.count !== "" && frame.count !== last.count),
-        ),
-      ).toEqual([]);
+      expect(frames.filter((frame) => frame.hasTabs)).toEqual([]);
+      expect(framesThatMoved(frames)).toEqual([]);
+    });
+
+    test("holds the tab row still while a slow read of the categories finishes", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(page.getByRole("tablist")).toBeVisible();
+      categoriesHeldMs = SLOW_READ_MS;
+
+      await page.reload();
+      const frames = await headFramesUntilCovers(page);
+      await expect(page.getByRole("tablist")).toBeVisible();
+
+      expect(framesThatMoved(frames)).toEqual([]);
+    });
+
+    test("keeps showing tabs when a later read of the categories fails", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(page.getByRole("tablist")).toBeVisible();
+      categoriesFail = true;
+
+      await page.evaluate(() => {
+        window.__omnileafHeadFrames = [];
+      });
+      await emitFakeEvent(page, "library-changed");
+      const frames = await headFramesUntilCovers(page);
+
+      expect(frames.filter((frame) => !frame.hasTabs)).toEqual([]);
+      expect(framesThatMoved(frames)).toEqual([]);
+    });
+  });
+
+  test.describe("when its count can't be read", () => {
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        librarySeriesCount: () => {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the series could not be counted",
+          });
+        },
+      },
+    });
+
+    test("draws no count line", async ({ page }) => {
+      await serveSampleArt(page);
+      await page.goto("/");
+      await expect(firstCover(page)).toBeVisible();
+
+      await expect(
+        page.locator("main header [data-slot=series-count]"),
+      ).toHaveCount(0);
     });
   });
 
