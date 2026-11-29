@@ -21,6 +21,11 @@ const GIGABYTE = 1_000_000_000;
 const LIBRARY = sampleSeries(9);
 const LOW_SPACE = "Almost out of space";
 const MARK_FAILED = "Couldn't mark those books. Try again.";
+const ROUNDING = 0.5;
+const LIBRARY_LENGTHS = [
+  { name: "a Library longer than the screen", count: 30 },
+  { name: "a Library shorter than the screen", count: 2 },
+] as const;
 const TEXT_SIZES = [
   { name: "the default text size", scale: 1 },
   { name: "the largest text size", scale: LARGEST_TEXT_SCALE },
@@ -222,43 +227,89 @@ test.describe(
       });
     });
 
-    test.describe("every bar docked while picking", () => {
-      test("reserves its room for the snackbar on the Library", async ({
-        page,
-      }) => {
-        await selectInTheLibrary(page);
-
-        expect(await barsWithoutRoom(page)).toEqual([]);
-      });
-
-      test("reserves its room for the snackbar on the series page's covers", async ({
-        page,
-      }) => {
-        await pickACover(page);
-
-        expect(await barsWithoutRoom(page)).toEqual([]);
-      });
-
-      test.describe("on a series of books in a list", () => {
-        const books = new FakeShelf([
-          { state: "notStarted" },
-          { state: "notStarted" },
-        ]);
-        test.use({
-          backend: {
-            ...DEFAULT_BACKEND,
-            seriesOverview: (id) => books.backend().seriesOverview(id),
-            seriesBooks: (id, listing, after) =>
-              books.backend().seriesBooks(id, listing, after),
-          },
+    for (const { name, scale } of TEXT_SIZES) {
+      test.describe(`every bar docked while picking at ${name}`, () => {
+        test.beforeEach(async ({ page }) => {
+          await setTextScale(page, scale);
         });
 
-        test("reserves its room for the snackbar", async ({ page }) => {
-          await pickABookRow(page);
+        test("reserves its room for the snackbar on the Library", async ({
+          page,
+        }) => {
+          await selectInTheLibrary(page);
 
           expect(await barsWithoutRoom(page)).toEqual([]);
         });
+
+        test("reserves its room for the snackbar on the series page's covers", async ({
+          page,
+        }) => {
+          await pickACover(page);
+
+          expect(await barsWithoutRoom(page)).toEqual([]);
+        });
+
+        test.describe("on a series of books in a list", () => {
+          const books = new FakeShelf([
+            { state: "notStarted" },
+            { state: "notStarted" },
+          ]);
+          test.use({
+            backend: {
+              ...DEFAULT_BACKEND,
+              seriesOverview: (id) => books.backend().seriesOverview(id),
+              seriesBooks: (id, listing, after) =>
+                books.backend().seriesBooks(id, listing, after),
+            },
+          });
+
+          test("reserves its room for the snackbar", async ({ page }) => {
+            await pickABookRow(page);
+
+            expect(await barsWithoutRoom(page)).toEqual([]);
+          });
+        });
       });
-    });
+    }
+
+    for (const { name, count } of LIBRARY_LENGTHS) {
+      test.describe(`with ${name}, scrolled to its end`, () => {
+        const library = sampleSeries(count);
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            checkStorage: () => LOW,
+            seriesLabels: () => ({
+              keepsLabels: true,
+              categories: [],
+              tags: [],
+              suggestedTags: [],
+            }),
+            librarySeries: () => ({ series: library, next: null }),
+            librarySeriesCount: () => library.length,
+          },
+        });
+
+        test("keeps the notice at least 16px above the selection bar", async ({
+          page,
+        }) => {
+          const bar = await selectInTheLibrary(page);
+          await page.evaluate(() => {
+            window.scrollTo({ top: document.documentElement.scrollHeight });
+            document.querySelector("main")?.scrollTo({ top: 1_000_000 });
+          });
+          await expect(
+            page
+              .getByRole("list", { name: "Series" })
+              .getByRole("listitem")
+              .last(),
+          ).toBeInViewport();
+
+          await expect
+            .poll(() => gapAbove(bar, snackbar(page, LOW_SPACE)))
+            .toBeGreaterThanOrEqual(GAP - ROUNDING);
+        });
+      });
+    }
   },
 );
