@@ -435,6 +435,7 @@ const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
 const TOUCH_TARGET = 48;
 const SEARCH_BAR_HEIGHT = 72;
+const TAP_OFF_CENTRE = 20;
 const CLEAR_END = 4;
 const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
@@ -678,6 +679,67 @@ test.describe(
       expect(await scrolled()).toBe(0);
       await field.pressSequentially("ha");
       expect(await scrolled()).toBe(0);
+    });
+
+    for (const offset of [-TAP_OFF_CENTRE, TAP_OFF_CENTRE]) {
+      test(`removes a typed filter from a tap ${String(Math.abs(offset))}px ${offset < 0 ? "above" : "below"} its cross`, async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("unread sample");
+        const remove = page.getByRole("button", {
+          name: "Remove the Unread filter",
+        });
+        const cross = await boxOf(remove);
+        const finger = {
+          x: cross.x + cross.width / 2,
+          y: cross.y + cross.height / 2 + offset,
+        };
+        const devtools = await page.context().newCDPSession(page);
+
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [finger],
+        });
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+
+        await expect(remove).toHaveCount(0);
+      });
+    }
+
+    test("keeps the typed filters' row from scrolling up and down or past its chips", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started finished sample");
+      const row = page.getByRole("list", { name: "Filters" });
+      await expect(row.getByRole("listitem")).toHaveCount(3);
+
+      const sizes = await row.evaluate((list) => {
+        const chips = [...list.children].map((chip) =>
+          chip.getBoundingClientRect(),
+        );
+        const first = chips[0];
+        const last = chips.at(-1);
+        return {
+          scrollHeight: list.scrollHeight,
+          clientHeight: list.clientHeight,
+          scrollWidth: list.scrollWidth,
+          chipsWidth: Math.ceil((last?.right ?? 0) - (first?.left ?? 0)),
+        };
+      });
+
+      expect(sizes.scrollHeight).toBe(sizes.clientHeight);
+      expect(sizes.scrollWidth).toBe(sizes.chipsWidth);
     });
 
     test("ends the clear button 4px from the screen's edge", async ({
