@@ -14,8 +14,37 @@ internal sealed interface UpdateNoticeBody {
     }
 }
 
-internal fun Notification.Builder.withBody(body: UpdateNoticeBody): Notification.Builder =
-    when (body) {
-        UpdateNoticeBody.None -> this
-        is UpdateNoticeBody.Wrapped -> setContentText(body.headline).setStyle(Notification.BigTextStyle().bigText(body.headline))
+internal interface NoticeLines {
+    fun collapsed(text: String)
+
+    fun expanded(text: String)
+}
+
+internal fun UpdateNoticeBody.writeTo(lines: NoticeLines) {
+    when (this) {
+        UpdateNoticeBody.None -> {
+            Unit
+        }
+
+        is UpdateNoticeBody.Wrapped -> {
+            lines.collapsed(headline)
+            lines.expanded(headline)
+        }
     }
+}
+
+internal fun Notification.Builder.withBody(body: UpdateNoticeBody): Notification.Builder {
+    val builder = this
+    body.writeTo(
+        object : NoticeLines {
+            override fun collapsed(text: String) {
+                builder.setContentText(text)
+            }
+
+            override fun expanded(text: String) {
+                builder.setStyle(Notification.BigTextStyle().bigText(text))
+            }
+        },
+    )
+    return builder
+}
