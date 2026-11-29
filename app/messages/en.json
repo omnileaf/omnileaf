@@ -1507,6 +1507,7 @@
   "stand_in_series": "Series {number}",
   "stand_in_book": "{series} · Book {number}",
   "stand_in_series_book": "Book {number}",
+  "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",
   "stand_in_artist": "Artist {number}",
   "stand_in_tag": "Tag {number}",

@@ -1507,6 +1507,7 @@
   "stand_in_series": "⟦Šéŕíéš {number}······⟧",
   "stand_in_book": "⟦{series} · Ɓööķ {number}··········⟧",
   "stand_in_series_book": "⟦Ɓööķ {number}······⟧",
+  "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",
   "stand_in_tag": "⟦Ţáĝ {number}·····⟧",

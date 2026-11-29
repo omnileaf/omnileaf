@@ -225,7 +225,7 @@ test("hides a volume's folder, its cover and the chapter to go on with behind st
   });
 });
 
-test("names a book's place by its series' stand-in and a stand-in book, keeping its ids", () => {
+test("names a book's place by its series' stand-in and an unnumbered book, since its place in the series is unknown, keeping its ids", () => {
   const book = bookIdIn("0190a3e4-0000-8000-8000-0000000000b1");
   if (book === undefined) {
     throw new Error("a sample book needs an id's shape");
@@ -243,7 +243,7 @@ test("names a book's place by its series' stand-in and a stand-in book, keeping 
   expect(named.seriesTitle).toBe(
     standInLook({ id: SERIES, title: "", cover: null }).title,
   );
-  expect(named.title).toMatch(new RegExp(`^${named.seriesTitle} · Book \\d+$`));
+  expect(named.title).toBe(`${named.seriesTitle} · Book`);
   expect([named.id, named.series, named.isInLibrary]).toEqual([
     book,
     SERIES,

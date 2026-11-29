@@ -11,10 +11,7 @@ import type {
 import { type NamedSeries, standInLook } from "#lib/library/series-look.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
-import {
-  folderStandIn,
-  standInNumberFor,
-} from "#lib/screenshot-mode/stand-ins.ts";
+import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
 function seriesOf(
   book: Pick<HistoryEntry, "series" | "seriesTitle">,
@@ -114,7 +111,7 @@ export function standInBookPlace(place: BookPlace): BookPlace {
   const series = seriesOf(place);
   return {
     ...place,
-    title: standInBookTitles(series)(standInNumberFor(place.id)),
+    title: m.stand_in_unnumbered_book({ series: standInLook(series).title }),
     seriesTitle: standInLook(series).title,
   };
 }
