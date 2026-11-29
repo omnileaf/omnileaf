@@ -52,6 +52,7 @@ test.describe(
       await expect(menu.getByRole("option")).toHaveCount(4);
       await expect(chosen).toContainText("Automatic");
       await expect(chosen.locator("svg")).toBeVisible();
+      await expect(chosen).toHaveCSS("column-gap", "12px");
       await expect(chosen).toHaveCSS(
         "background-color",
         await tokenColour(page, "--native-color-menu-chosen", READER_THEME),

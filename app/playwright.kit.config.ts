@@ -2,8 +2,13 @@ import { defineConfig } from "@playwright/test";
 
 import { SCREENS } from "./playwright.config.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
+import { previewPortFromEnvironment } from "./tests/preview-port.ts";
 
-const DEV_PORT = 4174;
+const DEFAULT_DEV_PORT = 4174;
+const DEV_PORT =
+  process.env.OMNILEAF_PREVIEW_PORT === undefined
+    ? DEFAULT_DEV_PORT
+    : previewPortFromEnvironment(process.env.OMNILEAF_PREVIEW_PORT);
 const DEV_URL = `http://localhost:${String(DEV_PORT)}`;
 const FIRST_COMPILE_MS = 30_000;
 

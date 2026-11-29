@@ -212,6 +212,23 @@ test("insets the Up next card's words and buttons by the board's 20px", async ()
   ]);
 });
 
+test("draws Read and Back to the series as the board's 40px pills across the card, 16 apart", async () => {
+  const screen = await onAndroidPhone();
+  const read = screen.getByRole("link", { name: /^Read / }).element();
+  const back = screen
+    .getByRole("link", { name: "Back to the series" })
+    .element();
+
+  const readBox = boxOf(read);
+  const backBox = boxOf(back);
+
+  expect([readBox.height, backBox.height]).toEqual([40, 40]);
+  expect(getComputedStyle(read).borderTopLeftRadius).toBe("20px");
+  expect(getComputedStyle(back).borderTopLeftRadius).toBe("20px");
+  expect(backBox.width).toBeCloseTo(readBox.width, 0);
+  expect(backBox.top - readBox.bottom).toBeCloseTo(16, 0);
+});
+
 test("draws the buttons' icons at 20px", async () => {
   const screen = await onAndroidPhone();
 

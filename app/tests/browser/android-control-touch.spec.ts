@@ -614,6 +614,28 @@ test.describe("Android's controls", { tag: "@native" }, () => {
     });
   });
 
+  test("tightens a held top bar action to 8 over the muted colour instead of dimming it", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const viewOptions = page.getByRole("button", { name: /^View options/ });
+    await expect(viewOptions).toBeVisible();
+    await keepFromActing(viewOptions);
+
+    await holdPointerOn(page, viewOptions);
+
+    await expect
+      .poll(() => shapeOf(viewOptions))
+      .toEqual({
+        startStart: PRESSED,
+        startEnd: PRESSED,
+        layer: layerOf("rgba(88, 97, 90, 0.1)"),
+      });
+    await expect(viewOptions).toHaveCSS("opacity", "1");
+    await page.mouse.up();
+  });
+
   test.describe("on a series page", () => {
     test.use({
       backend: {

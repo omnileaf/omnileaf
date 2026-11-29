@@ -14,10 +14,9 @@ for (const theme of THEMES) {
     const platform = test.info().project.name;
     const shot = `${SCREENSHOTS}/${platform}-${theme}`;
     await page.goto(`/kit?platform=${platform}&theme=${theme}`);
-    await page.getByRole("list", { name: "Series" }).scrollIntoViewIfNeeded();
-    await expect(page.locator('[data-slot="selection-mark"]')).not.toHaveCount(
-      0,
-    );
+    const series = page.getByRole("list", { name: "Series" });
+    await series.scrollIntoViewIfNeeded();
+    await expect(series.locator('[aria-checked="true"]')).not.toHaveCount(0);
 
     await page.screenshot({ path: `${shot}.png`, fullPage: true });
     await page.getByRole("button", { name: "Open sheet" }).click();
