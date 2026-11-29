@@ -228,6 +228,7 @@
         onMark={bookCommands.mark}
         onBookmark={bookCommands.bookmark}
         onRemoveBookmarks={bookCommands.removeBookmarks}
+        onRestoreBookmarks={bookCommands.restoreBookmarks}
         onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
         onRemove={bookCommands.remove}
         onShowInFolder={bookCommands.showFile}

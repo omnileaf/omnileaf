@@ -10,8 +10,13 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import { tabKey } from "#lib/library/library-tabs.ts";
+  import {
+    makesToastRoom,
+    NAVIGATION_TOAST_ROOM,
+  } from "#lib/notices/toast-room.ts";
 
   import { DESTINATIONS, SIDE_END_SECTION } from "./destinations";
   import NavigationIcon from "./NavigationIcon.svelte";
@@ -46,6 +51,7 @@
   } = $props();
 
   const platform = currentPlatform();
+  const androidPhone = new AndroidPhone();
   const platformLook = tabBarLook(platform);
   const look = $derived(isCollapsed ? COLLAPSED_TAB_BAR_LOOK : platformLook);
   const sidebar = getSidebarSetting();
@@ -179,6 +185,7 @@
 <nav
   data-app-navigation
   bind:this={navigation}
+  {@attach androidPhone.isOn && makesToastRoom(NAVIGATION_TOAST_ROOM)}
   aria-label={m.navigation_label()}
   data-sidebar-hidden={sidebar.isHidden || undefined}
   onanimationend={endArrivalOnceStill}

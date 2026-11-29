@@ -116,6 +116,7 @@
   >
     <span
       aria-hidden="true"
+      data-sheet-handle
       class={cn(
         "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle",
         look.handle,

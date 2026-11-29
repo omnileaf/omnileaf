@@ -1,11 +1,14 @@
 <script lang="ts">
   import { Dialog } from "bits-ui";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { cn } from "#lib/components/cn.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
   import { ANDROID_FILTER_SHEET } from "#lib/library/filter-sheet-look.ts";
+  import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
@@ -13,6 +16,8 @@
   import { firstChangeGroups } from "./change-groups.ts";
 
   const MOST_NOTES_SHOWN = 5;
+  const PHONE_HEADER = "max-medium:pbe-lg";
+  const PHONE_BODY = "max-medium:pbe-none";
 
   const HEADINGS = {
     breaking: m.whats_new_kind_breaking,
@@ -33,6 +38,17 @@
   } = $props();
 
   const shown = lastShown(() => notes);
+  let content: HTMLElement | null = $state(null);
+
+  const isWide = new MediaQuery(MEDIUM_QUERY);
+
+  function focusTheSheetOnPhones(event: Event): void {
+    if (isWide.current) {
+      return;
+    }
+    event.preventDefault();
+    content?.focus();
+  }
   const groups = $derived(
     shown.current === undefined
       ? []
@@ -51,16 +67,18 @@
   }
 >
   <ModalContent
+    bind:ref={content}
+    onOpenAutoFocus={focusTheSheetOnPhones}
     wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-card text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit pbs-lg"
     phoneClass="max-block-dialog-limit"
     onDismiss={onClose}
   >
-    <div class={ANDROID_FILTER_SHEET.header}>
+    <div class={cn(ANDROID_FILTER_SHEET.header, PHONE_HEADER)}>
       <DialogTitle class={ANDROID_FILTER_SHEET.title}>
         {m.whats_new_in({ version: shown.current?.version ?? "" })}
       </DialogTitle>
     </div>
-    <div class={ANDROID_FILTER_SHEET.body}>
+    <div class={cn(ANDROID_FILTER_SHEET.body, PHONE_BODY)}>
       {#each groups as { kind, summaries } (kind)}
         <h3 class="{ANDROID_LIST_HEADING} px-lg">{HEADINGS[kind]()}</h3>
         <ul

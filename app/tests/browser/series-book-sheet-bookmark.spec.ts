@@ -6,6 +6,8 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 const NOT_STARTED = { state: "notStarted" } as const;
 const BOOKMARKED_BOOK = 1;
 const PLAIN_BOOK = 0;
+const SECOND_BOOKMARKED_BOOK = 2;
+const BOOKMARKED_PAGES = [0, 4, 9];
 
 let shelf = new FakeShelf([]);
 
@@ -25,6 +27,23 @@ test.use({
     clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
   },
 });
+
+function notice(page: Page, text: string): Locator {
+  return page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: text });
+}
+
+function undo(within: Page | Locator): Locator {
+  return within.getByRole("button", { name: "Undo" });
+}
+
+async function removeBookmarkOf(page: Page, index: number): Promise<void> {
+  const sheet = await openSheetOf(page, index);
+  await sheet.getByRole("button", { name: "Remove bookmark" }).tap();
+  await expect(sheet).toBeHidden();
+}
 
 async function openSheetOf(page: Page, index: number): Promise<Locator> {
   await page.goto(`/series/${SERIES_ID}`);
@@ -105,6 +124,71 @@ test.describe(
           .nth(BOOKMARKED_BOOK)
           .getByRole("img", { name: "Bookmarked" }),
       ).toBeHidden();
+    });
+
+    test("offers Undo, which puts back every page the book had bookmarked", async ({
+      page,
+    }) => {
+      shelf.bookmarkPagesOf(BOOKMARKED_BOOK, BOOKMARKED_PAGES);
+      await removeBookmarkOf(page, BOOKMARKED_BOOK);
+      await expect(
+        notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
+      ).toBeVisible();
+
+      await undo(page).tap();
+
+      await expect(undo(page)).toHaveCount(0);
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual(BOOKMARKED_PAGES);
+    });
+
+    test("says it removed the bookmark without Undo once Undo is turned off", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+
+      await removeBookmarkOf(page, BOOKMARKED_BOOK);
+
+      await expect(
+        notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
+      ).toBeVisible();
+      await expect(undo(page)).toHaveCount(0);
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+    });
+
+    test("puts back only the bookmark removed last when Undo follows a second removal", async ({
+      page,
+    }) => {
+      shelf.bookmark(SECOND_BOOKMARKED_BOOK);
+      await removeBookmarkOf(page, BOOKMARKED_BOOK);
+      await removeBookmarkOf(page, SECOND_BOOKMARKED_BOOK);
+      const second = notice(
+        page,
+        `Bookmark removed from ${shelf.titleOf(SECOND_BOOKMARKED_BOOK)}`,
+      );
+      await expect(second).toBeVisible();
+
+      await undo(second).tap();
+
+      await expect(undo(page)).toHaveCount(0);
+      await expect
+        .poll(() => [
+          shelf.bookmarkedPagesOf(BOOKMARKED_BOOK),
+          shelf.bookmarkedPagesOf(SECOND_BOOKMARKED_BOOK),
+        ])
+        .toEqual([[], [0]]);
     });
   },
 );

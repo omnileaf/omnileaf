@@ -1,10 +1,12 @@
 <script lang="ts" generics="Option extends string">
   import type { Snippet } from "svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import {
     RadioGroup,
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
 
   import { currentPlatform } from "#lib/page/platform.ts";
@@ -35,8 +37,18 @@
 
   const id = $props.id();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const platform = currentPlatform();
   const look = $derived(radiosLookFor(platform, android.isOn));
+
+  function leadingRowHeight(hint: string | undefined): string | false {
+    if (leading === undefined || !phone.isOn) {
+      return false;
+    }
+    return hint === undefined
+      ? "min-block-native-row"
+      : "min-block-native-row-two";
+  }
 </script>
 
 <section data-settings-group aria-labelledby="{id}-title" class={look.section}>
@@ -57,7 +69,7 @@
         value={option}
         aria-labelledby="{id}-{option}-label"
         aria-describedby={hint === undefined ? undefined : `${id}-${option}`}
-        class={look.row}
+        class={cn(look.row, leadingRowHeight(hint))}
       >
         <span
           aria-hidden="true"

@@ -114,14 +114,58 @@ test("opens Volume 3 of Sample Series 04 on its saved page beside its neighbours
   expect(opened.next?.title).toBe("Volume 4");
 });
 
+const VOLUME_3_START_PAGE = 13;
+
+async function openVolume3(backend: FakeBackend, page = VOLUME_3_START_PAGE) {
+  await backend.readingRestored(sampleBookId(4, 3), page, 0, "opened");
+}
+
 test("keeps the page last shown, so the series carries on from it", async () => {
   const { backend, emitted } = backendFor();
+  await openVolume3(backend);
 
   await backend.pageShown(sampleBookId(4, 3), 40, 0);
   const overview = await backend.seriesOverview(sampleSeriesId(4));
 
-  expect(overview.upNext?.reading).toEqual({ state: "started", page: 40 });
+  expect(overview.upNext?.reading).toEqual({ state: "started", page: 41 });
   expect(emitted).toContain("reading-saved");
+});
+
+const VOLUME_3_LAST_PAGE = 191;
+
+test("marks a volume read once its last page is shown, so the series carries on from the next", async () => {
+  const { backend } = backendFor();
+  const before = await backend.seriesOverview(sampleSeriesId(4));
+  await openVolume3(backend);
+
+  await backend.pageShown(sampleBookId(4, 3), VOLUME_3_LAST_PAGE, 0);
+  const after = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect({
+    title: after.upNext?.title,
+    readCount: after.readCount - before.readCount,
+    volumesRead:
+      (after.volumesRead?.read ?? 0) - (before.volumesRead?.read ?? 0),
+  }).toEqual({ title: "Volume 4", readCount: 1, volumesRead: 1 });
+});
+
+test("leaves a started volume unread when the reader opens it on its last page", async () => {
+  const { backend } = backendFor();
+
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 3");
+});
+
+test("marks a volume read once the reader turns forward from the last page it opened on", async () => {
+  const { backend } = backendFor();
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+
+  await backend.turnedPastEnd(sampleBookId(4, 3));
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 4");
 });
 
 test("marks books read and says the library changed", async () => {
@@ -614,20 +658,29 @@ const STRIP_CHAPTERS_RESET = [
 const STRIP_RESET_PAGE = 1;
 const STRIP_TITLE = "Sample Series 20";
 
+async function showPageFromOne(
+  backend: FakeBackend,
+  book: string,
+  pageFromOne: number,
+) {
+  await backend.readingRestored(book, pageFromOne, 0, "opened");
+  await backend.pageShown(book, pageFromOne - 1, 0);
+}
+
 async function leaveStripPagesLeft(backend: FakeBackend, pagesLeft: number) {
   for (const chapter of STRIP_CHAPTERS_RESET) {
-    await backend.pageShown(
+    await showPageFromOne(
+      backend,
       sampleBookId(STRIP_SERIES_NUMBER, chapter),
       STRIP_RESET_PAGE,
-      0,
     );
   }
   const leftOutsideLast =
     STRIP_CHAPTERS_RESET.length * (STRIP_CHAPTER_PAGES - STRIP_RESET_PAGE);
-  await backend.pageShown(
+  await showPageFromOne(
+    backend,
     sampleBookId(STRIP_SERIES_NUMBER, STRIP_LAST_CHAPTER),
     STRIP_CHAPTER_PAGES - (pagesLeft - leftOutsideLast),
-    0,
   );
 }
 
