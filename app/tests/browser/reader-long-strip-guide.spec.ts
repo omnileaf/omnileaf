@@ -23,6 +23,7 @@ const CARD_LIFT = 16;
 const CARD_PADDING = 16;
 const CARD_BORDER = 1;
 const TEXT_BUTTON_HEIGHT = 40;
+const TOUCH_TARGET = 48;
 
 test.use({ backend: TALL_PAGES });
 
@@ -42,6 +43,17 @@ async function openStrip(
 
 function stripFound(page: Page): Locator {
   return page.getByRole("note", { name: "Opened as a long strip" });
+}
+
+function touchTargetHeight(button: Locator): Promise<number> {
+  return button.evaluate((element) => {
+    const target = getComputedStyle(element, "::before");
+    return (
+      element.getBoundingClientRect().height -
+      Number.parseFloat(target.top) -
+      Number.parseFloat(target.bottom)
+    );
+  });
 }
 
 function guide(page: Page): Locator {
@@ -142,11 +154,33 @@ test(
       TEXT_BUTTON_HEIGHT,
       TEXT_BUTTON_HEIGHT,
     ]);
+    expect([
+      await touchTargetHeight(change),
+      await touchTargetHeight(done),
+    ]).toEqual([TOUCH_TARGET, TOUCH_TARGET]);
     await expect(change).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(done).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(stripFound(page).locator("svg, [data-icon]")).toHaveCount(0);
     await expect(
       page.locator('[data-tap-zones] > button[aria-label="Show the controls"]'),
     ).toHaveCount(1);
+  },
+);
+
+test(
+  "draws the tap guide's Got it 40 tall with a 48 touch target on an Android phone",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "android" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look",
+    );
+    await openStrip(page, { [STRIP_FOUND_KEY]: "seen" });
+    const done = guide(page).getByRole("button", { name: "Got it" });
+
+    const drawn = await boxOf(done);
+
+    expect(drawn.height).toBe(TEXT_BUTTON_HEIGHT);
+    expect(await touchTargetHeight(done)).toBe(TOUCH_TARGET);
   },
 );
