@@ -198,7 +198,7 @@ test("says the page reading has got to in a paged chapter", async () => {
     .toBeVisible();
 });
 
-test("names only the chapter of a long strip whose pages aren't counted", async () => {
+test("says the page of a long strip's chapter whose pages aren't counted", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   followCorePlatform("android");
 
@@ -216,6 +216,6 @@ test("names only the chapter of a long strip whose pages aren't counted", async 
   });
 
   await expect
-    .element(screen.getByText("Chapter 138", { exact: true }))
+    .element(screen.getByText("Chapter 138, page 1", { exact: true }))
     .toBeVisible();
 });

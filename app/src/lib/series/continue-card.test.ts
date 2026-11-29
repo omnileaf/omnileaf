@@ -5,6 +5,7 @@ import type { VolumesRead } from "#lib/ipc/bindings.ts";
 import {
   countedByVolumes,
   howFarThrough,
+  longStripWhere,
   placeInChapter,
   SERIES_CONTINUE_WORDS,
   VOLUME_CONTINUE_WORDS,
@@ -107,4 +108,19 @@ test.each([
 
 test("says no place in a chapter of no pages", () => {
   expect(placeInChapter(1, 0)).toBeUndefined();
+});
+
+test("says how far into a long strip's chapter reading has got", () => {
+  expect(longStripWhere("Chapter 138", 33, 64)).toBe("Chapter 138, halfway");
+});
+
+test("says the page of a long strip's chapter whose pages aren't counted", () => {
+  expect([
+    longStripWhere("Chapter 138", 41, null),
+    longStripWhere("Chapter 138", 41, 0),
+  ]).toEqual(["Chapter 138, page 41", "Chapter 138, page 41"]);
+});
+
+test("names only the chapter of a long strip when no page is known", () => {
+  expect(longStripWhere("Chapter 138", null, 64)).toBe("Chapter 138");
 });

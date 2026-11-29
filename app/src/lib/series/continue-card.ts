@@ -88,3 +88,17 @@ export function placeInChapter(
   const share = (page - MIDDLE_OF_A_PAGE) / pages;
   return howFarThrough(Math.min(1, Math.max(0, share)));
 }
+
+export function longStripWhere(
+  title: string,
+  page: number | null,
+  pages: number | null,
+): string {
+  if (page === null) {
+    return title;
+  }
+  const where = pages === null ? undefined : placeInChapter(page, pages);
+  return where === undefined
+    ? m.series_continue_where_unknown({ title, page })
+    : m.series_continue_how_far({ title, where });
+}
