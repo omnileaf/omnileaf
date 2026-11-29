@@ -13,7 +13,11 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import {
+  freshSampleLibraryOn,
+  sampleLibraryOn,
+  serveSampleArt,
+} from "./screens.ts";
 
 const LIBRARY = "/";
 const HISTORY = "/history";
@@ -187,7 +191,15 @@ async function expectPageBackAndGestureAgree(
   await expect(page).toHaveURL(origin);
 }
 
-test.use({ backend: sampleLibraryOn("android") });
+const onAndroid = freshSampleLibraryOn("android");
+const onLinux = freshSampleLibraryOn("linux");
+
+test.use({ backend: onAndroid.backend });
+
+test.beforeEach(() => {
+  onAndroid.startAfresh();
+  onLinux.startAfresh();
+});
 
 test.describe(
   "going back from the reader on an Android phone",
@@ -440,7 +452,7 @@ test.describe(
   "going back from the reader on every platform",
   { tag: "@native" },
   () => {
-    test.use({ backend: sampleLibraryOn("linux") });
+    test.use({ backend: onLinux.backend });
 
     test.beforeEach(async ({ page }) => {
       await serveSampleArt(page);
