@@ -5,6 +5,7 @@ import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   EXPANDED_MIN_WIDTH,
   expect,
   MEDIUM_MIN_WIDTH,
@@ -27,6 +28,12 @@ const FOLDER: MissingFolder = {
   hiddenSeries: 0,
   isShownAnyway: true,
 };
+
+const PHONE_WIDTH = 390;
+const CARD_INSET = 32;
+const CARD_HEIGHT = 164;
+const CARD_TITLE_LINE = 20;
+const CARD_TO_UP_NEXT = 24;
 
 let asked: string[] = [];
 let missingAnswers: (MissingFolder | null)[] = [];
@@ -108,6 +115,27 @@ test.describe(
       await expect(
         page.getByRole("region", { name: "About" }).getByText("Not connected"),
       ).toBeVisible();
+    });
+
+    test("insets the warning 32px from each edge, 24px above Up next", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES_ID}`);
+      const warning = await boxOf(card(page));
+      const title = await boxOf(
+        card(page).getByText(`${SERIES_TITLE} isn’t connected`),
+      );
+      const upNext = await boxOf(
+        page
+          .locator("[role=region]")
+          .filter({ has: page.getByRole("heading", { name: "Up next" }) }),
+      );
+
+      expect(warning.x).toBe(CARD_INSET);
+      expect(PHONE_WIDTH - (warning.x + warning.width)).toBe(CARD_INSET);
+      expect(title.height).toBe(CARD_TITLE_LINE);
+      expect(warning.height).toBe(CARD_HEIGHT);
+      expect(upNext.y - (warning.y + warning.height)).toBe(CARD_TO_UP_NEXT);
     });
 
     test("finds the folder from the card", async ({ page }) => {
