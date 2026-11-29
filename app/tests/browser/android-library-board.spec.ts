@@ -349,6 +349,19 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       ).toBeVisible();
       await expect(header.getByRole("button")).toHaveCount(1);
     });
+
+    test("leaves Select series out of More when there is nothing to select", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await page.getByRole("button", { name: "More for the library" }).click();
+
+      await expect(page.getByRole("menuitem")).not.toHaveCount(0);
+      await expect(
+        page.getByRole("menuitem", { name: "Select series" }),
+      ).toHaveCount(0);
+    });
   });
 
   test.describe("when it fails to load", () => {

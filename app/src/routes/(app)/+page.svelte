@@ -1512,9 +1512,6 @@
           bind:trigger={moreTrigger}
           folded={undefined}
           {keepsLabels}
-          onSelect={() => {
-            selection.begin();
-          }}
         />
       {/if}
     {/snippet}
