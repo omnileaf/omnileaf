@@ -21,10 +21,7 @@ function partOf(piece: string): JoinedPart {
   return { kind: "joiner", text: piece };
 }
 
-export function titleAndBody(
-  title: string,
-  body: string,
-): readonly JoinedPart[] {
+export function titleAndBody(title: string): readonly JoinedPart[] {
   const join = ENDS_A_SENTENCE.test(title)
     ? m.notice_sentence_and_body
     : m.notice_title_and_body;

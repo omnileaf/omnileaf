@@ -146,7 +146,7 @@
       >
         {#if runsTitleIntoBody && typeof title === "string" && body !== undefined}
           <div class={["text-label", look.body]}>
-            {#each titleAndBody(title, body) as part, index (index)}
+            {#each titleAndBody(title) as part, index (index)}
               {#if part.kind === "title"}
                 <p class={["inline text-label", look.title]}>{title}</p>
               {:else if part.kind === "body"}

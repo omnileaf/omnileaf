@@ -18,7 +18,7 @@ function shown(parts: readonly JoinedPart[], title: string, body: string) {
 }
 
 function words(title: string, body: string): string {
-  return shown(titleAndBody(title, body), title, body);
+  return shown(titleAndBody(title), title, body);
 }
 
 test("runs a title into its body as one paragraph, closing the title with a full stop", () => {
@@ -51,9 +51,7 @@ test.each([
 );
 
 test("keeps the title and the body each in one part of their own, so each is read once", () => {
-  const kinds = titleAndBody("Details saved", "Your changes stay.").map(
-    (part) => part.kind,
-  );
+  const kinds = titleAndBody("Details saved").map((part) => part.kind);
 
   expect(kinds.filter((kind) => kind === "title")).toHaveLength(1);
   expect(kinds.filter((kind) => kind === "body")).toHaveLength(1);
