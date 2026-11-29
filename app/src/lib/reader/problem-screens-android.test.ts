@@ -590,3 +590,27 @@ test("draws an unsupported file's Hide files like this with the Material icon at
     20, 20,
   ]);
 });
+
+test("draws a missing book that still names its series with a 48px plain icon and the series in the back bar", async () => {
+  await onAndroid();
+  const screen = await render(BookProblem, {
+    kind: "missing",
+    place: place(),
+    wayBack: seriesWayBackOf(place()),
+    onBack: leavesNowhere,
+    platform: "android",
+    onShowFile: () => undefined,
+  });
+
+  const media = drawn(
+    screen.container.querySelector("[data-slot=empty-media]"),
+  );
+
+  expect(sizeOf(media)).toEqual([48, 48]);
+  expect(getComputedStyle(media).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  await expect
+    .element(
+      screen.getByRole("navigation").getByText("Sample Series 04").first(),
+    )
+    .toBeVisible();
+});
