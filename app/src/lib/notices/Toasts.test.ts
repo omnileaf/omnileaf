@@ -795,7 +795,7 @@ test("stacks an Android phone warning's action under its words, 8px from the end
   expect(dismiss.left - title.right).toBeGreaterThanOrEqual(SNACKBAR.gap);
 });
 
-test("stacks an Android phone notice with a body and an action under its words, title over body", async () => {
+test("keeps a stacked Android phone notice's title and body on two lines, as the stacked frame draws them, with the action under them", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
   notices.show({ ...READY, action: START_OVER });
@@ -811,6 +811,11 @@ test("stacks an Android phone notice with a body and an action under its words, 
     toast.getByRole("button", { name: START_OVER.label }).element(),
   );
 
+  expect(
+    toast.getByText(`${READY.title}. ${READY.body ?? ""}`).elements(),
+  ).toEqual([]);
+  expect(title.width).toBeGreaterThan(1);
+  expect(body.width).toBeGreaterThan(1);
   expect(body.top).toBeCloseTo(title.bottom, 0);
   expect(action.top).toBeGreaterThanOrEqual(body.bottom);
   expect(card.right - action.right).toBeCloseTo(SNACKBAR.end, 0);
