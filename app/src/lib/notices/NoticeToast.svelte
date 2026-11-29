@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import type { Notice, NoticeTone, ToastHandle } from "./notices";
   import ToastCard, { TOAST_ICON_SIZE } from "./ToastCard.svelte";
@@ -13,10 +14,16 @@
 
   let { notice, toast }: { notice: Notice; toast: ToastHandle } = $props();
 
-  const look = toastLook(currentPlatform());
+  const platform = currentPlatform();
+  const look = toastLook(platform);
+  const width = new WindowWidth();
 
+  const isSnackbarWithTwoLines = $derived(
+    phoneOf(platform, width.current) === "android" && notice.body !== undefined,
+  );
   const actionUnderWords = $derived(
-    notice.tone === "warning" && look.putsWarningActionUnderWords
+    (notice.tone === "warning" && look.putsWarningActionUnderWords) ||
+      isSnackbarWithTwoLines
       ? notice.action
       : undefined,
   );

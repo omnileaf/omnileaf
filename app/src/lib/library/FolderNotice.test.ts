@@ -361,7 +361,14 @@ test("shows no finding toast on Android and still reports the result", async () 
 
   const added = toastSaying("Added 7 books from Sample Library");
   await expect.element(added).toBeVisible();
-  await expect.element(added.getByText(/2 /)).toBeVisible();
+  await expect
+    .element(
+      added.getByText(
+        "Added 7 books from Sample Library. Couldn't read 2 books in it.",
+        { exact: true },
+      ),
+    )
+    .toBeVisible();
   expect(iconColourOf(added)).toBe(colourOf("--android-inverse-primary"));
 });
 

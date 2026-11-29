@@ -1469,7 +1469,7 @@
   <UpdateBanner
     checking={updateCheck}
     release={updateCheck.shownRelease}
-    class="mbe-sm"
+    class="mbe-sm android:max-medium:mbs-sm android:max-medium:mbe-none"
   />
 {/if}
 <div
