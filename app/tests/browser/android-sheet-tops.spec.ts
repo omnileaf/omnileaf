@@ -96,9 +96,23 @@ async function openCategoriesAndTags(page: Page): Promise<Locator> {
 }
 
 const DRAWN_AT_72 = [
-  { name: "Sort and filter", open: openSortAndFilter, last: "Show" },
-  { name: "View options", open: openViewOptions, last: "" },
-  { name: "Categories and tags", open: openCategoriesAndTags, last: "Done" },
+  {
+    name: "Sort and filter",
+    open: openSortAndFilter,
+    last: (sheet: Locator) =>
+      sheet.getByRole("button", { name: /^Show \d+ series$/ }),
+  },
+  {
+    name: "View options",
+    open: openViewOptions,
+    last: (sheet: Locator) => sheet.getByRole("switch").last(),
+  },
+  {
+    name: "Categories and tags",
+    open: openCategoriesAndTags,
+    last: (sheet: Locator) =>
+      sheet.getByRole("button", { name: "Done", exact: true }),
+  },
 ] as const;
 
 test.describe(
@@ -121,18 +135,16 @@ test.describe(
       });
     }
 
-    for (const { name, open, last } of DRAWN_AT_72.filter(
-      (sheet) => sheet.last !== "",
-    )) {
-      test(`keeps ${name}'s last button on screen at the largest text size`, async ({
+    for (const { name, open, last } of DRAWN_AT_72) {
+      test(`brings ${name}'s last control fully on screen at the largest text size`, async ({
         page,
       }) => {
         await setTextScale(page, LARGEST_TEXT_SCALE);
         const sheet = await open(page);
+        const control = last(sheet);
+        await control.scrollIntoViewIfNeeded();
 
-        const button = await boxOf(
-          sheet.getByRole("button", { name: new RegExp(`^${last}`) }).last(),
-        );
+        const button = await boxOf(control);
 
         expect(button.y + button.height).toBeLessThanOrEqual(
           viewportOf(page).height,

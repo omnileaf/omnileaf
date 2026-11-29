@@ -46,7 +46,7 @@ async function sharesOf(group: Locator): Promise<number[]> {
 }
 
 test.describe(
-  "a series' sort and filter sheet as Flow 1 draws it on an Android phone",
+  "the order names and padding of a series' sort and filter sheet on an Android phone",
   { tag: "@native" },
   () => {
     test.use({
