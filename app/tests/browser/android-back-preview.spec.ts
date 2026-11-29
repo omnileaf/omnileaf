@@ -111,9 +111,17 @@ async function expectNoPreviewLeft(page: Page): Promise<void> {
   await expect(page.locator("[data-leaving-screen]")).toHaveCount(0);
 }
 
-async function expectArrivedAt(page: Page, path: string): Promise<void> {
+async function expectArrivedAt(
+  page: Page,
+  path: string,
+  heading: string,
+): Promise<void> {
   await expect(page).toHaveURL(path);
-  await expect(page.getByRole("main").locator("h1").first()).toBeFocused();
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("heading", { level: 1, name: heading, exact: true }),
+  ).toBeFocused();
 }
 
 async function pauseTheClock(page: Page): Promise<void> {
@@ -242,7 +250,7 @@ test("lets the page leave and settles the page behind in its place once back goe
 
   await page.goBack();
 
-  await expectArrivedAt(page, SETTINGS);
+  await expectArrivedAt(page, SETTINGS, SETTINGS_TITLE);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
   await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
@@ -320,7 +328,7 @@ test("leaves no preview once back goes through, even when the gesture's last mov
 
   await page.goBack();
   await gesture(swipe(0.6));
-  await expectArrivedAt(page, SETTINGS);
+  await expectArrivedAt(page, SETTINGS, SETTINGS_TITLE);
   await page.clock.runFor(COMMIT_PLAYED_MS);
 
   await expectNoPreviewLeft(page);
@@ -610,7 +618,7 @@ test.describe("going back to a list scrolled down", () => {
 
       await page.goBack();
 
-      await expectArrivedAt(page, LIBRARY);
+      await expectArrivedAt(page, LIBRARY, heading);
       await page.clock.runFor(COMMIT_PLAYED_MS);
       await expectNoPreviewLeft(page);
       await page.clock.resume();
@@ -642,7 +650,7 @@ test.describe("going back to a list scrolled down", () => {
     }) => {
       await page.setViewportSize(PHONE);
       await page.goto(LIBRARY);
-      await headingOf(page);
+      const heading = await headingOf(page);
       await scrollListDown(page, LIBRARY_DOWN);
       const handle = page.locator("[data-fast-scroll-handle]");
       await expect(handle).toBeVisible();
@@ -654,7 +662,7 @@ test.describe("going back to a list scrolled down", () => {
 
       await page.goBack();
 
-      await expectArrivedAt(page, LIBRARY);
+      await expectArrivedAt(page, LIBRARY, heading);
       await page.clock.runFor(COMMIT_PLAYED_MS);
       await expectNoPreviewLeft(page);
       await page.clock.resume();
@@ -732,7 +740,7 @@ test.describe("going back to a page that takes a while to load", () => {
     await expect(page.locator("[data-leaving-screen]")).toHaveCount(0);
 
     releaseReads();
-    await expectArrivedAt(page, PRIVACY);
+    await expectArrivedAt(page, PRIVACY, PRIVACY_TITLE);
     await expect(page.locator("[data-leaving-screen]")).toBeAttached();
     await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
     await expect(page.locator("[data-leaving-screen]")).toBeAttached();
