@@ -85,6 +85,50 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
       ),
     ).toBeGreaterThanOrEqual(36);
   });
+
+  test("draws each row's leading icon in the muted colour and Copy as a 40px button 24px in from the end", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about");
+    const row = page.getByRole("link", { name: /Report a problem/ });
+    const hint = row.getByText(/^Nothing is sent until you choose where/);
+    const copy = page.getByRole("button", { name: "Copy version details" });
+    const copyBox = await boxOf(copy);
+    const main = await boxOf(page.getByRole("main"));
+
+    await expect(row.locator("[data-icon]").first()).toHaveCSS(
+      "color",
+      await hint.evaluate((element) => getComputedStyle(element).color),
+    );
+    expect(copyBox).toMatchObject({ width: 40, height: 40 });
+    expect(main.x + main.width - (copyBox.x + copyBox.width)).toBeCloseTo(
+      24,
+      0,
+    );
+  });
+
+  test("pads the head block 24px, the name 16px under the icon and a 14/20 version line 8px under it", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about");
+    const title = await boxOf(page.getByRole("heading", { level: 1 }));
+    const icon = await boxOf(page.getByRole("main").locator("img").first());
+    const name = await boxOf(
+      page.getByRole("heading", { name: "Omnileaf", level: 2 }),
+    );
+    const version = page.getByText(/^Version \d/);
+    const versionBox = await boxOf(version);
+    const firstRow = await boxOf(
+      page.getByRole("link", { name: /Report a problem/ }),
+    );
+
+    expect(icon.y - (title.y + title.height)).toBeCloseTo(24, 0);
+    expect(name.y - (icon.y + icon.height)).toBeCloseTo(16, 0);
+    expect(versionBox.y - (name.y + name.height)).toBeCloseTo(8, 0);
+    await expect(version).toHaveCSS("font-size", "14px");
+    await expect(version).toHaveCSS("line-height", "20px");
+    expect(firstRow.y - (versionBox.y + versionBox.height)).toBeCloseTo(24, 0);
+  });
 });
 
 const CHECKED_SCREENS = [

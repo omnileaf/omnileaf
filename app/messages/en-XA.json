@@ -833,6 +833,7 @@
   "history_remove": "⟦Ŕéɱöṽé ƒŕöɱ Ĥíšţöŕý········⟧",
   "history_remove_shortcut": "⟦Ðéļ··⟧",
   "history_removed": "⟦Ŕéɱöṽéð ƒŕöɱ Ĥíšţöŕý········⟧",
+  "history_undo_off": "⟦Ûñðö íš öƒƒ íñ Šéţţíñĝš › Áðṽáñçéð.··············⟧",
   "history_open_the_series": "⟦Öþéñ ţĥé šéŕíéš······⟧",
   "history_continue_reading": "⟦Çöñţíñûé ŕéáðíñĝ·······⟧",
   "history_no_match": "⟦Ñöţĥíñĝ íñ Ĥíšţöŕý ɱáţçĥéš “{text}”··············⟧",
@@ -1355,6 +1356,7 @@
   "library_files_icloud_drive": "⟦íÇļöûð Ðŕíṽé·····⟧",
   "library_android_internal_storage": "⟦Íñţéŕñáļ šţöŕáĝé·······⟧",
   "library_android_sd_card": "⟦ŠÐ çáŕð···⟧",
+  "library_android_app_storage": "⟦Áþþ šţöŕáĝé·····⟧",
   "library_files_on_my_iphone": "⟦Öñ Ṁý íÞĥöñé·····⟧",
   "library_files_on_my_ipad": "⟦Öñ Ṁý íÞáð····⟧",
   "first_launch_drop_title": "⟦Ðŕöþ ƒöļðéŕš ĥéŕé·······⟧",
@@ -1390,6 +1392,7 @@
   "first_launch_choices_appearance_help_phone": "⟦Ļíĝĥţ öŕ ðáŕķ, öŕ ƒöļļöŵ ýöûŕ þĥöñé.···············⟧",
   "first_launch_choices_appearance_help_tablet": "⟦Ļíĝĥţ öŕ ðáŕķ, öŕ ƒöļļöŵ ţĥíš ðéṽíçé.···············⟧",
   "first_launch_choices_appearance_help_desktop": "⟦Ļíĝĥţ öŕ ðáŕķ, öŕ ƒöļļöŵ ýöûŕ çöɱþûţéŕ.················⟧",
+  "first_launch_choices_learn_speed_help": "⟦Ƒöŕ ţíɱé ļéƒţ áñð áûţö šçŕöļļ áţ ýöûŕ þáçé.··················⟧",
   "first_launch_choices_adult": "⟦18+ çöṽéŕš····⟧",
   "first_launch_choices_open_files": "⟦Öþéñ çöɱíç áñð ƀööķ ƒíļéš ŵíţĥ Öɱñíļéáƒ················⟧",
   "first_launch_choices_open_files_help": "⟦Ðöûƀļé-çļíçķ á ƒíļé íñ ýöûŕ ƒíļé ɱáñáĝéŕ ţö ŕéáð íţ ĥéŕé.·······················⟧",
@@ -1504,13 +1507,17 @@
   "stand_in_series": "⟦Šéŕíéš {number}······⟧",
   "stand_in_book": "⟦{series} · Ɓööķ {number}··········⟧",
   "stand_in_series_book": "⟦Ɓööķ {number}······⟧",
+  "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",
   "stand_in_tag": "⟦Ţáĝ {number}·····⟧",
   "stand_in_summary": "⟦Á šţáñð-íñ šûɱɱáŕý šĥöŵš ĥéŕé ŵĥíļé Šçŕééñšĥöţ ɱöðé íš öñ.························⟧",
   "stand_in_folder": "⟦Ƒöļðéŕ {number}······⟧",
+  "stand_in_file": "⟦Ƒíļé {number}······⟧",
   "notice_dismiss": "⟦Ðíšɱíšš···⟧",
   "notice_region": "⟦Ñöţíƒíçáţíöñš······⟧",
+  "notice_title_and_body": "⟦{title}. {body}······⟧",
+  "notice_sentence_and_body": "⟦{title} {body}······⟧",
   "settings_sections_label": "⟦Šéţţíñĝš šéçţíöñš·······⟧",
   "undo_action": "⟦Ûñðö··⟧",
   "undo_shortcut_control": "⟦Çţŕļ Ž···⟧",
@@ -2132,6 +2139,7 @@
       }
     }
   ],
+  "creator_no_series": "⟦Ñö šéŕíéš íñ ýöûŕ ļíƀŕáŕý··········⟧",
   "creator_series_list": "⟦Šéŕíéš ƀý {name}·······⟧",
   "creator_empty": "⟦Ñö šéŕíéš ƀý {name} íñ ýöûŕ ļíƀŕáŕý··············⟧",
   "creator_empty_body": "⟦Ţĥéíŕ ƒíļéš ɱáý ĥáṽé ɱöṽéð öŕ ƀééñ ŕéɱöṽéð. Ñöţĥíñĝ éļšé íñ ýöûŕ ļíƀŕáŕý ĥáš çĥáñĝéð.··································⟧",
@@ -2147,10 +2155,15 @@
   "series_show_folder": "⟦Šĥöŵ ţĥé ƒöļðéŕ······⟧",
   "series_show_in_folder": "⟦Šĥöŵ íñ ƒöļðéŕ······⟧",
   "series_no_match": "⟦Ñö ƀööķ íñ ţĥíš šéŕíéš ɱáţçĥéš “{search}”.·················⟧",
+  "series_no_volume_match": "⟦Ñö ṽöļûɱé ɱáţçĥéš “{search}”.············⟧",
+  "series_no_chapter_match": "⟦Ñö çĥáþţéŕ ɱáţçĥéš “{search}”.············⟧",
+  "series_no_special_match": "⟦Ñö šþéçíáļ ɱáţçĥéš “{search}”.············⟧",
   "series_find_book": "⟦Ƒíñð á ƀööķ·····⟧",
   "series_sort": "⟦Šöŕţ: {order}······⟧",
   "series_order_first_first": "⟦Íñ öŕðéŕ····⟧",
   "series_order_last_first": "⟦Ļášţ ƒíŕšţ····⟧",
+  "series_order_newest_first": "⟦Ñéŵéšţ ƒíŕšţ·····⟧",
+  "series_ordered_line": "⟦{order} · {line}·······⟧",
   "series_column_book": "⟦Ɓööķ··⟧",
   "series_column_added": "⟦Áððéð··⟧",
   "series_column_progress": "⟦Þŕöĝŕéšš····⟧",
@@ -2229,6 +2242,30 @@
       "declarations": ["input read", "local formattedRead = read: number"],
       "match": {
         "*": "⟦{formattedRead} ŕéáð········⟧"
+      }
+    }
+  ],
+  "series_in_folder_and_read": [
+    {
+      "declarations": [
+        "input inFolder",
+        "input read",
+        "local formattedInFolder = inFolder: number",
+        "local formattedRead = read: number"
+      ],
+      "match": {
+        "*": "⟦{formattedInFolder} íñ ţĥé ƒöļðéŕ · {formattedRead} ŕéáð·······················⟧"
+      }
+    }
+  ],
+  "series_after_volume": [
+    {
+      "declarations": [
+        "input number",
+        "local formattedNumber = number: number"
+      ],
+      "match": {
+        "*": "⟦Áƒţéŕ Ṽöļûɱé {formattedNumber}············⟧"
       }
     }
   ],
@@ -2440,7 +2477,7 @@
   "edit_details_changed_summary": "⟦šûɱɱáŕý···⟧",
   "edit_details_changed_adult_mark": "⟦ţĥé 18+ ɱáŕķ·····⟧",
   "edit_details_saved": "⟦Ðéţáíļš šáṽéð······⟧",
-  "edit_details_saved_note": "⟦Ýöûŕ çĥáñĝéš šĥöŵ öñļý íñ Öɱñíļéáƒ··············⟧",
+  "edit_details_saved_note": "⟦Ýöûŕ çĥáñĝéš šĥöŵ öñļý íñ Öɱñíļéáƒ.··············⟧",
   "series_show_the_folder": "⟦Šĥöŵ ţĥé ƒöļðéŕ······⟧",
   "series_reading_state": "⟦Ŕéáðíñĝ šţáţé: {state}·········⟧",
   "series_state_unread": "⟦Ûñŕéáð···⟧",
@@ -2675,7 +2712,6 @@
     }
   ],
   "reading_long_strip_speed_help": "⟦Ţĥé šþééð éṽéŕý ļöñĝ šţŕíþ šţáŕţš áţ, ƒŕöɱ {slowest} ţö {fastest} šçŕééñš á ɱíñûţé. Çĥáñĝé íţ ŵĥíļé ŕéáðíñĝ áñð ţĥáţ šéŕíéš ķééþš íţš öŵñ.························································⟧",
-  "reader_auto_scroll_rate": "⟦Šçŕééñš á ɱíñûţé·······⟧",
   "reader_auto_scroll_rate_value": "⟦Šçŕééñš á ɱíñûţé: {count}··········⟧",
   "reader_save_speed_for": "⟦Šáṽé ţĥé šþééð ƒöŕ········⟧",
   "reader_speed_saved_for_series": "⟦Šáṽéð ƒöŕ {series} öñļý. {slowest} ţö {fastest} šçŕééñš á ɱíñûţé.··························⟧",

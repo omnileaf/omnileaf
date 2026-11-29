@@ -15,6 +15,7 @@
     SeriesBookListing,
     SeriesSection,
     SortDirection,
+    VolumesRead,
   } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
@@ -35,7 +36,8 @@
     shownSection,
   } from "./section-listing";
   import type { ChapterVolumes } from "./chapter-volumes";
-  import { sectionCount, tabWords } from "./section-names";
+  import { numberedSections, sectionHeading } from "./section-heading";
+  import { tabWords } from "./section-names";
   import { showsSectionNotes } from "./section-note";
   import SectionHeading from "./SectionHeading.svelte";
   import type { ListedBooks } from "./listed-books";
@@ -48,6 +50,8 @@
     sections,
     missingVolumes,
     lastVolume,
+    volumesRead,
+    readCount,
     chapterVolumes,
     listing,
     onListing,
@@ -60,6 +64,8 @@
     sections: readonly SeriesSection[];
     missingVolumes: readonly NumberRange[];
     lastVolume: number | null;
+    volumesRead: VolumesRead | null;
+    readCount: number;
     chapterVolumes: ChapterVolumes;
     listing: SeriesBookListing;
     onListing: (change: ListingChange) => void;
@@ -80,10 +86,24 @@
   const hasHeading = $derived(hasSectionHeading(kinds, screen));
   const headingId = $props.id();
   const findFieldId = `${headingId}-find`;
-  const tabs = $derived(sectionTabs(sections, screen));
+  const headed = $derived({
+    sections,
+    missingVolumes,
+    lastVolume,
+    volumesRead,
+    readCount,
+  });
+  const tabs = $derived(
+    sectionTabs(hasHeading ? numberedSections(headed) : sections, screen),
+  );
   const section = $derived(shownSection(listing, kinds));
   const view = $derived(sectionView(listing, kinds, screen));
   let search = $state("");
+  let panelArea = $state<HTMLElement | null>(null);
+  let heldPanel = $state<number | undefined>();
+  const heldPanelSize = $derived(
+    heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+  );
   let isFinding = $state(false);
   let isSorting = $state(false);
   let findField = $state<HTMLInputElement | null>(null);
@@ -121,6 +141,7 @@
     },
     search,
     onSearch: (typed: string) => {
+      holdPanelWhileSearching(typed);
       search = typed;
       if (books?.list.kind === "loaded" && !books.list.isComplete) {
         void books.loadAll();
@@ -166,6 +187,7 @@
     phone: phoneOf(screen.platform, screen.width),
     onClearSearch: () => {
       search = "";
+      heldPanel = undefined;
     },
     onShowAll: () => {
       onListing({ shown: "all" });
@@ -175,6 +197,15 @@
   function closeFinding(): void {
     isFinding = false;
     search = "";
+    heldPanel = undefined;
+  }
+
+  function holdPanelWhileSearching(typed: string): void {
+    if (typed === "" || !hasHeading) {
+      heldPanel = undefined;
+    } else if (search === "" && panelArea !== null) {
+      heldPanel = Math.min(panelArea.offsetHeight, window.innerHeight);
+    }
   }
 
   async function closeSearch(): Promise<void> {
@@ -202,12 +233,12 @@
   {@render children(booksControls)}
 {/snippet}
 
-{#snippet sectionHeading(headed: SeriesSection)}
+{#snippet headingRow(shown: SeriesSection)}
   <SectionHeading
     bind:findButton
     id={headingId}
     fieldId={findFieldId}
-    heading={sectionCount(headed)}
+    heading={sectionHeading(shown.section, headed)}
     {isFinding}
     {isSorting}
     onFind={() => {
@@ -220,7 +251,7 @@
 {/snippet}
 
 {#snippet findingField()}
-  <div class="mbs-xs flex">
+  <div class="flex">
     <BookSearchBar
       bind:field={findField}
       id={findFieldId}
@@ -239,6 +270,7 @@
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
         search = "";
+        heldPanel = undefined;
         const chosenView = sectionView(
           { ...listing, section: chosen },
           kinds,
@@ -247,11 +279,11 @@
         readAfresh({ section: chosen }, readKey(chosen, chosenView));
       }
     }}
-    class="flex flex-col gap-lg"
+    class={tabsLook.stack}
   >
     <div class={tabsLook.row}>
       {#if hasHeading && headedSection !== undefined}
-        {@render sectionHeading(headedSection)}
+        {@render headingRow(headedSection)}
       {:else if tabsLook.controls === "choicesFirst" && view === "covers"}
         <SectionListingChoices {...choices} />
       {/if}
@@ -273,14 +305,25 @@
         {@render findingField()}
       {/if}
     </div>
-    <TabsContent value={section} class="flex flex-col gap-lg">
+    <TabsContent
+      bind:ref={panelArea}
+      value={section}
+      class={tabsLook.stack}
+      style={heldPanelSize === undefined
+        ? undefined
+        : `min-block-size: ${heldPanelSize}`}
+    >
       <SectionPanel {...panel} />
     </TabsContent>
   </Tabs>
 {:else if hasHeading && headedSection !== undefined}
-  <div class="flex flex-col gap-lg">
+  <div
+    bind:this={panelArea}
+    class={tabsLook.stack}
+    style:min-block-size={heldPanelSize}
+  >
     <div class={tabsLook.row}>
-      {@render sectionHeading(headedSection)}
+      {@render headingRow(headedSection)}
       {#if isFinding}
         {@render findingField()}
       {/if}

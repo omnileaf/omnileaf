@@ -147,9 +147,9 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
         [
             json!(2019),
             json!([
-                {"section": "volumes", "bookCount": 5},
-                {"section": "chapters", "bookCount": 1},
-                {"section": "specials", "bookCount": 1},
+                {"section": "volumes", "bookCount": 5, "readCount": 0},
+                {"section": "chapters", "bookCount": 1, "readCount": 0},
+                {"section": "specials", "bookCount": 1, "readCount": 0},
             ]),
             json!([
                 {"first": 2.0, "last": 2.0},
@@ -181,7 +181,7 @@ async fn counts_the_volumes_and_those_whose_every_book_is_read() {
     let served = serde_json::to_value(overview).unwrap();
     assert_eq!(
         served.get("volumesRead").cloned().unwrap(),
-        json!({"volumes": 4, "read": 1})
+        json!({"volumes": 5, "read": 1})
     );
 }
 

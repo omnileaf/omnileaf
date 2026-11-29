@@ -420,3 +420,513 @@ test.describe(
     });
   },
 );
+
+const SCOPE_UNDER_BAR = 12;
+const HEADING_UNDER_SCOPE = 12;
+const FIRST_HEADING_UNDER_BAR = 8;
+const HEADING_HEIGHT = 44;
+const SECTION_GAP = 16;
+const CHECK = 18;
+const CHIP_START = 8;
+const RESULT_HEIGHT = 88;
+const RESULT_COVER = { x: 16, width: 37, height: 56 };
+const RESULT_TEXT_START = 69;
+const NOTHING_CENTRE_UNDER_BAR = 358;
+const SYSTEM_INSET = 24;
+const FIELD_CHIP_REMOVE = 24;
+const FIELD_CHIP_END = 4;
+const TOUCH_TARGET = 48;
+const SEARCH_BAR_HEIGHT = 72;
+const TAP_OFF_CENTRE = 20;
+const CLEAR_END = 4;
+const FILTER_WORD_HEIGHT = 24;
+const NOTHING_HINT_WIDTH = 320;
+const SOURCES_BUTTON = 40;
+const SOURCES_ICON = 20;
+
+function sectionHeading(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("heading", { level: 2, name });
+}
+
+async function barEnd(page: Page): Promise<number> {
+  const bar = await boxOf(page.locator("[data-search-bar]"));
+  return bar.y + bar.height;
+}
+
+test.describe(
+  "the library's search laid out as drawn, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material search");
+    });
+
+    test("heads each start section 44px tall, 16px under the one above", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const searchFor = await boxOf(sectionHeading(page, "You can search for"));
+      const filters = await boxOf(
+        sectionHeading(page, "Type a filter to narrow"),
+      );
+      const searchables = await boxOf(
+        page
+          .getByRole("region", { name: "You can search for" })
+          .getByRole("list"),
+      );
+
+      expect(searchFor.y - (await barEnd(page))).toBe(FIRST_HEADING_UNDER_BAR);
+      expect(searchFor.height).toBe(HEADING_HEIGHT);
+      expect(filters.height).toBe(HEADING_HEIGHT);
+      expect(filters.y - (searchables.y + searchables.height)).toBe(
+        SECTION_GAP,
+      );
+    });
+
+    test("sets each filter word in 14px type on a 24px chip with a 4px corner", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const word = page.locator("code").filter({ hasText: "unread" });
+
+      await expect(word).toHaveCSS("font-size", "14px");
+      await expect(word).toHaveCSS("line-height", "20px");
+      await expect(word).toHaveCSS("border-top-left-radius", "4px");
+      await expect(word).toHaveCSS("padding-left", "6px");
+      expect((await boxOf(word)).height).toBe(FILTER_WORD_HEIGHT);
+    });
+
+    test("puts the scope chips 12px under the bar and the results heading 12px under the chips", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = await boxOf(
+        chips.getByRole("button", { name: "Everything" }),
+      );
+      const heading = await boxOf(sectionHeading(page, /^Series and books/));
+
+      expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
+      expect(heading.height).toBe(HEADING_HEIGHT);
+      expect(heading.y - (everything.y + everything.height)).toBe(
+        HEADING_UNDER_SCOPE,
+      );
+    });
+
+    test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill(NOTHING);
+      const icon = page.locator("[data-slot=empty-media]");
+      const title = page.getByRole("heading", { name: /^Nothing matches/ });
+      const hint = page.getByText("Check the spelling", { exact: false });
+      const sources = page.getByRole("button", { name: "Search your sources" });
+      const coming = page.getByText("Coming with Browse.");
+      await expect(title).toBeVisible();
+      const boxes = await Promise.all(
+        [icon, title, hint, sources, coming].map((part) => boxOf(part)),
+      );
+      const [iconBox, , , sourcesBox] = boxes;
+
+      const comingBox = boxes.at(-1);
+      const centre =
+        ((iconBox?.y ?? 0) + (comingBox?.y ?? 0) + (comingBox?.height ?? 0)) /
+        2;
+      expect(
+        Math.abs(centre - (await barEnd(page)) - NOTHING_CENTRE_UNDER_BAR),
+      ).toBeLessThanOrEqual(1);
+      for (const [index, below] of boxes.slice(1).entries()) {
+        const above = boxes[index];
+        expect(below.y - ((above?.y ?? 0) + (above?.height ?? 0))).toBe(
+          SECTION_GAP,
+        );
+      }
+      await expect(hint).toHaveCSS(
+        "max-width",
+        `${String(NOTHING_HINT_WIDTH)}px`,
+      );
+      expect(sourcesBox?.height).toBe(SOURCES_BUTTON);
+      expect((await boxOf(sources.locator("[data-icon], svg"))).width).toBe(
+        SOURCES_ICON,
+      );
+    });
+
+    test("draws a typed filter as a clear outlined chip 4px past its 24px cross", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      await field.fill("unread sample");
+      const chip = field
+        .locator("xpath=..")
+        .getByRole("listitem")
+        .filter({ hasText: "Unread" });
+      const remove = chip.getByRole("button", {
+        name: "Remove the Unread filter",
+      });
+      const chipBox = await boxOf(chip);
+      const removeBox = await boxOf(remove);
+
+      await expect(chip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(chip).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      expect([removeBox.width, removeBox.height]).toEqual([
+        FIELD_CHIP_REMOVE,
+        FIELD_CHIP_REMOVE,
+      ]);
+      expect(
+        Math.abs(
+          chipBox.x +
+            chipBox.width -
+            (removeBox.x + removeBox.width) -
+            FIELD_CHIP_END,
+        ),
+      ).toBeLessThanOrEqual(1);
+    });
+
+    test("gives each typed filter's 24px cross a 48px target that misses its neighbour's", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started sample");
+      const removes = [
+        page.getByRole("button", { name: "Remove the Unread filter" }),
+        page.getByRole("button", { name: "Remove the Started filter" }),
+      ];
+      const targets = [];
+
+      for (const remove of removes) {
+        const drawn = await boxOf(remove);
+        expect([drawn.width, drawn.height]).toEqual([
+          FIELD_CHIP_REMOVE,
+          FIELD_CHIP_REMOVE,
+        ]);
+        expect(await targetOf(remove)).toEqual({
+          width: TOUCH_TARGET,
+          height: TOUCH_TARGET,
+        });
+        const centre = drawn.x + drawn.width / 2;
+        targets.push([centre - TOUCH_TARGET / 2, centre + TOUCH_TARGET / 2]);
+      }
+      const [first, second] = targets;
+
+      expect(second?.[0] ?? 0).toBeGreaterThanOrEqual(first?.[1] ?? 0);
+    });
+
+    test("keeps the start screen still, its bar whole, while the field takes focus and text", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        localStorage.setItem(
+          "omnileaf.recentSearches",
+          JSON.stringify(
+            ["harbour gate", "unread manga", "Author A"].map((text) => ({
+              text,
+              atMs: Date.now(),
+            })),
+          ),
+        );
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      const scrolled = () =>
+        page.evaluate(() =>
+          Math.max(
+            window.scrollY,
+            ...[...document.querySelectorAll("*")].map(
+              (element) => element.scrollTop,
+            ),
+          ),
+        );
+
+      const bar = page.locator("[data-search-bar]");
+
+      expect((await boxOf(bar)).height).toBe(SEARCH_BAR_HEIGHT);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      ).toBe(0);
+      await field.focus();
+      expect(await scrolled()).toBe(0);
+      await field.pressSequentially("ha");
+      expect(await scrolled()).toBe(0);
+    });
+
+    for (const offset of [-TAP_OFF_CENTRE, TAP_OFF_CENTRE]) {
+      test(`removes a typed filter from a tap ${String(Math.abs(offset))}px ${offset < 0 ? "above" : "below"} its cross`, async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("unread sample");
+        const remove = page.getByRole("button", {
+          name: "Remove the Unread filter",
+        });
+        const cross = await boxOf(remove);
+        const finger = {
+          x: cross.x + cross.width / 2,
+          y: cross.y + cross.height / 2 + offset,
+        };
+        const devtools = await page.context().newCDPSession(page);
+
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [finger],
+        });
+        await devtools.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+
+        await expect(remove).toHaveCount(0);
+      });
+    }
+
+    test("wraps many typed filters onto 48px rows inside a growing field, with nothing to scroll", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started finished sample");
+      const row = page.getByRole("list", { name: "Filters" });
+      await expect(row.getByRole("listitem")).toHaveCount(3);
+
+      const sizes = await row.evaluate((list) => ({
+        scrollHeight: list.scrollHeight,
+        clientHeight: list.clientHeight,
+        scrollWidth: list.scrollWidth,
+        clientWidth: list.clientWidth,
+      }));
+      const crosses = await Promise.all(
+        (await row.getByRole("button").all()).map((cross) => boxOf(cross)),
+      );
+      const rowTops = [...new Set(crosses.map((cross) => cross.y))].sort(
+        (above, below) => above - below,
+      );
+      const listBox = await boxOf(row);
+      const bar = await boxOf(page.locator("[data-search-bar]"));
+
+      expect(sizes.scrollHeight).toBe(sizes.clientHeight);
+      expect(sizes.scrollWidth).toBe(sizes.clientWidth);
+      expect(rowTops.length).toBeGreaterThan(1);
+      for (const [index, top] of rowTops.slice(1).entries()) {
+        expect(top - (rowTops[index] ?? 0)).toBe(TOUCH_TARGET);
+      }
+      expect((rowTops[0] ?? 0) + FIELD_CHIP_REMOVE / 2 - TOUCH_TARGET / 2).toBe(
+        listBox.y,
+      );
+      expect(listBox.y + listBox.height).toBeLessThanOrEqual(
+        bar.y + bar.height,
+      );
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const clear = await boxOf(
+        page
+          .locator("[data-search-bar]")
+          .getByRole("button", { name: "Clear" }),
+      );
+
+      expect((page.viewportSize()?.width ?? 0) - (clear.x + clear.width)).toBe(
+        CLEAR_END,
+      );
+    });
+
+    test("starts each result list under its heading and heads chapter titles 16px under the series", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const seriesHeading = await boxOf(
+        sectionHeading(page, /^Series and books/),
+      );
+      const series = await boxOf(
+        page.getByRole("listbox", { name: "Series found" }),
+      );
+      const chapters = await boxOf(sectionHeading(page, /^Chapter titles/));
+
+      expect(series.y).toBe(seriesHeading.y + seriesHeading.height);
+      expect(chapters.y - (series.y + series.height)).toBe(SECTION_GAP);
+    });
+
+    test("ticks the chosen scope with an 18px check 8px in, in the soft accent's ink", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = chips.getByRole("button", { name: "Everything" });
+      const check = await boxOf(everything.locator("svg"));
+      const chip = await boxOf(everything);
+
+      expect(check.width).toBe(CHECK);
+      expect(check.x - chip.x).toBe(CHIP_START);
+      await expect(everything).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-secondary"),
+      );
+    });
+
+    test("draws each result as an 88px row across the screen with a 37 by 56 cover", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const result = page
+        .getByRole("listbox", { name: "Series found" })
+        .getByRole("option")
+        .first();
+      const row = await boxOf(result);
+      const cover = await boxOf(result.locator('[data-slot="list-cover"]'));
+      const title = await boxOf(
+        result.getByText(CATALOG[0]?.title ?? "", { exact: true }),
+      );
+
+      expect([row.x, row.width, row.height]).toEqual([
+        0,
+        page.viewportSize()?.width ?? 0,
+        RESULT_HEIGHT,
+      ]);
+      expect([
+        cover.x,
+        Math.round(cover.width),
+        Math.round(cover.height),
+      ]).toEqual([RESULT_COVER.x, RESULT_COVER.width, RESULT_COVER.height]);
+      expect(Math.round(title.x)).toBe(RESULT_TEXT_START);
+    });
+  },
+);
+
+const LONG_CATALOG = sampleSeries(12);
+
+for (const [bar, inset] of [
+  ["a gesture bar", 24],
+  ["a three-button bar", 48],
+  ["the keyboard open", 0],
+] as const) {
+  test.describe(
+    `the library's search above ${bar}, on an Android phone`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearch: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearchCount: () => LONG_CATALOG.length,
+        },
+      });
+
+      test.beforeEach(async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Material search");
+        await page.addInitScript((bottom) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.setProperty(
+              "--system-inset-top",
+              "24px",
+            );
+            document.documentElement.style.setProperty(
+              "--system-inset-bottom",
+              `${String(bottom)}px`,
+            );
+          });
+        }, inset);
+      });
+
+      test("leaves the start screen with nothing to scroll", async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            "omnileaf.recentSearches",
+            JSON.stringify(
+              ["harbour gate", "unread manga", "Author A"].map((text) => ({
+                text,
+                atMs: Date.now(),
+              })),
+            ),
+          );
+        });
+        await page.goto("/search");
+        await expect(
+          page.getByRole("heading", { name: "Type a filter to narrow" }),
+        ).toBeVisible();
+
+        const overflow = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollHeight - main.clientHeight);
+
+        expect(overflow).toBe(0);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+      });
+
+      test("scrolls the last result clear of the system bar, keeping its own bar whole and the page still", async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("sample");
+        const results = page.getByRole("listbox", { name: "Series found" });
+        await expect(results.getByRole("option").first()).toBeVisible();
+
+        await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: main.scrollHeight });
+        });
+        const last = results.getByRole("option", {
+          name: new RegExp(LONG_CATALOG.at(-1)?.title ?? ""),
+        });
+        await expect(last).toBeVisible();
+        const lastBox = await boxOf(last);
+        const height = page.viewportSize()?.height ?? 0;
+
+        expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(height - inset);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollHeight - window.innerHeight,
+          ),
+        ).toBe(0);
+      });
+    },
+  );
+}

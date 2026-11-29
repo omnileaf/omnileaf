@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { cn } from "#lib/components/cn.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 
   import { LIST_LINE, LIST_TITLE, LIST_WORDS } from "./grouped-rows-look.ts";
@@ -27,12 +28,16 @@
 <script lang="ts">
   import type { ClassValue } from "svelte/elements";
 
+  import { watchLineCount } from "./line-count.ts";
+
   interface Props {
     readonly id: string;
     readonly label: string;
     readonly description: string | undefined;
     readonly look?: WordsLook;
     readonly class?: ClassValue;
+    readonly labelClass?: ClassValue | undefined;
+    readonly onLineCount?: ((lines: number) => void) | undefined;
   }
 
   let {
@@ -41,13 +46,23 @@
     description,
     look = "todays",
     class: className,
+    labelClass,
+    onLineCount,
   }: Props = $props();
 
   const classes = $derived(WORDS_LOOKS[look]);
+  let words = $state<HTMLElement | undefined>();
+
+  $effect(() => {
+    if (words === undefined || onLineCount === undefined) {
+      return;
+    }
+    return watchLineCount(words, onLineCount);
+  });
 </script>
 
-<span class={[classes.words, className]}>
-  <span id="{id}-label" class={classes.label}>{label}</span>
+<span bind:this={words} class={[classes.words, className]}>
+  <span id="{id}-label" class={cn(classes.label, labelClass)}>{label}</span>
   {#if description !== undefined}
     <span id="{id}-description" class={classes.description}>{description}</span>
   {/if}

@@ -113,6 +113,13 @@ pub enum ReadMark {
     Unread,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClearedBookmarks {
+    pub book: BookId,
+    pub pages: Vec<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesBookPage {

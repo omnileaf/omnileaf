@@ -1,14 +1,8 @@
 <script lang="ts">
-  import { ChevronRight, ImageOff, RefreshCw } from "@lucide/svelte";
   import { onDestroy, type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import {
-    EmptyDescription,
-    EmptyMedia,
-    EmptyTitle,
-  } from "#lib/components/ui/empty/index.ts";
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -34,6 +28,7 @@
     pagesAround,
   } from "#lib/reader/page-window.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
+  import PageProblem from "#lib/reader/PageProblem.svelte";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
@@ -49,8 +44,6 @@
   const RESTING_ZOOM = 1;
   const LONGEST_DECODE_WAIT_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
-  const PROBLEM_ICON_SIZE = 20;
-  const BUTTON_ICON_SIZE = 16;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
 
@@ -239,13 +232,11 @@
   const isShownReady = $derived(isReady(shown));
   const loadingInSpread = $derived(spread.find((index) => !isReady(index)));
   const failedInSpread = $derived(spread.find((index) => failed.has(index)));
-  const isSpreadFailed = $derived(failedInSpread !== undefined);
   const isAtRest = $derived(flight === undefined && slide === 0);
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
-  const id = $props.id();
 
   function pagesWanted(): readonly number[] {
     if (!isSliderHeld) {
@@ -755,10 +746,11 @@
                     {#if !isLoadingSaidAtRest(index)}
                       <div
                         {@attach showWhenSlow}
-                        class="absolute inset-none flex flex-col items-center justify-center gap-sm text-center"
+                        class="absolute inset-none flex flex-col items-center justify-center text-center"
                       >
                         <PageLoading
                           label={m.reader_page_loading({ page: index + 1 })}
+                          surface="pageCell"
                         />
                       </div>
                     {/if}
@@ -806,64 +798,13 @@
       style:height="{spaceHeight}px"
     >
       {@render overlay()}
-      <svelte:element
-        this={isSpreadFailed ? "section" : "div"}
-        aria-labelledby={isSpreadFailed ? `${id}-problem` : undefined}
-        class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
-      >
-        <div
-          role="status"
-          class="flex flex-col items-center gap-sm text-center max-inline-page-problem"
-        >
-          {#if failedInSpread !== undefined}
-            <EmptyMedia>
-              <ImageOff size={PROBLEM_ICON_SIZE} aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle
-              id="{id}-problem"
-              class="text-group-title font-semibold expanded:text-body"
-            >
-              {m.reader_page_failed()}
-            </EmptyTitle>
-            <EmptyDescription class="text-small">
-              {m.reader_page_failed_body({
-                page: failedInSpread + 1,
-                title: bookTitle,
-              })}
-            </EmptyDescription>
-          {:else if isSlow && isAtRest && isOnAPage && loadingInSpread !== undefined}
-            <PageLoading
-              label={m.reader_page_loading({ page: loadingInSpread + 1 })}
-            />
-          {/if}
-        </div>
-        {#if failedInSpread !== undefined}
-          <div class="pointer-events-auto flex flex-wrap justify-center gap-sm">
-            <button
-              type="button"
-              class="flex items-center gap-sm rounded-shadcn-button border border-border bg-card px-lg text-body font-medium transition-control min-block-touch-target hover:bg-hover active:bg-pressed expanded:text-small expanded:min-block-pointer-button"
-              onclick={() => {
-                tryAgain(failedInSpread);
-              }}
-            >
-              <RefreshCw size={BUTTON_ICON_SIZE} aria-hidden="true" />
-              {m.reader_try_again()}
-            </button>
-            <button
-              type="button"
-              class="flex items-center gap-sm rounded-shadcn-button bg-accent px-lg text-body font-medium text-on-accent transition-control min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed expanded:text-small expanded:min-block-pointer-button"
-              onclick={onNextPage}
-            >
-              {m.reader_next_page()}
-              <ChevronRight
-                size={BUTTON_ICON_SIZE}
-                aria-hidden="true"
-                class="rtl:-scale-x-100"
-              />
-            </button>
-          </div>
-        {/if}
-      </svelte:element>
+      <PageProblem
+        failedPage={failedInSpread}
+        slowPage={isSlow && isAtRest && isOnAPage ? loadingInSpread : undefined}
+        {bookTitle}
+        onTryAgain={tryAgain}
+        {onNextPage}
+      />
     </div>
     {#if pageLight !== undefined}
       <div class="pointer-events-none fixed inset-none">

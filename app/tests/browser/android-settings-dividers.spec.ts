@@ -104,7 +104,6 @@ interface LineAbove {
 }
 
 const GAP_ABOVE_LINE = 8;
-const GAP_ABOVE_REPORT_LINE = 16;
 
 function waysToSend(page: Page): Locator {
   return page.getByRole("region", { name: "Other ways to send it" });
@@ -161,7 +160,7 @@ const LINES_ABOVE: readonly LineAbove[] = [
     between: "Send and Other ways to send it",
     above: (page) => blockBefore(waysToSend(page)),
     group: waysToSend,
-    gap: GAP_ABOVE_REPORT_LINE,
+    gap: GAP_ABOVE_LINE,
   },
   {
     route: "/settings/accessibility",
@@ -566,7 +565,7 @@ test.describe(
       test.skip(platform !== "android", "Android phone settings");
     });
 
-    test("draws no line above Start app lock under the switch card", async ({
+    test("draws one line above Start app lock under the switch card", async ({
       page,
     }) => {
       await page.goto("/settings/privacy/app-lock");
@@ -576,8 +575,9 @@ test.describe(
 
       const drawn = await linesIn(page);
 
-      expect(drawn.groupCount).toBe(1);
-      expect(drawn.lined).toEqual([]);
+      expect(drawn.groupCount).toBe(2);
+      expect(drawn.lined).toHaveLength(1);
+      expectOnlyTheLine(drawn);
     });
   },
 );

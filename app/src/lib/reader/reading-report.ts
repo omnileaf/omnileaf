@@ -6,6 +6,7 @@ type Heard = ReturnType<typeof commands.pageShown>;
 export interface ReadingCore {
   restored(book: BookId, page: number): Heard;
   shown(book: BookId, page: number): Heard;
+  turnedPastEnd(book: BookId): Heard;
   closed(book: BookId): Heard;
 }
 
@@ -30,6 +31,12 @@ export class ReadingReport {
     }
     this.#isRestored = true;
     this.#send(() => this.core.restored(this.book, page));
+  }
+
+  turnedPastEnd(): void {
+    if (this.#isRestored && !this.#isClosed) {
+      this.#send(() => this.core.turnedPastEnd(this.book));
+    }
   }
 
   close(): void {

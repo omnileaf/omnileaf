@@ -94,6 +94,15 @@
   } = $props();
 
   const JUMP_ICON_SIZE = 12;
+  const BAR_UNDER_BACK_ARROW_PX = 8;
+  const GAP_UNDER_BAR_PX = 24;
+  const BACK_ARROW_INSET_PX = 8;
+  const UNDER_ANDROID_PHONE_BAR = {
+    side: "bottom",
+    sideOffset: BAR_UNDER_BACK_ARROW_PX + GAP_UNDER_BAR_PX,
+    align: "start",
+    alignOffset: BACK_ARROW_INSET_PX,
+  } as const;
 
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
@@ -133,6 +142,7 @@
 >
   <Tooltip
     label={backLabel}
+    {...isOnPhone && platform === "android" ? UNDER_ANDROID_PHONE_BAR : {}}
     keys={isPointer(platform)
       ? [
           m.reader_key_esc(),
@@ -155,6 +165,7 @@
         aria-keyshortcuts={isWindows ? WINDOWS_BACK_KEYS : undefined}
         class={cn(
           readerBackLook(platform, chrome.width),
+          chrome.spans && "text-foreground",
           floats && "text-native-on-top-bar",
           !isOnPhone &&
             "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",

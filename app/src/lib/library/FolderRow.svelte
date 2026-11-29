@@ -77,13 +77,18 @@
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "items-start",
+    android.isOn && "items-start android:max-medium:py-md",
   ]}
 >
   {#if look === LOOKS.android}
     <Icon
       name={folder.kind === "home" ? "house" : "folder"}
-      class="self-start"
+      class={[
+        "self-start",
+        status === undefined
+          ? "android:max-medium:text-muted"
+          : "android:max-medium:text-danger",
+      ]}
     />
   {:else}
     <ItemMedia
@@ -104,7 +109,12 @@
   {/if}
   <ItemContent>
     <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
-    <ItemDescription class={look.description}>
+    <ItemDescription
+      class={[
+        look.description,
+        status !== undefined && "android:max-medium:text-danger",
+      ]}
+    >
       {#if status !== undefined}<span>{status}</span>{SEPARATOR}{/if}
       {#if location === undefined}
         {folder.location}
@@ -117,7 +127,11 @@
     {/if}
   </ItemContent>
   {#if android.isOn}
-    <span class="flex items-center self-center">{@render action?.()}</span>
+    <span
+      class="flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
+    >
+      {@render action?.()}
+    </span>
   {:else}
     {@render action?.()}
   {/if}

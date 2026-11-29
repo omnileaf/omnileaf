@@ -1,4 +1,5 @@
 import type {
+  BookPlace,
   HistoryEntry,
   OpenedBook,
   SeriesBook,
@@ -103,5 +104,14 @@ export function standInHistoryEntry(entry: HistoryEntry): HistoryEntry {
     seriesTitle: standInLook(series).title,
     bookTitle: standInBookTitles(series)(entry.position),
     cover: null,
+  };
+}
+
+export function standInBookPlace(place: BookPlace): BookPlace {
+  const series = seriesOf(place);
+  return {
+    ...place,
+    title: m.stand_in_unnumbered_book({ series: standInLook(series).title }),
+    seriesTitle: standInLook(series).title,
   };
 }

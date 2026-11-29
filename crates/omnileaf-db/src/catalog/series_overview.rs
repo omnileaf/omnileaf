@@ -6,9 +6,15 @@ use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
 use crate::{
     Error,
     catalog::{
-        Cover, Numbering, RootLocator, Sourced, ValueSource, cover::stored_cover, native_path,
-        numbering::stored_numbering, root::stored_locator, series_connection::books_not_connected,
-        staged_rows::snapshot, stored_id::stored_id,
+        Cover, Numbering, RootLocator, Sourced, ValueSource,
+        cover::stored_cover,
+        native_path,
+        numbering::stored_numbering,
+        root::stored_locator,
+        series_connection::books_not_connected,
+        staged_rows::snapshot,
+        stored_id::stored_id,
+        volumes_read::{HeldVolumes, VolumesRead},
     },
 };
 
@@ -42,14 +48,13 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
-const VOLUMES_READ: &str = "SELECT count(*) AS volumes, coalesce(sum(is_read), 0) AS read
-    FROM (
-        SELECT min(coalesce(book_state.is_read, 0)) AS is_read
-        FROM book LEFT JOIN book_state ON book_state.book_id = book.id
-        WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
-            AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))
-        GROUP BY CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END
-    )";
+const VOLUMES_HELD: &str = "SELECT
+        CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END AS first,
+        CASE book.kind WHEN 'volume' THEN book.last_number ELSE book.volume_number END AS last,
+        coalesce(book_state.is_read, 0) AS is_read
+    FROM book LEFT JOIN book_state ON book_state.book_id = book.id
+    WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+        AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,25 +122,22 @@ pub fn series_numberings(
     Ok(placed)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VolumesRead {
-    pub volumes: u32,
-    pub read: u32,
-}
-
 #[tracing::instrument(skip_all, fields(%series))]
 pub fn series_volumes_read(
     connection: &Connection,
     series: SeriesId,
 ) -> Result<VolumesRead, Error> {
-    Ok(connection
-        .prepare(VOLUMES_READ)?
-        .query_row([series.as_bytes()], |row| {
-            Ok(VolumesRead {
-                volumes: row.get("volumes")?,
-                read: row.get("read")?,
+    let mut statement = connection.prepare(VOLUMES_HELD)?;
+    let held = statement
+        .query_map([series.as_bytes()], |row| {
+            Ok(HeldVolumes {
+                first: row.get("first")?,
+                last: row.get("last")?,
+                is_read: row.get("is_read")?,
             })
-        })?)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(VolumesRead::counted(&held))
 }
 
 fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
@@ -226,21 +228,18 @@ mod tests {
     }
 
     #[test]
-    fn counts_a_series_volumes_read_through_its_books_by_index() {
+    fn reads_the_volumes_a_series_books_hold_by_index() {
         let scratch = ScratchLibrary::new("series-volumes-read-plan");
 
-        let plan = scratch.query_plan(VOLUMES_READ);
+        let plan = scratch.query_plan(VOLUMES_HELD);
 
         assert_eq!(
             plan,
             [
-                "CO-ROUTINE (subquery-2)",
                 "SEARCH book USING INDEX book_by_series_and_added (series_local_id=?)",
                 "SCALAR SUBQUERY 1",
                 "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
-                "USE TEMP B-TREE FOR GROUP BY",
-                "SCAN (subquery-2)",
             ]
         );
     }

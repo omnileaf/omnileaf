@@ -3,9 +3,13 @@
 
   import { LongPress } from "#lib/components/long-press.ts";
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
+  const ANDROID_PHONE_LOOK =
+    "android:max-medium:rounded-native-notice android:max-medium:bg-native-notice android:max-medium:px-sm android:max-medium:py-xs android:max-medium:text-native-on-notice android:max-medium:shadow-none";
   const SCREEN_EDGE_GAP_PX = 8;
 
   type ClickEvent = Parameters<
@@ -19,6 +23,9 @@
     label,
     keys,
     side = "top",
+    sideOffset = TRIGGER_GAP_PX,
+    align = "center",
+    alignOffset = 0,
     ref = $bindable(null),
     onclick,
     onpointerdown,
@@ -30,7 +37,18 @@
     label: string | undefined;
     keys?: readonly string[];
     side?: "top" | "right" | "bottom" | "left";
+    sideOffset?: number;
+    align?: "start" | "center" | "end";
+    alignOffset?: number;
   } = $props();
+
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const triggerTheme = $derived(
+    phoneOf(platform, width.current) === "android"
+      ? (ref?.closest("[data-theme]")?.getAttribute("data-theme") ?? undefined)
+      : undefined,
+  );
 
   const longPress = new LongPress();
   let open = $state(false);
@@ -88,17 +106,20 @@
       <TooltipPrimitive.Content
         aria-hidden="true"
         escapeKeydownBehavior="defer-otherwise-ignore"
+        data-theme={triggerTheme}
         {side}
-        sideOffset={TRIGGER_GAP_PX}
+        {sideOffset}
+        {align}
+        {alignOffset}
         collisionPadding={SCREEN_EDGE_GAP_PX}
-        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu"
+        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
       >
         <span>{label}</span>
         {#each keys ?? [] as key (key)}
           <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
         {/each}
         <TooltipPrimitive.Arrow
-          class="text-tooltip macos:hidden windows:hidden"
+          class="text-tooltip android:max-medium:hidden macos:hidden windows:hidden"
         />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>

@@ -19,7 +19,7 @@ const TABLET = { width: 820, height: 1180 };
 const PAGE_GUTTER_PX = 16;
 const CARD_RADIUS = "28px";
 const CARD_ROW_PX = 56;
-const TIMES_GAP_PX = 12;
+const TIMES_GAP_PX = 21;
 const LIGHT_SURFACE_FIELD = "rgb(219, 229, 220)";
 const DARK_SURFACE_FIELD = "rgb(31, 39, 33)";
 const NOTE = /^Asks for your fingerprint, face or screen lock/;
@@ -201,7 +201,7 @@ test.describe("App lock on an Android phone", { tag: "@native" }, () => {
     );
   });
 
-  test("sets Start app lock's heading 12px under the switch card", async ({
+  test("sets Start app lock's heading 21px under the switch card, past the line between them", async ({
     page,
   }) => {
     lock = { ...NEW_APP_LOCK, isOn: true };

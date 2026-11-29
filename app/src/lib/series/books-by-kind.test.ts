@@ -6,9 +6,9 @@ test("counts a series of volumes, chapters and specials kind by kind", () => {
   const counted = booksByKind({
     bookCount: 20,
     sections: [
-      { section: "volumes", bookCount: 12 },
-      { section: "chapters", bookCount: 6 },
-      { section: "specials", bookCount: 2 },
+      { section: "volumes", bookCount: 12, readCount: 0 },
+      { section: "chapters", bookCount: 6, readCount: 0 },
+      { section: "specials", bookCount: 2, readCount: 0 },
     ],
     volumesRead: { volumes: 12, read: 9 },
   });
@@ -19,7 +19,7 @@ test("counts a series of volumes, chapters and specials kind by kind", () => {
 test("counts the volumes a series' chapters are filed in, not the chapters", () => {
   const counted = booksByKind({
     bookCount: 24,
-    sections: [{ section: "volumes", bookCount: 24 }],
+    sections: [{ section: "volumes", bookCount: 24, readCount: 0 }],
     volumesRead: { volumes: 3, read: 1 },
   });
 
@@ -29,7 +29,7 @@ test("counts the volumes a series' chapters are filed in, not the chapters", () 
 test("counts a series of one kind by that kind", () => {
   const counted = booksByKind({
     bookCount: 142,
-    sections: [{ section: "chapters", bookCount: 142 }],
+    sections: [{ section: "chapters", bookCount: 142, readCount: 0 }],
     volumesRead: null,
   });
 
@@ -49,7 +49,7 @@ test("counts books when no book is placed by number", () => {
 test("counts books when some books are placed by no number", () => {
   const counted = booksByKind({
     bookCount: 5,
-    sections: [{ section: "volumes", bookCount: 3 }],
+    sections: [{ section: "volumes", bookCount: 3, readCount: 0 }],
     volumesRead: { volumes: 3, read: 0 },
   });
 

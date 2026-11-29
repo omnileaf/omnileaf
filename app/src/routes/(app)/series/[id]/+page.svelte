@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    RefreshCw,
+    TriangleAlert,
+    Unplug,
+  } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -71,7 +76,11 @@
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
-  import { seriesBooksHeading } from "#lib/series/books-heading.ts";
+  import {
+    type ChapterCounts,
+    chaptersOnlyHeading,
+    seriesBooksHeading,
+  } from "#lib/series/books-heading.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -90,6 +99,7 @@
   } from "#lib/series/series-stand-ins.ts";
   import {
     firstDirection,
+    isChaptersOnly,
     type ListingChange,
     sectionListing,
   } from "#lib/series-sections/section-listing.ts";
@@ -102,6 +112,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const SHOWS_FOLDERS: readonly Platform[] = [...DESKTOPS, "android"];
   const TRY_AGAIN_ICON_SIZE = 16;
+  const TRY_AGAIN_ICON_SIZE_ANDROID = 20;
   const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift";
   const TRY_AGAIN = {
     look: "outline",
@@ -168,6 +179,16 @@
       : "pageOfPages",
   );
   const holdsBooks = $derived((found?.overview.bookCount ?? 0) > 0);
+
+  function chapterCounts(shown: SeriesOverview): ChapterCounts {
+    const [chapters] = shown.sections;
+    return {
+      bookCount: shown.bookCount,
+      chapterCount: chapters?.bookCount ?? 0,
+      readCount: shown.readCount,
+      bookmarkCount: shown.bookmarkCount,
+    };
+  }
 
   function volumePage(volume: number): ResolvedPathname {
     return resolve("/(app)/series/[id]/volume/[volume]", {
@@ -314,14 +335,30 @@
     const changing = all.list.items
       .filter((book) => (book.reading.state === "read") !== (read === "read"))
       .map((book) => book.id);
-    if (changing.length > 0 && (await bookCommands.mark(changing, read))) {
-      notices.offerUndo({
-        title: markedTitle(read, changing.length),
-        undo: () => {
-          void bookCommands.mark(changing, opposite(read));
-        },
+    if (changing.length === 0 || !(await markOrSay(changing, read))) {
+      return;
+    }
+    notices.offerUndo({
+      title: markedTitle(read, changing.length),
+      undo: () => {
+        void markOrSay(changing, opposite(read));
+      },
+    });
+  }
+
+  async function markOrSay(
+    books: SeriesBook["id"][],
+    read: ReadMark,
+  ): Promise<boolean> {
+    const isMarked = await bookCommands.mark(books, read);
+    if (!isMarked) {
+      notices.show({
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.series_mark_failed(),
       });
     }
+    return isMarked;
   }
 
   $effect(() => {
@@ -542,6 +579,13 @@
       {#snippet continueUnderHead()}
         {@render continueReading(overview, cover)}
       {/snippet}
+      {#snippet withoutBooks()}
+        <SeriesWithoutBooks
+          platform={data.appInfo.platform}
+          onRescan={rescan}
+          onShowFolder={showInFolder}
+        />
+      {/snippet}
       <SeriesAbout
         {overview}
         details={sourcedDetails}
@@ -550,17 +594,17 @@
         isWide={isWide.current}
         onMarkAll={markAll}
         onEditDetails={keepsDetailEdits ? editDetails : undefined}
-        underHead={isAndroidPhone && overview.bookCount > 0
-          ? continueUnderHead
+        underHead={isAndroidPhone
+          ? overview.bookCount > 0
+            ? continueUnderHead
+            : withoutBooks
           : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
-          <SeriesWithoutBooks
-            platform={data.appInfo.platform}
-            onRescan={rescan}
-            onShowFolder={showInFolder}
-          />
+          {#if !isAndroidPhone}
+            {@render withoutBooks()}
+          {/if}
         {:else}
           {#if !isAndroidPhone}
             {@render continueReading(overview, cover)}
@@ -570,6 +614,8 @@
               sections={found.overview.sections}
               missingVolumes={found.overview.missingVolumes}
               lastVolume={found.overview.lastVolume}
+              volumesRead={found.overview.volumesRead}
+              readCount={found.overview.readCount}
               chapterVolumes={{
                 counts: found.chapterVolumes,
                 pageOf: volumePage,
@@ -591,8 +637,13 @@
                     books={loadedBooks}
                     {sections}
                     seriesTitle={overview.title}
-                    heading={seriesBooksHeading(found.overview)}
-                    {listing}
+                    heading={isAndroidPhone && isChaptersOnly(sections)
+                      ? chaptersOnlyHeading(
+                          chapterCounts(found.overview),
+                          listing.direction,
+                        )
+                      : seriesBooksHeading(found.overview)}
+                    listing={listed}
                     onListing={choose}
                     isComplete={books.list.isComplete}
                     onNearEnd={() => {
@@ -602,6 +653,7 @@
                     onMark={bookCommands.mark}
                     onBookmark={bookCommands.bookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
+                    onRestoreBookmarks={bookCommands.restoreBookmarks}
                     onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}
@@ -650,10 +702,10 @@
           <Button
             type="button"
             variant="outline"
-            class="mbs-sm"
+            class="mbs-sm text-muted"
             onclick={readAgain}
           >
-            <Icon name="refresh-cw" />
+            <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
             {m.library_try_again()}
           </Button>
         {:else}

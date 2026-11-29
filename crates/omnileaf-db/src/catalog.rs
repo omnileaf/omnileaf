@@ -40,6 +40,7 @@ mod root_files;
 mod root_share;
 mod scanned_book;
 mod search_text;
+mod sections_read;
 mod series;
 pub(crate) mod series_books;
 mod series_connection;
@@ -57,6 +58,7 @@ mod spelling_trigrams;
 mod staged_rows;
 pub(crate) mod stored_id;
 mod value_list;
+mod volumes_read;
 mod writer_series;
 mod writerless_series;
 mod writers;
@@ -112,6 +114,7 @@ pub use root_files::{StoredFile, remove_book_files, root_book_count, root_files}
 pub use root_share::{remember_root_share, root_share};
 pub use scanned_book::{BookFile, ScannedBook, record_moved_books, record_scanned_books};
 pub use search_text::SearchText;
+pub use sections_read::{SectionRead, series_sections_read};
 pub use series::{NamedSeries, NewSeries, SeriesFolder, SeriesNaming, add_series};
 pub use series_books::{
     BookListing, BookReading, BookSummary, BooksShown, series_books, unread_books, up_next,
@@ -125,12 +128,13 @@ pub use series_listing::{
     Inclusion, SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, SortDirection,
 };
 pub use series_overview::{
-    SeriesOverview, VolumesRead, series_numberings, series_overview, series_volumes_read,
+    SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };
 pub use series_page::{SeriesSummary, series_page};
 pub use series_search::{SeriesSearch, search_count, search_page};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};
+pub use volumes_read::VolumesRead;
 pub use writer_series::{writer_series_count, writer_series_page};
 pub use writerless_series::{writerless_series_count, writerless_series_page};
 pub use writers::{WriterSummary, writers};
