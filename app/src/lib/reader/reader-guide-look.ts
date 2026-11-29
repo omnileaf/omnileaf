@@ -49,6 +49,9 @@ const TODAYS_LOOK: ReaderGuideLook = {
 const ZONE_LABEL =
   "flex items-center justify-center p-lg text-center text-native-tab-label leading-native-tab-label font-native-tab-label tracking-native-tab-label reader-zone-edge";
 
+const EDGE_LABEL =
+  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-native-row-title leading-native-row-title font-medium tracking-native-row-title reader-zone-edge";
+
 const EDGE_TINT = "bg-native-tab-pill/90 text-native-on-tab-pill";
 const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";
 
@@ -56,8 +59,8 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   overlay: "",
   zone: `${ZONE_LABEL} ${EDGE_TINT}`,
   controlsZone: `${ZONE_LABEL} ${CONTROLS_TINT}`,
-  edgeZone: `${ZONE_LABEL} flex-1 ${EDGE_TINT}`,
-  controlsEdgeZone: `${ZONE_LABEL} flex-1 ${CONTROLS_TINT}`,
+  edgeZone: `${EDGE_LABEL} shrink-0 inline-3/10 ${EDGE_TINT}`,
+  controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,
   hasBadge: false,
   card: "inset-be-native-reader-guide-card-end gap-sm",
   title: "text-native-row-title leading-native-row-title font-medium",

@@ -14,6 +14,8 @@ import type { TapZones } from "./reader-settings.svelte.ts";
 
 const PHONE = { width: 400, height: 800 };
 const ZONE_PADDING = "16px";
+const EDGE_COLUMNS = [0.3, 0.4, 0.3];
+const EDGE_LABEL_TOP = "200px";
 
 async function openGuide(platform: Platform, zones: TapZones): Promise<void> {
   document.body.replaceChildren();
@@ -129,4 +131,27 @@ test("draws Android's controls zone on the dialog colour with the edge zones as 
   expect(getComputedStyle(zoneNamed("Previous page")).backgroundColor).toBe(
     tinted("--native-color-tab-pill"),
   );
+});
+
+test("sizes Android's edge guide columns to the zones under them, 3 to 4 to 3", async () => {
+  await openGuide("android", "edges");
+
+  const widths = ["Previous page", "Show the controls", "Next page"].map(
+    (name) => zoneNamed(name).getBoundingClientRect().width,
+  );
+
+  expect(widths).toEqual(EDGE_COLUMNS.map((share) => share * PHONE.width));
+});
+
+test("names Android's edge zones in the top band in 16 medium type", async () => {
+  await openGuide("android", "edges");
+  const style = getComputedStyle(zoneNamed("Previous page"));
+
+  expect([
+    style.paddingTop,
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.alignItems,
+  ]).toEqual([EDGE_LABEL_TOP, "16px", "24px", "500", "flex-start"]);
 });
