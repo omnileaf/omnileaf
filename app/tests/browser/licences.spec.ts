@@ -24,7 +24,6 @@ const PACKAGES = licensedPackages({ rust, javascript });
 const GROUPS = groupByLicence(PACKAGES, new Intl.Collator("en"));
 const PREVIEW_SIZE = 3;
 const INTRO_GAP = 8;
-const PHONE_ROW_HEIGHT = 48;
 const PANE_PACKAGE_TEXT = "14px";
 const SMALL_PHONE = { width: 360, height: 800 };
 const BREAK_OPPORTUNITY = /[\s/-]/;
@@ -165,12 +164,14 @@ test("leads a licence text back to the licences, even beside the sections", asyn
   await expect(page).toHaveURL(LICENCES_PAGE);
 });
 
+const PHONE_ROW_HEIGHTS = { android: 56, ios: 48 } as const;
+
 for (const platform of ["android", "ios"] as const) {
   test.describe(`on an ${platform} phone`, () => {
     testOnlyInItsWebview(platform);
     test.use(onPlatform(platform));
 
-    test("lists the packages on 48px rows and leads back to About", async ({
+    test(`lists the packages on ${String(PHONE_ROW_HEIGHTS[platform])}px rows and leads back to About`, async ({
       page,
     }) => {
       test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
@@ -180,7 +181,7 @@ for (const platform of ["android", "ios"] as const) {
         groupSection(page, MOST_USED.name).getByRole("link").first(),
       );
 
-      expect(row.height).toBe(PHONE_ROW_HEIGHT);
+      expect(row.height).toBe(PHONE_ROW_HEIGHTS[platform]);
       await expect(
         page.getByRole("link", { name: "Back to About" }),
       ).toHaveAttribute("href", "/settings/about");

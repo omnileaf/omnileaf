@@ -33,6 +33,11 @@
   const id = $props.id();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  let lineCount = $state(0);
+
+  function countLines(lines: number): void {
+    lineCount = lines;
+  }
 </script>
 
 <button
@@ -41,7 +46,7 @@
     android.isOn
       ? [
           ANDROID_ROW,
-          androidRowHeight(description, phone),
+          androidRowHeight({ description, lineCount }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
         ]
       : ROW,
@@ -57,5 +62,6 @@
     {label}
     {description}
     look={android.isOn ? "android" : "todays"}
+    onLineCount={phone.isOn ? countLines : undefined}
   />
 </button>

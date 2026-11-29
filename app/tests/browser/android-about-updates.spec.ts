@@ -7,6 +7,7 @@ import type {
 
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
@@ -86,6 +87,23 @@ function checkRow(page: Page) {
 }
 
 test.describe("Check for updates on About in an Android build with the check", () => {
+  test("sets the update banner 8px under the title and the app icon 24px under the banner", async ({
+    page,
+  }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+    status = NEWER;
+
+    await page.goto("/settings/about");
+    const title = await boxOf(page.getByRole("heading", { level: 1 }));
+    const banner = await boxOf(
+      page.getByRole("status", { name: "Omnileaf 0.2.0 is available" }),
+    );
+    const icon = await boxOf(page.getByRole("main").locator("img").first());
+
+    expect(banner.y - (title.y + title.height)).toBeCloseTo(8, 0);
+    expect(icon.y - (banner.y + banner.height)).toBeCloseTo(24, 0);
+  });
+
   test("puts the row first, with no second line before the first check", async ({
     page,
   }) => {
