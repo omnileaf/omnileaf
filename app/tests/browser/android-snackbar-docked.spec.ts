@@ -14,7 +14,7 @@ import {
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
-import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const GAP = 16;
 const GIGABYTE = 1_000_000_000;
@@ -85,6 +85,51 @@ async function selectASeries(page: Page): Promise<Locator> {
   const bar = page.getByRole("group", { name: "Selected series" });
   await expect(bar).toBeVisible();
   return bar;
+}
+
+function barsWithoutRoom(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const isPicking = document.querySelector("[data-picking-bar]") !== null;
+    if (!isPicking) {
+      return ["nothing is being picked"];
+    }
+    const reserved =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--docked-bar-toast-room",
+        ),
+      ) || 0;
+    const bottom = window.innerHeight;
+    return [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((element) => {
+        if (element.closest("[data-sonner-toaster]") !== null) {
+          return false;
+        }
+        const { position } = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return (
+          (position === "fixed" || position === "sticky") &&
+          box.height > 0 &&
+          box.top > bottom / 2 &&
+          box.top < bottom &&
+          box.bottom >= bottom - 1
+        );
+      })
+      .filter((bar) => bottom - bar.getBoundingClientRect().top > reserved + 1)
+      .map(
+        (bar) => bar.getAttribute("aria-label") ?? bar.tagName.toLowerCase(),
+      );
+  });
+}
+
+async function pickABookRow(page: Page): Promise<void> {
+  await page.goto(`/series/${SERIES_ID}`);
+  const rows = page.getByRole("list", { name: "Books" }).getByRole("listitem");
+  await rows.first().scrollIntoViewIfNeeded();
+  await selectByLongPress(page, rows.first());
+  await expect(
+    page.getByRole("group", { name: "Selected books" }),
+  ).toBeVisible();
 }
 
 async function pickACover(page: Page): Promise<Locator> {
@@ -174,6 +219,45 @@ test.describe(
         await expect
           .poll(() => gapAbove(bar, snackbar(page, MARK_FAILED)))
           .toBeCloseTo(GAP, 0);
+      });
+    });
+
+    test.describe("every bar docked while picking", () => {
+      test("reserves its room for the snackbar on the Library", async ({
+        page,
+      }) => {
+        await selectInTheLibrary(page);
+
+        expect(await barsWithoutRoom(page)).toEqual([]);
+      });
+
+      test("reserves its room for the snackbar on the series page's covers", async ({
+        page,
+      }) => {
+        await pickACover(page);
+
+        expect(await barsWithoutRoom(page)).toEqual([]);
+      });
+
+      test.describe("on a series of books in a list", () => {
+        const books = new FakeShelf([
+          { state: "notStarted" },
+          { state: "notStarted" },
+        ]);
+        test.use({
+          backend: {
+            ...DEFAULT_BACKEND,
+            seriesOverview: (id) => books.backend().seriesOverview(id),
+            seriesBooks: (id, listing, after) =>
+              books.backend().seriesBooks(id, listing, after),
+          },
+        });
+
+        test("reserves its room for the snackbar", async ({ page }) => {
+          await pickABookRow(page);
+
+          expect(await barsWithoutRoom(page)).toEqual([]);
+        });
       });
     });
   },
