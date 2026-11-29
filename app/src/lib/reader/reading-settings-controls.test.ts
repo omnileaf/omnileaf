@@ -206,7 +206,7 @@ test("keeps a long Reading mode label clear of its one chevron", async () => {
   expect(
     Number.parseFloat(getComputedStyle(select).paddingInlineEnd),
   ).toBeGreaterThanOrEqual(34);
-  expect(field?.querySelectorAll("svg")).toHaveLength(1);
+  expect(field?.querySelectorAll("svg, [data-icon]")).toHaveLength(1);
 });
 
 test("still changes the reading mode from Android's outlined select", async () => {
