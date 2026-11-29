@@ -44,7 +44,7 @@ test.describe(
       page,
     }) => {
       await page.goto("/settings/about/licences");
-      const intro = await boxOf(page.getByText(/^Made from the packages/));
+      const intro = await boxOf(page.getByText(/^The packages this build/));
       const heading = await boxOf(
         page.getByRole("heading", { level: 2 }).first(),
       );

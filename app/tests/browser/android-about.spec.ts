@@ -91,7 +91,7 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
   }) => {
     await page.goto("/settings/about");
     const row = page.getByRole("link", { name: /Report a problem/ });
-    const hint = row.getByText(/^Builds a report/);
+    const hint = row.getByText(/^Nothing is sent until you choose where/);
     const copy = page.getByRole("button", { name: "Copy version details" });
     const copyBox = await boxOf(copy);
     const main = await boxOf(page.getByRole("main"));

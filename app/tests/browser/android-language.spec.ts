@@ -41,7 +41,7 @@ test.describe("Language on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await page.goto("/settings/general/language");
-    const intro = await boxOf(page.getByText(/^Each language is shown/));
+    const intro = await boxOf(page.getByText(/^Changes straight away/));
     const group = await boxOf(
       page.getByRole("radiogroup", { name: "Language" }),
     );
