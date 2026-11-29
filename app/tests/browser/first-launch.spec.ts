@@ -1170,6 +1170,7 @@ function lookOf(control: Locator): Promise<ControlLook> {
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const LONG_ADD_FOLDER_HEIGHT = 52;
+const PHONE_ADD_FOLDER_HEIGHT = 56;
 const HAS_PHONE_CORNERS = {
   ios: (radius: number) => radius === 14,
   android: (radius: number) => radius >= LONG_ADD_FOLDER_HEIGHT / 2,
@@ -1184,9 +1185,13 @@ test.describe("Add a folder on android", () => {
     },
   });
 
-  test("draws Add a folder as one long outlined accent button with a plus", async ({
+  test("draws Add a folder as one long outlined accent button with a plus from a tablet up", async ({
     page,
   }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "a phone draws its own outlined button",
+    );
     await goTo(page, "Already have comics or books?");
     const add = page
       .getByRole("region", { name: "Folders" })
@@ -1201,6 +1206,29 @@ test.describe("Add a folder on android", () => {
     expect(look.background).toBe(TRANSPARENT);
     await expect(add).toHaveCSS("color", await colorOf(page, "--color-accent"));
     await expect(add.locator("svg")).toHaveCount(1);
+  });
+
+  test("draws Add a folder on a phone as a 56px outlined button with muted words", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "a phone's outlined button",
+    );
+    await goTo(page, "Already have comics or books?");
+    const add = page
+      .getByRole("region", { name: "Folders" })
+      .getByRole("button", { name: "Add a folder" });
+
+    const look = await lookOf(add);
+
+    expect(look.height).toBe(PHONE_ADD_FOLDER_HEIGHT);
+    expect(look.border).toBe(
+      `1px solid ${await colorOf(page, "--native-color-button-outline-edge")}`,
+    );
+    expect(look.background).toBe(TRANSPARENT);
+    await expect(add).toHaveCSS("color", await colorOf(page, "--color-muted"));
+    await expect(add.locator('[data-icon="plus"]')).toHaveCount(1);
   });
 });
 

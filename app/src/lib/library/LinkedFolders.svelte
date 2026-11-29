@@ -365,7 +365,11 @@
   {:else if addPlacement === "below-list"}
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}
-      <p class="text-footnote text-muted">{@render hint()}</p>
+      <p
+        class="text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note"
+      >
+        {@render hint()}
+      </p>
     {/if}
   {/if}
   <div class={isInCard ? "mbs-sm" : "contents"}>

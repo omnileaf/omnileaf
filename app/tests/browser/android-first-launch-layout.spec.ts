@@ -39,6 +39,8 @@ const EMPTY_ICON_SIZE = 32;
 const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const STEP_CONTENT_TOP = 252;
+const LARGE_BUTTON = 56;
+const ICON_SIZE = 24;
 const HOME_CARD_HEIGHT = THREE_LINE_ROW + 3 * TWO_LINE_ROW;
 const STEP_COUNT_END = 386;
 const TRACK_TO_COUNT = 4;
@@ -327,6 +329,31 @@ test.describe(
           .locator("xpath=preceding-sibling::div[1]")
           .locator('[data-icon="library"]'),
       ).toBeVisible();
+    });
+
+    test("draws Add a folder as a muted 56px outlined button over a 12px hint", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      const add = page.getByRole("button", { name: "Add a folder" });
+      const hint = page.getByText(/^Folders on your phone/);
+
+      expect((await boxOf(add)).height).toBe(LARGE_BUTTON);
+      await expect(add).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      await expect(add).toHaveCSS(
+        "border-top-color",
+        await tokenColour(page, "--native-color-button-outline-edge"),
+      );
+      expect((await boxOf(add.locator('[data-icon="plus"]'))).width).toBe(
+        ICON_SIZE,
+      );
+      await expect(hint).toHaveCSS("font-size", "12px");
+      await expect(hint).toHaveCSS("line-height", "16px");
     });
   },
 );
