@@ -9,6 +9,9 @@ import {
 test.use({ backend: { ...DEFAULT_BACKEND } });
 
 const ROW_START = 16;
+const ONE_LINE_ROW = 56;
+const TWO_LINE_ROW = 72;
+const LEFT_SWIPE_CHOICES = ["Bookmark", "Mark read", "Nothing"] as const;
 
 test.describe(
   "Settings > Reader on an Android phone",
@@ -73,22 +76,53 @@ test.describe(
       expect((await boxOf(skip.getByText("Skip Up next"))).x).toBe(ROW_START);
     });
 
-    test("sets Swiping a book as two choice rows under an accent heading", async ({
+    test("sets Swiping a book as two choice rows under an accent heading, between End of a book and Smart features", async ({
       page,
     }) => {
       await page.goto("/settings/reading");
+      const heading = page.getByRole("heading", { name: "Swiping a book" });
       const right = page.getByRole("button", { name: /^Swipe right/ });
+      const left = page.getByRole("button", { name: /^Swipe left/ });
 
-      await expect(
-        page.getByRole("heading", { name: "Swiping a book" }),
-      ).toHaveCSS("font-size", "14px");
+      await expect(heading).toHaveCSS("font-size", "14px");
       await expect(right).toContainText("Mark read");
-      await right.click();
-      await page
-        .getByRole("dialog", { name: "Swipe right" })
-        .getByRole("radio", { name: "Nothing" })
-        .click();
-      await expect(right).toContainText("Nothing");
+      await expect(left).toContainText("Bookmark");
+      const above = await boxOf(
+        page.getByRole("switch", { name: "Skip Up next" }),
+      );
+      const below = await boxOf(
+        page.getByRole("heading", { name: "Smart features" }),
+      );
+      expect((await boxOf(heading)).y).toBeGreaterThan(above.y);
+      expect((await boxOf(left)).y).toBeLessThan(below.y);
+      await expect(page.getByText(/^In a series' list on a phone/)).toHaveCount(
+        0,
+      );
+    });
+
+    test("chooses what a swipe left does from Bookmark, Mark read or Nothing", async ({
+      page,
+    }) => {
+      await page.goto("/settings/reading");
+      const left = page.getByRole("button", { name: /^Swipe left/ });
+
+      await left.click();
+      const choices = page
+        .getByRole("dialog", { name: "Swipe left" })
+        .getByRole("radio");
+      await expect(choices).toHaveCount(LEFT_SWIPE_CHOICES.length);
+      for (const [index, name] of LEFT_SWIPE_CHOICES.entries()) {
+        await expect(choices.nth(index)).toHaveAccessibleName(name);
+      }
+      await expect(choices.first()).toBeChecked();
+      await choices.last().click();
+
+      await expect(left).toContainText("Nothing");
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("omnileaf.swipeTowardStart"),
+        ),
+      ).toBe("nothing");
     });
 
     test("sets the tap guide and its replay as flush one-line rows, and offers no resume notice", async ({
@@ -132,40 +166,57 @@ test.describe(
       );
     });
 
-    test("sets the speed every long strip starts at under Auto scroll, between the screen switches and End of a book", async ({
+    test("leaves the auto scroll speed to the reader", async ({ page }) => {
+      await page.goto("/settings/reading");
+
+      await expect(
+        page.getByRole("heading", { name: "End of a book" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Auto scroll" }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("slider")).toHaveCount(0);
+    });
+
+    test("gives the one-line rows a 56px floor and the two-line rows a 72px one", async ({
       page,
     }) => {
       await page.goto("/settings/reading");
-      const heading = page.getByRole("heading", { name: "Auto scroll" });
-      const slider = page.getByRole("slider", {
-        name: "Long strip: 3 screens a minute",
-      });
-
-      await expect(heading).toHaveCSS("font-size", "14px");
-      await expect(
-        page.getByText(
-          "The speed every long strip starts at, from 1 to 12 screens a minute. Change it while reading and that series keeps its own.",
-        ),
-      ).toBeVisible();
-      const above = await boxOf(
+      const oneLine = [
+        page.getByRole("switch", { name: "Tap guide" }),
+        page.getByRole("button", { name: "Replay the tap guide" }),
+        page.getByRole("switch", { name: "Volume keys turn pages" }),
         page.getByRole("switch", { name: "Keep the screen on" }),
-      );
-      const below = await boxOf(
-        page.getByRole("heading", { name: "End of a book" }),
-      );
-      expect((await boxOf(heading)).y).toBeGreaterThan(above.y);
-      expect((await boxOf(slider)).y).toBeLessThan(below.y);
+      ];
+      const twoLine = [
+        page.getByRole("button", { name: /^Tap zones/ }),
+        page.getByRole("switch", { name: "Skip Up next" }),
+      ];
 
-      await slider.focus();
-      await page.keyboard.press("ArrowRight");
+      for (const row of oneLine) {
+        await expect(row).toHaveCSS("min-height", `${String(ONE_LINE_ROW)}px`);
+      }
+      for (const row of twoLine) {
+        await expect(row).toHaveCSS("min-height", `${String(TWO_LINE_ROW)}px`);
+      }
+    });
 
-      await expect(
-        page.getByRole("slider", { name: "Long strip: 4 screens a minute" }),
-      ).toBeVisible();
-      const stored = await page.evaluate(() =>
-        localStorage.getItem("omnileaf.readerSettings.all"),
+    test("sets a short one-line row 56px tall and a short two-line row 72px", async ({
+      page,
+    }) => {
+      await page.goto("/settings/reading");
+
+      const oneLine = await boxOf(
+        page.getByRole("switch", { name: "Tap guide" }),
       );
-      expect(JSON.parse(stored ?? "{}")).toMatchObject({ screensPerMinute: 4 });
+      const twoLine = await boxOf(
+        page.getByRole("button", { name: /^Tap zones/ }),
+      );
+
+      expect([oneLine.height, twoLine.height]).toEqual([
+        ONE_LINE_ROW,
+        TWO_LINE_ROW,
+      ]);
     });
   },
 );

@@ -27,11 +27,10 @@
   const id = $props.id();
   const look = $derived(sliderLayoutLook(sliders));
 
-  const range = $derived({
+  const range = {
     slowest: SCREENS_PER_MINUTE.slowest,
     fastest: SCREENS_PER_MINUTE.fastest,
-    default: settings.defaultSpeed,
-  });
+  };
 </script>
 
 <div class={look.row}>

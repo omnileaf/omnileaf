@@ -161,6 +161,48 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
     );
 }
 
+#[tokio::test]
+async fn counts_the_volumes_and_those_whose_every_book_is_read() {
+    let sample = Sample::scan("overview-volumes-read", SERIES_04_BOOKS).await;
+    let library = &sample.scanned.library;
+    let read = sample
+        .listed(None)
+        .await
+        .into_iter()
+        .filter(|book| {
+            ["Sample Series 04 c001", "Sample Series 04 v03"].contains(&book.title.as_str())
+        })
+        .map(|book| book.id)
+        .collect();
+    library.mark_books(read, ReadMark::Read).await.unwrap();
+
+    let overview = library.series_overview(sample.series).await.unwrap();
+
+    let served = serde_json::to_value(overview).unwrap();
+    assert_eq!(
+        served.get("volumesRead").cloned().unwrap(),
+        json!({"volumes": 4, "read": 1})
+    );
+}
+
+#[tokio::test]
+async fn names_the_series_own_folder_inside_its_linked_folder() {
+    let sample = Sample::scan("overview-folder-path", SERIES_04_BOOKS).await;
+
+    let overview = sample
+        .scanned
+        .library
+        .series_overview(sample.series)
+        .await
+        .unwrap();
+
+    let served = serde_json::to_value(overview).unwrap();
+    assert_eq!(
+        served.get("folderPath").cloned().unwrap(),
+        json!(["Sample Series 04 (2019)"])
+    );
+}
+
 fn volume(number: f64) -> BookNumber {
     BookNumber::try_from(number).unwrap()
 }

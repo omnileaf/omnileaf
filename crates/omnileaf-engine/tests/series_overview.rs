@@ -240,6 +240,36 @@ async fn lists_the_books_with_a_bookmarked_page_and_counts_them_in_the_overview(
 }
 
 #[tokio::test]
+async fn tells_a_bookmarked_first_page_apart_from_bookmarks_on_other_pages() {
+    let sample = SampleLibrary::open("first-page-bookmarks").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    let books = sample.books(series).await;
+    sample
+        .library
+        .bookmark_pages(books[0].id, vec![0], true)
+        .await
+        .unwrap();
+    sample
+        .library
+        .bookmark_pages(books[1].id, vec![2, 5], true)
+        .await
+        .unwrap();
+
+    let listed = sample
+        .listed_books(series, SeriesBookListing::default())
+        .await;
+
+    assert_eq!(
+        listed
+            .iter()
+            .take(3)
+            .map(|book| (book.is_bookmarked, book.is_first_page_bookmarked))
+            .collect::<Vec<_>>(),
+        [(true, true), (true, false), (false, false)]
+    );
+}
+
+#[tokio::test]
 async fn lists_no_book_as_bookmarked_once_every_bookmark_was_taken_off() {
     let sample = SampleLibrary::open("bookmarks-taken-off").await;
     let series = sample.series_named(FIRST_SERIES).await;
