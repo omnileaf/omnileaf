@@ -117,18 +117,15 @@ test("leaves the iPhone readout plain", async () => {
   ).toHaveLength(0);
 });
 
-test("sets Android's readout labels in the 12 medium label type", async () => {
-  await openBar({ platform: "android", speed: MY_PACE });
+test("keeps the Android readout's labels on one line beside Slower, Faster and Stop", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
   const title = page.getByRole("heading", { name: "Auto scroll" }).element();
-  const [, pace = document.body] =
+  const [, speedLine = document.body] =
     title.parentElement?.querySelectorAll("p") ?? [];
 
-  for (const label of [title, pace]) {
-    const style = getComputedStyle(label);
-    expect([style.fontSize, style.fontWeight, style.letterSpacing]).toEqual([
-      "12px",
-      "500",
-      "0.5px",
-    ]);
+  for (const label of [title, speedLine]) {
+    expect(label.getBoundingClientRect().height).toBe(
+      Number.parseFloat(getComputedStyle(label).lineHeight),
+    );
   }
 });
