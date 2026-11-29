@@ -1903,6 +1903,13 @@
   );
 }
 
+@utility inset-bs-phone-stacked-cover-corner {
+  inset-block-start: calc(
+    150cqi + var(--spacing-cover-stack-room-phone) - var(--continue-disc) -
+      var(--spacing-xs)
+  );
+}
+
 @utility inset-bs-phone-stacked-cover-end {
   inset-block-start: calc(
     150cqi + var(--spacing-cover-stack-room-phone) - var(--continue-disc) -

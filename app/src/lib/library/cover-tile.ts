@@ -114,14 +114,19 @@ const LINUX_STACK: CoverStackLook = {
   room: "pbs-cover-stack-room",
   farSheet: `${SHEET} inset-x-cover-sheet-far inset-bs-none bg-cover-sheet-far`,
   nearSheet: `${SHEET} inset-x-cover-sheet-near inset-bs-cover-sheet-near-top bg-cover-sheet-near`,
-  continueAt: "inset-bs-stacked-cover-end",
+  continueAt: "inset-e-sm inset-bs-stacked-cover-end",
 };
 
 const PHONE_STACK: CoverStackLook = {
   room: "pbs-cover-stack-room-phone",
   farSheet: `${SHEET} inset-x-cover-sheet-far-phone inset-bs-none bg-cover-sheet-far`,
   nearSheet: `${SHEET} inset-x-cover-sheet-near-phone inset-bs-cover-sheet-near-top-phone bg-cover-sheet-near`,
-  continueAt: "inset-bs-phone-stacked-cover-end",
+  continueAt: "inset-e-sm inset-bs-phone-stacked-cover-end",
+};
+
+const ANDROID_PHONE_STACK: CoverStackLook = {
+  ...PHONE_STACK,
+  continueAt: `${PHONE_STACK.continueAt} max-medium:inset-e-xs max-medium:inset-bs-phone-stacked-cover-corner`,
 };
 
 const TODAYS_LOOK: CoverTileLook = {
@@ -325,7 +330,7 @@ const COVER_TILE_LOOKS = {
     pickedRing: ANDROID_PICKED_COVER,
     title: ANDROID_TILE_TITLE,
     compactTitle: ANDROID_COMPACT_TITLE,
-    stack: PHONE_STACK,
+    stack: ANDROID_PHONE_STACK,
     meta: ANDROID_TILE_META,
     grid: ANDROID_GRID,
     notConnected: ANDROID_NOT_CONNECTED,

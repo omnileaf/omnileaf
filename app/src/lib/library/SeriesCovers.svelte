@@ -501,9 +501,7 @@
         series={shown.title}
         class={[
           "absolute",
-          stack === null
-            ? tile.continueDisc.grid
-            : ["inset-e-sm", stack.continueAt],
+          stack?.continueAt ?? tile.continueDisc.grid,
           NARROW_DISC,
         ]}
         markClass={tile.continueDisc.mark}

@@ -81,12 +81,16 @@ function viewOf(display: LibraryDisplay, perRow = 3): LibraryView {
   };
 }
 
-async function drawn(display: LibraryDisplay, perRow = 3): Promise<void> {
+async function drawn(
+  display: LibraryDisplay,
+  perRow = 3,
+  stacksSeriesCovers = false,
+): Promise<void> {
   await render(SeriesCovers, {
     series: await listed(),
     isComplete: true,
     coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
-    view: viewOf(display, perRow),
+    view: { ...viewOf(display, perRow), stacksSeriesCovers },
     usesStandIns: false,
   });
   await vi.waitFor(() => {
@@ -216,6 +220,15 @@ test.each([
     }).toEqual({ size: [disc, disc], mark, inset: [4, 4] });
   },
 );
+
+test("insets Continue 4px into the corner of an Android phone's stacked cover", async () => {
+  await drawn("grid", 3, true);
+
+  const cover = coverBoxOf(STARTED);
+  const box = boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]'));
+
+  expect([cover.right - box.right, cover.bottom - box.bottom]).toEqual([4, 4]);
+});
 
 test("lays an Android phone tile's press layer over its cover and words, 4px past them", async () => {
   await drawn("grid");
