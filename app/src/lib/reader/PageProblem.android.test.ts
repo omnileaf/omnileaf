@@ -7,6 +7,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { contrastOverLayers } from "../../../tests/components/composited-contrast";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import PageLoading from "./PageLoading.svelte";
@@ -224,34 +225,12 @@ async function showOnThePage(
   });
 }
 
-function channelsOver(ground: string, colour: string): readonly number[] {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (context === null) {
-    throw new Error("the browser drew no canvas");
-  }
-  for (const layer of [ground, colour]) {
-    context.fillStyle = layer;
-    context.fillRect(0, 0, 1, 1);
-  }
-  return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
-}
-
-function luminanceOf(channels: readonly number[]): number {
-  const [red = 0, green = 0, blue = 0] = channels.map((channel) => {
-    const share = channel / 255;
-    return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
 function contrastOnThePage(colour: string): number {
-  const ground = resolvedColour("--reader-page", "backgroundColor");
-  const page = luminanceOf(channelsOver(ground, ground));
-  const ink = luminanceOf(channelsOver(ground, colour));
-  return (Math.max(page, ink) + 0.05) / (Math.min(page, ink) + 0.05);
+  return contrastOverLayers(
+    colour,
+    [],
+    resolvedColour("--reader-page", "backgroundColor"),
+  );
 }
 
 for (const look of LOOKS) {
@@ -316,7 +295,7 @@ async function showLoading(platform: Platform) {
   document.body.append(cell);
   return render(PageLoading, {
     target: cell,
-    props: { label: "Loading page 15" },
+    props: { label: "Loading page 15", surface: "pageCell" },
   });
 }
 

@@ -1610,7 +1610,7 @@
     class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
   >
     {#if view.isOnScreen}
-      <PageLoading {label} />
+      <PageLoading {label} surface={look.background} />
     {/if}
   </div>
 {/snippet}

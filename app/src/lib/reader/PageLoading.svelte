@@ -3,15 +3,21 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
+  import { type PageSurface, SURFACE_THEMES } from "./page-surface.ts";
+
   const SPINNER_SIZE = 20;
-  const TODAYS_LOOK = { theme: undefined, gap: "gap-sm", label: "text-muted" };
+  const TODAYS_LOOK = {
+    isOnSurface: false,
+    gap: "gap-sm",
+    label: "text-muted",
+  };
   const ANDROID_PHONE_LOOK = {
-    theme: "dark",
+    isOnSurface: true,
     gap: "gap-lg",
     label: "text-foreground",
   };
 
-  let { label }: { label: string } = $props();
+  let { label, surface }: { label: string; surface: PageSurface } = $props();
 
   const width = new WindowWidth();
   const look = $derived(
@@ -22,7 +28,7 @@
 </script>
 
 <div
-  data-theme={look.theme}
+  data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
   class={["flex flex-col items-center text-center", look.gap]}
 >
   <Spinner size={SPINNER_SIZE} class="text-muted" />

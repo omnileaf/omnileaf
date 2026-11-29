@@ -61,7 +61,10 @@
         })}
       </EmptyDescription>
     {:else if slowPage !== undefined}
-      <PageLoading label={m.reader_page_loading({ page: slowPage + 1 })} />
+      <PageLoading
+        label={m.reader_page_loading({ page: slowPage + 1 })}
+        surface="pageCell"
+      />
     {/if}
   </div>
   {#if failedPage !== undefined}
