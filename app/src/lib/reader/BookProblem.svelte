@@ -11,6 +11,7 @@
   import { untrack } from "svelte";
 
   import { resolve } from "$app/paths";
+  import { cn } from "#lib/components/cn.ts";
   import {
     Empty,
     EmptyDescription,
@@ -40,6 +41,7 @@
     stack: "",
     words: "gap-sm",
     body: "",
+    actions: "",
     media: undefined,
     iconSize: undefined,
     title: undefined,
@@ -49,6 +51,7 @@
     stack: "px-xl text-wrap max-inline-full",
     words: "gap-lg",
     body: "self-stretch",
+    actions: "gap-lg",
     media: "bg-transparent text-muted block-auto inline-auto",
     iconSize: 48,
     title: "text-native-empty/native-empty font-normal tracking-native-empty",
@@ -144,7 +147,7 @@
           {saying.body()}
         </EmptyDescription>
       </div>
-      <div class={actions.group}>
+      <div class={cn(actions.group, frame.actions)}>
         {#if kind === "notConnected" && onFind !== undefined}
           <button type="button" class={actions.main} onclick={onFind}>
             <ReaderIcon

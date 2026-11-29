@@ -128,10 +128,6 @@ export function problemActionGroup(
   }
   const look = actionGroupLook(platform, width, today);
   return phoneOf(platform, width) === "android"
-    ? {
-        ...look,
-        group: cn(look.group, "gap-lg"),
-        other: cn(look.other, "text-muted"),
-      }
+    ? { ...look, other: cn(look.other, "text-muted") }
     : look;
 }
