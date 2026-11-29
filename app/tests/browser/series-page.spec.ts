@@ -1195,10 +1195,10 @@ test("shows only the books not read, and the books the other way round", async (
   await expectListed(page, 9);
   await expect(books(page).first()).toContainText(shelf.titleOf(3));
 
-  await sortBy(page, "Last first");
+  await sortBy(page, "Newest first");
 
   await expect(books(page).first()).toContainText(shelf.titleOf(11));
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   await shown(page, "All").click();
 
@@ -1369,8 +1369,8 @@ test("keeps the show choices and the order the same size whichever is chosen", a
   const before = await sizes();
 
   await shown(page, "Unread").click();
-  await sortBy(page, "Last first");
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await sortBy(page, "Newest first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   expect(await sizes()).toEqual(before);
 });
