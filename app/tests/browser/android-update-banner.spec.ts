@@ -5,11 +5,15 @@ import type { UpdateStatus } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  MEDIUM_MIN_WIDTH,
   test,
   testOnlyInItsWebview,
+  tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
@@ -18,6 +22,16 @@ const VERSION = "0.2.0";
 const HEADLINE = "Series pages show Volumes, Chapters and Specials as tabs";
 const TITLE = `Omnileaf ${VERSION} is available`;
 const TABLET = { width: 820, height: 1180 };
+const BANNER = {
+  height: 144,
+  underCountLine: 24,
+  inset: 16,
+  firstLine: 24,
+  actionsAbove: 8,
+  buttonInset: 12,
+  buttonGap: 8,
+  menuIcon: 20,
+} as const;
 
 function newer(
   notice: "shown" | "snoozed" | "skipped",
@@ -209,6 +223,85 @@ test.describe("the update banner in the Library", () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+});
+
+test.describe("the update banner on an Android phone", () => {
+  test.beforeEach(({ page }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  });
+
+  test("fills the banner in the higher container tone with its line in the title's ink", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    await expect(banner(page)).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-android-container-high"),
+    );
+    await expect(banner(page).getByText(HEADLINE)).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-foreground"),
+    );
+  });
+
+  test("sits 24px under the count line, 144px tall, its line straight under the title's row", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    const box = await boxOf(banner(page));
+    const count = await boxOf(
+      page.getByText(`${String(SERIES.length)} series`),
+    );
+    const line = await boxOf(banner(page).getByText(HEADLINE));
+
+    expect(box.y - (count.y + count.height)).toBeCloseTo(
+      BANNER.underCountLine,
+      0,
+    );
+    expect(box.height).toBeCloseTo(BANNER.height, 0);
+    expect(line.y - box.y).toBeCloseTo(BANNER.inset + BANNER.firstLine, 0);
+  });
+
+  test("lines View release's words up with the title, 8px under the line, Not now 8px after it", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    const title = await boxOf(banner(page).getByText(TITLE));
+    const line = await boxOf(banner(page).getByText(HEADLINE));
+    const view = await boxOf(
+      banner(page).getByRole("button", { name: "View release" }),
+    );
+    const later = await boxOf(
+      banner(page).getByRole("button", { name: "Not now" }),
+    );
+
+    expect(title.x - view.x).toBeCloseTo(BANNER.buttonInset, 0);
+    expect(view.y - (line.y + line.height)).toBeCloseTo(BANNER.actionsAbove, 0);
+    expect(later.x - (view.x + view.width)).toBeCloseTo(BANNER.buttonGap, 0);
+  });
+
+  test("sets Skip this version's icon at 20px in the muted ink", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+
+    await banner(page)
+      .getByRole("button", { name: "More for this notice" })
+      .click();
+    const icon = page
+      .getByRole("menuitem", { name: "Skip this version" })
+      .locator("[data-icon], svg")
+      .first();
+
+    expect((await boxOf(icon)).width).toBeCloseTo(BANNER.menuIcon, 0);
+    await expect(icon).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+  });
 });
 
 test.describe("the update banner on About", () => {
