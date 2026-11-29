@@ -1,0 +1,57 @@
+import type { Platform } from "#lib/ipc/bindings.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
+
+import {
+  usesCommandBar,
+  WINDOWS_CURRENT_PAGE_INK,
+  WINDOWS_OTHER_PAGE_INK,
+} from "./windows-reader-bar.ts";
+
+export interface NearbyPagesLook {
+  readonly list: string;
+  readonly item: string;
+  readonly button: string;
+  readonly picture: string;
+  readonly shownInk: string;
+  readonly otherInk: string;
+  readonly otherPicture: string;
+}
+
+const TODAYS_LOOK: NearbyPagesLook = {
+  list: "gap-reader-filmstrip-gap expanded:gap-reader-filmstrip-gap-wide",
+  item: "flex-1 text-reader-thumbnail max-inline-reader-thumbnail-wide min-inline-none",
+  button: "gap-xs inline-full",
+  picture: "inline-full",
+  shownInk: "font-bold text-on-reader",
+  otherInk: "font-medium text-reader-muted",
+  otherPicture: "opacity-70",
+};
+
+const WINDOWS_LOOK: NearbyPagesLook = {
+  ...TODAYS_LOOK,
+  shownInk: WINDOWS_CURRENT_PAGE_INK,
+  otherInk: WINDOWS_OTHER_PAGE_INK,
+};
+
+const ANDROID_PHONE_LOOK: NearbyPagesLook = {
+  list: "gap-reader-preview-gap",
+  item: "text-native-tab leading-native-tab font-native-tab tracking-native-tab inline-reader-thumbnail-wide",
+  button: "gap-reader-preview-gap pbs-xs inline-full",
+  picture: "inline-reader-preview-page",
+  shownInk: "text-reader-accent",
+  otherInk: "text-muted",
+  otherPicture: "",
+};
+
+export function nearbyPagesLook(
+  platform: Platform,
+  width: WidthClass,
+): NearbyPagesLook {
+  if (usesCommandBar(platform)) {
+    return WINDOWS_LOOK;
+  }
+  return phoneOf(platform, width) === "android"
+    ? ANDROID_PHONE_LOOK
+    : TODAYS_LOOK;
+}

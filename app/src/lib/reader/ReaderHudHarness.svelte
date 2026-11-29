@@ -22,12 +22,14 @@
     isLit = false,
     canPlay = false,
     hidesSlider = false,
+    showsPreviews = false,
   }: {
     platform: Platform;
     isTwoUp?: boolean;
     isLit?: boolean;
     canPlay?: boolean;
     hidesSlider?: boolean;
+    showsPreviews?: boolean;
   } = $props();
 
   const pages = Array.from({ length: PAGE_COUNT }, (_, index): BookPage => ({
@@ -84,7 +86,7 @@
       {quickSettings}
       secondsLeft={SECONDS_LEFT}
       isBlank={true}
-      showsPreviews={false}
+      {showsPreviews}
       isShown={true}
       onPlay={canPlay ? nothing : undefined}
       {hidesSlider}
