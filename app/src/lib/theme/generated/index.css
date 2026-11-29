@@ -364,6 +364,7 @@
   --color-native-sheet-handle: var(--native-color-sheet-handle);
   --radius-native-sheet: var(--native-radius-sheet);
   --spacing-native-sheet-medium: var(--native-spacing-sheet-medium);
+  --spacing-native-reader-sheet: var(--native-spacing-reader-sheet);
   --spacing-native-sheet-large: var(--native-spacing-sheet-large);
   --spacing-native-sheet-handle: var(--native-spacing-sheet-handle);
   --spacing-native-sheet-handle-thickness: var(--native-spacing-sheet-handle-thickness);

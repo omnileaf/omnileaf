@@ -5,6 +5,7 @@
   import { resolve } from "$app/paths";
   import { type AboutLook, ROW_ICON_SIZES } from "#lib/about/look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -18,6 +19,7 @@
   const PREVIEW_SIZE = 3;
 
   const PHONE_ROW = "gap-sm ps-lg pe-md min-block-touch-target";
+  const ANDROID_PHONE_ROW = "gap-sm ps-lg pe-xl min-block-native-row";
 
   const ROWS = {
     phone: PHONE_ROW,
@@ -29,6 +31,8 @@
 
   const headingId = $props.id();
   const android = androidListLook();
+  const phone = new AndroidPhone();
+  const rowLook = $derived(phone.isOn ? ANDROID_PHONE_ROW : ROWS[look]);
 
   let isExpanded = $state(false);
   const links: HTMLAnchorElement[] = $state([]);
@@ -74,7 +78,7 @@
           })}
           class={[
             "flex items-center transition-control hover:bg-hover active:bg-pressed",
-            ROWS[look],
+            rowLook,
           ]}
         >
           <span
@@ -97,7 +101,7 @@
         <Button
           type="button"
           look="row"
-          class={["font-semibold text-accent inline-full", ROWS[look]]}
+          class={["font-semibold text-accent inline-full", rowLook]}
           onclick={() => {
             void showAll();
           }}

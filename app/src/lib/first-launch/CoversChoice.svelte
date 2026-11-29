@@ -41,7 +41,7 @@
     id={headingId}
     class={isSetupRow
       ? CHOICE_ROW.title
-      : "font-semibold touch:max-medium:text-label touch:max-medium:font-bold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted"}
+      : "font-semibold ios:max-medium:font-bold android:max-medium:font-medium touch:max-medium:text-label touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted"}
   >
     {m.first_launch_choices_adult()}
   </h2>

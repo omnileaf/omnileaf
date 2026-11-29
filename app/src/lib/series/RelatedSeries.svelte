@@ -17,6 +17,15 @@
 
   import { shownRelated } from "./related-shown.ts";
 
+  const PHONE_HEADING =
+    "android:max-medium:text-native-books-heading/native-books-heading android:max-medium:font-native-books-heading android:max-medium:tracking-native-books-heading";
+  const PHONE_COVER =
+    "android:max-medium:rounded-native-cover android:max-medium:border-none";
+  const PHONE_TITLE =
+    "android:max-medium:text-native-tile-title/native-tile-title android:max-medium:font-native-tile-title android:max-medium:tracking-native-tile-title";
+  const PHONE_BADGE =
+    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
+
   let {
     related,
     usesStandIns,
@@ -86,11 +95,14 @@
 
 {#if shown.length > 0}
   <section aria-labelledby={headingId} class="flex flex-col gap-md">
-    <h2 id={headingId} class="text-group-title font-semibold">
+    <h2
+      id={headingId}
+      class={["text-group-title font-semibold", PHONE_HEADING]}
+    >
       {m.series_related()}
     </h2>
     <ul
-      class="grid grid-cols-3 gap-md expanded:flex expanded:flex-wrap expanded:gap-xl"
+      class="grid grid-cols-3 gap-md expanded:flex expanded:flex-wrap expanded:gap-xl android:max-medium:gap-x-sm"
     >
       {#each shown as series (series.id)}
         {@const named = look(series)}
@@ -105,6 +117,7 @@
               class={[
                 "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
                 VEIL_HOST,
+                PHONE_COVER,
               ]}
             >
               <CoverImage cover={named.cover} {coverUrl} isBlurred={veiled} />
@@ -112,11 +125,13 @@
                 <AdultVeil onPointer={canHover.current} />
               {/if}
             </span>
-            <span class="truncate text-small font-medium">{named.title}</span>
+            <span class={["truncate text-small font-medium", PHONE_TITLE]}>
+              {named.title}
+            </span>
             <span
               class="flex flex-col items-start gap-xs expanded:flex-row expanded:items-center expanded:gap-sm"
             >
-              <Badge look="secondary" class="max-inline-full">
+              <Badge look="secondary" class={["max-inline-full", PHONE_BADGE]}>
                 <span class="truncate">{why(series.reason)}</span>
               </Badge>
               <span class="text-caption text-muted">{howFar(series)}</span>

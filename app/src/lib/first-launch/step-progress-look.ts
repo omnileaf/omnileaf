@@ -29,9 +29,9 @@ const BAR_LOOK: StepProgressLook = {
 
 const ANDROID_LOOK: StepProgressLook = {
   isBar: true,
-  root: "flex-1 gap-md",
+  root: "flex-1 gap-md android:max-medium:gap-xs",
   track: "block-xs flex-1",
-  rule: "inset-y-none",
+  rule: "inset-y-none android:max-medium:bg-native-accent-soft",
   fill: "bg-native-button-primary",
   count:
     "ps-sm pe-lg text-native-first-launch-note/native-first-launch-note font-native-first-launch-note tracking-native-first-launch-note",

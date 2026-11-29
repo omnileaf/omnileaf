@@ -66,6 +66,18 @@
   --icon: url("./material-symbols/swap_vert.svg");
 }
 
+[data-icon="arrow-drop-down"] {
+  --icon: url("./lucide/chevron-down.svg");
+}
+
+:root[data-platform="ios"] [data-icon="arrow-drop-down"] {
+  --icon: url("./framework7/arrowtriangle_down_fill.svg");
+}
+
+:root[data-platform="android"] [data-icon="arrow-drop-down"] {
+  --icon: url("./material-symbols/arrow_drop_down.svg");
+}
+
 [data-icon="arrow-left"] {
   --icon: url("./lucide/arrow-left.svg");
 }

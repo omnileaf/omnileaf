@@ -1,3 +1,4 @@
+import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 import {
   browserPreferenceStore,
   type PreferenceStore,
@@ -155,6 +156,10 @@ function lookIn(text: string | null): Partial<ReaderLook> {
   );
 }
 
+function scopeIn(stored: string | null): SettingsScope | undefined {
+  return stored === "series" || stored === "all" ? stored : undefined;
+}
+
 /** How the reader shows one series' books, set for that series or shared by every series. */
 export class ReaderSettings {
   scope: SettingsScope = $state("all");
@@ -166,8 +171,13 @@ export class ReaderSettings {
   readonly #ownStored: StoredPreference;
   readonly #scopeStored: StoredPreference;
   readonly #speedSavedForStored: StoredPreference;
+  #isScopeChosen = false;
 
-  constructor(store: PreferenceStore | undefined, series: string) {
+  constructor(
+    store: PreferenceStore | undefined,
+    series: string,
+    startingScope: SettingsScope = "all",
+  ) {
     this.#sharedStored = new StoredPreference(store, ALL_KEY);
     this.#ownStored = new StoredPreference(
       store,
@@ -183,7 +193,9 @@ export class ReaderSettings {
     );
     this.#shared = { ...DEFAULT_LOOK, ...lookIn(this.#sharedStored.read()) };
     this.#own = lookIn(this.#ownStored.read());
-    this.scope = this.#scopeStored.read() === "series" ? "series" : "all";
+    const chosenScope = scopeIn(this.#scopeStored.read());
+    this.#isScopeChosen = chosenScope !== undefined;
+    this.scope = chosenScope ?? startingScope;
     this.speedSavedFor =
       this.#speedSavedForStored.read() === "all" ? "all" : "series";
   }
@@ -197,6 +209,9 @@ export class ReaderSettings {
   }
 
   change<Key extends ScopedLookKey>(key: Key, value: ReaderLook[Key]): void {
+    if (!this.#isScopeChosen) {
+      this.applyTo(this.scope);
+    }
     if (this.scope === "series") {
       this.#keepOwn({ ...this.#own, [key]: value });
     } else {
@@ -206,6 +221,7 @@ export class ReaderSettings {
 
   applyTo(scope: SettingsScope): void {
     this.scope = scope;
+    this.#isScopeChosen = true;
     this.#scopeStored.writeIfPossible(scope);
   }
 
@@ -277,5 +293,7 @@ export function readerDefaults(): ReaderDefaults {
 }
 
 export function readerSettings(series: string): ReaderSettings {
-  return new ReaderSettings(browserPreferenceStore(), series);
+  const startingScope =
+    series !== "" && new AndroidPhone().isOn ? "series" : "all";
+  return new ReaderSettings(browserPreferenceStore(), series, startingScope);
 }

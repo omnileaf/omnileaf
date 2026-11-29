@@ -3,7 +3,9 @@
 
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -13,11 +15,13 @@
   import { failureMessage } from "./share-failure";
 
   const ICON_SIZE = 16;
+  const PHONE_ICON_SIZE = 24;
 
   let { sharing }: { sharing: ReportSharing } = $props();
 
   const platform = currentPlatform();
   const rowsLook = new CurrentReportRowsLook();
+  const phone = new AndroidPhone();
   const look = $derived(reportLook(platform, rowsLook.current));
   const fieldId = $props.id();
   const hintId = `${fieldId}-hint`;
@@ -30,7 +34,12 @@
   const isAddressRefused = $derived(failure?.code === "replyAddressInvalid");
 </script>
 
-<div class="mbs-lg mbe-xs flex flex-col android:mbe-none">
+<div
+  class={[
+    "mbe-xs flex flex-col android:mbe-none",
+    phone.isOn ? "mbs-xl" : "mbs-lg",
+  ]}
+>
   <div class={["flex flex-col gap-sm", look.card]}>
     <label for={fieldId} class="text-label font-medium">
       {m.report_reply_email()}
@@ -48,7 +57,10 @@
       }}
       class={look.field}
     />
-    <p id={hintId} class="text-small text-muted">
+    <p
+      id={hintId}
+      class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
+    >
       {m.report_reply_email_hint()}
     </p>
     {#if failure !== undefined && isAddressRefused}
@@ -62,17 +74,25 @@
       </p>
     {/if}
   </div>
-  <div class="mbs-xl flex flex-col gap-sm">
+  <div class={["mbs-xl flex flex-col", !phone.isOn && "gap-sm"]}>
     <Button
       type="button"
       {...look.send}
+      size={phone.isOn ? "large" : "regular"}
       aria-describedby={noteId}
       onClickPromise={() => sharing.share("send")}
     >
-      <Send size={ICON_SIZE} aria-hidden="true" />
+      {#if phone.isOn}
+        <Icon name="send" size={PHONE_ICON_SIZE} />
+      {:else}
+        <Send size={ICON_SIZE} aria-hidden="true" />
+      {/if}
       {m.report_send()}
     </Button>
-    <p id={noteId} class="mbs-md text-small text-muted">
+    <p
+      id={noteId}
+      class={["mbs-md text-small text-muted", phone.isOn && "pbe-xs"]}
+    >
       {m.report_send_note()}
     </p>
   </div>
