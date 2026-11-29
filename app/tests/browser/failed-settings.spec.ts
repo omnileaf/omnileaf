@@ -1,0 +1,259 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { NEW_APP_LOCK } from "../../src/lib/app-lock/app-lock.ts";
+import type {
+  LibraryCategory,
+  LibraryTab,
+  LibraryTag,
+} from "../../src/lib/ipc/bindings.ts";
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+
+const CATEGORIES = [
+  { id: "reading", name: "Reading" },
+  { id: "manga", name: "Manga" },
+  { id: "comics", name: "Comics" },
+] as LibraryCategory[];
+const TABS: readonly LibraryTab[] = [
+  { id: { kind: "all" }, isHidden: false },
+  { id: { kind: "newChapters" }, isHidden: true },
+];
+const TAGS: readonly LibraryTag[] = [
+  { name: "Slice of life", seriesCount: 12 },
+  { name: "Sea", seriesCount: 3 },
+];
+const reports = new ErrorReports();
+
+function settingsBackend(overrides: Partial<FakeBackend>): FakeBackend {
+  return {
+    ...DEFAULT_BACKEND,
+    libraryCategories: () => CATEGORIES,
+    categorySeriesCount: () => 3,
+    libraryTabs: () => TABS,
+    seriesLabels: () => ({
+      keepsLabels: true,
+      categories: [],
+      tags: [],
+      suggestedTags: [],
+    }),
+    libraryTags: () => TAGS,
+    offerInterfaceErrorReport: reports.offer,
+    ...overrides,
+  };
+}
+
+test.beforeEach(() => {
+  reports.clear();
+});
+
+function tabList(page: Page): Locator {
+  return page.getByRole("list", { name: "Library tabs" });
+}
+
+function rowOf(page: Page, name: string): Locator {
+  return tabList(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByText(name, { exact: true }) });
+}
+
+async function chooseFromMenu(
+  page: Page,
+  name: string,
+  item: string,
+): Promise<void> {
+  await rowOf(page, name)
+    .getByRole("button", { name: `More for ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+function rowNames(page: Page): Promise<string[]> {
+  return tabList(page)
+    .getByRole("listitem")
+    .evaluateAll((rows) =>
+      rows.map(
+        (row) => row.querySelector("span > span")?.textContent.trim() ?? "",
+      ),
+    );
+}
+
+test.describe("library tabs the core refuses to change", () => {
+  test.use({
+    backend: settingsBackend({
+      renameLibraryCategory: refused,
+      removeLibraryCategory: refused,
+      setLibraryTabs: refused,
+      labelSeries: refused,
+    }),
+  });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(
+      platform !== undefined,
+      "each platform's own spec checks its look",
+    );
+  });
+
+  test("says a category couldn't be renamed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tabs");
+    await chooseFromMenu(page, "Manga", "Rename…");
+    const dialog = page.getByRole("dialog", { name: "Rename category" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+
+    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't rename Manga. Try again.",
+      reports,
+    );
+    await expect(rowOf(page, "Manga")).toBeVisible();
+  });
+
+  test("says a category couldn't be deleted, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tabs");
+    await chooseFromMenu(page, "Manga", "Delete…");
+
+    await page
+      .getByRole("alertdialog", { name: "Delete Manga?" })
+      .getByRole("button", { name: "Delete" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't delete Manga. Try again.",
+      reports,
+    );
+    await expect(rowOf(page, "Manga")).toBeVisible();
+  });
+
+  test("says the order of the tabs wasn't kept and puts the tab back", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tabs");
+    await expect(tabList(page).getByRole("listitem")).toHaveCount(5);
+    const before = await rowNames(page);
+
+    await chooseFromMenu(page, "Reading", "Move down");
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't keep the order of the tabs. Try again.",
+      reports,
+    );
+    await expect.poll(() => rowNames(page)).toEqual(before);
+  });
+
+  test("says a new category couldn't be added, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tabs");
+    await page.getByRole("button", { name: "New category" }).click();
+    const dialog = page.getByRole("dialog", { name: "New category" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Seinen");
+
+    await dialog.getByRole("button", { name: "Add" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't change the categories and tags",
+      reports,
+    );
+  });
+});
+
+test.describe("tags the core refuses to change", () => {
+  test.use({
+    backend: settingsBackend({
+      renameLibraryTag: refused,
+      removeLibraryTag: refused,
+    }),
+  });
+
+  function rowOfTag(page: Page, tag: string): Locator {
+    return page
+      .getByRole("list", { name: "Tags" })
+      .getByRole("listitem")
+      .filter({ hasText: tag });
+  }
+
+  test("says a tag couldn't be renamed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    await rowOfTag(page, "Sea")
+      .getByRole("button", { name: "Rename Sea" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+
+    await dialog.getByRole("button", { name: "Rename" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't rename Sea. Try again.",
+      reports,
+    );
+    await expect(rowOfTag(page, "Sea")).toBeVisible();
+  });
+
+  test("says a tag couldn't be deleted, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+
+    await rowOfTag(page, "Sea")
+      .getByRole("button", { name: "Delete Sea" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't delete Sea. Try again.",
+      reports,
+    );
+    await expect(rowOfTag(page, "Sea")).toBeVisible();
+  });
+});
+
+test.describe(
+  "the app lock on an Android phone, when the core refuses to turn it off",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: settingsBackend({
+        appLock: () => ({ ...NEW_APP_LOCK, isOn: true }),
+        turnAppLockOff: refused,
+      }),
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's app lock");
+    });
+
+    test("says the app lock wasn't changed, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/app-lock");
+      const lock = page.getByRole("switch", { name: "Lock Omnileaf" });
+      await expect(lock).toBeChecked();
+
+      await lock.click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn't change the app lock. Try again.",
+        reports,
+      );
+      await expect(lock).toBeChecked();
+    });
+  },
+);

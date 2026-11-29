@@ -309,6 +309,9 @@
   ],
   "library_tabs_delete_kept_uncounted": "Its series stay in your library.",
   "library_tabs_deleted": "{tab} deleted",
+  "library_tabs_rename_failed": "Couldn't rename {tab}. Try again.",
+  "library_tabs_delete_failed": "Couldn't delete {tab}. Try again.",
+  "library_tabs_arrange_failed": "Couldn't keep the order of the tabs. Try again.",
   "library_tabs_category_count": [
     {
       "declarations": [
@@ -622,6 +625,8 @@
   "manage_tags_rename": "Rename {tag}",
   "manage_tags_delete": "Delete {tag}",
   "manage_tags_deleted": "{tag} deleted",
+  "manage_tags_rename_failed": "Couldn't rename {tag}. Try again.",
+  "manage_tags_delete_failed": "Couldn't delete {tag}. Try again.",
   "manage_tags_tag": "Tag",
   "manage_tags_rename_action": "Rename",
   "manage_tags_delete_action": "Delete",

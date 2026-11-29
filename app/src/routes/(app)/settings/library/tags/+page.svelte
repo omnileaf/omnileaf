@@ -18,6 +18,7 @@
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -72,7 +73,7 @@
     renaming = undefined;
     const renamed = await commands.renameLibraryTag(tag, to);
     if (renamed.status === "error") {
-      reportError(renamed.error);
+      noticeFailure(notices, m.manage_tags_rename_failed({ tag }));
     }
     await loadTags();
   }
@@ -80,7 +81,7 @@
   async function remove(tag: string): Promise<void> {
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailure(notices, m.manage_tags_delete_failed({ tag }));
       return;
     }
     tags = tags.filter((one) => one.name !== tag);

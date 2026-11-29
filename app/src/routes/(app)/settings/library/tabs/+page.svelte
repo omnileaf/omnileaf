@@ -36,6 +36,8 @@
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import {
@@ -48,6 +50,7 @@
   const ios = new IosPhone();
 
   const libraryReturn = getLibraryReturn();
+  const notices = getNotices();
   let keptTabs = $state<readonly LibraryTab[]>(NEW_LIBRARY_TABS);
   let categories = $state<readonly LibraryCategory[]>([]);
   let hasReadTabs = $state(false);
@@ -133,7 +136,7 @@
     isRenaming = false;
     if (renamed.status === "error") {
       renaming = undefined;
-      reportError(renamed.error);
+      noticeFailure(notices, m.library_tabs_rename_failed({ tab: tab.name }));
       return;
     }
     await loadCategories();
@@ -165,7 +168,7 @@
     deleting = undefined;
     if (removed.status === "error") {
       focusAfterDelete = undefined;
-      reportError(removed.error);
+      noticeFailure(notices, m.library_tabs_delete_failed({ tab: tab.name }));
       return;
     }
     opensOn.forget(tab.id.id);
@@ -213,10 +216,12 @@
   }
 
   async function arrange(next: readonly ArrangedTab[]): Promise<void> {
+    const before = keptTabs;
     keptTabs = next.map(({ id, isHidden }) => ({ id, isHidden }));
     const saved = await commands.setLibraryTabs([...keptTabs]);
     if (saved.status === "error") {
-      reportError(saved.error);
+      keptTabs = before;
+      noticeFailure(notices, m.library_tabs_arrange_failed());
     }
   }
 
@@ -266,7 +271,7 @@
       tagsRemoved: [],
     });
     if (added.status === "error") {
-      reportError(added.error);
+      noticeFailure(notices, m.library_labels_failed());
       return;
     }
     await loadCategories();
