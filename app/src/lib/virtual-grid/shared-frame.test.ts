@@ -77,3 +77,17 @@ test("runs a look asked for again in a later frame", async () => {
 
   expect(looks).toBe(2);
 });
+
+test("runs a look asked for while the frame's looks run in that same frame", async () => {
+  const order: string[] = [];
+  lookInTheSharedFrame(() => {
+    order.push("first look");
+    lookInTheSharedFrame(() => {
+      order.push("look asked for meanwhile");
+    });
+  });
+
+  await afterTheNextFrame();
+
+  expect(order).toEqual(["first look", "look asked for meanwhile"]);
+});

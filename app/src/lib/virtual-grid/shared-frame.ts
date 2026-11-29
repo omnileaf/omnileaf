@@ -5,19 +5,27 @@ type Look = (scales: ShownScales) => void;
 const waiting = new Set<Look>();
 let requested: number | undefined;
 
+let running: ShownScales | undefined;
+
 function runEveryWaitingLook(): void {
   requested = undefined;
-  const looks = [...waiting];
-  waiting.clear();
   const scales = new ShownScales();
-  for (const look of looks) {
-    look(scales);
+  running = scales;
+  while (waiting.size > 0) {
+    const looks = [...waiting];
+    waiting.clear();
+    for (const look of looks) {
+      look(scales);
+    }
   }
+  running = undefined;
 }
 
 export function lookInTheSharedFrame(look: Look): () => void {
   waiting.add(look);
-  requested ??= requestAnimationFrame(runEveryWaitingLook);
+  if (running === undefined) {
+    requested ??= requestAnimationFrame(runEveryWaitingLook);
+  }
   return () => {
     waiting.delete(look);
   };

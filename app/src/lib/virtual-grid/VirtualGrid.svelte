@@ -426,10 +426,18 @@
     stopWaitingToLook = lookInTheSharedFrame(lookAlongsideTheOtherGrids);
   }
 
+  function lookBeforeDrawingWhileUnmeasured(): void {
+    if (measure === undefined) {
+      void look();
+      return;
+    }
+    lookNextFrame();
+  }
+
   onMount(() => {
     onRevealReady?.(revealItem);
     lookNextFrame();
-    const resized = new ResizeObserver(lookNextFrame);
+    const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
     const restyled = new MutationObserver(() => {
       void look();
     });
