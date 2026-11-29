@@ -29,6 +29,7 @@ const MENU_REACH = 80;
 const MENU_ICON = 20;
 const MORE_BUTTON = 40;
 const MORE_END_INSET = 12;
+const CLEAR_END_INSET = 4;
 const EMPTY_TITLE_LINE = 28;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
@@ -486,6 +487,19 @@ test.describe(
 
       await expect(title).toBeVisible();
       expect((await boxOf(title)).height).toBe(EMPTY_TITLE_LINE);
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const clear = await boxOf(page.getByRole("button", { name: "Clear" }));
+
+      expect(PHONE.width - (clear.x + clear.width)).toBe(CLEAR_END_INSET);
     });
 
     test("centres the no-match note between the bar and the navigation bar", async ({

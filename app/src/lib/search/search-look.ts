@@ -253,4 +253,6 @@ export const ANDROID_SEARCH_VIEW = {
     "flex-1 gap-md rounded-none border-0 bg-transparent px-xs shadow-none block-auto min-inline-none min-block-none",
   back: "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target",
   clear: "relative shrink-0 text-muted block-touch-target inline-touch-target",
+  clearAtEdge:
+    "relative shrink-0 text-muted -me-sm block-touch-target inline-touch-target",
 } as const;

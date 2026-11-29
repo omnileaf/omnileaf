@@ -430,6 +430,9 @@ const RESULT_COVER = { x: 16, width: 37, height: 56 };
 const RESULT_TEXT_START = 69;
 const NOTHING_CENTRE_UNDER_BAR = 358;
 const SYSTEM_INSET = 24;
+const FIELD_CHIP_REMOVE = 24;
+const FIELD_CHIP_END = 4;
+const CLEAR_END = 4;
 const NOTHING_HINT_WIDTH = 320;
 const SOURCES_BUTTON = 40;
 const SOURCES_ICON = 20;
@@ -534,6 +537,58 @@ test.describe(
       expect(sourcesBox?.height).toBe(SOURCES_BUTTON);
       expect((await boxOf(sources.locator("[data-icon], svg"))).width).toBe(
         SOURCES_ICON,
+      );
+    });
+
+    test("draws a typed filter as a clear outlined chip 4px past its 24px cross", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      await field.fill("unread sample");
+      const chip = field
+        .locator("xpath=..")
+        .getByRole("listitem")
+        .filter({ hasText: "Unread" });
+      const remove = chip.getByRole("button", {
+        name: "Remove the Unread filter",
+      });
+      const chipBox = await boxOf(chip);
+      const removeBox = await boxOf(remove);
+
+      await expect(chip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(chip).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      expect([removeBox.width, removeBox.height]).toEqual([
+        FIELD_CHIP_REMOVE,
+        FIELD_CHIP_REMOVE,
+      ]);
+      expect(
+        Math.abs(
+          chipBox.x +
+            chipBox.width -
+            (removeBox.x + removeBox.width) -
+            FIELD_CHIP_END,
+        ),
+      ).toBeLessThanOrEqual(1);
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const clear = await boxOf(
+        page
+          .locator("[data-search-bar]")
+          .getByRole("button", { name: "Clear" }),
+      );
+
+      expect((page.viewportSize()?.width ?? 0) - (clear.x + clear.width)).toBe(
+        CLEAR_END,
       );
     });
 
