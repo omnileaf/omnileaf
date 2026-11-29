@@ -263,3 +263,50 @@ test("keeps the cancel button and no Done on an Android tablet", async () => {
     .element(page.getByRole("button", { name: "Done" }))
     .not.toBeInTheDocument();
 });
+
+const DESKTOP = { width: 1280, height: 800 };
+
+for (const { platform, screen, where } of [
+  { platform: "android", screen: PHONE, where: "an Android phone" },
+] as const) {
+  test(`offers Invert the selection on ${where}`, async () => {
+    await page.viewport(screen.width, screen.height);
+    followCorePlatform(platform);
+
+    render(LibrarySelectionHeader, {
+      platform,
+      count: 3,
+      onSelectAll: vi.fn(),
+      onInvert: vi.fn(),
+      onCancel: vi.fn(),
+    });
+
+    await expect
+      .element(page.getByRole("button", { name: "Invert the selection" }))
+      .toBeInTheDocument();
+  });
+}
+
+for (const { platform, screen, where } of [
+  { platform: "ios", screen: PHONE, where: "an iPhone" },
+  { platform: "android", screen: TABLET, where: "an Android tablet" },
+  { platform: "linux", screen: DESKTOP, where: "a Linux desktop" },
+] as const) {
+  test(`offers no Invert the selection on ${where}`, async () => {
+    await page.viewport(screen.width, screen.height);
+    followCorePlatform(platform);
+
+    render(LibrarySelectionHeader, {
+      platform,
+      count: 3,
+      onSelectAll: vi.fn(),
+      onInvert: vi.fn(),
+      onCancel: vi.fn(),
+    });
+
+    await expect.element(page.getByText("3 selected")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Invert the selection" }))
+      .not.toBeInTheDocument();
+  });
+}
