@@ -243,8 +243,10 @@ test.describe(
       );
       await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
       await expect(chip).toHaveCSS(
-        "border-top-color",
-        await tokenColour(page, "--native-color-button-outline-edge"),
+        "box-shadow",
+        new RegExp(
+          `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
+        ),
       );
       expect((await boxOf(remove.locator("svg"))).width).toBeCloseTo(18, 0);
 
