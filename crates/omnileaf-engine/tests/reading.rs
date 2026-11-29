@@ -595,6 +595,52 @@ async fn reads_a_book_once_its_last_page_is_reached_by_reading_and_never_by_open
     assert_eq!(read, expected);
 }
 
+impl Shelf {
+    fn last_register_written(&self) -> u64 {
+        rusqlite::Connection::open(self.home.path().join(DATABASE_FILE))
+            .unwrap()
+            .query_row("SELECT max(seq) FROM sync_register", [], |row| row.get(0))
+            .unwrap()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn writes_and_tells_nothing_when_a_read_book_turns_past_its_end_again() {
+    let shelf = Shelf::with_two_books("past-end-again").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, LAST_PAGE).await;
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.library.put_away().await.unwrap();
+    let mut saved = shelf.library.reading_saved();
+    let written = shelf.last_register_written();
+
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.library.put_away().await.unwrap();
+
+    assert_eq!(
+        (shelf.last_register_written(), saved.try_recv()),
+        (written, Err(TryRecvError::Empty))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn marks_a_book_read_again_when_it_turns_past_its_end_after_being_marked_unread() {
+    let shelf = Shelf::with_two_books("past-end-after-unread").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, LAST_PAGE).await;
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf
+        .library
+        .mark_books(vec![opened.id], ReadMark::Unread)
+        .await
+        .unwrap();
+
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.close(&opened).await;
+
+    assert_eq!(shelf.reading(0).await, BookReading::Read);
+}
+
 #[tokio::test(start_paused = true)]
 async fn records_no_reading_session_for_a_book_only_paged_back_into() {
     let shelf = Shelf::with_a_book_of("paged-back-sessions", PAGED_BACK_BOOK_PAGES).await;

@@ -252,12 +252,7 @@ impl Keeper {
                 Some(saved),
                 self.restored(book, page, utc_offset, arrival).await,
             ),
-            Report::TurnedPastEnd { book } => {
-                if let Some(open) = self.reading(book) {
-                    open.turned_past_end(Instant::now());
-                    answer(None, self.save().await);
-                }
-            }
+            Report::TurnedPastEnd { book } => self.turned_past_end(book).await,
             Report::Shown {
                 book,
                 page,
@@ -327,6 +322,35 @@ impl Keeper {
         }
         answer(None, self.save().await);
         self.record_reading().await
+    }
+
+    async fn turned_past_end(&mut self, book: BookId) {
+        let Some(last_page) = self.reading(book).map(|open| open.last_page()) else {
+            return;
+        };
+        if self.is_kept_read_on(book, last_page).await {
+            return;
+        }
+        if let Some(open) = self.reading(book) {
+            open.turned_past_end(Instant::now());
+        }
+        answer(None, self.save().await);
+    }
+
+    async fn is_kept_read_on(&self, book: BookId, last_page: u32) -> bool {
+        let kept = self
+            .store
+            .database()
+            .read(move |connection| reading_state(connection, book.0))
+            .await;
+        matches!(
+            kept,
+            Ok(Some(ReadingState {
+                is_read: Some(true),
+                position_page: Some(page),
+                ..
+            })) if page == last_page
+        )
     }
 
     async fn has_no_place_kept(&self, book: BookId) -> bool {

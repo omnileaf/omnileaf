@@ -97,6 +97,10 @@ impl ReadingSession {
         self.book
     }
 
+    pub(crate) const fn last_page(&self) -> u32 {
+        self.last_page
+    }
+
     pub(crate) const fn continuity(&self) -> Continuity {
         self.continuity
     }
