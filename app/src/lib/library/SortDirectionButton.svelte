@@ -11,7 +11,7 @@
     pill: "min-block-sort-direction rounded-full border-accent px-pill-inline text-detail text-accent",
     field: "block-panel-field px-pill-inline text-detail font-medium",
     material:
-      "relative justify-center rounded-full border-native-button-outline-edge bg-transparent text-muted block-native-button inline-native-button before:absolute before:-inset-xs before:content-['']",
+      "relative justify-center rounded-full border-native-button-outline-edge bg-transparent text-muted native-target block-native-button inline-native-button",
     icon: "justify-center block-panel-field inline-panel-field touch:block-touch-target touch:inline-touch-target android:rounded-full",
   } as const;
 

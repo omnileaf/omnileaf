@@ -10,6 +10,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   settle,
+  targetOf,
   test,
   tokenColour,
   viewportOf,
@@ -26,6 +27,7 @@ const CHOICES: LibraryFilterChoices = {
   smart: ["quickReads", "forgotten", "duplicates"],
 };
 const SETTING_END = 24;
+const TOUCH_TARGET = 48;
 const ROW_GAP = 16;
 const HUGGING_PADDING = 16;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
@@ -61,7 +63,7 @@ async function widthsOf(group: Locator): Promise<number[]> {
 }
 
 test.describe(
-  "the library's sort and filter sheet as Flow 2 draws it on an Android phone",
+  "the sort row, segments and title rule of the library's sort and filter sheet on an Android phone",
   { tag: "@native" },
   () => {
     test.use({
@@ -91,6 +93,16 @@ test.describe(
         SETTING_END,
         0,
       );
+    });
+
+    test("gives the order button a 48px touch target round its 40px circle", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+
+      expect(
+        await targetOf(sheet.getByRole("button", { name: /^Order:/ })),
+      ).toMatchObject({ width: TOUCH_TARGET, height: TOUCH_TARGET });
     });
 
     test("draws the order button as an unfilled outline round Material's one swap arrow", async ({
@@ -193,7 +205,7 @@ const leavesNothing = (filter: { smart: readonly string[] }) =>
   filter.smart.length > 0;
 
 test.describe(
-  "the filters in use as Flow 2 draws them on an Android phone",
+  "the chips and Clear all of the filters in use on an Android phone",
   { tag: "@native" },
   () => {
     test.use({
@@ -239,6 +251,15 @@ test.describe(
       );
     });
 
+    test("gives Clear all a 48px touch target", async ({ page }) => {
+      await openLibrary(page);
+
+      expect(
+        (await targetOf(page.getByRole("button", { name: "Clear all" })))
+          .height,
+      ).toBeCloseTo(TOUCH_TARGET, 0);
+    });
+
     test("draws each chip as an outline with no fill", async ({ page }) => {
       const chips = await openLibrary(page);
 
@@ -261,7 +282,7 @@ test.describe(
 );
 
 test.describe(
-  "no series matching the filters as Flow 2 draws it on an Android phone",
+  "the words, measure and Clear all filters of no series matching the filters on an Android phone",
   { tag: "@native" },
   () => {
     test.use({
@@ -325,6 +346,19 @@ test.describe(
       );
     });
 
+    test("gives Clear all filters a 48px touch target round its 40px outline", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const clear = noMatches(page).getByRole("button", {
+        name: "Clear all filters",
+      });
+      await expect(clear).toBeVisible();
+
+      expect((await boxOf(clear)).height).toBeCloseTo(ACTION_HEIGHT, 0);
+      expect((await targetOf(clear)).height).toBeCloseTo(TOUCH_TARGET, 0);
+    });
+
     test("centres its words on a 320px measure and itself between the chips and the navigation bar", async ({
       page,
     }) => {
@@ -359,7 +393,7 @@ const CHOICES_UNDER_HINT = 8;
 const NAMING_NO_WRITER = LIBRARY.slice(0, 2);
 
 test.describe(
-  "View options and its groups as Flow 5 draws them on an Android phone",
+  "Group by's spacing and the no-creator line on an Android phone",
   { tag: "@native" },
   () => {
     test.use({

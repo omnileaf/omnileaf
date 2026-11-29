@@ -15,7 +15,7 @@
 
   const ANDROID_STATE =
     "-mbe-xl px-sm text-wrap *:data-[slot=empty-description]:max-inline-empty-phone";
-  const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
+  const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
   const ANDROID_CLEAR_ICON_SIZE = 20;
 
   let { filter, onClear }: { filter: LibraryFilter; onClear: () => void } =
