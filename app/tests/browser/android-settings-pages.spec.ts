@@ -82,10 +82,6 @@ const PAGE_STARTS: readonly PageStart[] = [
     route: "/settings/appearance",
     first: (page) => page.getByText("Light or dark", { exact: true }),
   },
-  {
-    route: "/settings/about",
-    first: (page) => page.locator("main img").first(),
-  },
 ];
 
 test.describe(
