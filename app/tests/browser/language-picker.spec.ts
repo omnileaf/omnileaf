@@ -226,7 +226,7 @@ test.describe("on an Android phone", () => {
     );
 
     expect(english.height).toBeCloseTo(56, 0);
-    expect(system.height).toBeGreaterThanOrEqual(48);
+    expect(system.height).toBeCloseTo(52, 0);
     expect(english.y).toBe(system.y + system.height);
     expect(mark.width).toBe(20);
     await expect(page.getByText(FOOTNOTE)).toHaveCount(0);
