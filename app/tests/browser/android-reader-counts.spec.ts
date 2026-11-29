@@ -49,7 +49,8 @@ async function expectPillType(pill: Locator): Promise<void> {
       style.letterSpacing,
       style.paddingTop,
       style.paddingLeft,
-      Number.parseFloat(style.borderTopLeftRadius) >= element.offsetHeight / 2,
+      Number.parseFloat(style.borderTopLeftRadius) >=
+        element.getBoundingClientRect().height / 2,
     ];
   });
   expect(type).toEqual(["12px", "500", "0.5px", "4px", "12px", true]);

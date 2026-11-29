@@ -302,12 +302,6 @@
     seenOnce(`omnileaf.stripFound.${seriesKey}`),
   );
   let isStripFoundSeen = $state(stripFound.isSeen);
-  const isStripFoundDue = $derived(
-    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
-  );
-  const hidesControlsUnderStripFound = $derived(
-    isStripFoundDue && phoneOf(platform, chrome.width) === "android",
-  );
 
   function seeStripFound(): void {
     stripFound.see();
@@ -447,6 +441,12 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  const isStripFoundDue = $derived(
+    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
+  );
+  const hidesControlsUnderStripFound = $derived(
+    isStripFoundDue && phoneOf(platform, chrome.width) === "android",
+  );
   const previousOpensOn = $derived(book.previous?.pageCount ?? undefined);
   const nextOpensOn = $derived(
     book.next === null ? undefined : pageOpenedOn(book.next),
