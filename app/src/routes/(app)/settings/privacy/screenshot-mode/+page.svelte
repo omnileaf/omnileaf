@@ -6,6 +6,7 @@
   import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -56,6 +57,7 @@
   );
   const quicklyId = $props.id();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const androidHeading = radiosLook(true).heading;
 
   let isChangingShortcut = $state(false);
@@ -85,13 +87,13 @@
 <div
   class="mbs-pane-gap flex flex-col gap-xl android:mbs-none android:gap-none"
 >
-  <div data-settings-group class={["flex flex-col", !android.isOn && "gap-sm"]}>
-    <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+  <div data-settings-group class={["flex flex-col", !phone.isOn && "gap-sm"]}>
+    <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
       {m.screenshot_mode_intro()}
     </p>
     <div class={android.isOn ? FLAT_CARD : [CARD, "divide-y divide-border"]}>
       <SettingSwitch
-        bleeds={!android.isOn}
+        bleeds={!phone.isOn}
         label={m.screenshot_mode_title()}
         description={screenshotModeSummary(
           screenshotMode.activity,
@@ -101,8 +103,12 @@
         onToggle={() => {
           screenshotMode.toggle();
         }}
-        class={android.isOn ? ANDROID_MAIN_SWITCH : ""}
-        labelClass={android.isOn && ANDROID_MAIN_SWITCH_TITLE}
+        class={phone.isOn
+          ? ANDROID_MAIN_SWITCH
+          : android.isOn
+            ? "rounded-full bg-native-accent-soft **:text-foreground"
+            : ""}
+        labelClass={phone.isOn ? ANDROID_MAIN_SWITCH_TITLE : undefined}
       />
       <SettingSelect
         label={m.screenshot_mode_turn_off_after()}
@@ -140,7 +146,7 @@
   <section
     data-settings-group
     aria-labelledby={quicklyId}
-    class={android.isOn ? FLUSH_LIST : CARD}
+    class={phone.isOn ? FLUSH_LIST : android.isOn ? FLAT_CARD : CARD}
   >
     <h2
       id={quicklyId}
@@ -196,7 +202,7 @@
           </span>
         </span>
       </div>
-    {:else if android.isOn}
+    {:else if phone.isOn}
       <div class="flex items-start gap-lg py-md ps-lg pe-xl">
         <Icon
           name="smartphone"

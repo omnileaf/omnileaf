@@ -7,7 +7,7 @@
   } from "#lib/appearance/animations.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -18,7 +18,7 @@
 
   let { data }: PageProps = $props();
 
-  const android = androidListLook();
+  const phone = new AndroidPhone();
 
   const animations = getAnimationsSetting();
   const onPointer = $derived(isPointer(data.appInfo.platform));
@@ -62,9 +62,7 @@
 />
 <div class="mbs-pane-gap flex flex-col gap-lg android:mbs-none">
   <p
-    class={android.isOn
-      ? FLUSH_NOTE
-      : "text-body text-muted desktop:text-label"}
+    class={phone.isOn ? FLUSH_NOTE : "text-body text-muted desktop:text-label"}
   >
     {m.animations_intro()}
   </p>

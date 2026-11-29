@@ -14,6 +14,7 @@
   import type { IconName } from "#lib/icons/names.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
@@ -42,7 +43,7 @@
   }
 
   const ICON_SIZE = 18;
-  const ANDROID_ICON_SIZE = 24;
+  const PHONE_ICON_SIZE = 24;
   const STATE_LABELS = {
     allowed: m.permissions_allowed,
     notAsked: m.permissions_not_asked,
@@ -61,6 +62,7 @@
   let { data }: PageProps = $props();
 
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const notices = getNotices();
   const updateNotices = updateNoticesForApp();
 
@@ -108,7 +110,7 @@
     },
   ];
   const rows = $derived(
-    android.isOn ? askedToday : [...askedToday, ...askedByLaterFeatures],
+    phone.isOn ? askedToday : [...askedToday, ...askedByLaterFeatures],
   );
 
   function openSystemSettings(): Promise<void> {
@@ -122,7 +124,7 @@
 
 {#snippet systemSettingsRow(label: string)}
   <li>
-    {#if android.isOn}
+    {#if phone.isOn}
       <button
         type="button"
         class="flex items-center gap-lg ps-lg pe-xl text-start transition-control inline-full min-block-native-row hover:bg-hover active:bg-pressed"
@@ -130,13 +132,13 @@
       >
         <Icon
           name="settings"
-          size={ANDROID_ICON_SIZE}
+          size={PHONE_ICON_SIZE}
           class="shrink-0 text-muted"
         />
         <span class="flex-1 text-body">{label}</span>
         <Icon
           name="external-link"
-          size={ANDROID_ICON_SIZE}
+          size={PHONE_ICON_SIZE}
           class="shrink-0 text-muted"
         />
       </button>
@@ -190,7 +192,10 @@
     {#each rows as row (row.label)}
       <li class={android.isOn ? ANDROID_ROW : ROW}>
         {#if android.isOn}
-          <Icon name={row.iconName} class="shrink-0 text-muted" />
+          <Icon
+            name={row.iconName}
+            class={["shrink-0", phone.isOn && "text-muted"]}
+          />
         {:else}
           <span aria-hidden="true" class={TILE}>
             <row.icon size={ICON_SIZE} />
@@ -223,7 +228,8 @@
             <span
               data-slot="state"
               class={[
-                "shrink-0 self-center text-overline font-medium tracking-native-row-title",
+                "shrink-0 font-medium tracking-native-row-title",
+                phone.isOn ? "self-center text-overline" : "text-caption",
                 row.state === "allowed" ? "text-accent" : "text-muted",
               ]}
             >

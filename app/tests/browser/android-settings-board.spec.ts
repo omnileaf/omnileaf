@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  MEDIUM_MIN_WIDTH,
+  test,
+} from "./fixtures.ts";
 
 test.use({ backend: { ...DEFAULT_BACKEND } });
 
@@ -179,6 +185,82 @@ test.describe(
       expect(
         rowBox.x + rowBox.width - (clearBox.x + clearBox.width),
       ).toBeCloseTo(24, 0);
+    });
+  },
+);
+
+test.describe(
+  "the Settings pages on an Android tablet, which keeps its own look",
+  { tag: "@native" },
+  () => {
+    test.use({
+      viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 },
+      backend: {
+        ...DEFAULT_BACKEND,
+        libraryTags: () => [{ name: "Sea", seriesCount: 3 }],
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("keeps the Settings rows' leading icons in the text colour", async ({
+      page,
+    }) => {
+      await page.goto("/settings");
+      const row = page.getByRole("link", { name: /General/ });
+
+      await expect(row.locator("[data-icon]")).toHaveCSS(
+        "color",
+        await row
+          .getByText("General", { exact: true })
+          .evaluate((element) => getComputedStyle(element).color),
+      );
+    });
+
+    test("keeps the intros in 13px type", async ({ page }) => {
+      await page.goto("/settings/about/report");
+
+      await expect(
+        page.getByText(/^Nothing is sent until you choose/),
+      ).toHaveCSS("font-size", "13px");
+    });
+
+    test("keeps every permission row", async ({ page }) => {
+      await page.goto("/settings/privacy/permissions");
+
+      await expect(
+        page.getByRole("list", { name: "Permissions" }).getByRole("listitem"),
+      ).toHaveCount(4);
+    });
+
+    test("keeps Manage tags' 48px row buttons", async ({ page }) => {
+      await page.goto("/settings/library/tags");
+      const rename = page.getByRole("button", { name: /^Rename / }).first();
+
+      expect(await boxOf(rename)).toMatchObject({ width: 48, height: 48 });
+    });
+
+    test("keeps Screenshot mode's main switch edge to edge", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/screenshot-mode");
+      const main = page
+        .getByRole("switch", { name: "Screenshot mode" })
+        .first();
+      const group = await boxOf(main.locator("xpath=../.."));
+
+      expect((await boxOf(main)).x).toBeLessThan(group.x);
+    });
+
+    test("keeps Storage's cache rows 70px tall", async ({ page }) => {
+      await page.goto("/settings/storage");
+      const row = page
+        .getByRole("button", { name: "Clear Covers" })
+        .locator("xpath=..");
+
+      expect((await boxOf(row)).height).toBeCloseTo(70, 0);
     });
   },
 );

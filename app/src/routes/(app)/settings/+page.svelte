@@ -11,6 +11,7 @@
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     READING_MODE_NAMES,
     TAP_ZONE_NAMES,
@@ -62,6 +63,7 @@
   const needsAttention = getNeedsAttention();
   const storage = getStorageCheck();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
   let librarySummary = $state<string | undefined>();
@@ -162,9 +164,7 @@
     <PageHeading title={m.settings_title()} />
   {/if}
   <PageNoticeSlot />
-  <div
-    class={["flex flex-col gap-xl android:gap-sm", !android.isOn && "mbs-lg"]}
-  >
+  <div class={["flex flex-col gap-xl android:gap-sm", !phone.isOn && "mbs-lg"]}>
     {#if needsAttention.problems.length > 0}
       <NeedsAttentionCard
         count={needsAttention.problems.length}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   let {
@@ -16,18 +17,19 @@
   } = $props();
 
   const android = androidListLook();
+  const phone = new AndroidPhone();
 </script>
 
 <div
   class={[
     "flex items-center",
-    android.isOn
+    phone.isOn
       ? "gap-lg py-sm ps-lg pe-xl min-block-native-row-two"
       : "gap-md px-lg py-md",
   ]}
 >
   <div
-    class={["flex flex-1 flex-col min-inline-none", !android.isOn && "gap-2xs"]}
+    class={["flex flex-1 flex-col min-inline-none", !phone.isOn && "gap-2xs"]}
   >
     <span
       class={[

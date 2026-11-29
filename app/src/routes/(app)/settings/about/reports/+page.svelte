@@ -13,7 +13,7 @@
     type KeptReport,
     yourReportsForDocument,
   } from "#lib/problem-report/your-reports.svelte.ts";
-  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
@@ -21,7 +21,7 @@
 
   let { data }: PageProps = $props();
 
-  const android = androidListLook();
+  const phone = new AndroidPhone();
 
   const yourReports = yourReportsForDocument();
   const timeFormat = getTimeFormatSetting();
@@ -76,7 +76,7 @@
   parent={{ route: "/(app)/settings/about", title: m.about_title() }}
 />
 <div class="mbs-pane-gap flex flex-col gap-sm android:mbs-none">
-  <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>{intro}</p>
+  <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>{intro}</p>
   {#if yourReports.reports.length === 0}
     <p class="text-detail">{m.your_reports_none()}</p>
   {:else}
