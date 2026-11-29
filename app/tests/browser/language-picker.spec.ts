@@ -214,7 +214,7 @@ test.describe("on an Android phone", () => {
   testOnlyInItsWebview("android");
   test.use(onPlatform("android"));
 
-  test("lists every option in one group of radio rows over a footnote", async ({
+  test("lists every option in one group of radio rows, 56px per language, with no footnote", async ({
     page,
   }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
@@ -226,11 +226,11 @@ test.describe("on an Android phone", () => {
       option(page, SYSTEM_OPTION).locator("[data-radio-mark]"),
     );
 
-    expect(english.height).toBeGreaterThanOrEqual(48);
-    expect(system.height).toBeGreaterThanOrEqual(english.height);
+    expect(english.height).toBeCloseTo(56, 0);
+    expect(system.height).toBeGreaterThanOrEqual(48);
     expect(english.y).toBe(system.y + system.height);
     expect(mark.width).toBe(20);
-    await expect(page.getByText(FOOTNOTE)).toBeVisible();
+    await expect(page.getByText(FOOTNOTE)).toHaveCount(0);
   });
 
   test("leads back to General", async ({ page }) => {
