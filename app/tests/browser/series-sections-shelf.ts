@@ -119,11 +119,15 @@ export class SectionShelf {
   #sections(): WireSection[] {
     const order = ["volumes", "chapters", "specials"] as const;
     return order
-      .map((section) => ({
-        section,
-        bookCount: this.#books.filter((book) => book.section === section)
-          .length,
-      }))
+      .map((section) => {
+        const held = this.#books.filter((book) => book.section === section);
+        return {
+          section,
+          bookCount: held.length,
+          readCount: held.filter((book) => book.reading.state === "read")
+            .length,
+        };
+      })
       .filter(({ bookCount }) => bookCount > 0);
   }
 

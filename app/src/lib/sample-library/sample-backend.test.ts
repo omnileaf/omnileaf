@@ -393,8 +393,8 @@ test("sums up each series by its year, the books in each section, the volumes it
   const overviews = [await summed(4), await summed(11)];
 
   expect(overviews).toEqual([
-    [2008, [{ section: "volumes", bookCount: 8 }], [], 8],
-    [2015, [{ section: "chapters", bookCount: 154 }], [], null],
+    [2008, [{ section: "volumes", bookCount: 8, readCount: 2 }], [], 8],
+    [2015, [{ section: "chapters", bookCount: 154, readCount: 147 }], [], null],
   ]);
 });
 
