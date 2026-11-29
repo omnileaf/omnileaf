@@ -1,4 +1,10 @@
-import { DEFAULT_BACKEND, expect, test, tokenColour } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
 
 test.use({ backend: { ...DEFAULT_BACKEND } });
 
@@ -32,6 +38,23 @@ test.describe(
 
       await expect(row.locator("bdi")).toHaveCSS("font-weight", "400");
       await expect(row.locator("svg:visible")).toHaveCount(0);
+    });
+
+    test("heads the first licence right under the intro and sets each package as a 56px row, 24px short of the end", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/licences");
+      const intro = await boxOf(page.getByText(/^Made from the packages/));
+      const heading = await boxOf(
+        page.getByRole("heading", { level: 2 }).first(),
+      );
+      const row = page
+        .locator('main a[href^="/settings/about/licences/"]')
+        .first();
+
+      expect(heading.y - (intro.y + intro.height)).toBeCloseTo(0, 0);
+      expect((await boxOf(row)).height).toBeCloseTo(56, 0);
+      await expect(row).toHaveCSS("padding-right", "24px");
     });
   },
 );
