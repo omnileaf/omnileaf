@@ -14,7 +14,6 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
-  import { cn } from "#lib/components/cn.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -99,7 +98,7 @@
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import { READER_CAPSULE } from "#lib/reader/reader-bar.ts";
+  import { restingCountLook } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
     setReaderChrome,
@@ -469,6 +468,9 @@
   });
   const isUpNextCurrent = $derived(
     turner.isPastEnd && leaving === undefined && !isStripShown,
+  );
+  const countLook = $derived(
+    restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
   const restingCount = $derived.by(() => {
     switch (leaving) {
@@ -1881,18 +1883,19 @@
     {#if restingCount !== undefined && !controls.isShown && autoScroll === "off"}
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center"
+        class={[
+          "pointer-events-none absolute inset-x-none flex justify-center",
+          countLook.place,
+        ]}
       >
-        <span
-          data-reader-resting-count
-          class={cn(
-            "rounded-full px-sm py-2xs text-caption font-semibold tabular-nums",
-            chrome.floats
-              ? [READER_CAPSULE, "px-md"]
-              : "bg-reader-glass text-reader-muted",
-          )}
-        >
-          {restingCount}
+        <span data-reader-resting-count class={countLook.pill}>
+          {countLook.wording === "bookAndPage"
+            ? m.reader_book_at_page({
+                title: named.title,
+                page: pageNumber,
+                count: pageCount,
+              })
+            : restingCount}
         </span>
       </div>
     {/if}
