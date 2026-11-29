@@ -102,7 +102,12 @@
   title={m.about_report_problem()}
   parent={{ route: "/(app)/settings/about", title: m.about_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-sm android:mbs-none">
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-sm",
+  ]}
+>
   <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
     {m.report_intro()}
   </p>
