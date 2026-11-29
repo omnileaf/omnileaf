@@ -1198,6 +1198,48 @@ async fn reads_a_volume_of_chapters_once_its_last_chapter_is_read() {
 }
 
 #[tokio::test]
+async fn counts_a_volume_file_and_the_chapters_filed_in_that_volume_as_one_read_once_all_its_books_are_read()
+ {
+    let library = Library::open("series-mixed-volume-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Volume 2", 2000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+        ])
+        .await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('Volume 2', 'v02 c003');",
+        )
+        .await;
+    let partly_read = library.volumes_read().await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title = 'v02 c004';",
+        )
+        .await;
+
+    let all_read = library.volumes_read().await;
+
+    assert_eq!(
+        (partly_read, all_read),
+        (
+            VolumesRead {
+                volumes: 1,
+                read: 0
+            },
+            VolumesRead {
+                volumes: 1,
+                read: 1
+            }
+        )
+    );
+}
+
+#[tokio::test]
 async fn counts_no_volumes_in_a_series_of_loose_chapters() {
     let library = Library::open("series-no-volumes-read").await;
     library
