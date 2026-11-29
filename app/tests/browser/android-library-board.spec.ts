@@ -120,6 +120,23 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         room: [room[1], room[1]],
       });
     });
+
+    test("keeps Search and More in the top bar, and nothing else", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: "Your library is empty" }),
+      ).toBeVisible();
+
+      const header = page.locator("[data-title-bar]");
+
+      await expect(header.getByRole("link", { name: "Search" })).toBeVisible();
+      await expect(
+        header.getByRole("button", { name: "More for the library" }),
+      ).toBeVisible();
+      await expect(header.getByRole("button")).toHaveCount(1);
+    });
   });
 
   test.describe("when it fails to load", () => {

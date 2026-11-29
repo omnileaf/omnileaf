@@ -1466,6 +1466,16 @@
             selection.begin();
           }}
         />
+      {:else if isEmpty && androidPhone.isOn}
+        <LibrarySearchEntry platform={data.appInfo.platform} />
+        <LibraryMore
+          bind:trigger={moreTrigger}
+          folded={undefined}
+          {keepsLabels}
+          onSelect={() => {
+            selection.begin();
+          }}
+        />
       {/if}
     {/snippet}
   </CollectionHeading>
