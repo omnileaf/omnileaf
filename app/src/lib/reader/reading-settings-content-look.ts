@@ -3,7 +3,13 @@ import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
+import type { SliderLayout } from "./slider-layout.ts";
 import type { SettingChoiceControl } from "./setting-choice-control.ts";
+import {
+  ANDROID_SHEET_SWITCH_ROW,
+  type SheetSwitchRowLook,
+  TODAYS_SWITCH_ROW,
+} from "./sheet-switch-row-look.ts";
 
 export interface ReadingSettingsContentLook {
   readonly control: SettingChoiceControl;
@@ -15,6 +21,8 @@ export interface ReadingSettingsContentLook {
   readonly heading: string;
   readonly smartFeatures: string;
   readonly smartFeaturesSize: "small" | "flat";
+  readonly switchRow: SheetSwitchRowLook;
+  readonly sliders: SliderLayout;
 }
 
 export type ModeField = "beside" | "outlined" | "row";
@@ -31,6 +39,8 @@ const TODAYS_LOOK: ReadingSettingsContentLook = {
   heading: "text-small font-semibold",
   smartFeatures: "pbs-xl",
   smartFeaturesSize: "small",
+  switchRow: TODAYS_SWITCH_ROW,
+  sliders: "beside",
 };
 
 const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
@@ -43,6 +53,8 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   heading: ANDROID_LIST_HEADING,
   smartFeatures: "",
   smartFeaturesSize: "flat",
+  switchRow: ANDROID_SHEET_SWITCH_ROW,
+  sliders: "above",
 };
 
 const ANDROID_WIDE_LOOK: ReadingSettingsContentLook = {

@@ -1,9 +1,9 @@
 <script lang="ts" generics="Value extends string">
-  import { ChevronDown } from "@lucide/svelte";
   import { Select as SelectPrimitive } from "bits-ui";
   import type { ClassValue, HTMLButtonAttributes } from "svelte/elements";
 
   import { cn } from "#lib/components/cn.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
     type SelectChoice,
@@ -12,7 +12,7 @@
 
   import { OUTLINED_FIELD_LABEL } from "./looks.ts";
 
-  const CHEVRON_SIZE = 24;
+  const ARROW_SIZE = 24;
 
   let {
     label,
@@ -76,9 +76,9 @@
       class="inline-(--bits-select-anchor-width)"
     />
   </SelectPrimitive.Root>
-  <ChevronDown
-    size={CHEVRON_SIZE}
-    aria-hidden="true"
+  <Icon
+    name="arrow-drop-down"
+    size={ARROW_SIZE}
     class="pointer-events-none absolute inset-e-md inset-bs-1/2 -translate-y-1/2 text-muted"
   />
 </div>
