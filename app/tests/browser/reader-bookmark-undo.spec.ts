@@ -83,7 +83,7 @@ test.describe(
       await undo(page).tap();
 
       await expect(undo(page)).toHaveCount(0);
-      expect(keptPages()).toEqual([0, 1]);
+      await expect.poll(keptPages).toEqual([0, 1]);
     });
 
     test("says it removed the bookmark without Undo once Undo is turned off", async ({
@@ -105,7 +105,7 @@ test.describe(
 
       await expect(notice(page, "Bookmark on page 1 removed")).toBeVisible();
       await expect(undo(page)).toHaveCount(0);
-      expect(keptPages()).toEqual([1]);
+      await expect.poll(keptPages).toEqual([1]);
     });
 
     test("puts back only the bookmark removed last when Undo follows a second removal", async ({
@@ -124,7 +124,7 @@ test.describe(
       await undo(second).tap();
 
       await expect(undo(page)).toHaveCount(0);
-      expect(keptPages()).toEqual([1]);
+      await expect.poll(keptPages).toEqual([1]);
     });
   },
 );

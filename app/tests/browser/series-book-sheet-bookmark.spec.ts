@@ -138,9 +138,9 @@ test.describe(
       await undo(page).tap();
 
       await expect(undo(page)).toHaveCount(0);
-      expect(shelf.bookmarkedPagesOf(BOOKMARKED_BOOK)).toEqual(
-        BOOKMARKED_PAGES,
-      );
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual(BOOKMARKED_PAGES);
     });
 
     test("says it removed the bookmark without Undo once Undo is turned off", async ({
@@ -163,7 +163,9 @@ test.describe(
         notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
       ).toBeVisible();
       await expect(undo(page)).toHaveCount(0);
-      expect(shelf.bookmarkedPagesOf(BOOKMARKED_BOOK)).toEqual([]);
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
     });
 
     test("puts back only the bookmark removed last when Undo follows a second removal", async ({
@@ -181,10 +183,12 @@ test.describe(
       await undo(second).tap();
 
       await expect(undo(page)).toHaveCount(0);
-      expect([
-        shelf.bookmarkedPagesOf(BOOKMARKED_BOOK),
-        shelf.bookmarkedPagesOf(SECOND_BOOKMARKED_BOOK),
-      ]).toEqual([[], [0]]);
+      await expect
+        .poll(() => [
+          shelf.bookmarkedPagesOf(BOOKMARKED_BOOK),
+          shelf.bookmarkedPagesOf(SECOND_BOOKMARKED_BOOK),
+        ])
+        .toEqual([[], [0]]);
     });
   },
 );
