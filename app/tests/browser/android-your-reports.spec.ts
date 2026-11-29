@@ -32,4 +32,21 @@ test.describe("Your reports on an Android phone", { tag: "@native" }, () => {
     await expect(code).toHaveCSS("line-height", "20px");
     expect((await boxOf(row)).height).toBeGreaterThanOrEqual(72);
   });
+
+  test("runs the reports flush right under the intro, each name 16px in", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about/reports");
+    const intro = await boxOf(page.getByText(/^Each report has a random code/));
+    const row = page
+      .getByRole("list", { name: "Your reports" })
+      .getByRole("listitem")
+      .first();
+    const rowBox = await boxOf(row);
+    const name = await boxOf(row.locator("span").first());
+
+    expect(rowBox.x).toBeCloseTo(0, 0);
+    expect(rowBox.y - (intro.y + intro.height)).toBeCloseTo(0, 0);
+    expect(name.x).toBeCloseTo(16, 0);
+  });
 });

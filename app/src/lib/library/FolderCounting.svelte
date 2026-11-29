@@ -47,7 +47,10 @@
 >
   <Spinner
     size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
-    class="shrink-0"
+    class={[
+      "shrink-0",
+      look === "words-and-bar" && "android:max-medium:hidden",
+    ]}
   />
   {label}
 </span>
@@ -55,6 +58,6 @@
   <Progress
     aria-hidden="true"
     {...scanFill(step)}
-    class="mbs-xs block-progress-thin"
+    class="mbs-xs block-progress-thin android:max-medium:mbs-sm"
   />
 {/if}

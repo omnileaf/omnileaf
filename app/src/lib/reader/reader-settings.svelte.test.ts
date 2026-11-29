@@ -1,9 +1,13 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   DEFAULT_LOOK,
   ReaderDefaults,
   ReaderSettings,
+  readerSettings,
 } from "./reader-settings.svelte";
 
 const SERIES = "0190a3e4-0000-8000-8000-0000000000a1";
@@ -292,4 +296,53 @@ test("offers every series' speed as the default while the series has its own", (
   settings.changeSpeed(2);
 
   expect([settings.speed, settings.defaultSpeed]).toEqual([2, 6]);
+});
+
+test("remembers the scope a change was made under, whatever the next start would be", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, SERIES, "series").change("background", "grey");
+
+  const reopened = new ReaderSettings(store, SERIES, "all");
+
+  expect([reopened.scope, reopened.look.background]).toEqual([
+    "series",
+    "grey",
+  ]);
+});
+
+test("remembers All series once a change is made under it, whatever the next start would be", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, SERIES, "all").change("background", "white");
+
+  const reopened = new ReaderSettings(store, SERIES, "series");
+
+  expect([reopened.scope, reopened.look.background]).toEqual(["all", "white"]);
+});
+
+test("stores nothing for a series only opened", () => {
+  const store = memoryStore();
+
+  const look = new ReaderSettings(store, SERIES, "series").look;
+
+  expect(look).toEqual(DEFAULT_LOOK);
+  expect(store.values.size).toBe(0);
+});
+
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+  localStorage.clear();
+});
+
+test("starts a series nobody has set on This series on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+
+  expect(readerSettings(SERIES).scope).toBe("series");
+});
+
+test("starts a book outside the library on All series on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+
+  expect(readerSettings("").scope).toBe("all");
 });

@@ -417,7 +417,7 @@ test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
     await expect(line).toHaveCSS("font-size", "14px");
     await expect(line).toHaveCSS("line-height", "20px");
     await expect(state).toHaveCSS("border-top-width", "0px");
-    await expect(state).toHaveCSS("font-size", "12px");
+    await expect(state).toHaveCSS("font-size", "11px");
     await expect(row.locator("[data-icon=bell]")).toBeVisible();
     await expect(name).toHaveCSS("letter-spacing", "0.5px");
     expect((await boxOf(row.locator("[data-icon=bell]"))).x).toBe(16);

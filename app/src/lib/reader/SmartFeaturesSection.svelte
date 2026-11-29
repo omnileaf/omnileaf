@@ -2,19 +2,29 @@
   import type { ClassValue } from "svelte/elements";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
-  import { Switch } from "#lib/components/ui/switch/index.ts";
+  import {
+    ROW_FOCUS_RING,
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     ANDROID_LIST_HEADING,
+    ANDROID_SHEET_BLEED,
     FLUSH_BLEED,
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
   import { DISABLED_ROW, TINTED } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
+  import {
+    ANDROID_SHEET_SWITCH_ROW,
+    type SheetSwitchRowLook,
+    TODAYS_SWITCH_ROW,
+  } from "./sheet-switch-row-look.ts";
+  import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import {
     getSmartFeatures,
     type SmartFeature,
@@ -37,9 +47,9 @@
   const ROW =
     "flex items-center py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-  const SWITCH_ROW = `${ROW} gap-md`;
-
   const FLUSH_ACTION_ROW = `${FLUSH_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body min-block-native-row`;
+
+  const SHEET_ACTION_ROW = `${ANDROID_SHEET_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start min-block-native-row ${ROW_FOCUS_RING}`;
 
   const LOOKS = {
     small: {
@@ -60,10 +70,20 @@
       section: "",
       heading: ANDROID_LIST_HEADING,
       rows: "",
-      label: "text-small font-medium",
-      description: "text-caption text-muted",
+      label: ROW_TITLE_TYPE,
+      description: ROW_SUBTITLE_MUTED_TYPE,
     },
   } satisfies Record<Size, Look>;
+
+  const SWITCH_ROWS = {
+    small: TODAYS_SWITCH_ROW,
+    regular: {
+      ...TODAYS_SWITCH_ROW,
+      label: LOOKS.regular.label,
+      line: LOOKS.regular.description,
+    },
+    flat: ANDROID_SHEET_SWITCH_ROW,
+  } satisfies Record<Size, SheetSwitchRowLook>;
 
   const FLUSH_LOOK = {
     section: "",
@@ -91,12 +111,9 @@
   const allOffRow = $derived(
     isFlush
       ? [FLUSH_ACTION_ROW, !allOff && TINTED, ROW_FOCUS_RING]
-      : [
-          ROW,
-          "inline-full",
-          size === "flat" ? "gap-lg" : "gap-md",
-          allOffColour,
-        ],
+      : size === "flat"
+        ? [SHEET_ACTION_ROW, allOffColour]
+        : [ROW, "inline-full", "gap-md", allOffColour],
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
   const allOffIcon = $derived([!isIos && "text-muted", fade]);
@@ -186,29 +203,16 @@
           bleeds
         />
       {:else}
-        <Switch
-          bind:checked={
-            () => isOn,
-            (turnedOn: boolean) => {
-              features.turn(feature, turnedOn);
-            }
-          }
+        <SheetSwitchRow
+          {label}
+          line={description}
+          {isOn}
           disabled={isDisabled}
-          aria-labelledby="{id}-{feature}"
-          aria-describedby={description === undefined
-            ? undefined
-            : `${id}-${feature}-description`}
-          class={[SWITCH_ROW, isDisabled && "text-muted"]}
-        >
-          <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-            <span id="{id}-{feature}" class={look.label}>{label}</span>
-            {#if description !== undefined}
-              <span id="{id}-{feature}-description" class={look.description}>
-                {description}
-              </span>
-            {/if}
-          </span>
-        </Switch>
+          look={SWITCH_ROWS[size]}
+          onToggle={(turnedOn: boolean) => {
+            features.turn(feature, turnedOn);
+          }}
+        />
       {/if}
     {/each}
     {#if offersTurnAllOff}

@@ -7,9 +7,11 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
   testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 
 const SEINEN_SERIES = ["0190a3e4-0000-8000-8000-000000000004"];
@@ -19,6 +21,7 @@ const FIRST_TAGS: readonly LibraryTag[] = [
   { name: "Sea", seriesCount: 3 },
 ];
 const TOUCH_BUTTON = { width: 48, height: 48 };
+const ANDROID_PHONE_BUTTON = { width: 40, height: 40 };
 const COMPACT_BUTTON = { width: 32, height: 32 };
 
 let tags: LibraryTag[] = [...FIRST_TAGS];
@@ -151,11 +154,16 @@ for (const platform of ["android"] as const) {
     });
 
     test("sizes Rename and Delete as the boards do", async ({ page }) => {
+      const button =
+        viewportOf(page).width < MEDIUM_MIN_WIDTH
+          ? ANDROID_PHONE_BUTTON
+          : TOUCH_BUTTON;
+
       await page.goto("/settings/library/tags");
 
       expect(await sizesOfRowButtons(page, "Slice of life")).toEqual([
-        TOUCH_BUTTON,
-        TOUCH_BUTTON,
+        button,
+        button,
       ]);
     });
   });

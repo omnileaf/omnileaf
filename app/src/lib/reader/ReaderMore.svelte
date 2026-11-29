@@ -50,8 +50,10 @@
 
   const ITEM_ICON_SIZE = 16;
   const SHEET = {
+    header: "flex flex-col px-sheet-inline pbs-sheet-gap",
     heading: "text-title font-bold",
     list: "flex flex-col px-sm pbs-sm pbe-sheet-bottom",
+    iconSize: undefined,
     row: "reader-sheet-action",
     title: "font-medium",
     rule: "my-xs border-border",
@@ -59,9 +61,11 @@
     focus: "",
   } as const;
   const PHONE_SHEET = {
+    header: "flex flex-col px-lg",
     heading:
       "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
-    list: "flex flex-col pbs-sm pbe-sheet-bottom",
+    list: "flex flex-col pbs-sm pbe-native-reader-bar-end",
+    iconSize: 20,
     row: "row",
     title: "",
     rule: "mx-lg my-sm border-native-menu-rule",
@@ -257,7 +261,7 @@
     }}
   >
     <DrawerContent onDismiss={closeSheet} to="main">
-      <div class="flex flex-col px-sheet-inline pbs-sheet-gap">
+      <div class={sheet.header}>
         <DialogTitle class={sheet.heading}>{title}</DialogTitle>
         {#if isOnPhone}
           <p class="text-small text-muted">
@@ -287,6 +291,7 @@
                   fallback={action.fallback}
                   isKit={isOnPhone}
                   size={READER_ICON_SIZE}
+                  kitSize={sheet.iconSize}
                 />
                 <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
               </Button>
@@ -302,6 +307,7 @@
                 fallback={Library}
                 isKit={isOnPhone}
                 size={READER_ICON_SIZE}
+                kitSize={sheet.iconSize}
               />
               <ItemTitle class={sheet.title}>{m.reader_back_label()}</ItemTitle>
             </a>
