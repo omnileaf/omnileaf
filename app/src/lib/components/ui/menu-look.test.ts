@@ -194,7 +194,8 @@ function labelStartOf(name: string): number {
     )
     .find(
       (node) =>
-        node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "",
+        node.nodeType === Node.TEXT_NODE &&
+        (node.textContent ?? "").trim() !== "",
     );
   if (label === undefined) {
     throw new Error(`the ${name} item has no label`);
