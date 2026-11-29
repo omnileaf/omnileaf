@@ -1772,3 +1772,109 @@ impl Library {
             .collect()
     }
 }
+
+const BOOKS_PER_BATCH: usize = 32;
+const BOOKS_IN_A_LONG_SERIES: u32 = 2_000;
+
+impl Library {
+    async fn count_volume_recounts(&self) {
+        self.run(
+            "CREATE TABLE volume_recounts (volumes INTEGER NOT NULL);
+            CREATE TRIGGER volume_recounted AFTER UPDATE OF volume_count ON series
+            BEGIN INSERT INTO volume_recounts VALUES (new.volume_count); END;",
+        )
+        .await;
+    }
+
+    async fn volume_recounts(&self) -> Vec<u32> {
+        self.database
+            .read(|connection| {
+                Ok(connection
+                    .prepare("SELECT volumes FROM volume_recounts ORDER BY rowid")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<Result<_, _>>()?)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn record_in_batches_deferring_volume_counts(&self, scanned: Vec<ScannedBook>) {
+        for batch in scanned.chunks(BOOKS_PER_BATCH) {
+            let batch = batch.to_vec();
+            self.database
+                .write_deferring_volume_counts(move |transaction| {
+                    record_scanned_books(transaction, &batch)
+                })
+                .await
+                .unwrap();
+        }
+        self.database.settle_volume_counts().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_long_series_once_after_a_scan_that_reads_it_in_batches() {
+    let library = Library::open("volume-count-long-series").await;
+    library.count_volume_recounts().await;
+    let scanned = (1..=BOOKS_IN_A_LONG_SERIES)
+        .map(|number| volume_numbered(&library, &format!("Vol {number:04}"), number * 1000))
+        .collect();
+
+    library
+        .record_in_batches_deferring_volume_counts(scanned)
+        .await;
+
+    assert_eq!(
+        (
+            library.volume_recounts().await,
+            library.volume_counts().await
+        ),
+        (
+            vec![BOOKS_IN_A_LONG_SERIES],
+            vec![(SERIES.to_owned(), BOOKS_IN_A_LONG_SERIES)]
+        )
+    );
+}
+
+#[tokio::test]
+async fn leaves_the_volume_count_behind_while_a_scan_runs_and_right_once_it_settles() {
+    let library = Library::open("volume-count-mid-scan").await;
+    library
+        .record(vec![volume_numbered(&library, "Vol 01", 1000)])
+        .await;
+    let batch = vec![
+        volume_numbered(&library, "Vol 02", 2000),
+        volume_numbered(&library, "Vol 03", 3000),
+    ];
+
+    library
+        .database
+        .write_deferring_volume_counts(move |transaction| record_scanned_books(transaction, &batch))
+        .await
+        .unwrap();
+    let mid_scan = library.series_counts().await;
+    library.database.settle_volume_counts().await.unwrap();
+
+    assert_eq!(
+        (mid_scan, library.series_counts().await),
+        (
+            vec![(SERIES.to_owned(), 3, 1, 0)],
+            vec![(SERIES.to_owned(), 3, 3, 0)]
+        )
+    );
+}
+
+#[tokio::test]
+async fn settles_a_scan_left_unsettled_with_the_next_write() {
+    let library = Library::open("volume-count-unsettled-scan").await;
+    let batch = vec![volumes_held(&library, "Vol 01-03", 1000, 3000)];
+    library
+        .database
+        .write_deferring_volume_counts(move |transaction| record_scanned_books(transaction, &batch))
+        .await
+        .unwrap();
+
+    library.run("SELECT 1;").await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 3)]);
+}

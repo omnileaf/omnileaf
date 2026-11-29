@@ -117,6 +117,20 @@ async fn record_changed(
     plan: &mut Plan,
     to_read: Vec<ToRead>,
     removed_books: &RemovedBooks,
+    on_progress: impl FnMut(ScanProgress) + Send,
+) -> Result<(), LibraryError> {
+    let recorded = record_batches(store, target, plan, to_read, removed_books, on_progress).await;
+    let settled = store.database().settle_volume_counts().await;
+    recorded?;
+    Ok(settled?)
+}
+
+async fn record_batches(
+    store: &Store,
+    target: &Target,
+    plan: &mut Plan,
+    to_read: Vec<ToRead>,
+    removed_books: &RemovedBooks,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<(), LibraryError> {
     let total = saturating_u32(to_read.len());
@@ -140,7 +154,7 @@ async fn record_changed(
         let recording = plan.sort(read, &removed);
         store
             .database()
-            .write(move |transaction| {
+            .write_deferring_volume_counts(move |transaction| {
                 record_scanned_books(transaction, &recording.unmoved)?;
                 record_moved_books(transaction, &recording.moved)
             })

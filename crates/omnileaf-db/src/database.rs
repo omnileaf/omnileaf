@@ -40,7 +40,7 @@ impl Database {
     #[tracing::instrument(skip_all, fields(path = %config.path.display()))]
     pub(crate) fn open_with(config: &Config, migrations: &[Migration]) -> Result<Self, Error> {
         let settle: Settle = if migrations.len() < FIRST_SETTLING_SCHEMA {
-            |_| Ok(())
+            leave_unsettled
         } else {
             settle_volume_counts
         };
@@ -69,6 +69,21 @@ impl Database {
         self.write_then(job, |_| {})
     }
 
+    pub fn write_deferring_volume_counts<T, F>(
+        &self,
+        job: F,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
+    {
+        self.write_settling(job, |_| {}, leave_unsettled)
+    }
+
+    pub fn settle_volume_counts(&self) -> impl Future<Output = Result<(), Error>> + use<> {
+        self.write(|_| Ok(()))
+    }
+
     pub(crate) fn write_then<T, F, C>(
         &self,
         job: F,
@@ -79,8 +94,21 @@ impl Database {
         F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
         C: FnOnce(&T) + Send + 'static,
     {
+        self.write_settling(job, committed, self.settle)
+    }
+
+    fn write_settling<T, F, C>(
+        &self,
+        job: F,
+        committed: C,
+        settle: Settle,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F, C>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
+        C: FnOnce(&T) + Send + 'static,
+    {
         let checkpoints = self.checkpointer.requests();
-        let settle = self.settle;
         self.writer.submit(move |connection| {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -100,6 +128,10 @@ impl Database {
     {
         self.readers.submit(move |connection| job(connection))
     }
+}
+
+fn leave_unsettled(_: &Transaction<'_>) -> Result<(), Error> {
+    Ok(())
 }
 
 fn migrated_writer(config: &Config, migrations: &[Migration]) -> Result<Connection, Error> {
