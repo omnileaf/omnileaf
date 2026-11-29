@@ -88,7 +88,10 @@
                 <a href={resolve(section.route)} {...props}>
                   {#if android.isOn}
                     {#if section.iconName !== undefined}
-                      <Icon name={section.iconName} class="shrink-0" />
+                      <Icon
+                        name={section.iconName}
+                        class="shrink-0 text-muted"
+                      />
                     {/if}
                   {:else}
                     <ItemMedia

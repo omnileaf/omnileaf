@@ -162,7 +162,9 @@
     <PageHeading title={m.settings_title()} />
   {/if}
   <PageNoticeSlot />
-  <div class="mbs-lg flex flex-col gap-xl android:gap-sm">
+  <div
+    class={["flex flex-col gap-xl android:gap-sm", !android.isOn && "mbs-lg"]}
+  >
     {#if needsAttention.problems.length > 0}
       <NeedsAttentionCard
         count={needsAttention.problems.length}

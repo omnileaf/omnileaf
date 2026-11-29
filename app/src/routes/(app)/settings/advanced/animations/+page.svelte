@@ -7,6 +7,8 @@
   } from "#lib/appearance/animations.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
@@ -15,6 +17,8 @@
   const NOTE_ICON_SIZE = 16;
 
   let { data }: PageProps = $props();
+
+  const android = androidListLook();
 
   const animations = getAnimationsSetting();
   const onPointer = $derived(isPointer(data.appInfo.platform));
@@ -57,7 +61,13 @@
   parent={{ route: "/(app)/settings/advanced", title: m.advanced_title() }}
 />
 <div class="mbs-pane-gap flex flex-col gap-lg android:mbs-none">
-  <p class="text-body text-muted desktop:text-label">{m.animations_intro()}</p>
+  <p
+    class={android.isOn
+      ? FLUSH_NOTE
+      : "text-body text-muted desktop:text-label"}
+  >
+    {m.animations_intro()}
+  </p>
   <div
     class="flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card android:divide-y-0 android:overflow-visible android:border-0 android:bg-transparent"
   >

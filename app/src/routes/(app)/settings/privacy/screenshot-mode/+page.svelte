@@ -14,6 +14,7 @@
   import ShortcutKeys from "#lib/screenshot-mode/ShortcutKeys.svelte";
   import { screenshotModeSummary } from "#lib/screenshot-mode/status.ts";
   import { radiosLook } from "#lib/settings/radios-look.ts";
+  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -78,7 +79,9 @@
   class="mbs-pane-gap flex flex-col gap-xl android:mbs-none android:gap-none"
 >
   <div data-settings-group class="flex flex-col gap-sm">
-    <p class="text-detail text-muted">{m.screenshot_mode_intro()}</p>
+    <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+      {m.screenshot_mode_intro()}
+    </p>
     <div class={android.isOn ? FLAT_CARD : [CARD, "divide-y divide-border"]}>
       <SettingSwitch
         bleeds

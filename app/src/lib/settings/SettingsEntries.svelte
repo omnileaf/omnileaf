@@ -45,7 +45,7 @@
         <Item look="row">
           {#snippet child({ props })}
             <a href={resolve(entry.route)} {...props}>
-              <Icon name={entry.iconName} class="shrink-0" />
+              <Icon name={entry.iconName} class="shrink-0 text-muted" />
               <ItemContent>
                 <ItemTitle>{entry.label}</ItemTitle>
                 {#if entry.summary !== undefined}
