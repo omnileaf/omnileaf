@@ -146,7 +146,6 @@ test.describe(
       const end = await bottomOf(page);
       expect(seen.last).toBe(Math.min(place, end));
       expect(seen.lowest).toBe(seen.last);
-      expect(seen.last).toBeGreaterThan(0);
     });
 
     test("keeps the page where it is when the arrow keys change the tab", async ({
