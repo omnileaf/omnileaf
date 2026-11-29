@@ -4,6 +4,7 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+import { noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -64,7 +65,7 @@ export async function saveDetails(
     editsOf(editing.details, editing.draft),
   );
   if (saved.status !== "ok") {
-    reportError(saved.error);
+    noticeFailure(notices, m.edit_details_save_failed());
     return false;
   }
   const before = editsBefore(editing.details);

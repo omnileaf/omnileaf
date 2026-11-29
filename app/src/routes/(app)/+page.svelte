@@ -1335,7 +1335,7 @@
     from={labelsFrom}
     onApplied={endSelecting}
     onApplyFailed={sayLabelsFailed}
-    onError={reportFailure}
+    onError={sayLabelsFailed}
   />
 {:else}
   <LabelSeriesDialog
@@ -1344,7 +1344,7 @@
     from={labelsFrom}
     onApplied={endSelecting}
     onApplyFailed={sayLabelsFailed}
-    onError={reportFailure}
+    onError={sayLabelsFailed}
   />
 {/if}
 
@@ -1364,7 +1364,6 @@
   onSaved={() => {
     editedSeries = undefined;
   }}
-  onError={reportFailure}
 />
 
 {#if selection.isSelecting && !isMac}

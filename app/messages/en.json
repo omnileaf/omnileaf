@@ -1761,6 +1761,7 @@
   "series_not_connected_body": "Its folder or drive may be disconnected. You can still change its reading state and tags. Your reading progress is safe.",
   "series_check_again": "Check again",
   "series_still_not_connected": "Still not connected",
+  "series_check_failed": "Couldn't check the folder. Try again.",
   "series_partly_connected_title": [
     {
       "declarations": [
@@ -2478,6 +2479,8 @@
   "edit_details_changed_adult_mark": "the 18+ mark",
   "edit_details_saved": "Details saved",
   "edit_details_saved_note": "Your changes show only in Omnileaf",
+  "edit_details_save_failed": "Couldn't save the details. Try again.",
+  "edit_details_open_failed": "Couldn't open the details. Try again.",
   "series_show_the_folder": "Show the folder",
   "series_reading_state": "Reading state: {state}",
   "series_state_unread": "Unread",

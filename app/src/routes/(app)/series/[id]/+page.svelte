@@ -56,6 +56,7 @@
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -288,7 +289,7 @@
       (folder) => rescanFolderWithProgress(folder, () => undefined),
     );
     if (checked.status === "error") {
-      reportError(checked.error);
+      noticeFailure(notices, m.series_check_failed());
     } else if (checked.data === "stillAway") {
       notices.show({
         tone: "plain",
@@ -318,7 +319,7 @@
     await all.start();
     await all.loadAll();
     if (all.list.kind !== "loaded") {
-      reportError(new Error(`read the books of series ${foundId} to mark`));
+      sayMarkFailed();
       return;
     }
     const changing = all.list.items
@@ -341,13 +342,21 @@
   ): Promise<boolean> {
     const isMarked = await bookCommands.mark(books, read);
     if (!isMarked) {
-      notices.show({
-        tone: "warning",
-        icon: TriangleAlert,
-        title: m.series_mark_failed(),
-      });
+      sayMarkFailed();
     }
     return isMarked;
+  }
+
+  function sayMarkFailed(): void {
+    notices.show({
+      tone: "warning",
+      icon: TriangleAlert,
+      title: m.series_mark_failed(),
+    });
+  }
+
+  function sayLabelsFailed(): void {
+    noticeFailure(notices, m.library_labels_failed());
   }
 
   $effect(() => {
@@ -727,7 +736,6 @@
     editedSeries = undefined;
     readAgain();
   }}
-  onError={reportFailure}
 />
 
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
@@ -737,7 +745,7 @@
     bind:isOpen={isLabelling}
     series={[foundId]}
     from="categories"
-    onApplyFailed={reportFailure}
-    onError={reportFailure}
+    onApplyFailed={sayLabelsFailed}
+    onError={sayLabelsFailed}
   />
 {/if}

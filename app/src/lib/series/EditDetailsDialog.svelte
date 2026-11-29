@@ -14,6 +14,7 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -38,14 +39,12 @@
     coverUrl,
     onClose,
     onSaved,
-    onError,
   }: {
     series: EditedSeries | undefined;
     platform: Platform;
     coverUrl: CoverUrl;
     onClose: () => void;
     onSaved: () => void;
-    onError: (error: unknown) => void;
   } = $props();
 
   const wideLook = $derived(editDetailsLook(platform));
@@ -81,7 +80,7 @@
       return;
     }
     if (read.kind === "failed") {
-      onError(read.error);
+      noticeFailure(notices, m.edit_details_open_failed());
       onClose();
       return;
     }

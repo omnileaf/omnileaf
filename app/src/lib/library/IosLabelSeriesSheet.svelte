@@ -56,6 +56,7 @@
     const loaded = await commands.seriesLabels([...series]);
     if (loaded.status !== "ok") {
       onError(loaded.error);
+      isOpen = false;
       return;
     }
     draft.load(loaded.data);
