@@ -68,7 +68,7 @@ const PAGE_LINES: readonly PageLines[] = [
     settled: (page) =>
       page.getByRole("list", { name: "Tags" }).getByRole("listitem"),
   },
-  { route: "/settings/reading", lines: 4 },
+  { route: "/settings/reading", lines: 3 },
   { route: "/settings/privacy", lines: 1 },
   {
     route: "/settings/privacy/app-lock",
@@ -148,9 +148,7 @@ const LINES_ABOVE: readonly LineAbove[] = [
     route: "/settings/library",
     between: "Scheduled rescans and Library tabs",
     above: (page) =>
-      page.getByText(
-        "New books show up without a rescan. Turn off to save battery.",
-      ),
+      page.getByText("While Omnileaf is open. Off saves battery."),
     group: (page) =>
       page
         .getByRole("list")

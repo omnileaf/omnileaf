@@ -67,7 +67,7 @@
       </p>
       <p class={ABOUT_META}>{counts}</p>
       {#if folder !== null}
-        <SeriesFolderLine {folder} />
+        <SeriesFolderLine folders={[folder]} />
       {/if}
     </div>
   </div>

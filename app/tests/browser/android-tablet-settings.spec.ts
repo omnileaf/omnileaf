@@ -144,6 +144,26 @@ test.describe(
       expect(onLine.rgba).toEqual(belowLine.rgba);
     });
 
+    test("keeps Settings › Reader's Auto scroll, its sections' order and the swipes' help line", async ({
+      page,
+    }) => {
+      await openOnTablet(page, "/settings/reading");
+
+      await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+        "Auto scroll",
+        "End of a book",
+        "Smart features",
+        "Swiping a book",
+      ]);
+      await expect(page.getByRole("slider")).toHaveCount(1);
+      await expect(
+        page.getByText(/^In a series' list on a phone\./),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /^Swipe left/ }),
+      ).toContainText("Nothing");
+    });
+
     test("lists Accessibility in the index on a single pane", async ({
       page,
     }) => {

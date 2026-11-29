@@ -25,6 +25,7 @@ pub struct SeriesBook {
     /// Absent for a book found before the library counted pages as it scans, until the book is scanned again or opened.
     pub page_count: Option<u32>,
     pub is_bookmarked: bool,
+    pub is_first_page_bookmarked: bool,
     /// Whether the library found the book since its series was last looked at.
     pub is_new: bool,
     pub file: BookFileState,
@@ -141,6 +142,7 @@ impl From<BookSummary> for SeriesBook {
             reading: book.reading.into(),
             page_count: book.page_count,
             is_bookmarked: book.is_bookmarked,
+            is_first_page_bookmarked: book.is_first_page_bookmarked,
             is_new: false,
             file: BookFileState::of_connection(book.is_connected),
             kind: numbering.map(|numbering| numbering.kind().into()),
@@ -251,6 +253,7 @@ mod tests {
             page_count: Some(PAGE_COUNT),
             numbering: None,
             is_bookmarked: false,
+            is_first_page_bookmarked: false,
             is_connected: true,
         }
     }

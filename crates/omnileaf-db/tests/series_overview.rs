@@ -260,6 +260,7 @@ async fn sums_up_a_series_by_its_title_books_and_books_read() {
             read_count: 2,
             cover: None,
             folder: None,
+            series_folder: None,
             pages_left: None,
             is_rated_adult: false,
             is_marked_adult: false,
@@ -317,6 +318,59 @@ async fn names_where_the_title_year_and_language_of_a_series_came_from() {
             }),
         )
     );
+}
+
+#[tokio::test]
+async fn finds_the_folder_a_series_is_filed_by_inside_its_linked_folder() {
+    let placing = Placing::tagged_in_a_dated_folder();
+    let library = Library::with_books_in(
+        RootLocator::Path(PathBuf::from(ROOT_FOLDER)),
+        &["Volume 01"],
+        &placing,
+    )
+    .await;
+
+    let overview = library.overview_of(placing.series.id()).await.unwrap();
+
+    assert_eq!(overview.series_folder, Some(PathBuf::from(SERIES)));
+}
+
+#[tokio::test]
+async fn names_the_folder_holding_the_series_first_book_when_it_spans_two_folders() {
+    let placing = Placing::tagged_in_a_dated_folder();
+    let library = Library::with_books_in(
+        RootLocator::Path(PathBuf::from(ROOT_FOLDER)),
+        &["Volume 01"],
+        &placing,
+    )
+    .await;
+    library
+        .database
+        .write(|transaction| {
+            transaction.execute(
+                "INSERT INTO series_folder (root_id, location, series_local_id, group_location)
+                    SELECT root_id, CAST('Another Shelf/Sample Series 01' AS BLOB),
+                        series_local_id, CAST('Another Shelf' AS BLOB)
+                    FROM series_folder",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let overview = library.overview_of(placing.series.id()).await.unwrap();
+
+    assert_eq!(overview.series_folder, Some(PathBuf::from(SERIES)));
+}
+
+#[tokio::test]
+async fn knows_no_folder_of_its_own_for_a_series_filed_by_name() {
+    let library = Library::with_files(&["Volume 01"]).await;
+
+    let overview = library.overview(SERIES).await.unwrap();
+
+    assert_eq!(overview.series_folder, None);
 }
 
 #[tokio::test]
@@ -394,6 +448,7 @@ async fn sums_up_a_series_whose_books_left_its_folder_with_no_books_or_cover() {
             read_count: 0,
             cover: None,
             folder: None,
+            series_folder: None,
             pages_left: Some(0),
             is_rated_adult: false,
             is_marked_adult: false,
