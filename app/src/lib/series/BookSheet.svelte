@@ -28,9 +28,29 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { bookActions } from "./book-actions";
-  import { readingWords } from "./book-reading";
+  import { bookSummary, readingWords } from "./book-reading";
 
   const ICON_SIZE = 18;
+  const PHONE_ICON_SIZE = 20;
+  const PHONE_SHEET = {
+    head: "flex flex-col ps-lg pe-md pbe-sm",
+    words: "flex flex-col",
+    title:
+      "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+    line: "text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle text-muted",
+    rows: "flex flex-col pbe-sheet-bottom",
+    rule: "mx-lg my-sm border-border",
+    icon: "text-muted",
+  } as const;
+  const SHEET = {
+    head: "flex items-center gap-md px-sheet-inline pbs-sheet-gap",
+    words: "flex flex-col gap-2xs",
+    title: "text-title font-bold ios:text-body ios:font-semibold",
+    line: "text-detail text-muted",
+    rows: "flex flex-col px-sm pbs-sm pbe-sheet-bottom ios:mx-sheet-inline ios:mbs-md ios:mbe-sheet-bottom ios:divide-y ios:divide-ios-separator ios:overflow-hidden ios:rounded-ios-cell ios:bg-ios-cell ios:p-none",
+    rule: "my-xs border-border",
+    icon: "",
+  } as const;
   const OFF =
     "aria-disabled:cursor-default aria-disabled:text-foreground/38 aria-disabled:hover:bg-transparent";
   const ACTION =
@@ -64,6 +84,13 @@
   const action = $derived(
     isOnPhone ? `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}` : ACTION,
   );
+  const look = $derived(isOnPhone ? PHONE_SHEET : SHEET);
+  const iconSize = $derived(isOnPhone ? PHONE_ICON_SIZE : ICON_SIZE);
+  const subtitle = $derived(
+    isOnPhone
+      ? bookSummary(book)
+      : readingWords(book.reading, m.series_book_unread),
+  );
   const actions = $derived(bookActions(book.reading));
   const readLabel = $derived(
     actions.read === "continue"
@@ -94,7 +121,7 @@
     label={m.series_book_more({ title: book.title })}
     aria-haspopup="dialog"
     aria-expanded={isOpen}
-    class="me-xs shrink-0"
+    class="me-md shrink-0 text-muted"
     onclick={() => {
       isOpen = true;
     }}
@@ -126,29 +153,23 @@
 
 <Dialog.Root bind:open={isOpen}>
   <DrawerContent onDismiss={close} class="ios:bg-ios-grouped">
-    <div class="flex items-center gap-md px-sheet-inline pbs-sheet-gap">
+    <div class={look.head}>
       <span
         aria-hidden="true"
         class="hidden shrink-0 items-center justify-center rounded-shadcn-control bg-ios-fill block-reader-dense inline-reader-dense ios:flex"
       >
         <BookOpen size={ICON_SIZE} />
       </span>
-      <div class="flex flex-col gap-2xs">
-        <DialogTitle
-          class="text-title font-bold ios:text-body ios:font-semibold"
-        >
+      <div class={look.words}>
+        <DialogTitle class={look.title}>
           {book.title}
         </DialogTitle>
-        <p class="text-detail text-muted">
-          {readingWords(book.reading, m.series_book_unread)}
+        <p class={look.line}>
+          {subtitle}
         </p>
       </div>
     </div>
-    <div
-      class={isOnPhone
-        ? "flex flex-col pbs-sm pbe-sheet-bottom"
-        : "flex flex-col px-sm pbs-sm pbe-sheet-bottom ios:mx-sheet-inline ios:mbs-md ios:mbe-sheet-bottom ios:divide-y ios:divide-ios-separator ios:overflow-hidden ios:rounded-ios-cell ios:bg-ios-cell ios:p-none"}
-    >
+    <div class={look.rows}>
       {#if find !== undefined}
         <Button
           type="button"
@@ -159,7 +180,7 @@
             find();
           }}
         >
-          <FolderSearch size={ICON_SIZE} aria-hidden="true" />
+          <FolderSearch size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{m.missing_find_folder()}</span>
         </Button>
         <Button
@@ -168,7 +189,7 @@
           aria-disabled="true"
           class={[action, OFF]}
         >
-          <Play size={ICON_SIZE} aria-hidden="true" />
+          <Play size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{readLabel}</span>
         </Button>
       {:else}
@@ -176,7 +197,7 @@
           href={resolve("/read/[book]", { book: book.id })}
           class={["flex items-center hover:bg-hover", action]}
         >
-          <Play size={ICON_SIZE} aria-hidden="true" />
+          <Play size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{readLabel}</span>
         </a>
       {/if}
@@ -191,10 +212,10 @@
           }}
         >
           {#if mark === "read"}
-            <Eye size={ICON_SIZE} aria-hidden="true" />
+            <Eye size={iconSize} aria-hidden="true" class={look.icon} />
             <span data-slot="item-title">{m.series_mark_read()}</span>
           {:else}
-            <EyeOff size={ICON_SIZE} aria-hidden="true" />
+            <EyeOff size={iconSize} aria-hidden="true" class={look.icon} />
             <span data-slot="item-title">{m.series_mark_unread()}</span>
           {/if}
         </Button>
@@ -209,7 +230,7 @@
             onRemoveBookmark();
           }}
         >
-          <BookmarkMinus size={ICON_SIZE} aria-hidden="true" />
+          <BookmarkMinus size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{m.series_remove_bookmark()}</span>
         </Button>
       {:else if !book.isBookmarked && onBookmark !== undefined}
@@ -222,7 +243,7 @@
             onBookmark();
           }}
         >
-          <Bookmark size={ICON_SIZE} aria-hidden="true" />
+          <Bookmark size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{m.series_bookmark()}</span>
         </Button>
       {/if}
@@ -235,11 +256,11 @@
           onSelect();
         }}
       >
-        <ListChecks size={ICON_SIZE} aria-hidden="true" />
+        <ListChecks size={iconSize} aria-hidden="true" class={look.icon} />
         <span data-slot="item-title">{m.series_select()}</span>
       </Button>
       {#if onShowFile !== undefined || onDelete !== undefined}
-        <hr class="my-xs border-border" />
+        <hr class={look.rule} />
       {/if}
       {#if onShowFile !== undefined}
         <Button
@@ -254,7 +275,7 @@
             }
           }}
         >
-          <FolderOpen size={ICON_SIZE} aria-hidden="true" />
+          <FolderOpen size={iconSize} aria-hidden="true" class={look.icon} />
           <span data-slot="item-title">{showFileLabel(currentPlatform())}</span>
         </Button>
       {/if}
@@ -271,7 +292,7 @@
             }
           }}
         >
-          <Trash size={ICON_SIZE} aria-hidden="true" />
+          <Trash size={iconSize} aria-hidden="true" />
           <span data-slot="item-title">{m.library_delete()}</span>
         </Button>
       {/if}
