@@ -2,6 +2,8 @@
   import { AppWindow, Keyboard, Smartphone } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
@@ -14,7 +16,7 @@
   import ShortcutKeys from "#lib/screenshot-mode/ShortcutKeys.svelte";
   import { screenshotModeSummary } from "#lib/screenshot-mode/status.ts";
   import { radiosLook } from "#lib/settings/radios-look.ts";
-  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
+  import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -30,6 +32,11 @@
   const AFTER_AN_HOUR = "hour";
   const NEVER = "never";
   const ROW_ICON_SIZE = 18;
+  const ANDROID_ROW_ICON_SIZE = 24;
+  const ANDROID_MAIN_SWITCH =
+    "my-sm rounded-android-xl bg-native-accent-soft ps-xl pe-lg py-md **:text-on-accent-soft";
+  const ANDROID_MAIN_SWITCH_TITLE =
+    "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
   const CARD = [
     "flex flex-col overflow-hidden rounded-card border border-border bg-card",
     GROUP_PLATE,
@@ -78,13 +85,13 @@
 <div
   class="mbs-pane-gap flex flex-col gap-xl android:mbs-none android:gap-none"
 >
-  <div data-settings-group class="flex flex-col gap-sm">
+  <div data-settings-group class={["flex flex-col", !android.isOn && "gap-sm"]}>
     <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
       {m.screenshot_mode_intro()}
     </p>
     <div class={android.isOn ? FLAT_CARD : [CARD, "divide-y divide-border"]}>
       <SettingSwitch
-        bleeds
+        bleeds={!android.isOn}
         label={m.screenshot_mode_title()}
         description={screenshotModeSummary(
           screenshotMode.activity,
@@ -94,9 +101,8 @@
         onToggle={() => {
           screenshotMode.toggle();
         }}
-        class={android.isOn
-          ? "rounded-full bg-native-accent-soft **:text-foreground"
-          : ""}
+        class={android.isOn ? ANDROID_MAIN_SWITCH : ""}
+        labelClass={android.isOn && ANDROID_MAIN_SWITCH_TITLE}
       />
       <SettingSelect
         label={m.screenshot_mode_turn_off_after()}
@@ -134,7 +140,7 @@
   <section
     data-settings-group
     aria-labelledby={quicklyId}
-    class={android.isOn ? FLAT_CARD : CARD}
+    class={android.isOn ? FLUSH_LIST : CARD}
   >
     <h2
       id={quicklyId}
@@ -187,6 +193,20 @@
           <span class="font-semibold desktop:text-callout">{trayName}</span>
           <span class="text-detail text-muted">
             {m.screenshot_mode_tray_help()}
+          </span>
+        </span>
+      </div>
+    {:else if android.isOn}
+      <div class="flex items-start gap-lg py-md ps-lg pe-xl">
+        <Icon
+          name="smartphone"
+          size={ANDROID_ROW_ICON_SIZE}
+          class="shrink-0 text-muted"
+        />
+        <span class="flex flex-1 flex-col min-inline-none">
+          <span class="text-body">{m.screenshot_mode_long_press()}</span>
+          <span class={ROW_SUBTITLE_MUTED_TYPE}>
+            {m.screenshot_mode_long_press_help()}
           </span>
         </span>
       </div>

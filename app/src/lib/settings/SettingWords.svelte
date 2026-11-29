@@ -33,6 +33,7 @@
     readonly description: string | undefined;
     readonly look?: WordsLook;
     readonly class?: ClassValue;
+    readonly labelClass?: ClassValue;
   }
 
   let {
@@ -41,13 +42,14 @@
     description,
     look = "todays",
     class: className,
+    labelClass,
   }: Props = $props();
 
   const classes = $derived(WORDS_LOOKS[look]);
 </script>
 
 <span class={[classes.words, className]}>
-  <span id="{id}-label" class={classes.label}>{label}</span>
+  <span id="{id}-label" class={[classes.label, labelClass]}>{label}</span>
   {#if description !== undefined}
     <span id="{id}-description" class={classes.description}>{description}</span>
   {/if}

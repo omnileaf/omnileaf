@@ -23,6 +23,7 @@
     readonly isOn: boolean;
     readonly onToggle: () => void;
     readonly class?: ClassValue;
+    readonly labelClass?: ClassValue;
     readonly bleeds?: boolean;
     readonly grouped?: boolean;
     readonly disabled?: boolean;
@@ -34,6 +35,7 @@
     isOn,
     onToggle,
     class: className,
+    labelClass,
     bleeds = false,
     grouped = false,
     disabled = false,
@@ -96,6 +98,7 @@
       {label}
       {description}
       {look}
+      {labelClass}
       class={[disabled && look === "android" && DISABLED_ROW]}
     />
   </Switch>
