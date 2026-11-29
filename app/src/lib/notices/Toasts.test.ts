@@ -728,27 +728,22 @@ test("runs an Android phone Undo snackbar's title into its body as one paragraph
   expect(card.bottom - words.bottom).toBeCloseTo(SNACKBAR.wordsBlock, 0);
 });
 
-test("still gives screen readers an Android phone snackbar's title and body as two lines", async () => {
+test("still gives screen readers an Android phone snackbar's title and body as two lines, each once", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
   notices.show(READY);
   const toast = toastSaying(READY.title);
   await expect.element(toast).toBeVisible();
 
-  const spoken = [READY.title, READY.body ?? ""].map((words) =>
-    toast.getByText(words, { exact: true }).element(),
-  );
-  const shown = toast
-    .getByText("Sample Library is ready. Every comic in it can be read now.", {
-      exact: true,
-    })
-    .element();
+  const title = toast.getByText(READY.title);
+  const body = toast.getByText(READY.body ?? "");
+  const joiner = toast.getByText(". ", { exact: true });
 
-  expect(spoken.map((line) => line.closest("[aria-hidden=true]"))).toEqual([
-    null,
-    null,
-  ]);
-  expect(shown.closest("[aria-hidden=true]")).not.toBeNull();
+  expect(title.elements()).toHaveLength(1);
+  expect(body.elements()).toHaveLength(1);
+  expect(title.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(body.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(joiner.element().getAttribute("aria-hidden")).toBe("true");
 });
 
 test("keeps the title and body apart on an Android tablet", async () => {

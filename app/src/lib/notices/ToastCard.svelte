@@ -145,34 +145,30 @@
         ]}
       >
         {#if runsTitleIntoBody && typeof title === "string" && body !== undefined}
-          <p aria-hidden="true" class={["text-label", look.body]}>
-            {titleAndBody(title, body)}
+          <div class={["text-label", look.body]}>
+            {#each titleAndBody(title, body) as part, index (index)}
+              {#if part.kind === "title"}
+                <p class={["inline text-label", look.title]}>{title}</p>
+              {:else if part.kind === "body"}
+                <p class={["inline text-label", look.body]}>{body}</p>
+              {:else}
+                <span aria-hidden="true">{part.text}</span>
+              {/if}
+            {/each}
+          </div>
+        {:else}
+          <p class={["text-label font-medium", look.title]}>
+            {#if typeof title === "string"}
+              {title}
+            {:else}
+              {@render title()}
+            {/if}
           </p>
-        {/if}
-        <p
-          class={[
-            "text-label font-medium",
-            look.title,
-            runsTitleIntoBody && "sr-only",
-          ]}
-        >
-          {#if typeof title === "string"}
-            {title}
-          {:else}
-            {@render title()}
+          {#if body !== undefined}
+            <p class={["text-label", BODY_TONES[tone], look.body]}>
+              {body}
+            </p>
           {/if}
-        </p>
-        {#if body !== undefined}
-          <p
-            class={[
-              "text-label",
-              BODY_TONES[tone],
-              look.body,
-              runsTitleIntoBody && "sr-only",
-            ]}
-          >
-            {body}
-          </p>
         {/if}
         {@render children?.()}
       </div>
