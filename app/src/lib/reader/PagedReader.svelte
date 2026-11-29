@@ -92,7 +92,11 @@
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
-  import { tapZonesFor } from "#lib/reader/tap-zones.ts";
+  import {
+    L_SHAPE_GRIDS,
+    lShapeBottomFor,
+    tapZonesFor,
+  } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import { READER_CAPSULE } from "#lib/reader/reader-bar.ts";
@@ -364,9 +368,12 @@
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
   const WARMEST = 0.35;
-  const leftTurn = $derived(inReadingOrder("previous", reading.direction));
-  const rightTurn = $derived(inReadingOrder("next", reading.direction));
-  const zoneLayout = $derived(tapZonesFor(look.tapZones, leftTurn, rightTurn));
+  const sides = $derived({
+    left: inReadingOrder("previous", reading.direction),
+    right: inReadingOrder("next", reading.direction),
+  });
+  const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.width));
+  const zoneLayout = $derived(tapZonesFor(look.tapZones, sides, lShapeBottom));
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
@@ -1514,7 +1521,7 @@
     data-tap-zones
     class={[
       "absolute inset-none",
-      look.tapZones === "lShape" ? "grid grid-l-zones" : "flex",
+      look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
       isPagePanning ? "touch-manipulation" : "touch-pan-y touch-pinch-zoom",
     ]}
   >
@@ -1525,7 +1532,8 @@
           aria-label={TURN_LABELS[zone.turn]()}
           class={[
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
-            zone.shape,
+            zone.place,
+            zone.cursor,
           ]}
           onclick={(event) => {
             onZone(event, zone.turn);
