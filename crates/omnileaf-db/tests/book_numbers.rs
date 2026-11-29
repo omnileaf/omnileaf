@@ -1274,6 +1274,74 @@ async fn counts_a_fractional_volume_by_its_own_number() {
 }
 
 #[tokio::test]
+async fn counts_a_range_wider_than_any_series_as_given_without_walking_it() {
+    let library = Library::open("series-volumes-read-wide-range").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-4000000", 1000, 4_000_000_000),
+            volume_numbered(&library, "Vol 02", 2000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-4000000'").await;
+    let started = std::time::Instant::now();
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 4_000_000,
+            read: 3_999_999
+        }
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn counts_a_range_inside_another_once() {
+    let library = Library::open("series-volumes-read-nested").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-10", 1000, 10_000),
+            volumes_held(&library, "Vol 03-05", 3000, 5000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 03-05'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 10,
+            read: 0
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_overlapping_ranges_by_the_numbers_they_cover() {
+    let library = Library::open("series-volumes-read-overlapping-ranges").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-04", 1000, 4000),
+            volumes_held(&library, "Vol 03-06", 3000, 6000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-04'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 6,
+            read: 2
+        }
+    );
+}
+
+#[tokio::test]
 async fn reads_a_volume_of_chapters_once_its_last_chapter_is_read() {
     let library = Library::open("series-volume-of-chapters-read").await;
     library
