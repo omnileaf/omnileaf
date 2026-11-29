@@ -540,6 +540,7 @@
   "library_selected_of": "{count} of {total} selected",
   "library_selected_series": "{count} selected",
   "library_select_all": "Select all",
+  "library_invert_selection": "Invert the selection",
   "library_select_all_control": "Ctrl A",
   "library_select_all_command": "⌘ A",
   "library_cancel_selecting": "Cancel selecting",

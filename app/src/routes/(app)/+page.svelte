@@ -996,14 +996,14 @@
     });
   });
 
+  function pickableSeries(): SeriesId[] {
+    return (loaded?.series.items ?? [])
+      .filter((one) => !isNotConnected(one, data.appInfo.platform))
+      .map(({ id }) => id);
+  }
+
   function selectEverySeries(): void {
-    if (loaded !== undefined) {
-      selection.pickAll(
-        loaded.series.items
-          .filter((one) => !isNotConnected(one, data.appInfo.platform))
-          .map(({ id }) => id),
-      );
-    }
+    selection.pickAll(pickableSeries());
   }
 
   let removing = $state<RemovalTarget[] | undefined>();
@@ -1373,6 +1373,9 @@
     platform={data.appInfo.platform}
     count={selection.count}
     onSelectAll={selectEverySeries}
+    onInvert={() => {
+      selection.invert(pickableSeries());
+    }}
     onCancel={() => {
       selection.end();
     }}
