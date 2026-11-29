@@ -1512,6 +1512,7 @@
   "notice_dismiss": "⟦Ðíšɱíšš···⟧",
   "notice_region": "⟦Ñöţíƒíçáţíöñš······⟧",
   "notice_title_and_body": "⟦{title}. {body}······⟧",
+  "notice_sentence_and_body": "⟦{title} {body}······⟧",
   "settings_sections_label": "⟦Šéţţíñĝš šéçţíöñš·······⟧",
   "undo_action": "⟦Ûñðö··⟧",
   "undo_shortcut_control": "⟦Çţŕļ Ž···⟧",

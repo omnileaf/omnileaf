@@ -11,7 +11,17 @@ test("runs a title into its body as one paragraph, closing the title with a full
   expect(words).toBe("Details saved. Your changes show only in Omnileaf.");
 });
 
-test.each(["Saved.", "Keep it?", "Done!"])(
+test.each([
+  "Saved.",
+  "Keep it?",
+  "Done!",
+  "Checking…",
+  "保存しました。",
+  "続けますか？",
+  "هل تريد المتابعة؟",
+  "It said “Done.”",
+  "(Saved.)",
+])(
   "adds no second mark after a title that already ends a sentence: %s",
   (title) => {
     const words = titleAndBody(title, "Then the body.");
