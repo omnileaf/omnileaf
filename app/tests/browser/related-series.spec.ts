@@ -226,7 +226,7 @@ test.describe(
       await page.getByRole("main").evaluate((main, room) => {
         const below = document.createElement("div");
         below.style.blockSize = room;
-      below.style.flexShrink = "0";
+        below.style.flexShrink = "0";
         main.append(below);
       }, ROOM_TO_SCROLL);
       await veiled.scrollIntoViewIfNeeded();
