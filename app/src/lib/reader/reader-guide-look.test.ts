@@ -155,3 +155,13 @@ test("names Android's edge zones in the top band in 16 medium type", async () =>
     style.alignItems,
   ]).toEqual([EDGE_LABEL_TOP, "16px", "24px", "500", "flex-start"]);
 });
+
+test("names Android's bottom L zone at its top, clear of the card", async () => {
+  await openGuide("android", "lShape");
+  const bottom = [
+    ...document.querySelectorAll<HTMLElement>("[aria-hidden='true'] > div"),
+  ].at(-1);
+
+  expect(bottom?.textContent.trim()).toBe("Next page");
+  expect(bottom && getComputedStyle(bottom).alignItems).toBe("flex-start");
+});

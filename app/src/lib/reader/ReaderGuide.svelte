@@ -154,7 +154,14 @@
   >
     {#each lShapeZones as zone, index (index)}
       {#if zone.kind === "turn"}
-        <div class={[look.zone, zone.place]}>{TURN_LABELS[zone.turn]()}</div>
+        <div
+          class={[
+            index === lShapeZones.length - 1 ? look.bottomZone : look.zone,
+            zone.place,
+          ]}
+        >
+          {TURN_LABELS[zone.turn]()}
+        </div>
       {:else}
         <div class={look.controlsZone}>{m.reader_show_controls()}</div>
       {/if}
