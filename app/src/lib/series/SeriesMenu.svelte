@@ -23,6 +23,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { type BarPlacement, menuChip } from "./series-chip.ts";
+  import type { MarkAllWords } from "./mark-all-words.ts";
 
   const ICON_SIZE = 20;
   const ITEM_ICON_SIZE = 16;
@@ -36,6 +37,7 @@
     onEditDetails,
     showFolder,
     placement,
+    markWords,
   }: {
     title: string;
     placement: BarPlacement;
@@ -46,6 +48,7 @@
       readonly label: string;
       readonly onShow: (() => void) | undefined;
     };
+    markWords: MarkAllWords;
   } = $props();
 
   const platform = currentPlatform();
@@ -87,7 +90,7 @@
       }}
     >
       <Eye {...itemIcon} aria-hidden="true" />
-      {m.series_mark_every_read()}
+      {markWords.read()}
     </DropdownMenuItem>
     <DropdownMenuItem
       onSelect={() => {
@@ -95,7 +98,7 @@
       }}
     >
       <EyeOff {...itemIcon} aria-hidden="true" />
-      {m.series_mark_every_unread()}
+      {markWords.unread()}
     </DropdownMenuItem>
     {#if !isAndroidPhone && (onLabel !== undefined || onEditDetails !== undefined)}
       <DropdownMenuSeparator />
