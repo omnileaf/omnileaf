@@ -14,7 +14,7 @@
     yourReportsForDocument,
   } from "#lib/problem-report/your-reports.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
+  import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
   import type { PageProps } from "./$types";
@@ -75,14 +75,21 @@
   title={m.your_reports_title()}
   parent={{ route: "/(app)/settings/about", title: m.about_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-sm android:mbs-none">
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-sm",
+  ]}
+>
   <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>{intro}</p>
   {#if yourReports.reports.length === 0}
     <p class="text-detail">{m.your_reports_none()}</p>
   {:else}
     <ul
       aria-label={m.your_reports_title()}
-      class={["flex flex-col rounded-card", PLATED_LIST]}
+      class={phone.isOn
+        ? FLUSH_LIST
+        : ["flex flex-col rounded-card", PLATED_LIST]}
     >
       {#each yourReports.reports as report (report.code)}
         <li
