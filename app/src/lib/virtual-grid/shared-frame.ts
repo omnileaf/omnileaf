@@ -11,14 +11,17 @@ function runEveryWaitingLook(): void {
   requested = undefined;
   const scales = new ShownScales();
   running = scales;
-  while (waiting.size > 0) {
-    const looks = [...waiting];
-    waiting.clear();
-    for (const look of looks) {
-      look(scales);
+  try {
+    while (waiting.size > 0) {
+      const looks = [...waiting];
+      waiting.clear();
+      for (const look of looks) {
+        look(scales);
+      }
     }
+  } finally {
+    running = undefined;
   }
-  running = undefined;
 }
 
 export function lookInTheSharedFrame(look: Look): () => void {
