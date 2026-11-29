@@ -1255,6 +1255,29 @@ test.describe(
   },
 );
 
+test.describe(
+  "a series of chapters and specials on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      backend: new SectionShelf([...chapters(13, 14), SUMMER_SHORT]).backend(),
+      viewport: PHONE_IN_PORTRAIT,
+    });
+
+    test("names chapters when nothing in the first tab matches, before any tab is chosen", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await page.getByRole("button", { name: "Find a book" }).click();
+
+      await page.getByRole("searchbox", { name: "Find a book" }).fill("zz");
+
+      await expect(page.getByText("No chapter matches “zz”.")).toBeVisible();
+    });
+  },
+);
+
 test.describe("a series' tabs on a desktop window", () => {
   const shelf = new SectionShelf(EVERY_KIND);
   test.use({

@@ -608,7 +608,7 @@
                     heading={isAndroidPhone && isChaptersOnly(sections)
                       ? chaptersOnlyHeading(found.overview, listing.direction)
                       : seriesBooksHeading(found.overview)}
-                    {listing}
+                    listing={listed}
                     onListing={choose}
                     isComplete={books.list.isComplete}
                     onNearEnd={() => {
