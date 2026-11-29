@@ -27,7 +27,7 @@ export const NATIVE_FILTER_CHIP_LOOK: FilterChipLook = {
 };
 
 export const ANDROID_FILTER_CHIP_LOOK: FilterChipLook = {
-  chip: `rounded-native-segment border border-native-button-outline-edge bg-transparent ps-md pe-sm text-muted ${NATIVE_TYPE} block-auto min-block-native-button-small`,
+  chip: `rounded-native-segment border border-native-button-outline-edge ps-md pe-sm text-muted ${NATIVE_TYPE} block-auto min-block-native-button-small`,
   more: `shrink-0 justify-center rounded-native-segment border border-native-button-outline-edge px-md text-muted ${NATIVE_TYPE} block-auto min-block-native-button-small touch:touch-target-around`,
   moreLabel: (count) => `+${String(count)}`,
   removeSize: 18,
@@ -40,6 +40,11 @@ export const MACOS_FILTER_CHIP_LOOK: FilterChipLook = {
   removeSize: 10,
 };
 
+const ANDROID_FILTER_IN_USE_LOOK: FilterChipLook = {
+  ...ANDROID_FILTER_CHIP_LOOK,
+  chip: `${ANDROID_FILTER_CHIP_LOOK.chip} bg-transparent`,
+};
+
 export function filterChipLook(
   phone: "ios" | "android" | undefined,
   platform?: Platform,
@@ -48,7 +53,7 @@ export function filterChipLook(
     return MACOS_FILTER_CHIP_LOOK;
   }
   if (phone === "android") {
-    return ANDROID_FILTER_CHIP_LOOK;
+    return ANDROID_FILTER_IN_USE_LOOK;
   }
   return phone === "ios" ? NATIVE_FILTER_CHIP_LOOK : TODAYS_FILTER_CHIP_LOOK;
 }
