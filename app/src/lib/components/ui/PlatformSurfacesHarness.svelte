@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookCheck, Trash } from "@lucide/svelte";
+  import { BookCheck, ChevronRight, FolderOpen, Trash } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
 
   import {
@@ -33,6 +33,10 @@
       <BookCheck size={ICON_SIZE} aria-hidden="true" />
       Mark read
     </DropdownMenuItem>
+    <DropdownMenuItem>
+      <span class="flex-1">Move to</span>
+      <ChevronRight size={ICON_SIZE} aria-hidden="true" />
+    </DropdownMenuItem>
     <DropdownMenuItem>Rename</DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem tone="danger">
@@ -54,7 +58,10 @@
 <ContextMenu.Root>
   <ContextMenu.Trigger>Cover</ContextMenu.Trigger>
   <ContextMenuContent>
-    <ContextMenuItem>Open</ContextMenuItem>
+    <ContextMenuItem>
+      <FolderOpen size={ICON_SIZE} aria-hidden="true" />
+      Open
+    </ContextMenuItem>
     <ContextMenuSeparator />
     <ContextMenuItem>Remove</ContextMenuItem>
   </ContextMenuContent>

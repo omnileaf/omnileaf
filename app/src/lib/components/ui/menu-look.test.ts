@@ -163,13 +163,70 @@ test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the 
   expect(style(item("Mark read")).columnGap).toBe("12px");
 });
 
-test("keeps a danger item's icon in the danger ink on an Android phone", async () => {
+test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
 
+  const icon = leadingIconOf("Delete").getBoundingClientRect();
+
+  expect([icon.width, icon.height]).toEqual([20, 20]);
   expect(style(leadingIconOf("Delete")).color).toBe(
     style(item("Delete")).color,
   );
+});
+
+function labelStartOf(name: string): number {
+  const label = [...item(name).childNodes]
+    .flatMap((node) =>
+      node instanceof HTMLSpanElement ? [...node.childNodes] : [node],
+    )
+    .find(
+      (node) =>
+        node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== "",
+    );
+  if (label === undefined) {
+    throw new Error(`the ${name} item has no label`);
+  }
+  const words = document.createRange();
+  words.selectNodeContents(label);
+  return words.getBoundingClientRect().left;
+}
+
+test("starts every label of an Android phone menu at the same x, with or without an icon", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const starts = ["Mark read", "Delete", "Rename", "Move to"].map(labelStartOf);
+
+  for (const start of starts) {
+    expect(start).toBeCloseTo(starts[0] ?? 0, 0);
+  }
+});
+
+test("leaves a trailing icon in an Android phone menu item its own size and ink", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const trailing = item("Move to").querySelector("svg");
+
+  expect(trailing?.getBoundingClientRect().width).toBe(16);
+  expect(trailing && style(trailing).color).toBe(style(item("Move to")).color);
+});
+
+test("draws a long-pressed context menu's icons as its dropdown menu does on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(PlatformSurfacesHarness);
+
+  await userEvent.click(page.getByText("Cover"), { button: "right" });
+  await expect.element(page.getByRole("menu")).toBeVisible();
+
+  const icon = leadingIconOf("Open");
+
+  expect(icon.getBoundingClientRect().width).toBe(20);
+  expect(style(icon).color).toBe("rgb(88, 97, 90)");
+  expect(style(item("Open")).columnGap).toBe("12px");
 });
 
 test("keeps an Android tablet's menu icons at 16 in the label's ink", async () => {
