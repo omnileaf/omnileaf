@@ -26,6 +26,8 @@
 
   const ICON_SIZE = 20;
   const ITEM_ICON_SIZE = 16;
+  const PHONE_ITEM_ICON_SIZE = 20;
+  const PHONE_MENU_GAP_PX = 4;
 
   let {
     title,
@@ -51,6 +53,14 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  const itemIcon = $derived(
+    isAndroidPhone
+      ? { size: PHONE_ITEM_ICON_SIZE, class: "text-muted" }
+      : { size: ITEM_ICON_SIZE },
+  );
+  const menuPlace = $derived(
+    isAndroidPhone ? { sideOffset: PHONE_MENU_GAP_PX } : {},
+  );
 </script>
 
 <DropdownMenu>
@@ -70,13 +80,13 @@
       </Button>
     {/snippet}
   </DropdownMenuTrigger>
-  <DropdownMenuContent to="main" align="end">
+  <DropdownMenuContent to="main" align="end" {...menuPlace}>
     <DropdownMenuItem
       onSelect={() => {
         void onMarkAll("read");
       }}
     >
-      <Eye size={ITEM_ICON_SIZE} aria-hidden="true" />
+      <Eye {...itemIcon} aria-hidden="true" />
       {m.series_mark_every_read()}
     </DropdownMenuItem>
     <DropdownMenuItem
@@ -84,33 +94,35 @@
         void onMarkAll("unread");
       }}
     >
-      <EyeOff size={ITEM_ICON_SIZE} aria-hidden="true" />
+      <EyeOff {...itemIcon} aria-hidden="true" />
       {m.series_mark_every_unread()}
     </DropdownMenuItem>
-    {#if onLabel !== undefined || onEditDetails !== undefined}
+    {#if !isAndroidPhone && (onLabel !== undefined || onEditDetails !== undefined)}
       <DropdownMenuSeparator />
     {/if}
     {#if onLabel !== undefined}
       <DropdownMenuItem onSelect={onLabel}>
-        <Tags size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <Tags {...itemIcon} aria-hidden="true" />
         {m.library_labels_menu()}
       </DropdownMenuItem>
     {/if}
     {#if onEditDetails !== undefined}
       <DropdownMenuItem onSelect={onEditDetails}>
-        <Pencil size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <Pencil {...itemIcon} aria-hidden="true" />
         {m.edit_details_menu()}
       </DropdownMenuItem>
     {/if}
-    <DropdownMenuSeparator />
+    {#if !isAndroidPhone}
+      <DropdownMenuSeparator />
+    {/if}
     {#if showFolder.onShow === undefined}
       <DropdownMenuItem disabled>
-        <FolderOpen size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <FolderOpen {...itemIcon} aria-hidden="true" />
         {m.reader_coming_soon({ feature: showFolder.label })}
       </DropdownMenuItem>
     {:else}
       <DropdownMenuItem onSelect={showFolder.onShow}>
-        <FolderOpen size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <FolderOpen {...itemIcon} aria-hidden="true" />
         {showFolder.label}
       </DropdownMenuItem>
     {/if}
