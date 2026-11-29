@@ -111,6 +111,11 @@ async function expectNoPreviewLeft(page: Page): Promise<void> {
   await expect(page.locator("[data-leaving-screen]")).toHaveCount(0);
 }
 
+async function expectArrivedAt(page: Page, path: string): Promise<void> {
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole("main").locator("h1").first()).toBeFocused();
+}
+
 async function pauseTheClock(page: Page): Promise<void> {
   await page.clock.install();
   await page.clock.pauseAt(
@@ -237,7 +242,7 @@ test("lets the page leave and settles the page behind in its place once back goe
 
   await page.goBack();
 
-  await expect(page).toHaveURL(SETTINGS);
+  await expectArrivedAt(page, SETTINGS);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
   await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
@@ -315,7 +320,7 @@ test("leaves no preview once back goes through, even when the gesture's last mov
 
   await page.goBack();
   await gesture(swipe(0.6));
-  await expect(page).toHaveURL(SETTINGS);
+  await expectArrivedAt(page, SETTINGS);
   await page.clock.runFor(COMMIT_PLAYED_MS);
 
   await expectNoPreviewLeft(page);
@@ -605,7 +610,7 @@ test.describe("going back to a list scrolled down", () => {
 
       await page.goBack();
 
-      await expect(page).toHaveURL(LIBRARY);
+      await expectArrivedAt(page, LIBRARY);
       await page.clock.runFor(COMMIT_PLAYED_MS);
       await expectNoPreviewLeft(page);
       await page.clock.resume();
@@ -649,7 +654,7 @@ test.describe("going back to a list scrolled down", () => {
 
       await page.goBack();
 
-      await expect(page).toHaveURL(LIBRARY);
+      await expectArrivedAt(page, LIBRARY);
       await page.clock.runFor(COMMIT_PLAYED_MS);
       await expectNoPreviewLeft(page);
       await page.clock.resume();
@@ -721,11 +726,13 @@ test.describe("going back to a page that takes a while to load", () => {
     await page.goBack();
 
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(0);
+    await page.clock.runFor(COMMIT_PLAYED_MS);
     expect(await placementOf(page)).toEqual(leftByTheGesture);
     await expect(page.locator("[data-previous-screen]")).toBeVisible();
     await expect(page.locator("[data-leaving-screen]")).toHaveCount(0);
 
     releaseReads();
+    await expectArrivedAt(page, PRIVACY);
     await expect(page.locator("[data-leaving-screen]")).toBeAttached();
     await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
     await expect(page.locator("[data-leaving-screen]")).toBeAttached();
