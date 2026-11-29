@@ -7,6 +7,8 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 
+import { EDGE_COLUMN } from "./tap-zones.ts";
+
 type DoneButton =
   { readonly look: ButtonLook } | { readonly variant: ButtonVariant };
 
@@ -64,7 +66,7 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   zone: `${ZONE_LABEL} ${EDGE_TINT}`,
   bottomZone: `${ZONE_LABEL_TYPE} items-start ${EDGE_TINT}`,
   controlsZone: `${ZONE_LABEL} ${CONTROLS_TINT}`,
-  edgeZone: `${EDGE_LABEL} shrink-0 inline-3/10 ${EDGE_TINT}`,
+  edgeZone: `${EDGE_LABEL} ${EDGE_COLUMN} ${EDGE_TINT}`,
   controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,
   hasBadge: false,
   card: "inset-be-native-reader-guide-card-end gap-sm",

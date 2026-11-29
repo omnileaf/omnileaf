@@ -27,7 +27,7 @@ export const L_SHAPE_GRIDS = {
 } as const satisfies Record<LShapeBottom, string>;
 
 const CONTROLS: TapZone = { kind: "controls" };
-const EDGE = "shrink-0 inline-3/10 expanded:inline-1/3";
+export const EDGE_COLUMN = "shrink-0 inline-3/10 expanded:inline-1/3";
 const SIDE_SPANS = {
   acrossTheWidth: "",
   underTheMiddle: "row-span-2",
@@ -87,14 +87,14 @@ export function tapZonesFor(
         {
           kind: "turn",
           turn: sides.left,
-          place: EDGE,
+          place: EDGE_COLUMN,
           cursor: "cursor-w-resize",
         },
         CONTROLS,
         {
           kind: "turn",
           turn: sides.right,
-          place: EDGE,
+          place: EDGE_COLUMN,
           cursor: "cursor-e-resize",
         },
       ];
