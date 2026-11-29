@@ -42,14 +42,25 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
-const VOLUMES_READ: &str = "SELECT count(*) AS volumes, coalesce(sum(is_read), 0) AS read
-    FROM (
-        SELECT min(coalesce(book_state.is_read, 0)) AS is_read
-        FROM book LEFT JOIN book_state ON book_state.book_id = book.id
-        WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
-            AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))
-        GROUP BY CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END
-    )";
+const VOLUMES_READ: &str = "WITH RECURSIVE held(first, last, is_read) AS (
+        SELECT
+            CASE WHEN (first + 999) / 1000 <= last / 1000 THEN (first + 999) / 1000 * 1000 ELSE first END,
+            CASE WHEN (first + 999) / 1000 <= last / 1000 THEN last / 1000 * 1000 ELSE first END,
+            is_read
+        FROM (
+            SELECT
+                CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END AS first,
+                CASE book.kind WHEN 'volume' THEN book.last_number ELSE book.volume_number END AS last,
+                coalesce(book_state.is_read, 0) AS is_read
+            FROM book LEFT JOIN book_state ON book_state.book_id = book.id
+            WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+                AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))
+        )
+        UNION ALL
+        SELECT first + 1000, last, is_read FROM held WHERE first + 1000 <= last
+    )
+    SELECT count(*) AS volumes, coalesce(sum(is_read), 0) AS read
+    FROM (SELECT min(is_read) AS is_read FROM held GROUP BY first)";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,13 +245,18 @@ mod tests {
         assert_eq!(
             plan,
             [
-                "CO-ROUTINE (subquery-2)",
+                "CO-ROUTINE (subquery-5)",
+                "CO-ROUTINE held",
+                "SETUP",
                 "SEARCH book USING INDEX book_by_series_and_added (series_local_id=?)",
                 "SCALAR SUBQUERY 1",
                 "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
+                "RECURSIVE STEP",
+                "SCAN held",
+                "SCAN held",
                 "USE TEMP B-TREE FOR GROUP BY",
-                "SCAN (subquery-2)",
+                "SCAN (subquery-5)",
             ]
         );
     }
