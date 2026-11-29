@@ -57,7 +57,7 @@
       event.preventDefault();
       onReturnFocus();
     }}
-    class="max-block-reader-sheet"
+    class={sheet.height}
   >
     <div class={sheet.header}>
       <DialogTitle class={sheet.title}>
@@ -66,7 +66,8 @@
     </div>
     <div
       class={[
-        "overflow-y-auto pbs-md pbe-sheet-bottom",
+        "overflow-y-auto pbe-sheet-bottom",
+        sheet.list,
         content.group,
         sheet.body,
       ]}

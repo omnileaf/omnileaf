@@ -530,6 +530,7 @@ export const TOKEN_THEME = {
     "native-reader-quick-button-end",
     "native-reader-quick-pill-block",
     "native-reader-quick-pill-inline",
+    "native-reader-sheet",
     "native-row",
     "native-row-add-lead",
     "native-row-block",

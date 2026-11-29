@@ -80,3 +80,55 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
     "rgba(0, 0, 0, 0)",
   );
 });
+
+const TITLE_BELOW_SHEET_TOP = 48;
+const LIST_BELOW_TITLE = 16;
+const FULLY_OPEN_TOP = 88;
+
+function dialog(): HTMLElement {
+  const element = page
+    .getByRole("dialog", { name: "Reading settings" })
+    .element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the sheet drew no dialog");
+  }
+  return element;
+}
+
+function list(): HTMLElement {
+  const element = title().parentElement?.nextElementSibling;
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the sheet drew no list under its title");
+  }
+  return element;
+}
+
+test("heads Android's sheet 48px below its top and starts the list 16px under the title", async () => {
+  await openSheet("android");
+
+  const sheetTop = dialog().getBoundingClientRect().top;
+  const heading = title().getBoundingClientRect();
+
+  expect(heading.top - sheetTop).toBeCloseTo(TITLE_BELOW_SHEET_TOP, 0);
+  expect(list().getBoundingClientRect().top - heading.bottom).toBeCloseTo(
+    LIST_BELOW_TITLE,
+    0,
+  );
+});
+
+test("opens Android's sheet fully to 24px below the reader's top bar", async () => {
+  await openSheet("android");
+
+  await expect
+    .poll(() => dialog().getBoundingClientRect().top)
+    .toBeCloseTo(FULLY_OPEN_TOP, 0);
+});
+
+test("keeps the other platforms' sheet at 85% of the screen", async () => {
+  await openSheet("linux");
+
+  expect(dialog().getBoundingClientRect().height).toBeCloseTo(
+    PHONE.height * 0.85,
+    0,
+  );
+});
