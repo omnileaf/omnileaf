@@ -713,7 +713,7 @@ test.describe(
       });
     }
 
-    test("keeps the typed filters' row from scrolling up and down or past its chips", async ({
+    test("wraps many typed filters onto 48px rows inside a growing field, with nothing to scroll", async ({
       page,
     }) => {
       await page.goto("/search");
@@ -724,22 +724,33 @@ test.describe(
       const row = page.getByRole("list", { name: "Filters" });
       await expect(row.getByRole("listitem")).toHaveCount(3);
 
-      const sizes = await row.evaluate((list) => {
-        const chips = [...list.children].map((chip) =>
-          chip.getBoundingClientRect(),
-        );
-        const first = chips[0];
-        const last = chips.at(-1);
-        return {
-          scrollHeight: list.scrollHeight,
-          clientHeight: list.clientHeight,
-          scrollWidth: list.scrollWidth,
-          chipsWidth: Math.ceil((last?.right ?? 0) - (first?.left ?? 0)),
-        };
-      });
+      const sizes = await row.evaluate((list) => ({
+        scrollHeight: list.scrollHeight,
+        clientHeight: list.clientHeight,
+        scrollWidth: list.scrollWidth,
+        clientWidth: list.clientWidth,
+      }));
+      const crosses = await Promise.all(
+        (await row.getByRole("button").all()).map((cross) => boxOf(cross)),
+      );
+      const rowTops = [...new Set(crosses.map((cross) => cross.y))].sort(
+        (above, below) => above - below,
+      );
+      const listBox = await boxOf(row);
+      const bar = await boxOf(page.locator("[data-search-bar]"));
 
       expect(sizes.scrollHeight).toBe(sizes.clientHeight);
-      expect(sizes.scrollWidth).toBe(sizes.chipsWidth);
+      expect(sizes.scrollWidth).toBe(sizes.clientWidth);
+      expect(rowTops.length).toBeGreaterThan(1);
+      for (const [index, top] of rowTops.slice(1).entries()) {
+        expect(top - (rowTops[index] ?? 0)).toBe(TOUCH_TARGET);
+      }
+      expect((rowTops[0] ?? 0) + FIELD_CHIP_REMOVE / 2 - TOUCH_TARGET / 2).toBe(
+        listBox.y,
+      );
+      expect(listBox.y + listBox.height).toBeLessThanOrEqual(
+        bar.y + bar.height,
+      );
     });
 
     test("ends the clear button 4px from the screen's edge", async ({

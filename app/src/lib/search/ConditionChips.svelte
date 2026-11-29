@@ -27,7 +27,7 @@
       remove: "block-chip-remove-wide inline-chip-remove-wide",
     },
     material: {
-      list: "items-center block-touch-target",
+      list: "flex-wrap items-center gap-y-lg py-sm",
       chip: [ANDROID_FILTER_CHIP_LOOK.chip, "gap-none bg-transparent pe-xs"],
       remove:
         "relative block-native-icon inline-native-icon before:absolute before:inset-e-none before:block-touch-target before:inline-touch-target",
