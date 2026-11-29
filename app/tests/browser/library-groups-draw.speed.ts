@@ -49,7 +49,11 @@ function noteTheListingAnswer(command: string): void {
     typeof internals === "object" && internals !== null
       ? Reflect.get(internals, "invoke")
       : undefined;
-  if (typeof internals !== "object" || typeof invoke !== "function") {
+  if (
+    typeof internals !== "object" ||
+    internals === null ||
+    typeof invoke !== "function"
+  ) {
     throw new Error("the page has no fake backend to time");
   }
   Reflect.set(
