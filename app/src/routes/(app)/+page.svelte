@@ -259,8 +259,8 @@
   let keptTabs = $state<readonly KeptTab[]>(
     returnedTo?.tabs ?? NEW_LIBRARY_TABS,
   );
-  let areCategoriesRead = $state(returnedTo !== undefined);
-  let areKeptTabsRead = $state(returnedTo !== undefined);
+  let areCategoriesRead = $state(false);
+  let areKeptTabsRead = $state(false);
   const areTabsRead = $derived(areCategoriesRead && areKeptTabsRead);
   const shownTabs = $derived(
     arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
@@ -699,7 +699,9 @@
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
   const offersTabs = $derived(
-    hasLibraryChrome && tabsShown && !selection.isSelecting,
+    (hasBooks || (isLoadingOnPhone && areTabsRead)) &&
+      tabsShown &&
+      !selection.isSelecting,
   );
   const reservesTabRow = $derived(
     isLoadingOnPhone &&
@@ -1412,7 +1414,8 @@
     leading={showsAttentionDot && isIosPhone ? attentionBarButton : undefined}
     count={isMac && selection.isSelecting
       ? pickedCount
-      : showsItemCounts && (seriesCount.count !== undefined || androidPhone.isOn)
+      : showsItemCounts &&
+          (seriesCount.count !== undefined || androidPhone.isOn)
         ? shownCount
         : undefined}
   >
