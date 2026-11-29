@@ -102,16 +102,16 @@
   let search = $state("");
   let panelArea = $state<HTMLElement | null>(null);
   let heldPanel = $state<number | undefined>();
-  let heldThroughTabChange = $state<number | undefined>();
+  let heldTabsHeight = $state<number | undefined>();
   const heldPanelSize = $derived(
     heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
   );
   let tabsArea = $state<HTMLElement | null>(null);
   let releaseScrollPlace: (() => void) | undefined;
   const heldTabsSize = $derived(
-    heldThroughTabChange === undefined
+    heldTabsHeight === undefined
       ? undefined
-      : `min-block-size: ${String(heldThroughTabChange)}px`,
+      : `min-block-size: ${String(heldTabsHeight)}px`,
   );
   let isFinding = $state(false);
   let isSorting = $state(false);
@@ -138,7 +138,7 @@
   });
 
   $effect(() => {
-    if (heldThroughTabChange === undefined) {
+    if (heldTabsHeight === undefined) {
       return undefined;
     }
     const list = books?.list;
@@ -148,7 +148,7 @@
     return afterNextPaint(() => {
       releaseScrollPlace?.();
       releaseScrollPlace = undefined;
-      heldThroughTabChange = undefined;
+      heldTabsHeight = undefined;
     });
   });
 
@@ -265,7 +265,7 @@
     if (tabsArea !== null) {
       releaseScrollPlace?.();
       releaseScrollPlace = holdScrollPlace(tabsArea);
-      heldThroughTabChange = tabsArea.offsetHeight;
+      heldTabsHeight = tabsArea.offsetHeight;
     }
   }
 
