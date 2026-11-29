@@ -118,7 +118,7 @@
     >
       {#each facts as fact (fact.term)}
         <div
-          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:px-lg android:max-medium:py-sm android:max-medium:inset-shadow-[0_1px_0_var(--color-border)] android:max-medium:min-block-native-row-two"
+          class="col-span-2 grid grid-cols-subgrid gap-x-lg px-home-card py-home-path android:max-medium:flex android:max-medium:flex-col android:max-medium:justify-center android:max-medium:px-lg android:max-medium:py-sm android:max-medium:rule-above android:max-medium:min-block-native-row-two"
         >
           <dt
             class="text-footnote text-muted min-inline-home-term android:max-medium:text-body android:max-medium:tracking-native-row-title android:max-medium:text-foreground"

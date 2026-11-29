@@ -144,6 +144,8 @@
   }
 }
 @custom-variant closed (&[data-state="closed"]);
+@custom-variant status-empty (&:has(> [role="status"]:empty));
+@custom-variant status-worded (&:has(> [role="status"] > p));
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
 @custom-variant motion-navigation {
@@ -1696,6 +1698,10 @@
 
 @utility grid-cols-card-header {
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
+}
+
+@utility rule-above {
+  box-shadow: inset 0 1px 0 var(--color-border);
 }
 
 @utility touch-target-around {
