@@ -130,6 +130,10 @@ impl Database {
     }
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "it stands where `settle_volume_counts` does, behind one function type"
+)]
 fn leave_unsettled(_: &Transaction<'_>) -> Result<(), Error> {
     Ok(())
 }
