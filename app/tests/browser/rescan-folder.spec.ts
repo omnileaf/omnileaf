@@ -11,6 +11,7 @@ import {
   settle,
   sidewaysOverflow,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 
 type WireFolder = Awaited<
@@ -589,6 +590,25 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
       }),
     ).toHaveCount(0);
     expect((await boxOf(warning)).y).toBeLessThan((await boxOf(folders)).y);
+  });
+
+  test("draws the emptied folder's row in the error colour on an Android phone, as its board does", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's emptied folder row");
+    await rescanSampleComics(page);
+    const row = sampleComicsRow(page);
+    const danger = await tokenColour(page, "--color-danger");
+
+    await expect(row.locator('[data-icon="folder"]')).toHaveCSS(
+      "color",
+      danger,
+    );
+    await expect(row.getByText("/media/Sample Comics")).toHaveCSS(
+      "color",
+      danger,
+    );
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
