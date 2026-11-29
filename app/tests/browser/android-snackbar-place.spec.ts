@@ -83,7 +83,7 @@ test.describe(
         await giveTheScreenAGestureInset(page);
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search your library" })
+          .getByRole("combobox", { name: "Search the library" })
           .fill("harbour");
         await page
           .getByRole("option", { name: new RegExp(AWAY_TITLE) })
