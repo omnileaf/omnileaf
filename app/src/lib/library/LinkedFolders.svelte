@@ -21,6 +21,7 @@
   import type { CountingLook } from "./counting-look";
   import type { FolderAdding } from "./folder-adding.svelte";
   import FolderCounting from "./FolderCounting.svelte";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { folderLocation } from "./folder-location";
   import { folderTitle, type ShownFolder } from "./folder-title";
@@ -225,6 +226,7 @@
         <RowActionButton
           label={m.library_remove_folder_label({ name: folder.name })}
           tooltip={m.library_remove_folder()}
+          class={FOLDER_ACTION}
           onclick={() => {
             removeWithUndo(folder);
           }}
@@ -275,7 +277,7 @@
           (!android.isOn || !isInCard) &&
             "divide-y divide-border ios:divide-y-0",
           !isInCard &&
-            "rounded-card border border-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
+            "rounded-card border border-border android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
           !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
         ]}
       >

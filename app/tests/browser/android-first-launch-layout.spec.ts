@@ -65,7 +65,16 @@ const COMICS: WireFolder = {
   isAvailable: true,
 };
 
+const MANGA: WireFolder = {
+  id: "3",
+  kind: "linked",
+  name: "Manga",
+  location: "/storage/1A2B-3C4D/Manga",
+  isAvailable: true,
+};
+
 let folders: WireFolder[] = [HOME];
+let endScan: () => void = () => undefined;
 let foundLibrary: FoundLibrary | null = null;
 
 test.use({
@@ -75,12 +84,31 @@ test.use({
     firstLaunchFinished: () => false,
     libraryFolders: () => ({ folders: [...folders], next: null }),
     foundLibrary: () => foundLibrary,
+    libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 38),
+    folderSeriesCount: (id) => (id === MANGA.id ? 32 : 3),
+    addLibraryFolder: async (onProgress) => {
+      await onProgress.send({
+        stage: "adding",
+        name: COMICS.name,
+        location: COMICS.location,
+      });
+      await onProgress.send({ stage: "finding", found: 120 });
+      await new Promise<void>((resolve) => {
+        endScan = resolve;
+      });
+      return null;
+    },
   },
 });
 
 test.beforeEach(() => {
   folders = [HOME];
   foundLibrary = null;
+  endScan = () => undefined;
+});
+
+test.afterEach(() => {
+  endScan();
 });
 
 async function openFirstLaunch(page: Page): Promise<void> {
@@ -383,6 +411,31 @@ test.describe(
       expect(next).toMatchObject({ x: SHEET_INSET, width: SHEET_BUTTON_WIDTH });
       expect(notNow.y - (next.y + next.height)).toBe(SHEET_BUTTON_GAP);
       expect(notNow.y + notNow.height).toBe(SHEET_BUTTONS_END);
+    });
+
+    test("draws a folder that couldn't be read in the error colour", async ({
+      page,
+    }) => {
+      folders = [HOME, COMICS, { ...MANGA, isAvailable: false }];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const manga = page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem")
+        .filter({ hasText: "Manga" });
+      const danger = await tokenColour(page, "--color-danger");
+
+      await expect(manga.locator('[data-icon="folder"]')).toHaveCSS(
+        "color",
+        danger,
+      );
+      await expect(manga.getByText(/SD card › Manga/)).toHaveCSS(
+        "color",
+        danger,
+      );
     });
   },
 );
