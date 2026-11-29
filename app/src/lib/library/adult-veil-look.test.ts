@@ -51,3 +51,34 @@ test("keeps today's veil on an iPad", async () => {
   expect(veil.color).not.toBe("rgb(255, 255, 255)");
   expect(mark.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+test("marks an Android phone's veiled cover with a 20px eye, 14px 18+ and an 11px hint", async () => {
+  await veilOn("android", PHONE);
+
+  const type = (text: string) => {
+    const style = getComputedStyle(page.getByText(text).element());
+    return [style.fontSize, style.lineHeight, style.fontWeight];
+  };
+  const eye = document.querySelector("svg")?.getBoundingClientRect();
+
+  expect({
+    eye: [eye?.width, eye?.height],
+    label: type("18+"),
+    hint: type("Tap to show"),
+  }).toEqual({
+    eye: [20, 20],
+    label: ["14px", "20px", "500"],
+    hint: ["11px", "16px", "500"],
+  });
+});
+
+test("keeps the iPhone's veil words as they were", async () => {
+  await veilOn("ios", PHONE);
+
+  const label = getComputedStyle(page.getByText("18+").element());
+
+  expect([
+    label.fontWeight,
+    document.querySelector("svg")?.getBoundingClientRect().width,
+  ]).toEqual(["700", 18]);
+});

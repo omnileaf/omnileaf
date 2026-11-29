@@ -505,6 +505,7 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-veil-mark: 1.25rem;
   --spacing-radio-dot: 0.5rem;
   --spacing-colour-swatch: 2.5rem;
   --spacing-settings-list: 17rem;
@@ -857,6 +858,7 @@
   --z-index-tab-bar: 1;
   --z-index-top-tab-bar: 2;
   --z-index-touch-target: 1;
+  --z-index-veil: 1;
   --z-index-drag-box: 5;
   --z-index-notice: 10;
   --z-index-dialog: 20;

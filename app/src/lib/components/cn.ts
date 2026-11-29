@@ -912,6 +912,7 @@ export const TOKEN_THEME = {
     "up-next-cover",
     "up-next-cover-wide",
     "veil-disc",
+    "veil-mark",
     "view-panel",
     "view-panel-wide",
     "ways-heading-gap",
