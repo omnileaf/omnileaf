@@ -433,6 +433,7 @@ const NOTHING_CENTRE_UNDER_BAR = 358;
 const SYSTEM_INSET = 24;
 const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
+const TOUCH_TARGET = 48;
 const CLEAR_END = 4;
 const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
@@ -594,6 +595,38 @@ test.describe(
             FIELD_CHIP_END,
         ),
       ).toBeLessThanOrEqual(1);
+    });
+
+    test("gives each typed filter's 24px cross a 48px target that misses its neighbour's", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started sample");
+      const removes = [
+        page.getByRole("button", { name: "Remove the Unread filter" }),
+        page.getByRole("button", { name: "Remove the Started filter" }),
+      ];
+      const targets = [];
+
+      for (const remove of removes) {
+        const drawn = await boxOf(remove);
+        expect([drawn.width, drawn.height]).toEqual([
+          FIELD_CHIP_REMOVE,
+          FIELD_CHIP_REMOVE,
+        ]);
+        expect(await targetOf(remove)).toEqual({
+          width: TOUCH_TARGET,
+          height: TOUCH_TARGET,
+        });
+        const centre = drawn.x + drawn.width / 2;
+        targets.push([centre - TOUCH_TARGET / 2, centre + TOUCH_TARGET / 2]);
+      }
+      const [first, second] = targets;
+
+      expect(second?.[0] ?? 0).toBeGreaterThanOrEqual(first?.[1] ?? 0);
     });
 
     test("ends the clear button 4px from the screen's edge", async ({

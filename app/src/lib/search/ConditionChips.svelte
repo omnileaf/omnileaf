@@ -26,7 +26,7 @@
     },
     material: {
       chip: [ANDROID_FILTER_CHIP_LOOK.chip, "gap-none bg-transparent pe-xs"],
-      remove: "block-native-icon inline-native-icon",
+      remove: "native-target block-native-icon inline-native-icon",
     },
   } satisfies Record<Look, { chip: ClassValue; remove: ClassValue }>;
 
