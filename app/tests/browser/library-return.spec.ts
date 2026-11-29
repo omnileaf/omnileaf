@@ -726,6 +726,7 @@ for (const { platform, isPhone } of [
 
 test.describe("coming back to the Library once screenshot mode is on", () => {
   const sample = sampleLibraryOn("linux");
+  let holdsSeries = false;
 
   test.use({
     backend: {
@@ -734,11 +735,18 @@ test.describe("coming back to the Library once screenshot mode is on", () => {
         const listing = await sample.libraryListing();
         return { ...listing, filter: { ...listing.filter, adult: "hide" } };
       },
+      librarySeries: async (...asked) => {
+        if (holdsSeries) {
+          await delay(SERIES_ANSWER_HELD_MS);
+        }
+        return sample.librarySeries(...asked);
+      },
     },
   });
 
   test.beforeEach(async ({ isMobile, page }) => {
     test.skip(isMobile, "the shortcut is on a keyboard");
+    holdsSeries = false;
     await watchLibraryFrames(page);
   });
 
@@ -750,6 +758,7 @@ test.describe("coming back to the Library once screenshot mode is on", () => {
     await leaveFor(page, "History");
     await page.keyboard.press("Control+Shift+H");
     await expect(page.getByText("Screenshot mode is on")).toBeAttached();
+    holdsSeries = true;
 
     await startRecordingFrames(page);
     await navigationLink(page, "Library").click();

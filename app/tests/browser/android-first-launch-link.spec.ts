@@ -249,10 +249,11 @@ test.describe(
 
       await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "1px");
       await expect(rows.nth(1)).toHaveCSS("border-bottom-width", "0px");
-      await expect(rows.nth(1).locator("xpath=..")).toHaveCSS(
-        "border-top-width",
-        "1px",
-      );
+      const container = rows.nth(1).locator("xpath=..");
+      await expect(container).toHaveCSS("border-top-width", "0px");
+      expect(
+        await container.evaluate((list) => getComputedStyle(list).boxShadow),
+      ).toContain("0px 0px 0px 1px inset");
     });
 
     test("wraps a long place onto more lines inside the page", async ({

@@ -6,6 +6,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { folderTitle } from "./folder-title";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { Rescans } from "./rescans.svelte";
@@ -34,7 +35,7 @@
   label={m.library_rescan_folder_label({ name: folderTitle(folder) })}
   tooltip={m.library_rescan_folder()}
   disabled={rescans.isBusy}
-  class="ios:max-medium:text-accent"
+  class={["ios:max-medium:text-accent", FOLDER_ACTION]}
   onclick={() => {
     void rescan();
   }}
