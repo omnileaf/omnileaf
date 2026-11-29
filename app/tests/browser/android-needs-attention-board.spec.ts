@@ -130,3 +130,126 @@ test.describe(
     });
   },
 );
+
+const NAVIGATION_BAR = 24;
+const SHEET_ROW_START = 16;
+const SHEET_ROW_END = 24;
+const TITLE_UNDER_HANDLE = 30;
+const LIST_UNDER_TITLE = 8;
+
+async function openSheet(page: Page): Promise<Locator> {
+  await page.addInitScript((bottom) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.setProperty(
+        "--system-inset-bottom",
+        `${String(bottom)}px`,
+      );
+    });
+  }, NAVIGATION_BAR);
+  await page.goto("/");
+  await page.getByRole("button", { name: /need.*attention/i }).click();
+  const sheet = page.getByRole("dialog", { name: "Needs attention" });
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(async () => (await boxOf(sheet)).y + (await boxOf(sheet)).height)
+    .toBeCloseTo(page.viewportSize()?.height ?? 0, 0);
+  return sheet;
+}
+
+test.describe(
+  "the Needs attention sheet on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's sheet");
+    });
+
+    test("sets its title in 22px type 16px in", async ({ page }) => {
+      const sheet = await openSheet(page);
+      const title = sheet.getByRole("heading", { name: "Needs attention" });
+
+      await expect(title).toHaveCSS("font-size", "22px");
+      await expect(title).toHaveCSS("line-height", "28px");
+      expect((await boxOf(title)).x - (await boxOf(sheet)).x).toBeCloseTo(
+        SHEET_ROW_START,
+        0,
+      );
+    });
+
+    test("leaves 30px under the handle and 8px between the title and the list", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const handle = await boxOf(sheet.locator(":scope > span").first());
+      const title = await boxOf(
+        sheet.getByRole("heading", { name: "Needs attention" }),
+      );
+      const list = await boxOf(sheet.getByRole("list"));
+
+      expect(title.y - (handle.y + handle.height)).toBeCloseTo(
+        TITLE_UNDER_HANDLE,
+        0,
+      );
+      expect(list.y - (title.y + title.height)).toBeCloseTo(
+        LIST_UNDER_TITLE,
+        0,
+      );
+    });
+
+    test("lays a problem's row out 16px in with a 24px icon, its fix 24px from the end", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const sheetBox = await boxOf(sheet);
+      const row = sheet.getByRole("listitem").first();
+      const icon = await boxOf(row.locator("svg").first());
+      const words = await boxOf(row.getByText("Comics isn’t there"));
+      const fix = await boxOf(row.getByRole("button", { name: "Find it" }));
+
+      expect(icon.width).toBeCloseTo(ICON_SIZE, 0);
+      expect(icon.x - sheetBox.x).toBeCloseTo(SHEET_ROW_START, 0);
+      expect(words.x - sheetBox.x).toBeCloseTo(WORDS_START, 0);
+      expect(sheetBox.x + sheetBox.width - (fix.x + fix.width)).toBeCloseTo(
+        SHEET_ROW_END,
+        0,
+      );
+    });
+
+    test("ends right above the navigation bar's inset", async ({ page }) => {
+      const sheet = await openSheet(page);
+      const sheetBox = await boxOf(sheet);
+      const list = await boxOf(sheet.getByRole("list"));
+
+      expect(sheetBox.y + sheetBox.height - (list.y + list.height)).toBeCloseTo(
+        NAVIGATION_BAR,
+        0,
+      );
+    });
+  },
+);
+
+test.describe(
+  "the Needs attention list on an Android tablet, which keeps its own look",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("keeps its 16px problem icons", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: /need.*attention/i }).click();
+      const row = page
+        .getByRole("dialog", { name: "Needs attention" })
+        .getByRole("listitem")
+        .first();
+
+      expect((await boxOf(row.locator("svg").first())).width).toBeCloseTo(
+        16,
+        0,
+      );
+    });
+  },
+);
