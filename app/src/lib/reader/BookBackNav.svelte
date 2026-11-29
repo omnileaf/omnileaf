@@ -7,16 +7,22 @@
   } from "#lib/components/ui/breadcrumb/index.ts";
   import type { BookPlace, Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { isPhone } from "#lib/page/platform.ts";
+  import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { foregroundBackLook } from "./reader-bar.ts";
   import type { ReaderWayBack } from "./reader-way-back.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
 
+  const NAV =
+    "flex items-center gap-xs self-start px-reader-bar-inline pbs-reader-bar-top min-inline-none expanded:px-lg expanded:pbs-md";
   const SERIES_NAME = "truncate text-small text-muted expanded:hidden";
+  const ANDROID_NAV =
+    "box-content flex items-center self-start ps-xs pbs-safe-top min-inline-none min-block-native-top-bar";
+  const ANDROID_BACK =
+    "native-target mx-xs flex shrink-0 items-center justify-center rounded-full text-foreground block-native-button inline-native-button hover:bg-hover active:bg-pressed focus-visible:focus-ring";
   const ANDROID_BAR_TITLE =
-    "truncate text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-foreground";
+    "truncate ps-xs pe-sm text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-foreground";
 
   let {
     place,
@@ -32,10 +38,11 @@
 
   const width = new WindowWidth();
   const isOnPhone = $derived(isPhone(platform, width.current));
-  const namesSeries = $derived(!(isOnPhone && platform === "ios"));
-  const seriesName = $derived(
-    isOnPhone && platform === "android" ? ANDROID_BAR_TITLE : SERIES_NAME,
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
   );
+  const namesSeries = $derived(!(isOnPhone && platform === "ios"));
+  const seriesName = $derived(isAndroidPhone ? ANDROID_BAR_TITLE : SERIES_NAME);
   const inLibraryPlace = $derived(
     place !== null && place.isInLibrary ? place : null,
   );
@@ -43,7 +50,7 @@
 
 <nav
   aria-label={m.reader_breadcrumb()}
-  class="flex items-center gap-xs self-start px-reader-bar-inline pbs-reader-bar-top min-inline-none expanded:px-lg expanded:pbs-md"
+  class={isAndroidPhone ? ANDROID_NAV : NAV}
 >
   <a
     href={wayBack.href}
@@ -52,7 +59,9 @@
       event.preventDefault();
       void onBack();
     }}
-    class={foregroundBackLook(platform, width.current)}
+    class={isAndroidPhone
+      ? ANDROID_BACK
+      : foregroundBackLook(platform, width.current)}
   >
     <ReaderBackArrow {platform} {isOnPhone} />
   </a>

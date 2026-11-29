@@ -137,10 +137,17 @@
 >
   <BookBackNav {place} {platform} {wayBack} {onBack} />
   <div
-    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg"
+    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg android:max-medium:pbs-sm android:max-medium:pbe-android-problem-foot"
   >
-    <section class="flex flex-col gap-lg inline-full max-inline-damaged-book">
-      <ProblemHeading icon={FileX} {platform} {look}>
+    <section
+      class="flex flex-col gap-lg inline-full max-inline-damaged-book android:max-medium:gap-android-problem-gap"
+    >
+      <ProblemHeading
+        icon={FileX}
+        kitIcon={look.hasKitIcons ? "file-x" : undefined}
+        {platform}
+        {look}
+      >
         {m.reader_unsupported_title()}
       </ProblemHeading>
       <p
@@ -153,7 +160,9 @@
       </p>
       <Card class="flex flex-col gap-md py-lg">
         <CardHeader class="px-lg">
-          <CardTitle class="text-body expanded:text-small">
+          <CardTitle
+            class="text-body expanded:text-small android:max-medium:font-medium"
+          >
             {m.reader_opens_title()}
           </CardTitle>
         </CardHeader>
@@ -176,7 +185,13 @@
             class={[other, "aria-disabled:opacity-60"]}
             onclick={() => hide(place.id)}
           >
-            <EyeOff size={BUTTON_ICON_SIZE} aria-hidden="true" />
+            <ReaderIcon
+              name="eye-off"
+              fallback={EyeOff}
+              isKit={look.hasKitIcons}
+              size={BUTTON_ICON_SIZE}
+              kitSize={KIT_BUTTON_ICON_SIZE}
+            />
             {m.reader_hide_files_like()}
           </button>
         {/if}

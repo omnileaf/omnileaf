@@ -683,6 +683,8 @@
   --spacing-reader-quick: 3.25rem;
   --spacing-up-next: 30rem;
   --spacing-page-problem: 16rem;
+  --spacing-page-problem-android: 20rem;
+  --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
   --spacing-damaged-book: 32.5rem;
@@ -750,6 +752,9 @@
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
   --spacing-page-bottom: calc(var(--spacing-safe-bottom) + var(--spacing-xl));
+  --spacing-android-problem-foot: calc(
+    var(--spacing-safe-bottom) + var(--spacing-2xl)
+  );
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
