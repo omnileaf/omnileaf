@@ -21,7 +21,7 @@
   class={cn(
     "flex cursor-default items-center gap-sm rounded-menu-item px-menu-item-inline text-label outline-none select-none min-block-menu-item data-highlighted:bg-menu-highlight data-highlighted:text-on-menu-highlight touch:medium:px-md touch:medium:text-body touch:medium:min-block-touch-target",
     look.item,
-    tone === "danger" && ["text-danger", look.dangerItem],
+    tone === "danger" ? ["text-danger", look.dangerItem] : look.itemIcon,
     className,
   )}
   {...restProps}

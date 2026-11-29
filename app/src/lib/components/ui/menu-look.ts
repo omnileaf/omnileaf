@@ -3,6 +3,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 export interface MenuLook {
   readonly surface: string;
   readonly item: string;
+  readonly itemIcon: string;
   readonly dangerItem: string;
   readonly chosenItem: string;
   readonly check: string;
@@ -13,6 +14,7 @@ export interface MenuLook {
 const TODAYS_LOOK: MenuLook = {
   surface: "",
   item: "",
+  itemIcon: "",
   dangerItem: "",
   chosenItem: "",
   check: "",
@@ -26,6 +28,7 @@ const NATIVE_SURFACE =
 const NATIVE_LOOK: MenuLook = {
   surface: NATIVE_SURFACE,
   item: "max-medium:rounded-native-menu-item max-medium:px-native-menu-item-inline max-medium:text-native-row-title max-medium:leading-native-row-title max-medium:font-native-row-title max-medium:tracking-native-row-title max-medium:min-block-native-menu-item max-medium:first:rounded-t-native-menu-item-end max-medium:last:rounded-b-native-menu-item-end max-medium:[[role=separator]+&]:rounded-t-native-menu-item-end max-medium:[&:has(+[role=separator])]:rounded-b-native-menu-item-end max-medium:data-highlighted:bg-native-row-pressed max-medium:data-highlighted:text-native-on-menu",
+  itemIcon: "",
   dangerItem:
     "max-medium:text-native-on-button-destructive max-medium:data-highlighted:text-native-on-button-destructive",
   chosenItem:
@@ -39,6 +42,7 @@ const WINDOWS_LOOK: MenuLook = {
   surface:
     "rounded-native-menu border-native-menu-edge bg-native-menu px-native-menu-inline py-native-menu-block text-native-on-menu shadow-native-menu-lift",
   item: "mx-xs my-2xs gap-md rounded-native-menu-item px-native-menu-item-inline font-regular text-native-on-menu min-block-native-menu-item active:bg-native-row-pressed data-disabled:text-native-on-menu-disabled data-disabled:[&>[data-slot=kbd]]:text-native-on-menu-disabled data-highlighted:bg-native-menu-item-hover data-highlighted:text-native-on-menu [&>[data-slot=kbd]]:ms-auto [&>[data-slot=kbd]]:ps-xl",
+  itemIcon: "",
   dangerItem: "text-native-on-menu data-highlighted:text-native-on-menu",
   chosenItem: "",
   check: "order-first",
@@ -51,7 +55,13 @@ const MENU_LOOKS = {
     ...NATIVE_LOOK,
     surface: `${NATIVE_SURFACE} max-medium:inset-ring max-medium:inset-ring-glass-edge max-medium:backdrop-saturate-120`,
   },
-  android: { ...NATIVE_LOOK, uncheckedCheck: "max-medium:hidden" },
+  android: {
+    ...NATIVE_LOOK,
+    item: `${NATIVE_LOOK.item} max-medium:gap-md`,
+    itemIcon:
+      "max-medium:[&>svg]:block-native-menu-icon max-medium:[&>svg]:inline-native-menu-icon max-medium:[&>svg]:text-muted",
+    uncheckedCheck: "max-medium:hidden",
+  },
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: WINDOWS_LOOK,

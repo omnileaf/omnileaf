@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BookCheck, Trash2 } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
 
   import {
@@ -18,6 +19,8 @@
   import { Kbd } from "./kbd/index.ts";
   import { Switch } from "./switch/index.ts";
   import { Tooltip } from "./tooltip/index.ts";
+
+  const ICON_SIZE = 16;
 </script>
 
 <p class="text-muted">Added Sep 21, 2026</p>
@@ -26,10 +29,14 @@
 <DropdownMenu>
   <DropdownMenuTrigger>More</DropdownMenuTrigger>
   <DropdownMenuContent>
-    <DropdownMenuItem>Mark read</DropdownMenuItem>
+    <DropdownMenuItem>
+      <BookCheck size={ICON_SIZE} aria-hidden="true" />
+      Mark read
+    </DropdownMenuItem>
     <DropdownMenuItem>Rename</DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem tone="danger">
+      <Trash2 size={ICON_SIZE} aria-hidden="true" />
       Delete
       <Kbd aria-hidden="true">Del</Kbd>
     </DropdownMenuItem>

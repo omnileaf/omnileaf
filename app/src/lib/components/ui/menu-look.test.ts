@@ -143,6 +143,46 @@ test("draws Android's menu as a 16 rounded card of 48 tall rows rounded 12 at ea
   expect(style(item("Mark read")).color).toBe("rgb(44, 53, 46)");
 });
 
+function leadingIconOf(name: string): Element {
+  const icon = item(name).querySelector("svg");
+  if (icon === null) {
+    throw new Error(`the ${name} item drew no icon`);
+  }
+  return icon;
+}
+
+test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the label", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const icon = leadingIconOf("Mark read").getBoundingClientRect();
+
+  expect(icon.width).toBeCloseTo(20, 0);
+  expect(icon.height).toBeCloseTo(20, 0);
+  expect(style(leadingIconOf("Mark read")).color).toBe("rgb(88, 97, 90)");
+  expect(style(item("Mark read")).columnGap).toBe("12px");
+});
+
+test("keeps a danger item's icon in the danger ink on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  expect(style(leadingIconOf("Delete")).color).toBe(style(item("Delete")).color);
+});
+
+test("keeps an Android tablet's menu icons at 16 in the label's ink", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await openMenuOn("android", "light");
+
+  expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBeCloseTo(
+    16,
+    0,
+  );
+  expect(style(leadingIconOf("Mark read")).color).toBe(
+    style(item("Mark read")).color,
+  );
+});
+
 test("fills Android's chosen item with the tertiary pill and shows only its check", async () => {
   await page.viewport(PHONE.width, PHONE.height);
 

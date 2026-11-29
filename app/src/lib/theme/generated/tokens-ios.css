@@ -300,6 +300,7 @@
   --native-spacing-menu-inline: 8px;
   --native-spacing-menu-item: 40px;
   --native-spacing-menu-item-inline: 16px;
+  --native-spacing-menu-icon: 1rem;
   --native-spacing-menu-rule-inline: 16px;
   --native-spacing-menu-rule-block: 10px;
   --native-blur-popover: 30px;

@@ -383,6 +383,7 @@
   --native-spacing-menu-inline: var(--spacing-menu-pad);
   --native-spacing-menu-item: var(--spacing-menu-item);
   --native-spacing-menu-item-inline: var(--spacing-menu-item-inline);
+  --native-spacing-menu-icon: 1rem;
   --native-spacing-menu-rule-inline: 0px;
   --native-spacing-menu-rule-block: var(--spacing-xs);
   --native-shadow-menu-lift: var(--menu-shadow);
