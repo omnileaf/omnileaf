@@ -3,6 +3,7 @@
   import { Dialog } from "bits-ui";
   import { untrack } from "svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -357,13 +358,12 @@
                   class={[
                     "max-inline-full min-inline-none",
                     android.isOn && view !== "wide"
-                      ? [
+                      ? cn(
                           ANDROID_FILTER_CHIP_LOOK.chip,
                           "flex items-center",
-                          holding >= count
-                            ? "border-transparent bg-native-accent-soft text-foreground"
-                            : "",
-                        ]
+                          holding >= count &&
+                            "bg-native-accent-soft text-foreground inset-ring-0",
+                        )
                       : [
                           "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
                           holding >= count

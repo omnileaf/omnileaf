@@ -244,6 +244,7 @@ test.describe(
         "background-color",
         await tokenColour(page, "--native-color-accent-soft"),
       );
+      await expect(sea).not.toHaveCSS("box-shadow", /0px 0px 0px 1px inset/);
       expect(
         (
           await boxOf(
