@@ -99,6 +99,11 @@
   const section = $derived(shownSection(listing, kinds));
   const view = $derived(sectionView(listing, kinds, screen));
   let search = $state("");
+  let panelArea = $state<HTMLElement | null>(null);
+  let heldPanel = $state<number | undefined>();
+  const heldPanelSize = $derived(
+    heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+  );
   let isFinding = $state(false);
   let isSorting = $state(false);
   let findField = $state<HTMLInputElement | null>(null);
@@ -136,6 +141,7 @@
     },
     search,
     onSearch: (typed: string) => {
+      holdPanelWhileSearching(typed);
       search = typed;
       if (books?.list.kind === "loaded" && !books.list.isComplete) {
         void books.loadAll();
@@ -190,6 +196,15 @@
   function closeFinding(): void {
     isFinding = false;
     search = "";
+    heldPanel = undefined;
+  }
+
+  function holdPanelWhileSearching(typed: string): void {
+    if (typed === "") {
+      heldPanel = undefined;
+    } else if (search === "") {
+      heldPanel = panelArea?.offsetHeight;
+    }
   }
 
   async function closeSearch(): Promise<void> {
@@ -235,7 +250,7 @@
 {/snippet}
 
 {#snippet findingField()}
-  <div class="mbs-xs flex">
+  <div class="flex">
     <BookSearchBar
       bind:field={findField}
       id={findFieldId}
@@ -254,6 +269,7 @@
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
         search = "";
+        heldPanel = undefined;
         const chosenView = sectionView(
           { ...listing, section: chosen },
           kinds,
@@ -288,12 +304,23 @@
         {@render findingField()}
       {/if}
     </div>
-    <TabsContent value={section} class={tabsLook.stack}>
+    <TabsContent
+      bind:ref={panelArea}
+      value={section}
+      class={tabsLook.stack}
+      style={heldPanelSize === undefined
+        ? undefined
+        : `min-block-size: ${heldPanelSize}`}
+    >
       <SectionPanel {...panel} />
     </TabsContent>
   </Tabs>
 {:else if hasHeading && headedSection !== undefined}
-  <div class={tabsLook.stack}>
+  <div
+    bind:this={panelArea}
+    class={tabsLook.stack}
+    style:min-block-size={heldPanelSize}
+  >
     <div class={tabsLook.row}>
       {@render headingRow(headedSection)}
       {#if isFinding}

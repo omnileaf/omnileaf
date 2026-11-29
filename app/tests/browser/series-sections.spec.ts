@@ -815,7 +815,7 @@ test.describe(
       await expect(findField(page)).toHaveValue("2");
     });
 
-    test("says when no book matches and keeps the field open", async ({
+    test("says when no volume in the tab matches and keeps the field open", async ({
       page,
     }) => {
       await openFinding(page);
@@ -823,7 +823,7 @@ test.describe(
       await findField(page).fill("Nothing like it");
 
       await expect(
-        page.getByText("No book in this series matches “Nothing like it”."),
+        page.getByText("No volume matches “Nothing like it”."),
       ).toBeVisible();
       await expect(findField(page)).toBeFocused();
     });
