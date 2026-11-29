@@ -17,18 +17,25 @@
 
   const LOOKS = {
     row: {
+      list: "flex-wrap",
       chip: "block-search-chip ps-search-chip-start pe-xs",
       remove: "block-chip-remove inline-chip-remove",
     },
     field: {
+      list: "flex-wrap",
       chip: "block-search-chip-wide ps-label pe-xs",
       remove: "block-chip-remove-wide inline-chip-remove-wide",
     },
     material: {
-      chip: ANDROID_FILTER_CHIP_LOOK.chip,
-      remove: "block-chip-remove inline-chip-remove",
+      list: "flex-wrap items-center gap-y-lg py-sm",
+      chip: [ANDROID_FILTER_CHIP_LOOK.chip, "gap-none bg-transparent pe-xs"],
+      remove:
+        "relative block-native-icon inline-native-icon before:absolute before:inset-e-none before:block-touch-target before:inline-touch-target",
     },
-  } satisfies Record<Look, { chip: ClassValue; remove: ClassValue }>;
+  } satisfies Record<
+    Look,
+    { list: ClassValue; chip: ClassValue; remove: ClassValue }
+  >;
 
   let {
     conditions,
@@ -45,7 +52,7 @@
 
 <ul
   aria-label={m.search_conditions()}
-  class={["flex flex-wrap gap-xs", className]}
+  class={["flex gap-xs", LOOKS[look].list, className]}
 >
   {#each conditions as condition (condition)}
     {@const removeLabel = m.search_remove_condition({

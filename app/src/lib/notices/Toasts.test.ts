@@ -660,6 +660,163 @@ test("draws a warning on an Android phone as the same snackbar with its action u
   expect(getComputedStyle(action).color).toBe("rgb(188, 249, 211)");
 });
 
+const SNACKBAR = {
+  oneLine: 48,
+  wordsBlock: 14,
+  start: 16,
+  end: 8,
+  gap: 4,
+  button: 40,
+  icon: 24,
+  stackEdge: 4,
+} as const;
+
+function boxOf(element: Element): DOMRect {
+  return element.getBoundingClientRect();
+}
+
+function dismissOf(toast: Locator): Element {
+  return toast.getByRole("button", { name: "Dismiss" }).element();
+}
+
+test("sets Undo 4px before a 40px Dismiss that ends 8px inside an Android phone's one-line snackbar", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({ title: "Letters deleted", undo: () => undefined });
+  const toast = toastSaying("Letters deleted");
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+  const dismiss = boxOf(dismissOf(toast));
+  const cross = boxOf(
+    dismissOf(toast).querySelector("svg, [data-icon]") ?? cardOf(toast),
+  );
+  const words = boxOf(toast.getByText("Letters deleted").element());
+
+  expect(card.height).toBeCloseTo(SNACKBAR.oneLine, 0);
+  expect(words.left - card.left).toBeCloseTo(SNACKBAR.start, 0);
+  expect(dismiss.width).toBeCloseTo(SNACKBAR.button, 0);
+  expect(dismiss.height).toBeCloseTo(SNACKBAR.button, 0);
+  expect(cross.width).toBeCloseTo(SNACKBAR.icon, 0);
+  expect(card.right - dismiss.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.left - undo.right).toBeCloseTo(SNACKBAR.gap, 0);
+  expect(middleOf(cardOf(toast))).toBeCloseTo(middleOf(dismissOf(toast)), 0);
+  expect(getComputedStyle(dismissOf(toast)).opacity).toBe("1");
+});
+
+test("runs an Android phone Undo snackbar's title into its body as one paragraph, 14px above and below", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const paragraph = toast.getByText(
+    "Sample Library is ready. Every comic in it can be read now.",
+    { exact: true },
+  );
+  const card = boxOf(cardOf(toast));
+  const words = boxOf(paragraph.element());
+
+  await expect.element(paragraph).toBeVisible();
+  expect(words.top - card.top).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+  expect(card.bottom - words.bottom).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+});
+
+test("still gives screen readers an Android phone snackbar's title and body as two lines, each once", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show(READY);
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = toast.getByText(READY.title);
+  const body = toast.getByText(READY.body ?? "");
+  const joiner = toast.getByText(". ", { exact: true });
+
+  expect(title.elements()).toHaveLength(1);
+  expect(body.elements()).toHaveLength(1);
+  expect(title.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(body.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(joiner.element().getAttribute("aria-hidden")).toBe("true");
+});
+
+test("keeps the title and body apart on an Android tablet", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  const notices = await renderToastsOn("android");
+  notices.show(READY);
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  await expect
+    .element(toast.getByText(READY.title, { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(toast.getByText(READY.body ?? "", { exact: true }))
+    .toBeVisible();
+});
+
+test("stacks an Android phone warning's action under its words, 8px from the end and 4px from the bottom, with Dismiss at the top end", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...UNAVAILABLE, action: START_OVER });
+  const toast = toastSaying(UNAVAILABLE.title);
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const title = boxOf(
+    toast.getByText(UNAVAILABLE.title, { exact: true }).element(),
+  );
+  const body = boxOf(
+    toast.getByText(UNAVAILABLE.body ?? "", { exact: true }).element(),
+  );
+  const action = boxOf(
+    toast.getByRole("button", { name: START_OVER.label }).element(),
+  );
+  const dismiss = boxOf(dismissOf(toast));
+
+  expect(title.top - card.top).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(action.top - body.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.bottom - action.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.right - action.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.top - card.top).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.right - dismiss.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.left - title.right).toBeGreaterThanOrEqual(SNACKBAR.gap);
+});
+
+test("keeps a stacked Android phone notice's title and body on two lines, as the stacked frame draws them, with the action under them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...READY, action: START_OVER });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+  const action = boxOf(
+    toast.getByRole("button", { name: START_OVER.label }).element(),
+  );
+
+  expect(
+    toast.getByText(`${READY.title}. ${READY.body ?? ""}`).elements(),
+  ).toEqual([]);
+  expect(title.width).toBeGreaterThan(1);
+  expect(body.width).toBeGreaterThan(1);
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(action.top).toBeGreaterThanOrEqual(body.bottom);
+  expect(card.right - action.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(card.bottom - action.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
+});
+
 test("keeps a toast's shared look on a Linux window as narrow as a phone", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("linux");

@@ -320,6 +320,7 @@
   --spacing-icon-tile: 2.25rem;
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
+  --spacing-choice-dialog: 19.5rem;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-edit-dialog: 37.5rem;
   --spacing-edit-dialog-height: min(45rem, calc(100% - 6px - 2em));
@@ -595,6 +596,8 @@
   --spacing-result-card: 0.625rem;
   --spacing-nothing-found: 26.25rem;
   --spacing-nothing-found-lift: 10rem;
+  --spacing-nothing-found-android: 20rem;
+  --spacing-filter-word: 0.375rem;
   --spacing-quick-open: 40rem;
   --spacing-quick-open-top: 5.625rem;
   --spacing-quick-open-field: 3.5rem;
@@ -704,6 +707,8 @@
   --spacing-reader-quick: 3.25rem;
   --spacing-up-next: 30rem;
   --spacing-page-problem: 16rem;
+  --spacing-page-problem-android: 20rem;
+  --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
   --spacing-damaged-book: 32.5rem;
@@ -773,6 +778,9 @@
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
   --spacing-page-bottom: calc(var(--spacing-safe-bottom) + var(--spacing-xl));
+  --spacing-android-problem-foot: calc(
+    var(--spacing-safe-bottom) + var(--spacing-2xl)
+  );
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
@@ -823,6 +831,7 @@
   --radius-cover: 0.375rem;
   --radius-drag-box: 0.375rem;
   --radius-list-cover: 0.25rem;
+  --radius-filter-word: 0.25rem;
   --radius-slider-cap: 0.5rem;
   --radius-slider-join: 0.125rem;
   --radius-field: 0.625rem;

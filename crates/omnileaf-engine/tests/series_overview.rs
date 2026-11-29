@@ -12,9 +12,9 @@ mod support;
 use std::{fs, path::PathBuf};
 
 use omnileaf_engine::{
-    BookReading, BooksShown, Changed, DetailEdits, FileFate, FolderKind, Library, LibraryError,
-    LibraryListing, ReadMark, RemovalTarget, SeriesBook, SeriesBookListing, SeriesId, SeriesShown,
-    ShownOnDisk, SortDirection,
+    BookReading, BooksShown, Changed, ClearedBookmarks, DetailEdits, FileFate, FolderKind, Library,
+    LibraryError, LibraryListing, ReadMark, RemovalTarget, SeriesBook, SeriesBookListing, SeriesId,
+    SeriesShown, ShownOnDisk, SortDirection,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -296,7 +296,7 @@ async fn lists_no_book_as_bookmarked_once_every_bookmark_was_taken_off() {
 }
 
 #[tokio::test]
-async fn takes_every_bookmark_off_the_books_asked_for_and_counts_the_pages_cleared() {
+async fn takes_every_bookmark_off_the_books_asked_for_and_gives_the_pages_cleared_in_each() {
     let sample = SampleLibrary::open("bookmarks-cleared").await;
     let series = sample.series_named(FIRST_SERIES).await;
     let books = sample.books(series).await;
@@ -329,7 +329,19 @@ async fn takes_every_bookmark_off_the_books_asked_for_and_counts_the_pages_clear
     let left = sample.listed_books(series, bookmarked).await;
     assert_eq!(
         (cleared, left.iter().map(|book| book.id).collect::<Vec<_>>()),
-        (3, vec![books[2].id])
+        (
+            vec![
+                ClearedBookmarks {
+                    book: books[0].id,
+                    pages: vec![0, 1],
+                },
+                ClearedBookmarks {
+                    book: books[1].id,
+                    pages: vec![2],
+                },
+            ],
+            vec![books[2].id]
+        )
     );
 }
 

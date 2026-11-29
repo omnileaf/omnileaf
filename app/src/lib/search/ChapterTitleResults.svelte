@@ -91,6 +91,7 @@
           <RowActionButton
             label={m.missing_find_folder_for({ title: hit.seriesTitle })}
             tooltip={m.missing_find_folder()}
+            class={away.chapterFind}
             onclick={() => {
               onFind(hit);
             }}

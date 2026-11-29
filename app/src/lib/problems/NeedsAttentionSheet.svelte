@@ -58,12 +58,14 @@
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
-      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom"}
+      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-sm android:px-none android:pbe-safe-bottom"}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={close}
   >
-    <div class="flex items-center gap-md">
+    <div
+      class="flex items-center gap-md android:max-medium:px-lg android:max-medium:pbs-sm"
+    >
       <span
         aria-hidden="true"
         class={cn(
@@ -75,7 +77,7 @@
       </span>
       <DialogTitle
         class={cn(
-          "text-title font-bold android:max-medium:font-regular",
+          "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
           look.title,
         )}
       >

@@ -11,7 +11,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
-private val SYSTEM_AREAS =
+internal val SYSTEM_AREAS =
     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
 private val KEYBOARD = WindowInsetsCompat.Type.ime()
 private val EVERY_ORIGIN = setOf("*")

@@ -120,6 +120,31 @@ export function sampleLibraryOn(
   };
 }
 
+export interface FreshSampleLibrary {
+  readonly backend: FakeBackend;
+  readonly startAfresh: () => void;
+}
+
+/** A sample library each test can start afresh, since a backend handed to `test.use` lives for the whole worker. */
+export function freshSampleLibraryOn(platform: Platform): FreshSampleLibrary {
+  let current = sampleLibraryOn(platform);
+  const delegated = Object.fromEntries(
+    Object.keys(current).map((name) => [
+      name,
+      (...args: unknown[]): unknown =>
+        (Reflect.get(current, name) as (...asked: unknown[]) => unknown)(
+          ...args,
+        ),
+    ]),
+  );
+  return {
+    backend: delegated as unknown as FakeBackend,
+    startAfresh: () => {
+      current = sampleLibraryOn(platform);
+    },
+  };
+}
+
 function sampleLibraryAsking(
   asked: Readonly<Record<string, string>>,
 ): (platform: Platform) => FakeBackend {
