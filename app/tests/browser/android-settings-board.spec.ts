@@ -157,3 +157,28 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "Storage on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings pages");
+    });
+
+    test("sets each cache as a 72px row with Clear 24px in from the end", async ({
+      page,
+    }) => {
+      await page.goto("/settings/storage");
+      const clear = page.getByRole("button", { name: "Clear Covers" });
+      const row = clear.locator("xpath=..");
+      const rowBox = await boxOf(row);
+      const clearBox = await boxOf(clear);
+
+      expect(rowBox.height).toBeCloseTo(72, 0);
+      expect(
+        rowBox.x + rowBox.width - (clearBox.x + clearBox.width),
+      ).toBeCloseTo(24, 0);
+    });
+  },
+);

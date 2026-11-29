@@ -18,8 +18,17 @@
   const android = androidListLook();
 </script>
 
-<div class="flex items-center gap-md px-lg py-md">
-  <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+<div
+  class={[
+    "flex items-center",
+    android.isOn
+      ? "gap-lg py-sm ps-lg pe-xl min-block-native-row-two"
+      : "gap-md px-lg py-md",
+  ]}
+>
+  <div
+    class={["flex flex-1 flex-col min-inline-none", !android.isOn && "gap-2xs"]}
+  >
     <span
       class={[
         "text-body",
