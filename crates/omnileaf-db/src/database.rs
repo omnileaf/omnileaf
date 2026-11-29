@@ -2,6 +2,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::{
     Config, Error, backup,
+    catalog::settle_volume_counts,
     checkpoint::{Checkpointer, hand_checkpoints_over},
     connection,
     migration::{self, MIGRATIONS, Migration, Pending},
@@ -11,11 +12,17 @@ use crate::{
 
 const READER_COUNT: usize = 3;
 
+#[cfg(test)]
+const FIRST_SETTLING_SCHEMA: usize = 75;
+
+type Settle = fn(&Transaction<'_>) -> Result<(), Error>;
+
 pub struct Database {
     /// Fields drop in declaration order, and the last SQLite connection to close checkpoints and removes the write-ahead log.
     readers: ConnectionWorkers,
     writer: ConnectionWorkers,
     checkpointer: Checkpointer,
+    settle: Settle,
 }
 
 impl Database {
@@ -24,17 +31,23 @@ impl Database {
         let mut writer = migrated_writer(config, MIGRATIONS)?;
         let transaction = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
         keep_titles_sorted(&transaction)?;
+        settle_volume_counts(&transaction)?;
         transaction.commit()?;
-        Self::serve(config, writer)
+        Self::serve(config, writer, settle_volume_counts)
     }
 
     #[cfg(test)]
     #[tracing::instrument(skip_all, fields(path = %config.path.display()))]
     pub(crate) fn open_with(config: &Config, migrations: &[Migration]) -> Result<Self, Error> {
-        Self::serve(config, migrated_writer(config, migrations)?)
+        let settle: Settle = if migrations.len() < FIRST_SETTLING_SCHEMA {
+            |_| Ok(())
+        } else {
+            settle_volume_counts
+        };
+        Self::serve(config, migrated_writer(config, migrations)?, settle)
     }
 
-    fn serve(config: &Config, mut writer: Connection) -> Result<Self, Error> {
+    fn serve(config: &Config, mut writer: Connection, settle: Settle) -> Result<Self, Error> {
         let readers = (0..READER_COUNT)
             .map(|_| connection::open_reader(config))
             .collect::<Result<_, _>>()?;
@@ -44,6 +57,7 @@ impl Database {
             writer: ConnectionWorkers::spawn("omnileaf-db-writer", vec![writer])?,
             readers: ConnectionWorkers::spawn("omnileaf-db-reader", readers)?,
             checkpointer,
+            settle,
         })
     }
 
@@ -66,10 +80,12 @@ impl Database {
         C: FnOnce(&T) + Send + 'static,
     {
         let checkpoints = self.checkpointer.requests();
+        let settle = self.settle;
         self.writer.submit(move |connection| {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let value = job(&transaction)?;
+            settle(&transaction)?;
             transaction.commit()?;
             checkpoints.request_if_due();
             committed(&value);

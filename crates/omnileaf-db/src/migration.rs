@@ -108,6 +108,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0072_count_the_volumes_and_chapters_of_each_series"),
     migration!("0073_show_the_volume_and_chapter_counts_on_covers_in_the_library_view"),
     migration!("0074_count_the_categories_of_each_series"),
+    migration!("0075_count_the_volumes_of_each_series_by_number"),
 ];
 
 pub(crate) fn pending(
@@ -2199,6 +2200,71 @@ mod tests {
             )
             .unwrap();
         assert_eq!(counted, (2, 1));
+    }
+
+    #[test]
+    fn counts_the_volumes_of_each_series_kept_from_before_they_were_counted_by_number() {
+        let scratch = ScratchLibrary::new("volume-count-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..74]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        for (local_id, name) in [(1, "sample series 01"), (2, "sample series 02")] {
+            connection
+                .execute(
+                    "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?4, x'', 0)",
+                    (
+                        local_id,
+                        [u8::try_from(local_id).unwrap(); 16],
+                        SourceId::local().as_bytes(),
+                        name,
+                    ),
+                )
+                .unwrap();
+        }
+        for (number, series, kind, first, last, volume) in [
+            (1, 1, "volume", 1000, 3000, None),
+            (2, 1, "volume", 4000, 4000, None),
+            (3, 1, "volume", 6000, 6000, None),
+            (4, 1, "chapter", 9000, 9000, Some(6000)),
+            (5, 1, "chapter", 10_000, 10_000, None),
+            (6, 2, "chapter", 1000, 1000, None),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO book (
+                        id, series_local_id, title, reading_order_key, added_at_ms,
+                        kind, first_number, last_number, number_source, volume_number, volume_source
+                    )
+                     VALUES (?1, ?2, 'Book', ?3, 0, ?4, ?5, ?6, 'file_name', ?7, ?8)",
+                    (
+                        book(number).as_bytes(),
+                        series,
+                        [u8::try_from(number).unwrap()],
+                        kind,
+                        first,
+                        last,
+                        volume,
+                        volume.map(|_| "folder_name"),
+                    ),
+                )
+                .unwrap();
+        }
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let counted: Vec<i64> = connection
+            .prepare("SELECT volume_count FROM series ORDER BY local_id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let pending: i64 = connection
+            .query_row("SELECT count(*) FROM series_volumes_pending", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!((counted, pending), (vec![5, 0], 0));
     }
 
     #[test]
