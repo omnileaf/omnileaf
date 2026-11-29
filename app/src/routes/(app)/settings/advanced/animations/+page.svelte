@@ -5,16 +5,21 @@
     type AnimationGroup,
     getAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
+  import {
+    FLUSH_FOOTER,
+    FLUSH_NOTE,
+  } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import type { PageProps } from "./$types";
 
   const NOTE_ICON_SIZE = 16;
+  const PHONE_NOTE_ICON_SIZE = 24;
 
   let { data }: PageProps = $props();
 
@@ -60,7 +65,12 @@
   title={m.animations_title()}
   parent={{ route: "/(app)/settings/advanced", title: m.advanced_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-lg android:mbs-none">
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-lg",
+  ]}
+>
   <p
     class={phone.isOn ? FLUSH_NOTE : "text-body text-muted desktop:text-label"}
   >
@@ -81,15 +91,23 @@
       />
     {/each}
   </div>
-  <p class="flex items-start gap-sm text-footnote text-muted">
-    <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
-      <Info size={NOTE_ICON_SIZE} />
-    </span>
-    <span class="min-inline-none">
-      {onPointer
-        ? m.animations_reduce_motion_desktop()
-        : m.animations_reduce_motion()}
-    </span>
-  </p>
-  <p class="text-footnote text-muted">{m.animations_page_turns()}</p>
+  {#if phone.isOn}
+    <p class={["flex items-start gap-lg", FLUSH_FOOTER]}>
+      <Icon name="info" size={PHONE_NOTE_ICON_SIZE} class="shrink-0" />
+      <span class="min-inline-none">{m.animations_reduce_motion()}</span>
+    </p>
+    <p class={FLUSH_FOOTER}>{m.animations_page_turns()}</p>
+  {:else}
+    <p class="flex items-start gap-sm text-footnote text-muted">
+      <span aria-hidden="true" class="flex shrink-0 items-center block-lh">
+        <Info size={NOTE_ICON_SIZE} />
+      </span>
+      <span class="min-inline-none">
+        {onPointer
+          ? m.animations_reduce_motion_desktop()
+          : m.animations_reduce_motion()}
+      </span>
+    </p>
+    <p class="text-footnote text-muted">{m.animations_page_turns()}</p>
+  {/if}
 </div>

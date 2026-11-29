@@ -264,3 +264,44 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "Animations on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings pages");
+    });
+
+    test("runs the switches right under the intro", async ({ page }) => {
+      await page.goto("/settings/advanced/animations");
+      const intro = await boxOf(
+        page.getByText(/^All four are on until you turn them off/),
+      );
+      const first = await boxOf(page.getByRole("switch").first());
+
+      expect(first.y - (intro.y + intro.height)).toBeCloseTo(0, 0);
+    });
+
+    test("sets the Reduce motion note as a list footer, a 24px icon before 14/20 words 56px in", async ({
+      page,
+    }) => {
+      await page.goto("/settings/advanced/animations");
+      const words = page.getByText(/^Reduce motion in your phone/);
+      const icon = await boxOf(page.locator("main [data-icon=info]"));
+      const last = await boxOf(page.getByRole("switch").last());
+      const wordsBox = await boxOf(words);
+      const pageTurns = page.getByText(/^Page turns are set/);
+
+      await expect(words).toHaveCSS("font-size", "14px");
+      await expect(words).toHaveCSS("line-height", "20px");
+      await expect(pageTurns).toHaveCSS("font-size", "14px");
+      expect(icon).toMatchObject({ x: 16, width: 24, height: 24 });
+      expect(wordsBox.x).toBeCloseTo(56, 0);
+      expect(wordsBox.y - (last.y + last.height)).toBeCloseTo(8, 0);
+      expect(
+        (await boxOf(pageTurns)).y - (wordsBox.y + wordsBox.height),
+      ).toBeCloseTo(16, 0);
+    });
+  },
+);
