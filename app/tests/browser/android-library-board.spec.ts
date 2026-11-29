@@ -3,6 +3,8 @@ import type { Locator, Page } from "@playwright/test";
 import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
+const BAR_UNDER_ACTIONS = 12;
+
 function firstCover(page: Page): Locator {
   return page
     .getByRole("list", { name: "Series" })
@@ -72,6 +74,26 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       await page.mouse.up();
 
       expect(atRest).toBe("rgba(0, 0, 0, 0)");
+    });
+  });
+
+  test.describe("at large text", () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test("sets the title straight under the top bar's actions", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        document.addEventListener("DOMContentLoaded", () => {
+          document.documentElement.style.setProperty("--text-scale", "1.3");
+        });
+      });
+      await page.goto("/");
+      const search = await boxOf(page.getByRole("link", { name: "Search" }));
+
+      const title = await boxOf(page.getByRole("heading", { name: "Library" }));
+
+      expect(title.y - (search.y + search.height)).toBe(BAR_UNDER_ACTIONS);
     });
   });
 

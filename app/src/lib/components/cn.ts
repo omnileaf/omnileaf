@@ -411,6 +411,8 @@ export const TOKEN_THEME = {
     "lock-note-end",
     "long-button",
     "md",
+    "medium-bar-title",
+    "medium-bar-title-alone",
     "menu-item",
     "menu-item-inline",
     "menu-pad",
