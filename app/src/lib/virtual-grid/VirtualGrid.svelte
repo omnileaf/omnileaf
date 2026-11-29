@@ -32,6 +32,7 @@
     onRevealReady,
     itemRole,
     isHeading,
+    trailingGap = "kept",
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -49,6 +50,7 @@
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
+    trailingGap?: "kept" | "dropped";
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
@@ -61,6 +63,7 @@
     readonly columns: number;
     readonly rowStride: number;
     readonly headingStride: number;
+    readonly rowGap: number;
   }
 
   interface Sizing {
@@ -121,11 +124,13 @@
       return stackWindow(heights, seen, EXTRA_ROWS);
     }
     const rows = rowWindow({ count, ...measure }, seen, EXTRA_ROWS);
+    const gapUnderLastRow =
+      trailingGap === "dropped" && rows.rows > 0 ? measure.rowGap : 0;
     return {
       start: rows.start,
       end: rows.end,
       before: rows.firstRow * measure.rowStride,
-      size: rows.rows * measure.rowStride,
+      size: rows.rows * measure.rowStride - gapUnderLastRow,
     };
   });
   const drawn = $derived(
@@ -164,6 +169,7 @@
     }
     return {
       ...rows,
+      rowGap: rowGapOf(grid),
       headingStride:
         measuredHeadingStride(grid, scale) ??
         measure?.headingStride ??
@@ -355,6 +361,7 @@
       other !== undefined &&
       one.columns === other.columns &&
       one.headingStride === other.headingStride &&
+      one.rowGap === other.rowGap &&
       (one.rowStride === other.rowStride || isPlacedByRowSizes(one))
     );
   }
