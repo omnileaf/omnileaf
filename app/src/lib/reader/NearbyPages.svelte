@@ -120,9 +120,7 @@
             class={[
               "rounded-reader-thumbnail bg-reader-grey",
               look.picture,
-              isShown
-                ? "outline-2 outline-offset-2 outline-reader-accent"
-                : look.otherPicture,
+              isShown ? look.shownPicture : look.otherPicture,
             ]}
           ></span>
         {:else if page !== undefined}
@@ -136,9 +134,7 @@
             class={[
               "rounded-reader-thumbnail bg-reader-page object-cover",
               look.picture,
-              isShown
-                ? "outline-2 outline-offset-2 outline-reader-accent"
-                : look.otherPicture,
+              isShown ? look.shownPicture : look.otherPicture,
             ]}
           />
         {/if}

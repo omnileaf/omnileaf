@@ -282,8 +282,12 @@ test("marks Android's shown page preview in the accent, leaving the others at fu
   const other = document.querySelector("li:not([aria-current]) button");
 
   expect(shown && getComputedStyle(shown).color).toBe(
-    resolvedColour("--color-reader-accent", "color"),
+    resolvedColour("--native-color-button-primary", "color"),
   );
+  expect(
+    shown?.firstElementChild &&
+      getComputedStyle(shown.firstElementChild).outlineColor,
+  ).toBe(resolvedColour("--native-color-button-primary", "outlineColor"));
   expect(
     other?.firstElementChild &&
       getComputedStyle(other.firstElementChild).opacity,

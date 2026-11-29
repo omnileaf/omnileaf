@@ -15,6 +15,7 @@ export interface NearbyPagesLook {
   readonly picture: string;
   readonly shownInk: string;
   readonly otherInk: string;
+  readonly shownPicture: string;
   readonly otherPicture: string;
 }
 
@@ -25,6 +26,7 @@ const TODAYS_LOOK: NearbyPagesLook = {
   picture: "inline-full",
   shownInk: "font-bold text-on-reader",
   otherInk: "font-medium text-reader-muted",
+  shownPicture: "outline-2 outline-offset-2 outline-reader-accent",
   otherPicture: "opacity-70",
 };
 
@@ -39,8 +41,9 @@ const ANDROID_PHONE_LOOK: NearbyPagesLook = {
   item: "text-native-tab leading-native-tab font-native-tab tracking-native-tab inline-reader-thumbnail-wide",
   button: "gap-reader-preview-gap pbs-xs inline-full",
   picture: "inline-reader-preview-page",
-  shownInk: "text-reader-accent",
+  shownInk: "text-native-button-primary",
   otherInk: "text-muted",
+  shownPicture: "outline-2 outline-offset-2 outline-native-button-primary",
   otherPicture: "",
 };
 
