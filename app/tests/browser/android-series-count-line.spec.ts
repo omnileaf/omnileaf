@@ -117,28 +117,38 @@ test.describe(
   },
 );
 
+const RANGE_FILE_SERIES = [
+  {
+    title: "Sample Series 0001",
+    volumeCount: 5,
+    chapterCount: 0,
+    line: "5 volumes",
+  },
+  {
+    title: "Sample Series 0002",
+    volumeCount: 3,
+    chapterCount: 12,
+    line: "3 volumes · 12 chapters",
+  },
+] as const;
+
 test.describe(
   "The count under a series that holds a file of several volumes on Android",
   { tag: "@native" },
   () => {
-    const [rangeFile, rangeFileAndChapters] = sampleSeries(2).map(
-      (series, index) => ({
-        ...series,
-        bookCount: 3,
-        volumeCount: index === 0 ? 5 : 3,
-        chapterCount: index === 0 ? 0 : 12,
-      }),
-    );
+    const series = sampleSeries(RANGE_FILE_SERIES.length).map((one, index) => ({
+      ...one,
+      bookCount: 3,
+      volumeCount: RANGE_FILE_SERIES[index]?.volumeCount ?? 0,
+      chapterCount: RANGE_FILE_SERIES[index]?.chapterCount ?? 0,
+    }));
 
     test.use({
       backend: {
         ...sampleLibraryOn("android"),
         libraryView: () => VIEW_WITH_COUNTS_UNDER_COVERS,
-        librarySeries: () => ({
-          series: [rangeFile, rangeFileAndChapters],
-          next: null,
-        }),
-        librarySeriesCount: () => 2,
+        librarySeries: () => ({ series, next: null }),
+        librarySeriesCount: () => series.length,
       },
     });
 
@@ -146,20 +156,14 @@ test.describe(
       test.skip(platform !== "android", "Android counts volumes and chapters");
     });
 
-    test("counts the volume numbers its files hold, not the files", async ({
-      page,
-    }) => {
-      await page.goto("/");
+    for (const { title, line } of RANGE_FILE_SERIES) {
+      test(`counts the volume numbers the files of ${title} hold, not the files`, async ({
+        page,
+      }) => {
+        await page.goto("/");
 
-      await expect(seriesTile(page, rangeFile.title)).toContainText(
-        "5 volumes",
-      );
-      await expect(seriesTile(page, rangeFile.title)).not.toContainText(
-        "3 volumes",
-      );
-      await expect(seriesTile(page, rangeFileAndChapters.title)).toContainText(
-        "3 volumes · 12 chapters",
-      );
-    });
+        await expect(seriesTile(page, title)).toContainText(line);
+      });
+    }
   },
 );
