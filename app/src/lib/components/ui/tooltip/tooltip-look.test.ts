@@ -10,6 +10,12 @@ import { resolvedColour } from "../../../../../tests/components/resolved-colour"
 
 import TooltipHarness from "./TooltipHarness.svelte";
 
+const PHONE = { width: 390, height: 844 };
+const ANDROID_WIDER_SCREENS = [
+  { screen: "tablet", width: 820, height: 1180 },
+  { screen: "desktop", width: 1280, height: 800 },
+] as const;
+
 interface TooltipLook {
   readonly platform: Platform;
   readonly padding: string;
@@ -56,7 +62,8 @@ const LOOKS: readonly TooltipLook[] = [
   },
 ];
 
-afterEach(() => {
+afterEach(async () => {
+  await page.viewport(PHONE.width, PHONE.height);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
 });
@@ -149,3 +156,32 @@ test("sets a tooltip's label at the caption size in regular weight", async () =>
   expect(style?.fontSize).toBe("12px");
   expect(style?.fontWeight).toBe("400");
 });
+
+for (const { screen, width, height } of ANDROID_WIDER_SCREENS) {
+  test(`keeps the Android ${screen} tooltip as before, filled in the accent with an arrow`, async () => {
+    await page.viewport(width, height);
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = "light";
+    const screenOf = await render(TooltipHarness, {
+      label: "Rescan",
+      onclick: () => undefined,
+    });
+    await userEvent.hover(
+      screenOf.getByRole("button", { name: "Rescan Sample Comics" }),
+    );
+    const label = page.getByText("Rescan", { exact: true });
+    await expect.element(label).toBeVisible();
+
+    const card = label.element().closest<HTMLElement>("[data-tooltip-content]");
+    const arrow = card?.querySelector("[data-arrow]");
+    const style = card && getComputedStyle(card);
+
+    expect(style?.padding).toBe("6px 12px");
+    expect(style?.backgroundColor).toBe(
+      resolvedColour("var(--primary)", "backgroundColor"),
+    );
+    expect(
+      arrow instanceof Element && arrow.getBoundingClientRect().width > 0,
+    ).toBe(true);
+  });
+}
