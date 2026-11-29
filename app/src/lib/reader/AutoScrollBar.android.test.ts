@@ -116,3 +116,19 @@ test("leaves the iPhone readout plain", async () => {
     page.getByRole("button", { name: /^Auto scroll speed/ }).elements(),
   ).toHaveLength(0);
 });
+
+test("sets Android's readout labels in the 12 medium label type", async () => {
+  await openBar({ platform: "android", speed: MY_PACE });
+  const title = page.getByRole("heading", { name: "Auto scroll" }).element();
+  const [, pace = document.body] =
+    title.parentElement?.querySelectorAll("p") ?? [];
+
+  for (const label of [title, pace]) {
+    const style = getComputedStyle(label);
+    expect([style.fontSize, style.fontWeight, style.letterSpacing]).toEqual([
+      "12px",
+      "500",
+      "0.5px",
+    ]);
+  }
+});

@@ -15,6 +15,7 @@ export interface AutoScrollLook {
   readonly readout: string;
   readonly readoutButton: string | null;
   readonly state: string;
+  readonly label: string;
   readonly actions: string;
   readonly speedButton: string;
   readonly stopButton: string;
@@ -35,6 +36,7 @@ const GLASS_LOOK: AutoScrollLook = {
   readout: "flex flex-col",
   readoutButton: null,
   state: "text-small font-semibold",
+  label: "text-caption text-muted",
   actions: "flex items-center justify-end gap-xs",
   speedButton: READER_BUTTON,
   stopButton: READER_BUTTON,
@@ -55,6 +57,8 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
   readoutButton:
     "absolute inset-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   state: "text-body font-medium",
+  label:
+    "text-native-tab leading-native-tab font-native-tab tracking-native-tab text-muted",
   actions: "flex shrink-0 items-center gap-sm",
   speedButton: variantClasses("secondary", "regular", true, "android"),
   stopButton: cn(
