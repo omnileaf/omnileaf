@@ -51,10 +51,10 @@
     onclick={onOpen}
   >
     {#if phone.isOn}
-      <span class="relative flex">
+      <span class="relative -mx-sm flex px-sm">
         <TriangleAlert aria-hidden="true" size={ANDROID_PHONE_ICON_SIZE} />
         <span
-          class="absolute inset-s-1/2 -inset-e-sm -inset-bs-2xs flex justify-end"
+          class="absolute inset-s-1/2 inset-e-none -inset-bs-2xs flex justify-end"
         >
           <span class="flex shrink-0 min-inline-full">
             <Badge look="count" aria-hidden="true" class={ANDROID_PHONE_BADGE}>
