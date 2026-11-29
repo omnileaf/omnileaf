@@ -428,6 +428,11 @@ const CHIP_START = 8;
 const RESULT_HEIGHT = 88;
 const RESULT_COVER = { x: 16, width: 37, height: 56 };
 const RESULT_TEXT_START = 69;
+const NOTHING_CENTRE_UNDER_BAR = 358;
+const SYSTEM_INSET = 24;
+const NOTHING_HINT_WIDTH = 320;
+const SOURCES_BUTTON = 40;
+const SOURCES_ICON = 20;
 
 function sectionHeading(page: Page, name: string | RegExp): Locator {
   return page.getByRole("heading", { level: 2, name });
@@ -478,6 +483,58 @@ test.describe(
       expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
       expect(heading.height).toBe(HEADING_HEIGHT);
       expect(heading.y - (everything.y + everything.height)).toBe(12);
+    });
+
+    test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill(NOTHING);
+      const icon = page.locator("[data-slot=empty-media]");
+      const title = page.getByRole("heading", { name: /^Nothing matches/ });
+      const hint = page.getByText("Check the spelling", { exact: false });
+      const sources = page.getByRole("button", { name: "Search your sources" });
+      const coming = page.getByText("Coming with Browse.");
+      await expect(title).toBeVisible();
+      const boxes = await Promise.all(
+        [icon, title, hint, sources, coming].map((part) => boxOf(part)),
+      );
+      const [iconBox, , , sourcesBox] = boxes;
+
+      const comingBox = boxes.at(-1);
+      const centre =
+        ((iconBox?.y ?? 0) + (comingBox?.y ?? 0) + (comingBox?.height ?? 0)) /
+        2;
+      expect(
+        Math.abs(centre - (await barEnd(page)) - NOTHING_CENTRE_UNDER_BAR),
+      ).toBeLessThanOrEqual(1);
+      for (const [index, below] of boxes.slice(1).entries()) {
+        const above = boxes[index];
+        expect(below.y - ((above?.y ?? 0) + (above?.height ?? 0))).toBe(
+          SECTION_GAP,
+        );
+      }
+      await expect(hint).toHaveCSS(
+        "max-width",
+        `${String(NOTHING_HINT_WIDTH)}px`,
+      );
+      expect(sourcesBox?.height).toBe(SOURCES_BUTTON);
+      expect((await boxOf(sources.locator("[data-icon], svg"))).width).toBe(
+        SOURCES_ICON,
+      );
     });
 
     test("starts each result list under its heading and heads chapter titles 16px under the series", async ({
