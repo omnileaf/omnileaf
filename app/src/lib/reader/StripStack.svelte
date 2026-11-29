@@ -232,7 +232,7 @@
     if (scroller === null) {
       return;
     }
-    const index = pageAt(scroller.scrollTop + scroller.clientHeight / 2);
+    const index = pageInView(scroller);
     if (index !== reported) {
       reported = index;
       onShown(index);
@@ -248,6 +248,12 @@
       isScrollPending = true;
       requestAnimationFrame(reportShown);
     }
+  }
+
+  function pageInView(element: HTMLDivElement): number {
+    return element.scrollTop > 0 && isAtEnd(1, element)
+      ? pageElements.length - 1
+      : pageAt(element.scrollTop + element.clientHeight / 2);
   }
 
   function isAtEnd(step: number, element: HTMLDivElement): boolean {

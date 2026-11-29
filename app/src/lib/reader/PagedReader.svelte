@@ -1294,8 +1294,12 @@
     slide = 0;
   }
 
+  const pageReached = $derived(
+    spread.includes(pageCount - 1) ? pageCount - 1 : turner.shown,
+  );
+
   $effect(() => {
-    report.show(turner.shown);
+    report.show(pageReached);
   });
 
   /** The webview lets a wake lock go whenever the reader is out of sight, so it asks again on coming back. */
