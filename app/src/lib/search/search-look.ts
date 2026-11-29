@@ -12,15 +12,18 @@ import {
   GROUPED_GROUP_LOOK,
 } from "#lib/library/group-look.ts";
 import { ANDROID_SUBHEADING } from "#lib/library/filter-sheet-look.ts";
+import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface NotConnectedResultLook {
   readonly cover: string;
   readonly title: string;
+  readonly mark: string;
   readonly line: string;
   readonly tag: string;
   readonly find: string;
+  readonly chapterFind: string;
 }
 
 export interface SearchLook {
@@ -35,6 +38,7 @@ export interface SearchLook {
   readonly coversPerRow: string;
   readonly cover: string;
   readonly result: string;
+  readonly words: string;
   readonly selectedCover: string;
   readonly selectedTitle: string;
   readonly notConnected: NotConnectedResultLook | undefined;
@@ -58,6 +62,7 @@ export const TODAYS_SEARCH_LOOK: SearchLook = {
     "rounded-result-cover inline-result-cover large:box-border large:rounded-cover large:inline-full",
   result:
     "flex cursor-default items-center gap-md rounded-card min-inline-none aria-selected:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover large:aria-selected:bg-transparent large:aria-selected:outline-2 large:aria-selected:outline-offset-4 large:aria-selected:outline-accent",
+  words: "gap-2xs",
   selectedCover: "",
   selectedTitle: "",
   notConnected: undefined,
@@ -76,16 +81,34 @@ export const NATIVE_SEARCH_LOOK: SearchLook = {
 const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   cover: "opacity-45",
   title: "text-muted",
+  mark: "",
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto",
   find: "flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
+  chapterFind: "",
+};
+
+const ANDROID_PHONE_FIND =
+  "relative text-muted block-native-button inline-native-button -me-lg before:absolute before:block-touch-target before:inline-touch-target";
+
+const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+  ...ANDROID_NOT_CONNECTED_RESULT,
+  mark: "text-foreground",
+  find: `flex shrink-0 items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
+  chapterFind: ANDROID_PHONE_FIND,
 };
 
 export const ANDROID_SEARCH_LOOK: SearchLook = {
   ...NATIVE_SEARCH_LOOK,
   mark: ANDROID_MARK,
-  heading: `pbs-md pbe-sm ${ANDROID_SUBHEADING}`,
-  notConnected: ANDROID_NOT_CONNECTED_RESULT,
+  heading: `pbs-lg pbe-sm ${ANDROID_SUBHEADING}`,
+  section: "flex flex-col pbe-md",
+  grid: "-ms-page-start -me-page-end grid-cols-1",
+  cover: ANDROID_LIST_COVER,
+  result:
+    "flex cursor-default items-center gap-lg px-lg py-md min-inline-none aria-selected:bg-accent-soft",
+  words: "gap-none",
+  notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };
 
 export const ANDROID_TABLET_SEARCH_LOOK: SearchLook = {
@@ -195,7 +218,7 @@ export const NATIVE_START_LOOK: StartLook = {
 };
 
 export const ANDROID_START_LOOK: StartLook = {
-  body: "flex flex-col",
+  body: "flex flex-col gap-lg pbs-xs",
   section: "flex flex-col",
   head: "flex items-center justify-between gap-sm",
   heading: ANDROID_SEARCH_LOOK.heading,

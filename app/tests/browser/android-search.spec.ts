@@ -418,3 +418,125 @@ test.describe(
     });
   },
 );
+
+const SCOPE_UNDER_BAR = 12;
+const FIRST_HEADING_UNDER_BAR = 8;
+const HEADING_HEIGHT = 44;
+const SECTION_GAP = 16;
+const CHECK = 18;
+const CHIP_START = 8;
+const RESULT_HEIGHT = 88;
+const RESULT_COVER = { x: 16, width: 37, height: 56 };
+const RESULT_TEXT_START = 69;
+
+function sectionHeading(page: Page, name: string | RegExp): Locator {
+  return page.getByRole("heading", { level: 2, name });
+}
+
+async function barEnd(page: Page): Promise<number> {
+  const bar = await boxOf(page.locator("[data-search-bar]"));
+  return bar.y + bar.height;
+}
+
+test.describe(
+  "the library's search laid out as drawn, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material search");
+    });
+
+    test("heads each start section 44px tall, 16px under the one above", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const searchFor = await boxOf(sectionHeading(page, "You can search for"));
+      const filters = await boxOf(
+        sectionHeading(page, "Type a filter to narrow"),
+      );
+      const lastSearchable = await boxOf(
+        page.getByText("Words inside books", { exact: true }).locator(".."),
+      );
+
+      expect(searchFor.y - (await barEnd(page))).toBe(FIRST_HEADING_UNDER_BAR);
+      expect(searchFor.height).toBe(HEADING_HEIGHT);
+      expect(filters.height).toBe(HEADING_HEIGHT);
+      expect(
+        filters.y - (lastSearchable.y + lastSearchable.height),
+      ).toBeGreaterThanOrEqual(SECTION_GAP);
+    });
+
+    test("puts the scope chips 12px under the bar and the results heading 8px under them", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = await boxOf(
+        chips.getByRole("button", { name: "Everything" }),
+      );
+      const heading = await boxOf(sectionHeading(page, /^Series and books/));
+
+      expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
+      expect(heading.height).toBe(HEADING_HEIGHT);
+      expect(heading.y - (everything.y + everything.height)).toBe(12);
+    });
+
+    test("starts each result list under its heading and heads chapter titles 16px under the series", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const seriesHeading = await boxOf(
+        sectionHeading(page, /^Series and books/),
+      );
+      const series = await boxOf(
+        page.getByRole("listbox", { name: "Series found" }),
+      );
+      const chapters = await boxOf(sectionHeading(page, /^Chapter titles/));
+
+      expect(series.y).toBe(seriesHeading.y + seriesHeading.height);
+      expect(chapters.y - (series.y + series.height)).toBe(SECTION_GAP);
+    });
+
+    test("ticks the chosen scope with an 18px check 8px in, in the soft accent's ink", async ({
+      page,
+    }) => {
+      const chips = await openSearch(page);
+      const everything = chips.getByRole("button", { name: "Everything" });
+      const check = await boxOf(everything.locator("svg"));
+      const chip = await boxOf(everything);
+
+      expect(check.width).toBe(CHECK);
+      expect(check.x - chip.x).toBe(CHIP_START);
+      await expect(everything).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-secondary"),
+      );
+    });
+
+    test("draws each result as an 88px row across the screen with a 37 by 56 cover", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const result = page
+        .getByRole("listbox", { name: "Series found" })
+        .getByRole("option")
+        .first();
+      const row = await boxOf(result);
+      const cover = await boxOf(result.locator('[data-slot="list-cover"]'));
+      const title = await boxOf(
+        result.getByText(CATALOG[0]?.title ?? "", { exact: true }),
+      );
+
+      expect([row.x, row.width, row.height]).toEqual([
+        0,
+        page.viewportSize()?.width ?? 0,
+        RESULT_HEIGHT,
+      ]);
+      expect([
+        cover.x,
+        Math.round(cover.width),
+        Math.round(cover.height),
+      ]).toEqual([RESULT_COVER.x, RESULT_COVER.width, RESULT_COVER.height]);
+      expect(Math.round(title.x)).toBe(RESULT_TEXT_START);
+    });
+  },
+);

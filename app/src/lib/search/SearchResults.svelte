@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cn } from "#lib/components/cn.ts";
   import type { LibrarySeries, LibraryView } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -87,11 +88,11 @@
     {coverUrl}
     class={[look.cover, isChosen && look.selectedCover, away?.cover]}
   />
-  <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+  <div class={["flex flex-1 flex-col min-inline-none", look.words]}>
     <p class={[look.title, isChosen && look.selectedTitle, away?.title]}>
       {#each matchedWords(shown.title, words, locale) as part, index (index)}
         {#if part.isMatch}
-          <mark class={look.mark}>{part.text}</mark>
+          <mark class={cn(look.mark, away?.mark)}>{part.text}</mark>
         {:else}
           {part.text}
         {/if}

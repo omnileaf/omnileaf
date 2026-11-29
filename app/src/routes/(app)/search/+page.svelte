@@ -464,7 +464,8 @@
   data-ground={isGroupedStart ? "grouped" : undefined}
   data-search-view={isAndroidPhone || undefined}
   class={[
-    "flex flex-col gap-search-gap min-block-full ios:max-medium:flex-none",
+    "flex flex-col min-block-full ios:max-medium:flex-none",
+    isAndroidPhone ? "gap-xs" : "gap-search-gap",
     isAndroidPhone && ANDROID_SEARCH_VIEW.ground,
     hasToolbar && !(isMacToolbar && isLookingFor) && "pbs-xl",
     hasTabsAtTop && "pbs-below-top-tab-bar",
