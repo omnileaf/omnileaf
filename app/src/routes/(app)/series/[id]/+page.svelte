@@ -72,6 +72,7 @@
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
   import {
+    type ChapterCounts,
     chaptersOnlyHeading,
     seriesBooksHeading,
   } from "#lib/series/books-heading.ts";
@@ -173,6 +174,16 @@
       : "pageOfPages",
   );
   const holdsBooks = $derived((found?.overview.bookCount ?? 0) > 0);
+
+  function chapterCounts(shown: SeriesOverview): ChapterCounts {
+    const [chapters] = shown.sections;
+    return {
+      bookCount: shown.bookCount,
+      chapterCount: chapters?.bookCount ?? 0,
+      readCount: shown.readCount,
+      bookmarkCount: shown.bookmarkCount,
+    };
+  }
 
   function volumePage(volume: number): ResolvedPathname {
     return resolve("/(app)/series/[id]/volume/[volume]", {
@@ -607,11 +618,7 @@
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)
                       ? chaptersOnlyHeading(
-                          {
-                            ...found.overview,
-                            chapterCount:
-                              found.overview.sections[0]?.bookCount ?? 0,
-                          },
+                          chapterCounts(found.overview),
                           listing.direction,
                         )
                       : seriesBooksHeading(found.overview)}

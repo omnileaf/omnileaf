@@ -14,6 +14,7 @@ import {
 } from "./fixtures.ts";
 import {
   chapters,
+  notPlacedYet,
   SectionShelf,
   type ShelvedBook,
   volumes,
@@ -1251,6 +1252,31 @@ test.describe(
       await expect(
         page.getByRole("img", { name: /not in the folder/ }),
       ).toHaveCount(0);
+    });
+  },
+);
+
+test.describe(
+  "a series of chapters with books not placed yet on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      backend: new SectionShelf([
+        ...chapters(1, 2, 3),
+        ...notPlacedYet("Loose one.cbz", "Loose two.cbz"),
+      ]).backend(),
+      viewport: PHONE_IN_PORTRAIT,
+    });
+
+    test("counts every book the list shows in its heading", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await expect(
+        page.getByRole("heading", { level: 2, name: "5 books" }),
+      ).toBeVisible();
     });
   },
 );

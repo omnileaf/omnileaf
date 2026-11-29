@@ -9,7 +9,7 @@ export interface SeriesBandLook {
 const NO_LOOK: SeriesBandLook = { band: "", picture: "", fade: "" };
 
 const ANDROID_PHONE_BAND =
-  "max-medium:block-native-series-band max-medium:series-band-fade-down";
+  "max-medium:block-native-series-band max-medium:series-band-fade-down max-medium:bg-transparent";
 
 const ANDROID_LOOK: SeriesBandLook = {
   band: ANDROID_PHONE_BAND,
