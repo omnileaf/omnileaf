@@ -82,3 +82,33 @@ test("keeps the iPhone's veil words as they were", async () => {
     document.querySelector("svg")?.getBoundingClientRect().width,
   ]).toEqual(["700", 18]);
 });
+
+function asRgba(colour: string): string {
+  const swatch = document.createElement("canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+  if (swatch === null) {
+    throw new Error("no canvas to read the colour on");
+  }
+  swatch.fillStyle = colour;
+  swatch.fillRect(0, 0, 1, 1);
+  const [red, green, blue, alpha] = swatch.getImageData(0, 0, 1, 1).data;
+  return `rgba(${String(red)}, ${String(green)}, ${String(blue)}, ${String(Math.round(((alpha ?? 0) / 255) * 100) / 100)})`;
+}
+
+test.each([
+  ["light", "rgba(7, 3, 1, 0.68)"],
+  ["dark", "rgba(28, 13, 9, 0.68)"],
+])(
+  "tints an Android phone's %s veil from black and the accent",
+  async (theme, scrim) => {
+    await veilOn("android", PHONE);
+    document.documentElement.dataset.theme = theme;
+
+    const veil = page.getByText("18+").element().parentElement;
+
+    expect(
+      asRgba(getComputedStyle(veil ?? document.body).backgroundColor),
+    ).toBe(scrim);
+  },
+);
