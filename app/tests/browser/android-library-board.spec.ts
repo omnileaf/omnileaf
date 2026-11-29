@@ -12,6 +12,7 @@ import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 const BAR_UNDER_ACTIONS = 12;
 const SETTLE_MS = 300;
 const SLOW_READ_MS = 1500;
+const TAB_ROW_HEIGHT = 48;
 
 function firstCover(page: Page): Locator {
   return page
@@ -244,6 +245,20 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       const frames = await headFramesUntilCovers(page);
       await expect(page.getByRole("tablist")).toBeVisible();
 
+      expect(framesThatMoved(frames)).toEqual([]);
+    });
+
+    test("keeps the remembered tab row in place when the first read of the categories fails", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(page.getByRole("tablist")).toBeVisible();
+      categoriesFail = true;
+
+      await page.reload();
+      const frames = await headFramesUntilCovers(page);
+
+      expect(frames.at(-1)?.head?.height).toBe(TAB_ROW_HEIGHT);
       expect(framesThatMoved(frames)).toEqual([]);
     });
 

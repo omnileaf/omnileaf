@@ -268,6 +268,9 @@
   const areTabsSettled = $derived(
     categoriesReading !== "pending" && keptTabsReading !== "pending",
   );
+  const areTabsRead = $derived(
+    categoriesReading === "read" && keptTabsReading === "read",
+  );
   const knownTabs = new KnownLibraryTabs();
   const areTabsExpected = knownTabs.areExpected;
   const shownTabs = $derived(
@@ -714,14 +717,14 @@
   const reservesTabRow = $derived(
     androidPhone.isOn &&
       hasLibraryChrome &&
-      !areTabsSettled &&
+      !areTabsRead &&
       areTabsExpected &&
       groupBy === "none" &&
       (libraryView ?? defaultLibraryView(data.appInfo.platform))
         .showsCategoryTabs,
   );
   $effect(() => {
-    if (categoriesReading === "read" && keptTabsReading === "read") {
+    if (areTabsRead) {
       knownTabs.note(showsTabs(shownTabs));
     }
   });
