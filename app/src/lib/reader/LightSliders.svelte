@@ -1,7 +1,7 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
 
-  import LightSlider from "./LightSlider.svelte";
+  import SettingSlider from "./SettingSlider.svelte";
   import type { ReaderLight } from "./reader-settings.svelte.ts";
 
   let {
@@ -15,6 +15,8 @@
     showsWarmth?: boolean;
     onChange: (light: ReaderLight) => void;
   } = $props();
+
+  const LIGHT = { min: 0, max: 100, step: 1 } as const;
 
   const id = $props.id();
   const control = $derived(isInRows ? "inline-setting-control" : undefined);
@@ -39,7 +41,8 @@
     <p id="{id}-brightness" class="text-small font-medium">
       {m.reader_brightness()}
     </p>
-    <LightSlider
+    <SettingSlider
+      {...LIGHT}
       labelledBy="{id}-brightness"
       value={light.brightness}
       class={control}
@@ -55,7 +58,8 @@
       ]}
     >
       <p id="{id}-warmth" class="text-small font-medium">{m.reader_warmth()}</p>
-      <LightSlider
+      <SettingSlider
+        {...LIGHT}
         labelledBy="{id}-warmth"
         value={light.warmth}
         class={control}
