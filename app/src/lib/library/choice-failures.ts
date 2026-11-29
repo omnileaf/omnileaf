@@ -1,5 +1,4 @@
-import { CircleAlert } from "@lucide/svelte";
-
+import { noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -11,11 +10,7 @@ export function choiceFailures(notices: Pick<Notices, "show">): ChoiceFailures {
       reportError(error);
     },
     notKept: () => {
-      notices.show({
-        tone: "warning",
-        icon: CircleAlert,
-        title: m.choice_not_kept(),
-      });
+      noticeFailure(notices, m.choice_not_kept());
     },
   };
 }

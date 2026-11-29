@@ -199,7 +199,9 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem, folderFinder).then(() => needsAttention.gather());
+    void fixProblem(problem, folderFinder, notices).then(() =>
+      needsAttention.gather(),
+    );
   }
 
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {

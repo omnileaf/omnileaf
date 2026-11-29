@@ -30,7 +30,6 @@
     type LibraryView,
     type LibraryWriter,
     type MissingFolder,
-    type IpcError,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
@@ -139,6 +138,8 @@
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
+  import { folderTitle } from "#lib/library/folder-title.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
@@ -316,7 +317,9 @@
     showAnyway: ({ folder }) => {
       void commands
         .showMissingLibraryFolder(folder.id, true)
-        .then(reportingErrors)
+        .then((shown) => {
+          sayIfFailed(shown, m.missing_show_failed({ name: folder.name }));
+        })
         .then(loadMissingFolders);
     },
     find: (missing) => {
@@ -343,8 +346,8 @@
   const folderFinder = new FolderFinder(
     ({ folder }) => commands.relocateLibraryFolder(folder.id, new Channel()),
     {
-      onError: (error) => {
-        reportError(error);
+      onError: () => {
+        noticeFailure(notices, m.missing_find_failed());
       },
       onShareStillUnreachable: (missing) => {
         folderNotices.stillFailing(missing);
@@ -360,11 +363,8 @@
 
   async function signInTo(missing: MissingFolder): Promise<void> {
     const signedIn = await commands.signInToLibraryFolder(missing.folder.id);
-    if (signedIn.status === "error") {
-      reportError(signedIn.error);
-      return;
-    }
-    switch (signedIn.data) {
+    const outcome = signedIn.status === "error" ? "failed" : signedIn.data;
+    switch (outcome) {
       case "signedIn":
         folderNotices.back(missing);
         readAgain(missing);
@@ -376,22 +376,27 @@
         stillFailing = [...stillFailing, missing.folder.id];
         return;
       default:
-        assertNever(signedIn.data);
+        assertNever(outcome);
     }
   }
 
   function readAgain({ folder }: MissingFolder): void {
     void rescanFolderWithProgress(folder.id, () => undefined)
-      .then(reportingErrors)
+      .then((rescanned) => {
+        sayIfFailed(
+          rescanned,
+          m.library_rescan_failed({ name: folderTitle(folder) }),
+        );
+      })
       .then(loadMissingFolders);
   }
 
-  function reportingErrors(result: {
-    readonly status: "ok" | "error";
-    readonly error?: IpcError;
-  }): void {
-    if (result.status === "error" && result.error !== undefined) {
-      reportError(result.error);
+  function sayIfFailed(
+    result: { readonly status: "ok" | "error" },
+    title: string,
+  ): void {
+    if (result.status === "error") {
+      noticeFailure(notices, title);
     }
   }
 
@@ -408,19 +413,23 @@
   }
 
   function showInFolder(series: LibrarySeries): void {
-    void commands.showSeriesInFolder(series.id).then(reportingErrors);
+    void commands.showSeriesInFolder(series.id).then((shown) => {
+      sayIfFailed(shown, m.show_file_failed());
+    });
   }
 
   function showPickedInFolder(): void {
     for (const id of selection.picked) {
-      void commands.showSeriesInFolder(id).then(reportingErrors);
+      void commands.showSeriesInFolder(id).then((shown) => {
+        sayIfFailed(shown, m.show_file_failed());
+      });
     }
   }
 
   async function unlink(folder: LibraryFolder): Promise<void> {
     unlinking = undefined;
     const removed = await commands.removeLibraryFolder(folder.id);
-    reportingErrors(removed);
+    sayIfFailed(removed, m.library_remove_folder_failed({ name: folder.name }));
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
@@ -1572,7 +1581,12 @@
             onHide={({ folder }: MissingFolder) => {
               void commands
                 .showMissingLibraryFolder(folder.id, false)
-                .then(reportingErrors)
+                .then((hidden) => {
+                  sayIfFailed(
+                    hidden,
+                    m.missing_hide_failed({ name: folder.name }),
+                  );
+                })
                 .then(loadMissingFolders);
             }}
             onDismiss={({ folder }: MissingFolder) => {

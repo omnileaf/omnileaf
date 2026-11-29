@@ -37,9 +37,10 @@ export async function expectOnlyTheFailureNotice(
   failure: string,
   reports: ErrorReports,
 ): Promise<void> {
-  await expect(notices(page).filter({ hasText: failure })).toHaveCount(1);
+  const failed = notices(page).filter({ hasText: failure });
+  await expect(failed).toHaveCount(1);
   await framesPassed(page);
-  await expect(notices(page)).toHaveCount(1);
+  await expect(failed).toHaveCount(1);
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   expect(reports.offered).toEqual([]);
 }

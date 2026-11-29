@@ -1,0 +1,297 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type {
+  FolderProblem,
+  MissingFolder,
+} from "../../src/lib/ipc/bindings.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
+import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+
+const LIBRARY = sampleSeries(6);
+const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
+const NAS_MANGA = { server: "nas", name: "nas/manga" };
+const reports = new ErrorReports();
+
+let missing: MissingFolder[] = [];
+
+function folderWith(problem: FolderProblem, name: string): MissingFolder {
+  return {
+    folder: {
+      id: FOLDER_ID,
+      kind: "linked",
+      name,
+      location: `/media/${name}`,
+      isAvailable: false,
+    },
+    problem,
+    hiddenSeries: 41,
+    isShownAnyway: false,
+  } as MissingFolder;
+}
+
+function backendMissing(overrides: Partial<FakeBackend>): FakeBackend {
+  return {
+    ...DEFAULT_BACKEND,
+    librarySeries: pagedSeries(() => LIBRARY),
+    librarySeriesCount: () => LIBRARY.length,
+    missingLibraryFolders: () => missing,
+    libraryHiddenSeriesCount: () =>
+      missing.some((one) => !one.isShownAnyway) ? 41 : 0,
+    libraryFolderBookCount: () => 41,
+    offerInterfaceErrorReport: reports.offer,
+    ...overrides,
+  };
+}
+
+function notice(page: Page, title: string): Locator {
+  return page
+    .getByRole("listitem")
+    .filter({ has: page.getByText(title, { exact: true }) })
+    .or(
+      page
+        .getByRole("status")
+        .filter({ has: page.getByText(title, { exact: true }) }),
+    );
+}
+
+test.beforeEach(() => {
+  reports.clear();
+});
+
+test.describe("a folder that isn't there", () => {
+  test.beforeEach(() => {
+    missing = [folderWith({ kind: "missing" }, "Comics")];
+  });
+
+  test.describe("when finding it fails", () => {
+    test.use({ backend: backendMissing({ relocateLibraryFolder: refused }) });
+
+    test("says the folder couldn't be used, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const gone = notice(page, "Comics isn’t there");
+      await settle(gone);
+
+      await gone.getByRole("button", { name: "Find the folder" }).click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t use that folder. Try again.",
+        reports,
+      );
+    });
+  });
+
+  test.describe("when showing its series anyway fails", () => {
+    test.use({
+      backend: backendMissing({ showMissingLibraryFolder: refused }),
+    });
+
+    test("says the series couldn't be shown, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const gone = notice(page, "Comics isn’t there");
+      await settle(gone);
+
+      await gone.getByRole("button", { name: "Show them anyway" }).click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t show Comics. Try again.",
+        reports,
+      );
+    });
+  });
+});
+
+test.describe("a network share that wants a sign-in, when the sign-in can't be tried", () => {
+  test.use({ backend: backendMissing({ signInToLibraryFolder: refused }) });
+
+  test.beforeEach(() => {
+    missing = [folderWith({ kind: "needsSignIn", share: NAS_MANGA }, "Manga")];
+  });
+
+  test("says it couldn't sign in, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const share = notice(page, "Sign in to see Manga");
+    await settle(share);
+
+    await share.getByRole("button", { name: "Sign in" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn’t sign in to Manga",
+      reports,
+    );
+  });
+});
+
+test.describe("a network share the system mounts, when reading it again fails", () => {
+  test.use({ backend: backendMissing({ rescanLibraryFolder: refused }) });
+
+  test.beforeEach(() => {
+    missing = [
+      folderWith({ kind: "needsMounting", share: NAS_MANGA }, "Manga"),
+    ];
+  });
+
+  test("says it couldn't rescan, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const share = notice(page, "Mount Manga’s share again");
+    await settle(share);
+
+    await share.getByRole("button", { name: "Try again" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't rescan Manga. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("an Android folder Omnileaf lost access to, when unlinking it fails", () => {
+  test.use({ backend: backendMissing({ removeLibraryFolder: refused }) });
+
+  test.beforeEach(() => {
+    missing = [folderWith({ kind: "lostAccess" }, "Manga")];
+  });
+
+  test("says it couldn't remove the folder, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await notice(page, "Omnileaf can’t open Manga")
+      .getByRole("button", { name: "Unlink it" })
+      .click();
+    const question = page.getByRole("alertdialog");
+    await settle(question);
+
+    await question.getByRole("button", { name: "Remove folder" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't remove Manga. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("a series' folder, when showing it fails", () => {
+  test.use({ backend: backendMissing({ showSeriesInFolder: refused }) });
+
+  test.skip(({ hasTouch }) => hasTouch, "a pointer right-clicks");
+
+  test.beforeEach(() => {
+    missing = [];
+  });
+
+  test("says the folder couldn't be opened, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const link = page
+      .getByRole("list", { name: "Series" })
+      .getByRole("link")
+      .first();
+    await expect(link).toBeVisible();
+    await link.click({ button: "right" });
+
+    await page.getByRole("menuitem", { name: "Show in folder" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn’t open the folder. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe(
+  "a problem needing attention on an Android phone, when fixing it fails",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendMissing({ signInToLibraryFolder: refused }) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Needs attention sheet");
+      missing = [
+        folderWith({ kind: "needsSignIn", share: NAS_MANGA }, "Manga"),
+      ];
+    });
+
+    test("says it couldn't sign in, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: /need.*attention/i }).click();
+      const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+      await settle(sheet);
+
+      await sheet.getByRole("button", { name: "Sign in" }).click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t sign in to Manga",
+        reports,
+      );
+    });
+  },
+);
+
+test.describe(
+  "a folder that isn't there on an Android phone, when hiding its series again fails",
+  { tag: "@native" },
+  () => {
+    let isShown = false;
+
+    test.use({
+      backend: backendMissing({
+        showMissingLibraryFolder: (_id, shown) => {
+          if (shown) {
+            isShown = true;
+            missing = missing.map((one) => ({ ...one, isShownAnyway: true }));
+            return null;
+          }
+          return refused();
+        },
+      }),
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's inline card");
+      isShown = false;
+      missing = [folderWith({ kind: "missing" }, "Comics")];
+    });
+
+    test("says the series couldn't be hidden, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const card = notice(page, "Comics isn’t there");
+      await settle(card);
+      await card.getByRole("button", { name: "Show them anyway" }).click();
+      await expect.poll(() => isShown).toBe(true);
+
+      await card.getByRole("button", { name: "Hide them again" }).click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t hide Comics. Try again.",
+        reports,
+      );
+    });
+  },
+);
