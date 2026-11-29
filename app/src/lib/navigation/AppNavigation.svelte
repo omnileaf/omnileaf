@@ -20,6 +20,7 @@
   import { type Section, SECTION_ROUTE_IDS } from "./sections";
   import { getSidebarSetting } from "./sidebar.svelte.ts";
   import type { BackGoesUp } from "./back-goes-up";
+  import { tabArrival } from "./tab-arrival.svelte.ts";
   import { TabPress } from "./tab-press.svelte.ts";
   import { COLLAPSED_TAB_BAR_LOOK, tabBarLook } from "./tab-bar.ts";
 
@@ -58,6 +59,7 @@
 
   let navigation: HTMLElement | undefined = $state();
   let arriving: Section | undefined = $state();
+  let waitingToArrive: Section | undefined = $state();
   let shownSection: Section | undefined = $state();
   const shown = $derived(shownSection ?? current);
   const waitsForThePagesFirstPaint = platform === "android";
@@ -94,14 +96,25 @@
       arriving = next;
       return;
     }
+    waitingToArrive = next;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
+        waitingToArrive = undefined;
         shownSection = next;
         arriving = next;
       });
     });
     return () => {
       cancelAnimationFrame(frame);
+      waitingToArrive = undefined;
+    };
+  });
+
+  $effect.pre(() => {
+    tabArrival.isArriving =
+      waitingToArrive !== undefined || arriving !== undefined;
+    return () => {
+      tabArrival.isArriving = false;
     };
   });
 
