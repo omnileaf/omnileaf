@@ -76,6 +76,7 @@
   const width = new WindowWidth();
   const isSnackbar = $derived(phoneOf(platform, width.current) === "android");
   const isStacked = $derived(actions !== undefined);
+  const snackbar = $derived(isStacked ? SNACKBAR.stacked : SNACKBAR.row);
   const isTall = $derived(
     body !== undefined || children !== undefined || isStacked,
   );
@@ -108,7 +109,7 @@
     class={[
       "flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
       isSnackbar
-        ? SNACKBAR.card[isStacked ? "stacked" : "row"]
+        ? snackbar.card
         : [
             "gap-md py-md ps-lg pe-sm",
             isStacked ? "flex-wrap items-start" : "items-center",
@@ -123,7 +124,7 @@
         "flex flex-1 items-start min-inline-none",
         isSnackbar
           ? [
-              SNACKBAR.words[isStacked ? "stacked" : "row"],
+              snackbar.words,
               action === undefined && !isStacked && SNACKBAR.wordsBeforeDismiss,
             ]
           : ["gap-md", !isTall && look.oneLineWords],
@@ -210,7 +211,7 @@
             {...props}
             look="dismiss"
             class={isSnackbar
-              ? SNACKBAR.dismiss[isStacked ? "stacked" : "row"]
+              ? snackbar.dismiss
               : "-my-sm shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target desktop:my-none desktop:block-dismiss desktop:inline-dismiss"}
           >
             {#if isSnackbar}
