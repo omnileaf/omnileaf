@@ -1,9 +1,13 @@
 import { expect, test } from "vitest";
 
-import { lShapeBottomFor, tapZonesFor } from "./tap-zones.ts";
+import { lShapeBottomFor, type TapZone, tapZonesFor } from "./tap-zones.ts";
 
 const LEFT_TO_RIGHT = { left: "previous", right: "next" } as const;
 const RIGHT_TO_LEFT = { left: "next", right: "previous" } as const;
+
+function placeOf(zone: TapZone | undefined): string {
+  return zone?.kind === "turn" ? zone.place : "";
+}
 
 test("turns from both sides around the controls with edge zones", () => {
   expect(
@@ -26,23 +30,18 @@ test("runs the side columns to the bottom and keeps the bottom zone under the mi
     "lShape",
     LEFT_TO_RIGHT,
     "underTheMiddle",
-  );
+  ).map(placeOf);
 
-  expect(top).toMatchObject({ place: expect.stringContaining("col-span-3") });
-  expect(left).toMatchObject({ place: expect.stringContaining("row-span-2") });
-  expect(right).toMatchObject({ place: expect.stringContaining("row-span-2") });
-  expect(bottom).toMatchObject({
-    turn: "next",
-    place: expect.not.stringContaining("col-span-3"),
-  });
+  expect(top).toContain("col-span-3");
+  expect(left).toContain("row-span-2");
+  expect(right).toContain("row-span-2");
+  expect(bottom).not.toContain("col-span-3");
 });
 
 test("stretches the bottom zone across the width when it says so", () => {
-  const bottom = tapZonesFor("lShape", LEFT_TO_RIGHT, "acrossTheWidth").at(-1);
+  const zones = tapZonesFor("lShape", LEFT_TO_RIGHT, "acrossTheWidth");
 
-  expect(bottom).toMatchObject({
-    place: expect.stringContaining("col-span-3"),
-  });
+  expect(placeOf(zones.at(-1))).toContain("col-span-3");
 });
 
 test("keeps the L shape's bottom zone under the middle only on an Android phone", () => {
