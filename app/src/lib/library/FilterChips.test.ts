@@ -199,18 +199,36 @@ function chipLook(label: string) {
   return { border: style.borderTopWidth, fill: style.backgroundColor };
 }
 
-test("keeps the bordered chips on an iPad and an Android phone", async () => {
+test("keeps the bordered chips on an iPad", async () => {
   await chipsOn("ios", TABLET, FEW);
+
   expect(chipLook("Unread")).toEqual({
     border: "1px",
     fill: resolvedColour("--card", "backgroundColor"),
   });
-  document.body.replaceChildren();
+});
+
+test("outlines an Android phone's filters in use with no fill, as Android's input chips", async () => {
   await chipsOn("android", PHONE, FEW);
-  expect(chipLook("Unread")).toEqual({
-    border: "1px",
-    fill: resolvedColour("--card", "backgroundColor"),
-  });
+
+  const style = getComputedStyle(removableChip("Unread"));
+
+  expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(style.borderTopWidth).toBe("0px");
+  expect(style.boxShadow).toContain("rgb(115, 125, 117) 0px 0px 0px 1px inset");
+});
+
+test("gives an Android phone chip's cross a 24 point button 4 from the chip's end", async () => {
+  await chipsOn("android", PHONE, FEW);
+
+  const chip = removableChip("Unread").getBoundingClientRect();
+  const remove = page.getByRole("button", { name: "Remove Unread" }).element();
+  const button = remove.getBoundingClientRect();
+  const cross = remove.querySelector("svg")?.getBoundingClientRect();
+
+  expect([button.width, button.height]).toEqual([24, 24]);
+  expect(cross?.width).toBe(18);
+  expect(chip.right - button.right).toBe(4);
 });
 
 test("draws each filter in use 32 points tall on an Android phone", async () => {

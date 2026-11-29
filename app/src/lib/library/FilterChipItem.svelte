@@ -10,11 +10,13 @@
     label,
     onRemove,
     chipClass,
+    removeClass,
     removeSize,
   }: {
     label: string;
     onRemove: () => void;
     chipClass: string;
+    removeClass: string;
     removeSize: number;
   } = $props();
 
@@ -35,7 +37,7 @@
           <Button
             {...removeProps}
             look="icon"
-            class="block-chip-remove inline-chip-remove touch:touch-target-around"
+            class={[removeClass, "touch:touch-target-around"]}
           >
             <X size={removeSize} strokeWidth={2.5} aria-hidden="true" />
           </Button>
