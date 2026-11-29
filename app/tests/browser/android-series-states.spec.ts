@@ -30,6 +30,8 @@ const TOP_APP_BAR = 64;
 const HERO_GAP = 8;
 const BUTTON_HEIGHT = 40;
 const BUTTON_TYPE = "14px";
+const BUTTON_ICON = 20;
+const MUTED = "rgb(88, 97, 90)";
 const EMPTY_STACK_GAP = 16;
 const EMPTY_INSET = 24;
 const ERROR_LIFT = 64;
@@ -347,6 +349,10 @@ test.describe(
         await expect(tryAgain).toHaveCSS(
           "background-color",
           await tokenColour(page, "--native-color-button-outline"),
+        );
+        await expect(tryAgain).toHaveCSS("color", MUTED);
+        expect((await boxOf(tryAgain.locator("[data-icon]"))).width).toBe(
+          BUTTON_ICON,
         );
       });
 

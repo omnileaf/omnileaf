@@ -106,6 +106,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const SHOWS_FOLDERS: readonly Platform[] = [...DESKTOPS, "android"];
   const TRY_AGAIN_ICON_SIZE = 16;
+  const TRY_AGAIN_ICON_SIZE_ANDROID = 20;
   const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift";
   const TRY_AGAIN = {
     look: "outline",
@@ -546,6 +547,13 @@
       {#snippet continueUnderHead()}
         {@render continueReading(overview, cover)}
       {/snippet}
+      {#snippet withoutBooks()}
+        <SeriesWithoutBooks
+          platform={data.appInfo.platform}
+          onRescan={rescan}
+          onShowFolder={showInFolder}
+        />
+      {/snippet}
       <SeriesAbout
         {overview}
         details={sourcedDetails}
@@ -554,17 +562,17 @@
         isWide={isWide.current}
         onMarkAll={markAll}
         onEditDetails={keepsDetailEdits ? editDetails : undefined}
-        underHead={isAndroidPhone && overview.bookCount > 0
-          ? continueUnderHead
+        underHead={isAndroidPhone
+          ? overview.bookCount > 0
+            ? continueUnderHead
+            : withoutBooks
           : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
-          <SeriesWithoutBooks
-            platform={data.appInfo.platform}
-            onRescan={rescan}
-            onShowFolder={showInFolder}
-          />
+          {#if !isAndroidPhone}
+            {@render withoutBooks()}
+          {/if}
         {:else}
           {#if !isAndroidPhone}
             {@render continueReading(overview, cover)}
@@ -657,10 +665,10 @@
           <Button
             type="button"
             variant="outline"
-            class="mbs-sm"
+            class="mbs-sm text-muted"
             onclick={readAgain}
           >
-            <Icon name="refresh-cw" />
+            <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
             {m.library_try_again()}
           </Button>
         {:else}
