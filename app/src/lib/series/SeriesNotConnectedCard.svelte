@@ -22,17 +22,22 @@
     onFind: () => void;
     onCheckAgain?: (() => void) | undefined;
   } = $props();
+
+  const ANDROID_PHONE_CARD =
+    "android:max-medium:mx-lg android:max-medium:mbe-sm android:max-medium:gap-y-xs android:max-medium:[&>[data-icon]]:row-span-2";
 </script>
 
 <Alert
   tone="warning"
   icon={TriangleAlert}
   iconName="triangle-alert"
-  class="rounded-card"
+  class={["rounded-card", ANDROID_PHONE_CARD]}
 >
   <AlertTitle>{title}</AlertTitle>
   <AlertDescription>{body}</AlertDescription>
-  <AlertActions class="col-span-2 -ms-md">
+  <AlertActions
+    class="col-span-2 -ms-md android:max-medium:col-2 android:max-medium:mbs-xs"
+  >
     <AlertButton emphasis="quiet" class={ALERT_TEXT_BUTTON} onclick={onFind}>
       {m.missing_find_folder()}
     </AlertButton>
