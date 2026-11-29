@@ -460,6 +460,11 @@
               value={share}
               class={["block-xs", dimmed(one)]}
             />
+          {:else if view.onCovers.showsReadingProgress}
+            <span
+              aria-hidden="true"
+              class={["hidden block-xs", tile.progressRoom]}
+            ></span>
           {/if}
           <div class="min-inline-none">
             <p
@@ -495,10 +500,13 @@
         book={continues}
         series={shown.title}
         class={[
-          "absolute inset-e-sm",
-          stack?.continueAt ?? "inset-bs-cover-end",
+          "absolute",
+          stack === null
+            ? tile.continueDisc.grid
+            : ["inset-e-sm", stack.continueAt],
           NARROW_DISC,
         ]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -506,6 +514,7 @@
 
 {#snippet compactCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
@@ -548,7 +557,10 @@
           />
         {/if}
         <div
-          class="absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band"
+          class={[
+            "absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band",
+            tile.compactBand,
+          ]}
         >
           {#if away}
             <NotConnectedMark
@@ -565,16 +577,28 @@
           </p>
         </div>
       </div>
+      {#if view.onCovers.showsReadingProgress}
+        <div class={["mbs-sm hidden block-xs", tile.compactProgressRow]}>
+          {#if share !== undefined}
+            <Progress
+              aria-label={m.library_books_read({
+                read: one.bookCount - one.unreadCount,
+                count: one.bookCount,
+              })}
+              value={share}
+              class={["block-xs", dimmed(one)]}
+            />
+          {/if}
+        </div>
+      {/if}
     </SeriesLink>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
       <ContinueDisc
         book={continues}
         series={shown.title}
-        class={[
-          "absolute inset-e-sm inset-be-compact-continue-lift",
-          NARROW_DISC,
-        ]}
+        class={["absolute", tile.continueDisc.compact, NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -636,6 +660,7 @@
         book={continues}
         series={shown.title}
         class={["absolute inset-e-sm inset-be-sm", NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>

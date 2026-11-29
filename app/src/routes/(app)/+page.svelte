@@ -1226,23 +1226,24 @@
         data.appInfo.platform,
         props.view.onCovers,
       )}
+      showsProgress={props.view.onCovers.showsReadingProgress}
     />
   {/if}
 {/snippet}
 
 {#snippet loadingCovers()}
   {#if skeleton.isDue}
+    {@const onCovers = (
+      view.reading.kind === "read"
+        ? view.reading.value
+        : defaultLibraryView(data.appInfo.platform)
+    ).onCovers}
     <CoverSkeletons
       {...view.reading.kind === "read"
         ? { coversPerRow: view.reading.value.coversPerRow }
         : {}}
-      showsCount={showsCountUnderCover(
-        data.appInfo.platform,
-        (view.reading.kind === "read"
-          ? view.reading.value
-          : defaultLibraryView(data.appInfo.platform)
-        ).onCovers,
-      )}
+      showsCount={showsCountUnderCover(data.appInfo.platform, onCovers)}
+      showsProgress={onCovers.showsReadingProgress}
     />
   {/if}
 {/snippet}

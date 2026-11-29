@@ -1,0 +1,294 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+
+import "../../app.css";
+
+import {
+  commands,
+  DEFAULT_LIBRARY_VIEW,
+  type LibraryDisplay,
+  type LibrarySeries,
+  type LibraryView,
+} from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import type { CoverPath } from "./cover-url";
+import { NEW_LIBRARY_LISTING } from "./library-listing";
+import SeriesCovers from "./SeriesCovers.svelte";
+
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const WINDOW_FILL = "rgb(247, 250, 245)";
+const ON_SURFACE = "rgb(44, 53, 46)";
+
+const STARTED = "Harbour Lights";
+const UNOPENED = "Salt Roads";
+
+async function listed(): Promise<readonly LibrarySeries[]> {
+  mockIPC(() => ({
+    series: [
+      {
+        id: "0190a3e4-0000-8000-8000-0000000000a1",
+        title: STARTED,
+        bookCount: 4,
+        unreadCount: 3,
+        cover: "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/1",
+        language: "ja",
+        hasDownloads: true,
+        isConnected: true,
+        continuesFrom: "0190a3e4-0000-8000-8000-0000000000b1",
+      },
+      {
+        id: "0190a3e4-0000-8000-8000-0000000000a2",
+        title: UNOPENED,
+        bookCount: 5,
+        unreadCount: 5,
+        cover: "thumb/v1/0190a3e4-0000-8000-8000-000000000002/1/1",
+        language: "en",
+        hasDownloads: false,
+        isConnected: true,
+      },
+    ],
+    next: null,
+  }));
+  const answer = await commands.librarySeries(null, NEW_LIBRARY_LISTING);
+  if (answer.status !== "ok") {
+    throw new Error("the backend listed no series");
+  }
+  return answer.data.series;
+}
+
+function viewOf(display: LibraryDisplay, perRow = 3): LibraryView {
+  return {
+    ...DEFAULT_LIBRARY_VIEW,
+    display,
+    fitsCoversToWidth: false,
+    stacksSeriesCovers: false,
+    coversPerRow: { ...DEFAULT_LIBRARY_VIEW.coversPerRow, phone: perRow },
+    onCovers: {
+      ...DEFAULT_LIBRARY_VIEW.onCovers,
+      showsUnreadCount: true,
+      showsLanguage: true,
+      showsDownloaded: true,
+      showsContinueButton: true,
+      showsReadingProgress: true,
+      showsVolumeAndChapterCounts: true,
+    },
+  };
+}
+
+async function drawn(display: LibraryDisplay, perRow = 3): Promise<void> {
+  await render(SeriesCovers, {
+    series: await listed(),
+    isComplete: true,
+    coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
+    view: viewOf(display, perRow),
+    usesStandIns: false,
+  });
+  await vi.waitFor(() => {
+    if (document.querySelectorAll("[data-series-id] img").length < 2) {
+      throw new Error("the covers are not drawn yet");
+    }
+  });
+}
+
+function cellOf(title: string): HTMLElement {
+  const cell = [
+    ...document.querySelectorAll<HTMLElement>("[data-series-id]"),
+  ].find((one) => one.textContent.includes(title));
+  if (cell === undefined) {
+    throw new Error(`no cell for ${title}`);
+  }
+  return cell;
+}
+
+function coverBoxOf(title: string): DOMRect {
+  const picture = cellOf(title).querySelector("img")?.parentElement;
+  if (!(picture instanceof HTMLElement)) {
+    throw new Error(`no cover for ${title}`);
+  }
+  return picture.getBoundingClientRect();
+}
+
+function boxOf(element: Element | null | undefined): DOMRect {
+  if (!(element instanceof Element)) {
+    throw new Error("no element to measure");
+  }
+  return element.getBoundingClientRect();
+}
+
+function textOf(cell: HTMLElement, text: string): HTMLElement {
+  const found = [...cell.querySelectorAll<HTMLElement>("p, span")].find(
+    (element) => element.textContent.trim() === text,
+  );
+  if (found === undefined) {
+    throw new Error(`no ${text} in the cell`);
+  }
+  return found;
+}
+
+beforeEach(async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+});
+
+afterEach(() => {
+  clearMocks();
+  delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
+  document.body.replaceChildren();
+});
+
+test("lines every Android phone grid title up 20px under its cover, past the progress row", async () => {
+  await drawn("grid");
+
+  const started = cellOf(STARTED);
+  const cover = coverBoxOf(STARTED);
+  const bar = boxOf(started.querySelector('[role="progressbar"]'));
+  const titles = [STARTED, UNOPENED].map(
+    (title) =>
+      boxOf(textOf(cellOf(title), title)).top - coverBoxOf(title).bottom,
+  );
+
+  expect({
+    bar: [bar.top - cover.bottom, bar.height],
+    titles,
+  }).toEqual({ bar: [8, 4], titles: [20, 20] });
+});
+
+test("sets the book count 4px under an Android phone grid title", async () => {
+  await drawn("grid");
+
+  const cell = cellOf(UNOPENED);
+  const title = textOf(cell, UNOPENED);
+  const count = boxOf(title.nextElementSibling);
+
+  expect(count.top - boxOf(title).bottom).toBe(4);
+});
+
+test("draws the language on an Android phone cover as a 16px tag on the window colour", async () => {
+  await drawn("grid");
+
+  const tag = cellOf(STARTED).querySelector('[aria-label="Japanese"]');
+  const style = getComputedStyle(tag ?? document.body);
+  const cover = coverBoxOf(STARTED);
+
+  expect({
+    height: boxOf(tag).height,
+    corner: style.borderTopLeftRadius,
+    sides: style.paddingInlineStart,
+    fill: style.backgroundColor,
+    label: style.color,
+    type: [style.fontSize, style.lineHeight, style.fontWeight],
+    inset: [cover.right - boxOf(tag).right, boxOf(tag).top - cover.top],
+  }).toEqual({
+    height: 16,
+    corner: "4px",
+    sides: "4px",
+    fill: WINDOW_FILL,
+    label: ON_SURFACE,
+    type: ["11px", "16px", "500"],
+    inset: [4, 4],
+  });
+});
+
+test.each([
+  [3, 40, 24],
+  [4, 32, 20],
+])(
+  "insets Continue 4px into the corner of an Android phone cover at %i a row, %ipx with a %ipx mark",
+  async (perRow, disc, mark) => {
+    await drawn("grid", perRow);
+
+    const cover = coverBoxOf(STARTED);
+    const button = cellOf(STARTED).querySelector('a[href^="/read/"]');
+    const box = boxOf(button);
+
+    expect({
+      size: [box.width, box.height],
+      mark: boxOf(button?.querySelector("svg")).width,
+      inset: [cover.right - box.right, cover.bottom - box.bottom],
+    }).toEqual({ size: [disc, disc], mark, inset: [4, 4] });
+  },
+);
+
+test("lays an Android phone tile's press layer over its cover and words, 4px past them", async () => {
+  await drawn("grid");
+
+  const link = cellOf(STARTED).querySelector("a[data-pickable-link]");
+  const layer = getComputedStyle(link ?? document.body, "::after");
+  const linkBox = boxOf(link);
+
+  expect({
+    corner: layer.borderTopLeftRadius,
+    size: [
+      Math.round(Number.parseFloat(layer.width) - linkBox.width),
+      Math.round(Number.parseFloat(layer.height) - linkBox.height),
+    ],
+    start: [layer.insetInlineStart, layer.insetBlockStart],
+  }).toEqual({ corner: "4px", size: [8, 8], start: ["-4px", "-4px"] });
+});
+
+test("keeps the progress row under an Android phone's compact cover", async () => {
+  await drawn("compact");
+
+  const cover = coverBoxOf(STARTED);
+  const bar = boxOf(cellOf(STARTED).querySelector('[role="progressbar"]'));
+  const unopened = boxOf(cellOf(UNOPENED)).bottom - coverBoxOf(UNOPENED).bottom;
+
+  expect({
+    bar: [bar.top - cover.bottom, bar.height],
+    room: unopened,
+  }).toEqual({ bar: [8, 4], room: 12 });
+});
+
+test("sets an Android phone's compact title 8px in from the cover's edges on a 24px fade", async () => {
+  await drawn("compact");
+
+  const cell = cellOf(UNOPENED);
+  const title = textOf(cell, UNOPENED);
+  const band = title.parentElement;
+  const style = getComputedStyle(band ?? document.body);
+  const cover = coverBoxOf(UNOPENED);
+
+  expect({
+    padding: [
+      style.paddingBlockStart,
+      style.paddingInlineStart,
+      style.paddingInlineEnd,
+      style.paddingBlockEnd,
+    ],
+    end: cover.bottom - boxOf(band).bottom,
+  }).toEqual({ padding: ["24px", "8px", "8px", "8px"], end: 0 });
+});
+
+test("lifts Continue clear of an Android phone's compact title, 4px in from the edge", async () => {
+  await drawn("compact");
+
+  const cover = coverBoxOf(STARTED);
+  const box = boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]'));
+
+  expect([cover.right - box.right, cover.bottom - box.bottom]).toEqual([4, 44]);
+});
+
+test("keeps an Android tablet's grid tile as it was", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await drawn("grid");
+
+  const tag = cellOf(STARTED).querySelector('[aria-label="Japanese"]');
+  const cover = coverBoxOf(STARTED);
+  const title = boxOf(textOf(cellOf(UNOPENED), UNOPENED));
+  const link = cellOf(STARTED).querySelector("a[data-pickable-link]");
+
+  expect({
+    tag: getComputedStyle(tag ?? document.body).borderTopLeftRadius,
+    title: title.top - coverBoxOf(UNOPENED).bottom,
+    layer: getComputedStyle(link ?? document.body, "::after").content,
+    disc:
+      cover.right -
+      boxOf(cellOf(STARTED).querySelector('a[href^="/read/"]')).right,
+  }).toEqual({ tag: "6px", title: 8, layer: "none", disc: 8 });
+});

@@ -432,6 +432,9 @@
   --spacing-continue-disc-small: 2rem;
   --spacing-downloaded-mark: 1.375rem;
   --spacing-compact-continue-lift: 3.25rem;
+  --spacing-compact-continue-clear: 2.75rem;
+  --spacing-continue-mark: 1.5rem;
+  --spacing-continue-mark-small: 1.25rem;
   --spacing-badge-inset-wide: 0.4375rem;
   --spacing-badge-block: 0.25rem;
   --spacing-badge-block-wide: 0.3125rem;
@@ -1854,6 +1857,16 @@
 
 @utility inset-bs-cover-end {
   inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-sm));
+}
+
+@utility inset-bs-cover-corner {
+  inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-xs));
+}
+
+@utility inset-bs-compact-cover-title {
+  inset-block-start: calc(
+    150cqi - var(--continue-disc) - var(--spacing-compact-continue-clear)
+  );
 }
 
 @utility inset-bs-stacked-cover-end {
