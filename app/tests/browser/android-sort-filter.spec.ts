@@ -506,10 +506,12 @@ test.describe(
         expect(chipBox.height).toBeCloseTo(CHIP_HEIGHT, 0);
         expect(chipBox.x).toBeCloseTo(CHIPS_ROW_START, 0);
         await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
-        await expect(chip).toHaveCSS("border-top-width", "1px");
+        await expect(chip).toHaveCSS("border-top-width", "0px");
         await expect(chip).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+          "box-shadow",
+          new RegExp(
+            `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
+          ),
         );
       });
 
