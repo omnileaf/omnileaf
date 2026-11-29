@@ -2252,10 +2252,10 @@ mod tests {
 
         drop(Database::open(&scratch.config).unwrap());
 
-        let counted: Vec<i64> = connection
-            .prepare("SELECT volume_count FROM series ORDER BY local_id")
+        let counted: Vec<(i64, i64)> = connection
+            .prepare("SELECT volume_count, chapter_books FROM series ORDER BY local_id")
             .unwrap()
-            .query_map([], |row| row.get(0))
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
@@ -2264,7 +2264,25 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!((counted, pending), (vec![5, 0], 0));
+        assert_eq!((counted, pending), (vec![(5, 1), (0, 1)], 0));
+    }
+
+    #[test]
+    fn refuses_a_negative_volume_count_under_the_renamed_column() {
+        let scratch = ScratchLibrary::new("volume-count-check");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (zeroblob(16), ?1, 'sample series 01', 'Sample Series 01', x'', 0)",
+                [SourceId::local().as_bytes()],
+            )
+            .unwrap();
+
+        let refused = connection.execute("UPDATE series SET volume_count = -1", []);
+
+        assert!(refused.is_err_and(|error| error.to_string().contains("CHECK constraint failed")));
     }
 
     #[test]
