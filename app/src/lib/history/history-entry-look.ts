@@ -7,6 +7,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
+import { ANDROID_PHONE_ICON_BUTTON_STATES } from "#lib/search/search-look.ts";
 
 export interface HistoryEntryLook {
   readonly title: string;
@@ -50,8 +51,7 @@ const ANDROID_LOOK: HistoryEntryLook = {
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
-  menuButton:
-    "flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target",
+  menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   cover: ANDROID_LIST_COVER,
   coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
 };

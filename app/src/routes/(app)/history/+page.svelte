@@ -346,7 +346,7 @@
   {#if matching.trim() !== ""}
     <EmptyState
       icon={Search}
-      class="android:max-medium:-mbe-xl android:max-medium:px-none"
+      class="android:max-medium:-mbe-xl android:max-medium:px-sm"
       title={m.history_no_match({ text: matching.trim() })}
       body={m.history_no_match_body()}
     />

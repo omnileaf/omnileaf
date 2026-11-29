@@ -420,6 +420,7 @@ test.describe(
 );
 
 const SCOPE_UNDER_BAR = 12;
+const HEADING_UNDER_SCOPE = 12;
 const FIRST_HEADING_UNDER_BAR = 8;
 const HEADING_HEIGHT = 44;
 const SECTION_GAP = 16;
@@ -432,6 +433,8 @@ const NOTHING_CENTRE_UNDER_BAR = 358;
 const SYSTEM_INSET = 24;
 const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
+const TOUCH_TARGET = 48;
+const SEARCH_BAR_HEIGHT = 72;
 const CLEAR_END = 4;
 const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
@@ -463,16 +466,18 @@ test.describe(
       const filters = await boxOf(
         sectionHeading(page, "Type a filter to narrow"),
       );
-      const lastSearchable = await boxOf(
-        page.getByText("Words inside books", { exact: true }).locator(".."),
+      const searchables = await boxOf(
+        page
+          .getByRole("region", { name: "You can search for" })
+          .getByRole("list"),
       );
 
       expect(searchFor.y - (await barEnd(page))).toBe(FIRST_HEADING_UNDER_BAR);
       expect(searchFor.height).toBe(HEADING_HEIGHT);
       expect(filters.height).toBe(HEADING_HEIGHT);
-      expect(
-        filters.y - (lastSearchable.y + lastSearchable.height),
-      ).toBeGreaterThanOrEqual(SECTION_GAP);
+      expect(filters.y - (searchables.y + searchables.height)).toBe(
+        SECTION_GAP,
+      );
     });
 
     test("sets each filter word in 14px type on a 24px chip with a 4px corner", async ({
@@ -488,7 +493,7 @@ test.describe(
       expect((await boxOf(word)).height).toBe(FILTER_WORD_HEIGHT);
     });
 
-    test("puts the scope chips 12px under the bar and the results heading 8px under them", async ({
+    test("puts the scope chips 12px under the bar and the results heading 12px under the chips", async ({
       page,
     }) => {
       const chips = await openSearch(page);
@@ -499,7 +504,9 @@ test.describe(
 
       expect(everything.y - (await barEnd(page))).toBe(SCOPE_UNDER_BAR);
       expect(heading.height).toBe(HEADING_HEIGHT);
-      expect(heading.y - (everything.y + everything.height)).toBe(12);
+      expect(heading.y - (everything.y + everything.height)).toBe(
+        HEADING_UNDER_SCOPE,
+      );
     });
 
     test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
@@ -589,6 +596,88 @@ test.describe(
             FIELD_CHIP_END,
         ),
       ).toBeLessThanOrEqual(1);
+    });
+
+    test("gives each typed filter's 24px cross a 48px target that misses its neighbour's", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" })
+        .fill("unread started sample");
+      const removes = [
+        page.getByRole("button", { name: "Remove the Unread filter" }),
+        page.getByRole("button", { name: "Remove the Started filter" }),
+      ];
+      const targets = [];
+
+      for (const remove of removes) {
+        const drawn = await boxOf(remove);
+        expect([drawn.width, drawn.height]).toEqual([
+          FIELD_CHIP_REMOVE,
+          FIELD_CHIP_REMOVE,
+        ]);
+        expect(await targetOf(remove)).toEqual({
+          width: TOUCH_TARGET,
+          height: TOUCH_TARGET,
+        });
+        const centre = drawn.x + drawn.width / 2;
+        targets.push([centre - TOUCH_TARGET / 2, centre + TOUCH_TARGET / 2]);
+      }
+      const [first, second] = targets;
+
+      expect(second?.[0] ?? 0).toBeGreaterThanOrEqual(first?.[1] ?? 0);
+    });
+
+    test("keeps the start screen still, its bar whole, while the field takes focus and text", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        localStorage.setItem(
+          "omnileaf.recentSearches",
+          JSON.stringify(
+            ["harbour gate", "unread manga", "Author A"].map((text) => ({
+              text,
+              atMs: Date.now(),
+            })),
+          ),
+        );
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      const scrolled = () =>
+        page.evaluate(() =>
+          Math.max(
+            window.scrollY,
+            ...[...document.querySelectorAll("*")].map(
+              (element) => element.scrollTop,
+            ),
+          ),
+        );
+
+      const bar = page.locator("[data-search-bar]");
+
+      expect((await boxOf(bar)).height).toBe(SEARCH_BAR_HEIGHT);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      ).toBe(0);
+      await field.focus();
+      expect(await scrolled()).toBe(0);
+      await field.pressSequentially("ha");
+      expect(await scrolled()).toBe(0);
     });
 
     test("ends the clear button 4px from the screen's edge", async ({

@@ -89,14 +89,17 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   chapterFind: "",
 };
 
+export const ANDROID_PHONE_ICON_BUTTON_STATES =
+  "not-disabled:hover:before:bg-transparent not-disabled:active:before:bg-transparent hover:tint-hover active:tint-pressed";
+
 const ANDROID_PHONE_FIND =
-  "relative text-muted block-native-button inline-native-button -me-lg before:absolute before:block-touch-target before:inline-touch-target";
+  "relative text-muted block-native-button inline-native-button -me-lg before:absolute before:inset-e-none before:block-touch-target before:inline-touch-target";
 
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   mark: "text-foreground",
   find: `flex shrink-0 items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
-  chapterFind: ANDROID_PHONE_FIND,
+  chapterFind: `${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
 };
 
 export const ANDROID_SEARCH_LOOK: SearchLook = {
@@ -249,8 +252,8 @@ export type FilterPlace = "token" | "field" | "row";
 
 export const ANDROID_SEARCH_VIEW = {
   ground:
-    "-ms-page-start -me-page-end isolate -mbs-page-top bg-native-search-view ps-page-start pe-page-end pbs-safe-top before:fixed before:inset-none before:-z-10 before:bg-native-search-view min-block-dvh",
-  bar: "-ms-page-start -me-page-end border-be border-native-button-outline-edge px-sm block-native-search-view-bar",
+    "-ms-page-start -me-page-end isolate -mbs-page-top -mbe-safe-bottom bg-native-search-view ps-page-start pe-page-end pbs-safe-top before:fixed before:inset-none before:-z-10 before:bg-native-search-view min-block-dvh",
+  bar: "-ms-page-start -me-page-end shrink-0 border-be border-native-button-outline-edge px-sm block-native-search-view-bar",
   field:
     "flex-1 gap-md rounded-none border-0 bg-transparent px-xs shadow-none block-auto min-inline-none min-block-none",
   back: "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target",

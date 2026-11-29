@@ -15,6 +15,7 @@ import { sampleSeries } from "./series-catalog.ts";
 
 const PHONE_WIDTH = 390;
 const FIND_BUTTON = 40;
+const TOUCH_TARGET = 48;
 
 const AWAY_AT = 1;
 const CATALOG = sampleSeries(2).map((series, index) =>
@@ -106,6 +107,43 @@ function notice(page: Page, title: string): Locator {
     .filter({ has: page.getByText(title, { exact: true }) });
 }
 
+async function pressedLook(
+  page: Page,
+  selector: string,
+): Promise<{ fill: string; behind: string; target: [number, number] }> {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("DOM.enable");
+  await devtools.send("CSS.enable");
+  const { root } = await devtools.send("DOM.getDocument");
+  const { nodeId } = await devtools.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector,
+  });
+  await devtools.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: ["active"],
+  });
+  const look = await page.locator(selector).evaluate((element) => {
+    const drawn = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const target = getComputedStyle(element, "::before");
+    const start = drawn.left + Number.parseFloat(target.left);
+    return {
+      fill:
+        style.backgroundImage === "none"
+          ? style.backgroundColor
+          : style.backgroundImage,
+      behind: target.backgroundColor,
+      target: [start, start + Number.parseFloat(target.width)] as [
+        number,
+        number,
+      ],
+    };
+  });
+  await devtools.detach();
+  return look;
+}
+
 test.describe(
   "a series or chapter that isn't connected in an Android phone's search",
   { tag: "@native" },
@@ -192,6 +230,25 @@ test.describe(
           "color",
           await tokenColour(page, "--color-muted"),
         );
+      }
+    });
+
+    test("presses each away row's find button as a 40px circle, its target on screen", async ({
+      page,
+    }) => {
+      await search(page);
+      const finds = [
+        `button[aria-label="Find the folder for ${AWAY_TITLE}"]`,
+        `[role="option"] [title="Find the folder"]`,
+      ];
+
+      for (const find of finds) {
+        const { fill, behind, target } = await pressedLook(page, find);
+        expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+        expect(behind).toBe("rgba(0, 0, 0, 0)");
+        expect(target[1] - target[0]).toBe(TOUCH_TARGET);
+        expect(target[0]).toBeGreaterThanOrEqual(0);
+        expect(target[1]).toBeLessThanOrEqual(PHONE_WIDTH);
       }
     });
 

@@ -30,7 +30,9 @@ const MENU_ICON = 20;
 const MORE_BUTTON = 40;
 const MORE_END_INSET = 12;
 const CLEAR_END_INSET = 4;
-const EMPTY_TITLE_LINE = 28;
+const TOUCH_TARGET = 48;
+const EMPTY_INSET = 24;
+const EMPTY_TITLE_GAP = 16;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
@@ -96,6 +98,43 @@ async function expectTrackAcrossTheColumn(
 
   expect(track.x).toBe(column.x);
   expect(track.width).toBe(column.width);
+}
+
+async function pressedLook(
+  page: Page,
+  selector: string,
+): Promise<{ fill: string; behind: string; target: [number, number] }> {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("DOM.enable");
+  await devtools.send("CSS.enable");
+  const { root } = await devtools.send("DOM.getDocument");
+  const { nodeId } = await devtools.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector,
+  });
+  await devtools.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: ["active"],
+  });
+  const look = await page.locator(selector).evaluate((element) => {
+    const drawn = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const target = getComputedStyle(element, "::before");
+    const start = drawn.left + Number.parseFloat(target.left);
+    return {
+      fill:
+        style.backgroundImage === "none"
+          ? style.backgroundColor
+          : style.backgroundImage,
+      behind: target.backgroundColor,
+      target: [start, start + Number.parseFloat(target.width)] as [
+        number,
+        number,
+      ],
+    };
+  });
+  await devtools.detach();
+  return look;
 }
 
 test.describe("History on an Android phone", { tag: "@native" }, () => {
@@ -225,6 +264,21 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(moreBox.height).toBe(MORE_BUTTON);
     expect(PHONE.width - (moreBox.x + moreBox.width)).toBe(MORE_END_INSET);
     expect(menuBox.x + menuBox.width).toBeCloseTo(moreBox.x + moreBox.width, 0);
+  });
+
+  test("presses an entry's more button as a 40px circle with a 48px target", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const { fill, behind, target } = await pressedLook(
+      page,
+      'button[aria-label="More for Volume 4"]',
+    );
+
+    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+    expect(behind).toBe("rgba(0, 0, 0, 0)");
+    expect(target[1] - target[0]).toBe(TOUCH_TARGET);
+    expect(target[1]).toBeLessThanOrEqual(PHONE.width);
   });
 
   test("spans each entry's progress track across the text column", async ({
@@ -475,7 +529,9 @@ test.describe(
       test.skip(platform !== "android", "Android's empty History");
     });
 
-    test("says nothing matches on one line", async ({ page }) => {
+    test("insets the no-match note 24px from each edge, its heading on 28px lines 16px above the words", async ({
+      page,
+    }) => {
       await openHistory(page);
       await page.getByRole("button", { name: "Search History" }).click();
       await page
@@ -484,9 +540,26 @@ test.describe(
       const title = page.getByRole("heading", {
         name: "Nothing in History matches “harbor”",
       });
-
       await expect(title).toBeVisible();
-      expect((await boxOf(title)).height).toBe(EMPTY_TITLE_LINE);
+      const insets = await page
+        .locator('[data-slot="empty"]')
+        .evaluate((note) => {
+          const box = note.getBoundingClientRect();
+          const style = getComputedStyle(note);
+          return [
+            box.left + Number.parseFloat(style.paddingLeft),
+            window.innerWidth -
+              (box.right - Number.parseFloat(style.paddingRight)),
+          ];
+        });
+      const titleBox = await boxOf(title);
+      const words = await boxOf(
+        page.getByText("History searches series and book titles."),
+      );
+
+      expect(insets).toEqual([EMPTY_INSET, EMPTY_INSET]);
+      await expect(title).toHaveCSS("line-height", "28px");
+      expect(words.y - (titleBox.y + titleBox.height)).toBe(EMPTY_TITLE_GAP);
     });
 
     test("ends the clear button 4px from the screen's edge", async ({
