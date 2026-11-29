@@ -171,6 +171,7 @@ export class ReaderSettings {
   readonly #ownStored: StoredPreference;
   readonly #scopeStored: StoredPreference;
   readonly #speedSavedForStored: StoredPreference;
+  #isScopeChosen = false;
 
   constructor(
     store: PreferenceStore | undefined,
@@ -192,7 +193,9 @@ export class ReaderSettings {
     );
     this.#shared = { ...DEFAULT_LOOK, ...lookIn(this.#sharedStored.read()) };
     this.#own = lookIn(this.#ownStored.read());
-    this.scope = scopeIn(this.#scopeStored.read()) ?? startingScope;
+    const chosenScope = scopeIn(this.#scopeStored.read());
+    this.#isScopeChosen = chosenScope !== undefined;
+    this.scope = chosenScope ?? startingScope;
     this.speedSavedFor =
       this.#speedSavedForStored.read() === "all" ? "all" : "series";
   }
@@ -206,6 +209,9 @@ export class ReaderSettings {
   }
 
   change<Key extends ScopedLookKey>(key: Key, value: ReaderLook[Key]): void {
+    if (!this.#isScopeChosen) {
+      this.applyTo(this.scope);
+    }
     if (this.scope === "series") {
       this.#keepOwn({ ...this.#own, [key]: value });
     } else {
@@ -215,6 +221,7 @@ export class ReaderSettings {
 
   applyTo(scope: SettingsScope): void {
     this.scope = scope;
+    this.#isScopeChosen = true;
     this.#scopeStored.writeIfPossible(scope);
   }
 

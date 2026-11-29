@@ -4,6 +4,7 @@ import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
+  MEDIUM_MIN_WIDTH,
   settle,
   test,
   viewportOf,
@@ -18,6 +19,8 @@ import {
 
 const ALL_SERIES_KEY = "omnileaf.readerSettings.all";
 const THIS_SERIES_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
+const SETTINGS_KEY_PREFIX = "omnileaf.readerSettings.";
+const LANDSCAPE = { width: 844, height: 390 };
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -51,12 +54,16 @@ async function stored(page: Page, key: string): Promise<unknown> {
   return value === null ? null : JSON.parse(value);
 }
 
+function background(panel: Locator, name: string): Locator {
+  return panel
+    .getByRole("radio", { name: new RegExp(`^${name}`) })
+    .filter({ visible: true });
+}
+
 async function chooseBackground(panel: Locator, name: string): Promise<void> {
-  const background = panel.getByRole("radio", {
-    name: new RegExp(`^${name}`),
-  });
-  await background.click();
-  await expect(background).toBeChecked();
+  const choice = background(panel, name);
+  await choice.click();
+  await expect(choice).toBeChecked();
 }
 
 test.describe("Where reading settings apply", { tag: "@native" }, () => {
@@ -65,7 +72,7 @@ test.describe("Where reading settings apply", { tag: "@native" }, () => {
     platform,
   }) => {
     const isAndroidPhone =
-      platform === "android" && viewportOf(page).width < EXPANDED_MIN_WIDTH;
+      platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
 
     const panel = await openSettings(page);
 
@@ -120,6 +127,56 @@ test.describe(
         background: "white",
       });
       expect(await stored(page, THIS_SERIES_KEY)).toEqual(thisSeriesBefore);
+    });
+
+    test("keeps a change made in portrait under This series once the phone is turned", async ({
+      page,
+    }) => {
+      const portrait = viewportOf(page);
+      const panel = await openSettings(page);
+      await chooseBackground(panel, "Grey");
+
+      await page.setViewportSize(LANDSCAPE);
+      const turned = await openSettings(page);
+
+      await expect(scope(turned, "This series")).toBeChecked();
+      await expect(background(turned, "Grey")).toBeChecked();
+      await page.setViewportSize(portrait);
+      const back = await openSettings(page);
+      await expect(background(back, "Grey")).toBeChecked();
+    });
+
+    test("keeps a change made in landscape under All series once the phone is turned back", async ({
+      page,
+    }) => {
+      const portrait = viewportOf(page);
+      await page.setViewportSize(LANDSCAPE);
+      const panel = await openSettings(page);
+      await expect(scope(panel, "All series")).toBeChecked();
+      await chooseBackground(panel, "White");
+
+      await page.setViewportSize(portrait);
+      const turned = await openSettings(page);
+
+      await expect(scope(turned, "All series")).toBeChecked();
+      await expect(background(turned, "White")).toBeChecked();
+    });
+
+    test("stores nothing when the sheet is only opened and closed", async ({
+      page,
+    }) => {
+      const panel = await openSettings(page);
+
+      await page.keyboard.press("Escape");
+
+      await expect(panel).toBeHidden();
+      expect(
+        await page.evaluate(
+          (prefix) =>
+            Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
+          SETTINGS_KEY_PREFIX,
+        ),
+      ).toEqual([]);
     });
   },
 );
