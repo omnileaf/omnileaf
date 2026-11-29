@@ -50,6 +50,8 @@ const ANDROID_LOOK: HistoryEntryLook = {
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
+  menuButton:
+    "flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target",
   cover: ANDROID_LIST_COVER,
   coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
 };

@@ -26,6 +26,9 @@ const STATUS_BAR_HEIGHT = 24;
 const BAR_START = 12;
 const BAR_END_INSET = 8;
 const MENU_REACH = 80;
+const MENU_ICON = 20;
+const MORE_BUTTON = 40;
+const MORE_END_INSET = 12;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
@@ -186,6 +189,40 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const moreBox = await more.boundingBox();
     const menuBox = await menu.boundingBox();
     expect(menuBox?.y).toBeLessThan((moreBox?.y ?? 0) + MENU_REACH);
+  });
+
+  test("lists the entry's actions with 20px muted icons and no rule before Remove", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "More for Volume 4" }).click();
+    const menu = page.getByRole("menu");
+    const icons = menu.getByRole("menuitem").locator("[data-icon]");
+
+    await expect(menu.getByRole("separator")).toHaveCount(0);
+    await expect(icons).toHaveCount(3);
+    for (const icon of await icons.all()) {
+      await expect(icon).toHaveCSS("width", `${String(MENU_ICON)}px`);
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    }
+  });
+
+  test("draws each entry's more button 40px wide, 12px from the edge, ending the menu at its edge", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const more = page.getByRole("button", { name: "More for Volume 4" });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menuBox = await boxOf(page.getByRole("menu"));
+
+    expect(moreBox.width).toBe(MORE_BUTTON);
+    expect(moreBox.height).toBe(MORE_BUTTON);
+    expect(PHONE.width - (moreBox.x + moreBox.width)).toBe(MORE_END_INSET);
+    expect(menuBox.x + menuBox.width).toBeCloseTo(moreBox.x + moreBox.width, 0);
   });
 
   test("spans each entry's progress track across the text column", async ({
