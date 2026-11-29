@@ -479,5 +479,30 @@ test.describe(
       await expect(hint).toHaveCSS("font-size", "12px");
       await expect(hint).toHaveCSS("line-height", "16px");
     });
+
+    test("offers Learn my reading speed among the choices, on until turned off", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, /^Skip/);
+      const speed = page
+        .getByRole("main")
+        .getByRole("switch", { name: "Learn my reading speed" });
+
+      await expect(speed).toBeChecked();
+      await expect(speed).toHaveAccessibleDescription(
+        "For time left and auto scroll at your pace.",
+      );
+      await speed.click();
+
+      await expect(speed).not.toBeChecked();
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("omnileaf.smartFeatures"),
+        ),
+      ).toContain('"learnsReadingSpeed":false');
+    });
   },
 );
