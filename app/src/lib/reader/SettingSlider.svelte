@@ -7,20 +7,23 @@
   import { ANDROID_PHONE_LOOK } from "./page-slider-look.ts";
   import ProgressSlider from "./ProgressSlider.svelte";
 
-  const STEP = 1;
-  const LOWEST = 0;
-  const HIGHEST = 100;
   const ANDROID_ROOT = "flex flex-none touch-none select-none";
   const ANDROID_INPUT = "block-touch-target";
 
   let {
     labelledBy,
     value,
+    min,
+    max,
+    step,
     class: className,
     onChange,
   }: {
     labelledBy: string;
     value: number;
+    min: number;
+    max: number;
+    step: number;
     class?: string | undefined;
     onChange: (value: number) => void;
   } = $props();
@@ -32,9 +35,9 @@
   <ProgressSlider
     look={ANDROID_PHONE_LOOK}
     {value}
-    min={LOWEST}
-    max={HIGHEST}
-    step={STEP}
+    {min}
+    {max}
+    {step}
     dir={getTextDirection()}
     {labelledBy}
     inputClass={ANDROID_INPUT}
@@ -45,9 +48,9 @@
   <Slider
     aria-labelledby={labelledBy}
     class={className}
-    min={LOWEST}
-    max={HIGHEST}
-    step={STEP}
+    {min}
+    {max}
+    {step}
     bind:value={() => value, onChange}
   />
 {/if}

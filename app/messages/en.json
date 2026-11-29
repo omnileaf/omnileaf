@@ -2708,7 +2708,6 @@
     }
   ],
   "reading_long_strip_speed_help": "The speed every long strip starts at, from {slowest} to {fastest} screens a minute. Change it while reading and that series keeps its own.",
-  "reader_auto_scroll_rate": "Screens a minute",
   "reader_auto_scroll_rate_value": "Screens a minute: {count}",
   "reader_save_speed_for": "Save the speed for",
   "reader_speed_saved_for_series": "Saved for {series} only. {slowest} to {fastest} screens a minute.",
