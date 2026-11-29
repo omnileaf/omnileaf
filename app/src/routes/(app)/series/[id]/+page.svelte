@@ -606,7 +606,14 @@
                     {sections}
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)
-                      ? chaptersOnlyHeading(found.overview, listing.direction)
+                      ? chaptersOnlyHeading(
+                          {
+                            ...found.overview,
+                            chapterCount:
+                              found.overview.sections[0]?.bookCount ?? 0,
+                          },
+                          listing.direction,
+                        )
                       : seriesBooksHeading(found.overview)}
                     listing={listed}
                     onListing={choose}

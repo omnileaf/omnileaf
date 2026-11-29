@@ -51,7 +51,7 @@ test("heads with how many are read the chapters of a volume their file names num
 
 test("heads a series of chapters alone with their count, newest first", () => {
   const heading = chaptersOnlyHeading(
-    { bookCount: 142, readCount: 137 },
+    { chapterCount: 142, readCount: 137, bookmarkCount: 0 },
     "descending",
   );
 
@@ -61,9 +61,18 @@ test("heads a series of chapters alone with their count, newest first", () => {
   });
 });
 
+test("keeps the bookmarks in a chapters heading once any are", () => {
+  const heading = chaptersOnlyHeading(
+    { chapterCount: 154, readCount: 147, bookmarkCount: 1 },
+    "descending",
+  );
+
+  expect(heading.line).toBe("Newest first · 147 read · 1 bookmarked");
+});
+
 test("leaves the order out of a chapters heading in reading order", () => {
   const heading = chaptersOnlyHeading(
-    { bookCount: 12, readCount: 11 },
+    { chapterCount: 12, readCount: 11, bookmarkCount: 0 },
     "ascending",
   );
 
