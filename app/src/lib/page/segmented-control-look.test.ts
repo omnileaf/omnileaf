@@ -60,6 +60,7 @@ function track(): HTMLElement {
 
 afterEach(() => {
   document.body.style.inlineSize = "";
+  delete document.documentElement.dataset.textSize;
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   followDisplayModes({ contrast: undefined, transparency: undefined });
@@ -225,6 +226,63 @@ test("keeps the board's 16 either side, a 48 target and every name whole once an
     expect(getComputedStyle(segment(name)).paddingInlineEnd).toBe("16px");
     expect(touchTargetOf(name)).toBeGreaterThanOrEqual(48);
     expect(isLabelWhole(name)).toBe(true);
+  }
+});
+
+const SHELVES = ["any", "unread", "long", "read"] as const;
+
+const SHELF_LABELS = {
+  any: () => "Any",
+  unread: () => "Unread",
+  long: () => "Uncategorisedbooks",
+  read: () => "Read",
+};
+
+async function renderShelfChoice(): Promise<void> {
+  const heading = document.createElement("h2");
+  heading.id = "shelf-heading";
+  heading.textContent = "Shelf";
+  document.body.append(heading);
+  await render(SegmentedControl<(typeof SHELVES)[number]>, {
+    options: SHELVES,
+    labels: SHELF_LABELS,
+    chosen: "any",
+    labelledBy: "shelf-heading",
+    onChoose: () => undefined,
+  });
+}
+
+function namePastPadding(name: string): number {
+  const reserved = segment(name).querySelector(
+    ':scope > span > span[aria-hidden="true"]',
+  );
+  if (reserved === null) {
+    throw new Error(`the ${name} segment reserves no room for its name`);
+  }
+  const room = reserved.getBoundingClientRect();
+  const box = segment(name).getBoundingClientRect();
+  const style = getComputedStyle(segment(name));
+  return Math.max(
+    box.left + Number.parseFloat(style.paddingInlineStart) - room.left,
+    room.right - (box.right - Number.parseFloat(style.paddingInlineEnd)),
+  );
+}
+
+test("keeps a long word within its padding once an Android phone row of four wraps at the largest text", async () => {
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.textSize = "largest";
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderShelfChoice();
+  const widest =
+    segment("Uncategorisedbooks")
+      .querySelector(":scope > span")
+      ?.getBoundingClientRect().width ?? 0;
+
+  await squeezeTo(2 * (widest + 2 * 12) + 2 + 4);
+
+  for (const name of ["Any", "Unread", "Uncategorisedbooks", "Read"]) {
+    expect(namePastPadding(name)).toBeLessThanOrEqual(0.5);
   }
 });
 

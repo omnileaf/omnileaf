@@ -230,8 +230,16 @@
   let ruler: HTMLElement | undefined = $state();
   let roomyRuler: HTMLElement | undefined = $state();
   let fittedColumns: number | undefined = $state();
-  let isRoomy = $state(true);
-  const columns = $derived(fittedColumns ?? options.length);
+  let roomyColumns: number | undefined = $state();
+  const isRoomy = $derived(
+    roomyColumns === undefined || roomyColumns === options.length,
+  );
+  const columns = $derived.by(() => {
+    const tightest = fittedColumns ?? options.length;
+    return tightest === options.length || roomyColumns === undefined
+      ? tightest
+      : roomyColumns;
+  });
   const isOneRow = $derived(columns === options.length);
   const segmentFace = $derived(isRoomy || !isOneRow ? face : rulerFace);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
@@ -266,9 +274,13 @@
       track,
       roomyRuler,
       (fitted) => {
-        isRoomy = fitted === options.length;
+        roomyColumns = fitted;
       },
-      { room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined },
+      {
+        fitsOneRowByWidest,
+        spansLastRow,
+        room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
+      },
     );
   });
 
