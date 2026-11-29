@@ -25,6 +25,16 @@ function screenDrawnMoving(): HTMLDivElement {
   return screen;
 }
 
+function emptyScreen(): HTMLDivElement {
+  const screen = document.createElement("div");
+  screen.style.cssText = `block-size: ${String(SCREEN_HEIGHT)}px; overflow-y: auto`;
+  document.body.append(screen);
+  onTestFinished(() => {
+    screen.remove();
+  });
+  return screen;
+}
+
 function handleIn(screen: HTMLElement): Element | null {
   return screen.querySelector("[data-fast-scroll-handle]");
 }
@@ -141,4 +151,21 @@ test("leaves its handle's style alone when its screen moves away and back within
   await tick();
 
   expect(restyles()).toBe(0);
+});
+
+test("offers its handle once the covers under it are measured, a frame after their count is known", async () => {
+  const screen = emptyScreen();
+  const { container } = await render(
+    FastScroll,
+    { total: 100, letterAt: () => "A" },
+    { baseElement: screen },
+  );
+  const covers = document.createElement("div");
+  container.append(covers);
+  await nextFrame();
+  expect(handleIn(screen)).toBeNull();
+
+  covers.style.blockSize = `${String(SCREEN_HEIGHT * SCREENS_OF_CONTENT)}px`;
+
+  await expect.poll(() => handleIn(screen)).not.toBeNull();
 });

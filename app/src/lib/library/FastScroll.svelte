@@ -118,6 +118,14 @@
     };
   }
 
+  function followLengthOf(page: Element): () => void {
+    const growth = new ResizeObserver(follow);
+    growth.observe(page);
+    return () => {
+      growth.disconnect();
+    };
+  }
+
   function grab(event: PointerEvent): void {
     if (event.button !== 0 || handle === null) {
       return;
@@ -172,8 +180,13 @@
       ),
     );
     const stopFollowingPlacement = followPlacementAround(anchor);
+    const stopFollowingLength =
+      anchor.parentElement === null
+        ? undefined
+        : followLengthOf(anchor.parentElement);
     return () => {
       stopFollowingPlacement();
+      stopFollowingLength?.();
       target.removeEventListener("scroll", follow);
       window.removeEventListener("resize", follow);
       for (const stop of stopFollowingMoves) {
