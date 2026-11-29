@@ -71,7 +71,10 @@
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
-  import { seriesBooksHeading } from "#lib/series/books-heading.ts";
+  import {
+    chaptersOnlyHeading,
+    seriesBooksHeading,
+  } from "#lib/series/books-heading.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -90,6 +93,7 @@
   } from "#lib/series/series-stand-ins.ts";
   import {
     firstDirection,
+    isChaptersOnly,
     type ListingChange,
     sectionListing,
   } from "#lib/series-sections/section-listing.ts";
@@ -570,6 +574,8 @@
               sections={found.overview.sections}
               missingVolumes={found.overview.missingVolumes}
               lastVolume={found.overview.lastVolume}
+              volumesRead={found.overview.volumesRead}
+              readCount={found.overview.readCount}
               chapterVolumes={{
                 counts: found.chapterVolumes,
                 pageOf: volumePage,
@@ -591,7 +597,9 @@
                     books={loadedBooks}
                     {sections}
                     seriesTitle={overview.title}
-                    heading={seriesBooksHeading(found.overview)}
+                    heading={isAndroidPhone && isChaptersOnly(sections)
+                      ? chaptersOnlyHeading(found.overview, listing.direction)
+                      : seriesBooksHeading(found.overview)}
                     {listing}
                     onListing={choose}
                     isComplete={books.list.isComplete}

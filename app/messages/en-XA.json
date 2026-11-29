@@ -2163,6 +2163,8 @@
   "series_sort": "⟦Šöŕţ: {order}······⟧",
   "series_order_first_first": "⟦Íñ öŕðéŕ····⟧",
   "series_order_last_first": "⟦Ļášţ ƒíŕšţ····⟧",
+  "series_order_newest_first": "⟦Ñéŵéšţ ƒíŕšţ·····⟧",
+  "series_ordered_line": "⟦{order} · {line}·······⟧",
   "series_column_book": "⟦Ɓööķ··⟧",
   "series_column_added": "⟦Áððéð··⟧",
   "series_column_progress": "⟦Þŕöĝŕéšš····⟧",
@@ -2241,6 +2243,30 @@
       "declarations": ["input read", "local formattedRead = read: number"],
       "match": {
         "*": "⟦{formattedRead} ŕéáð········⟧"
+      }
+    }
+  ],
+  "series_in_folder_and_read": [
+    {
+      "declarations": [
+        "input inFolder",
+        "input read",
+        "local formattedInFolder = inFolder: number",
+        "local formattedRead = read: number"
+      ],
+      "match": {
+        "*": "⟦{formattedInFolder} íñ ţĥé ƒöļðéŕ · {formattedRead} ŕéáð·······················⟧"
+      }
+    }
+  ],
+  "series_after_volume": [
+    {
+      "declarations": [
+        "input number",
+        "local formattedNumber = number: number"
+      ],
+      "match": {
+        "*": "⟦Áƒţéŕ Ṽöļûɱé {formattedNumber}············⟧"
       }
     }
   ],

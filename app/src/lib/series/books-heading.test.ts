@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { seriesBooksHeading, volumeBooksHeading } from "./books-heading.ts";
+import {
+  chaptersOnlyHeading,
+  seriesBooksHeading,
+  volumeBooksHeading,
+} from "./books-heading.ts";
 
 test("heads a series' books with their count and how many are read", () => {
   const heading = seriesBooksHeading({
@@ -43,4 +47,25 @@ test("heads with how many are read the chapters of a volume their file names num
   });
 
   expect(heading).toEqual({ title: "4 chapters", line: "1 read" });
+});
+
+test("heads a series of chapters alone with their count, newest first", () => {
+  const heading = chaptersOnlyHeading(
+    { bookCount: 142, readCount: 137, bookmarkCount: 0 },
+    "descending",
+  );
+
+  expect(heading).toEqual({
+    title: "142 chapters",
+    line: "Newest first · 137 read",
+  });
+});
+
+test("leaves the order and the bookmarks out of a chapters heading in reading order", () => {
+  const heading = chaptersOnlyHeading(
+    { bookCount: 12, readCount: 11, bookmarkCount: 1 },
+    "ascending",
+  );
+
+  expect(heading).toEqual({ title: "12 chapters", line: "11 read" });
 });
