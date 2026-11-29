@@ -167,7 +167,9 @@ test("keeps a danger item's icon in the danger ink on an Android phone", async (
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
 
-  expect(style(leadingIconOf("Delete")).color).toBe(style(item("Delete")).color);
+  expect(style(leadingIconOf("Delete")).color).toBe(
+    style(item("Delete")).color,
+  );
 });
 
 test("keeps an Android tablet's menu icons at 16 in the label's ink", async () => {
