@@ -45,22 +45,26 @@ export function volumeBooksHeading({
 }
 
 export interface ChapterCounts {
+  readonly bookCount: number;
   readonly chapterCount: number;
   readonly readCount: number;
   readonly bookmarkCount: number;
 }
 
 export function chaptersOnlyHeading(
-  { chapterCount, readCount, bookmarkCount }: ChapterCounts,
+  { bookCount, chapterCount, readCount, bookmarkCount }: ChapterCounts,
   direction: SortDirection,
 ): BooksHeading {
-  const { line } = seriesBooksHeading({
-    bookCount: chapterCount,
+  const { title, line } = seriesBooksHeading({
+    bookCount,
     readCount,
     bookmarkCount,
   });
   return {
-    title: m.series_chapter_count({ count: chapterCount }),
+    title:
+      chapterCount === bookCount
+        ? m.series_chapter_count({ count: chapterCount })
+        : title,
     line:
       direction === "descending"
         ? m.series_ordered_line({
