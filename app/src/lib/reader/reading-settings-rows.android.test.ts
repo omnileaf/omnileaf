@@ -162,3 +162,39 @@ test("keeps the other platforms' switch rows in the small type", async () => {
   );
   expect(crop.getBoundingClientRect().width).toBeLessThan(sheet().width);
 });
+
+const SLIDER_INSET = 16;
+
+function sliderRoot(name: string | RegExp): HTMLElement {
+  return asElement(
+    page.getByRole("slider", { name }).element().closest("[data-slider-root]"),
+  );
+}
+
+function expectAboveAcrossTheSheet(label: string, name: string | RegExp): void {
+  const slider = sliderRoot(name).getBoundingClientRect();
+  const title = asElement(
+    page.getByText(label, { exact: true }).element(),
+  ).getBoundingClientRect();
+
+  expect(title.bottom).toBeLessThanOrEqual(slider.top);
+  expect(title.left - sheet().left).toBeCloseTo(SLIDER_INSET, 0);
+  expect(slider.left - sheet().left).toBeCloseTo(SLIDER_INSET, 0);
+  expect(sheet().right - slider.right).toBeCloseTo(SLIDER_INSET, 0);
+}
+
+test("puts Brightness and Warmth above sliders as wide as the sheet's rows", async () => {
+  await openSheet();
+
+  expectAboveAcrossTheSheet("Brightness", "Brightness");
+  expectAboveAcrossTheSheet("Warmth", "Warmth");
+});
+
+test("puts Screens a minute above a Material slider as wide as the sheet's rows", async () => {
+  await openSheet();
+  await page.getByRole("combobox", { name: "Reading mode" }).click();
+  await page.getByRole("option", { name: "Long strip", exact: true }).click();
+  await page.getByRole("radio", { name: /^Set speed/ }).click();
+
+  expectAboveAcrossTheSheet("Screens a minute: 3", /^Screens a minute/);
+});

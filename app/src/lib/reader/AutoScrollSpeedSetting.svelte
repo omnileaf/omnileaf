@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { Slider } from "#lib/components/ui/slider/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import {
@@ -10,18 +9,23 @@
   } from "./reader-settings.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import SettingSlider from "./SettingSlider.svelte";
+  import { type SliderLayout, sliderLayoutLook } from "./slider-layout.ts";
 
   let {
     settings,
     seriesTitle,
     control,
+    sliders,
   }: {
     settings: ReaderSettings;
     seriesTitle: string;
     control: SettingChoiceControl;
+    sliders: SliderLayout;
   } = $props();
 
   const id = $props.id();
+  const look = $derived(sliderLayoutLook(sliders));
 
   const range = $derived({
     slowest: SCREENS_PER_MINUTE.slowest,
@@ -30,25 +34,20 @@
   });
 </script>
 
-<div
-  class="grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row"
->
+<div class={look.row}>
   <p id="{id}-rate" class="text-small font-medium">
     {m.reader_auto_scroll_rate_value({ count: settings.speed })}
   </p>
-  <Slider
-    aria-labelledby="{id}-rate"
-    aria-label={m.reader_auto_scroll_rate()}
-    class="inline-setting-control"
+  <SettingSlider
+    labelledBy="{id}-rate"
+    class={look.control}
     min={SCREENS_PER_MINUTE.slowest}
     max={SCREENS_PER_MINUTE.fastest}
     step={SCREENS_PER_MINUTE.step}
-    bind:value={
-      () => settings.speed,
-      (screens: number) => {
-        settings.changeSpeed(screens);
-      }
-    }
+    value={settings.speed}
+    onChange={(screens: number) => {
+      settings.changeSpeed(screens);
+    }}
   />
 </div>
 <SettingChoice

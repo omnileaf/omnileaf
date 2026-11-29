@@ -101,7 +101,7 @@
         <CropBordersSwitch {settings} look={switchRow} />
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <LightSliders
-          isInRows
+          layout={content.sliders}
           showsWarmth={false}
           light={look.light}
           onChange={(light: ReaderLight) => {
@@ -141,7 +141,12 @@
           </p>
         </SettingChoice>
         {#if autoScrollChoice === "set"}
-          <AutoScrollSpeedSetting {settings} {seriesTitle} {control} />
+          <AutoScrollSpeedSetting
+            {settings}
+            {seriesTitle}
+            {control}
+            sliders={content.sliders}
+          />
         {/if}
         <SheetSwitchRow
           label={m.reader_pause_at_end()}
@@ -289,7 +294,7 @@
         <span class={content.heading}>{m.reader_light_title()}</span>
       </legend>
       <LightSliders
-        isInRows
+        layout={content.sliders}
         light={look.light}
         onChange={(light: ReaderLight) => {
           settings.change("light", light);

@@ -76,6 +76,7 @@
         {settings}
         {seriesTitle}
         control={content.control}
+        sliders={content.sliders}
       />
     </div>
   </DrawerContent>
