@@ -37,6 +37,8 @@ const READY_HEADING_TOP = OPEN_STEP_TOP + READY_MARK_SIZE + 8 + HERO_GAP;
 const EMPTY_ICON_SIZE = 32;
 const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
+const STEP_CONTENT_TOP = 252;
+const HOME_CARD_HEIGHT = THREE_LINE_ROW + 3 * TWO_LINE_ROW;
 
 const HOME: WireFolder = {
   id: "1",
@@ -259,5 +261,29 @@ test.describe(
         READY_HEADING_TOP,
       );
     });
+
+    test("draws the home folder card as outlined list items on the page", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      const card = page.getByRole("region", { name: "Home folder" });
+      const icon = card.locator('[data-icon="folder"]');
+
+      expect(await boxOf(card)).toMatchObject({
+        y: STEP_CONTENT_TOP,
+        height: HOME_CARD_HEIGHT,
+      });
+      await expect(card).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--color-background"),
+      );
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      expect(await topOf(icon)).toBe(STEP_CONTENT_TOP + THREE_LINE_ICON_INSET);
+    });
+
   },
 );
