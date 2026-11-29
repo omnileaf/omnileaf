@@ -934,7 +934,8 @@
     }
     const isOn = !isBookmarked;
     const pages = spread.filter((page) => bookmarks.has(page) !== isOn);
-    if ((await keepBookmarks(bookmarks, pages, isOn)) && !chrome.isOnPhone) {
+    const isQuiet = isOn && chrome.isOnPhone;
+    if ((await keepBookmarks(bookmarks, pages, isOn)) && !isQuiet) {
       notices.offerUndo({
         title: pagesWord(pages, isOn),
         undo: () => {
