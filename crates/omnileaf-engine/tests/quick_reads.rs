@@ -14,8 +14,8 @@ use std::{fs, path::Path, time::Duration};
 
 use omnileaf_engine::{
     CategoryId, DetailEdits, FolderId, FolderKind, LabelChanges, Library, LibraryFilter,
-    LibraryListing, LibrarySearch, OpenedBook, ProbedFormat, ResourceRouter, SeriesBookListing,
-    SeriesId, SeriesPage, SmartFilter, UtcOffset,
+    LibraryListing, LibrarySearch, OpenedBook, ProbedFormat, ReadingArrival, ResourceRouter,
+    SeriesBookListing, SeriesId, SeriesPage, SmartFilter, UtcOffset,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_jpeg};
 use stepped_clock::SteppedClock;
@@ -115,7 +115,12 @@ impl Shelf {
     async fn read_on(&self, title: &str, pages: u32, seconds_a_page: u64) {
         let opened = self.open(title).await;
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         for page in opened.start_page + 1..=opened.start_page + pages {

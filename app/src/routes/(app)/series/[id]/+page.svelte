@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    RefreshCw,
+    TriangleAlert,
+    Unplug,
+  } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -330,14 +335,30 @@
     const changing = all.list.items
       .filter((book) => (book.reading.state === "read") !== (read === "read"))
       .map((book) => book.id);
-    if (changing.length > 0 && (await bookCommands.mark(changing, read))) {
-      notices.offerUndo({
-        title: markedTitle(read, changing.length),
-        undo: () => {
-          void bookCommands.mark(changing, opposite(read));
-        },
+    if (changing.length === 0 || !(await markOrSay(changing, read))) {
+      return;
+    }
+    notices.offerUndo({
+      title: markedTitle(read, changing.length),
+      undo: () => {
+        void markOrSay(changing, opposite(read));
+      },
+    });
+  }
+
+  async function markOrSay(
+    books: SeriesBook["id"][],
+    read: ReadMark,
+  ): Promise<boolean> {
+    const isMarked = await bookCommands.mark(books, read);
+    if (!isMarked) {
+      notices.show({
+        tone: "warning",
+        icon: TriangleAlert,
+        title: m.series_mark_failed(),
       });
     }
+    return isMarked;
   }
 
   $effect(() => {
@@ -632,6 +653,7 @@
                     onMark={bookCommands.mark}
                     onBookmark={bookCommands.bookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
+                    onRestoreBookmarks={bookCommands.restoreBookmarks}
                     onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}

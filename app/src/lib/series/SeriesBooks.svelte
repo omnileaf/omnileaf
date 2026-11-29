@@ -79,6 +79,7 @@
     onMark,
     onBookmark,
     onRemoveBookmarks,
+    onRestoreBookmarks,
     onBookmarkFirstPage,
     onRemove,
     onShowInFolder,
@@ -101,6 +102,7 @@
     onMark: SeriesBookCommands["mark"];
     onBookmark: SeriesBookCommands["bookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
+    onRestoreBookmarks: SeriesBookCommands["restoreBookmarks"];
     onBookmarkFirstPage: SeriesBookCommands["bookmarkFirstPage"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
@@ -347,10 +349,22 @@
     }
   }
 
-  async function removeBookmark(book: BookId): Promise<void> {
-    if (!(await onRemoveBookmarks([book]))) {
+  async function removeBookmark(id: BookId): Promise<void> {
+    const cleared = await onRemoveBookmarks([id]);
+    if (cleared === undefined) {
       outcome = { kind: "failed", action: "bookmark" };
+      return;
     }
+    const book = books.find((one) => one.id === id);
+    if (book === undefined || cleared.length === 0) {
+      return;
+    }
+    notices.offerUndo({
+      title: m.series_removed_book_bookmark({ title: book.title }),
+      undo: () => {
+        void onRestoreBookmarks(cleared);
+      },
+    });
   }
 
   async function bookmark(): Promise<void> {
