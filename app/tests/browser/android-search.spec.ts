@@ -817,3 +817,103 @@ test.describe(
     });
   },
 );
+
+const LONG_CATALOG = sampleSeries(12);
+
+for (const [bar, inset] of [
+  ["a gesture bar", 24],
+  ["a three-button bar", 48],
+  ["the keyboard open", 0],
+] as const) {
+  test.describe(
+    `the library's search above ${bar}, on an Android phone`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearch: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearchCount: () => LONG_CATALOG.length,
+        },
+      });
+
+      test.beforeEach(async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Material search");
+        await page.addInitScript((bottom) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.setProperty(
+              "--system-inset-top",
+              "24px",
+            );
+            document.documentElement.style.setProperty(
+              "--system-inset-bottom",
+              `${String(bottom)}px`,
+            );
+          });
+        }, inset);
+      });
+
+      test("leaves the start screen with nothing to scroll", async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            "omnileaf.recentSearches",
+            JSON.stringify(
+              ["harbour gate", "unread manga", "Author A"].map((text) => ({
+                text,
+                atMs: Date.now(),
+              })),
+            ),
+          );
+        });
+        await page.goto("/search");
+        await expect(
+          page.getByRole("heading", { name: "Type a filter to narrow" }),
+        ).toBeVisible();
+
+        const overflow = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollHeight - main.clientHeight);
+
+        expect(overflow).toBe(0);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+      });
+
+      test("scrolls the last result clear of the system bar, keeping its own bar whole and the page still", async ({
+        page,
+      }) => {
+        await page.goto("/search");
+        await page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" })
+          .fill("sample");
+        const results = page.getByRole("listbox", { name: "Series found" });
+        await expect(results.getByRole("option").first()).toBeVisible();
+
+        await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: main.scrollHeight });
+        });
+        const last = results.getByRole("option", {
+          name: new RegExp(LONG_CATALOG.at(-1)?.title ?? ""),
+        });
+        await expect(last).toBeVisible();
+        const lastBox = await boxOf(last);
+        const height = page.viewportSize()?.height ?? 0;
+
+        expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(height - inset);
+        expect((await boxOf(page.locator("[data-search-bar]"))).height).toBe(
+          SEARCH_BAR_HEIGHT,
+        );
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollHeight - window.innerHeight,
+          ),
+        ).toBe(0);
+      });
+    },
+  );
+}
