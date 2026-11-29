@@ -93,16 +93,20 @@ test("runs a look asked for while the frame's looks run in that same frame", asy
 });
 
 test("goes on running looks in later frames after one throws", async () => {
-  const failed = Promise.withResolvers<void>();
-  const settle = (event: ErrorEvent) => {
-    event.preventDefault();
-    failed.resolve();
-  };
-  window.addEventListener("error", settle, { once: true });
+  const failed = new Promise((resolve) => {
+    window.addEventListener(
+      "error",
+      (event) => {
+        event.preventDefault();
+        resolve(undefined);
+      },
+      { once: true },
+    );
+  });
   lookInTheSharedFrame(() => {
     throw new Error("a look that fails");
   });
-  await failed.promise;
+  await failed;
   await afterTheNextFrame();
 
   let looks = 0;
