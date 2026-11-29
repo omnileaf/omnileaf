@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookCheck, Trash2 } from "@lucide/svelte";
+  import { BookCheck, Trash } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
 
   import {
@@ -36,7 +36,7 @@
     <DropdownMenuItem>Rename</DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem tone="danger">
-      <Trash2 size={ICON_SIZE} aria-hidden="true" />
+      <Trash size={ICON_SIZE} aria-hidden="true" />
       Delete
       <Kbd aria-hidden="true">Del</Kbd>
     </DropdownMenuItem>
