@@ -73,6 +73,18 @@ const ANDROID_VOLUMES: readonly AndroidVolume[] = [
   },
 ];
 
+/** Android keeps each app's private storage at /data/data/<package>, or /data/user/<user>/<package> for each user, where no file manager can browse to it. */
+const ANDROID_APP_STORAGE = /^\/data\/(?:data|user\/\d+)\/[^/]+(?:\/(.*))?$/;
+
+function placeInAppStorage(path: string): string | undefined {
+  const found = ANDROID_APP_STORAGE.exec(path);
+  return found === null
+    ? undefined
+    : [m.library_android_app_storage(), ...folders(found[1] ?? "")].join(
+        PLACE_SEPARATOR,
+      );
+}
+
 function placeOnAndroid(path: string): string {
   for (const { within, name } of ANDROID_VOLUMES) {
     const found = within.exec(path);
@@ -90,7 +102,11 @@ export function folderLocation(
   device: AppleDevice = appleDeviceOf(navigator.userAgent),
 ): string {
   if (platform === "android") {
-    return placeOnAndroid(folder.location);
+    return (
+      (folder.kind === "home"
+        ? placeInAppStorage(folder.location)
+        : undefined) ?? placeOnAndroid(folder.location)
+    );
   }
   if (platform !== "ios") {
     return folder.location;
