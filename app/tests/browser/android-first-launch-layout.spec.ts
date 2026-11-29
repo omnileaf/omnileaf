@@ -7,6 +7,8 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -33,6 +35,7 @@ const PROMISES_TOP = 316;
 const TWO_LINE_ROW = 72;
 const THREE_LINE_ROW = 88;
 const THREE_LINE_ICON_INSET = 12;
+const TWO_LINE_ICON_INSET = (TWO_LINE_ROW - 24) / 2;
 const READY_MARK_SIZE = 80;
 const READY_HEADING_TOP = OPEN_STEP_TOP + READY_MARK_SIZE + 8 + HERO_GAP;
 const EMPTY_ICON_SIZE = 32;
@@ -200,17 +203,35 @@ test.describe(
 
       const first = await boxOf(promises.nth(0));
       const second = await boxOf(promises.nth(1));
+      const firstIcon = await boxOf(
+        promises.nth(0).locator("[data-icon]").first(),
+      );
       const secondIcon = await boxOf(
         promises.nth(1).locator("[data-icon]").first(),
       );
 
       expect(first.y).toBe(PROMISES_TOP);
+      expect(firstIcon.y).toBe(first.y + TWO_LINE_ICON_INSET);
       expect(first.height).toBe(TWO_LINE_ROW);
       expect(second.y).toBe(PROMISES_TOP + TWO_LINE_ROW);
       expect(second.height).toBe(THREE_LINE_ROW);
       expect(secondIcon.y).toBe(second.y + THREE_LINE_ICON_INSET);
       for (const icon of await promises.locator("[data-icon]").all()) {
         await expect(icon).toHaveCSS("color", muted);
+      }
+    });
+
+    test("sets every promise's icon at the top of its row when the largest text wraps it", async ({
+      page,
+    }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await openFirstLaunch(page);
+      const promises = await page.getByRole("main").getByRole("listitem").all();
+
+      for (const promise of promises) {
+        const row = await boxOf(promise);
+        const icon = await boxOf(promise.locator("[data-icon]").first());
+        expect(icon.y).toBe(row.y + THREE_LINE_ICON_INSET);
       }
     });
 

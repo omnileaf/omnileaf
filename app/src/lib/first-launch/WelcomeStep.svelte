@@ -29,10 +29,7 @@
     desktop: atEveryWidth(m.first_launch_welcome_body_desktop),
   } satisfies Record<DeviceKind, WordingByWidth>;
 
-  type PromiseLines = 2 | 3;
-
   interface WelcomePromise {
-    readonly lines: PromiseLines;
     readonly icon: typeof Folder;
     readonly iconName: IconName;
     readonly title: () => string;
@@ -42,21 +39,18 @@
   const PROMISES = {
     phone: [
       {
-        lines: 2,
         icon: Folder,
         iconName: "folder",
         title: m.first_launch_promise_folders,
         detail: atEveryWidth(m.first_launch_promise_folders_detail_phone),
       },
       {
-        lines: 3,
         icon: Sparkles,
         iconName: "sparkles",
         title: m.first_launch_promise_reading,
         detail: atEveryWidth(m.first_launch_promise_reading_detail_phone),
       },
       {
-        lines: 3,
         icon: Lock,
         iconName: "lock",
         title: m.first_launch_promise_private_phone,
@@ -68,21 +62,18 @@
     ],
     desktop: [
       {
-        lines: 2,
         icon: Folder,
         iconName: "folder",
         title: m.first_launch_promise_folders,
         detail: atEveryWidth(m.first_launch_promise_folders_detail_desktop),
       },
       {
-        lines: 3,
         icon: Sparkles,
         iconName: "sparkles",
         title: m.first_launch_promise_reading,
         detail: atEveryWidth(m.first_launch_promise_reading_detail_desktop),
       },
       {
-        lines: 3,
         icon: Lock,
         iconName: "lock",
         title: m.first_launch_promise_private_desktop,
@@ -106,7 +97,7 @@
   </StepHeader>
   <ul class={["mbs-sm flex flex-col", look.promises]}>
     {#each PROMISES[device] as promise (promise.title)}
-      <li data-lines={promise.lines} class={["flex", look.promise]}>
+      <li class={["flex", look.promise]}>
         <span
           class={["flex shrink-0 items-center justify-center", look.marker]}
         >

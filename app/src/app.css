@@ -365,7 +365,6 @@
   --spacing-first-launch-lede: 20rem;
   --spacing-first-launch-open-top: 4rem;
   --spacing-first-launch-app-icon: 6rem;
-  --spacing-first-launch-row-three: 5.5rem;
   --spacing-first-launch-sheet-bottom: calc(
     var(--spacing-safe-bottom) + var(--spacing-lg)
   );
@@ -1720,6 +1719,17 @@
 
 @utility grid-cols-card-header {
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
+}
+
+/* Material 3 list items centre a leading icon beside two lines of text and set it at the top beside three or more. */
+@utility list-row-lead {
+  container-type: size;
+  align-self: stretch;
+  inline-size: var(--native-spacing-icon);
+
+  & > * {
+    margin-block-start: clamp(0px, (4rem - 100cqh) * 0.75, 0.75rem);
+  }
 }
 
 @utility rule-above {
