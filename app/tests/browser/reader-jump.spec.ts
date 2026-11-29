@@ -678,7 +678,7 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     ).toHaveCount(1);
   });
 
-  test("dims the whole row of a book whose file is missing, fills the bookmark and draws Sort in the muted colour on an Android phone", async ({
+  test("dims a missing book's title but keeps why readable, fills the bookmark and draws Sort in the muted colour on an Android phone", async ({
     page,
     platform,
   }) => {
@@ -693,7 +693,15 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     const bookmark = sheet.locator("[data-icon='bookmark']");
     const sort = sheet.getByRole("button", { name: /^Sort/ });
 
-    await expect(missing).toHaveCSS("opacity", "0.38");
+    await expect(missing).toHaveCSS("opacity", "1");
+    await expect(missing.getByText(MISSING.title, { exact: true })).toHaveCSS(
+      "opacity",
+      "0.38",
+    );
+    await expect(missing.getByText("File missing: moved or deleted")).toHaveCSS(
+      "opacity",
+      "1",
+    );
     await expect(bookmark).toHaveAttribute("data-filled", "");
     const readLine = sheet
       .getByRole("link", { name: READ.title })
@@ -702,6 +710,7 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
       "color",
       await readLine.evaluate((element) => getComputedStyle(element).color),
     );
+    expect(await accessibilityViolations(page)).toEqual([]);
   });
 
   test("keeps the phone's current book in its own colours when the tab pill changes", async ({

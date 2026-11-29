@@ -100,7 +100,8 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     readTitle: "",
     find: "mx-lg gap-sm rounded-full bg-input-group px-lg text-foreground min-block-native-outlined-field focus-within:focus-ring",
     findIconSize: 24,
-    missingRow: "opacity-38",
+    missingRow: "",
+    missingTitle: "opacity-38",
     readingBadge:
       "bg-native-button-primary px-sm text-native-on-button-primary block-filter-badge",
     hasKitIcons: true,
