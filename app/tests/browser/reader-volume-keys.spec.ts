@@ -35,6 +35,7 @@ type OpenedBook = ReturnType<typeof readerBook>;
 type VolumeKeyCall = "capture" | "release";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
+const SERIES_LOOK_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
 const STRIP_SEEN_KEYS = [
   "omnileaf.readerGuide.strip",
   `omnileaf.stripFound.${BOOK_SERIES_ID}`,
@@ -238,7 +239,12 @@ test.describe("on Android", () => {
       .getByRole("radio", { name: "White", exact: true })
       .click();
     await expect
-      .poll(() => page.evaluate((key) => localStorage.getItem(key), LOOK_KEY))
+      .poll(() =>
+        page.evaluate(
+          (keys) => keys.map((key) => localStorage.getItem(key)).join(),
+          [LOOK_KEY, SERIES_LOOK_KEY],
+        ),
+      )
       .toContain('"background":"white"');
     await framesPassed(page);
 
