@@ -322,8 +322,9 @@ test("remembers All series once a change is made under it, whatever the next sta
 test("stores nothing for a series only opened", () => {
   const store = memoryStore();
 
-  void new ReaderSettings(store, SERIES, "series").look;
+  const look = new ReaderSettings(store, SERIES, "series").look;
 
+  expect(look).toEqual(DEFAULT_LOOK);
   expect(store.values.size).toBe(0);
 });
 
