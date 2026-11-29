@@ -3,4 +3,4 @@ type: fix
 area: series
 credit: [kaiserbh]
 ---
-A series' books can now be put "Newest first" instead of "Last first", the same name everywhere you choose their order.
+The order that puts a series' latest books first is now called "Newest first" everywhere, where it was "Last first".
