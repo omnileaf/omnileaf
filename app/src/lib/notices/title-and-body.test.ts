@@ -21,6 +21,10 @@ test.each([
   "هل تريد المتابعة؟",
   "It said “Done.”",
   "(Saved.)",
+  "هل تريد المتابعة؟\u200F",
+  "Saved.\u200E",
+  "متابعة؟\u061C",
+  "Saved.\u2069",
 ])(
   "adds no second mark after a title that already ends a sentence: %s",
   (title) => {
