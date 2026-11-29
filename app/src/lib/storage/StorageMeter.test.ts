@@ -105,3 +105,14 @@ test("marks each Android legend entry with an 8 round dot in its part's colour",
     );
   }
 });
+
+test("keeps every part of the Android bar at least 4 wide, so a sliver of free space still shows", async () => {
+  followCorePlatform("android");
+  const screen = await render(StorageMeter, { used: USED });
+
+  const meter = screen.getByRole("meter").element();
+
+  for (const part of meter.children) {
+    expect(part.getBoundingClientRect().width).toBeGreaterThanOrEqual(4);
+  }
+});

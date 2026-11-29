@@ -36,15 +36,17 @@
   ]}
 >
   <span
-    class={android.isOn ? "rounded-full bg-accent" : "bg-foreground"}
+    class={android.isOn
+      ? "rounded-full bg-accent min-inline-xs"
+      : "bg-foreground"}
     style:inline-size="{share(used.omnileafBytes)}%"
   ></span>
   <span
-    class={["bg-muted", android.isOn && "rounded-full"]}
+    class={["bg-muted", android.isOn && "rounded-full min-inline-xs"]}
     style:inline-size="{share(othersBytes)}%"
   ></span>
   {#if android.isOn}
-    <span class="flex-1 rounded-full bg-chip"></span>
+    <span class="flex-1 rounded-full bg-chip min-inline-xs"></span>
   {/if}
 </div>
 <ul
