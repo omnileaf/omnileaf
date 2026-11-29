@@ -60,6 +60,7 @@
   const TODAYS_TITLE =
     "text-bar-title font-bold tracking-tight touch:medium:max-expanded:text-page-title";
   const PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} ios:ps-xs android:mbs-none`;
+  const ANDROID_PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} mbs-xs`;
 
   const platform = currentPlatform();
   const width = new WindowWidth();
@@ -244,7 +245,13 @@
     {/if}
   </header>
   {#if !isTitleInBar}
-    <h1 tabindex="-1" class={["pbe-md wrap-anywhere", PHONE_TITLE]}>
+    <h1
+      tabindex="-1"
+      class={[
+        "pbe-md wrap-anywhere",
+        isPhone(platform, width.current) ? ANDROID_PHONE_TITLE : PHONE_TITLE,
+      ]}
+    >
       {title}
     </h1>
   {/if}

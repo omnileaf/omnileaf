@@ -1011,6 +1011,7 @@ export type SeriesBook = {
 	/**  Absent for a book found before the library counted pages as it scans, until the book is scanned again or opened. */
 	pageCount: number | null,
 	isBookmarked: boolean,
+	isFirstPageBookmarked: boolean,
 	/**  Whether the library found the book since its series was last looked at. */
 	isNew: boolean,
 	file: BookFileState,

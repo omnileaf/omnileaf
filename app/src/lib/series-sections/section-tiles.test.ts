@@ -30,6 +30,7 @@ function book(name: string, shape: Partial<SeriesBook>): SeriesBook {
     reading: { state: "notStarted" },
     pageCount: null,
     isBookmarked: false,
+    isFirstPageBookmarked: false,
     isNew: false,
     file: { kind: "present" },
     kind: null,
