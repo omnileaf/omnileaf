@@ -848,7 +848,11 @@
   const WRITERLESS_GROUP: Group = {
     key: "writerless",
     name: m.library_group_no_creator(),
-    pointer: m.library_group_no_creator_hint(),
+    get pointer() {
+      return androidPhone.isOn
+        ? m.library_group_no_creator_hint_short()
+        : m.library_group_no_creator_hint();
+    },
     listSeries: (after) => commands.writerlessSeries(after, listedBy()),
     countSeries: () => commands.writerlessSeriesCount(listedBy().filter),
   };
