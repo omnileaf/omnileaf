@@ -5,15 +5,20 @@
     setSmartFeatures,
   } from "#lib/reader/smart-features.svelte.ts";
 
-  import { SERIES_CONTINUE_WORDS } from "./continue-card.ts";
+  import {
+    type ContinuePlace,
+    SERIES_CONTINUE_WORDS,
+  } from "./continue-card.ts";
   import ContinueCard from "./ContinueCard.svelte";
 
   let {
     overview,
     onFind = () => undefined,
+    place = "pageOfPages",
   }: {
     overview: SeriesOverview;
     onFind?: (book: SeriesBook) => void;
+    place?: ContinuePlace;
   } = $props();
 
   setSmartFeatures(new SmartFeatures(undefined));
@@ -26,4 +31,5 @@
   coverUrl={() => ""}
   isWide={false}
   {onFind}
+  {place}
 />
