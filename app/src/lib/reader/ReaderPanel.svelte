@@ -21,6 +21,7 @@
     readerIconSize,
   } from "./reader-bar.ts";
   import { quickSettingLook } from "./quick-setting.ts";
+  import { readerPanelLook } from "./reader-panel-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import {
@@ -33,7 +34,6 @@
     WINDOWS_MUTED_INK,
   } from "./windows-reader-bar.ts";
 
-  const TIME_ICON_SIZE = 14;
   const SECONDS_IN_A_MINUTE = 60;
 
   let {
@@ -77,12 +77,17 @@
   const chrome = getReaderChrome();
   const floats = $derived(chrome.floats);
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
+  const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
   let isDragged = $state(false);
   let isSliderFocused = $state(false);
   let isHovered = $state(false);
   let staysUp = $state(false);
   const isPreviewing = $derived(
     showsPreviews && (isDragged || isSliderFocused || isHovered || staysUp),
+  );
+  const showsTimeLeft = $derived(
+    secondsLeft !== undefined &&
+      (panelLook.keepsTimeLeftOverPreviews || !isPreviewing),
   );
 
   const tracksMouse: Attachment<HTMLElement> = (element) => {
@@ -116,7 +121,8 @@
     : chrome.isCommandBar
       ? WINDOWS_BOTTOM_BAR
       : cn(
-          "flex flex-col gap-sm",
+          "flex flex-col",
+          panelLook.rowGap,
           chrome.spans
             ? [EDGE_TO_EDGE_BARS, "px-lg pbs-sm pbe-native-reader-bar-end"]
             : [
@@ -217,15 +223,16 @@
     {/if}
     <BookStepLink step="next" neighbour={next} />
   </div>
-  {#if secondsLeft !== undefined}
+  {#if showsTimeLeft && secondsLeft !== undefined}
     <p
       class={cn(
-        "flex items-center justify-center gap-xs text-caption",
-        chrome.isCommandBar ? WINDOWS_MUTED_INK : "text-reader-muted",
+        "flex items-center justify-center gap-xs",
+        panelLook.timeLeft,
+        chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
         floats && [READER_CAPSULE, "px-md py-2xs"],
       )}
     >
-      <Clock size={TIME_ICON_SIZE} aria-hidden="true" />
+      <Clock size={panelLook.timeIconSize} aria-hidden="true" />
       {secondsLeft < SECONDS_IN_A_MINUTE
         ? m.reader_time_left_short()
         : m.reader_time_left({

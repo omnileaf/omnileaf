@@ -16,7 +16,7 @@
     type SortAndFilter,
     DIRECTIONS,
     EVERY_BOOK_IN_ORDER,
-    ORDER_LABELS,
+    orderLabels,
     SHOWN_LABELS,
     SHOWN_OPTIONS,
   } from "#lib/series/book-listing.ts";
@@ -69,7 +69,7 @@
       <FilterSetting
         label={m.library_sort_order()}
         options={DIRECTIONS}
-        labels={ORDER_LABELS}
+        labels={orderLabels("android")}
         chosen={listing.direction}
         onChoose={(direction: SortDirection) => {
           onChoose({ shown: listing.shown, direction });

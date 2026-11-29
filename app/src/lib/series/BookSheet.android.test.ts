@@ -186,3 +186,70 @@ test("offers the same actions for a book that isn't connected on an Android tabl
     heard: ["find"],
   });
 });
+
+const BOARD_SHEET = {
+  titleBelowTop: 48,
+  inset: 16,
+  title: ["22px", "28px", "400"],
+  icon: 20,
+  labelStart: 52,
+  ruleInset: 16,
+  muted: "rgb(88, 97, 90)",
+  moreEndInset: 12,
+} as const;
+
+function boxOf(element: Element | null): DOMRect {
+  if (element === null) {
+    throw new Error("the element is not drawn");
+  }
+  return element.getBoundingClientRect();
+}
+
+test("heads an Android phone's book sheet as Material's, with the book's page of pages", async () => {
+  await openSheet({ ...STARTED, pageCount: 192 });
+  const sheet = page.getByRole("dialog").element();
+  const title = page.getByRole("heading", { name: STARTED.title }).element();
+  const style = getComputedStyle(title);
+
+  expect([style.fontSize, style.lineHeight, style.fontWeight]).toEqual(
+    BOARD_SHEET.title,
+  );
+  expect(boxOf(title).top - boxOf(sheet).top).toBe(BOARD_SHEET.titleBelowTop);
+  expect(boxOf(title).left).toBe(BOARD_SHEET.inset);
+  expect(title.nextElementSibling?.textContent.trim()).toBe("Page 14 of 192");
+});
+
+test("draws an Android phone's book sheet rows with 20px muted icons and an inset rule", async () => {
+  await openSheet(STARTED);
+  const row = page.getByRole("button", { name: "Mark unread" }).element();
+  const icon = row.querySelector("svg");
+  const label = row.querySelector("[data-slot=item-title]");
+  const rule = page.getByRole("dialog").element().querySelector("hr");
+
+  expect([
+    boxOf(icon).width,
+    getComputedStyle(row.querySelector("svg") ?? row).color,
+  ]).toEqual([BOARD_SHEET.icon, BOARD_SHEET.muted]);
+  expect(boxOf(label).left).toBe(BOARD_SHEET.labelStart);
+  expect(boxOf(rule).left).toBe(BOARD_SHEET.ruleInset);
+  expect(boxOf(rule).right).toBe(400 - BOARD_SHEET.ruleInset);
+});
+
+test("sets an Android phone's book More button 12px in from the end, muted", async () => {
+  await page.viewport(400, 800);
+  followCorePlatform("android");
+  await render(BookSheet, {
+    book: STARTED,
+    isOnPhone: true,
+    onMark: () => undefined,
+    onSelect: () => undefined,
+  });
+  const more = page
+    .getByRole("button", { name: `More for ${STARTED.title}` })
+    .element();
+
+  expect(getComputedStyle(more).color).toBe(BOARD_SHEET.muted);
+  expect(getComputedStyle(more).marginInlineEnd).toBe(
+    `${String(BOARD_SHEET.moreEndInset)}px`,
+  );
+});

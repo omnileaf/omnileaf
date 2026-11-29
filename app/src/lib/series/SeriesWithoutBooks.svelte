@@ -14,6 +14,7 @@
   import { SERIES_CONTROL } from "./series-control.ts";
 
   const ICON_SIZE = 16;
+  const BUTTON_ICON_SIZE = 20;
   const TOUCH: readonly Platform[] = ["android", "ios"];
 
   let {
@@ -47,6 +48,7 @@
 >
   <EmptyState
     icon={FolderSearch}
+    iconName="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
   >
@@ -79,11 +81,16 @@
     {:else if isAndroidPhone}
       <div class="mbs-sm flex flex-col items-center gap-lg">
         <Button type="button" variant="primary" onClickPromise={onRescan}>
-          <Icon name="refresh-cw" />
+          <Icon name="refresh-cw" size={BUTTON_ICON_SIZE} />
           {m.series_rescan()}
         </Button>
-        <Button type="button" variant="outline" onclick={onShowFolder}>
-          <Icon name="folder-open" />
+        <Button
+          type="button"
+          variant="outline"
+          class="text-muted"
+          onclick={onShowFolder}
+        >
+          <Icon name="folder-open" size={BUTTON_ICON_SIZE} />
           {showFolder}
         </Button>
       </div>

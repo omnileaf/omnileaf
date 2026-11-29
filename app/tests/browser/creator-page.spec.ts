@@ -259,6 +259,27 @@ test.describe("a creator whose series have gone", () => {
   });
 });
 
+test.describe(
+  "a creator whose series have gone, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendWith([]) });
+
+    test("keeps the count line and the folder glyph on an Android phone", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's empty creator");
+      await openCreatorFromSeries(page);
+
+      await expect(page.getByText("No series in your library")).toBeVisible();
+      await expect(
+        page.getByRole("main").locator("[data-icon=folder-search]"),
+      ).toBeVisible();
+    });
+  },
+);
+
 test.describe("a creator with a long name and a series with an unbroken title", () => {
   test.use({
     backend: {

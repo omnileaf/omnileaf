@@ -36,7 +36,7 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
-  import { isPhone } from "#lib/page/platform.ts";
+  import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { problemLook } from "#lib/page/problem-look.ts";
   import { backIcon } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -66,6 +66,9 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
   const platform = $derived(data.appInfo.platform);
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const isOnPhone = $derived(isPhone(platform, width.current));
   const tile = $derived(coverTileLook(platform));
   const actions = $derived(
@@ -213,6 +216,8 @@
         <p class="text-small text-muted">
           {m.creator_series_count({ count: found.length })}
         </p>
+      {:else if isAndroidPhone}
+        <p class="text-small text-muted">{m.creator_no_series()}</p>
       {/if}
     </div>
     {#if found.length > 0}
@@ -252,6 +257,7 @@
     {:else}
       <EmptyState
         icon={FolderSearch}
+        iconName="folder-search"
         title={m.creator_empty({ name: data.name })}
         body={m.creator_empty_body()}
       >

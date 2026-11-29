@@ -10,7 +10,11 @@ import type { ScreenCopy } from "./previous-screens";
 const ANDROID_SPRING_SETTLES_MS = 180;
 const DRAWING_THE_PAGE_BEHIND_MS = 300;
 const AREA = { left: 0, top: 0, width: 400, height: 800 };
-const LOOK = { isMotionReduced: () => false, pageBehind: () => undefined };
+const LOOK = {
+  isMotionReduced: () => false,
+  pageBehind: () => undefined,
+  isCurrent: () => true,
+};
 const COPY = { content: {} as HTMLElement, scrollTop: 0 };
 const OTHER_COPY = { content: {} as HTMLElement, scrollTop: 1 };
 
@@ -282,4 +286,33 @@ test("finds the page behind again when the next gesture starts", () => {
   preview.follow({ kind: "started", at: at(0) }, screen());
 
   expect(preview.behind).toBe(OTHER_COPY);
+});
+
+test("stops showing the page behind once it is not current", () => {
+  let isCurrent = true;
+  const preview = new AndroidBackPreview({
+    ...LOOK,
+    pageBehind: () => COPY,
+    isCurrent: () => isCurrent,
+  });
+  swipedTo(preview, 0.5);
+
+  isCurrent = false;
+
+  expect(preview.behind).toBeUndefined();
+});
+
+test("stops showing the leaving page once it is not current", () => {
+  let isCurrent = true;
+  const preview = new AndroidBackPreview({
+    ...LOOK,
+    isCurrent: () => isCurrent,
+  });
+  swipedTo(preview, 0.6);
+  preview.navigationGoesAhead(COPY);
+  const whileCurrent = preview.leavingCopy;
+
+  isCurrent = false;
+
+  expect([whileCurrent, preview.leavingCopy]).toEqual([COPY, undefined]);
 });

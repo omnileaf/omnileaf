@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StorageUse } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { formatBytes } from "./bytes";
@@ -14,6 +15,11 @@
   }
 
   const android = androidListLook();
+  const phone = new AndroidPhone();
+
+  function shows(bytes: number): boolean {
+    return !phone.isOn || bytes > 0;
+  }
 
   const othersBytes = $derived(
     Math.max(0, used.totalBytes - used.freeBytes - used.omnileafBytes),
@@ -35,16 +41,27 @@
     android.isOn ? "gap-xs block-sm" : "bg-chip block-md",
   ]}
 >
-  <span
-    class={android.isOn ? "rounded-full bg-accent" : "bg-foreground"}
-    style:inline-size="{share(used.omnileafBytes)}%"
-  ></span>
-  <span
-    class={["bg-muted", android.isOn && "rounded-full"]}
-    style:inline-size="{share(othersBytes)}%"
-  ></span>
-  {#if android.isOn}
-    <span class="flex-1 rounded-full bg-chip"></span>
+  {#if shows(used.omnileafBytes)}
+    <span
+      class={android.isOn
+        ? ["rounded-full bg-accent", phone.isOn && "min-inline-xs"]
+        : "bg-foreground"}
+      style:inline-size="{share(used.omnileafBytes)}%"
+    ></span>
+  {/if}
+  {#if shows(othersBytes)}
+    <span
+      class={[
+        "bg-muted",
+        android.isOn && "rounded-full",
+        phone.isOn && "min-inline-xs",
+      ]}
+      style:inline-size="{share(othersBytes)}%"
+    ></span>
+  {/if}
+  {#if android.isOn && shows(used.freeBytes)}
+    <span class={["flex-1 rounded-full bg-chip", phone.isOn && "min-inline-xs"]}
+    ></span>
   {/if}
 </div>
 <ul

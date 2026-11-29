@@ -102,7 +102,7 @@
       to="main"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      class="max-block-reader-sheet"
+      class={sheet.height}
     >
       <div class={sheet.header}>
         {#if sheet.hasBadge}
@@ -126,7 +126,7 @@
           </Button>
         {/if}
       </div>
-      <div class={["overflow-y-auto pbs-md pbe-sheet-bottom", sheet.body]}>
+      <div class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}>
         <ReadingSettingsContent
           {settings}
           {reading}

@@ -23,6 +23,7 @@ const ANDROID_ROW_HEIGHT = 72;
 const PHONE_ROW_HEIGHT = 64;
 const PANE_ROW_HEIGHT = 56;
 const TOUCH_BUTTON_HEIGHT = 48;
+const ANDROID_BUTTON_HEIGHT = 40;
 const POINTER_BUTTON_HEIGHT = 36;
 const PHONE_ICON_SIZE = 72;
 const SMALL_PHONE = { width: 360, height: 800 };
@@ -222,7 +223,9 @@ for (const platform of ["android", "ios"] as const) {
         platform === "android" ? ANDROID_ROW_HEIGHT : PHONE_ROW_HEIGHT;
       expect(versionRow.height).toBe(rowHeight);
       expect(sourceRow.height).toBe(rowHeight);
-      expect(button.height).toBe(TOUCH_BUTTON_HEIGHT);
+      expect(button.height).toBe(
+        platform === "android" ? ANDROID_BUTTON_HEIGHT : TOUCH_BUTTON_HEIGHT,
+      );
       expect(icon.width).toBe(PHONE_ICON_SIZE);
     });
 

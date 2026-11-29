@@ -283,6 +283,7 @@
   --native-spacing-action-group: min(100%, 330px);
   --native-radius-sheet: 38px;
   --native-spacing-sheet-medium: 50dvh;
+  --native-spacing-reader-sheet: var(--spacing-reader-sheet);
   --native-spacing-sheet-large: 92dvh;
   --native-spacing-sheet-handle: 36px;
   --native-spacing-sheet-handle-thickness: 5px;

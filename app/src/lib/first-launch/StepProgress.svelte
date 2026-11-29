@@ -31,7 +31,9 @@
 >
   {#if look.isBar}
     <span class={["relative block", look.track]}>
-      <span class={["absolute inset-x-none rounded-full bg-border", look.rule]}
+      <span
+        data-track
+        class={["absolute inset-x-none rounded-full bg-border", look.rule]}
       ></span>
       <span
         data-fill
