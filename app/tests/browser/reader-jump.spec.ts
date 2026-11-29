@@ -428,6 +428,23 @@ test.describe("a long series on a phone", { tag: "@native" }, () => {
   });
 });
 
+const CURRENT_LAST = [
+  ...Array.from({ length: 38 }, (_, index) => bookAt(index + 2)),
+  bookAt(1, { reading: { state: "started", page: 1 } }),
+];
+
+test.describe("a long series read to its end", { tag: "@native" }, () => {
+  test.use({ backend: shelfOf(CURRENT_LAST) });
+
+  test("opens the list on the book being read", async ({ page }) => {
+    await openBook(page);
+
+    const list = await openJumpList(page);
+
+    await expect(list.locator("[aria-current='true']")).toBeInViewport();
+  });
+});
+
 test.describe("a long series on an Android phone", { tag: "@native" }, () => {
   test.use({ backend: shelfOf(LONG_SERIES) });
 

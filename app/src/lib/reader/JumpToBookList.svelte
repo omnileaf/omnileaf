@@ -104,7 +104,7 @@
   }
 
   $effect(() => {
-    if (list === undefined) {
+    if (list === undefined || books === undefined) {
       return;
     }
     const shownList = list;
