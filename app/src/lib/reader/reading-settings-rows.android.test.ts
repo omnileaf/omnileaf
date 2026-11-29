@@ -64,6 +64,7 @@ function words(found: HTMLElement, text: string): HTMLElement {
 }
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -198,3 +199,51 @@ test("puts Screens a minute above a Material slider as wide as the sheet's rows"
 
   expectAboveAcrossTheSheet("Screens a minute: 3", /^Screens a minute/);
 });
+
+const TEXT_SCALES = [1, 1.3, 2] as const;
+
+function linesIn(found: HTMLElement): number {
+  const words = asElement(found.firstElementChild);
+  return Array.from(words.children).reduce((sum, child) => {
+    const lineHeight = Number.parseFloat(getComputedStyle(child).lineHeight);
+    return sum + Math.round(child.getBoundingClientRect().height / lineHeight);
+  }, 0);
+}
+
+function switchOffset(found: HTMLElement): { top: number; centre: number } {
+  const box = found.getBoundingClientRect();
+  const track = trackOf(found);
+  return {
+    top: track.top - box.top,
+    centre: track.top + track.height / 2 - (box.top + box.height / 2),
+  };
+}
+
+function framesPassed(): Promise<void> {
+  return new Promise((done) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        done();
+      });
+    });
+  });
+}
+
+test.each(TEXT_SCALES)(
+  "centres a two-line row's switch and lines a longer row's up with its title at %sx text",
+  async (scale) => {
+    await openSheet();
+    document.documentElement.style.setProperty("--text-scale", String(scale));
+    await framesPassed();
+
+    const offsets = ["Skip Up next", "Learn my reading speed"].map((name) => {
+      const found = row(name);
+      const offset = switchOffset(found);
+      return linesIn(found) <= 2
+        ? Math.round(offset.centre)
+        : Math.round(offset.top) - THREE_LINE_PADDING;
+    });
+
+    expect(offsets).toEqual([0, 0]);
+  },
+);
