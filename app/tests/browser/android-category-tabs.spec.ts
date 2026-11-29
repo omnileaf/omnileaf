@@ -270,14 +270,16 @@ test.describe(
         );
       });
 
-      test("draws the arrow as a 40px icon button 4px from the row's end", async ({
+      test("draws the arrow's face 40px round, 4px from the row's end", async ({
         page,
       }) => {
         await openLibrary(page);
         const row = await boxOf(tabs(page).locator("xpath=.."));
 
         const arrow = await boxOf(
-          page.getByRole("button", { name: "Every category" }),
+          page
+            .getByRole("button", { name: "Every category" })
+            .locator("> span"),
         );
 
         expect([
