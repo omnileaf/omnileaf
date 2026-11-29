@@ -1,9 +1,14 @@
 import type { Page, Request } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  type FakeBackend,
+  fakeProtocolRoute,
+} from "./fake-backend.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NEXT_BOOK,
@@ -16,12 +21,30 @@ import {
 import type { WireBook } from "./series-shelf.ts";
 
 const NEXT_COVER = `thumb/v1/${NEXT_BOOK.id}/1/1`;
+const FILE_NAME = `${BOOK_TITLE}.cbr`;
 const REAL_NAMES = [
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   PREVIOUS_BOOK.title,
   NEXT_BOOK.title,
+  FILE_NAME,
 ];
+const PLACE = {
+  id: BOOK_ID,
+  title: BOOK_TITLE,
+  series: BOOK_SERIES_ID,
+  seriesTitle: BOOK_SERIES_TITLE,
+  isInLibrary: true,
+};
+const SCREENSHOT_MODE_KEY = "omnileaf.screenshotMode";
+const ON_WITH_PAGES_SHOWN = {
+  activity: { kind: "on" },
+  options: {
+    blankReaderPages: false,
+    showLabel: true,
+    turnOffAfterAnHour: false,
+  },
+};
 
 function shelfBook(index: number, title: string, id: string): WireBook {
   return {
@@ -41,6 +64,30 @@ function shelfBook(index: number, title: string, id: string): WireBook {
     section: null,
     cover: null,
   };
+}
+
+function failingWith(
+  code: "bookNotFound" | "bookUnreadable" | "bookTypeUnsupported",
+  place: typeof PLACE | null,
+): FakeBackend {
+  return {
+    ...DEFAULT_BACKEND,
+    openBook: () => {
+      throw new CommandFailure({ code, message: "the book didn't open" });
+    },
+    bookPlace: () => place,
+    bookFile: () => ({ name: FILE_NAME, fileType: "cbr" }),
+  };
+}
+
+async function turnOn(page: Page, mode: object): Promise<void> {
+  await page.addInitScript(
+    ({ key, value }) => {
+      localStorage.setItem(key, value);
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+    },
+    { key: SCREENSHOT_MODE_KEY, value: JSON.stringify(mode) },
+  );
 }
 
 const BACKEND: FakeBackend = {
@@ -165,3 +212,82 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
     await expectNoRealName(page);
   });
 });
+
+test.describe(
+  "the reader's problem screens in Screenshot mode",
+  { tag: "@native" },
+  () => {
+    test.describe("a damaged book", () => {
+      test.use({
+        backend: {
+          ...BACKEND,
+          openBook: () => ({
+            ...readerBook(NOT_STARTED),
+            damage: {
+              promisedPages: PAGE_COUNT + 6,
+              cause: "archiveEndsEarly",
+            },
+          }),
+        },
+      });
+
+      test("names no real series or book", async ({ page }) => {
+        await turnOn(page, { activity: { kind: "on" } });
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expectNoRealName(page);
+      });
+    });
+
+    test.describe("a file Omnileaf can't open", () => {
+      test.use({ backend: failingWith("bookTypeUnsupported", PLACE) });
+
+      test("names no real series, book or file", async ({ page }) => {
+        await turnOn(page, { activity: { kind: "on" } });
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(page.getByText(/\.cbr is a CBR file/)).toBeVisible();
+        await expectNoRealName(page);
+      });
+    });
+
+    test.describe("a book that couldn't be opened", () => {
+      test.use({ backend: failingWith("bookUnreadable", PLACE) });
+
+      test("names no real series or book", async ({ page }) => {
+        await turnOn(page, { activity: { kind: "on" } });
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expectNoRealName(page);
+      });
+    });
+
+    test.describe("a book the library doesn't hold", () => {
+      test.use({ backend: failingWith("bookNotFound", null) });
+
+      test("names no real series or book", async ({ page }) => {
+        await turnOn(page, { activity: { kind: "on" } });
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expectNoRealName(page);
+      });
+    });
+
+    test.describe("a page that won't show", () => {
+      test("names no real series or book", async ({ page }) => {
+        await turnOn(page, ON_WITH_PAGES_SHOWN);
+        await page.route(fakeProtocolRoute("omni"), (route) => route.abort());
+        await page.goto(`/read/${BOOK_ID}`);
+
+        await expect(
+          page.getByText("This page couldn't be shown."),
+        ).toBeVisible();
+        await expectNoRealName(page);
+      });
+    });
+  },
+);
