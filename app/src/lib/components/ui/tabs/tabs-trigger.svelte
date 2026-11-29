@@ -6,7 +6,6 @@
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { tabsLook } from "./looks.ts";
-  import { focusesWithoutScrolling } from "./still-focus.ts";
 
   let {
     ref = $bindable(null),
@@ -31,6 +30,5 @@
       event.currentTarget.focus({ preventScroll: true });
     }
   }}
-  {@attach focusesWithoutScrolling}
   {...restProps}
 />
