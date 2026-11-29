@@ -245,7 +245,7 @@
   --native-spacing-read-mark: 1.5rem;
   --native-radius-cover-badge: var(--radius-label-badge);
   --native-spacing-cover-badge: 16px;
-  --native-color-veil: color-mix(in oklch, color-mix(in oklch, #000000 78%, var(--primary)) 68%, transparent);
+  --native-color-veil: color-mix(in oklch, color-mix(in oklch, oklch(0 0 0) 78%, var(--primary)) 68%, transparent);
   --native-color-on-veil: #ffffff;
   --native-spacing-downloaded-mark: 6px;
   --native-radius-select: 2px;

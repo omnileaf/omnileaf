@@ -39,6 +39,11 @@
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
+  import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
+  import {
+    KnownLibraryTabs,
+    type TabsReading,
+  } from "#lib/library/known-library-tabs.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { type CoverUrl, coverUrl } from "#lib/library/cover-url.ts";
   import type { SeriesMenuActions } from "#lib/library/series-menu.ts";
@@ -147,6 +152,7 @@
   import NeedsAttentionBarButton from "#lib/problems/NeedsAttentionBarButton.svelte";
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
@@ -187,13 +193,16 @@
   const seriesGrid: Snippet<[TabPage, CoversLook]> = pageCovers;
 
   const TRY_AGAIN_ICON_SIZE = 16;
+  const ANDROID_TRY_AGAIN_ICON_SIZE = 20;
+  const LIBRARY_EMPTY_STATE =
+    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:text-wrap android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
   const FILTER_PANEL_ID = "library-filter";
   const ALL_TAB: LibraryTabId = { kind: "all" };
   const BESIDE_PHONE_TABS = 1;
   const PAGE_STRIDE = "100% + var(--spacing-pager-gap)";
   const PAGE_INSET = "pe-page-end max-medium:ps-page-start medium:ps-gutter";
   const PAGE_BLEED = "-me-page-end max-medium:-ms-page-start medium:-ms-gutter";
-  const COVERS_GAP = "mbs-lg medium:mbs-xl";
+  const COVERS_GAP = "mbs-lg medium:mbs-xl android:max-medium:mbs-sm";
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
@@ -254,6 +263,16 @@
   let keptTabs = $state<readonly KeptTab[]>(
     returnedTo?.tabs ?? NEW_LIBRARY_TABS,
   );
+  let categoriesReading = $state<TabsReading>("pending");
+  let keptTabsReading = $state<TabsReading>("pending");
+  const areTabsSettled = $derived(
+    categoriesReading !== "pending" && keptTabsReading !== "pending",
+  );
+  const areTabsRead = $derived(
+    categoriesReading === "read" && keptTabsReading === "read",
+  );
+  const knownTabs = new KnownLibraryTabs();
+  const areTabsExpected = knownTabs.areExpected;
   const shownTabs = $derived(
     arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
   );
@@ -683,12 +702,38 @@
       (loaded.series.items.length > 0 ||
         (emptyCause !== undefined && keepsListChrome(emptyCause))),
   );
-  const offersTabs = $derived(hasBooks && tabsShown && !selection.isSelecting);
+  const isLoadingOnPhone = $derived(
+    androidPhone.isOn &&
+      library.list.kind === "loading" &&
+      seriesCount.count !== 0,
+  );
+  const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
+  const offersTabs = $derived(
+    (hasBooks || (isLoadingOnPhone && areTabsSettled)) &&
+      tabsShown &&
+      !selection.isSelecting,
+  );
+  const reservesTabRow = $derived(
+    androidPhone.isOn &&
+      hasLibraryChrome &&
+      !areTabsRead &&
+      areTabsExpected &&
+      groupBy === "none" &&
+      (libraryView ?? defaultLibraryView(data.appInfo.platform))
+        .showsCategoryTabs,
+  );
+  $effect(() => {
+    if (areTabsRead) {
+      knownTabs.note(showsTabs(shownTabs));
+    }
+  });
   const showsLibraryTools = $derived(
     library.list.kind !== "failed" && !isEmpty,
   );
   const showsItemCounts = $derived(
-    hasBooks && loaded?.view.showsItemCounts === true,
+    hasLibraryChrome &&
+      (loaded?.view ?? libraryView ?? defaultLibraryView(data.appInfo.platform))
+        .showsItemCounts,
   );
   const isListLong = $derived(
     loaded !== undefined && !loaded.series.isComplete,
@@ -895,6 +940,7 @@
     if (kept.status === "ok") {
       categories = kept.data;
     }
+    categoriesReading = kept.status === "ok" ? "read" : "failed";
   }
 
   async function loadTabs(): Promise<void> {
@@ -902,6 +948,7 @@
     if (kept.status === "ok") {
       keptTabs = kept.data;
     }
+    keptTabsReading = kept.status === "ok" ? "read" : "failed";
   }
 
   async function loadLabelSupport(): Promise<void> {
@@ -1225,23 +1272,24 @@
         data.appInfo.platform,
         props.view.onCovers,
       )}
+      showsProgress={props.view.onCovers.showsReadingProgress}
     />
   {/if}
 {/snippet}
 
 {#snippet loadingCovers()}
   {#if skeleton.isDue}
+    {@const onCovers = (
+      view.reading.kind === "read"
+        ? view.reading.value
+        : defaultLibraryView(data.appInfo.platform)
+    ).onCovers}
     <CoverSkeletons
       {...view.reading.kind === "read"
         ? { coversPerRow: view.reading.value.coversPerRow }
         : {}}
-      showsCount={showsCountUnderCover(
-        data.appInfo.platform,
-        (view.reading.kind === "read"
-          ? view.reading.value
-          : defaultLibraryView(data.appInfo.platform)
-        ).onCovers,
-      )}
+      showsCount={showsCountUnderCover(data.appInfo.platform, onCovers)}
+      showsProgress={onCovers.showsReadingProgress}
     />
   {/if}
 {/snippet}
@@ -1289,13 +1337,11 @@
 {/snippet}
 
 {#snippet shownCount()}
-  {#if seriesCount.count !== undefined}
-    <SeriesCount
-      count={seriesCount.count}
-      hidden={hiddenSeries}
-      groupBy={androidPhone.isOn ? groupBy : "none"}
-    />
-  {/if}
+  <SeriesCount
+    count={seriesCount.count}
+    hidden={hiddenSeries}
+    groupBy={androidPhone.isOn ? groupBy : "none"}
+  />
 {/snippet}
 
 <svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
@@ -1385,7 +1431,9 @@
     leading={showsAttentionDot && isIosPhone ? attentionBarButton : undefined}
     count={isMac && selection.isSelecting
       ? pickedCount
-      : showsItemCounts && seriesCount.count !== undefined
+      : showsItemCounts &&
+          (seriesCount.count !== undefined ||
+            (androidPhone.isOn && seriesCount.reading.kind === "counting"))
         ? shownCount
         : undefined}
   >
@@ -1460,6 +1508,13 @@
             selection.begin();
           }}
         />
+      {:else if isEmpty && androidPhone.isOn}
+        <LibrarySearchEntry platform={data.appInfo.platform} />
+        <LibraryMore
+          bind:trigger={moreTrigger}
+          folded={undefined}
+          {keepsLabels}
+        />
       {/if}
     {/snippet}
   </CollectionHeading>
@@ -1473,6 +1528,7 @@
 {/if}
 <div
   bind:offsetHeight={headHeight}
+  data-library-head
   class="desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end"
 >
   {#if offersTabs && !isMac}
@@ -1481,6 +1537,8 @@
       chosen={chosenTabKey}
       onChoose={chooseTab}
     />
+  {:else if reservesTabRow}
+    <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
   {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
     <ActiveFilters
@@ -1519,6 +1577,7 @@
         icon={FolderOpen}
         title={m.library_empty()}
         body={m.library_empty_body()}
+        class={LIBRARY_EMPTY_STATE}
       >
         <div
           class="{EMPTY_ACTION_GAP} flex flex-col items-center gap-md max-inline-prose"
@@ -1537,7 +1596,7 @@
         </div>
       </EmptyState>
     {:else if library.list.kind === "loading"}
-      <div class="mbs-lg medium:mbs-xl">
+      <div class={COVERS_GAP}>
         {@render loadingCovers()}
       </div>
     {:else if library.list.kind === "failed"}
@@ -1546,6 +1605,7 @@
         title={m.library_series_failed()}
         body={m.library_unchanged()}
         role="alert"
+        class={LIBRARY_EMPTY_STATE}
       >
         <Button
           type="button"
@@ -1563,7 +1623,11 @@
             void library.load();
           }}
         >
-          <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+          {#if androidPhone.isOn}
+            <Icon name="refresh-cw" size={ANDROID_TRY_AGAIN_ICON_SIZE} />
+          {:else}
+            <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+          {/if}
           {m.library_try_again()}
         </Button>
       </EmptyState>

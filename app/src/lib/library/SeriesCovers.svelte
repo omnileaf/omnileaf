@@ -47,7 +47,7 @@
   import { AndroidPhone } from "./android-phone.svelte.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
-  import AdultVeil from "./AdultVeil.svelte";
+  import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
   import CoverImage from "./CoverImage.svelte";
   import CoverSheets from "./CoverSheets.svelte";
   import DownloadedMark from "./DownloadedMark.svelte";
@@ -348,6 +348,10 @@
     )[view.display],
   );
 
+  const namesTitleAfterProgress = $derived(
+    androidPhone.isOn && view.onCovers.showsReadingProgress,
+  );
+
   const PERCENT = 100;
   const NARROW_DISC =
     "@max-cover-disc:continue-disc-small @max-cover-continue:hidden";
@@ -426,6 +430,7 @@
           <div
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+              VEIL_HOST,
               tile.cover,
               pickedRing(one),
             ]}
@@ -460,6 +465,11 @@
               value={share}
               class={["block-xs", dimmed(one)]}
             />
+          {:else if view.onCovers.showsReadingProgress}
+            <span
+              aria-hidden="true"
+              class={["hidden block-xs", tile.progressRoom]}
+            ></span>
           {/if}
           <div class="min-inline-none">
             <p
@@ -495,10 +505,11 @@
         book={continues}
         series={shown.title}
         class={[
-          "absolute inset-e-sm",
-          stack?.continueAt ?? "inset-bs-cover-end",
+          "absolute",
+          stack?.continueAt ?? tile.continueDisc.grid,
           NARROW_DISC,
         ]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -506,6 +517,7 @@
 
 {#snippet compactCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
@@ -526,6 +538,7 @@
       <div
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -548,7 +561,10 @@
           />
         {/if}
         <div
-          class="absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band"
+          class={[
+            "absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band",
+            tile.compactBand,
+          ]}
         >
           {#if away}
             <NotConnectedMark
@@ -556,6 +572,7 @@
             />
           {/if}
           <p
+            aria-hidden={namesTitleAfterProgress || undefined}
             class={[
               "line-clamp-2 leading-band font-semibold wrap-anywhere text-on-band @max-cover-title:sr-only",
               tile.compactTitle,
@@ -565,16 +582,31 @@
           </p>
         </div>
       </div>
+      {#if view.onCovers.showsReadingProgress}
+        <div class={["mbs-sm hidden block-xs", tile.compactProgressRow]}>
+          {#if share !== undefined}
+            <Progress
+              aria-label={m.library_books_read({
+                read: one.bookCount - one.unreadCount,
+                count: one.bookCount,
+              })}
+              value={share}
+              class={["block-xs", dimmed(one)]}
+            />
+          {/if}
+        </div>
+      {/if}
+      {#if namesTitleAfterProgress}
+        <p class="sr-only">{shown.title}</p>
+      {/if}
     </SeriesLink>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
       <ContinueDisc
         book={continues}
         series={shown.title}
-        class={[
-          "absolute inset-e-sm inset-be-compact-continue-lift",
-          NARROW_DISC,
-        ]}
+        class={["absolute", tile.continueDisc.compact, NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -603,6 +635,7 @@
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -636,6 +669,7 @@
         book={continues}
         series={shown.title}
         class={["absolute inset-e-sm inset-be-sm", NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -731,7 +765,7 @@
             isBlurred={veiled}
             class={[rowLook.cover, dimmed(one)]}
           />
-          {#if !isIosPhone && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
+          {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
             <DownloadedMark class="absolute inset-e-xs inset-bs-xs" />
           {/if}
         </span>
@@ -762,7 +796,7 @@
             </span>
           </span>
         {:else}
-          <span class="flex flex-col gap-xs min-inline-none">
+          <span class={rowLook.text}>
             <span data-slot="item-title" class={rowLook.title}>
               {shown.title}
             </span>
@@ -771,7 +805,10 @@
                 {seriesCountLine(one, platform)}
               </span>
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
-                <LanguageBadge language={one.language} class="bg-chip" />
+                <LanguageBadge
+                  language={one.language}
+                  class={rowLook.language}
+                />
               {/if}
               {#if view.onCovers.showsUnreadCount && !veiled}
                 <UnreadCount
@@ -791,7 +828,7 @@
                   count: one.bookCount,
                 })}
                 value={share}
-                class={["block-xs inline-list-progress", dimmed(one)]}
+                class={[rowLook.progress, dimmed(one)]}
               />
             {/if}
           </span>
@@ -801,7 +838,9 @@
         <ContinueDisc
           book={continues}
           series={shown.title}
-          class="shrink-0 bg-transparent text-foreground shadow-none hover:bg-hover"
+          look={rowLook.continueLook}
+          class={rowLook.continueButton}
+          markClass={rowLook.continueMark}
         />
       {/if}
     </div>
