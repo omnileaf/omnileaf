@@ -434,6 +434,7 @@ const SYSTEM_INSET = 24;
 const FIELD_CHIP_REMOVE = 24;
 const FIELD_CHIP_END = 4;
 const TOUCH_TARGET = 48;
+const SEARCH_BAR_HEIGHT = 72;
 const CLEAR_END = 4;
 const FILTER_WORD_HEIGHT = 24;
 const NOTHING_HINT_WIDTH = 320;
@@ -627,6 +628,56 @@ test.describe(
       const [first, second] = targets;
 
       expect(second?.[0] ?? 0).toBeGreaterThanOrEqual(first?.[1] ?? 0);
+    });
+
+    test("keeps the start screen still, its bar whole, while the field takes focus and text", async ({
+      page,
+    }) => {
+      await page.addInitScript((inset) => {
+        localStorage.setItem(
+          "omnileaf.recentSearches",
+          JSON.stringify(
+            ["harbour gate", "unread manga", "Author A"].map((text) => ({
+              text,
+              atMs: Date.now(),
+            })),
+          ),
+        );
+        document.addEventListener("DOMContentLoaded", () => {
+          for (const edge of ["top", "bottom"]) {
+            document.documentElement.style.setProperty(
+              `--system-inset-${edge}`,
+              `${String(inset)}px`,
+            );
+          }
+        });
+      }, SYSTEM_INSET);
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search the library" });
+      const scrolled = () =>
+        page.evaluate(() =>
+          Math.max(
+            window.scrollY,
+            ...[...document.querySelectorAll("*")].map(
+              (element) => element.scrollTop,
+            ),
+          ),
+        );
+
+      const bar = page.locator("[data-search-bar]");
+
+      expect((await boxOf(bar)).height).toBe(SEARCH_BAR_HEIGHT);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      ).toBe(0);
+      await field.focus();
+      expect(await scrolled()).toBe(0);
+      await field.pressSequentially("ha");
+      expect(await scrolled()).toBe(0);
     });
 
     test("ends the clear button 4px from the screen's edge", async ({
