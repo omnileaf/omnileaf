@@ -85,7 +85,7 @@ use crate::{
     network_share::unreachable_share_of,
     opened_file::OpenedFiles,
     reading_pace::ReadingPaceSeen,
-    reading_progress::{ReadingProgress, ReadingSaved},
+    reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
     rescan::{Rescan, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
@@ -1386,8 +1386,13 @@ impl Library {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), LibraryError> {
-        self.reading.restored(book, page, utc_offset).await
+        self.reading.restored(book, page, utc_offset, arrival).await
+    }
+
+    pub async fn turned_past_end(&self, book: BookId) -> Result<(), LibraryError> {
+        self.reading.turned_past_end(book).await
     }
 
     /// Saves the page within a moment, unless the reader hasn't restored the book yet or has closed it.

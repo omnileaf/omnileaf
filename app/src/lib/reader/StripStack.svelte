@@ -64,6 +64,7 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a load sets its page's aspect ratio on the element itself, so the map only answers the template's next read and needs no reactivity
   const loadedSizes = new Map<string, Size>();
   let reported = -1;
+  let isHoldingLastPage = false;
   let isScrollPending = false;
   let unscrolled = 0;
   let scrollRange = $state(0);
@@ -251,8 +252,16 @@
   }
 
   function pageInView(element: HTMLDivElement): number {
-    return element.scrollTop > 0 && isAtEnd(1, element)
-      ? pageElements.length - 1
+    const lastPage = pageElements.length - 1;
+    const lastTop =
+      pageElements[lastPage]?.offsetTop ?? Number.POSITIVE_INFINITY;
+    const isLastPageOnScreen =
+      lastTop < element.scrollTop + element.clientHeight;
+    const hasReachedTheEnd = element.scrollTop > 0 && isAtEnd(1, element);
+    isHoldingLastPage =
+      isLastPageOnScreen && (isHoldingLastPage || hasReachedTheEnd);
+    return isHoldingLastPage
+      ? lastPage
       : pageAt(element.scrollTop + element.clientHeight / 2);
   }
 

@@ -20,6 +20,7 @@
     type KeyPress,
     type OpenedBook,
     type Platform,
+    type ReadingArrival,
     type SeriesNeighbour,
     type SwipeEdge,
   } from "#lib/ipc/bindings.ts";
@@ -166,14 +167,6 @@
     previous: m.reader_previous_page,
   } satisfies Record<PageTurn, () => string>;
 
-  const CORE: ReadingCore = {
-    restored: (id, page) =>
-      commands.readingRestored(id, page, utcOffsetMinutes(new Date())),
-    shown: (id, page) =>
-      commands.pageShown(id, page, utcOffsetMinutes(new Date())),
-    closed: (id) => commands.closeBook(id),
-  };
-
   let {
     book,
     platform,
@@ -193,6 +186,18 @@
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
   } = $props();
+
+  const arrival: ReadingArrival = untrack(() =>
+    opensAtEnd ? "pagedBackInto" : "opened",
+  );
+  const CORE: ReadingCore = {
+    restored: (id, page) =>
+      commands.readingRestored(id, page, utcOffsetMinutes(new Date()), arrival),
+    shown: (id, page) =>
+      commands.pageShown(id, page, utcOffsetMinutes(new Date())),
+    turnedPastEnd: (id) => commands.turnedPastEnd(id),
+    closed: (id) => commands.closeBook(id),
+  };
 
   const screenshotMode = getScreenshotMode();
   const smartFeatures = getSmartFeatures();
@@ -860,6 +865,7 @@
     if (turner.isPastEnd) {
       startNextBook();
     } else {
+      report.turnedPastEnd();
       goStraightOn();
     }
   }
@@ -1316,6 +1322,14 @@
 
   $effect(() => {
     report.show(pageReached);
+  });
+
+  $effect(() => {
+    if (turner.isPastEnd) {
+      untrack(() => {
+        report.turnedPastEnd();
+      });
+    }
   });
 
   /** The webview lets a wake lock go whenever the reader is out of sight, so it asks again on coming back. */

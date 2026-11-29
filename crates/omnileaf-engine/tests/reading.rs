@@ -15,7 +15,7 @@ use std::{fs, path::Path, sync::mpsc, thread, time::Duration};
 use omnileaf_engine::{
     BookId, BookReading, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanged, LibraryChanges,
     LibraryListing, LibrarySeries, OpenedBook, ProbedFormat, READING_SAVE_DELAY, ReadMark,
-    ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
+    ReadingArrival, ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
 };
 use omnileaf_testkit::{
     ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg, strip_jpeg,
@@ -159,7 +159,12 @@ impl Shelf {
     async fn restore(&self, index: usize) -> OpenedBook {
         let opened = self.open(index).await;
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         opened
@@ -359,100 +364,251 @@ async fn marks_a_read_book_unread_once_a_page_before_its_last_is_saved() {
 }
 
 const LONG_BOOK_PAGES: u32 = 192;
+const PAGED_BACK_BOOK_PAGES: u32 = 20;
+const PAGE_LEFT_ON: u32 = 9;
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Open,
+    PageBackInto,
+    Show(u32),
+    TurnPastEnd,
+    Close,
+    MarkUnread,
+}
 
 struct LastPageCase {
     name: &'static str,
     pages: u32,
-    shown_after_the_first: Vec<u32>,
+    steps: Vec<Step>,
     reading: BookReading,
 }
 
-fn last_page_cases_shared_with_the_sample_library() -> [LastPageCase; 8] {
-    let last = LONG_BOOK_PAGES - 1;
-    [
-        LastPageCase {
-            name: "one-page",
-            pages: 1,
-            shown_after_the_first: vec![],
-            reading: BookReading::Read,
-        },
-        LastPageCase {
-            name: "two-pages-first",
-            pages: 2,
-            shown_after_the_first: vec![],
-            reading: BookReading::NotStarted,
-        },
-        LastPageCase {
-            name: "two-pages-second",
-            pages: 2,
-            shown_after_the_first: vec![1],
-            reading: BookReading::Read,
-        },
-        LastPageCase {
-            name: "long-second-to-last",
-            pages: LONG_BOOK_PAGES,
-            shown_after_the_first: vec![last - 1],
-            reading: started_on(last),
-        },
-        LastPageCase {
-            name: "long-last",
-            pages: LONG_BOOK_PAGES,
-            shown_after_the_first: vec![last],
-            reading: BookReading::Read,
-        },
-        LastPageCase {
-            name: "long-back-from-last",
-            pages: LONG_BOOK_PAGES,
-            shown_after_the_first: vec![last, last - 1],
-            reading: started_on(last),
-        },
-        LastPageCase {
-            name: "spreads-ending-single",
-            pages: LONG_BOOK_PAGES,
-            shown_after_the_first: (1..last).step_by(2).chain([last]).collect(),
-            reading: BookReading::Read,
-        },
-        LastPageCase {
-            name: "long-strip",
-            pages: LONG_BOOK_PAGES,
-            shown_after_the_first: (1..LONG_BOOK_PAGES).collect(),
-            reading: BookReading::Read,
-        },
+fn shown(pages: impl IntoIterator<Item = u32>) -> impl Iterator<Item = Step> {
+    pages.into_iter().map(Step::Show)
+}
+
+fn left_on_page_ten() -> Vec<Step> {
+    vec![Step::Open, Step::Show(PAGE_LEFT_ON), Step::Close]
+}
+
+fn read_to_the_end_then_marked_unread() -> Vec<Step> {
+    let last = PAGED_BACK_BOOK_PAGES - 1;
+    vec![Step::Open, Step::Show(last), Step::Close, Step::MarkUnread]
+}
+
+fn with(mut before: Vec<Step>, after: impl IntoIterator<Item = Step>) -> Vec<Step> {
+    before.extend(after);
+    before
+}
+
+fn case(name: &'static str, pages: u32, steps: Vec<Step>, reading: BookReading) -> LastPageCase {
+    LastPageCase {
+        name,
+        pages,
+        steps,
+        reading,
+    }
+}
+
+fn cases_arriving_without_reading() -> Vec<LastPageCase> {
+    let last = PAGED_BACK_BOOK_PAGES - 1;
+    let unread_again = || vec![Step::Open, Step::Close, Step::MarkUnread, Step::Open];
+    vec![
+        case(
+            "paged-back-into-then-forward",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                left_on_page_ten(),
+                [Step::PageBackInto, Step::TurnPastEnd, Step::Close],
+            ),
+            started_on(PAGE_LEFT_ON + 1),
+        ),
+        case(
+            "paged-back-into-then-a-page-back",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                left_on_page_ten(),
+                [Step::PageBackInto, Step::Show(last - 1), Step::Close],
+            ),
+            started_on(last),
+        ),
+        case(
+            "marked-unread-and-opened-again",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                read_to_the_end_then_marked_unread(),
+                [Step::Open, Step::Close],
+            ),
+            started_on(PAGED_BACK_BOOK_PAGES),
+        ),
+        case(
+            "marked-unread-opened-again-and-turned-forward",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                read_to_the_end_then_marked_unread(),
+                [Step::Open, Step::TurnPastEnd, Step::Close],
+            ),
+            BookReading::Read,
+        ),
+        case(
+            "one-page-opened-and-closed",
+            1,
+            vec![Step::Open, Step::Close],
+            BookReading::Read,
+        ),
+        case(
+            "one-page-marked-unread-and-opened-again",
+            1,
+            with(unread_again(), [Step::Close]),
+            started_on(1),
+        ),
+        case(
+            "one-page-marked-unread-opened-again-and-turned-forward",
+            1,
+            with(unread_again(), [Step::TurnPastEnd, Step::Close]),
+            BookReading::Read,
+        ),
+        case(
+            "two-pages-opened-and-closed",
+            2,
+            vec![Step::Open, Step::Close],
+            BookReading::NotStarted,
+        ),
     ]
 }
 
-#[tokio::test(start_paused = true)]
-async fn marks_a_book_read_once_its_last_page_is_shown_and_started_on_any_other() {
-    let mut read = Vec::new();
+fn cases_reading_through() -> Vec<LastPageCase> {
+    let last = LONG_BOOK_PAGES - 1;
+    let opened_then =
+        |steps: Vec<Step>| with(vec![Step::Open], steps.into_iter().chain([Step::Close]));
+    vec![
+        case(
+            "spreads-ending-on-a-pair",
+            5,
+            opened_then(vec![Step::Show(1), Step::Show(4)]),
+            BookReading::Read,
+        ),
+        case(
+            "spreads-ending-on-a-single-page",
+            4,
+            opened_then(vec![Step::Show(1), Step::Show(3)]),
+            BookReading::Read,
+        ),
+        case(
+            "long-book-second-to-last",
+            LONG_BOOK_PAGES,
+            opened_then(vec![Step::Show(last - 1)]),
+            started_on(last),
+        ),
+        case(
+            "long-book-read-to-the-end",
+            LONG_BOOK_PAGES,
+            opened_then(shown(1..=last).collect()),
+            BookReading::Read,
+        ),
+        case(
+            "long-book-back-from-last",
+            LONG_BOOK_PAGES,
+            opened_then(vec![Step::Show(last), Step::Show(last - 1)]),
+            started_on(last),
+        ),
+        case(
+            "long-strip",
+            LONG_BOOK_PAGES,
+            opened_then(shown((3..last).step_by(3).chain([last])).collect()),
+            BookReading::Read,
+        ),
+    ]
+}
 
-    for case in last_page_cases_shared_with_the_sample_library() {
-        let shelf = Shelf::with_a_book_of(case.name, case.pages).await;
-        let opened = shelf.restore(0).await;
-        for page in case.shown_after_the_first {
-            shelf.show(&opened, page).await;
+fn last_page_cases_shared_with_the_sample_library() -> Vec<LastPageCase> {
+    let mut cases = cases_arriving_without_reading();
+    cases.extend(cases_reading_through());
+    cases
+}
+
+impl Shelf {
+    async fn take(&self, step: Step, opened: &mut Option<OpenedBook>) {
+        match step {
+            Step::Open => {
+                *opened = Some(self.restore(0).await);
+            }
+            Step::PageBackInto => {
+                let book = self.open(0).await;
+                let last = u32::try_from(book.pages.len() - 1).unwrap();
+                self.library
+                    .reading_restored(book.id, last, UtcOffset::UTC, ReadingArrival::PagedBackInto)
+                    .await
+                    .unwrap();
+                *opened = Some(book);
+            }
+            Step::Show(page) => self.show(opened.as_ref().unwrap(), page).await,
+            Step::TurnPastEnd => {
+                self.library
+                    .turned_past_end(opened.as_ref().unwrap().id)
+                    .await
+                    .unwrap();
+            }
+            Step::Close => self.close(opened.as_ref().unwrap()).await,
+            Step::MarkUnread => {
+                self.library
+                    .mark_books(vec![self.book(0).await], ReadMark::Unread)
+                    .await
+                    .unwrap();
+            }
         }
-        shelf.close(&opened).await;
-        read.push((case.name, shelf.reading(0).await, case.reading));
     }
 
-    for (name, reading, expected) in read {
-        assert_eq!(reading, expected, "{name}");
+    fn sessions_recorded(&self) -> Vec<(u32, u32, i64, i64)> {
+        let connection = rusqlite::Connection::open(self.home.path().join(DATABASE_FILE)).unwrap();
+        let mut listed = connection
+            .prepare(
+                "SELECT page, first_page, started_at_ms, ended_at_ms FROM reading_session ORDER BY id",
+            )
+            .unwrap();
+        listed
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn marks_a_book_read_when_it_opens_on_its_last_page() {
-    let shelf = Shelf::with_two_books("opened-at-end").await;
-    let opened = shelf.open(0).await;
-    shelf
-        .library
-        .reading_restored(opened.id, LAST_PAGE, UtcOffset::UTC)
-        .await
-        .unwrap();
+async fn reads_a_book_once_its_last_page_is_reached_by_reading_and_never_by_opening_it() {
+    let cases = last_page_cases_shared_with_the_sample_library();
+    let expected: Vec<_> = cases.iter().map(|case| (case.name, case.reading)).collect();
+    let mut read = Vec::new();
 
-    shelf.close(&opened).await;
+    for case in cases {
+        let shelf = Shelf::with_a_book_of(case.name, case.pages).await;
+        let mut opened = None;
+        for step in case.steps {
+            shelf.take(step, &mut opened).await;
+        }
+        read.push((case.name, shelf.reading(0).await));
+    }
 
-    assert_eq!(shelf.reading(0).await, BookReading::Read);
+    assert_eq!(read, expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn records_no_reading_session_for_a_book_only_paged_back_into() {
+    let shelf = Shelf::with_a_book_of("paged-back-sessions", PAGED_BACK_BOOK_PAGES).await;
+    let mut opened = None;
+    for step in left_on_page_ten() {
+        shelf.take(step, &mut opened).await;
+    }
+    let before = shelf.sessions_recorded();
+
+    for step in [Step::PageBackInto, Step::TurnPastEnd, Step::Close] {
+        shelf.take(step, &mut opened).await;
+    }
+
+    assert_eq!(shelf.sessions_recorded(), before);
 }
 
 #[tokio::test(start_paused = true)]
@@ -500,7 +656,12 @@ async fn saves_the_page_reached_in_a_book_when_the_reader_restores_the_next_one(
 
     shelf
         .library
-        .reading_restored(second.id, second.start_page, UtcOffset::UTC)
+        .reading_restored(
+            second.id,
+            second.start_page,
+            UtcOffset::UTC,
+            ReadingArrival::Opened,
+        )
         .await
         .unwrap();
     shelf.close(&second).await;

@@ -179,7 +179,7 @@ pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
-pub use reading_progress::ReadingSaved;
+pub use reading_progress::{ReadingArrival, ReadingSaved};
 pub use reading_session::READING_SAVE_DELAY;
 pub use recent_log::RecentLog;
 pub use release_notes::{

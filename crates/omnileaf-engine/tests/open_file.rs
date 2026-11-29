@@ -197,7 +197,12 @@ async fn keeps_a_file_outside_the_library_read_once_its_last_page_was_shown() {
         .unwrap();
     opening
         .library
-        .reading_restored(to_read.book, 0, omnileaf_engine::UtcOffset::UTC)
+        .reading_restored(
+            to_read.book,
+            0,
+            omnileaf_engine::UtcOffset::UTC,
+            omnileaf_engine::ReadingArrival::Opened,
+        )
         .await
         .unwrap();
     opening

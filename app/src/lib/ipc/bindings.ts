@@ -137,7 +137,8 @@ export const commands = {
 	inspectDrop: (paths: string[]) => typedError<DropSummary, IpcError>(__TAURI_INVOKE("inspect_drop", { paths })),
 	dropFiles: (paths: string[], mode: DropMode) => typedError<DropOutcome, IpcError>(__TAURI_INVOKE("drop_files", { paths, mode })),
 	croppedPagePaths: (paths: (string & { readonly __brand: "PagePath" })[], crop: PageCrop) => __TAURI_INVOKE<(string & { readonly __brand: "PagePath" })[]>("cropped_page_paths", { paths, crop }),
-	readingRestored: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number) => typedError<null, IpcError>(__TAURI_INVOKE("reading_restored", { id, page, utcOffset })),
+	readingRestored: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number, arrival: ReadingArrival) => typedError<null, IpcError>(__TAURI_INVOKE("reading_restored", { id, page, utcOffset, arrival })),
+	turnedPastEnd: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("turned_past_end", { id })),
 	pageShown: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number) => typedError<null, IpcError>(__TAURI_INVOKE("page_shown", { id, page, utcOffset })),
 	closeBook: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id })),
 	readingHistory: (after: string & { readonly __brand: "HistoryCursor" } | null, of: HistoryOf) => typedError<HistoryPage, IpcError>(__TAURI_INVOKE("reading_history", { after, of })),
@@ -907,6 +908,8 @@ export type ReadMark = "read" | "unread";
 export type ReadTo = 
 /**  The page counts from 1. */
 { state: "page"; page: number; pageCount: number } | { state: "end" };
+
+export type ReadingArrival = "opened" | "pagedBackInto";
 
 export type ReadingDay = {
 	day: number,

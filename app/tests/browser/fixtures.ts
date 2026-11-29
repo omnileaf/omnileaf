@@ -205,6 +205,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),
   readingRestored: () => null,
   pageShown: () => null,
+  turnedPastEnd: () => null,
   closeBook: () => null,
   readingHistory: () => ({ entries: [], next: null }),
   removeFromHistory: () => null,

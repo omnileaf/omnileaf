@@ -13,11 +13,12 @@ use omnileaf_engine::{
     LabelChanges, LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter,
     LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryView,
     LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview,
-    ProjectLink, ReadMark, ReadingSummary, ReadingWeek, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ResourceRouter, RootLocator, SavedProblemReport,
-    ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
-    SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk,
-    SpellingSuggestion, StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek, ReleaseNotes,
+    RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter, RootLocator,
+    SavedProblemReport, ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor,
+    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
+    ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor,
+    WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -164,6 +165,7 @@ macro_rules! app_commands {
             drop_files,
             cropped_page_paths,
             reading_restored,
+            turned_past_end,
             page_shown,
             close_book,
             reading_history,
@@ -1230,8 +1232,17 @@ async fn reading_restored(
     id: BookId,
     page: u32,
     utc_offset: UtcOffset,
+    arrival: ReadingArrival,
 ) -> Result<(), IpcError> {
-    Ok(library.reading_restored(id, page, utc_offset).await?)
+    Ok(library
+        .reading_restored(id, page, utc_offset, arrival)
+        .await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn turned_past_end(library: State<'_, Library>, id: BookId) -> Result<(), IpcError> {
+    Ok(library.turned_past_end(id).await?)
 }
 
 #[tauri::command]

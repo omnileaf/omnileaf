@@ -2,8 +2,10 @@ use std::{collections::HashMap, future, sync::Arc};
 
 use omnileaf_db::{
     Error,
-    store::{Store, Writer},
+    store::{ReadingState, Store, Writer, reading_state},
 };
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use tokio::{
     sync::{broadcast, mpsc, oneshot},
     task::JoinHandle,
@@ -22,6 +24,13 @@ const LONGEST_RETRY_WAIT: Duration = Duration::from_secs(60);
 
 type Saved = oneshot::Sender<Result<(), Error>>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReadingArrival {
+    Opened,
+    PagedBackInto,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingSaved {
     pub book: BookId,
@@ -38,7 +47,11 @@ enum Report {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
         saved: Saved,
+    },
+    TurnedPastEnd {
+        book: BookId,
     },
     Shown {
         book: BookId,
@@ -99,14 +112,20 @@ impl ReadingProgress {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), LibraryError> {
         self.ask(|saved| Report::Restored {
             book,
             page,
             utc_offset,
+            arrival,
             saved,
         })
         .await
+    }
+
+    pub(crate) async fn turned_past_end(&self, book: BookId) -> Result<(), LibraryError> {
+        self.tell(Report::TurnedPastEnd { book }).await
     }
 
     /// Reads the device's offset from UTC afresh, so a session started after a break keeps the local time it starts at.
@@ -227,8 +246,18 @@ impl Keeper {
                 book,
                 page,
                 utc_offset,
+                arrival,
                 saved,
-            } => answer(Some(saved), self.restored(book, page, utc_offset).await),
+            } => answer(
+                Some(saved),
+                self.restored(book, page, utc_offset, arrival).await,
+            ),
+            Report::TurnedPastEnd { book } => {
+                if let Some(open) = self.reading(book) {
+                    open.turned_past_end(Instant::now());
+                    answer(None, self.save().await);
+                }
+            }
             Report::Shown {
                 book,
                 page,
@@ -263,6 +292,7 @@ impl Keeper {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), Error> {
         let page_count = self.page_counts.remove(&book);
         if let Some(open) = self.session.as_mut().filter(|open| open.book() == book) {
@@ -281,15 +311,38 @@ impl Keeper {
         }
         let left = self.left_unsaved.get(&book).map(|left| left.page);
         self.session = ReadingSession::opening(book, page_count, utc_offset).map(|mut opening| {
-            opening.restored(page);
-            if let Some(left) = left {
-                opening.restored_over(left, Instant::now());
+            match arrival {
+                ReadingArrival::Opened => {
+                    opening.restored(page);
+                    if let Some(left) = left {
+                        opening.restored_over(left, Instant::now());
+                    }
+                }
+                ReadingArrival::PagedBackInto => opening.looked_in(page),
             }
             opening
         });
-        self.queue_saving_the_last_page_restored_to();
+        if arrival == ReadingArrival::Opened && self.has_no_place_kept(book).await {
+            self.queue_saving_the_last_page_restored_to();
+        }
         answer(None, self.save().await);
         self.record_reading().await
+    }
+
+    async fn has_no_place_kept(&self, book: BookId) -> bool {
+        let kept = self
+            .store
+            .database()
+            .read(move |connection| reading_state(connection, book.0))
+            .await;
+        matches!(
+            kept,
+            Ok(None
+                | Some(ReadingState {
+                    position_page: None,
+                    ..
+                }))
+        )
     }
 
     fn queue_saving_the_last_page_restored_to(&mut self) {
@@ -566,6 +619,7 @@ mod tests {
                 book,
                 page,
                 utc_offset: UtcOffset::UTC,
+                arrival: ReadingArrival::Opened,
                 saved,
             })
             .await;

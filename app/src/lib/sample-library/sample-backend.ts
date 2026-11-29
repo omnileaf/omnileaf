@@ -54,7 +54,7 @@ import {
   sampleLibrary,
   sampleSeriesId,
 } from "./sample-library.ts";
-import { readingRestoredOn, readingShownOn } from "./sample-reading.ts";
+import { SampleReadingProgress } from "./sample-reading.ts";
 
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
@@ -685,6 +685,7 @@ export function sampleBackend(
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
   const readingBeforeMarked = new Map<string, SampleReading>();
+  const progress = new SampleReadingProgress();
   const hiddenTypes = new Set<string>();
   const removedBooks = new Map<string, RemovedBook>();
 
@@ -1041,7 +1042,19 @@ export function sampleBackend(
     }));
   }
 
-  function keepReading(id: string, reading: SampleReading): void {
+  function sampleBookOf(id: string): SampleBook {
+    const { series, index } = bookWith(id);
+    const book = series.books[index];
+    if (book === undefined) {
+      throw failure("bookNotFound", "that book isn't in the library");
+    }
+    return book;
+  }
+
+  function keepReading(id: string, reading: SampleReading | undefined): void {
+    if (reading === undefined) {
+      return;
+    }
     setReading(id, reading);
     events.emit("reading-saved", {
       book: id,
@@ -2055,7 +2068,8 @@ export function sampleBackend(
           id,
           mark === "read"
             ? { state: "read" }
-            : (readingBeforeMarked.get(id) ?? { state: "notStarted" }),
+            : (readingBeforeMarked.get(id) ??
+                progress.markedUnread(id) ?? { state: "notStarted" }),
         );
         readingBeforeMarked.delete(id);
       }
@@ -2178,27 +2192,23 @@ export function sampleBackend(
         return pages.length === 0 ? [] : [{ book: id, pages }];
       }),
     croppedPagePaths: (paths) => paths,
-    readingRestored: (id, page) => {
-      const { series, index } = bookWith(id);
-      const book = series.books[index];
-      if (book === undefined) {
-        return null;
-      }
-      const reading = readingRestoredOn(page, book.pageCount, book.reading);
-      if (reading !== book.reading) {
-        keepReading(id, reading);
-      }
+    readingRestored: (id, page, _utcOffset, arrival) => {
+      const book = sampleBookOf(id);
+      keepReading(id, progress.restored(id, page, arrival, book));
       return null;
     },
     pageShown: (id, page) => {
-      const { series, index } = bookWith(id);
-      const book = series.books[index];
-      if (book !== undefined) {
-        keepReading(id, readingShownOn(page, book.pageCount));
-      }
+      keepReading(id, progress.shown(id, page, sampleBookOf(id).pageCount));
       return null;
     },
-    closeBook: () => null,
+    turnedPastEnd: (id) => {
+      keepReading(id, progress.turnedPastEnd(id, sampleBookOf(id).pageCount));
+      return null;
+    },
+    closeBook: (id) => {
+      progress.closed(id);
+      return null;
+    },
     readingHistory: async (after, of) => {
       await libraryReady();
       const page = pageOf(

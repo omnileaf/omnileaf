@@ -114,8 +114,15 @@ test("opens Volume 3 of Sample Series 04 on its saved page beside its neighbours
   expect(opened.next?.title).toBe("Volume 4");
 });
 
+const VOLUME_3_START_PAGE = 13;
+
+async function openVolume3(backend: FakeBackend, page = VOLUME_3_START_PAGE) {
+  await backend.readingRestored(sampleBookId(4, 3), page, 0, "opened");
+}
+
 test("keeps the page last shown, so the series carries on from it", async () => {
   const { backend, emitted } = backendFor();
+  await openVolume3(backend);
 
   await backend.pageShown(sampleBookId(4, 3), 40, 0);
   const overview = await backend.seriesOverview(sampleSeriesId(4));
@@ -129,6 +136,7 @@ const VOLUME_3_LAST_PAGE = 191;
 test("marks a volume read once its last page is shown, so the series carries on from the next", async () => {
   const { backend } = backendFor();
   const before = await backend.seriesOverview(sampleSeriesId(4));
+  await openVolume3(backend);
 
   await backend.pageShown(sampleBookId(4, 3), VOLUME_3_LAST_PAGE, 0);
   const after = await backend.seriesOverview(sampleSeriesId(4));
@@ -141,10 +149,20 @@ test("marks a volume read once its last page is shown, so the series carries on 
   }).toEqual({ title: "Volume 4", readCount: 1, volumesRead: 1 });
 });
 
-test("marks a volume read when the reader opens it on its last page", async () => {
+test("leaves a started volume unread when the reader opens it on its last page", async () => {
   const { backend } = backendFor();
 
-  await backend.readingRestored(sampleBookId(4, 3), VOLUME_3_LAST_PAGE, 0);
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 3");
+});
+
+test("marks a volume read once the reader turns forward from the last page it opened on", async () => {
+  const { backend } = backendFor();
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+
+  await backend.turnedPastEnd(sampleBookId(4, 3));
   const overview = await backend.seriesOverview(sampleSeriesId(4));
 
   expect(overview.upNext?.title).toBe("Volume 4");
@@ -645,6 +663,7 @@ async function showPageFromOne(
   book: string,
   pageFromOne: number,
 ) {
+  await backend.readingRestored(book, pageFromOne, 0, "opened");
   await backend.pageShown(book, pageFromOne - 1, 0);
 }
 
