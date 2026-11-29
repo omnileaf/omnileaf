@@ -224,7 +224,7 @@ async function openSeries(page: Page, number: number): Promise<void> {
 }
 
 async function showDetails(page: Page): Promise<void> {
-  const details = page.getByRole("button", { name: "Details" });
+  const details = page.getByRole("button", { name: "Details", exact: true });
   if ((await details.count()) > 0) {
     await details.first().click();
   }
