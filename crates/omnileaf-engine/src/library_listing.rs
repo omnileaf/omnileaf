@@ -482,6 +482,7 @@ mod tests {
                 read_count: 2,
                 cover: None,
                 folder: None,
+                series_folder: None,
                 pages_left: Some(pages_left),
                 is_rated_adult: false,
                 is_marked_adult: false,

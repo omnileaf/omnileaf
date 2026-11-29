@@ -3,6 +3,7 @@
 
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
@@ -11,6 +12,7 @@
   import { LIST_ROW } from "./grouped-rows-look.ts";
   import {
     ANDROID_ROW,
+    androidRowHeight,
     DISABLED_ROW,
     ROW,
     TINTED,
@@ -49,12 +51,18 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const look: WordsLook = $derived(
     android.isOn ? "android" : grouped ? "grouped" : "todays",
   );
   const rowLook = $derived(
     look === "android"
-      ? [ANDROID_ROW, bleeds ? FLUSH_BLEED : "inline-full", !disabled && TINTED]
+      ? [
+          ANDROID_ROW,
+          androidRowHeight(description, phone),
+          bleeds ? FLUSH_BLEED : "inline-full",
+          !disabled && TINTED,
+        ]
       : look === "grouped"
         ? [GROUPED_ROW, GROUPED_PRESSED]
         : [ROW, !disabled && TINTED],
