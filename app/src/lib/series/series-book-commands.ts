@@ -1,6 +1,7 @@
 import { BookmarkX } from "@lucide/svelte";
 
 import {
+  type ClearedBookmarks,
   commands,
   type ReadMark,
   type RemovalReport,
@@ -24,7 +25,12 @@ export interface BookmarkOutcome {
 export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
-  readonly removeBookmarks: (picked: BookId[]) => Promise<boolean>;
+  readonly removeBookmarks: (
+    picked: BookId[],
+  ) => Promise<ClearedBookmarks[] | undefined>;
+  readonly restoreBookmarks: (
+    cleared: readonly ClearedBookmarks[],
+  ) => Promise<boolean>;
   readonly bookmarkFirstPage: (
     book: BookId,
     isBookmarked: boolean,
@@ -96,14 +102,36 @@ export function seriesBookCommands({
     return { newlyBookmarked: bookmarked.length, failed };
   }
 
-  async function removeBookmarks(picked: BookId[]): Promise<boolean> {
+  async function removeBookmarks(
+    picked: BookId[],
+  ): Promise<ClearedBookmarks[] | undefined> {
     const cleared = await commands.clearBookmarks(picked);
+    readAgain();
     if (cleared.status === "error") {
       reportError(cleared.error);
       sayBookmarkFailed();
+      return undefined;
     }
+    return cleared.data;
+  }
+
+  async function restoreBookmarks(
+    cleared: readonly ClearedBookmarks[],
+  ): Promise<boolean> {
+    const results = await Promise.all(
+      cleared.map(({ book, pages }) =>
+        commands.bookmarkPages(book, pages, true),
+      ),
+    );
     readAgain();
-    return cleared.status === "ok";
+    const failures = results.filter((result) => result.status === "error");
+    for (const failure of failures) {
+      reportError(failure.error);
+    }
+    if (failures.length > 0) {
+      sayBookmarkFailed();
+    }
+    return failures.length === 0;
   }
 
   async function bookmarkFirstPage(
@@ -136,6 +164,7 @@ export function seriesBookCommands({
     mark,
     bookmark,
     removeBookmarks,
+    restoreBookmarks,
     bookmarkFirstPage,
     remove,
     showFile: (book) => {
