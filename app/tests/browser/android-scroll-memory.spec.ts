@@ -1,8 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
+import {
+  DEFAULT_LIBRARY_VIEW,
+  type LibraryView,
+} from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import { boxOf, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  boxOf,
+  expect,
+  framesPassed,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  test,
+} from "./fixtures.ts";
 import {
   answerOnceReleased,
   type HeldReads,
@@ -104,28 +114,36 @@ async function backToLibraryFromSeries(page: Page): Promise<Locator> {
   return card;
 }
 
-function shownSeriesLinkIn(page: Page): Promise<string> {
+function seriesLinkBroughtIntoView(page: Page): Promise<string> {
   return main(page).evaluate((scroller) => {
     const shown = scroller.getBoundingClientRect();
     const link = [
       ...scroller.querySelectorAll<HTMLAnchorElement>("a[href^='/series/']"),
-    ].find((candidate) => {
-      const box = candidate.getBoundingClientRect();
-      return (
+    ].find(
+      (candidate) =>
         candidate.closest("[inert]") === null &&
-        box.top > shown.top + shown.height / 3 &&
-        box.bottom < shown.bottom
-      );
-    });
+        candidate.getBoundingClientRect().top > shown.top + shown.height / 3,
+    );
+    const below = (link?.getBoundingClientRect().bottom ?? 0) - shown.bottom;
+    if (below > 0) {
+      scroller.scrollBy({ top: Math.ceil(below) });
+    }
     return link?.getAttribute("href") ?? "";
   });
 }
 
 async function seriesLinkInView(page: Page): Promise<string> {
+  let opened = "";
   await expect
-    .poll(() => shownSeriesLinkIn(page), { message: "no series in view" })
+    .poll(
+      async () => {
+        opened = await seriesLinkBroughtIntoView(page);
+        return opened;
+      },
+      { message: "no series in view" },
+    )
     .not.toBe("");
-  return shownSeriesLinkIn(page);
+  return opened;
 }
 
 test.describe("going back on an Android phone", { tag: "@native" }, () => {
@@ -227,8 +245,8 @@ test.describe("going back on an Android phone", { tag: "@native" }, () => {
       await page.setViewportSize(PHONE);
       await page.goto("/");
       await scrollMainTo(page, LIBRARY_DOWN);
-      const before = await scrollTopOf(page);
       const opened = await seriesLinkInView(page);
+      const before = await scrollTopOf(page);
       await tapWhereItIs(main(page).locator(`a[href='${opened}']`).first());
       await expect(page).toHaveURL(opened);
       removedSeries.add(opened);
@@ -291,38 +309,45 @@ test.describe("going back on an Android phone", { tag: "@native" }, () => {
       await expectScrolledTo(page, 0);
     });
 
-    test.describe("with the counts under the covers on", () => {
-      const sampleWithCounts = sampleLibraryOn("android");
+    for (const { counts, view } of [
+      { counts: "off", view: (shown: LibraryView) => shown },
+      { counts: "on", view: withCountsUnderCovers },
+    ]) {
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test.describe(`with the counts under the covers ${counts}, text at ${String(scale)} times its size`, () => {
+          const sample = sampleLibraryOn("android");
 
-      test.use({
-        backend: {
-          ...sampleWithCounts,
-          libraryView: async () =>
-            withCountsUnderCovers(await sampleWithCounts.libraryView()),
-        },
-      });
+          test.use({
+            backend: {
+              ...sample,
+              libraryView: async () => view(await sample.libraryView()),
+            },
+          });
 
-      test("lands where the Library was, the series in view, with Android's back gesture", async ({
-        page,
-      }) => {
-        await page.setViewportSize(PHONE);
-        await page.goto("/");
-        await scrollMainTo(page, LIBRARY_DOWN);
-        const opened = await seriesLinkInView(page);
-        const card = main(page).locator(`a[href='${opened}']`).first();
-        const shownAt = (await boxOf(card)).y;
+          test("lands where the Library was, the series in view, with Android's back gesture", async ({
+            page,
+          }) => {
+            await setTextScale(page, scale);
+            await page.setViewportSize(PHONE);
+            await page.goto("/");
+            await scrollMainTo(page, LIBRARY_DOWN);
+            const opened = await seriesLinkInView(page);
+            const card = main(page).locator(`a[href='${opened}']`).first();
+            const shownAt = (await boxOf(card)).y;
 
-        await tapWhereItIs(card);
-        await expect(page).toHaveURL(opened);
-        await page.goBack();
+            await tapWhereItIs(card);
+            await expect(page).toHaveURL(opened);
+            await page.goBack();
 
-        await expect(page).toHaveURL("/");
-        await expect(card).toBeInViewport();
-        await expect
-          .poll(async () => Math.abs((await boxOf(card)).y - shownAt))
-          .toBeLessThanOrEqual(SLACK_PX);
-      });
-    });
+            await expect(page).toHaveURL("/");
+            await expect(card).toBeInViewport();
+            await expect
+              .poll(async () => Math.abs((await boxOf(card)).y - shownAt))
+              .toBeLessThanOrEqual(SLACK_PX);
+          });
+        });
+      }
+    }
 
     test.describe("with the Continue reading row on", () => {
       test.use({
