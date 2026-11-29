@@ -3,6 +3,7 @@ import type {
   BookSection,
   NumberRange,
   SeriesSection,
+  VolumesRead,
 } from "#lib/ipc/bindings.ts";
 
 export interface SampleNumbering {
@@ -78,6 +79,30 @@ export function sectionsOf(books: readonly SampleNumbering[]): SeriesSection[] {
     section,
     bookCount: books.filter((book) => book.section === section).length,
   })).filter(({ bookCount }) => bookCount > 0);
+}
+
+export interface ReadNumbering {
+  readonly numbering: SampleNumbering;
+  readonly isRead: boolean;
+}
+
+function volumeOf({ kind, numbers, volume }: SampleNumbering): number | null {
+  return kind === "volume" ? (numbers?.first ?? null) : volume;
+}
+
+export function volumesReadOf(
+  books: readonly ReadNumbering[],
+): VolumesRead | null {
+  const readByVolume = new Map<number, boolean>();
+  for (const { numbering, isRead } of books) {
+    const volume = volumeOf(numbering);
+    if (volume !== null) {
+      readByVolume.set(volume, (readByVolume.get(volume) ?? true) && isRead);
+    }
+  }
+  const volumes = readByVolume.size;
+  const read = [...readByVolume.values()].filter(Boolean).length;
+  return volumes === 0 ? null : { volumes, read };
 }
 
 export function missingVolumes(

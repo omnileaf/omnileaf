@@ -41,6 +41,7 @@ import {
   numberingOf,
   type SampleNumbering,
   sectionsOf,
+  volumesReadOf,
 } from "./sample-numbers.ts";
 
 import {
@@ -1905,6 +1906,12 @@ export function sampleBackend(
         title: titleOf(series),
         year: yearOf(series),
         sections: sectionsOf(numberings),
+        volumesRead: volumesReadOf(
+          booksOf(series).map((book) => ({
+            numbering: numberingOf(book.title),
+            isRead: isRead(book),
+          })),
+        ),
         missingVolumes: missingVolumes(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
@@ -1914,6 +1921,7 @@ export function sampleBackend(
         connection: connectionOf(series),
         cover: coverOf(series),
         folder: LIBRARY_FOLDER_NAME,
+        folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
         creators: peopleOf(series).map((creator) => ({

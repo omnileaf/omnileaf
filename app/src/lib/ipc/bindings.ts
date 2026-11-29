@@ -1090,6 +1090,7 @@ export type SeriesOverview = {
 	connection: SeriesConnection,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	folder: string | null,
+	folderPath: string[],
 	/**  The book reading goes on from, absent once every book is read. */
 	upNext: SeriesBook | null,
 	format: string | null,
@@ -1103,6 +1104,7 @@ export type SeriesOverview = {
 	/**  The sections holding at least one book, in reading order. */
 	sections: SeriesSection[],
 	missingVolumes: NumberRange[],
+	volumesRead: VolumesRead | null,
 	/**  Absent when the series holds no volume and no chapter filed inside one. */
 	lastVolume: number | null,
 };
@@ -1252,6 +1254,11 @@ export type VersionNotes = {
 export type VolumeKeyTurn = {
 	turn: PageTurn,
 	press: KeyPress,
+};
+
+export type VolumesRead = {
+	volumes: number,
+	read: number,
 };
 
 export type WallpaperColours = {

@@ -45,6 +45,7 @@ const OVERVIEW: SeriesOverview = {
   connection: { kind: "connected" },
   cover: null,
   folder: null,
+  folderPath: [],
   upNext: BOOK,
   format: null,
   creators: [],
@@ -53,6 +54,7 @@ const OVERVIEW: SeriesOverview = {
   related: [],
   secondsLeft: null,
   sections: [],
+  volumesRead: null,
   missingVolumes: [],
   lastVolume: null,
 };

@@ -4,7 +4,7 @@ import { m } from "#lib/paraglide/messages.js";
 export type AppleDevice = "iphone" | "ipad";
 
 const IPHONE = /\b(?:iPhone|iPod)\b/;
-const PLACE_SEPARATOR = " › ";
+export const PLACE_SEPARATOR = " › ";
 const IN_FILES = {
   iphone: m.library_home_location_iphone,
   ipad: m.library_home_location_ipad,

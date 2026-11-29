@@ -43,6 +43,7 @@ const OVERVIEW: SeriesOverview = {
   connection: { kind: "connected" },
   cover: null,
   folder: null,
+  folderPath: [],
   upNext: BOOK,
   format: null,
   creators: [],
@@ -51,6 +52,7 @@ const OVERVIEW: SeriesOverview = {
   related: [],
   secondsLeft: null,
   sections: [],
+  volumesRead: null,
   missingVolumes: [],
   lastVolume: null,
 };
@@ -162,4 +164,59 @@ test("turns Continue into Find the folder while the next book isn't connected on
     .click();
 
   expect(found).toEqual(["Volume 3"]);
+});
+
+test("says how far into a long strip's chapter reading has got", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+
+  const screen = await render(ContinueCardHarness, {
+    overview: {
+      ...OVERVIEW,
+      upNext: {
+        ...BOOK,
+        title: "Chapter 138",
+        reading: { state: "started", page: 33 },
+        pageCount: 64,
+      },
+    },
+    place: "howFarIn",
+  });
+
+  await expect
+    .element(screen.getByText("Chapter 138, halfway", { exact: true }))
+    .toBeVisible();
+});
+
+test("says the page reading has got to in a paged chapter", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+
+  const screen = await render(ContinueCardHarness, { overview: OVERVIEW });
+
+  await expect
+    .element(screen.getByText("Volume 3, page 14 of 192", { exact: true }))
+    .toBeVisible();
+});
+
+test("says the page of a long strip's chapter whose pages aren't counted", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform("android");
+
+  const screen = await render(ContinueCardHarness, {
+    overview: {
+      ...OVERVIEW,
+      upNext: {
+        ...BOOK,
+        title: "Chapter 138",
+        reading: { state: "started", page: 1 },
+        pageCount: 0,
+      },
+    },
+    place: "howFarIn",
+  });
+
+  await expect
+    .element(screen.getByText("Chapter 138, page 1", { exact: true }))
+    .toBeVisible();
 });

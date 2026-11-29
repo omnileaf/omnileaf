@@ -1,10 +1,12 @@
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension, Row, types::FromSql};
 
 use crate::{
     Error,
     catalog::{
-        Cover, Numbering, RootLocator, Sourced, ValueSource, cover::stored_cover,
+        Cover, Numbering, RootLocator, Sourced, ValueSource, cover::stored_cover, native_path,
         numbering::stored_numbering, root::stored_locator, series_connection::books_not_connected,
         staged_rows::snapshot, stored_id::stored_id,
     },
@@ -20,7 +22,13 @@ const OVERVIEW_OF_SERIES: &str = concat!(
         (SELECT count(*) FROM book WHERE book.series_local_id = series.local_id
             AND EXISTS (SELECT 1 FROM book_bookmark WHERE book_bookmark.book_id = book.id))
             AS bookmark_count,
-        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        (SELECT max(series_folder.location) FROM series_folder INDEXED BY series_folder_by_series
+            WHERE series_folder.series_local_id = series.local_id
+                AND series_folder.root_id = cover.root_id
+                AND substr(cover.location, 1, length(series_folder.location)) = series_folder.location
+                AND substr(cover.location, length(series_folder.location) + 1, length(?2)) = ?2)
+            AS series_folder
     FROM series ",
     crate::catalog::cover::join_series_cover!(),
     " LEFT JOIN library_root ON library_root.id = cover.root_id
@@ -34,6 +42,14 @@ const NUMBERING_OF_PLACED_BOOKS: &str = "SELECT kind, first_number, last_number,
     FROM book
     WHERE series_local_id = (SELECT local_id FROM series WHERE id = ?1) AND kind IS NOT NULL
     ORDER BY reading_order_key, id";
+const VOLUMES_READ: &str = "SELECT count(*) AS volumes, coalesce(sum(is_read), 0) AS read
+    FROM (
+        SELECT min(coalesce(book_state.is_read, 0)) AS is_read
+        FROM book LEFT JOIN book_state ON book_state.book_id = book.id
+        WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+            AND (book.kind = 'volume' OR (book.kind = 'chapter' AND book.volume_number IS NOT NULL))
+        GROUP BY CASE book.kind WHEN 'volume' THEN book.first_number ELSE book.volume_number END
+    )";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +66,7 @@ pub struct SeriesOverview {
     /// The cover the library shows for the series, absent while none of its books has a file.
     pub cover: Option<Cover>,
     pub folder: Option<RootLocator>,
+    pub series_folder: Option<PathBuf>,
     /// Absent while a book not marked read has no page count.
     pub pages_left: Option<u32>,
     pub is_rated_adult: bool,
@@ -72,9 +89,10 @@ pub fn series_overview(
     series: SeriesId,
 ) -> Result<Option<SeriesOverview>, Error> {
     let _snapshot = snapshot(connection)?;
+    let separator = native_path::to_bytes(Path::new(MAIN_SEPARATOR_STR));
     let Some(overview) = connection
         .prepare(OVERVIEW_OF_SERIES)?
-        .query_row([series.as_bytes()], overview)
+        .query_row((series.as_bytes(), separator), overview)
         .optional()?
     else {
         return Ok(None);
@@ -99,6 +117,27 @@ pub fn series_numberings(
     Ok(placed)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VolumesRead {
+    pub volumes: u32,
+    pub read: u32,
+}
+
+#[tracing::instrument(skip_all, fields(%series))]
+pub fn series_volumes_read(
+    connection: &Connection,
+    series: SeriesId,
+) -> Result<VolumesRead, Error> {
+    Ok(connection
+        .prepare(VOLUMES_READ)?
+        .query_row([series.as_bytes()], |row| {
+            Ok(VolumesRead {
+                volumes: row.get("volumes")?,
+                read: row.get("read")?,
+            })
+        })?)
+}
+
 fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
     let cover = stored_cover(row)?;
     let folder = cover
@@ -115,12 +154,21 @@ fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
         read_count: row.get("read_count")?,
         cover,
         folder,
+        series_folder: stored_series_folder(row)?,
         pages_left: counted_pages_left(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,
         bookmark_count: row.get("bookmark_count")?,
         books_not_connected: 0,
     })
+}
+
+fn stored_series_folder(row: &Row<'_>) -> rusqlite::Result<Option<PathBuf>> {
+    let column = row.as_ref().column_index("series_folder")?;
+    let stored: Option<Vec<u8>> = row.get(column)?;
+    stored
+        .map(|_| native_path::stored_native_path(row, column))
+        .transpose()
 }
 
 fn sourced<T: FromSql>(
@@ -157,7 +205,7 @@ mod tests {
         let mut expected = with_covers(
             [
                 "SEARCH series USING INDEX sqlite_autoindex_series_1 (id=?)",
-                "CORRELATED SCALAR SUBQUERY 3",
+                "CORRELATED SCALAR SUBQUERY 4",
                 "SEARCH series_emptied_place USING INTEGER PRIMARY KEY (rowid=?)",
             ]
             .map(ToOwned::to_owned)
@@ -169,10 +217,32 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 2",
                 "SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
                 "SEARCH book_bookmark EXISTS USING PRIMARY KEY (book_id=?)",
+                "CORRELATED SCALAR SUBQUERY 3",
+                "SEARCH series_folder USING INDEX series_folder_by_series (series_local_id=?)",
             ]
             .map(ToOwned::to_owned),
         );
         assert_eq!(plan, expected);
+    }
+
+    #[test]
+    fn counts_a_series_volumes_read_through_its_books_by_index() {
+        let scratch = ScratchLibrary::new("series-volumes-read-plan");
+
+        let plan = scratch.query_plan(VOLUMES_READ);
+
+        assert_eq!(
+            plan,
+            [
+                "CO-ROUTINE (subquery-2)",
+                "SEARCH book USING INDEX book_by_series_and_added (series_local_id=?)",
+                "SCALAR SUBQUERY 1",
+                "SEARCH series USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
+                "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
+                "USE TEMP B-TREE FOR GROUP BY",
+                "SCAN (subquery-2)",
+            ]
+        );
     }
 
     #[test]

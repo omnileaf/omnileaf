@@ -77,6 +77,7 @@ function overview(): SeriesOverview {
     connection: { kind: "connected" },
     cover: null,
     folder: null,
+    folderPath: [],
     upNext: seriesBook(3),
     format: "Manga",
     creators: [
@@ -91,6 +92,7 @@ function overview(): SeriesOverview {
     secondsLeft: null,
     year: null,
     sections: [],
+    volumesRead: null,
     missingVolumes: [],
     lastVolume: null,
   };
@@ -127,6 +129,18 @@ test("shows a stand-in summary that names nothing of the series", () => {
   expect(standIn.summary).toBe(
     "A stand-in summary shows here while Screenshot mode is on.",
   );
+});
+
+test("stands in each folder down to the series' own, as the folder line names them", () => {
+  const standIn = standInOverview({
+    ...overview(),
+    folderPath: ["Hidden Shelf", "Hidden Story"],
+  });
+
+  expect(standIn.folderPath).toEqual([
+    folderStandIn("Hidden Shelf"),
+    folderStandIn("Hidden Story"),
+  ]);
 });
 
 test("names a history entry's series as the library does and its book by its place in the series", () => {

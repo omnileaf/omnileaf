@@ -63,6 +63,7 @@ export function standInOverview(overview: SeriesOverview): SeriesOverview {
     tags: overview.tags.map(counted(m.stand_in_tag)),
     cover: null,
     folder: overview.folder === null ? null : folderStandIn(overview.folder),
+    folderPath: overview.folderPath.map((folder) => folderStandIn(folder)),
     upNext: overview.upNext === null ? null : standInBook(overview.upNext),
   };
 }

@@ -1878,6 +1878,12 @@
     }
   ],
   "series_time_left": "{where} · about {time} left in the series",
+  "series_continue_how_far": "{title}, {where}",
+  "series_strip_just_started": "just started",
+  "series_strip_quarter_in": "a quarter in",
+  "series_strip_halfway": "halfway",
+  "series_strip_three_quarters_in": "three quarters in",
+  "series_strip_nearly_done": "nearly done",
   "series_continue_where_unknown": [
     {
       "declarations": [
@@ -2315,6 +2321,22 @@
   ],
   "series_volume_folder": "{series} › {volume}",
   "series_volume_folder_note": "In this volume’s folder",
+  "series_volumes_read_count": [
+    {
+      "declarations": [
+        "input read",
+        "input total",
+        "local totalPlural = total: plural",
+        "local formattedRead = read: number",
+        "local formattedTotal = total: number"
+      ],
+      "selectors": ["totalPlural"],
+      "match": {
+        "totalPlural=one": "{formattedRead} of {formattedTotal} volume read",
+        "totalPlural=other": "{formattedRead} of {formattedTotal} volumes read"
+      }
+    }
+  ],
   "series_volume_all_read": "You’ve read every chapter in this volume",
   "series_volume_all_read_body": "New chapters in its folder show up here.",
   "series_volume_read_count": [
