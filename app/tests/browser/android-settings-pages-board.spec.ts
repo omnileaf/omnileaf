@@ -219,3 +219,72 @@ test.describe(
     });
   },
 );
+
+const ONE_LINE_SWATCH_ROW = 56;
+const TWO_LINE_SWATCH_ROW = 72;
+const FOOTER_UNDER_COLOURS = 12;
+
+function coloursChoice(page: Page, name: string): Locator {
+  return page
+    .getByRole("radiogroup", { name: "Colours" })
+    .getByRole("radio", { name });
+}
+
+test.describe(
+  "Settings › Appearance on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings pages");
+    });
+
+    test("draws the Colours choices as 72px two-line and 56px one-line rows", async ({
+      page,
+    }) => {
+      await page.goto("/settings/appearance");
+
+      expect((await boxOf(coloursChoice(page, "Omnileaf"))).height).toBeCloseTo(
+        TWO_LINE_SWATCH_ROW,
+        0,
+      );
+      expect(
+        (await boxOf(coloursChoice(page, "From your wallpaper"))).height,
+      ).toBeCloseTo(ONE_LINE_SWATCH_ROW, 0);
+    });
+
+    test("sets its footer 12px under the Colours choices", async ({ page }) => {
+      await page.goto("/settings/appearance");
+      const colours = await boxOf(
+        page.getByRole("radiogroup", { name: "Colours" }),
+      );
+      const footer = await boxOf(
+        page.getByText("Covers and pages keep their own colours."),
+      );
+
+      expect(footer.y - (colours.y + colours.height)).toBeCloseTo(
+        FOOTER_UNDER_COLOURS,
+        0,
+      );
+    });
+  },
+);
+
+test.describe(
+  "Settings › Appearance on an Android tablet, which keeps its own look",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: TABLET });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("keeps the one-line Colours choice under 56px", async ({ page }) => {
+      await page.goto("/settings/appearance");
+
+      expect(
+        (await boxOf(coloursChoice(page, "From your wallpaper"))).height,
+      ).toBeLessThan(ONE_LINE_SWATCH_ROW);
+    });
+  },
+);
