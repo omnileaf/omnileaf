@@ -18,6 +18,7 @@
   } from "#lib/components/ui/empty/index.ts";
   import type { BookPlace, Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { phoneOf } from "#lib/page/platform.ts";
   import {
     bookProblemLook,
     KIT_BUTTON_ICON_SIZE,
@@ -34,6 +35,24 @@
   import { readerSettings } from "./reader-settings.svelte.ts";
 
   const BUTTON_ICON_SIZE = 16;
+  const TODAYS_FRAME = {
+    column: "px-xl pbe-xl",
+    stack: "",
+    words: "gap-sm",
+    body: "",
+    media: undefined,
+    iconSize: undefined,
+    title: undefined,
+  };
+  const ANDROID_PHONE_FRAME = {
+    column: "px-lg pbe-3xl",
+    stack: "px-xl text-wrap max-inline-full",
+    words: "gap-lg",
+    body: "self-stretch",
+    media: "bg-transparent text-muted block-auto inline-auto",
+    iconSize: 48,
+    title: "text-native-empty/native-empty font-normal tracking-native-empty",
+  };
   const SAYINGS = {
     missing: {
       icon: FolderSearch,
@@ -83,6 +102,11 @@
   const showFile = $derived(showFileLabel(platform));
   const width = new WindowWidth();
   const look = $derived(bookProblemLook(platform, width.current));
+  const frame = $derived(
+    phoneOf(platform, width.current) === "android"
+      ? ANDROID_PHONE_FRAME
+      : TODAYS_FRAME,
+  );
   const actions = $derived(
     problemActionGroup(platform, width.current, TODAYS_PROBLEM_ACTIONS),
   );
@@ -99,18 +123,26 @@
   class="flex flex-col bg-background text-foreground min-block-dvh touch:bg-native-grouped-ground"
 >
   <BookBackNav {place} {platform} {wayBack} {onBack} />
-  <div class="flex flex-1 items-center justify-center px-xl pbe-xl">
+  <div class={["flex flex-1 items-center justify-center", frame.column]}>
     <Empty
-      class="gap-lg max-inline-book-problem expanded:max-inline-book-problem-wide"
+      class={[
+        "gap-lg max-inline-book-problem expanded:max-inline-book-problem-wide",
+        frame.stack,
+      ]}
     >
-      <div class="flex flex-col items-center gap-sm">
-        <EmptyMedia class={look.media}>
-          <saying.icon size={look.iconSize} aria-hidden="true" />
+      <div class={["flex flex-col items-center", frame.words]}>
+        <EmptyMedia class={frame.media ?? look.media}>
+          <saying.icon
+            size={frame.iconSize ?? look.iconSize}
+            aria-hidden="true"
+          />
         </EmptyMedia>
-        <h1 tabindex="-1" class={look.bookTitle}>
+        <h1 tabindex="-1" class={frame.title ?? look.bookTitle}>
           {saying.title()}
         </h1>
-        <EmptyDescription class="text-small">{saying.body()}</EmptyDescription>
+        <EmptyDescription class={["text-small", frame.body]}>
+          {saying.body()}
+        </EmptyDescription>
       </div>
       <div class={actions.group}>
         {#if kind === "notConnected" && onFind !== undefined}
@@ -133,11 +165,13 @@
           }}
           class={backLook}
         >
-          {#if wayBack.href === libraryHref}
-            <Library size={BUTTON_ICON_SIZE} aria-hidden="true" />
-          {:else}
-            <ArrowLeft size={BUTTON_ICON_SIZE} aria-hidden="true" />
-          {/if}
+          <ReaderIcon
+            name={wayBack.href === libraryHref ? "library" : "arrow-left"}
+            fallback={wayBack.href === libraryHref ? Library : ArrowLeft}
+            isKit={look.hasKitIcons}
+            size={BUTTON_ICON_SIZE}
+            kitSize={KIT_BUTTON_ICON_SIZE}
+          />
           {wayBack.genericLabel}
         </a>
         {#if kind === "unreadable" && onShowFile !== undefined}

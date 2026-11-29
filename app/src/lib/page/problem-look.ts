@@ -11,7 +11,7 @@ import { type ActionGroupLook, actionGroupLook } from "./action-group.ts";
 import type { WidthClass } from "./breakpoints.ts";
 import { phoneOf } from "./platform.ts";
 
-export const KIT_BUTTON_ICON_SIZE = 18;
+export const KIT_BUTTON_ICON_SIZE = 20;
 
 export interface ProblemButton {
   readonly look?: ButtonLook;
@@ -128,6 +128,10 @@ export function problemActionGroup(
   }
   const look = actionGroupLook(platform, width, today);
   return phoneOf(platform, width) === "android"
-    ? { ...look, other: cn(look.other, "text-muted") }
+    ? {
+        ...look,
+        group: cn(look.group, "gap-lg"),
+        other: cn(look.other, "text-muted"),
+      }
     : look;
 }
