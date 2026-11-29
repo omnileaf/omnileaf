@@ -9,6 +9,13 @@ import type {
 } from "../../src/lib/ipc/bindings.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { expect, fakeAppInfo, test } from "./fixtures.ts";
+import {
+  describeFrames,
+  framesOnceShown,
+  framesUntilAtRest,
+  startRecordingFrames,
+  watchLibraryFrames,
+} from "./library-frames.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
 const PHONE = { width: 412, height: 700 };
@@ -125,7 +132,10 @@ test.describe("on an iPhone", () => {
 test.describe("on the Library left before screenshot mode's reload lands", () => {
   test.use({ backend: backendOn("ios") });
 
-  test("draws no real name on coming back", async ({ page }) => {
+  test("draws no covers kept from the list that was reloading when it was left", async ({
+    page,
+  }) => {
+    await watchLibraryFrames(page);
     await page.setViewportSize(PHONE);
     await page.goto("/");
     await expect(page.getByRole("main")).toContainText(REAL_NAME);
@@ -138,24 +148,15 @@ test.describe("on the Library left before screenshot mode's reload lands", () =>
     await expect(
       page.getByRole("heading", { level: 1, name: "History" }),
     ).toBeVisible();
-    await page.evaluate(() => {
-      Object.assign(window, { sawRealName: false });
-      new MutationObserver(() => {
-        if (/Sample Series/.test(document.body.textContent)) {
-          Object.assign(window, { sawRealName: true });
-        }
-      }).observe(document.body, { childList: true, subtree: true });
-    });
 
+    await startRecordingFrames(page);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Library", exact: true })
       .click();
-    await expect(page.getByRole("main")).toContainText(STAND_IN);
+    const frames = framesOnceShown(await framesUntilAtRest(page));
 
-    expect(
-      await page.evaluate(() => Reflect.get(window, "sawRealName") === true),
-    ).toBe(false);
+    expect(frames[0]?.covers, describeFrames(frames)).toBe(0);
   });
 });
 
@@ -189,5 +190,35 @@ test.describe("on an Android phone", () => {
     await followBackGesture();
 
     await expectNothingReal(behindTheSwipe(page));
+  });
+
+  test("takes real covers and names off the screen behind a held back gesture once the icon turns screenshot mode on", async ({
+    page,
+  }) => {
+    await openSeriesFromLibrary(page);
+    await followBackGesture();
+    await expect(behindTheSwipe(page)).toContainText(REAL_NAME);
+
+    await turnOnFromTheIcon(page);
+
+    await expectNothingReal(behindTheSwipe(page));
+  });
+
+  test("takes stand-ins off the screen behind a held back gesture once the icon turns screenshot mode off", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto("/");
+    await expect(page.getByRole("main")).toContainText(REAL_NAME);
+    await turnOnFromTheIcon(page);
+    await page.getByRole("main").locator("a[href^='/series/']").first().click();
+    await expect(page).toHaveURL(/\/series\//);
+    await followBackGesture();
+    await expect(behindTheSwipe(page)).toContainText(STAND_IN);
+
+    await turnOffFromTheIcon(page);
+
+    await expect(behindTheSwipe(page)).toBeAttached();
+    await expect(behindTheSwipe(page)).not.toContainText(STAND_IN);
   });
 });

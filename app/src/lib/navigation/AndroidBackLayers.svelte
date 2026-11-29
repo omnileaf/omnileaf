@@ -7,7 +7,7 @@
 
   const frame = $derived(preview.frame);
   const isCancelling = $derived(preview.phase === "cancelling");
-  const leavingCopy = $derived(preview.commit?.copy);
+  const leavingCopy = $derived(preview.leavingCopy);
   const enteringPlace = $derived(
     (isCancelling ? preview.restingFrame : frame)?.entering,
   );

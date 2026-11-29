@@ -61,6 +61,7 @@
       const behind = entryBehind(shown.pathname, backGoesUp.entries);
       return behind === undefined ? undefined : previousScreens.of(behind);
     },
+    isCurrent: (copy) => previousScreens.isCurrent(copy),
   });
 
   const language = getLanguageSetting();

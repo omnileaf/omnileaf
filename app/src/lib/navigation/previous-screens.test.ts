@@ -103,6 +103,20 @@ test("keeps a copy for the mode it was made in", () => {
   expect(screens.of("/")?.content.textContent).toBe("Library");
 });
 
+test("tells a copy made in the other mode is no longer current, though it was forgotten", () => {
+  let usesStandIns = false;
+  const screens = new PreviousScreens(() => usesStandIns);
+  screens.keep("/", screenSaying("Library"));
+  const copy = screens.of("/");
+  screens.forgetAll();
+
+  const whileSame = copy !== undefined && screens.isCurrent(copy);
+  usesStandIns = true;
+  const afterChange = copy !== undefined && screens.isCurrent(copy);
+
+  expect([whileSame, afterChange]).toEqual([true, false]);
+});
+
 test("places a layer over the area a screen took", () => {
   const layer = document.createElement("div");
 
