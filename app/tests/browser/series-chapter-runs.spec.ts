@@ -26,7 +26,7 @@ const TURNS = [
   },
   {
     viewport: ANDROID_PHONE.viewport,
-    sort: "Sort: Last first",
+    sort: "Sort: Newest first",
     first: "chapter 30",
   },
 ] as const;
@@ -125,7 +125,7 @@ test.describe(
     test("lists the newest chapter first", async ({ page }) => {
       await openSeries(page);
 
-      await expect(sort(page)).toHaveAccessibleName("Sort: Last first");
+      await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
       await expect(bookLinks(page).first()).toContainText("chapter 30");
     });
 
@@ -395,7 +395,7 @@ test.describe(
       await expect(
         page.getByRole("heading", { level: 1, name: SECOND_SERIES.title }),
       ).toBeVisible();
-      await expect(sort(page)).toHaveAccessibleName("Sort: Last first");
+      await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
     });
   },
 );

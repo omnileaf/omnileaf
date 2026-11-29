@@ -35,10 +35,12 @@
 >
   <ModalContent
     wideClass="inset-none m-auto flex flex-col gap-lg overflow-hidden rounded-panel border border-dialog-edge bg-card p-sheet-inline text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass="gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit"
+    phoneClass="gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit android:max-medium:px-lg android:max-medium:pbe-first-launch-sheet-bottom"
     onDismiss={onNotNow}
   >
-    <div class="flex items-center gap-md">
+    <div
+      class="flex items-center gap-md android:max-medium:-mbe-sm android:max-medium:pbs-sm"
+    >
       {#if !android.isOn}
         <HeaderBadge icon={Folder} look="header-accent" />
       {/if}
@@ -51,10 +53,12 @@
         {m.first_launch_pick_folder_title()}
       </DialogTitle>
     </div>
-    <AlertDialog.Description class="text-dialog-body text-muted">
+    <AlertDialog.Description
+      class="text-dialog-body text-muted android:max-medium:text-native-row-subtitle/native-row-subtitle"
+    >
       {m.first_launch_pick_folder_body()}
     </AlertDialog.Description>
-    <div class="flex flex-col gap-xs">
+    <div class="flex flex-col gap-xs android:max-medium:gap-sm">
       <StepButton kind="primary" onclick={onContinue}>
         {m.first_launch_continue()}
       </StepButton>

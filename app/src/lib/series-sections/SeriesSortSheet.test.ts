@@ -51,7 +51,7 @@ test("offers the order and the books to show, each with its choice marked", asyn
     .element(
       sheet()
         .getByRole("radiogroup", { name: "Order" })
-        .getByRole("radio", { name: "Last first" }),
+        .getByRole("radio", { name: "Newest first" }),
     )
     .toBeChecked();
   await expect
@@ -82,10 +82,10 @@ test("chooses Unread and keeps the order", async () => {
   expect(chosen).toEqual([{ shown: "unread", direction: "ascending" }]);
 });
 
-test("chooses Last first and keeps the books shown", async () => {
+test("chooses Newest first and keeps the books shown", async () => {
   const chosen = await openSheet();
 
-  await userEvent.click(sheet().getByRole("radio", { name: "Last first" }));
+  await userEvent.click(sheet().getByRole("radio", { name: "Newest first" }));
 
   expect(chosen).toEqual([{ shown: "all", direction: "descending" }]);
 });

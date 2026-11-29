@@ -31,8 +31,8 @@
   import {
     isBooksShown,
     isSortDirection,
-    ORDER_LABELS,
-    ORDERS,
+    orderLabels,
+    ordersOn,
     SHOWN_LABELS,
     type SearchPlace,
     SHOWN_OPTIONS,
@@ -43,6 +43,7 @@
     readonly variant: ButtonVariant;
     readonly foldsShownWhenCrowded: boolean;
     readonly wrapsShownInEqualRows: boolean;
+    readonly tint: string;
   }
 
   const PHONE_TOOLS: Readonly<Record<PhonePlatform, PhoneTools>> = {
@@ -50,11 +51,13 @@
       variant: "secondary",
       foldsShownWhenCrowded: true,
       wrapsShownInEqualRows: false,
+      tint: "",
     },
     android: {
       variant: "plain",
       foldsShownWhenCrowded: false,
       wrapsShownInEqualRows: true,
+      tint: "text-muted",
     },
   };
   const ICON_SIZE = 16;
@@ -121,7 +124,8 @@
     phonePlatform === undefined ? undefined : PHONE_TOOLS[phonePlatform],
   );
 
-  const order = $derived(ORDER_LABELS[listing.direction]());
+  const order = $derived(orderLabels(phonePlatform)[listing.direction]());
+  const orders = $derived(ordersOn(phonePlatform));
 
   function chooseShown(chosen: string): void {
     if (isBooksShown(chosen)) {
@@ -194,7 +198,7 @@
     label={m.series_find_book()}
     aria-expanded={isSearching}
     aria-controls={isSearching ? searchFieldId : undefined}
-    class="shrink-0"
+    class={["shrink-0", !isShownReplaced && tools.tint]}
     onclick={() => {
       void reveal();
     }}
@@ -225,7 +229,7 @@
             variant={phone.variant}
             iconOnly
             label={m.series_sort({ order })}
-            class="shrink-0"
+            class={["shrink-0", phone.tint]}
           >
             <Icon name="arrow-down-up" />
           </Button>
@@ -243,7 +247,7 @@
             >
               <Icon name="arrow-down-up" />
               <span class="grid">
-                {#each ORDERS as { direction, label } (direction)}
+                {#each orders as { direction, label } (direction)}
                   <span
                     class={[
                       "col-start-1 row-start-1",
@@ -282,7 +286,7 @@
               >
                 <ArrowDownUp size={ICON_SIZE} aria-hidden="true" />
                 <span class="grid max-expanded:hidden">
-                  {#each ORDERS as { direction, label } (direction)}
+                  {#each orders as { direction, label } (direction)}
                     <span
                       class={[
                         "col-start-1 row-start-1",
@@ -304,7 +308,7 @@
         value={listing.direction}
         onValueChange={chooseDirection}
       >
-        {#each ORDERS as { direction, label } (direction)}
+        {#each orders as { direction, label } (direction)}
           <DropdownMenuRadioItem value={direction}>
             {label()}
           </DropdownMenuRadioItem>

@@ -21,6 +21,7 @@
   import type { CountingLook } from "./counting-look";
   import type { FolderAdding } from "./folder-adding.svelte";
   import FolderCounting from "./FolderCounting.svelte";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { folderLocation } from "./folder-location";
   import { folderTitle, type ShownFolder } from "./folder-title";
@@ -225,6 +226,7 @@
         <RowActionButton
           label={m.library_remove_folder_label({ name: folder.name })}
           tooltip={m.library_remove_folder()}
+          class={FOLDER_ACTION}
           onclick={() => {
             removeWithUndo(folder);
           }}
@@ -275,7 +277,7 @@
           (!android.isOn || !isInCard) &&
             "divide-y divide-border ios:divide-y-0",
           !isInCard &&
-            "rounded-card border border-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
+            "rounded-card border border-border android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
           !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
         ]}
       >
@@ -365,10 +367,18 @@
   {:else if addPlacement === "below-list"}
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}
-      <p class="text-footnote text-muted">{@render hint()}</p>
+      <p
+        class="text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note"
+      >
+        {@render hint()}
+      </p>
     {/if}
   {/if}
-  <div class={isInCard ? "mbs-sm" : "contents"}>
+  <div
+    class={isInCard
+      ? "mbs-sm android:max-medium:status-empty:mbs-none"
+      : "contents"}
+  >
     <FolderNotice
       {adding}
       {notices}

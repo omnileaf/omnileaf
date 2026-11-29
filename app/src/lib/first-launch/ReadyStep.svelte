@@ -17,6 +17,8 @@
   } from "#lib/ipc/bindings.ts";
   import type { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import type { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
+  import { Progress } from "#lib/components/ui/progress/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import LinkedFolders from "#lib/library/LinkedFolders.svelte";
   import type { Notices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -38,6 +40,8 @@
     windows: m.first_launch_ready_fix_windows,
     linux: m.first_launch_ready_fix_linux,
   } satisfies Record<Platform, () => string>;
+
+  const FOUND_IN_FULL = 100;
 
   type Shown = "empty" | "finding" | "unreadable" | "counting" | "found";
 
@@ -67,6 +71,8 @@
     onFinish: () => Promise<FinishOutcome>;
   } = $props();
 
+  const android = new AndroidPhone();
+  const isFoundBesideACount = $derived(android.isOn && adding.isAdding);
   const countingLook = usesSetupPages(currentPlatform())
     ? "words"
     : "words-and-bar";
@@ -131,11 +137,15 @@
 
   function summaryOf(folder: LibraryFolder): string | undefined {
     const summary = summaries.of(folder);
-    return summary === undefined
-      ? undefined
+    if (summary === undefined) {
+      return undefined;
+    }
+    const books = m.first_launch_folder_books({ count: summary.books });
+    return isFoundBesideACount
+      ? books
       : m.first_launch_ready_folder({
           series: m.library_series_count({ count: summary.series }),
-          books: m.first_launch_folder_books({ count: summary.books }),
+          books,
         });
   }
 
@@ -183,6 +193,13 @@
     >
       {#snippet rowDetail(folder: LibraryFolder)}
         {summaryOf(folder)}
+        {#if isFoundBesideACount}
+          <Progress
+            aria-hidden="true"
+            value={FOUND_IN_FULL}
+            class="mbs-sm block-progress-thin"
+          />
+        {/if}
       {/snippet}
     </LinkedFolders>
   {/if}

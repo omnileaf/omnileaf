@@ -1,0 +1,82 @@
+import { expect, test } from "vitest";
+
+import type { SeriesSection } from "#lib/ipc/bindings.ts";
+
+import {
+  type HeadedSeries,
+  numberedSections,
+  sectionHeading,
+} from "./section-heading";
+
+const TABBED: HeadedSeries = {
+  sections: [
+    { section: "volumes", bookCount: 10 },
+    { section: "chapters", bookCount: 6 },
+    { section: "specials", bookCount: 2 },
+  ],
+  missingVolumes: [{ first: 5, last: 6 }],
+  lastVolume: 12,
+  volumesRead: { volumes: 10, read: 7 },
+  readCount: 10,
+};
+
+const VOLUMES_ONLY: HeadedSeries = {
+  sections: [{ section: "volumes", bookCount: 5 }],
+  missingVolumes: [],
+  lastVolume: 5,
+  volumesRead: { volumes: 5, read: 2 },
+  readCount: 2,
+};
+
+test("counts a gap's volumes toward the volumes heading and says how many are in the folder", () => {
+  expect(sectionHeading("volumes", TABBED)).toEqual({
+    title: "12 volumes",
+    line: "10 in the folder · 7 read",
+  });
+});
+
+test("says only how many volumes are read when none is missing", () => {
+  expect(sectionHeading("volumes", VOLUMES_ONLY)).toEqual({
+    title: "5 volumes",
+    line: "2 read",
+  });
+});
+
+test("counts a volume made of chapters once", () => {
+  const filed: HeadedSeries = {
+    sections: [
+      { section: "volumes", bookCount: 8 },
+      { section: "chapters", bookCount: 2 },
+    ],
+    missingVolumes: [],
+    lastVolume: 2,
+    volumesRead: { volumes: 2, read: 1 },
+    readCount: 4,
+  };
+
+  expect(sectionHeading("volumes", filed).title).toBe("2 volumes");
+});
+
+test("places the chapters after the last volume", () => {
+  expect(sectionHeading("chapters", TABBED)).toEqual({
+    title: "6 chapters",
+    line: "After Volume 12",
+  });
+});
+
+test("adds no line to the specials heading", () => {
+  expect(sectionHeading("specials", TABBED)).toEqual({
+    title: "2 specials",
+    line: "",
+  });
+});
+
+test("counts the volumes tab by number, gap included", () => {
+  const counted: readonly SeriesSection[] = numberedSections(TABBED);
+
+  expect(counted).toEqual([
+    { section: "volumes", bookCount: 12 },
+    { section: "chapters", bookCount: 6 },
+    { section: "specials", bookCount: 2 },
+  ]);
+});
