@@ -64,6 +64,9 @@ const ROW_TITLE_SIZE = "16px";
 const ROW_TITLE_LINE = "24px";
 const REMOVE_ICON_SIZE = 18;
 const CHIPS_ROW_START = 16;
+const CHIPS_ROW_HEIGHT = 48;
+const CHIPS_ROW_INSET = 8;
+const TAP_BESIDE_CROSS = 20;
 const ROW_SETTINGS = ["Display", "Covers per row"] as const;
 const SETTING_BLOCK_PADDING = "8px";
 const SETTING_COLUMN_GAP = "16px";
@@ -506,11 +509,53 @@ test.describe(
         expect(chipBox.height).toBeCloseTo(CHIP_HEIGHT, 0);
         expect(chipBox.x).toBeCloseTo(CHIPS_ROW_START, 0);
         await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
-        await expect(chip).toHaveCSS("border-top-width", "1px");
+        await expect(chip).toHaveCSS("border-top-width", "0px");
         await expect(chip).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+          "box-shadow",
+          new RegExp(
+            `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
+          ),
         );
+      });
+
+      for (const reach of [-TAP_BESIDE_CROSS, TAP_BESIDE_CROSS]) {
+        test(`removes a filter from a finger ${String(Math.abs(reach))}px ${reach < 0 ? "above" : "below"} its cross`, async ({
+          page,
+        }) => {
+          const chips = await openLibrary(page);
+          const remove = chips
+            .getByRole("button", { name: /^Remove / })
+            .first();
+          const name = (await remove.getAttribute("aria-label")) ?? "";
+          const cross = await boxOf(remove);
+          const finger = await page.context().newCDPSession(page);
+          const at = {
+            x: cross.x + cross.width / 2,
+            y: cross.y + cross.height / 2 + reach,
+          };
+
+          await finger.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [at],
+          });
+          await finger.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+
+          await expect(chips.getByRole("button", { name })).toHaveCount(0);
+        });
+      }
+
+      test("sets the chips in a 48px row, 8px from its top as drawn", async ({
+        page,
+      }) => {
+        const chips = await openLibrary(page);
+        const row = await boxOf(chips.locator("xpath=../.."));
+        const chip = await boxOf(chips.getByRole("listitem").first());
+
+        expect(row.height).toBeCloseTo(CHIPS_ROW_HEIGHT, 0);
+        expect(chip.y - row.y).toBeCloseTo(CHIPS_ROW_INSET, 0);
       });
 
       test("ends each chip with an 18px cross that removes the filter", async ({

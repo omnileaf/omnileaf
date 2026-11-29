@@ -516,6 +516,7 @@ export const TOKEN_THEME = {
     "native-list-cover",
     "native-list-footer-gap",
     "native-menu-block",
+    "native-menu-icon",
     "native-menu-inline",
     "native-menu-item",
     "native-menu-item-inline",

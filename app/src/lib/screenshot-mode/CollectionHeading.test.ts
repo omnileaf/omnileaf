@@ -15,6 +15,7 @@ const actionsSnippet = createRawSnippet(() => ({
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
 });
 
 test("does not render folding title bar when largeTitle is false", async () => {
@@ -58,6 +59,7 @@ test("falls back to default platform behavior when largeTitle is undefined", asy
 });
 
 const PHONE = { width: 400, height: 800 };
+const TABLET = { width: 820, height: 1180 };
 
 async function drawnWithCount(stacksCount: boolean) {
   await page.viewport(PHONE.width, PHONE.height);
@@ -143,3 +145,31 @@ for (const platform of ["ios", "macos", "windows", "linux"] as const) {
     expect(type(count)).toEqual(["14px", "20px", "400", "normal"]);
   });
 }
+
+async function renderSmallBarOn(viewport: {
+  width: number;
+  height: number;
+}): Promise<HTMLElement> {
+  await page.viewport(viewport.width, viewport.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(CollectionHeadingHarness, {
+    title: "History",
+    actions: actionsSnippet,
+    platform: "android",
+    largeTitle: false,
+  });
+  return page.getByRole("button", { name: "Action" }).element() as HTMLElement;
+}
+
+test("draws an Android phone's small bar actions in the muted ink", async () => {
+  const action = await renderSmallBarOn(PHONE);
+
+  expect(getComputedStyle(action).color).toBe("rgb(88, 97, 90)");
+});
+
+test("keeps an Android tablet's bar actions in the label ink", async () => {
+  const action = await renderSmallBarOn(TABLET);
+
+  expect(getComputedStyle(action).color).toBe("rgb(44, 53, 46)");
+});
