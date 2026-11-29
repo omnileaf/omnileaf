@@ -173,6 +173,10 @@ test("keeps a tight Android phone row on one line while 12 still fits either sid
 
   expect(rowsOfThemeChoice()).toBe(1);
   expect(segment("Light").getBoundingClientRect().height).toBeCloseTo(40, 0);
+  await expect
+    .poll(() => getComputedStyle(segment("System")).paddingInlineStart)
+    .toBe("12px");
+  expect(spareAround("System")).toBeGreaterThanOrEqual(24);
 });
 
 test("wraps an Android phone row once 12 no longer fits either side of each name", async () => {

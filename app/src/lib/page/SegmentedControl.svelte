@@ -113,9 +113,12 @@
 
   const ANDROID_PHONE_REGULAR = {
     face: "max-medium:px-lg",
-    onRow: "max-medium:flex-auto max-medium:min-inline-none",
+    onRow: "max-medium:flex-auto",
     tightestFace: "max-medium:px-md",
   };
+
+  const RULER =
+    "invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none";
 
   const MACOS_SMALL = {
     track: "min-block-native-button-small rounded-native-button-small",
@@ -199,10 +202,11 @@
     return look.face;
   });
 
+  const givesUpPadding = $derived(
+    isAndroid && size === "regular" && !hugsLabels,
+  );
   const rulerFace = $derived(
-    isAndroid && size === "regular" && !hugsLabels
-      ? cn(face, ANDROID_PHONE_REGULAR.tightestFace)
-      : face,
+    givesUpPadding ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
   );
 
   function onRowOf(): string {
@@ -220,7 +224,10 @@
 
   let track = $state<HTMLElement | null>(null);
   let ruler: HTMLElement | undefined = $state();
+  let roomyRuler: HTMLElement | undefined = $state();
   let fittedColumns: number | undefined = $state();
+  let isRoomy = $state(true);
+  const segmentFace = $derived(isRoomy ? face : rulerFace);
   const columns = $derived(fittedColumns ?? options.length);
   const isOneRow = $derived(columns === options.length);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
@@ -244,6 +251,20 @@
         spansLastRow,
         room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
       },
+    );
+  });
+
+  $effect(() => {
+    if (!givesUpPadding || track === null || roomyRuler === undefined) {
+      return;
+    }
+    return followFittingColumns(
+      track,
+      roomyRuler,
+      (fitted) => {
+        isRoomy = fitted === options.length;
+      },
+      { room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined },
     );
   });
 
@@ -327,7 +348,7 @@
           : isWindows
             ? WINDOWS_LOOK.segment
             : look.segment,
-        face,
+        segmentFace,
         isOneRow
           ? [onRowOf(), "text-nowrap"]
           : "min-inline-none touch:min-block-touch-target",
@@ -359,30 +380,35 @@
       />
     </RadioGroupItem>
   {/each}
-  <span
-    bind:this={ruler}
-    aria-hidden="true"
-    class="invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none"
-  >
-    {#each options as option (option)}
-      <span
-        class={cn(
-          "flex flex-none items-center",
-          rulerFace,
-          isMacosSmall && MACOS_SMALL.segment,
-          segmentClass,
-        )}
-      >
-        <SegmentFace
-          label={labels[option]()}
-          icon={icons?.[option]}
-          iconClass={look.icon}
-          isShown={false}
-        />
-      </span>
-    {/each}
+  <span bind:this={ruler} aria-hidden="true" class={RULER}>
+    {@render copies(rulerFace)}
   </span>
+  {#if givesUpPadding}
+    <span bind:this={roomyRuler} aria-hidden="true" class={RULER}>
+      {@render copies(face)}
+    </span>
+  {/if}
 </RadioGroup>
 {#if isCrowded}
   {@render crowded?.()}
 {/if}
+
+{#snippet copies(copyFace: string)}
+  {#each options as option (option)}
+    <span
+      class={cn(
+        "flex flex-none items-center",
+        copyFace,
+        isMacosSmall && MACOS_SMALL.segment,
+        segmentClass,
+      )}
+    >
+      <SegmentFace
+        label={labels[option]()}
+        icon={icons?.[option]}
+        iconClass={look.icon}
+        isShown={false}
+      />
+    </span>
+  {/each}
+{/snippet}
