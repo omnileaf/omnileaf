@@ -45,7 +45,6 @@ function sayIfNotShown(
   notices: Pick<Notices, "show">,
 ): void {
   if (shown.status === "error") {
-    reportError(shown.error);
     notices.show({
       tone: "warning",
       icon: CircleAlert,

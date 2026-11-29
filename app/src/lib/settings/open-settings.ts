@@ -10,7 +10,6 @@ export async function openSettingsOrWarn(
 ): Promise<void> {
   const opened = await open();
   if (opened.status === "error") {
-    reportError(opened.error);
     notices.show({ tone: "warning", icon: CircleAlert, title: failedTitle });
   }
 }

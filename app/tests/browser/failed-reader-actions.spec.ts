@@ -1,0 +1,192 @@
+import type { Page } from "@playwright/test";
+
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  EXPANDED_MIN_WIDTH,
+  fakeAppInfo,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_SERIES_ID,
+  BOOK_SERIES_TITLE,
+  BOOK_TITLE,
+  NOT_STARTED,
+  readerBackend,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
+
+const reports = new ErrorReports();
+
+function isWide(page: Page): boolean {
+  return viewportOf(page).width >= EXPANDED_MIN_WIDTH;
+}
+
+test.beforeEach(() => {
+  reports.clear();
+});
+
+async function openBook(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
+  ).toBeAttached();
+}
+
+test.describe("a book in a library that refuses writes", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
+      markBooks: refused,
+      bookmarkPages: refused,
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test("says Mark read failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const more = isWide(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+    await settle(more);
+
+    await more
+      .getByRole(isWide(page) ? "menuitem" : "button", { name: "Mark read" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't mark the book as read. Try again.",
+      reports,
+    );
+  });
+
+  test("says the bookmark wasn't kept, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openBook(page);
+
+    await page
+      .locator("main > header")
+      .getByRole("button", { name: "Bookmark this page" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't keep the bookmark",
+      reports,
+    );
+  });
+});
+
+const FILE_NAME = `${BOOK_TITLE}.cbr`;
+const SHOW_FILE_BUTTON = /^Show (the file|in folder)$/;
+
+const UNSUPPORTED: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  openBook: () => {
+    throw new CommandFailure({
+      code: "bookTypeUnsupported",
+      message: "the book's file is of a type this version can't read yet",
+    });
+  },
+  bookPlace: () => ({
+    id: BOOK_ID,
+    title: BOOK_TITLE,
+    series: BOOK_SERIES_ID,
+    seriesTitle: BOOK_SERIES_TITLE,
+    isInLibrary: true,
+  }),
+  bookFile: () => ({ name: FILE_NAME, fileType: "cbr" }),
+  hideFilesLike: refused,
+  showBookInFolder: refused,
+  offerInterfaceErrorReport: reports.offer,
+};
+
+test.describe("a file this version can't open, when the core refuses", () => {
+  test.use({ backend: UNSUPPORTED });
+
+  async function openUnsupportedFile(page: Page): Promise<void> {
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Omnileaf can't open this file",
+      }),
+    ).toBeFocused();
+  }
+
+  test("says hiding the files failed and leaves Hide files like this available", async ({
+    page,
+  }) => {
+    await openUnsupportedFile(page);
+    const hide = page.getByRole("button", { name: "Hide files like this" });
+
+    await hide.click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't hide those files. Try again.",
+      reports,
+    );
+    await expect(hide).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("says the folder couldn't be opened, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openUnsupportedFile(page);
+
+    await page.getByRole("button", { name: SHOW_FILE_BUTTON }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn’t open the folder. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("the system's settings, when they can't be opened", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      appInfo: () => fakeAppInfo("android"),
+      libraryFolders: () => ({ folders: [], next: null }),
+      openSystemSettings: () => {
+        throw new CommandFailure({
+          code: "systemSettingsUnavailable",
+          message: "the system's settings could not be opened",
+        });
+      },
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test("says so in one notice and no error dialog", async ({ page }) => {
+    await page.goto("/settings/privacy/permissions");
+
+    await page.getByRole("button", { name: /^Open Android settings/ }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn’t open the system’s settings. Try again.",
+      reports,
+    );
+  });
+});

@@ -17,6 +17,7 @@
     FileType,
     Platform,
   } from "#lib/ipc/bindings.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
@@ -102,7 +103,7 @@
     hiding = "asking";
     const hidden = await hideFilesLike(book);
     if (hidden.status === "error") {
-      reportError(hidden.error);
+      noticeFailure(notices, m.reader_hide_failed());
       hiding = "offered";
       return;
     }
