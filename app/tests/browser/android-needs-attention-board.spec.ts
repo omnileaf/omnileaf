@@ -253,3 +253,62 @@ test.describe(
     });
   },
 );
+
+const BADGE_OFFSET = { x: 20, y: 6 } as const;
+
+function barButton(page: Page): Locator {
+  return page.getByRole("button", { name: /need.*attention/i });
+}
+
+test.describe(
+  "Needs attention in the Library's top app bar on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's top app bar");
+    });
+
+    test("draws a 24px warning icon", async ({ page }) => {
+      await page.goto("/");
+
+      expect((await boxOf(barButton(page).locator("svg"))).width).toBeCloseTo(
+        ICON_SIZE,
+        0,
+      );
+    });
+
+    test("lays its count over the icon's top end, in 11px type", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const button = await boxOf(barButton(page));
+      const badge = barButton(page).locator("[data-slot=badge]");
+      const badgeBox = await boxOf(badge);
+
+      expect(badgeBox.x - button.x).toBeCloseTo(BADGE_OFFSET.x, 0);
+      expect(badgeBox.y - button.y).toBeCloseTo(BADGE_OFFSET.y, 0);
+      await expectBadgeType(badge);
+    });
+  },
+);
+
+test.describe(
+  "Needs attention in the Library's top app bar on an Android tablet, which keeps its own look",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 1000 } });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("keeps its 16px warning icon", async ({ page }) => {
+      await page.goto("/");
+
+      expect((await boxOf(barButton(page).locator("svg"))).width).toBeCloseTo(
+        16,
+        0,
+      );
+    });
+  },
+);

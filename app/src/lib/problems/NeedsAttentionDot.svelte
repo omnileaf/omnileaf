@@ -3,13 +3,15 @@
 
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  import { attentionLook } from "./attention-look.ts";
+  import { ANDROID_PHONE_BADGE, attentionLook } from "./attention-look.ts";
 
   const ICON_SIZE = 16;
+  const ANDROID_PHONE_ICON_SIZE = 24;
 
   let {
     count,
@@ -18,6 +20,7 @@
   }: { count: number; isOpen: boolean; onOpen: () => void } = $props();
 
   const look = attentionLook(currentPlatform());
+  const phone = new AndroidPhone();
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
 </script>
 
@@ -47,13 +50,26 @@
     class="relative shrink-0"
     onclick={onOpen}
   >
-    <TriangleAlert aria-hidden="true" size={ICON_SIZE} />
-    <Badge
-      look="count"
-      aria-hidden="true"
-      class={["absolute -inset-e-xs -inset-bs-xs", look.badge]}
-    >
-      {numbers.format(count)}
-    </Badge>
+    {#if phone.isOn}
+      <span class="relative flex">
+        <TriangleAlert aria-hidden="true" size={ANDROID_PHONE_ICON_SIZE} />
+        <Badge
+          look="count"
+          aria-hidden="true"
+          class={["absolute inset-s-1/2 -inset-bs-2xs", ANDROID_PHONE_BADGE]}
+        >
+          {numbers.format(count)}
+        </Badge>
+      </span>
+    {:else}
+      <TriangleAlert aria-hidden="true" size={ICON_SIZE} />
+      <Badge
+        look="count"
+        aria-hidden="true"
+        class={["absolute -inset-e-xs -inset-bs-xs", look.badge]}
+      >
+        {numbers.format(count)}
+      </Badge>
+    {/if}
   </Button>
 {/if}
