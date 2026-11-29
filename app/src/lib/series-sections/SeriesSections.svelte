@@ -101,8 +101,11 @@
   let search = $state("");
   let panelArea = $state<HTMLElement | null>(null);
   let heldPanel = $state<number | undefined>();
+  let heldThroughTabChange = $state<number | undefined>();
   const heldPanelSize = $derived(
-    heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+    heldPanel === undefined && heldThroughTabChange === undefined
+      ? undefined
+      : `${String(Math.max(heldPanel ?? 0, heldThroughTabChange ?? 0))}px`,
   );
   let isFinding = $state(false);
   let isSorting = $state(false);
@@ -123,6 +126,19 @@
     readFor = key;
     onListing(change);
   }
+
+  $effect(() => {
+    if (heldThroughTabChange === undefined) {
+      return undefined;
+    }
+    const list = books?.list;
+    if (list === undefined || list === staleList || list.kind === "loading") {
+      return undefined;
+    }
+    return afterNextPaint(() => {
+      heldThroughTabChange = undefined;
+    });
+  });
 
   $effect(() => {
     const key = readKey(section, view);
@@ -224,6 +240,21 @@
     findField?.focus();
   }
 
+  function afterNextPaint(then: () => void): () => void {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(then);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }
+
+  function holdPanelThroughTabChange(): void {
+    if (panelArea !== null) {
+      heldThroughTabChange = panelArea.offsetHeight;
+    }
+  }
+
   function isTab(value: string): value is BookSection {
     return tabs.some((tab) => tab.section === value);
   }
@@ -269,6 +300,7 @@
     value={section}
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
+        holdPanelThroughTabChange();
         search = "";
         heldPanel = undefined;
         const chosenView = sectionView(
