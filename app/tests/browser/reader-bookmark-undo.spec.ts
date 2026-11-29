@@ -68,7 +68,8 @@ test.describe(
   () => {
     test.use({ backend: keepingBookmarks([0, 1]) });
 
-    test.beforeEach(() => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === undefined, "a phone's reader");
       kept.clear();
       kept.add(0);
       kept.add(1);
