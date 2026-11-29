@@ -180,7 +180,7 @@ test.describe(
       page,
     }) => {
       const sheet = await openSheet(page);
-      const handle = await boxOf(sheet.locator(":scope > span").first());
+      const handle = await boxOf(sheet.locator("[data-sheet-handle]"));
       const title = await boxOf(
         sheet.getByRole("heading", { name: "Needs attention" }),
       );
