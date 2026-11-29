@@ -37,7 +37,7 @@
     phone: phonePlatform,
     search,
     shown,
-    tab = undefined,
+    tab,
     onClearSearch,
     onShowAll,
   }: {
