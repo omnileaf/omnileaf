@@ -166,6 +166,10 @@
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
+  import {
+    folderStandIn,
+    writerStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
 
   import UpdateBanner from "#lib/updates/UpdateBanner.svelte";
@@ -847,7 +851,7 @@
       case "folder":
         return folders.map((folder) => ({
           key: folder.id,
-          name: folder.name,
+          name: screenshotMode.isOn ? folderStandIn(folder.name) : folder.name,
           listSeries: (after) =>
             commands.folderSeries(folder.id, after, listedBy()),
           countSeries: () =>
@@ -883,7 +887,7 @@
   function writerGroup({ name }: LibraryWriter): Group {
     return {
       key: `writer:${name}`,
-      name,
+      name: screenshotMode.isOn ? writerStandIn(name) : name,
       creator: name,
       listSeries: (after) => commands.writerSeries(name, after, listedBy()),
       countSeries: () => commands.writerSeriesCount(name, listedBy().filter),
