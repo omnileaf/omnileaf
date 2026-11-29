@@ -1,5 +1,7 @@
-import type { SeriesBook } from "#lib/ipc/bindings.ts";
+import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+
+export type ContinuePlace = "pageOfPages" | "howFarIn";
 
 export interface ContinueProgress {
   readonly upNext: SeriesBook | null;
@@ -30,3 +32,73 @@ export const VOLUME_CONTINUE_WORDS: ContinueWords = {
   allReadBody: m.series_volume_all_read_body,
   readCount: m.series_volume_read_count,
 };
+
+export const VOLUMES_CONTINUE_WORDS: ContinueWords = {
+  ...SERIES_CONTINUE_WORDS,
+  readCount: m.series_volumes_read_count,
+};
+
+export interface CountedContinue {
+  readonly progress: ContinueProgress;
+  readonly words: ContinueWords;
+}
+
+export function countedByVolumes(
+  overview: ContinueProgress & Pick<SeriesOverview, "volumesRead">,
+): CountedContinue {
+  const { volumesRead } = overview;
+  return volumesRead === null
+    ? { progress: overview, words: SERIES_CONTINUE_WORDS }
+    : {
+        progress: {
+          ...overview,
+          bookCount: volumesRead.volumes,
+          readCount: volumesRead.read,
+        },
+        words: VOLUMES_CONTINUE_WORDS,
+      };
+}
+
+const HOW_FAR_IN: readonly {
+  readonly from: number;
+  readonly words: () => string;
+}[] = [
+  { from: 0.87, words: m.series_strip_nearly_done },
+  { from: 0.62, words: m.series_strip_three_quarters_in },
+  { from: 0.37, words: m.series_strip_halfway },
+  { from: 0.12, words: m.series_strip_quarter_in },
+];
+
+export function howFarThrough(share: number): string {
+  const reached = HOW_FAR_IN.find(({ from }) => share >= from);
+  return reached === undefined
+    ? m.series_strip_just_started()
+    : reached.words();
+}
+
+const MIDDLE_OF_A_PAGE = 0.5;
+
+export function placeInChapter(
+  page: number,
+  pages: number,
+): string | undefined {
+  if (pages <= 0) {
+    return undefined;
+  }
+  const share = (page - MIDDLE_OF_A_PAGE) / pages;
+  return howFarThrough(Math.min(1, Math.max(0, share)));
+}
+
+export function longStripWhere(
+  title: string,
+  page: number | null,
+  pages: number | null,
+): string {
+  if (page === null) {
+    return title;
+  }
+  const where = pages === null ? undefined : placeInChapter(page, pages);
+  return where === undefined
+    ? m.series_continue_where_unknown({ title, page })
+    : m.series_continue_how_far({ title, where });
+}

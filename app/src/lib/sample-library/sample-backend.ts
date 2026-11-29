@@ -41,6 +41,7 @@ import {
   numberingOf,
   type SampleNumbering,
   sectionsOf,
+  volumesReadOf,
 } from "./sample-numbers.ts";
 
 import {
@@ -1121,6 +1122,7 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
+    const kept = bookmarks.get(bookIdIn(series, index));
     return {
       id: bookIdIn(series, index),
       position: index + 1,
@@ -1129,7 +1131,8 @@ export function sampleBackend(
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: book.isBookmarked,
+      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
+      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...numberingOf(book.title),
@@ -1903,6 +1906,12 @@ export function sampleBackend(
         title: titleOf(series),
         year: yearOf(series),
         sections: sectionsOf(numberings),
+        volumesRead: volumesReadOf(
+          booksOf(series).map((book) => ({
+            numbering: numberingOf(book.title),
+            isRead: isRead(book),
+          })),
+        ),
         missingVolumes: missingVolumes(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
@@ -1912,6 +1921,7 @@ export function sampleBackend(
         connection: connectionOf(series),
         cover: coverOf(series),
         folder: LIBRARY_FOLDER_NAME,
+        folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
         creators: peopleOf(series).map((creator) => ({

@@ -1,0 +1,389 @@
+import type { CDPSession, Locator, Page } from "@playwright/test";
+
+import { CommandFailure } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  EXPANDED_MIN_WIDTH,
+  expect,
+  test,
+  tokenColour,
+  viewportOf,
+} from "./fixtures.ts";
+import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+
+const NOT_STARTED = { state: "notStarted" } as const;
+const PLAIN_BOOK = 0;
+const BOOKMARKED_BOOK = 1;
+const FINGER_ID = 3;
+const FINGER_STEPS = 8;
+const FULL_SWIPE = 0.75;
+const SHORT_SWIPE = 0.25;
+const OTHER_PAGES = [37, 120] as const;
+
+let shelf = new FakeShelf([]);
+let failsBookmarks = false;
+
+test.beforeEach(() => {
+  shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, NOT_STARTED]);
+  shelf.bookmark(BOOKMARKED_BOOK);
+  failsBookmarks = false;
+});
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    seriesOverview: (id) => shelf.backend().seriesOverview(id),
+    seriesBooks: (id, listing, after) =>
+      shelf.backend().seriesBooks(id, listing, after),
+    markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    bookmarkPages: (book, pages, isBookmarked) => {
+      if (failsBookmarks) {
+        throw new CommandFailure({
+          code: "bookmarksNotKept",
+          message: "the bookmark could not be kept",
+        });
+      }
+      return shelf.backend().bookmarkPages(book, pages, isBookmarked);
+    },
+    clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
+  },
+});
+
+function bookRow(page: Page, index: number): Locator {
+  return page
+    .getByRole("list", { name: "Books" })
+    .getByRole("listitem")
+    .nth(index);
+}
+
+function bookmarkedMark(page: Page, index: number): Locator {
+  return bookRow(page, index).getByRole("img", { name: "Bookmarked" });
+}
+
+function notice(page: Page, text: string): Locator {
+  return page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem")
+    .filter({ hasText: text });
+}
+
+function undo(page: Page): Locator {
+  return page.getByRole("button", { name: "Undo" });
+}
+
+async function openSeries(page: Page): Promise<void> {
+  await page.goto(`/series/${SERIES_ID}`);
+  await bookRow(page, 0).scrollIntoViewIfNeeded();
+  await expect(bookRow(page, 0)).toBeVisible();
+}
+
+async function touch(
+  session: CDPSession,
+  type: "touchStart" | "touchMove",
+  at: { x: number; y: number },
+): Promise<void> {
+  await session.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: [{ id: FINGER_ID, ...at }],
+  });
+}
+
+async function drag(
+  page: Page,
+  index: number,
+  share: number,
+): Promise<CDPSession> {
+  const session = await page.context().newCDPSession(page);
+  const link = bookRow(page, index).getByRole("link");
+  await link.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+  });
+  const box = await boxOf(link);
+  const startX = share < 0 ? box.x + box.width * 0.9 : box.x + box.width * 0.1;
+  const start = { x: startX, y: box.y + box.height / 2 };
+  await touch(session, "touchStart", start);
+  for (let step = 1; step <= FINGER_STEPS; step += 1) {
+    await touch(session, "touchMove", {
+      x: start.x + (box.width * share * step) / FINGER_STEPS,
+      y: start.y,
+    });
+  }
+  return session;
+}
+
+async function lift(session: CDPSession): Promise<void> {
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+}
+
+async function swipeLeft(page: Page, index: number): Promise<void> {
+  await lift(await drag(page, index, -FULL_SWIPE));
+}
+
+async function swipeRight(page: Page, index: number): Promise<void> {
+  await lift(await drag(page, index, FULL_SWIPE));
+}
+
+test.describe(
+  "swiping a book left on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's swipe to bookmark");
+    });
+
+    test("bookmarks the book's first page and says so", async ({ page }) => {
+      await openSeries(page);
+
+      await swipeLeft(page, PLAIN_BOOK);
+
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+      const said = notice(page, `Bookmarked ${shelf.titleOf(PLAIN_BOOK)}`);
+      await expect(said).toBeVisible();
+      await expect(said).toHaveAttribute("aria-live", "polite");
+      expect(shelf.marked).toEqual([]);
+    });
+
+    test("takes off only the first page's bookmark it put there and says so", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await swipeLeft(page, BOOKMARKED_BOOK);
+
+      await expect(bookmarkedMark(page, BOOKMARKED_BOOK)).toBeHidden();
+      expect(shelf.bookmarkedPagesOf(BOOKMARKED_BOOK)).toEqual([]);
+      expect(shelf.bookmarksCleared).toEqual([]);
+      await expect(
+        notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
+      ).toBeVisible();
+    });
+
+    test("keeps the bookmarks on other pages through a swipe left and a second one", async ({
+      page,
+    }) => {
+      shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
+      await openSeries(page);
+
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
+        .toEqual([0, ...OTHER_PAGES]);
+      await swipeLeft(page, PLAIN_BOOK);
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
+        .toEqual([...OTHER_PAGES]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      expect(shelf.bookmarksCleared).toEqual([]);
+    });
+
+    test("puts things back as they were with Undo after bookmarking", async ({
+      page,
+    }) => {
+      shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+
+      await undo(page).click();
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
+        .toEqual([...OTHER_PAGES]);
+    });
+
+    test("puts the bookmark back with Undo after taking it off", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, BOOKMARKED_BOOK);
+
+      await undo(page).click();
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([0]);
+      await expect(bookmarkedMark(page, BOOKMARKED_BOOK)).toBeVisible();
+    });
+
+    test("warns, and offers no Undo, when the bookmark can't be kept", async ({
+      page,
+    }) => {
+      failsBookmarks = true;
+      await openSeries(page);
+
+      await swipeLeft(page, PLAIN_BOOK);
+
+      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      await expect(undo(page)).toHaveCount(0);
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
+    });
+
+    test("says it bookmarked the book without Undo once Undo is turned off", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+      await openSeries(page);
+
+      await swipeLeft(page, PLAIN_BOOK);
+
+      await expect(
+        notice(page, `Bookmarked ${shelf.titleOf(PLAIN_BOOK)}`),
+      ).toBeVisible();
+      await expect(undo(page)).toHaveCount(0);
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+    });
+
+    test("leaves Bookmark on the accent behind a row swiped open a little", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await lift(await drag(page, PLAIN_BOOK, -SHORT_SWIPE));
+
+      const action = bookRow(page, PLAIN_BOOK).getByRole("button", {
+        name: "Bookmark",
+        exact: true,
+      });
+      await expect(action).toBeVisible();
+      await expect(action.locator("xpath=..")).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--color-accent"),
+      );
+    });
+
+    test("bookmarks the book from Bookmark left by a short swipe, and says so", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, PLAIN_BOOK, -SHORT_SWIPE));
+
+      await bookRow(page, PLAIN_BOOK)
+        .getByRole("button", { name: "Bookmark", exact: true })
+        .click();
+
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+      await expect(
+        notice(page, `Bookmarked ${shelf.titleOf(PLAIN_BOOK)}`),
+      ).toHaveAttribute("aria-live", "polite");
+      await undo(page).click();
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
+    });
+
+    test("takes the bookmark off from Remove bookmark left by a short swipe", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, BOOKMARKED_BOOK, -SHORT_SWIPE));
+
+      await bookRow(page, BOOKMARKED_BOOK)
+        .getByRole("button", { name: "Remove bookmark" })
+        .click();
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+      await expect(
+        notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
+      ).toBeVisible();
+      await undo(page).click();
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([0]);
+    });
+
+    test("does nothing once Nothing is chosen for it", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.swipeTowardStart", "nothing");
+      });
+      await openSeries(page);
+
+      await swipeLeft(page, PLAIN_BOOK);
+      await swipeRight(page, BOOKMARKED_BOOK);
+
+      await expect.poll(() => shelf.marked.length).toBe(1);
+      expect(shelf.bookmarked).toEqual([]);
+      await expect(
+        bookRow(page, PLAIN_BOOK).getByRole("button", { name: "Bookmark" }),
+      ).toHaveCount(0);
+    });
+  },
+);
+
+async function swipeByPointer(
+  page: Page,
+  index: number,
+  share: number,
+): Promise<void> {
+  const link = bookRow(page, index).getByRole("link");
+  const box = await boxOf(link);
+  const across = box.width * share;
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = (moved: number) => ({
+    pointerType: "touch",
+    pointerId: FINGER_ID,
+    isPrimary: true,
+    clientX: start.x + moved,
+    clientY: start.y,
+  });
+  await link.dispatchEvent("pointerdown", at(0));
+  for (const moved of [across / 4, across / 2, across]) {
+    await link.dispatchEvent("pointermove", at(moved));
+  }
+  await link.dispatchEvent("pointerup", at(across));
+}
+
+test.describe("swiping a book where Bookmark isn't offered", () => {
+  test.beforeEach(({ page, platform }) => {
+    test.skip(platform === "android", "Android phones offer Bookmark");
+    test.skip(
+      viewportOf(page).width >= EXPANDED_MIN_WIDTH,
+      "books swipe in the list below wide screens",
+    );
+  });
+
+  test("reveals nothing on a short swipe left", async ({ page }) => {
+    await openSeries(page);
+
+    await swipeByPointer(page, PLAIN_BOOK, -SHORT_SWIPE);
+    await swipeByPointer(page, BOOKMARKED_BOOK, SHORT_SWIPE);
+
+    await expect(
+      bookRow(page, BOOKMARKED_BOOK).getByRole("button", { name: "Mark read" }),
+    ).toBeVisible();
+    await expect(
+      bookRow(page, PLAIN_BOOK).getByRole("button", { name: /bookmark/i }),
+    ).toHaveCount(0);
+    expect(shelf.bookmarked).toEqual([]);
+  });
+
+  test("marks the book read from Mark read left by a short swipe right", async ({
+    page,
+  }) => {
+    await openSeries(page);
+    await swipeByPointer(page, PLAIN_BOOK, SHORT_SWIPE);
+
+    await bookRow(page, PLAIN_BOOK)
+      .getByRole("button", { name: "Mark read" })
+      .click();
+
+    await expect
+      .poll(() => shelf.marked)
+      .toEqual([{ books: [shelf.idOf(PLAIN_BOOK)], mark: "read" }]);
+    expect(shelf.bookmarked).toEqual([]);
+  });
+});
