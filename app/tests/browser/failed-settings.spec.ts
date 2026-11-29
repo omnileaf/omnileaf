@@ -19,11 +19,11 @@ const CATEGORIES = [
   { id: "manga", name: "Manga" },
   { id: "comics", name: "Comics" },
 ] as LibraryCategory[];
-const TABS: readonly LibraryTab[] = [
+const TABS: LibraryTab[] = [
   { id: { kind: "all" }, isHidden: false },
   { id: { kind: "newChapters" }, isHidden: true },
 ];
-const TAGS: readonly LibraryTag[] = [
+const TAGS: LibraryTag[] = [
   { name: "Slice of life", seriesCount: 12 },
   { name: "Sea", seriesCount: 3 },
 ];
