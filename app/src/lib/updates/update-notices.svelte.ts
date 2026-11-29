@@ -1,3 +1,5 @@
+import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 import {
   commands,
@@ -45,6 +47,7 @@ export class UpdateNoticeSetting {
 
   constructor(
     private readonly onFailure: (error: IpcError) => void,
+    private readonly onNotKept: () => void,
     private readonly asks: UpdateNoticeAsks,
   ) {}
 
@@ -64,12 +67,12 @@ export class UpdateNoticeSetting {
     try {
       const remembered = await this.asks.rememberWords(words);
       if (remembered.status === "error") {
-        this.#report(remembered.error);
+        this.#sayNotKept();
         return;
       }
       const turned = await this.asks.turnOn();
       if (turned.status === "error") {
-        this.#report(turned.error);
+        this.#sayNotKept();
         return;
       }
       this.isOn = turned.data === "turnedOn";
@@ -89,7 +92,7 @@ export class UpdateNoticeSetting {
   async turnOff(): Promise<void> {
     const turned = await this.asks.turnOff();
     if (turned.status === "error") {
-      this.#report(turned.error);
+      this.#sayNotKept();
       return;
     }
     this.isOn = false;
@@ -99,13 +102,26 @@ export class UpdateNoticeSetting {
     const { onFailure } = this;
     onFailure(error);
   }
+
+  #sayNotKept(): void {
+    const { onNotKept } = this;
+    onNotKept();
+  }
 }
 
 let appUpdateNotices: UpdateNoticeSetting | undefined;
 
-export function updateNoticesForApp(): UpdateNoticeSetting {
-  appUpdateNotices ??= new UpdateNoticeSetting((error) => {
-    reportError(error);
-  }, UPDATE_NOTICE_ASKS);
+export function updateNoticesForApp(
+  notices: Pick<Notices, "show">,
+): UpdateNoticeSetting {
+  appUpdateNotices ??= new UpdateNoticeSetting(
+    (error) => {
+      reportError(error);
+    },
+    () => {
+      noticeFailure(notices, m.choice_not_kept());
+    },
+    UPDATE_NOTICE_ASKS,
+  );
   return appUpdateNotices;
 }

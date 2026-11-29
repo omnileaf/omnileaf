@@ -123,7 +123,7 @@
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
-  const updateCheck = updateCheckForApp();
+  const updateCheck = updateCheckForApp(notices);
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
@@ -243,7 +243,7 @@
     void needsAttention.gather();
     checkForUpdatesIfDue();
     if (offersUpdateCheck(data.appInfo)) {
-      void updateNoticesForApp().keepWords(noticeWords());
+      void updateNoticesForApp(notices).keepWords(noticeWords());
     }
     return listenForLibraryChanges(() => {
       void needsAttention.gather();

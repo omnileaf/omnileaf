@@ -439,7 +439,7 @@
       selection.end();
     },
   );
-  const updateCheck = updateCheckForApp();
+  const updateCheck = updateCheckForApp(notices);
   setSeriesSelection(selection);
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);

@@ -58,6 +58,7 @@ function checked(
 }
 
 const failures = () => undefined;
+const notKept = () => undefined;
 
 function asks(overrides: Partial<UpdateAsks> = {}): UpdateAsks {
   return {
@@ -108,6 +109,7 @@ test("offers the check only in an Android build that has it", () => {
 test("loads the status Android keeps", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({ status: () => Promise.resolve({ status: "ok", data: NEWER }) }),
   );
 
@@ -119,6 +121,7 @@ test("loads the status Android keeps", async () => {
 test("follows the status a check returns", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({ check: checked("available", NEWER) }),
   );
 
@@ -132,6 +135,7 @@ test("marks a check that could not reach GitHub as failed, keeping the status", 
     (["offline", "rateLimited", "failed"] as const).map(async (outcome) => {
       const check = new UpdateCheck(
         failures,
+        notKept,
         asks({ check: checked(outcome, NEWER) }),
       );
       await check.check();
@@ -145,6 +149,7 @@ test("marks a check that could not reach GitHub as failed, keeping the status", 
 test("marks a check the app could not ask as failed", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
@@ -157,6 +162,7 @@ test("shows the check running until it answers", async () => {
   let answer: () => void = () => undefined;
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       check: () =>
         new Promise((resolve) => {
@@ -182,6 +188,7 @@ test("asks once for a tap while a check is still running", async () => {
   let asked = 0;
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       check: () => {
         asked += 1;
@@ -199,6 +206,7 @@ test("hands on the error when the status could not be read", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({ status: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
@@ -207,16 +215,17 @@ test("hands on the error when the status could not be read", async () => {
   expect([check.status, onFailure.mock.calls]).toEqual([null, [[BROKEN]]]);
 });
 
-test("hands on the error when the app could not ask for a check", async () => {
+test("marks the check failed, without handing on the error, when the app could not ask for a check", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
   await check.check();
 
-  expect(onFailure.mock.calls).toEqual([[BROKEN]]);
+  expect([check.phase, onFailure.mock.calls]).toEqual(["failed", []]);
 });
 
 test("calls the failure handler on its own, as the browser's reportError needs", async () => {
@@ -226,34 +235,23 @@ test("calls the failure handler on its own, as the browser's reportError needs",
   }
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({
       status: () => Promise.resolve({ status: "error", error: BROKEN }),
-      check: () => Promise.resolve({ status: "error", error: BROKEN }),
+      checkIfDue: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
   );
 
   await check.load();
-  await check.check();
+  await check.checkIfDue();
 
   expect(receivers).toEqual([undefined, undefined]);
-});
-
-test("marks the check failed even when the failure handler throws", async () => {
-  const check = new UpdateCheck(
-    () => {
-      throw new TypeError("Illegal invocation");
-    },
-    asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
-  );
-
-  await check.check().catch(() => undefined);
-
-  expect(check.phase).toBe("failed");
 });
 
 test("reads whether checks run on their own from the status", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       status: () =>
         Promise.resolve({
@@ -272,6 +270,7 @@ test("reads whether checks run on their own from the status", async () => {
 test("follows the status a due check returns", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({ checkIfDue: checked("available", NEWER) }),
   );
 
@@ -283,6 +282,7 @@ test("follows the status a due check returns", async () => {
 test("stays quiet when a due check could not reach GitHub", async () => {
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({ checkIfDue: checked("offline", UP_TO_DATE) }),
   );
 
@@ -295,6 +295,7 @@ test("hands on the error when the app could not ask for a due check", async () =
   const onFailure = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({
       checkIfDue: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
@@ -309,6 +310,7 @@ test("turns the automatic check on, then checks when due", async () => {
   const asked: string[] = [];
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       setAutomatic: (isOn) => {
         asked.push(`automatic ${String(isOn)}`);
@@ -337,6 +339,7 @@ test("turns the automatic check off without checking", async () => {
   const asked: string[] = [];
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       checkIfDue: () => {
         asked.push("check if due");
@@ -350,10 +353,12 @@ test("turns the automatic check off without checking", async () => {
   expect([asked, check.isAutomatic]).toEqual([[], false]);
 });
 
-test("hands on the error when the automatic check could not be changed", async () => {
+test("says the choice wasn't kept, without handing on the error, when the automatic check could not be changed", async () => {
   const onFailure = vi.fn();
+  const onNotKept = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    onNotKept,
     asks({
       setAutomatic: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
@@ -361,10 +366,11 @@ test("hands on the error when the automatic check could not be changed", async (
 
   await check.setAutomatic(true);
 
-  expect([check.isAutomatic, onFailure.mock.calls]).toEqual([
-    false,
-    [[BROKEN]],
-  ]);
+  expect([
+    check.isAutomatic,
+    onFailure.mock.calls,
+    onNotKept.mock.calls.length,
+  ]).toEqual([false, [], 1]);
 });
 
 const SHOWN: UpdateStatus = {
@@ -383,6 +389,7 @@ test("offers the banner only for a newer release whose notice is shown", async (
     [UNCHECKED, UP_TO_DATE, NEWER, SHOWN].map(async (status) => {
       const check = new UpdateCheck(
         failures,
+        notKept,
         asks({ status: () => Promise.resolve({ status: "ok", data: status }) }),
       );
       await check.load();
@@ -397,6 +404,7 @@ test("puts off the version the person saw, following the status Android returns"
   const snoozed: string[] = [];
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       status: () => Promise.resolve({ status: "ok", data: SHOWN }),
       snooze: (version) => {
@@ -416,6 +424,7 @@ test("skips the version the person saw, following the status Android returns", a
   const skipped: string[] = [];
   const check = new UpdateCheck(
     failures,
+    notKept,
     asks({
       status: () => Promise.resolve({ status: "ok", data: SHOWN }),
       skip: (version) => {
@@ -431,19 +440,21 @@ test("skips the version the person saw, following the status Android returns", a
   expect([skipped, check.shownRelease]).toEqual([["0.2.0"], undefined]);
 });
 
-test("hands on the error when a choice could not be kept", async () => {
+test("says each choice wasn't kept, without handing on the error, when it could not be kept", async () => {
   const onFailure = vi.fn();
+  const onNotKept = vi.fn();
   const refuse = () =>
     Promise.resolve({ status: "error", error: BROKEN } as const);
   const check = new UpdateCheck(
     onFailure,
+    onNotKept,
     asks({ snooze: refuse, skip: refuse }),
   );
 
   await check.snooze("0.2.0");
   await check.skip("0.2.0");
 
-  expect(onFailure.mock.calls).toEqual([[BROKEN], [BROKEN]]);
+  expect([onFailure.mock.calls, onNotKept.mock.calls.length]).toEqual([[], 2]);
 });
 
 test("says so when the browser could not open the release page, until it opens", async () => {
@@ -451,6 +462,7 @@ test("says so when the browser could not open the release page, until it opens",
   const onFailure = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({
       openReleasePage: () =>
         Promise.resolve(
@@ -479,10 +491,11 @@ test("says so when the browser could not open the release page, until it opens",
   ]);
 });
 
-test("hands on any other error from opening the release page", async () => {
+test("says so for any other error from opening the release page, without handing it on", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
     onFailure,
+    notKept,
     asks({
       openReleasePage: () =>
         Promise.resolve({ status: "error", error: BROKEN }),
@@ -491,8 +504,5 @@ test("hands on any other error from opening the release page", async () => {
 
   await check.openReleasePage();
 
-  expect([check.hasOpeningFailed, onFailure.mock.calls]).toEqual([
-    false,
-    [[BROKEN]],
-  ]);
+  expect([check.hasOpeningFailed, onFailure.mock.calls]).toEqual([true, []]);
 });

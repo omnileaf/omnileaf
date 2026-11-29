@@ -7,6 +7,8 @@ import {
   type NewerRelease,
   type UpdateStatus,
 } from "#lib/ipc/bindings.ts";
+import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 type Answered<Data> =
@@ -78,6 +80,7 @@ export class UpdateCheck {
 
   constructor(
     private readonly onFailure: (error: IpcError) => void,
+    private readonly onNotKept: () => void,
     private readonly asks: UpdateAsks,
   ) {}
 
@@ -106,7 +109,6 @@ export class UpdateCheck {
     const checked = await this.asks.check();
     if (checked.status === "error") {
       this.phase = "failed";
-      this.#report(checked.error);
       return;
     }
     this.status = checked.data.status;
@@ -125,7 +127,7 @@ export class UpdateCheck {
   async setAutomatic(isOn: boolean): Promise<void> {
     const chosen = await this.asks.setAutomatic(isOn);
     if (chosen.status === "error") {
-      this.#report(chosen.error);
+      this.#sayNotKept();
       return;
     }
     this.status = chosen.data;
@@ -151,16 +153,12 @@ export class UpdateCheck {
 
   async openReleasePage(): Promise<void> {
     const opened = await this.asks.openReleasePage();
-    this.hasOpeningFailed =
-      opened.status === "error" && opened.error.code === "browserUnavailable";
-    if (opened.status === "error" && !this.hasOpeningFailed) {
-      this.#report(opened.error);
-    }
+    this.hasOpeningFailed = opened.status === "error";
   }
 
   #follow(chosen: Answered<UpdateStatus>): void {
     if (chosen.status === "error") {
-      this.#report(chosen.error);
+      this.#sayNotKept();
       return;
     }
     this.status = chosen.data;
@@ -170,6 +168,11 @@ export class UpdateCheck {
     const { onFailure } = this;
     onFailure(error);
   }
+
+  #sayNotKept(): void {
+    const { onNotKept } = this;
+    onNotKept();
+  }
 }
 
 function isFailure(outcome: CheckOutcome | null): boolean {
@@ -178,9 +181,15 @@ function isFailure(outcome: CheckOutcome | null): boolean {
 
 let appUpdateCheck: UpdateCheck | undefined;
 
-export function updateCheckForApp(): UpdateCheck {
-  appUpdateCheck ??= new UpdateCheck((error) => {
-    reportError(error);
-  }, UPDATE_ASKS);
+export function updateCheckForApp(notices: Pick<Notices, "show">): UpdateCheck {
+  appUpdateCheck ??= new UpdateCheck(
+    (error) => {
+      reportError(error);
+    },
+    () => {
+      noticeFailure(notices, m.choice_not_kept());
+    },
+    UPDATE_ASKS,
+  );
   return appUpdateCheck;
 }

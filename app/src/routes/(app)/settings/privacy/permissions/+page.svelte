@@ -64,7 +64,7 @@
   const android = androidListLook();
   const phone = new AndroidPhone();
   const notices = getNotices();
-  const updateNotices = updateNoticesForApp();
+  const updateNotices = updateNoticesForApp(notices);
 
   onMount(() => {
     if (offersUpdateCheck(data.appInfo)) {
