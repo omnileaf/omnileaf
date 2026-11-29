@@ -39,6 +39,8 @@ const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const STEP_CONTENT_TOP = 252;
 const HOME_CARD_HEIGHT = THREE_LINE_ROW + 3 * TWO_LINE_ROW;
+const STEP_COUNT_END = 386;
+const TRACK_TO_COUNT = 4;
 
 const HOME: WireFolder = {
   id: "1",
@@ -283,6 +285,25 @@ test.describe(
         await tokenColour(page, "--color-muted"),
       );
       expect(await topOf(icon)).toBe(STEP_CONTENT_TOP + THREE_LINE_ICON_INSET);
+    });
+
+    test("tints the step progress track and sets its count at the end", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      const progress = page.getByRole("progressbar", { name: "Setting up" });
+      const track = progress.locator("[data-track]");
+      const count = progress.getByText("1 of 3");
+
+      await expect(track).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-accent-soft"),
+      );
+      const trackBox = await boxOf(track);
+      const countBox = await boxOf(count);
+      expect(countBox.x + countBox.width).toBe(STEP_COUNT_END);
+      expect(countBox.x - (trackBox.x + trackBox.width)).toBe(TRACK_TO_COUNT);
     });
 
   },

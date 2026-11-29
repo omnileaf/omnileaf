@@ -99,7 +99,7 @@
 {:else}
   {#if hasTopBar}
     <header
-      class="flex items-center gap-sm p-sm min-block-row expanded:px-step-dialog-inline expanded:pbs-step-dialog-block expanded:pbe-none expanded:min-block-none android:gap-md"
+      class="flex items-center gap-sm p-sm min-block-row expanded:px-step-dialog-inline expanded:pbs-step-dialog-block expanded:pbe-none expanded:min-block-none android:gap-md android:max-medium:pe-xs"
     >
       {#if onBack !== undefined}
         <button
