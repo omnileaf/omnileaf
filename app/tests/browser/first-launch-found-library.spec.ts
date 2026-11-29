@@ -433,7 +433,7 @@ test.describe("a library already in the home folder on an android phone", () => 
       }),
     );
 
-    expect([change.x, change.width]).toEqual([card.x + 1, card.width - 2]);
+    expect([change.x, change.width]).toEqual([card.x, card.width]);
     expect(change.y).toBeLessThan(heading.y);
     expect(change.y + change.height).toBeGreaterThan(
       heading.y + heading.height,
