@@ -109,7 +109,7 @@ export const commands = {
 	seriesChapterVolumes: (id: string & { readonly __brand: "SeriesId" }) => typedError<ChapterVolume[], IpcError>(__TAURI_INVOKE("series_chapter_volumes", { id })),
 	creatorSeries: (creator: string) => typedError<CreatorSeries[], IpcError>(__TAURI_INVOKE("creator_series", { creator })),
 	bookmarkPages: (book: string & { readonly __brand: "BookId" }, pages: number[], isBookmarked: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("bookmark_pages", { book, pages, isBookmarked })),
-	clearBookmarks: (books: (string & { readonly __brand: "BookId" })[]) => typedError<number, IpcError>(__TAURI_INVOKE("clear_bookmarks", { books })),
+	clearBookmarks: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarks[], IpcError>(__TAURI_INVOKE("clear_bookmarks", { books })),
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
 	title: string,
@@ -415,6 +415,11 @@ export type CheckedForUpdates = {
 export type ChosenHomeFolder = {
 	location: string,
 	choice: HomeChoice,
+};
+
+export type ClearedBookmarks = {
+	book: string & { readonly __brand: "BookId" },
+	pages: number[],
 };
 
 export type ColourRoles = {

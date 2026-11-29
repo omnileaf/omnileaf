@@ -2169,14 +2169,14 @@ export function sampleBackend(
       bookmarks.set(id, kept);
       return null;
     },
-    clearBookmarks: (ids) => {
-      let cleared = 0;
-      for (const id of ids) {
-        cleared += bookmarks.get(id)?.size ?? 0;
+    clearBookmarks: (ids) =>
+      [...new Set(ids)].flatMap((id) => {
+        const pages = [...(bookmarks.get(id) ?? [])].toSorted(
+          (one, other) => one - other,
+        );
         bookmarks.delete(id);
-      }
-      return cleared;
-    },
+        return pages.length === 0 ? [] : [{ book: id, pages }];
+      }),
     croppedPagePaths: (paths) => paths,
     readingRestored: (id, page) => {
       const { series, index } = bookWith(id);

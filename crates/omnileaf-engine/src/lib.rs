@@ -133,8 +133,8 @@ pub use library::{
     Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree, ShownOnDisk,
 };
 pub use library_book::{
-    BookCursor, BookFileState, BookId, BookReading, BooksShown, ReadMark, SeriesBook,
-    SeriesBookListing, SeriesBookPage,
+    BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
+    SeriesBook, SeriesBookListing, SeriesBookPage,
 };
 pub use library_category::{CategoryId, CategoryRename, LibraryCategory};
 pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};

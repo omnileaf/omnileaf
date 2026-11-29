@@ -52,16 +52,17 @@ use tokio::{
 
 use crate::{
     AdultContent, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace, BookSessions,
-    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, CoversPerRowOutOfRange,
-    CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor, FolderGroupCursor,
-    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary,
-    HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeChoice, LibraryChanges,
-    LibraryFilter, LibraryFilterChoices, LibraryFolder, LibraryFolderGroup, LibraryListing,
-    LibrarySearch, LibraryTab, LibraryView, LibraryWriter, LocalDay, LogStandIns, MissingFolder,
-    Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
-    RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup,
-    UnreachableShare, UtcOffset, WriterCursor, WriterPage,
+    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, ClearedBookmarks,
+    CoversPerRowOutOfRange, CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor,
+    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
+    FolderScan, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
+    HomeChoice, LibraryChanges, LibraryFilter, LibraryFilterChoices, LibraryFolder,
+    LibraryFolderGroup, LibraryListing, LibrarySearch, LibraryTab, LibraryView, LibraryWriter,
+    LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary, ReadingWeek,
+    RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesOverview,
+    SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare, UtcOffset, WriterCursor,
+    WriterPage,
     adult_content::{AdultSeen, AdultView},
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
@@ -1317,35 +1318,38 @@ impl Library {
             .await?)
     }
 
-    /// Takes every bookmark off the books in one write, giving how many bookmarked pages that cleared.
+    /// Takes every bookmark off the books in one write, giving the pages it cleared in each book that had any, in the order asked.
     #[tracing::instrument(skip_all, fields(books = books.len()))]
-    pub async fn clear_bookmarks(&self, books: Vec<BookId>) -> Result<u32, LibraryError> {
+    pub async fn clear_bookmarks(
+        &self,
+        books: Vec<BookId>,
+    ) -> Result<Vec<ClearedBookmarks>, LibraryError> {
         let held = self
             .store
             .database()
             .read(move |connection| {
-                books
-                    .iter()
-                    .collect::<std::collections::HashSet<_>>()
-                    .into_iter()
-                    .map(|book| {
-                        Ok(book_bookmarks(connection, book.0)?
-                            .into_iter()
-                            .map(|page| (book.0, page))
-                            .collect::<Vec<_>>())
-                    })
-                    .collect::<Result<Vec<_>, omnileaf_db::Error>>()
-            })
-            .await?
-            .concat();
-        let cleared = saturating_u32(held.len());
-        self.store
-            .write(move |writer| {
-                held.iter()
-                    .try_for_each(|&(book, page)| writer.set_bookmark(book, page, false))
+                let mut asked = std::collections::HashSet::new();
+                let mut held = Vec::new();
+                for book in books.into_iter().filter(|book| asked.insert(*book)) {
+                    let pages = book_bookmarks(connection, book.0)?;
+                    if !pages.is_empty() {
+                        held.push(ClearedBookmarks { book, pages });
+                    }
+                }
+                Ok(held)
             })
             .await?;
-        Ok(cleared)
+        let cleared = held.clone();
+        self.store
+            .write(move |writer| {
+                cleared.iter().try_for_each(|held| {
+                    held.pages
+                        .iter()
+                        .try_for_each(|&page| writer.set_bookmark(held.book.0, page, false))
+                })
+            })
+            .await?;
+        Ok(held)
     }
 
     pub(crate) async fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, LibraryError> {

@@ -6,18 +6,18 @@ use omnileaf_engine::BuildProfile;
 use omnileaf_engine::{
     AdultContent, AppInfo, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace,
     BookSessions, BooksRemoval, CategoryId, CategoryRename, ChapterCursor, ChapterHitPage,
-    ChapterVolume, Core, CoversPerRow, CreatorSeries, DetailEdits, DropMode, DropOutcome,
-    DropSummary, FileFate, FileToRead, FileType, FolderCursor, FolderGroupCursor, FolderGroupId,
-    FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary, HistoryCursor,
-    HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges,
-    LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices,
-    LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryView, LocalDay, MissingFolder,
-    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
-    ReadingSummary, ReadingWeek, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
-    ReportCode, ResourceRouter, RootLocator, SavedProblemReport, ScanProgress, SeriesBookListing,
-    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
-    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset,
-    WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEdits, DropMode,
+    DropOutcome, DropSummary, FileFate, FileToRead, FileType, FolderCursor, FolderGroupCursor,
+    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary,
+    HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError,
+    LabelChanges, LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter,
+    LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryView,
+    LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview,
+    ProjectLink, ReadMark, ReadingSummary, ReadingWeek, ReleaseNotes, RemovalPreview,
+    RemovalReport, RemovalTarget, ReportCode, ResourceRouter, RootLocator, SavedProblemReport,
+    ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
+    SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk,
+    SpellingSuggestion, StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -1091,7 +1091,10 @@ async fn bookmark_pages(
 
 #[tauri::command]
 #[specta::specta]
-async fn clear_bookmarks(library: State<'_, Library>, books: Vec<BookId>) -> Result<u32, IpcError> {
+async fn clear_bookmarks(
+    library: State<'_, Library>,
+    books: Vec<BookId>,
+) -> Result<Vec<ClearedBookmarks>, IpcError> {
     Ok(library.clear_bookmarks(books).await?)
 }
 
