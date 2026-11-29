@@ -58,7 +58,9 @@
   }
 </script>
 
-<div class={["flex items-center gap-sm", phone !== "android" && "pbs-md"]}>
+<div
+  class={["flex items-center gap-sm", phone === "android" ? "py-xs" : "pbs-md"]}
+>
   <div bind:clientWidth={available} class="relative flex-1 min-inline-none">
     <ul
       aria-label={m.library_filters_in_use()}
