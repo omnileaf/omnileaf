@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { StorageUse } from "../../src/lib/ipc/bindings.ts";
+import { CommandFailure } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -19,7 +20,7 @@ const GAP = 16;
 const GIGABYTE = 1_000_000_000;
 const LIBRARY = sampleSeries(9);
 const LOW_SPACE = "Almost out of space";
-const TAG_DELETED = "Letters deleted";
+const MARK_FAILED = "Couldn't mark those books. Try again.";
 const TEXT_SIZES = [
   { name: "the default text size", scale: 1 },
   { name: "the largest text size", scale: LARGEST_TEXT_SCALE },
@@ -135,29 +136,45 @@ test.describe(
       });
     }
 
-    test("keeps the next notice 16px above the selection bar once the first is dismissed", async ({
-      page,
-    }) => {
-      await page.goto("/settings/library/tags");
-      await expect(snackbar(page, LOW_SPACE)).toBeVisible();
-      await page.getByRole("button", { name: "Delete Letters" }).click();
-      await page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link", { name: "Library" })
-        .click();
-      const bar = await selectASeries(page);
-      expect(await gapAbove(bar, snackbar(page, LOW_SPACE))).toBeCloseTo(
-        GAP,
-        0,
-      );
+    test.describe("with two notices waiting", () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          checkStorage: () => LOW,
+          seriesOverview: (id) => shelf.backend().seriesOverview(id),
+          seriesBooks: (id, listing, after) =>
+            shelf.backend().seriesBooks(id, listing, after),
+          markBooks: () => {
+            throw new CommandFailure({
+              code: "bookNotFound",
+              message: "the picked book is gone",
+            });
+          },
+        },
+      });
 
-      await snackbar(page, LOW_SPACE)
-        .getByRole("button", { name: "Dismiss" })
-        .click();
+      test("keeps the next notice 16px above the cover picking bar once the first is dismissed", async ({
+        page,
+      }) => {
+        const bar = await pickACover(page);
+        await bar.getByRole("button", { name: "Mark read" }).click();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Don't send" })
+          .click();
+        expect(await gapAbove(bar, snackbar(page, LOW_SPACE))).toBeCloseTo(
+          GAP,
+          0,
+        );
 
-      await expect
-        .poll(() => gapAbove(bar, snackbar(page, TAG_DELETED)))
-        .toBeCloseTo(GAP, 0);
+        await snackbar(page, LOW_SPACE)
+          .getByRole("button", { name: "Dismiss" })
+          .click();
+
+        await expect
+          .poll(() => gapAbove(bar, snackbar(page, MARK_FAILED)))
+          .toBeCloseTo(GAP, 0);
+      });
     });
   },
 );
