@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  chapterCountOf,
   isFiledInVolume,
   lastVolume,
   missingVolumes,
@@ -137,4 +138,16 @@ test("counts no volumes in a series of loose chapters and specials", () => {
   const books = ["Chapter 2", "Sketches"].map(numberingOf);
 
   expect(volumeCountOf(books)).toBe(0);
+});
+
+test("counts the chapters filed in no volume, leaving out those a volume holds", () => {
+  const books = [
+    "Volume 1",
+    "Volume 2 · Chapter 3",
+    "Chapter 9",
+    "Chapter 10",
+    "Sketches",
+  ].map(numberingOf);
+
+  expect(chapterCountOf(books)).toBe(2);
 });

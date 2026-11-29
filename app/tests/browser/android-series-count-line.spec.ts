@@ -120,15 +120,24 @@ test.describe(
 const RANGE_FILE_SERIES = [
   {
     title: "Sample Series 0001",
+    bookCount: 3,
     volumeCount: 5,
     chapterCount: 0,
     line: "5 volumes",
   },
   {
     title: "Sample Series 0002",
+    bookCount: 15,
     volumeCount: 3,
     chapterCount: 12,
     line: "3 volumes · 12 chapters",
+  },
+  {
+    title: "Sample Series 0003",
+    bookCount: 1,
+    volumeCount: 1,
+    chapterCount: 0,
+    line: "1 volume",
   },
 ] as const;
 
@@ -138,7 +147,7 @@ test.describe(
   () => {
     const series = sampleSeries(RANGE_FILE_SERIES.length).map((one, index) => ({
       ...one,
-      bookCount: 3,
+      bookCount: RANGE_FILE_SERIES[index]?.bookCount ?? 0,
       volumeCount: RANGE_FILE_SERIES[index]?.volumeCount ?? 0,
       chapterCount: RANGE_FILE_SERIES[index]?.chapterCount ?? 0,
     }));
@@ -157,7 +166,7 @@ test.describe(
     });
 
     for (const { title, line } of RANGE_FILE_SERIES) {
-      test(`counts the volume numbers the files of ${title} hold, not the files`, async ({
+      test(`says "${line}" under ${title} by the volume numbers its books hold`, async ({
         page,
       }) => {
         await page.goto("/");

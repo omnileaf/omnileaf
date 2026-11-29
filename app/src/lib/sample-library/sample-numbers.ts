@@ -90,6 +90,10 @@ function volumeOf({ kind, numbers, volume }: SampleNumbering): number | null {
   return kind === "volume" ? (numbers?.first ?? null) : volume;
 }
 
+export function chapterCountOf(books: readonly SampleNumbering[]): number {
+  return books.filter(({ section }) => section === "chapters").length;
+}
+
 export function volumeCountOf(books: readonly SampleNumbering[]): number {
   const spans = books
     .flatMap(({ kind, numbers, volume }) => {

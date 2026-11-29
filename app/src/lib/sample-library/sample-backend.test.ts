@@ -2937,12 +2937,22 @@ test("counts the volumes of each sample series as its series page does, and its 
   const { series } = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
 
   const onSeriesPage = await Promise.all(
-    series.map(
-      async (one) =>
-        (await backend.seriesOverview(one.id)).volumesRead?.volumes ?? 0,
-    ),
+    series.map(async (one) => {
+      const overview = await backend.seriesOverview(one.id);
+      return {
+        volumes: overview.volumesRead?.volumes ?? 0,
+        chapters:
+          overview.sections.find(({ section }) => section === "chapters")
+            ?.bookCount ?? 0,
+      };
+    }),
   );
-  expect(series.map((one) => one.volumeCount)).toEqual(onSeriesPage);
+  expect(series.map((one) => one.volumeCount)).toEqual(
+    onSeriesPage.map(({ volumes }) => volumes),
+  );
+  expect(series.map((one) => one.chapterCount)).toEqual(
+    onSeriesPage.map(({ chapters }) => chapters),
+  );
   expect(series.every((one) => one.chapterCount <= one.bookCount)).toBe(true);
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
