@@ -171,7 +171,7 @@
         {#if creator !== undefined}
           <a
             href={resolve("/(app)/creator/[name]", creatorRoute(creator))}
-            aria-label={m.library_open_creator({ name: creator })}
+            aria-label={m.library_open_creator({ name })}
             class={ANDROID_OPEN}
           >
             <Icon name="chevron-right" class="rtl:-scale-x-100" />
@@ -184,7 +184,7 @@
           {#if creator === undefined}
             {name}
           {:else}
-            <CreatorHeadingLink name={creator} />
+            <CreatorHeadingLink {name} {creator} />
           {/if}
         </h2>
         {@render seriesCount(
