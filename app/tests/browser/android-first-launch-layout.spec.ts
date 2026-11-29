@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { FoundLibrary } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
@@ -58,6 +59,7 @@ const COMICS: WireFolder = {
 };
 
 let folders: WireFolder[] = [HOME];
+let foundLibrary: FoundLibrary | null = null;
 
 test.use({
   backend: {
@@ -65,11 +67,13 @@ test.use({
     appInfo: () => fakeAppInfo("android"),
     firstLaunchFinished: () => false,
     libraryFolders: () => ({ folders: [...folders], next: null }),
+    foundLibrary: () => foundLibrary,
   },
 });
 
 test.beforeEach(() => {
   folders = [HOME];
+  foundLibrary = null;
 });
 
 async function openFirstLaunch(page: Page): Promise<void> {
@@ -85,6 +89,12 @@ async function openFirstLaunch(page: Page): Promise<void> {
   );
   await page.goto("/first-launch");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+async function openFoundLibrary(page: Page): Promise<void> {
+  foundLibrary = { series: 212, books: 38, lastBackupAtMs: null };
+  await openFirstLaunch(page);
+  await leaveWith(page, "Get started");
 }
 
 async function leaveWith(page: Page, name: string | RegExp): Promise<void> {
@@ -306,5 +316,17 @@ test.describe(
       expect(countBox.x - (trackBox.x + trackBox.width)).toBe(TRACK_TO_COUNT);
     });
 
+    test("marks a library already there with the library books icon", async ({
+      page,
+    }) => {
+      await openFoundLibrary(page);
+
+      await expect(
+        page
+          .getByRole("heading", { level: 1 })
+          .locator("xpath=preceding-sibling::div[1]")
+          .locator('[data-icon="library"]'),
+      ).toBeVisible();
+    });
   },
 );
