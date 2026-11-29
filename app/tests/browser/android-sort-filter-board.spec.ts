@@ -388,7 +388,7 @@ test.describe(
 
       const [name, hint, choices] = await Promise.all([
         boxOf(sheet.getByText("Group by", { exact: true })),
-        boxOf(sheet.getByText("Creator puts each series under its writer")),
+        boxOf(sheet.getByText("A series with two writers shows under both.")),
         boxOf(sheet.getByRole("radiogroup", { name: "Group by" })),
       ]);
 

@@ -24,6 +24,7 @@
       reading,
       pageCount: 188,
       isBookmarked,
+      isFirstPageBookmarked: isBookmarked,
       isNew: false,
       file: { kind: "present" },
       kind: "volume",

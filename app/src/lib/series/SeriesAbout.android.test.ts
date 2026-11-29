@@ -27,6 +27,7 @@ const OVERVIEW: SeriesOverview = {
   connection: { kind: "connected" },
   cover: null,
   folder: "Comics",
+  folderPath: [],
   upNext: null,
   format: "Manga",
   creators: [],
@@ -38,11 +39,14 @@ const OVERVIEW: SeriesOverview = {
   related: [],
   secondsLeft: null,
   sections: [],
+  volumesRead: null,
   missingVolumes: [],
   lastVolume: null,
 };
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.removeAttribute("dir");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -308,6 +312,174 @@ test("keeps an iPhone's details without the order line or source icons", async (
 });
 
 const TABLET = { width: 900, height: 800 } as const;
+
+const EVERY_KIND: SeriesOverview = {
+  ...OVERVIEW,
+  bookCount: 20,
+  sections: [
+    { section: "volumes", bookCount: 12 },
+    { section: "chapters", bookCount: 6 },
+    { section: "specials", bookCount: 2 },
+  ],
+  volumesRead: { volumes: 12, read: 9 },
+};
+
+async function countLineOn(
+  platform: Platform,
+  size: { readonly width: number; readonly height: number } = PHONE,
+) {
+  await page.viewport(size.width, size.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform(platform);
+  const screen = await render(SeriesAbout, {
+    overview: EVERY_KIND,
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  return screen
+    .getByText(/^Manga · /)
+    .element()
+    .textContent.trim();
+}
+
+async function folderLineOn(platform: Platform) {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform(platform);
+  const screen = await render(SeriesAbout, {
+    overview: { ...OVERVIEW, folderPath: ["Sample Series 04"] },
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  return screen
+    .getByRole("img", { name: "Folder" })
+    .element()
+    .parentElement?.textContent.replaceAll(/\s+/gu, " ")
+    .trim();
+}
+
+test("names an Android phone's linked folder and then the series' own folder", async () => {
+  const line = await folderLineOn("android");
+
+  expect(line).toBe("Comics › Sample Series 04");
+});
+
+const LARGEST_TEXT_SCALE = "2";
+const LONG_NAME = "A Very Long Folder Name That Cannot Fit Beside The Cover";
+const OWN_FOLDER = "Folder 04";
+
+interface FolderParts {
+  readonly line: DOMRect;
+  readonly linked: { box: DOMRect; isCut: boolean };
+  readonly own: { box: DOMRect; isCut: boolean };
+}
+
+async function folderPartsOn(
+  folder: string,
+  ownFolder: string,
+  scale: string,
+): Promise<FolderParts> {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.style.setProperty("--text-scale", scale);
+  followCorePlatform("android");
+  const screen = await render(SeriesAbout, {
+    overview: { ...OVERVIEW, folder, folderPath: [ownFolder] },
+    details: undefined,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    onEditDetails: undefined,
+  });
+  const part = (name: string) => {
+    const element = screen.getByText(name, { exact: true }).element();
+    return {
+      box: element.getBoundingClientRect(),
+      isCut: element.scrollWidth > element.clientWidth,
+    };
+  };
+  const line = screen
+    .getByRole("img", { name: "Folder" })
+    .element()
+    .parentElement?.getBoundingClientRect();
+  if (line === undefined) {
+    throw new Error("the folder line has no box");
+  }
+  return { line, linked: part(folder), own: part(`› ${ownFolder}`) };
+}
+
+test.each(["1", LARGEST_TEXT_SCALE])(
+  "cuts a long linked folder's name to keep the series' own folder whole at text scale %s",
+  async (scale) => {
+    const { line, linked, own } = await folderPartsOn(
+      LONG_NAME,
+      OWN_FOLDER,
+      scale,
+    );
+
+    expect({
+      isLinkedCut: linked.isCut,
+      isOwnCut: own.isCut,
+      isOwnInside: own.box.right <= line.right + 0.5,
+    }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
+  },
+);
+
+test.each(["1", LARGEST_TEXT_SCALE])(
+  "cuts a series' own folder at its end only when it alone does not fit at text scale %s",
+  async (scale) => {
+    const { line, own } = await folderPartsOn("Comics", LONG_NAME, scale);
+
+    expect({
+      isOwnCut: own.isCut,
+      isOwnInside: own.box.right <= line.right + 0.5,
+    }).toEqual({ isOwnCut: true, isOwnInside: true });
+  },
+);
+
+test("keeps the series' own folder whole when the page reads right to left", async () => {
+  document.documentElement.dir = "rtl";
+
+  const { line, linked, own } = await folderPartsOn(LONG_NAME, OWN_FOLDER, "1");
+
+  expect({
+    isLinkedCut: linked.isCut,
+    isOwnCut: own.isCut,
+    isOwnInside: own.box.left >= line.left - 0.5,
+  }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
+});
+
+test("keeps naming only the linked folder on an iPhone", async () => {
+  const line = await folderLineOn("ios");
+
+  expect(line).toBe("Comics");
+});
+
+test("counts an Android phone's series kind by kind under its name", async () => {
+  const line = await countLineOn("android");
+
+  expect(line).toBe("Manga · 12 volumes · 6 chapters · 2 specials");
+});
+
+test("keeps counting books under the name on an iPhone", async () => {
+  const line = await countLineOn("ios");
+
+  expect(line).toBe("Manga · 20 books");
+});
+
+test("keeps counting books under the name on an Android tablet", async () => {
+  const line = await countLineOn("android", TABLET);
+
+  expect(line).toBe("Manga · 20 books");
+});
 
 async function aboutOn(
   platform: Platform,

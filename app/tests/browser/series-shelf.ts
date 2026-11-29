@@ -40,6 +40,7 @@ export class FakeShelf {
   }[] = [];
   readonly bookmarksCleared: string[][] = [];
   readonly #books: WireBook[];
+  readonly #bookmarkedPages = new Map<string, Set<number>>();
   readonly #details: SeriesDetails;
   #laterPages: Promise<void> = Promise.resolve();
 
@@ -57,6 +58,7 @@ export class FakeShelf {
       reading,
       pageCount,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
       file: { kind: "present" },
       kind: null,
@@ -76,7 +78,38 @@ export class FakeShelf {
   }
 
   bookmark(index: number): void {
-    this.#bookAt(index).isBookmarked = true;
+    this.bookmarkPagesOf(index, [0]);
+  }
+
+  bookmarkPagesOf(index: number, pages: readonly number[]): void {
+    this.#setBookmarks(this.#bookAt(index).id, pages, true);
+  }
+
+  bookmarkedPagesOf(index: number): number[] {
+    return [
+      ...(this.#bookmarkedPages.get(this.#bookAt(index).id) ?? []),
+    ].toSorted((first, second) => first - second);
+  }
+
+  #setBookmarks(
+    id: string,
+    pages: readonly number[],
+    isBookmarked: boolean,
+  ): void {
+    const kept = this.#bookmarkedPages.get(id) ?? new Set<number>();
+    for (const page of pages) {
+      if (isBookmarked) {
+        kept.add(page);
+      } else {
+        kept.delete(page);
+      }
+    }
+    this.#bookmarkedPages.set(id, kept);
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book !== undefined) {
+      book.isBookmarked = kept.size > 0;
+      book.isFirstPageBookmarked = kept.has(0);
+    }
   }
 
   markNew(index: number): void {
@@ -124,10 +157,12 @@ export class FakeShelf {
           connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: this.#upNext() ?? null,
           ...this.#details,
           year: null,
           sections: [],
+          volumesRead: null,
           missingVolumes: [],
           lastVolume: null,
         };
@@ -161,12 +196,7 @@ export class FakeShelf {
       },
       bookmarkPages: (book, pages, isBookmarked) => {
         this.bookmarked.push({ book, pages: [...pages], isBookmarked });
-        const bookmarking = this.#books.find(
-          (candidate) => candidate.id === book,
-        );
-        if (bookmarking !== undefined) {
-          bookmarking.isBookmarked = isBookmarked;
-        }
+        this.#setBookmarks(book, pages, isBookmarked);
         return null;
       },
       clearBookmarks: (books) => {
@@ -174,13 +204,17 @@ export class FakeShelf {
         let cleared = 0;
         for (const book of this.#books) {
           if (books.includes(book.id) && book.isBookmarked) {
-            book.isBookmarked = false;
+            this.#setBookmarks(book.id, this.#pagesOf(book.id), false);
             cleared += 1;
           }
         }
         return cleared;
       },
     };
+  }
+
+  #pagesOf(id: string): number[] {
+    return [...(this.#bookmarkedPages.get(id) ?? [])];
   }
 
   #upNext(): WireBook | undefined {

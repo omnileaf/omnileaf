@@ -1011,6 +1011,7 @@ export type SeriesBook = {
 	/**  Absent for a book found before the library counted pages as it scans, until the book is scanned again or opened. */
 	pageCount: number | null,
 	isBookmarked: boolean,
+	isFirstPageBookmarked: boolean,
 	/**  Whether the library found the book since its series was last looked at. */
 	isNew: boolean,
 	file: BookFileState,
@@ -1089,6 +1090,7 @@ export type SeriesOverview = {
 	connection: SeriesConnection,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	folder: string | null,
+	folderPath: string[],
 	/**  The book reading goes on from, absent once every book is read. */
 	upNext: SeriesBook | null,
 	format: string | null,
@@ -1102,6 +1104,7 @@ export type SeriesOverview = {
 	/**  The sections holding at least one book, in reading order. */
 	sections: SeriesSection[],
 	missingVolumes: NumberRange[],
+	volumesRead: VolumesRead | null,
 	/**  Absent when the series holds no volume and no chapter filed inside one. */
 	lastVolume: number | null,
 };
@@ -1251,6 +1254,11 @@ export type VersionNotes = {
 export type VolumeKeyTurn = {
 	turn: PageTurn,
 	press: KeyPress,
+};
+
+export type VolumesRead = {
+	volumes: number,
+	read: number,
 };
 
 export type WallpaperColours = {

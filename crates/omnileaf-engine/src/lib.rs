@@ -201,7 +201,7 @@ pub use series_details::{
 };
 pub use series_overview::{
     CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
-    SeriesOverview, SeriesSection,
+    SeriesOverview, SeriesSection, VolumesRead,
 };
 pub use series_volume::SeriesVolume;
 pub use skipped_types::SkippedType;

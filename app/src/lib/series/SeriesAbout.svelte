@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronDown, ChevronUp, Info, Pencil } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
 
@@ -38,13 +38,19 @@
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { currentPlatform, isPhone, isPointer } from "#lib/page/platform.ts";
+  import {
+    currentPlatform,
+    isPhone,
+    isPointer,
+    phoneOf,
+  } from "#lib/page/platform.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
 
   import AboutCover from "./AboutCover.svelte";
+  import { booksByKind } from "./books-by-kind.ts";
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
@@ -56,6 +62,7 @@
     ABOUT_COLUMN,
     ABOUT_DETAILS_CARD,
     ABOUT_HEAD,
+    ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
     ABOUT_TAG,
@@ -107,6 +114,7 @@
     isWide,
     onMarkAll,
     onEditDetails,
+    underHead,
   }: {
     overview: SeriesOverview;
     details?: SeriesDetails | undefined;
@@ -115,6 +123,7 @@
     isWide: boolean;
     onMarkAll: (mark: ReadMark) => Promise<void>;
     onEditDetails: (() => void) | undefined;
+    underHead?: Snippet | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -135,7 +144,19 @@
   let areDetailsOpen = $state(false);
   let details: HTMLElement | undefined = $state();
 
-  const books = $derived(m.library_series_books({ count: overview.bookCount }));
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  const folderLine: readonly [string, ...string[]] | undefined = $derived(
+    overview.folder === null
+      ? undefined
+      : [overview.folder, ...(isAndroidPhone ? overview.folderPath : [])],
+  );
+  const books = $derived(
+    isAndroidPhone
+      ? booksByKind(overview)
+      : m.library_series_books({ count: overview.bookCount }),
+  );
 
   async function showAllCreators(): Promise<void> {
     areDetailsOpen = true;
@@ -145,7 +166,7 @@
   }
 </script>
 
-<section aria-label={m.series_about()} class={ABOUT_COLUMN}>
+{#snippet head()}
   <div class={ABOUT_HEAD}>
     <AboutCover
       title={overview.title}
@@ -176,11 +197,22 @@
           <NotConnectedTag class="ms-xs align-middle" />
         {/if}
       </p>
-      {#if overview.folder !== null}
-        <SeriesFolderLine folder={overview.folder} />
+      {#if folderLine !== undefined}
+        <SeriesFolderLine folders={folderLine} />
       {/if}
     </div>
   </div>
+{/snippet}
+
+<section aria-label={m.series_about()} class={ABOUT_COLUMN}>
+  {#if underHead === undefined}
+    {@render head()}
+  {:else}
+    <div class={ABOUT_HEAD_AND_CONTINUE}>
+      {@render head()}
+      {@render underHead()}
+    </div>
+  {/if}
   {#if overview.bookCount > 0}
     <SeriesActions {overview} {isWide} {onMarkAll} />
   {/if}
