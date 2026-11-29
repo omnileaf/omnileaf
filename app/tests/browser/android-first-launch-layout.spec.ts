@@ -413,6 +413,29 @@ test.describe(
       expect(notNow.y + notNow.height).toBe(SHEET_BUTTONS_END);
     });
 
+    test("draws a bar under every folder while one is still counting, with no spinner", async ({
+      page,
+    }) => {
+      folders = [HOME, MANGA];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await page.getByRole("button", { name: "Add a folder" }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Continue" })
+        .click();
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const list = page.getByRole("region", { name: "Folders" });
+      const manga = list.getByRole("listitem").filter({ hasText: "Manga" });
+
+      await expect(list.locator("[data-progress-root]")).toHaveCount(2);
+      await expect(list.locator('[data-slot="spinner"]')).toBeHidden();
+      await expect(manga).toContainText("214 books");
+      await expect(manga).not.toContainText("series");
+    });
+
     test("draws a folder that couldn't be read in the error colour", async ({
       page,
     }) => {
