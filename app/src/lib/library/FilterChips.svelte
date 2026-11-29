@@ -101,7 +101,7 @@
           <FilterChipItem
             label={chip.label}
             chipClass={look.chip}
-          removeClass={look.remove}
+            removeClass={look.remove}
             removeSize={look.removeSize}
             onRemove={() => {}}
           />
