@@ -793,9 +793,7 @@
             </span>
             <span class="flex flex-wrap items-center gap-sm">
               <span class={rowLook.meta}>
-                {androidPhone.isOn
-                  ? m.library_series_books({ count: one.bookCount })
-                  : seriesCountLine(one, platform)}
+                {seriesCountLine(one, platform)}
               </span>
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
                 <LanguageBadge
