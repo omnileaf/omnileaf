@@ -25,31 +25,28 @@ const OPEN_STEP_TOP = STATUS_BAR + 64;
 const HERO_GAP = 16;
 const STEP_ICON_TOP = 96;
 const STEP_HEADING_TOP = 144;
-const STEP_LEDE_TOP = 196;
 const LEDE_WIDTH = 320;
 const SCREEN_CENTRE = 195;
 const WELCOME_ICON_SIZE = 96;
 const WELCOME_HEADING_TOP = 208;
-const WELCOME_LEDE_TOP = 260;
-const PROMISES_TOP = 316;
 const TWO_LINE_ROW = 72;
-const THREE_LINE_ROW = 88;
-const THREE_LINE_ICON_INSET = 12;
-const TWO_LINE_ICON_INSET = (TWO_LINE_ROW - 24) / 2;
+const ROW_BLOCK_INSET = 12;
+const TWO_LINES_OF_TEXT = 24 + 20;
 const READY_MARK_SIZE = 80;
 const READY_HEADING_TOP = OPEN_STEP_TOP + READY_MARK_SIZE + 8 + HERO_GAP;
 const EMPTY_ICON_SIZE = 32;
 const EMPTY_HEADING_TOP = OPEN_STEP_TOP + EMPTY_ICON_SIZE + HERO_GAP;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
-const STEP_CONTENT_TOP = 252;
 const LARGE_BUTTON = 56;
-const SHEET_TITLE_TOP = 572;
+const HANDLE_TO_SHEET_TITLE = 30;
+const SHEET_TITLE_TO_WORDS = 8;
+const SHEET_WORDS_TO_BUTTONS = 16;
 const SHEET_INSET = 16;
 const SHEET_BUTTON_WIDTH = 358;
 const SHEET_BUTTON_GAP = 8;
 const SHEET_BUTTONS_END = SCREEN_HEIGHT - NAVIGATION_BAR - 16;
 const ICON_SIZE = 24;
-const HOME_CARD_HEIGHT = THREE_LINE_ROW + 3 * TWO_LINE_ROW;
+const HOME_FACTS = 3;
 const STEP_COUNT_END = 386;
 const TRACK_TO_COUNT = 4;
 
@@ -186,38 +183,40 @@ test.describe(
         width: WELCOME_ICON_SIZE,
         height: WELCOME_ICON_SIZE,
       });
-      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
-        WELCOME_HEADING_TOP,
-      );
+      const heading = page.getByRole("heading", { level: 1 });
+      expect(await topOf(heading)).toBe(WELCOME_HEADING_TOP);
       const ledeBox = await boxOf(lede);
-      expect(ledeBox.y).toBe(WELCOME_LEDE_TOP);
+      expect(ledeBox.y).toBe((await bottomOf(heading)) + HERO_GAP);
       expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
     });
 
-    test("draws the welcome's promises as list items with muted icons", async ({
+    test("draws the welcome's promises as list items with muted icons, centred beside two lines and at the top beside more", async ({
       page,
     }) => {
       await openFirstLaunch(page);
-      const promises = page.getByRole("main").getByRole("listitem");
+      const promises = await page.getByRole("main").getByRole("listitem").all();
       const muted = await tokenColour(page, "--color-muted");
+      let rowTop = (await bottomOf(ledeOf(page))) + HERO_GAP;
 
-      const first = await boxOf(promises.nth(0));
-      const second = await boxOf(promises.nth(1));
-      const firstIcon = await boxOf(
-        promises.nth(0).locator("[data-icon]").first(),
-      );
-      const secondIcon = await boxOf(
-        promises.nth(1).locator("[data-icon]").first(),
-      );
+      for (const promise of promises) {
+        const row = await boxOf(promise);
+        const words = await boxOf(promise.locator(":scope > span").nth(1));
+        const icon = promise.locator("[data-icon]").first();
+        const iconBox = await boxOf(icon);
+        const height = Math.max(
+          TWO_LINE_ROW,
+          words.height + 2 * ROW_BLOCK_INSET,
+        );
+        const iconInset =
+          words.height <= TWO_LINES_OF_TEXT
+            ? (height - ICON_SIZE) / 2
+            : ROW_BLOCK_INSET;
 
-      expect(first.y).toBe(PROMISES_TOP);
-      expect(firstIcon.y).toBe(first.y + TWO_LINE_ICON_INSET);
-      expect(first.height).toBe(TWO_LINE_ROW);
-      expect(second.y).toBe(PROMISES_TOP + TWO_LINE_ROW);
-      expect(second.height).toBe(THREE_LINE_ROW);
-      expect(secondIcon.y).toBe(second.y + THREE_LINE_ICON_INSET);
-      for (const icon of await promises.locator("[data-icon]").all()) {
+        expect([row.y, row.height]).toEqual([rowTop, height]);
+        expect(words.y).toBe(row.y + (height - words.height) / 2);
+        expect(iconBox.y).toBe(row.y + iconInset);
         await expect(icon).toHaveCSS("color", muted);
+        rowTop += height;
       }
     });
 
@@ -231,7 +230,7 @@ test.describe(
       for (const promise of promises) {
         const row = await boxOf(promise);
         const icon = await boxOf(promise.locator("[data-icon]").first());
-        expect(icon.y).toBe(row.y + THREE_LINE_ICON_INSET);
+        expect(icon.y).toBe(row.y + ROW_BLOCK_INSET);
       }
     });
 
@@ -259,11 +258,13 @@ test.describe(
       const lede = ledeOf(page);
 
       expect(await topOf(stepIcon(page))).toBe(STEP_ICON_TOP);
-      expect(await topOf(page.getByRole("heading", { level: 1 }))).toBe(
-        STEP_HEADING_TOP,
-      );
+      const heading = page.getByRole("heading", { level: 1 });
+      expect(await topOf(heading)).toBe(STEP_HEADING_TOP);
       const ledeBox = await boxOf(lede);
-      expect(ledeBox).toMatchObject({ y: STEP_LEDE_TOP, width: LEDE_WIDTH });
+      expect(ledeBox).toMatchObject({
+        y: (await bottomOf(heading)) + HERO_GAP,
+        width: LEDE_WIDTH,
+      });
       expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
     });
 
@@ -339,10 +340,18 @@ test.describe(
       await leaveWith(page, "Get started");
       const card = page.getByRole("region", { name: "Home folder" });
       const icon = card.locator('[data-icon="folder"]');
+      const homeWords = card
+        .getByRole("heading", { name: "Home folder" })
+        .locator("xpath=..");
+      const homeRow = Math.max(
+        TWO_LINE_ROW,
+        (await boxOf(homeWords)).height + 2 * ROW_BLOCK_INSET,
+      );
+      const cardBox = await boxOf(card);
 
-      expect(await boxOf(card)).toMatchObject({
-        y: STEP_CONTENT_TOP,
-        height: HOME_CARD_HEIGHT,
+      expect(cardBox).toMatchObject({
+        y: (await bottomOf(ledeOf(page))) + HERO_GAP,
+        height: homeRow + HOME_FACTS * TWO_LINE_ROW,
       });
       await expect(card).toHaveCSS(
         "background-color",
@@ -352,7 +361,7 @@ test.describe(
         "color",
         await tokenColour(page, "--color-muted"),
       );
-      expect(await topOf(icon)).toBe(STEP_CONTENT_TOP + THREE_LINE_ICON_INSET);
+      expect(await topOf(icon)).toBe(cardBox.y + ROW_BLOCK_INSET);
     });
 
     test("tints the step progress track and sets its count at the end", async ({
@@ -427,10 +436,17 @@ test.describe(
         sheet.getByRole("button", { name: "Not now" }),
       );
 
-      expect(await topOf(title)).toBe(SHEET_TITLE_TOP);
-      await expect(
-        sheet.getByText(/^Android shows its folder picker/),
-      ).toHaveCSS("line-height", "20px");
+      const handle = sheet.locator(":scope > :first-child");
+      const words = sheet.getByText(/^Android shows its folder picker/);
+
+      expect(await topOf(title)).toBe(
+        (await bottomOf(handle)) + HANDLE_TO_SHEET_TITLE,
+      );
+      expect(await topOf(words)).toBe(
+        (await bottomOf(title)) + SHEET_TITLE_TO_WORDS,
+      );
+      expect(next.y).toBe((await bottomOf(words)) + SHEET_WORDS_TO_BUTTONS);
+      await expect(words).toHaveCSS("line-height", "20px");
       expect(next).toMatchObject({ x: SHEET_INSET, width: SHEET_BUTTON_WIDTH });
       expect(notNow.y - (next.y + next.height)).toBe(SHEET_BUTTON_GAP);
       expect(notNow.y + notNow.height).toBe(SHEET_BUTTONS_END);
