@@ -29,6 +29,7 @@ const MENU_REACH = 80;
 const MENU_ICON = 20;
 const MORE_BUTTON = 40;
 const MORE_END_INSET = 12;
+const EMPTY_TITLE_LINE = 28;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
@@ -454,3 +455,37 @@ test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
     ]);
   });
 });
+
+test.describe(
+  "searching History on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: (_after, of) => ({
+          entries: of.kind === "books" && of.matching !== "" ? [] : [...BOOKS],
+          next: null,
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's empty History");
+    });
+
+    test("says nothing matches on one line", async ({ page }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const title = page.getByRole("heading", {
+        name: "Nothing in History matches “harbor”",
+      });
+
+      await expect(title).toBeVisible();
+      expect((await boxOf(title)).height).toBe(EMPTY_TITLE_LINE);
+    });
+  },
+);
