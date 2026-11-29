@@ -25,7 +25,7 @@ afterEach(() => {
 async function wordsOn(platform: Platform): Promise<string> {
   await page.viewport(390, 844);
   followCorePlatform(platform);
-  await render(ContinueLink, { book: LONG_NAMED });
+  await render(ContinueLink, { book: LONG_NAMED, onFind: () => undefined });
   return page.getByRole("link").element().textContent.trim();
 }
 
