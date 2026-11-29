@@ -64,8 +64,8 @@ const ROW_TITLE_SIZE = "16px";
 const ROW_TITLE_LINE = "24px";
 const REMOVE_ICON_SIZE = 18;
 const CHIPS_ROW_START = 16;
-const CHIPS_ROW_HEIGHT = 48;
-const CHIPS_ROW_INSET = 8;
+const CHIPS_ROW_HEIGHT = 56;
+const CHIPS_ROW_INSET = 12;
 const TAP_BESIDE_CROSS = 20;
 const ROW_SETTINGS = ["Display", "Covers per row"] as const;
 const SETTING_BLOCK_PADDING = "8px";
@@ -547,7 +547,7 @@ test.describe(
         });
       }
 
-      test("sets the chips in a 48px row, 8px from its top as drawn", async ({
+      test("sets the chips in a 56px row, 12px from its top as drawn", async ({
         page,
       }) => {
         const chips = await openLibrary(page);

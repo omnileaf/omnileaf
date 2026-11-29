@@ -584,7 +584,7 @@ test("says when no series meet the filter and clears it on asking", async ({
   const noMatches = page.getByRole("region", {
     name: "No series match these filters",
   });
-  await expect(noMatches).toContainText("Your library hasn't changed.");
+  await expect(noMatches).toContainText("Your library hasn’t changed.");
   await expect(filterButton(page)).toBeVisible();
 
   await noMatches.getByRole("button", { name: "Clear all filters" }).click();

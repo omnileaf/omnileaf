@@ -15,6 +15,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import {
     DropdownMenu,
     DropdownMenuContent,
@@ -36,6 +37,7 @@
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
 
+  import { AndroidPhone } from "./android-phone.svelte";
   import { IosPhone } from "./ios-phone.svelte.ts";
   import { type ArrangedTab, tabKey } from "./library-tabs.ts";
   import { RowDrag, type Slot } from "./row-drag.ts";
@@ -43,6 +45,7 @@
   import { moved, shownAs } from "./tab-order.ts";
 
   const ICON_SIZE = 16;
+  const ANDROID_MENU_ICON_SIZE = 20;
   const BADGE_ICON_SIZE = 12;
   const ANDROID_BADGE_ICON_SIZE = 14;
   const NO_BUTTONS = 0;
@@ -80,6 +83,7 @@
   } = $props();
 
   const android = androidListLook();
+  const androidPhone = new AndroidPhone();
   const ios = new IosPhone();
   const isDesktopLook = $derived(!android.isOn && !ios.isOn);
   const isMac = currentPlatform() === "macos";
@@ -294,6 +298,14 @@
   }
 </script>
 
+{#snippet menuIcon(Lucide: typeof ArrowUp, name: IconName)}
+  {#if androidPhone.isOn}
+    <Icon {name} size={ANDROID_MENU_ICON_SIZE} />
+  {:else}
+    <Lucide size={ICON_SIZE} aria-hidden="true" />
+  {/if}
+{/snippet}
+
 <svelte:document onvisibilitychange={cancelDragWhenHidden} />
 <svelte:window
   onblur={() => {
@@ -450,7 +462,7 @@
                 void move(at, at - 1);
               }}
             >
-              <ArrowUp size={ICON_SIZE} aria-hidden="true" />
+              {@render menuIcon(ArrowUp, "arrow-up")}
               {m.library_tabs_move_up()}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -459,7 +471,7 @@
                 void move(at, at + 1);
               }}
             >
-              <ArrowDown size={ICON_SIZE} aria-hidden="true" />
+              {@render menuIcon(ArrowDown, "arrow-down")}
               {m.library_tabs_move_down()}
             </DropdownMenuItem>
             {#if tab.id.kind !== "all"}
@@ -470,10 +482,10 @@
                 }}
               >
                 {#if tab.isHidden}
-                  <Eye size={ICON_SIZE} aria-hidden="true" />
+                  {@render menuIcon(Eye, "eye")}
                   {isMac ? m.library_tabs_show_mac() : m.library_tabs_show()}
                 {:else}
-                  <EyeOff size={ICON_SIZE} aria-hidden="true" />
+                  {@render menuIcon(EyeOff, "eye-off")}
                   {isMac ? m.library_tabs_hide_mac() : m.library_tabs_hide()}
                 {/if}
               </DropdownMenuItem>
@@ -485,7 +497,7 @@
                   onRename(tab);
                 }}
               >
-                <Pencil size={ICON_SIZE} aria-hidden="true" />
+                {@render menuIcon(Pencil, "pencil")}
                 {asksFirst
                   ? m.library_tabs_rename_ask()
                   : m.library_tabs_rename()}
@@ -496,7 +508,7 @@
                   onDelete(tab);
                 }}
               >
-                <Trash size={ICON_SIZE} aria-hidden="true" />
+                {@render menuIcon(Trash, "trash")}
                 {asksFirst
                   ? m.library_tabs_delete_ask()
                   : m.library_tabs_delete()}

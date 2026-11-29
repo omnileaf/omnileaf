@@ -892,7 +892,11 @@
   const WRITERLESS_GROUP: Group = {
     key: "writerless",
     name: m.library_group_no_creator(),
-    pointer: m.library_group_no_creator_hint(),
+    get pointer() {
+      return androidPhone.isOn
+        ? m.library_group_no_creator_hint_short()
+        : m.library_group_no_creator_hint();
+    },
     listSeries: (after) => commands.writerlessSeries(after, listedBy()),
     countSeries: () => commands.writerlessSeriesCount(listedBy().filter),
   };
@@ -1038,14 +1042,14 @@
     });
   });
 
+  function pickableSeries(): SeriesId[] {
+    return (loaded?.series.items ?? [])
+      .filter((one) => !isNotConnected(one, data.appInfo.platform))
+      .map(({ id }) => id);
+  }
+
   function selectEverySeries(): void {
-    if (loaded !== undefined) {
-      selection.pickAll(
-        loaded.series.items
-          .filter((one) => !isNotConnected(one, data.appInfo.platform))
-          .map(({ id }) => id),
-      );
-    }
+    selection.pickAll(pickableSeries());
   }
 
   let removing = $state<RemovalTarget[] | undefined>();
@@ -1414,6 +1418,9 @@
     platform={data.appInfo.platform}
     count={selection.count}
     onSelectAll={selectEverySeries}
+    onInvert={() => {
+      selection.invert(pickableSeries());
+    }}
     onCancel={() => {
       selection.end();
     }}

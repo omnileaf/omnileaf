@@ -46,7 +46,7 @@
   } = $props();
 
   const SHEET_CLASS = {
-    androidPhone: "max-block-below-sheet-top",
+    androidPhone: "max-block-below-large-sheet-top",
     ios: "",
     other: "inset-bs-sheet-top block-auto",
   } as const;

@@ -58,7 +58,9 @@
   }
 </script>
 
-<div class={["flex items-center gap-sm", phone !== "android" && "pbs-md"]}>
+<div
+  class={["flex items-center gap-sm", phone === "android" ? "py-xs" : "pbs-md"]}
+>
   <div bind:clientWidth={available} class="relative flex-1 min-inline-none">
     <ul
       aria-label={m.library_filters_in_use()}
@@ -87,7 +89,7 @@
             class={look.more}
             onclick={onMore}
           >
-            + {folded}
+            {look.moreLabel(folded)}
           </Button>
         </li>
       {/if}
@@ -108,7 +110,7 @@
           />
         {/each}
         <li class="flex shrink-0">
-          <span class={look.more}>+ {chips.length}</span>
+          <span class={look.more}>{look.moreLabel(chips.length)}</span>
         </li>
       </ul>
     {/key}
@@ -117,8 +119,8 @@
     <Button
       type="button"
       variant="plain"
-      size="small"
-      class="shrink-0"
+      size={phone === "android" ? "regular" : "small"}
+      class={["shrink-0", phone === "android" && "-me-md"]}
       onclick={onClearAll}
     >
       {m.library_clear_all()}
