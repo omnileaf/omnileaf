@@ -12,7 +12,11 @@ const SCRIM_SHOWN = "1";
 const GONE = "opacity: 0;";
 const EMPHASIZED_JOINT = { x: 0.166666, y: 0.4 };
 const COPY = { content: document.createElement("div"), scrollTop: 0 };
-const LOOK = { isMotionReduced: () => false, pageBehind: () => undefined };
+const LOOK = {
+  isMotionReduced: () => false,
+  pageBehind: () => undefined,
+  isCurrent: () => true,
+};
 
 function at(progress: number): BackGestureAt {
   return { progress, edge: "left", touchY: 0.5, cornerPx: 0 };
