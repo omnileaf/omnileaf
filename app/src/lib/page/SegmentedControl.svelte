@@ -231,9 +231,9 @@
   let roomyRuler: HTMLElement | undefined = $state();
   let fittedColumns: number | undefined = $state();
   let isRoomy = $state(true);
-  const segmentFace = $derived(isRoomy ? face : rulerFace);
   const columns = $derived(fittedColumns ?? options.length);
   const isOneRow = $derived(columns === options.length);
+  const segmentFace = $derived(isRoomy || !isOneRow ? face : rulerFace);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
   const isPillRows = $derived(spansLastRow && !isOneRow);
   const lastSpan = $derived(

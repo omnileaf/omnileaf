@@ -193,6 +193,41 @@ test("wraps an Android phone row once 12 no longer fits either side of each name
   await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
 });
 
+function touchTargetOf(name: string): number {
+  const drawn = segment(name).getBoundingClientRect().height;
+  const reach = Number.parseFloat(
+    getComputedStyle(segment(name), "::before").height,
+  );
+  return Math.max(drawn, Number.isNaN(reach) ? 0 : reach);
+}
+
+function isLabelWhole(name: string): boolean {
+  const label = segment(name).querySelector(":scope > span");
+  if (label === null) {
+    return false;
+  }
+  const box = segment(name).getBoundingClientRect();
+  const words = label.getBoundingClientRect();
+  return words.left >= box.left && words.right <= box.right;
+}
+
+test("keeps the board's 16 either side, a 48 target and every name whole once an Android phone row wraps", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 10 + 2 * 2);
+  await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
+
+  for (const name of ["Light", "Dark", "System"]) {
+    expect(getComputedStyle(segment(name)).paddingInlineStart).toBe("16px");
+    expect(getComputedStyle(segment(name)).paddingInlineEnd).toBe("16px");
+    expect(touchTargetOf(name)).toBeGreaterThanOrEqual(48);
+    expect(isLabelWhole(name)).toBe(true);
+  }
+});
+
 function measuringRows(): number {
   return track().querySelectorAll(':scope > [aria-hidden="true"]').length;
 }
