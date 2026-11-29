@@ -34,11 +34,7 @@
         onclick={onRemove}
       >
         {#snippet child({ props: removeProps })}
-          <Button
-            {...removeProps}
-            look="icon"
-            class={[removeClass, "touch:touch-target-around"]}
-          >
+          <Button {...removeProps} look="icon" class={removeClass}>
             <X size={removeSize} strokeWidth={2.5} aria-hidden="true" />
           </Button>
         {/snippet}

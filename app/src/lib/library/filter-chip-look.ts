@@ -7,7 +7,8 @@ export interface FilterChipLook {
   readonly removeSize: number;
 }
 
-const CHIP_REMOVE = "block-chip-remove inline-chip-remove";
+const CHIP_REMOVE =
+  "block-chip-remove inline-chip-remove touch:touch-target-around";
 
 const NATIVE_TYPE =
   "text-native-button/native-button font-native-button tracking-native-button";
@@ -29,7 +30,7 @@ export const NATIVE_FILTER_CHIP_LOOK: FilterChipLook = {
 export const ANDROID_FILTER_CHIP_LOOK: FilterChipLook = {
   chip: `gap-sm rounded-native-segment border-0 bg-transparent ps-md pe-xs text-muted inset-ring inset-ring-native-button-outline-edge ${NATIVE_TYPE} block-auto min-block-native-button-small`,
   more: `shrink-0 justify-center rounded-native-segment border border-native-button-outline-edge px-md text-muted ${NATIVE_TYPE} block-auto min-block-native-button-small touch:touch-target-around`,
-  remove: "block-xl inline-xl",
+  remove: "native-target block-xl inline-xl",
   removeSize: 18,
 };
 
