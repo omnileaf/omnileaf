@@ -6,12 +6,13 @@
     EmptyMedia,
     EmptyTitle,
   } from "#lib/components/ui/empty/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { pageProblemLook } from "./page-problem-look.ts";
   import PageLoading from "./PageLoading.svelte";
-
-  const PROBLEM_ICON_SIZE = 20;
-  const BUTTON_ICON_SIZE = 16;
+  import ReaderIcon from "./ReaderIcon.svelte";
 
   let {
     failedPage,
@@ -29,6 +30,8 @@
 
   const id = $props.id();
   const isFailed = $derived(failedPage !== undefined);
+  const width = new WindowWidth();
+  const look = $derived(pageProblemLook(currentPlatform(), width.current));
 </script>
 
 <svelte:element
@@ -36,18 +39,18 @@
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
   class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
 >
-  <div
-    role="status"
-    class="flex flex-col items-center gap-sm text-center max-inline-page-problem"
-  >
+  <div role="status" class={look.words}>
     {#if failedPage !== undefined}
-      <EmptyMedia>
-        <ImageOff size={PROBLEM_ICON_SIZE} aria-hidden="true" />
+      <EmptyMedia class={look.media}>
+        <ReaderIcon
+          name="image-off"
+          fallback={ImageOff}
+          isKit={look.hasKitIcons}
+          size={look.iconSize}
+          kitSize={look.iconSize}
+        />
       </EmptyMedia>
-      <EmptyTitle
-        id="{id}-problem"
-        class="text-group-title font-semibold expanded:text-body"
-      >
+      <EmptyTitle id="{id}-problem" class={look.title}>
         {m.reader_page_failed()}
       </EmptyTitle>
       <EmptyDescription class="text-small">
@@ -65,23 +68,28 @@
     <div class="pointer-events-auto flex flex-wrap justify-center gap-sm">
       <button
         type="button"
-        class="flex items-center gap-sm rounded-shadcn-button border border-border bg-card px-lg text-body font-medium transition-control min-block-touch-target hover:bg-hover active:bg-pressed expanded:text-small expanded:min-block-pointer-button"
+        class={look.tryAgain}
         onclick={() => {
           onTryAgain(failed);
         }}
       >
-        <RefreshCw size={BUTTON_ICON_SIZE} aria-hidden="true" />
+        <ReaderIcon
+          name="refresh-cw"
+          fallback={RefreshCw}
+          isKit={look.hasKitIcons}
+          size={look.buttonIconSize}
+          kitSize={look.buttonIconSize}
+        />
         {m.reader_try_again()}
       </button>
-      <button
-        type="button"
-        class="flex items-center gap-sm rounded-shadcn-button bg-accent px-lg text-body font-medium text-on-accent transition-control min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed expanded:text-small expanded:min-block-pointer-button"
-        onclick={onNextPage}
-      >
+      <button type="button" class={look.nextPage} onclick={onNextPage}>
         {m.reader_next_page()}
-        <ChevronRight
-          size={BUTTON_ICON_SIZE}
-          aria-hidden="true"
+        <ReaderIcon
+          name="chevron-right"
+          fallback={ChevronRight}
+          isKit={look.hasKitIcons}
+          size={look.buttonIconSize}
+          kitSize={look.buttonIconSize}
           class="rtl:-scale-x-100"
         />
       </button>
