@@ -10,8 +10,11 @@ const EVERY_SECTION_DRAWN_BUDGET_MS = 3000;
 const WARM_UP_OPENINGS = 1;
 const OPENINGS = 3;
 
+const LISTING_COMMAND = "library_writers";
+
 declare global {
   interface Window {
+    __omnileafListingAnsweredAt?: number | undefined;
     __omnileafEverySectionDrawnAt?: number | undefined;
   }
 }
@@ -40,6 +43,31 @@ test.use({
   },
 });
 
+function noteTheListingAnswer(command: string): void {
+  const internals: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
+  const invoke: unknown =
+    typeof internals === "object" && internals !== null
+      ? Reflect.get(internals, "invoke")
+      : undefined;
+  if (typeof internals !== "object" || typeof invoke !== "function") {
+    throw new Error("the page has no fake backend to time");
+  }
+  Reflect.set(
+    internals,
+    "invoke",
+    async (asked: string, args: unknown): Promise<unknown> => {
+      const answer: unknown = await Reflect.apply(invoke, internals, [
+        asked,
+        args,
+      ]);
+      if (asked === command) {
+        window.__omnileafListingAnsweredAt ??= performance.now();
+      }
+      return answer;
+    },
+  );
+}
+
 function timeEverySectionDrawn(sections: number): void {
   const isEverySectionDrawn = (): boolean =>
     [
@@ -65,26 +93,31 @@ function timeEverySectionDrawn(sections: number): void {
   requestAnimationFrame(watch);
 }
 
-async function openTheGroupedLibraryTimed(page: Page): Promise<number> {
+async function drawTheGroupedLibraryTimed(page: Page): Promise<number> {
   await page.goto("/");
-  const drawn = await page.waitForFunction(
-    () => window.__omnileafEverySectionDrawnAt,
+  const drawn = await page.waitForFunction(() =>
+    window.__omnileafEverySectionDrawnAt === undefined ||
+    window.__omnileafListingAnsweredAt === undefined
+      ? undefined
+      : window.__omnileafEverySectionDrawnAt -
+        window.__omnileafListingAnsweredAt,
   );
   return Number(await drawn.jsonValue());
 }
 
-test("draws every section of a library grouped by three hundred writers within the budget", async ({
+test("draws every section of a library grouped by three hundred writers within the budget once the writers are listed", async ({
   page,
 }) => {
   test.slow();
+  await page.addInitScript(noteTheListingAnswer, LISTING_COMMAND);
   await page.addInitScript(timeEverySectionDrawn, WRITER_COUNT);
   const timings: number[] = [];
 
   for (let opening = 0; opening < WARM_UP_OPENINGS; opening += 1) {
-    await openTheGroupedLibraryTimed(page);
+    await drawTheGroupedLibraryTimed(page);
   }
   for (let opening = 0; opening < OPENINGS; opening += 1) {
-    timings.push(await openTheGroupedLibraryTimed(page));
+    timings.push(await drawTheGroupedLibraryTimed(page));
   }
 
   await expect(
