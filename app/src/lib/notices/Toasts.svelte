@@ -12,7 +12,7 @@
 
   import { NoticeRegion } from "./notice-region.svelte";
   import type { Notices } from "./notices";
-  import { DOCKED_BAR_TOAST_ROOM } from "./toast-room";
+  import { DOCKED_BAR_TOAST_ROOM, NAVIGATION_TOAST_ROOM } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
   import WindowsInfoBars from "./WindowsInfoBars.svelte";
 
@@ -26,6 +26,18 @@
     macos: "bottom",
     windows: "bottom",
   } as const satisfies Record<Platform, Edge>;
+
+  const SHARED_PHONE_BOTTOM = `calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md))`;
+  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), var(--spacing-safe-bottom))`;
+  const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
+
+  const PHONE_BOTTOM = {
+    android: SNACKBAR_BOTTOM,
+    ios: SHARED_PHONE_BOTTOM,
+    linux: SHARED_PHONE_BOTTOM,
+    macos: SHARED_PHONE_BOTTOM,
+    windows: SHARED_PHONE_BOTTOM,
+  } as const satisfies Record<Platform, string>;
 
   let {
     notices,
@@ -46,8 +58,7 @@
     right: 0,
     top:
       top ?? "calc(var(--spacing-safe-top) + var(--native-spacing-notice-top))",
-    bottom:
-      bottom ?? `calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md))`,
+    bottom: bottom ?? PHONE_BOTTOM[platform],
   });
   const cornerOffset = $derived({
     left: "var(--spacing-notice-end)",
