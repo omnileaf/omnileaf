@@ -12,6 +12,7 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   IPHONE_USER_AGENT,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
   testOnlyInItsWebview,
@@ -433,7 +434,11 @@ test.describe("a library already in the home folder on an android phone", () => 
       }),
     );
 
-    expect([change.x, change.width]).toEqual([card.x, card.width]);
+    const edge = viewportOf(page).width < MEDIUM_MIN_WIDTH ? 0 : 1;
+    expect([change.x, change.width]).toEqual([
+      card.x + edge,
+      card.width - 2 * edge,
+    ]);
     expect(change.y).toBeLessThan(heading.y);
     expect(change.y + change.height).toBeGreaterThan(
       heading.y + heading.height,
