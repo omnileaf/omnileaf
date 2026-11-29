@@ -44,8 +44,8 @@
     "first-launch": {
       section: "",
       title:
-        "font-semibold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted touch:max-medium:text-label touch:max-medium:font-bold",
-      hint: "order-last text-footnote text-muted",
+        "font-semibold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted touch:max-medium:text-label ios:max-medium:font-bold android:max-medium:font-medium",
+      hint: "order-last text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note",
       control: "",
     },
     "setup-row": {

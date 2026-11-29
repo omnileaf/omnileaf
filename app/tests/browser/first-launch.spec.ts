@@ -1171,6 +1171,7 @@ function lookOf(control: Locator): Promise<ControlLook> {
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const LONG_ADD_FOLDER_HEIGHT = 52;
 const PHONE_ADD_FOLDER_HEIGHT = 56;
+const CHOICE_NAME_WEIGHT = { ios: "700", android: "500" } as const;
 const HAS_PHONE_CORNERS = {
   ios: (radius: number) => radius === 14,
   android: (radius: number) => radius >= LONG_ADD_FOLDER_HEIGHT / 2,
@@ -1266,7 +1267,7 @@ for (const platform of ["ios", "android"] as const) {
       expect(HAS_PHONE_CORNERS[platform](look.radius)).toBe(true);
     });
 
-    test("names each choice in bold, then its control, then its help, with no card", async ({
+    test("names each choice in its platform's weight, then its control, then its help, with no card", async ({
       page,
     }) => {
       await goTo(page, "A few choices", platform);
@@ -1286,7 +1287,10 @@ for (const platform of ["ios", "android"] as const) {
 
       expect(controlBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
       expect(helpBox.y).toBeGreaterThan(controlBox.y + controlBox.height);
-      expect(nameStyle).toEqual({ size: "14px", weight: "700" });
+      expect(nameStyle).toEqual({
+        size: "14px",
+        weight: CHOICE_NAME_WEIGHT[platform],
+      });
       expect(card.background).toBe(TRANSPARENT);
       expect(card.border.startsWith("0px")).toBe(true);
     });

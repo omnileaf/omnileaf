@@ -460,5 +460,24 @@ test.describe(
         danger,
       );
     });
+
+    test("names each choice in a 14px medium label over a 12px hint", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, /^Skip/);
+      const main = page.getByRole("main");
+      const hint = main.getByText("Light or dark, or follow your phone.");
+
+      for (const name of ["Appearance", "18+ covers"]) {
+        const label = main.getByRole("heading", { level: 2, name });
+        await expect(label).toHaveCSS("font-size", "14px");
+        await expect(label).toHaveCSS("font-weight", "500");
+      }
+      await expect(hint).toHaveCSS("font-size", "12px");
+      await expect(hint).toHaveCSS("line-height", "16px");
+    });
   },
 );
