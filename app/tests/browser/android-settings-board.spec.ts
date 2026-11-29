@@ -98,3 +98,62 @@ test.describe(
     }
   },
 );
+
+test.describe(
+  "Permissions on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings pages");
+    });
+
+    test("lists only the permissions Omnileaf asks for today", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/permissions");
+      const rows = page
+        .getByRole("list", { name: "Permissions" })
+        .getByRole("listitem");
+
+      await expect(rows).toHaveCount(2);
+      await expect(page.getByText("Local network")).toHaveCount(0);
+      await expect(page.getByText("Camera")).toHaveCount(0);
+    });
+
+    test("sets Open Android settings as a one-line row, a 24px gear before words 56px in", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/permissions");
+      const row = page.getByRole("button", { name: /Open Android settings/ });
+      const gear = await boxOf(row.locator("[data-icon=settings]"));
+      const words = await boxOf(
+        row.getByText("Open Android settings", { exact: true }),
+      );
+
+      await expect(row).toHaveAccessibleName("Open Android settings");
+      expect((await boxOf(row)).height).toBeCloseTo(56, 0);
+      expect(gear).toMatchObject({ x: 16, width: 24, height: 24 });
+      expect(words.x).toBeCloseTo(56, 0);
+    });
+
+    test("sets each permission's state in 11/16 type, centred on its row", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/permissions");
+      const row = page
+        .getByRole("list", { name: "Permissions" })
+        .getByRole("listitem")
+        .filter({ hasText: "Notifications" });
+      const state = row.locator("[data-slot=state]");
+      const rowBox = await boxOf(row);
+      const stateBox = await boxOf(state);
+
+      await expect(state).toHaveCSS("font-size", "11px");
+      await expect(state).toHaveCSS("line-height", "16px");
+      expect(stateBox.y + stateBox.height / 2).toBeCloseTo(
+        rowBox.y + rowBox.height / 2,
+        0,
+      );
+    });
+  },
+);
