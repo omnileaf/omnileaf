@@ -9,11 +9,16 @@ import type {
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
+  setTextScale,
   test,
   testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 
 const HINT =
@@ -91,6 +96,38 @@ test("sits under the automatic check, off, saying Android asks first", async ({
   await expect(rows.nth(2)).toContainText("Notify me about updates");
   await expect(notifySwitch(page)).not.toBeChecked();
   await expect(notifySwitch(page)).toHaveAccessibleDescription(HINT);
+});
+
+test("sets Notify me about updates as an 88px three-line row, its words and switch 12px from the top", async ({
+  page,
+}) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  await page.goto("/settings/about");
+  const row = await boxOf(notifySwitch(page));
+  const title = await boxOf(
+    notifySwitch(page).getByText("Notify me about updates", { exact: true }),
+  );
+  const track = await boxOf(notifySwitch(page).locator(":scope > span").last());
+
+  expect(row.height).toBeCloseTo(88, 0);
+  expect(title.y - row.y).toBeCloseTo(12, 0);
+  expect(track.y).toBeCloseTo(title.y, 0);
+});
+
+test("grows Notify me about updates around its words at the largest text size", async ({
+  page,
+}) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  await setTextScale(page, LARGEST_TEXT_SCALE);
+  await page.goto("/settings/about");
+  const row = await boxOf(notifySwitch(page));
+  const words = await boxOf(
+    notifySwitch(page)
+      .getByText("Notify me about updates", { exact: true })
+      .locator("xpath=.."),
+  );
+
+  expect(row.y + row.height - (words.y + words.height)).toBeCloseTo(12, 0);
 });
 
 test("works only while the automatic check is on", async ({ page }) => {

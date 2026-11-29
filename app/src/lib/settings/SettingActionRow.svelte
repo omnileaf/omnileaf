@@ -33,6 +33,7 @@
   const id = $props.id();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  let isWrapped = $state(false);
 </script>
 
 <button
@@ -41,7 +42,7 @@
     android.isOn
       ? [
           ANDROID_ROW,
-          androidRowHeight(description, phone),
+          androidRowHeight({ description, isWrapped }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
         ]
       : ROW,
@@ -57,5 +58,6 @@
     {label}
     {description}
     look={android.isOn ? "android" : "todays"}
+    bind:isWrapped
   />
 </button>

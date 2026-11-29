@@ -52,6 +52,7 @@
   const width = new WindowWidth();
   const android = androidListLook();
   const phone = new AndroidPhone();
+  let isWrapped = $state(false);
   const look: WordsLook = $derived(
     android.isOn ? "android" : grouped ? "grouped" : "todays",
   );
@@ -59,7 +60,7 @@
     look === "android"
       ? [
           ANDROID_ROW,
-          androidRowHeight(description, phone),
+          androidRowHeight({ description, isWrapped }, phone),
           bleeds ? FLUSH_BLEED : "inline-full",
           !disabled && TINTED,
         ]
@@ -107,6 +108,7 @@
       {description}
       {look}
       {labelClass}
+      bind:isWrapped
       class={[disabled && look === "android" && DISABLED_ROW]}
     />
   </Switch>

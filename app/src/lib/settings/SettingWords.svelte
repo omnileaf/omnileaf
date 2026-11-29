@@ -34,6 +34,7 @@
     readonly look?: WordsLook;
     readonly class?: ClassValue;
     readonly labelClass?: ClassValue | undefined;
+    isWrapped?: boolean;
   }
 
   let {
@@ -43,14 +44,34 @@
     look = "todays",
     class: className,
     labelClass,
+    isWrapped = $bindable(false),
   }: Props = $props();
 
+  const LINE_SLACK = 1.5;
+
   const classes = $derived(WORDS_LOOKS[look]);
+  let descriptionElement = $state<HTMLElement | undefined>();
+  let descriptionHeight = $state(0);
+
+  $effect(() => {
+    isWrapped =
+      descriptionElement !== undefined &&
+      descriptionHeight >
+        Number.parseFloat(getComputedStyle(descriptionElement).lineHeight) *
+          LINE_SLACK;
+  });
 </script>
 
 <span class={[classes.words, className]}>
   <span id="{id}-label" class={[classes.label, labelClass]}>{label}</span>
   {#if description !== undefined}
-    <span id="{id}-description" class={classes.description}>{description}</span>
+    <span
+      bind:this={descriptionElement}
+      bind:clientHeight={descriptionHeight}
+      id="{id}-description"
+      class={classes.description}
+    >
+      {description}
+    </span>
   {/if}
 </span>

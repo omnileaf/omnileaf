@@ -3,16 +3,23 @@ import type { AndroidListLook } from "./android-list-look.svelte.ts";
 export const ROW =
   "flex items-center gap-md px-lg py-md text-start inline-full min-block-touch-target";
 
-export const ANDROID_ROW =
-  "flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body";
+export const ANDROID_ROW = "flex gap-lg ps-lg pe-xl text-start text-body";
+
+export interface AndroidRowWords {
+  readonly description: string | undefined;
+  readonly isWrapped: boolean;
+}
 
 export function androidRowHeight(
-  description: string | undefined,
+  { description, isWrapped }: AndroidRowWords,
   phone: AndroidListLook,
 ): string {
+  if (phone.isOn && isWrapped) {
+    return "items-start py-md min-block-native-row-two";
+  }
   return phone.isOn && description === undefined
-    ? "min-block-native-row"
-    : "min-block-native-row-two";
+    ? "items-center py-sm min-block-native-row"
+    : "items-center py-sm min-block-native-row-two";
 }
 
 export const TINTED = "hover:tint-hover active:tint-pressed";

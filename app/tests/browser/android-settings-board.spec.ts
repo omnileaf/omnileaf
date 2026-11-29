@@ -4,7 +4,9 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
+  setTextScale,
   test,
 } from "./fixtures.ts";
 
@@ -37,6 +39,17 @@ const INTROS = [
     route: "/settings/advanced/animations",
     text: /^All four are on until you turn them off/,
   },
+] as const;
+
+const THREE_LINE_ROW = 88;
+const THREE_LINE_PADDING = 12;
+
+const THREE_LINE_ROWS = [
+  {
+    route: "/settings/privacy/screenshot-mode",
+    name: "Blank the pages in the reader",
+  },
+  { route: "/settings/advanced/animations", name: "Navigation" },
 ] as const;
 
 function topAppBar(page: Page): Locator {
@@ -302,6 +315,64 @@ test.describe(
       expect(
         (await boxOf(pageTurns)).y - (wordsBox.y + wordsBox.height),
       ).toBeCloseTo(16, 0);
+    });
+  },
+);
+
+async function threeLineRow(page: Page, name: string) {
+  const row = page.getByRole("switch", { name: new RegExp(`^${name}`) });
+  const words = row.locator("[id$=-label]").locator("xpath=..");
+  const track = row.locator(":scope > span").last();
+  return {
+    row: await boxOf(row),
+    title: await boxOf(row.locator("[id$=-label]")),
+    words: await boxOf(words),
+    track: await boxOf(track),
+  };
+}
+
+test.describe(
+  "three-line settings rows on an Android phone, as the boards draw them",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings rows");
+    });
+
+    for (const { route, name } of THREE_LINE_ROWS) {
+      test(`sets ${name} on ${route} 88px tall, its words and switch 12px from the top`, async ({
+        page,
+      }) => {
+        await page.goto(route);
+        const { row, title, track } = await threeLineRow(page, name);
+
+        expect(row.height).toBeCloseTo(THREE_LINE_ROW, 0);
+        expect(title.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
+        expect(track.y).toBeCloseTo(title.y, 0);
+      });
+
+      test(`grows ${name} on ${route} around its words at the largest text size`, async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.goto(route);
+        const { row, words } = await threeLineRow(page, name);
+
+        expect(words.y - row.y).toBeCloseTo(THREE_LINE_PADDING, 0);
+        expect(row.y + row.height - (words.y + words.height)).toBeCloseTo(
+          THREE_LINE_PADDING,
+          0,
+        );
+      });
+    }
+
+    test("keeps a two-line switch row 72px", async ({ page }) => {
+      await page.goto("/settings/privacy/screenshot-mode");
+      const label = await boxOf(
+        page.getByRole("switch", { name: /^Screenshot mode label/ }),
+      );
+
+      expect(label.height).toBeCloseTo(72, 0);
     });
   },
 );
