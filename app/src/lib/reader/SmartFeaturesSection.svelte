@@ -2,12 +2,17 @@
   import type { ClassValue } from "svelte/elements";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import {
+    ROW_FOCUS_RING,
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     ANDROID_LIST_HEADING,
+    ANDROID_SHEET_BLEED,
     FLUSH_BLEED,
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
@@ -15,6 +20,7 @@
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import {
+    ANDROID_SHEET_SWITCH_ROW,
     type SheetSwitchRowLook,
     TODAYS_SWITCH_ROW,
   } from "./sheet-switch-row-look.ts";
@@ -43,6 +49,8 @@
 
   const FLUSH_ACTION_ROW = `${FLUSH_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body min-block-native-row`;
 
+  const SHEET_ACTION_ROW = `${ANDROID_SHEET_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start min-block-native-row ${ROW_FOCUS_RING}`;
+
   const LOOKS = {
     small: {
       section: "gap-sm",
@@ -62,8 +70,8 @@
       section: "",
       heading: ANDROID_LIST_HEADING,
       rows: "",
-      label: "text-small font-medium",
-      description: "text-caption text-muted",
+      label: ROW_TITLE_TYPE,
+      description: ROW_SUBTITLE_MUTED_TYPE,
     },
   } satisfies Record<Size, Look>;
 
@@ -74,7 +82,7 @@
       label: LOOKS.regular.label,
       line: LOOKS.regular.description,
     },
-    flat: TODAYS_SWITCH_ROW,
+    flat: ANDROID_SHEET_SWITCH_ROW,
   } satisfies Record<Size, SheetSwitchRowLook>;
 
   const FLUSH_LOOK = {
@@ -103,12 +111,9 @@
   const allOffRow = $derived(
     isFlush
       ? [FLUSH_ACTION_ROW, !allOff && TINTED, ROW_FOCUS_RING]
-      : [
-          ROW,
-          "inline-full",
-          size === "flat" ? "gap-lg" : "gap-md",
-          allOffColour,
-        ],
+      : size === "flat"
+        ? [SHEET_ACTION_ROW, allOffColour]
+        : [ROW, "inline-full", "gap-md", allOffColour],
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
   const allOffIcon = $derived([!isIos && "text-muted", fade]);
