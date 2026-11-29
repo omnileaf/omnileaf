@@ -565,7 +565,7 @@ test.describe(
       test.skip(platform !== "android", "Android phone settings");
     });
 
-    test("draws no line above Start app lock under the switch card", async ({
+    test("draws one line above Start app lock under the switch card", async ({
       page,
     }) => {
       await page.goto("/settings/privacy/app-lock");
@@ -575,8 +575,8 @@ test.describe(
 
       const drawn = await linesIn(page);
 
-      expect(drawn.groupCount).toBe(1);
-      expect(drawn.lined).toEqual([]);
+      expect(drawn.lined).toHaveLength(1);
+      expectOnlyTheLine(drawn);
     });
   },
 );

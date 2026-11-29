@@ -155,3 +155,67 @@ test.describe(
     });
   },
 );
+
+const LINE_UNDER_CARD = 8;
+const HEADING_UNDER_LINE = 12;
+
+function lockCard(page: Page): Locator {
+  return page.getByRole("switch", { name: "Lock Omnileaf" }).locator("..");
+}
+
+function startAppLock(page: Page): Locator {
+  return page.locator("[data-settings-group]", {
+    has: page.getByRole("radiogroup", { name: "Start app lock" }),
+  });
+}
+
+test.describe(
+  "Settings › Privacy and security › App lock on an Android phone, as its board draws it",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's settings pages");
+    });
+
+    test("draws a full-width line 8px under the switch card, Start app lock 12px under it", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/app-lock");
+      const card = await boxOf(lockCard(page));
+      const group = startAppLock(page).first();
+      const line = await boxOf(group);
+      const heading = await boxOf(
+        page.getByRole("heading", { name: "Start app lock" }),
+      );
+
+      await expect(group).toHaveCSS("border-top-width", "1px");
+      expect(line.y - (card.y + card.height)).toBeCloseTo(LINE_UNDER_CARD, 0);
+      expect(heading.y - (line.y + 1)).toBeCloseTo(HEADING_UNDER_LINE, 0);
+    });
+  },
+);
+
+test.describe(
+  "Settings › Privacy and security › App lock on an Android tablet, which keeps its own look",
+  { tag: "@native" },
+  () => {
+    test.use({ viewport: TABLET });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's tablet look");
+    });
+
+    test("draws no line between the switch card and Start app lock", async ({
+      page,
+    }) => {
+      await page.goto("/settings/privacy/app-lock");
+      await expect(
+        page.getByRole("radiogroup", { name: "Start app lock" }),
+      ).toBeVisible();
+
+      for (const group of await startAppLock(page).all()) {
+        await expect(group).toHaveCSS("border-top-width", "0px");
+      }
+    });
+  },
+);
