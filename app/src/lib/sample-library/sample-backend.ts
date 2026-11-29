@@ -40,7 +40,6 @@ import {
   lastVolume,
   missingVolumes,
   numberingOf,
-  type SampleNumbering,
   sectionsOf,
   volumeCountOf,
   volumesReadOf,
