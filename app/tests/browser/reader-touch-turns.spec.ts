@@ -60,6 +60,7 @@ const ALTERNATING_TAPS = 8;
 const READ_AHEAD = [16, 17] as const;
 const MOST_CELLS_DRAWN = 3;
 const MOST_PAGES_HELD = 7;
+const MOST_PAIR_PAGES_HELD = 10;
 const WAIT_PAST_DOUBLE_TAP_MS = 600;
 const DOUBLE_TAP_WINDOW_MS = 310;
 const DOUBLE_TAP_GAPS_MS = [45, 256];
@@ -362,60 +363,68 @@ async function liftFinger(session: CDPSession): Promise<void> {
   });
 }
 
-async function recordUncoveredFrames(page: Page): Promise<void> {
-  await page.evaluate((samples) => {
-    window.omnileafGappedFrames = [];
-    window.omnileafRecording = true;
-    const isPageLoadingShown = (image: HTMLImageElement): boolean =>
-      image.parentElement
-        ?.querySelector("[data-page-loading]")
-        ?.checkVisibility({ visibilityProperty: true }) === true;
-    const isDrawn = (image: HTMLImageElement): boolean =>
-      (image.complete &&
-        image.naturalWidth > 0 &&
-        image.checkVisibility({ visibilityProperty: true })) ||
-      isPageLoadingShown(image);
-    const record = (): void => {
-      if (window.omnileafRecording !== true) {
-        return;
-      }
-      const area = document
-        .querySelector("[data-shown-page]")
-        ?.getBoundingClientRect();
-      if (area !== undefined) {
-        const drawn = [
-          ...new Set(
-            [
-              ...document.querySelectorAll<HTMLImageElement>(
-                'main img[alt^="Page "]',
-              ),
-            ].flatMap((image) => image.parentElement?.parentElement ?? []),
-          ),
-        ].filter(
-          (cell) =>
-            cell.checkVisibility({ visibilityProperty: true }) &&
-            [...cell.querySelectorAll("img")].every(isDrawn),
-        );
-        const gaps = Array.from(
-          { length: samples },
-          (_, step) => area.left + ((step + 0.5) * area.width) / samples,
-        ).filter(
-          (x) =>
-            !drawn.some((cell) => {
-              const box = cell.getBoundingClientRect();
-              return box.left <= x && x <= box.right;
-            }),
-        ).length;
-        const loading = document.querySelector('main [role="status"] p');
-        const isLoadingShown =
-          loading?.textContent.startsWith("Loading page") === true &&
-          loading.checkVisibility({ visibilityProperty: true });
-        window.omnileafGappedFrames?.push(isLoadingShown ? 0 : gaps);
-      }
+async function recordUncoveredFrames(
+  page: Page,
+  { isLoadingCoverDrawn }: { isLoadingCoverDrawn: boolean } = {
+    isLoadingCoverDrawn: true,
+  },
+): Promise<void> {
+  await page.evaluate(
+    ({ samples, coverCounts }) => {
+      window.omnileafGappedFrames = [];
+      window.omnileafRecording = true;
+      const isPageLoadingShown = (image: HTMLImageElement): boolean =>
+        image.parentElement
+          ?.querySelector("[data-page-loading]")
+          ?.checkVisibility({ visibilityProperty: true }) === true;
+      const isDrawn = (image: HTMLImageElement): boolean =>
+        (image.complete &&
+          image.naturalWidth > 0 &&
+          image.checkVisibility({ visibilityProperty: true })) ||
+        (coverCounts && isPageLoadingShown(image));
+      const record = (): void => {
+        if (window.omnileafRecording !== true) {
+          return;
+        }
+        const area = document
+          .querySelector("[data-shown-page]")
+          ?.getBoundingClientRect();
+        if (area !== undefined) {
+          const drawn = [
+            ...new Set(
+              [
+                ...document.querySelectorAll<HTMLImageElement>(
+                  'main img[alt^="Page "]',
+                ),
+              ].flatMap((image) => image.parentElement?.parentElement ?? []),
+            ),
+          ].filter(
+            (cell) =>
+              cell.checkVisibility({ visibilityProperty: true }) &&
+              [...cell.querySelectorAll("img")].every(isDrawn),
+          );
+          const gaps = Array.from(
+            { length: samples },
+            (_, step) => area.left + ((step + 0.5) * area.width) / samples,
+          ).filter(
+            (x) =>
+              !drawn.some((cell) => {
+                const box = cell.getBoundingClientRect();
+                return box.left <= x && x <= box.right;
+              }),
+          ).length;
+          const loading = document.querySelector('main [role="status"] p');
+          const isLoadingShown =
+            loading?.textContent.startsWith("Loading page") === true &&
+            loading.checkVisibility({ visibilityProperty: true });
+          window.omnileafGappedFrames?.push(isLoadingShown ? 0 : gaps);
+        }
+        requestAnimationFrame(record);
+      };
       requestAnimationFrame(record);
-    };
-    requestAnimationFrame(record);
-  }, COVER_SAMPLES);
+    },
+    { samples: COVER_SAMPLES, coverCounts: isLoadingCoverDrawn },
+  );
 }
 
 async function stopRecording(page: Page): Promise<number[]> {
@@ -685,55 +694,6 @@ async function servePagesHeldBack(
   };
 }
 
-async function recordEmptyFrames(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    window.omnileafGappedFrames = [];
-    window.omnileafRecording = true;
-    const isVisible = (element: Element): boolean =>
-      element.checkVisibility({ visibilityProperty: true });
-    const holds = (box: DOMRect, x: number, y: number): boolean =>
-      box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
-    const record = (): void => {
-      if (window.omnileafRecording !== true) {
-        return;
-      }
-      const area = document
-        .querySelector("[data-shown-page]")
-        ?.getBoundingClientRect();
-      if (area !== undefined) {
-        const x = area.left + area.width / 2;
-        const y = area.top + area.height / 2;
-        const isCovered = [
-          ...document.querySelectorAll("main [data-page-loading]"),
-        ].some(
-          (cover) =>
-            isVisible(cover) && holds(cover.getBoundingClientRect(), x, y),
-        );
-        const isPainted = [
-          ...document.querySelectorAll<HTMLImageElement>(
-            'main img[alt^="Page "]',
-          ),
-        ].some(
-          (image) =>
-            isVisible(image) &&
-            image.complete &&
-            image.naturalWidth > 0 &&
-            holds(image.getBoundingClientRect(), x, y),
-        );
-        const notice = document.querySelector('main [role="status"] p');
-        const isLoadingSaid =
-          notice?.textContent.startsWith("Loading page") === true &&
-          isVisible(notice);
-        window.omnileafGappedFrames?.push(
-          (isPainted && !isCovered) || isLoadingSaid ? 0 : 1,
-        );
-      }
-      requestAnimationFrame(record);
-    };
-    requestAnimationFrame(record);
-  });
-}
-
 for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
   test(
     `never leaves the page area empty through fast instant taps ${way} onto pages still on their way`,
@@ -754,7 +714,7 @@ for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
       await session.send("Emulation.setCPUThrottlingRate", {
         rate: CPU_SLOWDOWN,
       });
-      await recordEmptyFrames(page);
+      await recordUncoveredFrames(page, { isLoadingCoverDrawn: false });
 
       await tapEvery(session, tapZone, {
         taps: FAST_TAPS,
@@ -1247,6 +1207,42 @@ test.describe("a long book", { tag: "@native" }, () => {
       holdKey(page, session, ARROW_RIGHT),
     );
   });
+
+  for (const { layout, mostMounted } of [
+    { layout: "one", mostMounted: MOST_PAGES_HELD },
+    { layout: "two", mostMounted: MOST_PAIR_PAGES_HELD },
+  ] as const) {
+    test(`keeps at most three pages drawn and as many held through fast instant taps back onto pages on their way, ${layout} at a time`, async ({
+      page,
+    }) => {
+      const letPagesArrive = await servePagesHeldBack(
+        page,
+        (index) => index < 12,
+      );
+      await openBookWith(page, { layout });
+      const session = await page.context().newCDPSession(page);
+      const previous = await centreOf(
+        page.getByRole("button", { name: "Previous page" }),
+      );
+      await recordPagesHeld(page);
+
+      await tapEvery(session, previous, {
+        taps: FAST_TAPS,
+        gapMs: FAST_TAP_GAP_MS,
+      });
+      await waitFrames(page, FRAMES_TO_SETTLE);
+      letPagesArrive();
+      const number = await pageNumber(page);
+      await expect
+        .poll(() => pageDrawnAtRest(page))
+        .toBeGreaterThanOrEqual(number);
+      const held = await stopRecordingPagesHeld(page);
+
+      expect(number).toBeLessThan(14);
+      expect(held.mostDrawn).toBeLessThanOrEqual(MOST_CELLS_DRAWN);
+      expect(held.mostMounted).toBeLessThanOrEqual(mostMounted);
+    });
+  }
 
   test("keeps at most three pages drawn, and the page drawn on its number, through a burst of taps", async ({
     page,
