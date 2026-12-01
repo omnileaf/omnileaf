@@ -83,22 +83,27 @@ function styleOf(
   page: Page,
   classes: string,
   property: "transitionDuration" | "animationName",
+  pseudo?: "::before",
 ): Promise<string> {
   return page.evaluate(
-    ({ className, name }) => {
+    ({ className, name, element }) => {
       const probe = document.createElement("div");
       probe.className = className;
       document.body.append(probe);
-      const value = getComputedStyle(probe)[name];
+      const value = getComputedStyle(probe, element)[name];
       probe.remove();
       return value;
     },
-    { className: classes, name: property },
+    { className: classes, name: property, element: pseudo },
   );
 }
 
-function transitionDurationOf(page: Page, classes: string): Promise<string> {
-  return styleOf(page, classes, "transitionDuration");
+function transitionDurationOf(
+  page: Page,
+  classes: string,
+  pseudo?: "::before",
+): Promise<string> {
+  return styleOf(page, classes, "transitionDuration", pseudo);
 }
 
 test.describe(
@@ -185,6 +190,21 @@ test.describe(
       expect(before[1]).toBe(NO_SECONDS);
       await expect.poll(safe).toBe(NO_ANIMATION);
       await expect.poll(reduced).not.toBe(NO_SECONDS);
+    });
+
+    test("keeps a control's pseudo-element fade while Remove animations is off", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tabs");
+      await reportSystemReducedMotion(false);
+
+      const duration = await transitionDurationOf(
+        page,
+        "before:transition-control",
+        "::before",
+      );
+
+      expect(duration).not.toBe(NO_SECONDS);
     });
 
     test("fades controls, tints and sheets in again once Remove animations turns off", async ({
