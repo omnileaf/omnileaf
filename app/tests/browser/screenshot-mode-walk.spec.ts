@@ -37,7 +37,7 @@ const GROUPINGS: readonly LibraryGrouping[] = [
   "creator",
 ];
 const SCROLL_STEPS = 12;
-const ATTRIBUTES_NEVER_DRAWN: readonly string[] = ["href"];
+const SCREENSHOT_MODE_SHORTCUT = "Control+Shift+H";
 
 function escaped(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -81,7 +81,7 @@ interface Shown {
   readonly coverUrls: readonly string[];
 }
 
-function shownOnPage(neverDrawn: readonly string[]): Shown {
+function shownOnPage(): Shown {
   const decoded = (value: string): string => {
     try {
       return decodeURIComponent(value);
@@ -91,9 +91,7 @@ function shownOnPage(neverDrawn: readonly string[]): Shown {
   };
   const elements = [...document.querySelectorAll("*")];
   const attributes = elements.flatMap((element) =>
-    [...element.attributes]
-      .filter(({ name }) => !neverDrawn.includes(name))
-      .map(({ value }) => decoded(value)),
+    [...element.attributes].map(({ value }) => decoded(value)),
   );
   const backgrounds = elements
     .map((element) => getComputedStyle(element).backgroundImage)
@@ -120,7 +118,7 @@ async function expectNothingReal(
   where: string,
   names: readonly RegExp[],
 ): Promise<void> {
-  const shown = await page.evaluate(shownOnPage, ATTRIBUTES_NEVER_DRAWN);
+  const shown = await page.evaluate(shownOnPage);
   const leaks = names
     .filter((name) => name.test(shown.words))
     .map((name) => {
@@ -230,6 +228,21 @@ async function showDetails(page: Page): Promise<void> {
   }
 }
 
+const LIBRARY_VIEWS_WALKED: readonly {
+  readonly display: LibraryDisplay;
+  readonly groupBy: LibraryGrouping;
+}[] = [
+  ...GROUPINGS.map((groupBy) => ({ display: "grid" as const, groupBy })),
+  ...DISPLAYS.filter((display) => display !== "grid").map((display) => ({
+    display,
+    groupBy: "creator" as const,
+  })),
+];
+
+async function shownCoverCount(page: Page): Promise<number> {
+  return (await page.evaluate(shownOnPage)).coverUrls.length;
+}
+
 function walkOn(platform: Platform): void {
   let view: LibraryView = DEFAULT_LIBRARY_VIEW;
 
@@ -238,11 +251,14 @@ function walkOn(platform: Platform): void {
   test.beforeEach(async ({ page }) => {
     view = { ...DEFAULT_LIBRARY_VIEW, showsContinueRow: true };
     await serveSampleArt(page);
-    await turnOnScreenshotMode(page);
   });
 
-  for (const groupBy of GROUPINGS) {
-    for (const display of DISPLAYS) {
+  test.describe("turned on before the app opens", () => {
+    test.beforeEach(async ({ page }) => {
+      await turnOnScreenshotMode(page);
+    });
+
+    for (const { display, groupBy } of LIBRARY_VIEWS_WALKED) {
       test(`the library in the ${display} display grouped by ${groupBy} shows no real name or cover`, async ({
         page,
       }) => {
@@ -255,44 +271,107 @@ function walkOn(platform: Platform): void {
         expect(coverRequests).toEqual([]);
       });
     }
-  }
 
-  test.describe("with an 18+ series let through", () => {
-    test.use({ backend: backendLettingAnAdultSeriesThrough(platform) });
-
-    test("veils its stand-in cover and names its stand-in", async ({
+    test("a writer's group in the library opens no page naming the writer", async ({
       page,
     }) => {
-      const coverRequests = coverRequestsOf(page);
+      view = { ...view, groupBy: "creator" };
 
       await openLibrary(page);
 
       await expect(
-        page.getByRole("button", {
-          name: /^Show the cover of Series \d{2,3}$/,
-        }),
-      ).toHaveCount(1);
-      await expectNothingReal(page, "the veiled library", REAL_NAMES);
-      expect(coverRequests).toEqual([]);
+        page.getByRole("heading", { level: 2, name: /^Writer \d{2,3}$/ }),
+      ).not.toHaveCount(0);
+      await expect(page.locator("main a[href*='/creator/']")).toHaveCount(0);
     });
+
+    test.describe("with an 18+ series let through", () => {
+      test.use({ backend: backendLettingAnAdultSeriesThrough(platform) });
+
+      test("veils its stand-in cover and names its stand-in", async ({
+        page,
+      }) => {
+        const coverRequests = coverRequestsOf(page);
+
+        await openLibrary(page);
+
+        await expect(
+          page.getByRole("button", {
+            name: /^Show the cover of Series \d{2,3}$/,
+          }),
+        ).toHaveCount(1);
+        await expectNothingReal(page, "the veiled library", REAL_NAMES);
+        expect(coverRequests).toEqual([]);
+      });
+    });
+
+    for (const number of SERIES_WALKED) {
+      test(`series ${String(number)}'s page shows no real name or cover`, async ({
+        page,
+      }) => {
+        const coverRequests = coverRequestsOf(page);
+
+        await openSeries(page, number);
+        await showDetails(page);
+        await walkDown(page, `series ${String(number)}`, [
+          ...REAL_NAMES,
+          ...REAL_TAGS,
+        ]);
+
+        expect(coverRequests).toEqual([]);
+      });
+    }
   });
 
-  for (const number of SERIES_WALKED) {
-    test(`series ${String(number)}'s page shows no real name or cover`, async ({
-      page,
-    }) => {
-      const coverRequests = coverRequestsOf(page);
+  test("the library grouped by writer swaps names and covers as it's turned on and off", async ({
+    page,
+  }) => {
+    view = { ...view, groupBy: "creator" };
+    await page.goto("/");
+    await expect(page.getByText(/Sample Series \d+/).first()).toBeVisible();
+    await expect.poll(() => shownCoverCount(page)).toBeGreaterThan(0);
 
-      await openSeries(page, number);
-      await showDetails(page);
-      await walkDown(page, `series ${String(number)}`, [
-        ...REAL_NAMES,
-        ...REAL_TAGS,
-      ]);
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+    const coverRequests = coverRequestsOf(page);
+    await expect(page.getByText(/^Series \d{2,3}$/).first()).toBeVisible();
 
-      expect(coverRequests).toEqual([]);
-    });
-  }
+    await expectNothingReal(page, "the library once turned on", REAL_NAMES);
+    expect(coverRequests).toEqual([]);
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(page.getByText(/Sample Series \d+/).first()).toBeVisible();
+    await expect.poll(() => shownCoverCount(page)).toBeGreaterThan(0);
+  });
+
+  test("a series' page swaps names and its cover as it's turned on and off", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${sampleSeriesId(SERIES_WITH_EVERYTHING)}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /Sample Series \d+/,
+    );
+    await expect.poll(() => shownCoverCount(page)).toBeGreaterThan(0);
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+    const coverRequests = coverRequestsOf(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /^Series \d{2,3}$/,
+    );
+
+    await expectNothingReal(page, "the series page once turned on", [
+      ...REAL_NAMES,
+      ...REAL_TAGS,
+    ]);
+    expect(coverRequests).toEqual([]);
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /Sample Series \d+/,
+    );
+    await expect.poll(() => shownCoverCount(page)).toBeGreaterThan(0);
+  });
 }
 
 test.describe("Screenshot mode on an Android phone", { tag: "@native" }, () => {

@@ -886,8 +886,9 @@
   function writerGroup({ name }: LibraryWriter): Group {
     return {
       key: `writer:${name}`,
-      name: screenshotMode.isOn ? writerStandIn(name) : name,
-      creator: name,
+      ...(screenshotMode.isOn
+        ? { name: writerStandIn(name) }
+        : { name, creator: name }),
       listSeries: (after) => commands.writerSeries(name, after, listedBy()),
       countSeries: () => commands.writerSeriesCount(name, listedBy().filter),
     };

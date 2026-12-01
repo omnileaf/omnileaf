@@ -5,13 +5,13 @@
 
   import { creatorRoute } from "./creator-route";
 
-  let { name, creator }: { name: string; creator: string } = $props();
+  let { name }: { name: string } = $props();
 
   const CHEVRON_SIZE = 16;
 </script>
 
 <a
-  href={resolve("/(app)/creator/[name]", creatorRoute(creator))}
+  href={resolve("/(app)/creator/[name]", creatorRoute(name))}
   class="inline-flex items-center gap-2xs rounded-control hover:underline focus-visible:focus-ring"
 >
   {name}
