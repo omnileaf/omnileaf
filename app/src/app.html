@@ -60,10 +60,6 @@
           typeof structuredClone === "function" &&
           "CSSLayerBlockRule" in window &&
           supports("(color: color-mix(in oklab, red, blue))") &&
-          supports("(color: oklch(50% 0.1 120))") &&
-          supports("(container-type: inline-size)") &&
-          supports("(height: 1dvh)") &&
-          supports("selector(:has(*))") &&
           matches("(width >= 0px)");
 
         if (hasEveryFeature || !/\bAndroid\b/.test(navigator.userAgent)) {
