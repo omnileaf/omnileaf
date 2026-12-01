@@ -1,0 +1,123 @@
+import { expect, test } from "vitest";
+
+import {
+  type AttachedDevice,
+  attachedDevices,
+  chooseTestDevice,
+  sessionDeviceCapabilities,
+} from "./android-device.ts";
+
+const EMULATOR: AttachedDevice = { serial: "emulator-5554", kind: "emulator" };
+const PHONE: AttachedDevice = { serial: "46181FDAP00204", kind: "physical" };
+
+function fakeAdb(
+  outputs: Readonly<Record<string, string>>,
+): (args: readonly string[]) => Promise<string> {
+  return (args) => {
+    const output = outputs[args.join(" ")];
+    return output === undefined
+      ? Promise.reject(new Error(`unexpected adb ${args.join(" ")}`))
+      : Promise.resolve(output);
+  };
+}
+
+test("lists an emulator only when its system reports qemu", async () => {
+  const adb = fakeAdb({
+    devices:
+      "List of devices attached\n" +
+      "emulator-5554\tdevice\n" +
+      "emulator-5556\tdevice\n" +
+      "46181FDAP00204\tdevice\n" +
+      "R5CT10ABCDE\tunauthorized\n" +
+      "emulator-5558\toffline\n",
+    "-s emulator-5554 shell getprop ro.boot.qemu": "1\n",
+    "-s emulator-5554 shell getprop ro.kernel.qemu": "\n",
+    "-s emulator-5556 shell getprop ro.boot.qemu": "\n",
+    "-s emulator-5556 shell getprop ro.kernel.qemu": "0\n",
+  });
+
+  const attached = await attachedDevices(adb);
+
+  expect(attached).toEqual([
+    { serial: "emulator-5554", kind: "emulator" },
+    { serial: "emulator-5556", kind: "physical" },
+    { serial: "46181FDAP00204", kind: "physical" },
+    { serial: "R5CT10ABCDE", kind: "physical" },
+    { serial: "emulator-5558", kind: "physical" },
+  ]);
+});
+
+test("lists nothing when no device is attached", async () => {
+  const adb = fakeAdb({ devices: "List of devices attached\n\n" });
+
+  expect(await attachedDevices(adb)).toEqual([]);
+});
+
+test("uses the one emulator attached when no serial is chosen", () => {
+  expect(chooseTestDevice([EMULATOR], undefined, undefined)).toBe(EMULATOR);
+});
+
+test("refuses to guess a device when none is chosen and the one attached is a phone", () => {
+  expect(() => chooseTestDevice([PHONE], undefined, PHONE.serial)).toThrow(
+    /ANDROID_SERIAL/,
+  );
+});
+
+test("refuses to guess a device when none is chosen and several are attached", () => {
+  expect(() =>
+    chooseTestDevice([PHONE, EMULATOR], undefined, undefined),
+  ).toThrow(/ANDROID_SERIAL/);
+});
+
+test("refuses when no device is attached", () => {
+  expect(() => chooseTestDevice([], undefined, undefined)).toThrow(
+    /no Android device is attached/,
+  );
+});
+
+test("uses the emulator chosen beside a phone", () => {
+  expect(chooseTestDevice([PHONE, EMULATOR], EMULATOR.serial, undefined)).toBe(
+    EMULATOR,
+  );
+});
+
+test("refuses a phone chosen without the explicit allowance", () => {
+  expect(() => chooseTestDevice([PHONE], PHONE.serial, undefined)).toThrow(
+    /physical device/,
+  );
+});
+
+test("refuses a phone chosen with the allowance for another serial", () => {
+  expect(() => chooseTestDevice([PHONE], PHONE.serial, "R5CT10ABCDE")).toThrow(
+    /physical device/,
+  );
+});
+
+test("uses a phone chosen with the allowance for its serial", () => {
+  expect(chooseTestDevice([PHONE], PHONE.serial, PHONE.serial)).toBe(PHONE);
+});
+
+test("refuses a chosen serial that is not attached", () => {
+  expect(() =>
+    chooseTestDevice([EMULATOR], "emulator-5556", undefined),
+  ).toThrow(/not attached/);
+});
+
+test("leaves the session to Appium's defaults on the one emulator", () => {
+  expect(sessionDeviceCapabilities(EMULATOR, undefined)).toEqual({});
+});
+
+test("starts an emulator's session as before, clearing the app's data", () => {
+  const capabilities = sessionDeviceCapabilities(EMULATOR, EMULATOR.serial);
+
+  expect(capabilities).toEqual({ "appium:udid": EMULATOR.serial });
+});
+
+test("starts a phone's session without clearing the app's data", () => {
+  const capabilities = sessionDeviceCapabilities(PHONE, PHONE.serial);
+
+  expect(capabilities).toEqual({
+    "appium:udid": PHONE.serial,
+    "appium:noReset": true,
+  });
+});

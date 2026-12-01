@@ -5,6 +5,12 @@ import { promisify } from "node:util";
 
 import type { TestProject } from "vitest/node";
 
+import {
+  ALLOWED_PHYSICAL_SERIAL,
+  attachedDevices,
+  chooseTestDevice,
+  sessionDeviceCapabilities,
+} from "./android-device.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
 const APP_PACKAGE = fileURLToPath(
@@ -22,9 +28,19 @@ const WEBVIEW_TIMEOUT_MS = 60_000;
 
 const run = promisify(execFile);
 
-function chosenDevice(): { readonly "appium:udid"?: string } {
+async function adbOutput(args: readonly string[]): Promise<string> {
+  const { stdout } = await run("adb", [...args], { timeout: ADB_TIMEOUT_MS });
+  return stdout;
+}
+
+async function chosenDevice(): Promise<Readonly<Record<string, unknown>>> {
   const serial = process.env.ANDROID_SERIAL;
-  return serial === undefined ? {} : { "appium:udid": serial };
+  const device = chooseTestDevice(
+    await attachedDevices(adbOutput),
+    serial,
+    process.env[ALLOWED_PHYSICAL_SERIAL],
+  );
+  return sessionDeviceCapabilities(device, serial);
 }
 
 async function clearDeviceLog(): Promise<void> {
@@ -42,6 +58,7 @@ async function saveDeviceLog(): Promise<void> {
 export async function setup(
   project: TestProject,
 ): Promise<() => Promise<void>> {
+  const device = await chosenDevice();
   await clearDeviceLog();
   const stopAppium = await startAppium([
     "uiautomator2:chromedriver_autodownload",
@@ -53,7 +70,7 @@ export async function setup(
       "appium:automationName": "UiAutomator2",
       "appium:app": APP_PACKAGE,
       "appium:enforceAppInstall": true,
-      ...chosenDevice(),
+      ...device,
       "appium:autoWebview": true,
       "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
     },
