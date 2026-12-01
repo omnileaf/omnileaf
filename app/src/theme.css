@@ -244,14 +244,14 @@
   --android-palette-surface-sheet: #0f1511;
   --android-palette-surface-dialog: #1a211c;
   --android-palette-surface-menu: #0f1511;
-  --android-palette-surface-field: #1f2721;
+  --android-palette-surface-field: #1f2822;
   --android-palette-surface-bar: #141b17;
   --android-palette-on-surface: #dee8df;
   --android-palette-on-surface-muted: #a4aea5;
   --android-palette-primary: #78d99f;
-  --android-palette-on-primary: #00391d;
-  --android-palette-primary-container: #304b3b;
-  --android-palette-on-primary-container: #b8d2bf;
+  --android-palette-on-primary: #1f4833;
+  --android-palette-primary-container: #2b4033;
+  --android-palette-on-primary-container: #adc5b4;
   --android-palette-separator: #414a43;
   --android-palette-outline: #6e7870;
   --android-palette-focus-ring: #b4ccbb;
@@ -443,34 +443,54 @@
 [data-platform="android"][data-contrast="medium"] [data-theme="light"],
 [data-platform="android"][data-contrast="medium"][data-theme="light"] {
   --android-palette-on-surface: #1d2620;
-  --android-palette-on-surface-muted: #49524b;
-  --android-palette-primary: #1e583c;
-  --android-palette-on-primary: #ffffff;
+  --android-palette-on-surface-muted: #3c453e;
+  --android-palette-primary: #114c32;
+  --android-palette-on-primary: #ace7c3;
+  --android-palette-separator: #737d75;
+  --android-palette-outline: #58615a;
+  --android-palette-focus-ring: #33473b;
+  --android-palette-error: #811b1d;
+  --android-palette-on-error: #ffceca;
 }
 
 [data-platform="android"][data-contrast="medium"] [data-theme="dark"],
 [data-platform="android"][data-contrast="medium"][data-theme="dark"] {
   --android-palette-on-surface: #ffffff;
-  --android-palette-on-surface-muted: #b8c3ba;
-  --android-palette-primary: #8ef0b3;
-  --android-palette-on-primary: #002d15;
+  --android-palette-on-surface-muted: #b1bbb3;
+  --android-palette-primary: #a4d1b4;
+  --android-palette-on-primary: #133e29;
+  --android-palette-separator: #6e7870;
+  --android-palette-outline: #8c968e;
+  --android-palette-focus-ring: #b4ccbb;
+  --android-palette-error: #ff9f99;
+  --android-palette-on-error: #60000a;
 }
 
 [data-platform="android"][data-contrast="high"],
 [data-platform="android"][data-contrast="high"] [data-theme="light"],
 [data-platform="android"][data-contrast="high"][data-theme="light"] {
   --android-palette-on-surface: #000000;
-  --android-palette-on-surface-muted: #242c26;
-  --android-palette-primary: #003e25;
-  --android-palette-on-primary: #ffffff;
+  --android-palette-on-surface-muted: #1d2620;
+  --android-palette-primary: #002a18;
+  --android-palette-on-primary: #ace7c3;
+  --android-palette-separator: #4b544e;
+  --android-palette-outline: #3c453e;
+  --android-palette-focus-ring: #14281d;
+  --android-palette-error: #510007;
+  --android-palette-on-error: #ffcfcb;
 }
 
 [data-platform="android"][data-contrast="high"] [data-theme="dark"],
 [data-platform="android"][data-contrast="high"][data-theme="dark"] {
   --android-palette-on-surface: #ffffff;
-  --android-palette-on-surface-muted: #dce7dc;
-  --android-palette-primary: #aeffce;
-  --android-palette-on-primary: #000000;
+  --android-palette-on-surface-muted: #dee8df;
+  --android-palette-primary: #c2f0d2;
+  --android-palette-on-primary: #063320;
+  --android-palette-separator: #9ca69e;
+  --android-palette-outline: #b1bbb3;
+  --android-palette-focus-ring: #d3ebda;
+  --android-palette-error: #ffdedb;
+  --android-palette-on-error: #60000a;
 }
 
 [data-platform="android"],
@@ -482,6 +502,18 @@
   --border: var(--android-palette-separator);
   --destructive: var(--android-palette-error);
   --destructive-foreground: var(--android-palette-on-error);
+  --destructive-fill: var(--android-palette-error);
+  --destructive-fill-foreground: var(--android-palette-on-error);
+  --destructive-fill-hover: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-hover),
+    var(--android-palette-error)
+  );
+  --destructive-fill-pressed: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-pressed),
+    var(--android-palette-error)
+  );
   --ring: var(--android-palette-focus-ring);
   --sidebar: var(--android-palette-window);
   --sidebar-foreground: var(--android-palette-on-surface);

@@ -40,7 +40,7 @@ const KIT: Record<Theme, KitColours> = {
     mutedLayer: "rgba(164, 174, 165, 0.1)",
     outline: "rgb(110, 120, 112)",
     focusRing: "rgb(180, 204, 187)",
-    onPrimaryLayer: "rgba(0, 57, 29, 0.1)",
+    onPrimaryLayer: "rgba(31, 72, 51, 0.1)",
   },
 };
 

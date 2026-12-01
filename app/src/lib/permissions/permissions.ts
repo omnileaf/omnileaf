@@ -5,7 +5,6 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { readFolderList } from "#lib/library/library-folders.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 
 export type PermissionState = "allowed" | "notAsked" | "notAllowed";
 
@@ -14,7 +13,7 @@ export interface PermissionRowWords {
   readonly state: PermissionState | undefined;
 }
 
-export type LinkedFolders = readonly string[] | undefined;
+export type LinkedFolderCount = number | undefined;
 
 const SYSTEM_SETTINGS_LABELS = {
   android: m.permissions_open_android,
@@ -24,42 +23,38 @@ const SYSTEM_SETTINGS_LABELS = {
   linux: undefined,
 } satisfies Record<Platform, (() => string) | undefined>;
 
-export async function linkedFolderNames(): Promise<LinkedFolders> {
+export async function linkedFolderCount(): Promise<LinkedFolderCount> {
   const folders = await readFolderList(commands.libraryFolders);
-  return folders.kind === "loaded"
-    ? folders.linked.map((folder) => folder.name)
-    : undefined;
+  return folders.kind === "loaded" ? folders.linked.length : undefined;
 }
 
-export function permissionsSummary(linked: LinkedFolders): string {
-  if (linked === undefined) {
+export function permissionsSummary(count: LinkedFolderCount): string {
+  if (count === undefined) {
     return "";
   }
-  return linked.length > 0
+  return count > 0
     ? m.permissions_summary_folders_allowed()
     : m.permissions_summary_nothing_asked();
 }
 
 export function foldersState(
-  linked: LinkedFolders,
+  count: LinkedFolderCount,
 ): PermissionState | undefined {
-  if (linked === undefined) {
+  if (count === undefined) {
     return undefined;
   }
-  return linked.length > 0 ? "allowed" : "notAsked";
+  return count > 0 ? "allowed" : "notAsked";
 }
 
 export function foldersDescription(
-  platform: Platform,
-  linked: LinkedFolders,
-): string {
-  if (platform !== "android" || linked === undefined || linked.length === 0) {
-    return m.permissions_folders_picked();
+  count: LinkedFolderCount,
+): string | undefined {
+  if (count === undefined) {
+    return undefined;
   }
-  const folders = new Intl.ListFormat(getLocale(), {
-    type: "conjunction",
-  }).format(linked);
-  return m.permissions_folders_picked_android({ folders });
+  return count > 0
+    ? m.settings_folder_count({ count })
+    : m.permissions_folders_none();
 }
 
 export function systemSettingsLabel(platform: Platform): string | undefined {

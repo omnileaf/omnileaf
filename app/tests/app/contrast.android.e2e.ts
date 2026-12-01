@@ -5,7 +5,7 @@ import {
   openSettingsPage,
   SHOWN_PATH,
   shownPage,
-  useAppSession,
+  describeOnEmulator,
 } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
@@ -31,86 +31,86 @@ const RUNNING_IN_FOREGROUND = 4;
 
 const contrastLevel = androidSetting("secure", "contrast_level");
 
-const appSession = useAppSession();
+describeOnEmulator("contrast", (appSession) => {
+  let contrastBefore: string | undefined;
 
-let contrastBefore: string | undefined;
+  beforeAll(async () => {
+    contrastBefore = await contrastLevel.read();
+    await putSampleLibraryOnTheDevice();
+    await addSampleLibraryFromFiles(appSession());
+  }, SETUP_TIMEOUT_MS);
 
-beforeAll(async () => {
-  contrastBefore = await contrastLevel.read();
-  await putSampleLibraryOnTheDevice();
-  await addSampleLibraryFromFiles(appSession());
-}, SETUP_TIMEOUT_MS);
+  afterAll(async () => {
+    if (contrastBefore !== undefined) {
+      await contrastLevel.restore(contrastBefore);
+    }
+  });
 
-afterAll(async () => {
-  if (contrastBefore !== undefined) {
-    await contrastLevel.restore(contrastBefore);
+  afterAll(removeSampleLibraryFromTheDevice);
+
+  function contrastOtherThan(level: string): string {
+    return Number(level) >= Number(HIGH_CONTRAST)
+      ? STANDARD_CONTRAST
+      : HIGH_CONTRAST;
   }
-});
 
-afterAll(removeSampleLibraryFromTheDevice);
+  /** Android rebuilds the activity, with a new web view, when its Colour contrast changes. */
+  async function changeTheContrast(): Promise<void> {
+    await followRecreatedScreen(appSession(), async () => {
+      await contrastLevel.put(contrastOtherThan(await contrastLevel.read()));
+    });
+  }
 
-function contrastOtherThan(level: string): string {
-  return Number(level) >= Number(HIGH_CONTRAST)
-    ? STANDARD_CONTRAST
-    : HIGH_CONTRAST;
-}
+  async function pressBack(): Promise<void> {
+    await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
+  }
 
-/** Android rebuilds the activity, with a new web view, when its Colour contrast changes. */
-async function changeTheContrast(): Promise<void> {
-  await followRecreatedScreen(appSession(), async () => {
-    await contrastLevel.put(contrastOtherThan(await contrastLevel.read()));
+  async function appState(): Promise<unknown> {
+    return appSession().runMobileCommand("queryAppState", {
+      appId: ANDROID_APP_ID,
+    });
+  }
+
+  test("stays on a Settings page when Android's colour contrast changes", async () => {
+    await openSettingsPage(appSession(), "Appearance");
+
+    await changeTheContrast();
+
+    expect(await shownPage(appSession(), "Appearance")).toBe("Appearance");
   });
-}
 
-async function pressBack(): Promise<void> {
-  await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
-}
+  test("keeps Back inside the app on a page kept through a contrast change", async () => {
+    await openSettingsPage(appSession(), "Appearance");
+    await changeTheContrast();
+    await shownPage(appSession(), "Appearance");
 
-async function appState(): Promise<unknown> {
-  return appSession().runMobileCommand("queryAppState", {
-    appId: ANDROID_APP_ID,
+    await pressBack();
+
+    expect(await shownPage(appSession(), "Library")).toBe("Library");
+    expect(await appState()).toBe(RUNNING_IN_FOREGROUND);
   });
-}
 
-test("stays on a Settings page when Android's colour contrast changes", async () => {
-  await openSettingsPage(appSession(), "Appearance");
+  test("stays on a series page when Android's colour contrast changes", async () => {
+    await showSampleSeries(appSession());
+    const pathBefore = await appSession().run(SHOWN_PATH);
 
-  await changeTheContrast();
+    await changeTheContrast();
 
-  expect(await shownPage(appSession(), "Appearance")).toBe("Appearance");
-});
+    expect(await shownPage(appSession(), SAMPLE_SERIES)).toBe(SAMPLE_SERIES);
+    expect(await appSession().run(SHOWN_PATH)).toBe(pathBefore);
+  });
 
-test("keeps Back inside the app on a page kept through a contrast change", async () => {
-  await openSettingsPage(appSession(), "Appearance");
-  await changeTheContrast();
-  await shownPage(appSession(), "Appearance");
+  test("keeps a book open at its page when Android's colour contrast changes", async () => {
+    await readSampleBookToPage(appSession(), SAVED_PAGE);
 
-  await pressBack();
+    await changeTheContrast();
 
-  expect(await shownPage(appSession(), "Library")).toBe("Library");
-  expect(await appState()).toBe(RUNNING_IN_FOREGROUND);
-});
-
-test("stays on a series page when Android's colour contrast changes", async () => {
-  await showSampleSeries(appSession());
-  const pathBefore = await appSession().run(SHOWN_PATH);
-
-  await changeTheContrast();
-
-  expect(await shownPage(appSession(), SAMPLE_SERIES)).toBe(SAMPLE_SERIES);
-  expect(await appSession().run(SHOWN_PATH)).toBe(pathBefore);
-});
-
-test("keeps a book open at its page when Android's colour contrast changes", async () => {
-  await readSampleBookToPage(appSession(), SAVED_PAGE);
-
-  await changeTheContrast();
-
-  await appSession().waitUntil(ON_THE_BOOK, "the book kept open");
-  expect(
-    await appSession().findWithin(
-      pageCounterAt(SAVED_PAGE),
-      ELEMENT_TIMEOUT_MS,
-    ),
-  ).toBeDefined();
+    await appSession().waitUntil(ON_THE_BOOK, "the book kept open");
+    expect(
+      await appSession().findWithin(
+        pageCounterAt(SAVED_PAGE),
+        ELEMENT_TIMEOUT_MS,
+      ),
+    ).toBeDefined();
+  });
 });

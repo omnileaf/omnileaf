@@ -5,6 +5,7 @@ import {
   folderStandIn,
   standInName,
   standInNumberFor,
+  writerStandIn,
 } from "./stand-ins";
 
 test("names a series by its stand-in number, with at least two digits", () => {
@@ -68,4 +69,11 @@ test("gives the same file name the same stand-in every time", () => {
 
 test("names a file without an extension by its stand-in alone", () => {
   expect(fileStandIn("Sample Series 01 v02")).toMatch(/^File \d{2,3}$/);
+});
+
+test("names a writer by a number drawn from their name, so they keep it on every screen", () => {
+  const first = writerStandIn("Author A");
+
+  expect(first).toMatch(/^Writer \d{2,3}$/);
+  expect(writerStandIn("Author A")).toBe(first);
 });

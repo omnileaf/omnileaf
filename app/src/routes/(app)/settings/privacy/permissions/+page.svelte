@@ -38,7 +38,7 @@
     readonly icon: Glyph;
     readonly iconName: IconName;
     readonly label: string;
-    readonly description: string;
+    readonly description: string | undefined;
     readonly state: PermissionState | undefined;
   }
 
@@ -77,11 +77,8 @@
       icon: Folder,
       iconName: "folder",
       label: m.permissions_folders(),
-      description: foldersDescription(
-        data.appInfo.platform,
-        data.linkedFolders,
-      ),
-      state: foldersState(data.linkedFolders),
+      description: foldersDescription(data.folderCount),
+      state: foldersState(data.folderCount),
     },
     {
       icon: Bell,
@@ -154,15 +151,10 @@
         <span aria-hidden="true" class={TILE}>
           <Settings size={ICON_SIZE} />
         </span>
-        <span class="flex grow basis-permission-reason flex-col gap-2xs">
-          <span class="font-semibold android:font-regular desktop:text-callout">
-            {label}
-          </span>
-          <span
-            class="text-detail text-muted android:text-native-row-subtitle/native-row-subtitle"
-          >
-            {m.permissions_open_help()}
-          </span>
+        <span
+          class="grow basis-permission-reason font-semibold android:font-regular desktop:text-callout"
+        >
+          {label}
         </span>
         <ExternalLink
           size={ICON_SIZE}
@@ -217,11 +209,16 @@
           >
             {row.label}
           </span>
-          <span
-            class={["text-muted", android.isOn ? ANDROID_LINE : "text-detail"]}
-          >
-            {row.description}
-          </span>
+          {#if row.description !== undefined}
+            <span
+              class={[
+                "text-muted",
+                android.isOn ? ANDROID_LINE : "text-detail",
+              ]}
+            >
+              {row.description}
+            </span>
+          {/if}
         </span>
         {#if row.state !== undefined}
           {#if android.isOn}
