@@ -12,7 +12,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
-  import { endsOnBack } from "#lib/page/selection-back.svelte.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
   import PickingToolbar from "#lib/series/PickingToolbar.svelte";
