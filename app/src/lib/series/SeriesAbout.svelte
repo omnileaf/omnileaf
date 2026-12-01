@@ -115,6 +115,7 @@
     onMarkAll,
     onEditDetails,
     underHead,
+    heading = $bindable(),
   }: {
     overview: SeriesOverview;
     details?: SeriesDetails | undefined;
@@ -124,6 +125,7 @@
     onMarkAll: (mark: ReadMark) => Promise<void>;
     onEditDetails: (() => void) | undefined;
     underHead?: Snippet | undefined;
+    heading?: HTMLHeadingElement | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -175,7 +177,7 @@
       isDimmed={isNotConnected}
     />
     <div class={ABOUT_LINES}>
-      <h1 tabindex="-1" class={ABOUT_TITLE}>
+      <h1 bind:this={heading} tabindex="-1" class={ABOUT_TITLE}>
         {overview.title}
       </h1>
       <SeriesCredits
