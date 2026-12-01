@@ -168,7 +168,7 @@ pub(crate) fn announcement(device: &Device, serial: &str, action: &DeviceAction)
             "install the debug app and run the app tests, whose Appium sessions clear its data"
                 .to_owned()
         }
-        (DeviceAction::RunAppTests, true) => "install the debug build over the app with adb install -r, which never uninstalls it, then run the app tests that do not write into the app's data; they still add the sample library folder and change system settings such as display size, volume and language".to_owned(),
+        (DeviceAction::RunAppTests, true) => "install the debug build over the app with adb install -r, which never uninstalls it, keep its data, skip the specs that write or delete the app's files, set a screen lock, move its home folder or leave a linked folder behind, and run the rest, which change and restore display size, text size, bold text and the app's language".to_owned(),
         (DeviceAction::RemoveApp { identifier }, _) => {
             format!("uninstall {identifier}, which deletes its data")
         }
@@ -308,18 +308,17 @@ pub(crate) fn install_over_app(
     let apk_path = apk
         .to_str()
         .with_context(|| format!("read the path {}", apk.display()))?;
-    devices::adb_on(
-        machine,
-        &toolchain.adb(),
-        serial,
-        &["install", "-r", apk_path],
-    )
-    .map(drop)
-    .with_context(|| {
-        format!(
-            "adb install -r of {apk_path} on {serial} failed; the installed app was left as it was"
+    machine
+        .output_of(
+            toolchain.adb().as_os_str(),
+            &["-s", serial, "install", "-r", apk_path],
         )
-    })
+        .map(drop)
+        .map_err(|reason| {
+            anyhow::anyhow!(
+                "adb install -r of {apk_path} on {serial} failed: {reason}; the installed app was left as it was"
+            )
+        })
 }
 
 #[expect(clippy::print_stdout, reason = "progress output for the developer")]
@@ -758,7 +757,7 @@ mod tests {
             lines,
             [
                 "==> Pixel_10_Pro (emulator-5554, emulator): install the debug app and run the app tests, whose Appium sessions clear its data",
-                "==> Test Pixel (R5CX20TESTA, physical device): install the debug build over the app with adb install -r, which never uninstalls it, then run the app tests that do not write into the app's data; they still add the sample library folder and change system settings such as display size, volume and language",
+                "==> Test Pixel (R5CX20TESTA, physical device): install the debug build over the app with adb install -r, which never uninstalls it, keep its data, skip the specs that write or delete the app's files, set a screen lock, move its home folder or leave a linked folder behind, and run the rest, which change and restore display size, text size, bold text and the app's language",
                 "==> Test Pixel (R5CX20TESTA, physical device): uninstall app.example, which deletes its data",
             ]
         );
@@ -794,7 +793,14 @@ mod tests {
                 .push(format!("{name} {}", args.join(" ")));
             self.installs.then(|| "Success\n".to_owned())
         }
+
+        fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
+            self.stdout_of(program, args)
+                .ok_or_else(|| REFUSAL.to_owned())
+        }
     }
+
+    const REFUSAL: &str = "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]";
 
     fn toolchain() -> android::Toolchain {
         android::Toolchain {
@@ -832,9 +838,15 @@ mod tests {
         let installed =
             install_over_app(&machine, &toolchain(), SERIAL, Path::new("/work/app.apk"));
 
+        let message = format!("{:#}", installed.unwrap_err());
         assert_eq!(
-            (installed.is_err(), machine.calls.into_inner()),
             (
+                message.contains(REFUSAL),
+                message.contains("left as it was"),
+                machine.calls.into_inner()
+            ),
+            (
+                true,
                 true,
                 vec![format!("adb -s {SERIAL} install -r /work/app.apk")]
             )
