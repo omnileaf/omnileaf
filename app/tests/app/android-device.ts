@@ -1,3 +1,5 @@
+import { ANDROID_APP_ID } from "./android-settings.ts";
+
 export const ALLOWED_PHYSICAL_SERIAL = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 
 export type DeviceKind = "emulator" | "physical";
@@ -9,6 +11,7 @@ export interface AttachedDevice {
 
 export type Adb = (args: readonly string[]) => Promise<string>;
 
+const MAIN_ACTIVITY = ".MainActivity";
 const EMULATOR_SERIAL = /^emulator-\d+$/;
 const READY_STATE = "device";
 const QEMU_PROPERTIES = ["ro.boot.qemu", "ro.kernel.qemu"];
@@ -88,18 +91,20 @@ export function chooseTestDevice(
   return device;
 }
 
-export function sessionDeviceCapabilities(
+export function appCapabilities(
   device: AttachedDevice,
-  chosenSerial: string | undefined,
+  apk: string,
 ): Readonly<Record<string, unknown>> {
-  if (chosenSerial === undefined) {
-    return {};
-  }
-  const udid = { "appium:udid": chosenSerial };
+  const udid = { "appium:udid": device.serial };
   switch (device.kind) {
     case "emulator":
-      return udid;
+      return { ...udid, "appium:app": apk, "appium:enforceAppInstall": true };
     case "physical":
-      return { ...udid, "appium:noReset": true };
+      return {
+        ...udid,
+        "appium:appPackage": ANDROID_APP_ID,
+        "appium:appActivity": MAIN_ACTIVITY,
+        "appium:noReset": true,
+      };
   }
 }

@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import {
   type AttachedDevice,
+  appCapabilities,
   attachedDevices,
   chooseTestDevice,
-  sessionDeviceCapabilities,
 } from "./android-device.ts";
 
 const EMULATOR: AttachedDevice = { serial: "emulator-5554", kind: "emulator" };
@@ -103,21 +103,36 @@ test("refuses a chosen serial that is not attached", () => {
   ).toThrow(/not attached/);
 });
 
-test("leaves the session to Appium's defaults on the one emulator", () => {
-  expect(sessionDeviceCapabilities(EMULATOR, undefined)).toEqual({});
+const APK = "/work/app-universal-debug.apk";
+
+test("pins an emulator's session to it and installs the build as before", () => {
+  const capabilities = appCapabilities(EMULATOR, APK);
+
+  expect(capabilities).toEqual({
+    "appium:udid": EMULATOR.serial,
+    "appium:app": APK,
+    "appium:enforceAppInstall": true,
+  });
 });
 
-test("starts an emulator's session as before, clearing the app's data", () => {
-  const capabilities = sessionDeviceCapabilities(EMULATOR, EMULATOR.serial);
-
-  expect(capabilities).toEqual({ "appium:udid": EMULATOR.serial });
-});
-
-test("starts a phone's session without clearing the app's data", () => {
-  const capabilities = sessionDeviceCapabilities(PHONE, PHONE.serial);
+test("pins a phone's session to it, keeps its data and installs nothing", () => {
+  const capabilities = appCapabilities(PHONE, APK);
 
   expect(capabilities).toEqual({
     "appium:udid": PHONE.serial,
+    "appium:appPackage": "app.omnileaf",
+    "appium:appActivity": ".MainActivity",
     "appium:noReset": true,
   });
+});
+
+test("gives a phone's session neither the build to install nor the order to enforce it", () => {
+  const capabilities = appCapabilities(PHONE, APK);
+
+  expect(Object.keys(capabilities)).not.toEqual(
+    expect.arrayContaining(["appium:app"]),
+  );
+  expect(Object.keys(capabilities)).not.toEqual(
+    expect.arrayContaining(["appium:enforceAppInstall"]),
+  );
 });

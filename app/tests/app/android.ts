@@ -9,7 +9,8 @@ import {
   ALLOWED_PHYSICAL_SERIAL,
   attachedDevices,
   chooseTestDevice,
-  sessionDeviceCapabilities,
+  type AttachedDevice,
+  appCapabilities,
 } from "./android-device.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
@@ -33,14 +34,12 @@ async function adbOutput(args: readonly string[]): Promise<string> {
   return stdout;
 }
 
-async function chosenDevice(): Promise<Readonly<Record<string, unknown>>> {
-  const serial = process.env.ANDROID_SERIAL;
-  const device = chooseTestDevice(
+async function chosenDevice(): Promise<AttachedDevice> {
+  return chooseTestDevice(
     await attachedDevices(adbOutput),
-    serial,
+    process.env.ANDROID_SERIAL,
     process.env[ALLOWED_PHYSICAL_SERIAL],
   );
-  return sessionDeviceCapabilities(device, serial);
 }
 
 async function clearDeviceLog(): Promise<void> {
@@ -59,18 +58,18 @@ export async function setup(
   project: TestProject,
 ): Promise<() => Promise<void>> {
   const device = await chosenDevice();
+  process.env.ANDROID_SERIAL = device.serial;
   await clearDeviceLog();
   const stopAppium = await startAppium([
     "uiautomator2:chromedriver_autodownload",
   ]);
+  project.provide("androidDeviceKind", device.kind);
   project.provide("appUnderTest", {
     server: APPIUM_URL.href,
     capabilities: {
       platformName: "Android",
       "appium:automationName": "UiAutomator2",
-      "appium:app": APP_PACKAGE,
-      "appium:enforceAppInstall": true,
-      ...device,
+      ...appCapabilities(device, APP_PACKAGE),
       "appium:autoWebview": true,
       "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
     },
