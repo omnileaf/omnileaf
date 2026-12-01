@@ -10,10 +10,10 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use omnileaf_engine::OpenTree;
@@ -34,7 +34,52 @@ pub(crate) struct TreeOfFolder {
     pacing: Pacing,
     opened: Mutex<Vec<PathBuf>>,
     open: InFlight,
+    open_costs: OpenCosts,
     is_lost: AtomicBool,
+}
+
+#[derive(Default)]
+pub(crate) struct OpenCosts {
+    opens: AtomicU64,
+    total_nanos: AtomicU64,
+    worst_nanos: AtomicU64,
+}
+
+impl OpenCosts {
+    fn record(&self, cost: Duration) {
+        let nanos = u64::try_from(cost.as_nanos()).unwrap_or(u64::MAX);
+        self.opens.fetch_add(1, Ordering::Relaxed);
+        self.total_nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.worst_nanos.fetch_max(nanos, Ordering::Relaxed);
+    }
+
+    fn mean(&self) -> Duration {
+        let opens = self.opens.load(Ordering::Relaxed).max(1);
+        Duration::from_nanos(self.total_nanos.load(Ordering::Relaxed) / opens)
+    }
+
+    fn worst(&self) -> Duration {
+        Duration::from_nanos(self.worst_nanos.load(Ordering::Relaxed))
+    }
+}
+
+impl fmt::Display for OpenCosts {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "one open waited {:?} on average and {:?} at worst over {} opens, the warm-up pass included",
+            self.mean(),
+            self.worst(),
+            self.opens.load(Ordering::Relaxed)
+        )
+    }
+}
+
+fn wait_out(latency: Duration) {
+    let deadline = Instant::now() + latency;
+    while Instant::now() < deadline {
+        thread::yield_now();
+    }
 }
 
 struct WrittenLibrary {
@@ -99,6 +144,7 @@ impl TreeOfFolder {
             pacing: Pacing::of(opening),
             opened: Mutex::new(Vec::new()),
             open: InFlight::new(),
+            open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
         })
     }
@@ -137,6 +183,10 @@ impl TreeOfFolder {
         std::mem::take(&mut self.opened.lock().unwrap())
     }
 
+    pub(crate) fn open_costs(&self) -> &OpenCosts {
+        &self.open_costs
+    }
+
     pub(crate) fn take_most_open_at_once(&self) -> u64 {
         self.open.take_most_at_once()
     }
@@ -150,7 +200,7 @@ impl TreeOfFolder {
         match self.pacing {
             Pacing::Immediately => Ok(()),
             Pacing::After(latency) => {
-                thread::sleep(latency);
+                wait_out(latency);
                 Ok(())
             }
             Pacing::UntilInCompany(deadline) => {
@@ -189,7 +239,10 @@ impl Storage for TreeOfFolder {
     fn open(&self, file: &Path) -> io::Result<File> {
         self.opened.lock().unwrap().push(file.to_path_buf());
         let _open = self.open.enter();
-        self.wait_to_open()
+        let waiting = Instant::now();
+        let waited = self.wait_to_open();
+        self.open_costs.record(waiting.elapsed());
+        waited
             .and_then(|()| self.on_device(file))
             .and_then(|on_device| LocalStorage.open(&on_device))
     }
