@@ -291,21 +291,6 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     );
   });
 
-  test("gives a started chapter an 80px row with its bar 12px above the row's end", async ({
-    page,
-  }) => {
-    await page.goto(VOLUME_PAGE);
-    const started = chapterRows(page).filter({ hasText: "Page 11 of 28" });
-
-    const row = await boxOf(started);
-    const bar = await boxOf(started.getByRole("progressbar"));
-
-    expect(row.height).toBeCloseTo(80, 0);
-    expect(
-      Math.abs(row.y + row.height - (bar.y + bar.height) - 12),
-    ).toBeLessThanOrEqual(1);
-  });
-
   test("draws no progress bars on its chapters while they're being picked", async ({
     page,
   }) => {

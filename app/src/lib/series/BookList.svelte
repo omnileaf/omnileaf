@@ -29,7 +29,6 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { bookActions } from "./book-actions";
-  import { progressOf } from "./book-reading";
   import type { BookRows } from "./book-listing";
   import BookMenu from "./BookMenu.svelte";
   import BookRowText from "./BookRowText.svelte";
@@ -68,7 +67,6 @@
     readonly surface: string;
     readonly progress: "beside" | "below";
     readonly pickingProgress: "beside" | "none";
-    readonly startedRow: string;
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
     readonly isSwipeCapsule: boolean;
@@ -83,7 +81,6 @@
       surface: "bg-native-group",
       progress: "beside",
       pickingProgress: "beside",
-      startedRow: "",
       more: "menu",
       longPress: "menu",
       isSwipeCapsule: true,
@@ -96,7 +93,6 @@
       surface: "bg-native-grouped-ground",
       progress: "below",
       pickingProgress: "none",
-      startedRow: "min-block-book-row-progress!",
       more: "sheet",
       longPress: "pick",
       isSwipeCapsule: false,
@@ -482,7 +478,6 @@
             look="row"
             class={[
               "self-stretch min-inline-none",
-              progressOf(book) !== undefined && phone.startedRow,
               ROW_FOCUS_RING,
               whyAway !== undefined && "text-start",
             ]}
