@@ -13,8 +13,8 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
-
-const LONG_FOLDER_NAME = "A long folder of comics and manga ".repeat(4).trim();
+import { LONG_FOLDER_NAME } from "./long-folders.ts";
+import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
 function linkedFolders(
   folders: readonly { name: string; location: string }[],
@@ -69,29 +69,6 @@ async function openPermissions(page: Page): Promise<void> {
 
 function rows(page: Page) {
   return page.getByRole("list", { name: "Permissions" }).getByRole("listitem");
-}
-
-function rowsHoldingTheirText(page: Page): Promise<string[]> {
-  return page
-    .getByRole("list", { name: "Permissions" })
-    .getByRole("listitem")
-    .evaluateAll((items) =>
-      items
-        .filter((item) => {
-          const row = item.getBoundingClientRect();
-          return [...item.querySelectorAll("span")].some((part) => {
-            const box = part.getBoundingClientRect();
-            return (
-              box.width > 0 &&
-              (box.left < row.left - 0.5 ||
-                box.right > row.right + 0.5 ||
-                box.bottom > row.bottom + 0.5 ||
-                part.scrollWidth > part.clientWidth + 1)
-            );
-          });
-        })
-        .map((item) => item.textContent.trim()),
-    );
 }
 
 test.beforeEach(() => {
@@ -217,11 +194,36 @@ for (const platform of ["windows", "android"] as const) {
       await openPermissions(page);
 
       await expect(rows(page).first()).toHaveText(
-        "Folders No folder linked Not asked yet",
+        "Folders No folders linked Not asked yet",
       );
     });
   });
 }
+
+test.describe("when the folders can't be read", () => {
+  test.use({
+    backend: {
+      ...backendOn("android"),
+      libraryFolders: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the folders could not be read",
+        });
+      },
+    },
+  });
+
+  test("leaves the Folders row with no line under it and no status", async ({
+    page,
+  }) => {
+    await openPermissions(page);
+
+    await expect(rows(page).first()).toHaveText("Folders");
+    await expect(rows(page).first().locator("[data-slot=state]")).toHaveCount(
+      0,
+    );
+  });
+});
 
 test.describe("with three folders of long names and the largest text", () => {
   test.use({ backend: backendOn("android", LONG_NAMED_FOLDERS) });
@@ -234,9 +236,10 @@ test.describe("with three folders of long names and the largest text", () => {
     await openPermissions(page);
 
     await expect(rows(page).first()).toHaveText("Folders 3 folders Allowed");
-    await expect(page.getByText("A long folder")).toHaveCount(0);
+    await expect(page.getByText(LONG_FOLDER_NAME)).toHaveCount(0);
     expect(await sidewaysOverflow(page, "body")).toEqual([]);
-    expect(await rowsHoldingTheirText(page)).toEqual([]);
+    expect(await textClippedUnmarked(page)).toEqual([]);
+    expect(await overlaps(page)).toEqual([]);
   });
 });
 

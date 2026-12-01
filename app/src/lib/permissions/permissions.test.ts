@@ -10,7 +10,7 @@ import {
   systemSettingsLabel,
 } from "./permissions";
 
-const LINKED = ["Comics", "Manga", "Old comics"];
+const LINKED = 3;
 
 describe("the summary in Privacy and security", () => {
   test("says folders are allowed once one is linked", () => {
@@ -20,7 +20,7 @@ describe("the summary in Privacy and security", () => {
   });
 
   test("says nothing was asked before a folder is linked", () => {
-    expect(permissionsSummary([])).toBe("Nothing asked yet");
+    expect(permissionsSummary(0)).toBe("Nothing asked yet");
   });
 
   test("says nothing while the folders can't be read", () => {
@@ -34,7 +34,7 @@ describe("the folders row", () => {
   });
 
   test("is not asked before a folder is linked", () => {
-    expect(foldersState([])).toBe("notAsked");
+    expect(foldersState(0)).toBe("notAsked");
   });
 
   test("shows no state while the folders can't be read", () => {
@@ -42,20 +42,12 @@ describe("the folders row", () => {
   });
 
   test("counts the linked folders", () => {
-    expect(foldersDescription(["Comics"])).toBe("1 folder");
+    expect(foldersDescription(1)).toBe("1 folder");
     expect(foldersDescription(LINKED)).toBe("3 folders");
   });
 
-  test("says no folder is linked before one is", () => {
-    expect(foldersDescription([])).toBe("No folder linked");
-  });
-
-  test("never names a folder", () => {
-    const longName = "Comics ".repeat(20).trim();
-
-    expect(foldersDescription([longName, "Manga", "Old comics"])).toBe(
-      "3 folders",
-    );
+  test("says no folders are linked before one is", () => {
+    expect(foldersDescription(0)).toBe("No folders linked");
   });
 
   test("says nothing while the folders can't be read", () => {

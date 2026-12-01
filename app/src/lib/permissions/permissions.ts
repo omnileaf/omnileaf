@@ -13,7 +13,7 @@ export interface PermissionRowWords {
   readonly state: PermissionState | undefined;
 }
 
-export type LinkedFolders = readonly string[] | undefined;
+export type LinkedFolderCount = number | undefined;
 
 const SYSTEM_SETTINGS_LABELS = {
   android: m.permissions_open_android,
@@ -23,37 +23,37 @@ const SYSTEM_SETTINGS_LABELS = {
   linux: undefined,
 } satisfies Record<Platform, (() => string) | undefined>;
 
-export async function linkedFolderNames(): Promise<LinkedFolders> {
+export async function linkedFolderCount(): Promise<LinkedFolderCount> {
   const folders = await readFolderList(commands.libraryFolders);
-  return folders.kind === "loaded"
-    ? folders.linked.map((folder) => folder.name)
-    : undefined;
+  return folders.kind === "loaded" ? folders.linked.length : undefined;
 }
 
-export function permissionsSummary(linked: LinkedFolders): string {
+export function permissionsSummary(linked: LinkedFolderCount): string {
   if (linked === undefined) {
     return "";
   }
-  return linked.length > 0
+  return linked > 0
     ? m.permissions_summary_folders_allowed()
     : m.permissions_summary_nothing_asked();
 }
 
 export function foldersState(
-  linked: LinkedFolders,
+  linked: LinkedFolderCount,
 ): PermissionState | undefined {
   if (linked === undefined) {
     return undefined;
   }
-  return linked.length > 0 ? "allowed" : "notAsked";
+  return linked > 0 ? "allowed" : "notAsked";
 }
 
-export function foldersDescription(linked: LinkedFolders): string | undefined {
+export function foldersDescription(
+  linked: LinkedFolderCount,
+): string | undefined {
   if (linked === undefined) {
     return undefined;
   }
-  return linked.length > 0
-    ? m.settings_folder_count({ count: linked.length })
+  return linked > 0
+    ? m.settings_folder_count({ count: linked })
     : m.permissions_folders_none();
 }
 

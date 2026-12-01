@@ -1485,7 +1485,7 @@
   "permissions_summary_nothing_asked": "Nothing asked yet",
   "permissions_intro": "Omnileaf asks only when a feature needs it.",
   "permissions_folders": "Folders",
-  "permissions_folders_none": "No folder linked",
+  "permissions_folders_none": "No folders linked",
   "permissions_notifications": "Notifications",
   "permissions_notifications_updates_help": "For updates and finished downloads.",
   "permissions_not_allowed": "Not allowed",
