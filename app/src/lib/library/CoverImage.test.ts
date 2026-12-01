@@ -93,6 +93,6 @@ test.each<[string, Platform, typeof PHONE]>([
 
   expect([
     fill.backgroundImage.includes("repeating-linear-gradient"),
-    icon,
-  ]).toEqual([true, null]);
+    icon === null ? undefined : getComputedStyle(icon).display,
+  ]).toEqual([true, "none"]);
 });
