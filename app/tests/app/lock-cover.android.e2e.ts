@@ -11,7 +11,7 @@ import {
   mainNavigationLink,
   settingsRow,
   shownPage,
-  useAppSession,
+  useEmulatorAppSession,
 } from "./app-session.ts";
 import { segmentedOption } from "./segmented-control.ts";
 import { type Locator, pollUntil, xpath } from "./webdriver.ts";
@@ -48,7 +48,7 @@ const IS_LOCK_OFF = `return !${LOCK_SWITCH_IS_ON};`;
 
 const fontScale = androidSetting("system", "font_scale");
 
-const appSession = useAppSession();
+const appSession = useEmulatorAppSession();
 
 let fontScaleBefore: string | undefined;
 let lockScreenBefore: string | undefined;

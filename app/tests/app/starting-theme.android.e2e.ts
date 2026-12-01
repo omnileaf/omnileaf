@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { openSettingsPage, useAppSession } from "./app-session.ts";
+import { openSettingsPage, useEmulatorAppSession } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
 import { openFromTheLauncher } from "./icon-action-intent.ts";
 import { followRestartedApp } from "./restarted-app.ts";
@@ -32,7 +32,7 @@ type AppNightMode = "night" | "notnight";
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useEmulatorAppSession();
 
 let phoneNightModeBefore: PhoneNightMode | undefined;
 

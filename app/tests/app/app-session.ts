@@ -138,3 +138,16 @@ export function useAppSession(): () => Session {
 
   return appSession;
 }
+
+/** For specs that write into the app's data, change the phone's lock or install the build themselves, which only an emulator may have done to it. */
+export function useEmulatorAppSession(): () => Session {
+  if (inject("androidDeviceKind") !== "physical") {
+    return useAppSession();
+  }
+  beforeEach(({ skip }) => {
+    skip("it would change what is on a physical device beyond the test build");
+  });
+  return () => {
+    throw new Error("a physical device starts no session for this spec");
+  };
+}

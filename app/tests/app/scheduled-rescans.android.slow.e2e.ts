@@ -10,7 +10,7 @@ import {
   mainNavigationLink,
   openLibraryPage,
   settingsRow,
-  useAppSession,
+  useEmulatorAppSession,
 } from "./app-session.ts";
 import { createSampleLibrary } from "./sample-library.ts";
 import { type Locator, xpath } from "./webdriver.ts";
@@ -38,7 +38,7 @@ const LIBRARY_PAGE = xpath("//main");
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useEmulatorAppSession();
 
 async function adbShell(command: string): Promise<void> {
   await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });

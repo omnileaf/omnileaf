@@ -8,7 +8,7 @@ import type { LockAfter } from "../../src/lib/ipc/bindings.ts";
 import {
   mainNavigationLink,
   openLibraryPage,
-  useAppSession,
+  useEmulatorAppSession,
 } from "./app-session.ts";
 import { followRestartedApp } from "./restarted-app.ts";
 import { xpath } from "./webdriver.ts";
@@ -29,7 +29,7 @@ const COUNT_TIMES = `return document.querySelectorAll("main [role='radiogroup']"
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useEmulatorAppSession();
 
 async function asTheApp(command: string): Promise<void> {
   await run("adb", ["shell", "run-as", APP_ID, "sh", "-c", `'${command}'`], {
