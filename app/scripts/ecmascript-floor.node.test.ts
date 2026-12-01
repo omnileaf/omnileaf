@@ -14,6 +14,26 @@ test("names syntax the floor's engine cannot parse", () => {
   ]);
 });
 
+test("names a set operation on a value whose type it cannot see", () => {
+  expect(
+    newerThanTheFloor("export const join = (a, b) => a.union(b);"),
+  ).toEqual(["1:31 ES2025 'Set.prototype.union' method is forbidden."]);
+});
+
+test("names a string method on a value whose type it cannot see", () => {
+  expect(
+    newerThanTheFloor("export const isWhole = (s) => s.isWellFormed();"),
+  ).toEqual([
+    "1:31 ES2024 'String.prototype.isWellFormed' method is forbidden.",
+  ]);
+});
+
+test("passes an iterator-helper name on a value whose type it cannot see", () => {
+  expect(
+    newerThanTheFloor("export const same = (xs) => xs.map((x) => x);"),
+  ).toEqual([]);
+});
+
 test("passes the APIs the floor's engine has", () => {
   expect(
     newerThanTheFloor(
