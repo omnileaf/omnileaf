@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, inject } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+} from "vitest";
 
 import type { AppUnderTest } from "./app-under-test.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
@@ -137,4 +144,13 @@ export function useAppSession(): () => Session {
   }
 
   return appSession;
+}
+
+export function describeOnEmulator(
+  name: string,
+  body: (appSession: () => Session) => void,
+): void {
+  describe.skipIf(inject("androidDeviceKind") === "physical")(name, () => {
+    body(useAppSession());
+  });
 }

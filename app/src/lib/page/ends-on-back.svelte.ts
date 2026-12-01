@@ -2,9 +2,9 @@ import { untrack } from "svelte";
 
 import { holdBack } from "#lib/navigation/overlay-back.ts";
 
-export function endsOnBack(isSelecting: () => boolean, end: () => void): void {
+export function endsOnBack(isOn: () => boolean, end: () => void): void {
   $effect(() => {
-    if (!isSelecting()) {
+    if (!isOn()) {
       return;
     }
     return untrack(() => holdBack(end));

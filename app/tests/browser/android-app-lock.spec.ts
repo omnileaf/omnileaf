@@ -21,7 +21,7 @@ const CARD_RADIUS = "28px";
 const CARD_ROW_PX = 56;
 const TIMES_GAP_PX = 21;
 const LIGHT_SURFACE_FIELD = "rgb(219, 229, 220)";
-const DARK_SURFACE_FIELD = "rgb(31, 39, 33)";
+const DARK_SURFACE_FIELD = "rgb(31, 40, 34)";
 const NOTE = /^Asks for your fingerprint, face or screen lock/;
 const ONLY_WHEN_ON = "Available when app lock is on.";
 

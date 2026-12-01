@@ -39,7 +39,7 @@ const KIT: Record<Theme, KitSegmentColours> = {
   dark: {
     focusRing: "rgb(180, 204, 187)",
     restLayer: "rgba(164, 174, 165, 0.1)",
-    chosenLayer: "rgba(0, 57, 29, 0.1)",
+    chosenLayer: "rgba(31, 72, 51, 0.1)",
     disabledFill: "rgba(222, 232, 223, 0.1)",
     disabledLabel: "rgba(222, 232, 223, 0.38)",
   },

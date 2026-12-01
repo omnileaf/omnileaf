@@ -34,7 +34,9 @@
 
 <div
   role="img"
-  aria-label={m.series_cover({ title })}
+  aria-label={cover.kind === "standIn" && isAndroidPhone
+    ? m.series_cover_stand_in({ title })
+    : m.series_cover({ title })}
   class={[
     "relative flex items-center justify-center overflow-hidden rounded-series-cover bg-chip text-muted shadow-native-series-cover",
     ABOUT_COVER,
