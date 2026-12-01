@@ -37,7 +37,7 @@
 <h1
   tabindex="-1"
   class={[
-    !isFlush && "touch:max-medium:ps-xs",
+    !isFlush && "android:max-medium:-ms-xs touch:max-medium:ps-xs",
     "heading-stacked:wrap-anywhere",
     look,
   ]}
