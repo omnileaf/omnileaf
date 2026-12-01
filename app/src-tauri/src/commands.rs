@@ -58,7 +58,7 @@ use crate::{
     system_bold_text,
     system_clock::{self, SystemClock},
     system_contrast::{self, SystemContrast},
-    system_settings, system_sign_in,
+    system_reduced_motion, system_settings, system_sign_in,
     tray::{TrayItemChosen, TrayMenu},
     update_notices::{self, UpdateNoticeTurning, UpdateNoticeWords, UpdateNotices},
     version_details,
@@ -104,6 +104,7 @@ macro_rules! app_commands {
             turn_update_notices_off,
             remember_update_notice_words,
             watch_system_bold_text,
+            watch_system_reduced_motion,
             wallpaper_colours,
             accent_colours,
             capture_volume_keys,
@@ -680,6 +681,15 @@ async fn remember_update_notice_words(
 #[specta::specta]
 async fn watch_system_bold_text(app: AppHandle, on_change: Channel<bool>) -> Result<(), IpcError> {
     system_bold_text::watch(&app, on_change).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn watch_system_reduced_motion(
+    app: AppHandle,
+    on_change: Channel<bool>,
+) -> Result<(), IpcError> {
+    system_reduced_motion::watch(&app, on_change).await
 }
 
 #[tauri::command]

@@ -54,6 +54,7 @@ mod system_bars;
 mod system_bold_text;
 mod system_clock;
 mod system_contrast;
+mod system_reduced_motion;
 mod system_settings;
 mod system_sign_in;
 mod tls_provider;
@@ -196,6 +197,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(system_contrast::plugin())
         .plugin(system_app_language::plugin())
         .plugin(system_bold_text::plugin())
+        .plugin(system_reduced_motion::plugin())
         .plugin(system_clock::plugin())
         .plugin(wallpaper_colours::plugin())
         .plugin(back_navigation::plugin())
