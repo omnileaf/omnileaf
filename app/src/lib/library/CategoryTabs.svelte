@@ -137,7 +137,10 @@
     followedTab = chosen;
     if (onPhone) {
       strip.scrollBy({
-        left: stepToCentre(strip, tab),
+        left:
+          look.followsChosen === "centre"
+            ? stepToCentre(strip, tab)
+            : stepIntoView(strip, tab),
         behavior:
           isChange && animations.moves("navigation") ? "smooth" : "auto",
       });
