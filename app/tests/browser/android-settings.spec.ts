@@ -428,7 +428,10 @@ test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     const intros = [
-      ["/settings/privacy/permissions", /^Omnileaf asks for each one/],
+      [
+        "/settings/privacy/permissions",
+        /^Omnileaf asks only when a feature needs it/,
+      ],
       ["/settings/general/language", /^Changes straight away/],
       ["/settings/about/licences", /^The packages this build/],
     ] as const;
