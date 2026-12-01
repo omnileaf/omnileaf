@@ -3,4 +3,4 @@ type: fix
 area: settings
 credit: [kaiserbh]
 ---
-On Android, the app now stops its animations the moment you turn on Remove animations, with no restart.
+On Android, the app now follows Remove animations the moment you turn it on or off, with no restart.
