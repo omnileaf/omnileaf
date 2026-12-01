@@ -1,0 +1,219 @@
+import { expect, test } from "vitest";
+
+import type {
+  FolderScanState,
+  LibraryFolder,
+  ScanTask,
+} from "#lib/ipc/bindings.ts";
+
+import {
+  type FolderScanFollower,
+  type FolderScanSource,
+  followFolderScans,
+  type ScanId,
+} from "./folder-scans";
+import { Rescans } from "./rescans.svelte";
+
+type RescanStep = Extract<ScanTask, { kind: "rescanning" }>["step"];
+
+const COMICS = {
+  id: "2" as LibraryFolder["id"],
+  kind: "linked",
+  name: "Sample Comics",
+  location: "/media/Sample Comics",
+  isAvailable: true,
+} satisfies LibraryFolder;
+const MANGA = { ...COMICS, id: "3" as LibraryFolder["id"], name: "Manga" };
+
+const READING: RescanStep = {
+  kind: "running",
+  count: { stage: "reading", scanned: 2, total: 7 },
+};
+const UP_TO_DATE: RescanStep = {
+  kind: "finished",
+  result: {
+    id: COMICS.id,
+    name: COMICS.name,
+    outcome: {
+      kind: "rescanned",
+      added: 0,
+      updated: 0,
+      moved: 0,
+      removed: 0,
+      unreadableBooks: 0,
+      unsupportedBooks: 0,
+      unreadableFolders: 0,
+    },
+  },
+};
+
+function rescanOf(
+  folder: LibraryFolder,
+  scan: number,
+  revision: number,
+  step: RescanStep,
+): FolderScanState {
+  return {
+    scan: scan as ScanId,
+    revision,
+    task: { kind: "rescanning", folder: folder.id, step },
+  };
+}
+
+class HeldSource implements FolderScanSource {
+  readonly asked: string[] = [];
+  readonly forgotten: ScanId[][] = [];
+  told: (state: FolderScanState) => void = () => undefined;
+  #listening = Promise.withResolvers<undefined>();
+  #reading = Promise.withResolvers<readonly FolderScanState[]>();
+
+  readonly read = (): Promise<readonly FolderScanState[]> => {
+    this.asked.push("read");
+    return this.#reading.promise;
+  };
+
+  readonly listen = async (
+    onState: (state: FolderScanState) => void,
+  ): Promise<() => void> => {
+    this.asked.push("listen");
+    await this.#listening.promise;
+    this.told = onState;
+    return () => {
+      this.asked.push("unlisten");
+    };
+  };
+
+  readonly forget = (scans: ScanId[]): Promise<void> => {
+    this.forgotten.push(scans);
+    return Promise.resolve();
+  };
+
+  listened(): void {
+    this.#listening.resolve(undefined);
+  }
+
+  answerRead(states: readonly FolderScanState[]): void {
+    this.#reading.resolve(states);
+  }
+}
+
+class HeardStates implements FolderScanFollower {
+  readonly heard: FolderScanState[] = [];
+  finishedShown: readonly ScanId[] = [];
+
+  follow(state: FolderScanState): void {
+    this.heard.push(state);
+  }
+}
+
+function rescansOf(...listed: LibraryFolder[]): Rescans {
+  return new Rescans(
+    () => new Promise(() => undefined),
+    () => new Promise(() => undefined),
+    (id) => listed.find((folder) => folder.id === id),
+  );
+}
+
+async function settled(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
+test("listens before it reads, so no state falls between the two", async () => {
+  const source = new HeldSource();
+  followFolderScans(source, []);
+  await settled();
+  const beforeListening = [...source.asked];
+
+  source.listened();
+  await settled();
+
+  expect(beforeListening).toEqual(["listen"]);
+  expect(source.asked).toEqual(["listen", "read"]);
+});
+
+test("stops listening once it is stopped before the listener was set up", async () => {
+  const source = new HeldSource();
+  const stop = followFolderScans(source, []);
+  await settled();
+
+  stop();
+  source.listened();
+  await settled();
+
+  expect(source.asked).toEqual(["listen", "unlisten"]);
+});
+
+test("forgets the ended scans its followers showed once it is stopped", () => {
+  const source = new HeldSource();
+  const follower = new HeardStates();
+  follower.finishedShown = [4 as ScanId];
+  const stop = followFolderScans(source, [follower]);
+
+  stop();
+
+  expect(source.forgotten).toEqual([[4]]);
+});
+
+test("asks for the list again once per ended scan it hears and once per read", async () => {
+  const source = new HeldSource();
+  let reloads = 0;
+  followFolderScans(source, [], {
+    onEnded: () => {
+      reloads += 1;
+    },
+  });
+  source.listened();
+  await settled();
+  source.answerRead([
+    rescanOf(COMICS, 1, 2, UP_TO_DATE),
+    rescanOf(MANGA, 2, 3, UP_TO_DATE),
+  ]);
+  await settled();
+
+  source.told(rescanOf(COMICS, 3, 4, READING));
+  source.told(rescanOf(COMICS, 3, 5, UP_TO_DATE));
+
+  expect(reloads).toBe(2);
+});
+
+test("ends a rescan it showed once it ends, though its folder is gone from the list", () => {
+  const rescans = rescansOf();
+  rescans.status = { kind: "reading", scanned: 2, total: 7, folder: COMICS };
+
+  rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
+
+  expect([rescans.status.kind, rescans.isBusy]).toEqual(["idle", false]);
+});
+
+test("shows a rescan of another folder than the one it showed", () => {
+  const rescans = rescansOf(COMICS, MANGA);
+  rescans.follow(rescanOf(COMICS, 1, 1, UP_TO_DATE));
+
+  rescans.follow(rescanOf(MANGA, 2, 2, READING));
+
+  expect(rescans.status).toEqual({
+    kind: "reading",
+    scanned: 2,
+    total: 7,
+    folder: MANGA,
+  });
+});
+
+test("keeps a rescan's newer state over an older one heard after it", () => {
+  const rescans = rescansOf(COMICS);
+
+  rescans.follow(rescanOf(COMICS, 1, 3, UP_TO_DATE));
+  rescans.follow(rescanOf(COMICS, 1, 2, READING));
+
+  expect(rescans.status.kind).toBe("finished");
+});
+
+test("marks only the ended rescans it showed as shown", () => {
+  const rescans = rescansOf(COMICS);
+
+  rescans.follow(rescanOf(COMICS, 1, 1, READING));
+  rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
+  rescans.follow(rescanOf(COMICS, 2, 3, READING));
+
+  expect(rescans.finishedShown).toEqual([1]);
+});

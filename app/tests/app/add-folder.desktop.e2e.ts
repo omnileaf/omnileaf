@@ -152,6 +152,19 @@ test("adds a folder from Settings › Library and lists it there", async () => {
   expect(await listed.text()).toBe(SAMPLE_LIBRARY.name);
 });
 
+test("tells how an add ended on coming back to Settings › Library after leaving it mid-scan", async () => {
+  await openLibrarySettings();
+  await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
+  await openLibraryPage(appSession());
+
+  await openLibrarySettings();
+
+  const report = await appSession().waitFor(FINISHED_SCAN_REPORT);
+  expect(await report.text()).toBe(SCAN_REPORT);
+  const listed = await appSession().waitFor(LINKED_FOLDER_NAMES);
+  expect(await listed.text()).toBe(SAMPLE_LIBRARY.name);
+});
+
 test("removes a folder from Settings › Library once its Undo is dismissed", async () => {
   await openLibrarySettings();
   await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
