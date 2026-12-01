@@ -167,9 +167,6 @@
   const isTargetReady = $derived(
     cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
   );
-  const held = $derived(
-    spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
-  );
   const edgeCells = $derived(
     edgesAround(
       edges.map(({ at }) => at),
@@ -240,6 +237,9 @@
   const loadingInSpread = $derived(spread.find((index) => !isReady(index)));
   const failedInSpread = $derived(spread.find((index) => failed.has(index)));
   const isAtRest = $derived(flight === undefined && slide === 0);
+  const held = $derived(
+    spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
+  );
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
