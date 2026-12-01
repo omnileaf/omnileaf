@@ -140,11 +140,13 @@
     );
   }
 
-  function showChapterFolder(): void {
-    if (chapterInFolder !== null) {
-      showBookFile(chapterInFolder.id, notices);
-    }
-  }
+  const showChapterFolder = $derived(
+    isAndroidPhone && chapterInFolder !== null
+      ? () => {
+          showBookFile(chapterInFolder.id, notices);
+        }
+      : undefined,
+  );
 
   function choose(change: ListingChange): void {
     chosen = { volume: volumeKey, change: { ...chosenHere, ...change } };
@@ -180,7 +182,7 @@
     onEditDetails={undefined}
     showFolder={{
       label: showFolderLabel(data.appInfo.platform),
-      onShow: isAndroidPhone ? showChapterFolder : undefined,
+      onShow: showChapterFolder,
     }}
     backToSeries={overview}
     restingPlacement="folded"

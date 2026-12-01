@@ -123,7 +123,6 @@ export class RowSwipe {
     return travel === 0 || this.canSwipe(side) ? movedRight : 0;
   }
 
-  /** Returns what letting go of the row would do now, without letting go. */
   letGoOutcome(key: string, action: OpenAction = FIXED_ACTION): SwipeOutcome {
     const press = this.#press;
     if (press?.key !== key || !this.isDragging) {

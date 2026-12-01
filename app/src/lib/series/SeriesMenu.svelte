@@ -22,8 +22,8 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { type BarPlacement, menuChip } from "./series-chip.ts";
   import type { MarkAllWords } from "./mark-all-words.ts";
+  import { type BarPlacement, menuChip } from "./series-chip.ts";
 
   const ICON_SIZE = 20;
   const ITEM_ICON_SIZE = 16;
