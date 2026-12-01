@@ -1067,6 +1067,24 @@ export function sampleBackend(
     library[library.indexOf(series)] = { ...series, books };
   }
 
+  function markBookRead(id: string): void {
+    const { series, index } = bookWith(id);
+    const before = series.books[index]?.reading;
+    if (before !== undefined && before.state !== "read") {
+      readingBeforeMarked.set(id, before);
+    }
+    setReading(id, { state: "read" });
+  }
+
+  function markBookUnread(id: string): void {
+    setReading(
+      id,
+      readingBeforeMarked.get(id) ??
+        progress.markedUnread(id) ?? { state: "notStarted" },
+    );
+    readingBeforeMarked.delete(id);
+  }
+
   function booksOfTarget(target: RemovalTarget): BookOfSeries[] {
     if (target.kind === "book") {
       const found = locateBook(target.id);
@@ -2060,14 +2078,11 @@ export function sampleBackend(
           : { kind: "copied", files: 1 },
     markBooks: (books, mark) => {
       for (const id of books) {
-        setReading(
-          id,
-          mark === "read"
-            ? { state: "read" }
-            : (readingBeforeMarked.get(id) ??
-                progress.markedUnread(id) ?? { state: "notStarted" }),
-        );
-        readingBeforeMarked.delete(id);
+        if (mark === "read") {
+          markBookRead(id);
+        } else {
+          markBookUnread(id);
+        }
       }
       events.emit("library-changed", null);
       return null;
