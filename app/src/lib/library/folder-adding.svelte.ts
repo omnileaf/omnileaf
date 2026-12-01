@@ -13,6 +13,7 @@ import { m } from "#lib/paraglide/messages.js";
 import type { AddFolder } from "./add-folder";
 import {
   type FolderScanFollower,
+  isNothingFound,
   type ScanId,
   ShownScan,
   stepOf,
@@ -160,7 +161,10 @@ export class FolderAdding implements FolderScanFollower {
     switch (step.kind) {
       case "running":
         this.beingAdded = beingAdded ?? undefined;
-        this.#followed = stepOf(step.count);
+        this.#followed =
+          beingAdded === null && isNothingFound(step.count)
+            ? { kind: "adding" }
+            : stepOf(step.count);
         return;
       case "finished":
         this.beingAdded = undefined;

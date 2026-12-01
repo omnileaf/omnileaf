@@ -41,6 +41,10 @@ export function hasEnded(task: ScanTask): boolean {
   return task.step.kind !== "running";
 }
 
+export function isNothingFound(count: ScanCount): boolean {
+  return count.stage === "finding" && count.found === 0;
+}
+
 export function stepOf(count: ScanCount): ScanStep {
   return count.stage === "finding"
     ? { kind: "finding", found: count.found }

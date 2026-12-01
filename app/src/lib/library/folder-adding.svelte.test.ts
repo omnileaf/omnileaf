@@ -148,3 +148,17 @@ test("shows the failure notice of an add that failed while it was followed", () 
     expect.objectContaining({ title: "Couldn't read that folder" }),
   );
 });
+
+test("shows a scan as being added until its folder is named or counted", () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+
+  adding.follow(
+    stateOf(1, 1, {
+      kind: "running",
+      count: { stage: "finding", found: 0 },
+    }),
+  );
+
+  expect(adding.outcome.kind).toBe("adding");
+});

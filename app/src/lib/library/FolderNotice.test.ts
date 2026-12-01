@@ -646,6 +646,11 @@ test("says it is finding books before the scan has counted them", async () => {
   const { button } = await renderWith(scan.addFolder);
   await button.click();
 
+  await scan.report({
+    stage: "adding",
+    name: SAMPLE_SCAN.name,
+    location: "/media/Sample Library",
+  });
   void scan.report({ stage: "finding", found: 0 });
 
   const bar = page.getByRole("progressbar", {
