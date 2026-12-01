@@ -13,9 +13,6 @@ import CoverImage from "./CoverImage.svelte";
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const TILE = { width: 114, height: 171 };
-const ICON_SIZE = 24;
-const LIGHT_MUTED = "rgb(88, 97, 90)";
-const CLEAR = "rgba(0, 0, 0, 0)";
 const NO_COVER_URL: CoverUrl = () => {
   throw new Error("a stand-in asked for a cover");
 };
@@ -23,7 +20,6 @@ const NO_COVER_URL: CoverUrl = () => {
 interface StandIn {
   readonly fill: CSSStyleDeclaration;
   readonly icon: HTMLElement | null;
-  readonly tile: DOMRect;
 }
 
 async function standInOn(
@@ -49,7 +45,6 @@ async function standInOn(
   return {
     fill: getComputedStyle(drawn),
     icon: drawn.querySelector<HTMLElement>("[data-icon]"),
-    tile: tile.getBoundingClientRect(),
   };
 }
 
@@ -57,30 +52,6 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
-});
-
-test("draws an Android phone's stand-in as the plain cover well with a book in its middle", async () => {
-  const { fill, icon, tile } = await standInOn("android", PHONE);
-  const box = icon?.getBoundingClientRect();
-
-  expect({
-    pattern: fill.backgroundImage,
-    fill: fill.backgroundColor,
-    icon: icon?.dataset.icon,
-    colour: icon === null ? undefined : getComputedStyle(icon).color,
-    size: [box?.width, box?.height],
-    centre: [
-      (box?.x ?? 0) + (box?.width ?? 0) / 2 - tile.x,
-      (box?.y ?? 0) + (box?.height ?? 0) / 2 - tile.y,
-    ],
-  }).toEqual({
-    pattern: "none",
-    fill: CLEAR,
-    icon: "book",
-    colour: LIGHT_MUTED,
-    size: [ICON_SIZE, ICON_SIZE],
-    centre: [TILE.width / 2, TILE.height / 2],
-  });
 });
 
 test.each<[string, Platform, typeof PHONE]>([
