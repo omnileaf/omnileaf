@@ -10,19 +10,19 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import AboutCover from "./AboutCover.svelte";
 
-type Window = { readonly width: number; readonly height: number };
+type Viewport = { readonly width: number; readonly height: number };
 
-const PHONE: Window = { width: 390, height: 844 };
-const TABLET: Window = { width: 820, height: 1180 };
+const PHONE: Viewport = { width: 390, height: 844 };
+const TABLET: Viewport = { width: 820, height: 1180 };
 const STAND_IN: ShownCover = { kind: "standIn" };
 
 async function expectCoverNamed(
   name: string,
   platform: Platform,
   cover: ShownCover,
-  window: Window = PHONE,
+  viewport: Viewport = PHONE,
 ): Promise<void> {
-  await page.viewport(window.width, window.height);
+  await page.viewport(viewport.width, viewport.height);
   followCorePlatform(platform);
 
   const screen = await render(AboutCover, {
@@ -43,11 +43,11 @@ test("says an Android phone's hero cover is a stand-in", async () => {
   await expectCoverNamed("Cover of Series 02, a stand-in", "android", STAND_IN);
 });
 
-test.each<[string, Platform, ShownCover, Window]>([
+test.each<[string, Platform, ShownCover, Viewport]>([
   ["a real cover on an Android phone", "android", { kind: "none" }, PHONE],
   ["a stand-in on an iPhone", "ios", STAND_IN, PHONE],
   ["a stand-in on an Android tablet", "android", STAND_IN, TABLET],
   ["a stand-in on an iPad", "ios", STAND_IN, TABLET],
-])("names %s by its title alone", async (_, platform, cover, window) => {
-  await expectCoverNamed("Cover of Series 02", platform, cover, window);
+])("names %s by its title alone", async (_, platform, cover, viewport) => {
+  await expectCoverNamed("Cover of Series 02", platform, cover, viewport);
 });
