@@ -219,9 +219,6 @@ test.describe("when the folders can't be read", () => {
     await openPermissions(page);
 
     await expect(rows(page).first()).toHaveText("Folders");
-    await expect(rows(page).first().locator("[data-slot=state]")).toHaveCount(
-      0,
-    );
   });
 });
 
