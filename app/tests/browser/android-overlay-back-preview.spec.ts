@@ -7,6 +7,7 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   fakeAppInfo,
+  LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   selectByLongPress,
   settle,
@@ -182,6 +183,18 @@ async function openBookSearch(page: Page): Promise<Locator> {
   return field;
 }
 
+async function openHistorySearch(page: Page): Promise<Locator> {
+  test.skip(
+    viewportOf(page).width >= LARGE_MIN_WIDTH,
+    "A large screen keeps History's search field in the page",
+  );
+  await page.goto("/history");
+  await page.getByRole("button", { name: "Search History" }).click();
+  const field = page.getByRole("searchbox", { name: "Search History" });
+  await expect(field).toBeFocused();
+  return field;
+}
+
 async function selectASeries(page: Page): Promise<Locator> {
   const list = await openLibrary(page);
   await selectByLongPress(page, list.getByRole("listitem").nth(1));
@@ -278,6 +291,17 @@ test.describe("a back gesture held while back belongs to something open", () => 
     await page.goBack();
     await expect(field).toBeHidden();
     expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
+  });
+
+  test("leaves History at rest behind an open search", async ({ page }) => {
+    const field = await openHistorySearch(page);
+
+    await holdBackGesture();
+
+    await expectPageAtRest(page);
+    await page.goBack();
+    await expect(field).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe("/history");
   });
 
   test("leaves the page at rest while edits would be lost, and back asks before leaving", async ({
