@@ -2340,6 +2340,7 @@
   "series_mark_all_unread": "⟦Ṁáŕķ áļļ ûñŕéáð······⟧",
   "series_about": "⟦Áƀöûţ ţĥíš šéŕíéš·······⟧",
   "series_cover": "⟦Çöṽéŕ öƒ {title}·······⟧",
+  "series_cover_stand_in": "⟦Çöṽéŕ öƒ {title}, á šţáñð-íñ············⟧",
   "series_volume_about": "⟦Áƀöûţ ţĥíš ṽöļûɱé·······⟧",
   "series_volume_counts": "⟦Ṽöļûɱé · {chapters}········⟧",
   "series_volume_counts_pages": "⟦Ṽöļûɱé · {chapters} · {pages}············⟧",

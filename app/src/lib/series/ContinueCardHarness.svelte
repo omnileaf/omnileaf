@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
+  import type { ShownCover } from "#lib/library/series-look.ts";
   import {
     SmartFeatures,
     setSmartFeatures,
@@ -15,10 +16,12 @@
     overview,
     onFind = () => undefined,
     place = "pageOfPages",
+    cover = { kind: "none" },
   }: {
     overview: SeriesOverview;
     onFind?: (book: SeriesBook) => void;
     place?: ContinuePlace;
+    cover?: ShownCover;
   } = $props();
 
   setSmartFeatures(new SmartFeatures(undefined));
@@ -27,7 +30,7 @@
 <ContinueCard
   progress={overview}
   words={SERIES_CONTINUE_WORDS}
-  cover={{ kind: "none" }}
+  {cover}
   coverUrl={() => ""}
   isWide={false}
   {onFind}
