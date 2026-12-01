@@ -21,7 +21,6 @@ const SEGMENT_END = "20px";
 const PRESSED = "8px";
 const LARGE_PRESSED = "12px";
 const KIT_SPRING_SECONDS = "0.383s";
-const SAMPLED_FRAMES = 60;
 const CLOSE = 0.05;
 const ACCENT_CONTAINER = "rgb(180, 240, 203)";
 const STILL_EVERY_GROUP = "navigation sheets reader loading";
@@ -139,70 +138,88 @@ interface Frame {
   readonly progress: number | null;
 }
 
+interface Sampling {
+  readonly morphs?: WeakMap<Element, Promise<Frame[]>>;
+}
+
 async function startSampling(
   control: Locator,
   measure: Measure,
 ): Promise<void> {
-  await control.evaluate(
-    (element, { measured, frames }) => {
-      const TRANSITIONED = {
-        borderStartStartRadius: ["border-top-left-radius"],
-        borderStartEndRadius: ["border-top-right-radius"],
-        thumbSize: ["width", "inline-size"],
-        thumbOffset: ["width", "inline-size"],
-      } as const;
-      const isThumb = measured === "thumbSize" || measured === "thumbOffset";
-      const target = isThumb
-        ? element.querySelector("[data-switch-thumb]")
-        : element;
-      if (target === null) {
-        throw new Error("the switch has no thumb");
+  await control.evaluate((element, measured) => {
+    const TRANSITIONED = {
+      borderStartStartRadius: ["border-top-left-radius"],
+      borderStartEndRadius: ["border-top-right-radius"],
+      thumbSize: ["width"],
+      thumbOffset: ["width", "margin-left", "margin-right"],
+    } as const;
+    const isThumb = measured === "thumbSize" || measured === "thumbOffset";
+    const target = isThumb
+      ? element.querySelector("[data-switch-thumb]")
+      : element;
+    if (target === null) {
+      throw new Error("the switch has no thumb");
+    }
+    const valueOf = (): number => {
+      const box = target.getBoundingClientRect();
+      if (measured === "thumbSize") {
+        return box.width;
       }
-      const valueOf = (): number => {
-        const box = target.getBoundingClientRect();
-        if (measured === "thumbSize") {
-          return box.width;
+      if (measured === "thumbOffset") {
+        const track = target.parentElement?.getBoundingClientRect();
+        return box.left - (track?.left ?? 0);
+      }
+      const drawn = Number.parseFloat(getComputedStyle(target)[measured]);
+      return Math.min(drawn, box.height / 2, box.width / 2);
+    };
+    const runningMorph = (): CSSTransition[] => {
+      const properties: readonly string[] = TRANSITIONED[measured];
+      return target
+        .getAnimations()
+        .filter(
+          (animation): animation is CSSTransition =>
+            animation instanceof CSSTransition &&
+            animation.playState !== "finished" &&
+            properties.includes(animation.transitionProperty),
+        );
+    };
+    const sampled: Frame[] = [];
+    let hasMorphed = false;
+    const sample = (): boolean => {
+      const running = runningMorph();
+      hasMorphed ||= running.length > 0;
+      sampled.push({
+        value: valueOf(),
+        progress: running[0]?.effect?.getComputedTiming().progress ?? null,
+      });
+      return hasMorphed && running.length === 0;
+    };
+    sample();
+    const morph = new Promise<Frame[]>((ended) => {
+      const sampleUntilEnded = (): void => {
+        if (sample()) {
+          ended(sampled);
+          return;
         }
-        if (measured === "thumbOffset") {
-          const track = target.parentElement?.getBoundingClientRect();
-          return box.left - (track?.left ?? 0);
-        }
-        const drawn = Number.parseFloat(getComputedStyle(target)[measured]);
-        return Math.min(drawn, box.height / 2, box.width / 2);
+        requestAnimationFrame(sampleUntilEnded);
       };
-      const progressOf = (): number | null => {
-        const properties: readonly string[] = TRANSITIONED[measured];
-        const running = target
-          .getAnimations()
-          .find(
-            (animation) =>
-              animation instanceof CSSTransition &&
-              properties.includes(animation.transitionProperty),
-          );
-        return running?.effect?.getComputedTiming().progress ?? null;
-      };
-      const sampled: Frame[] = [];
-      const sample = (): void => {
-        sampled.push({ value: valueOf(), progress: progressOf() });
-        element.setAttribute("data-frames", JSON.stringify(sampled));
-        if (sampled.length < frames) {
-          requestAnimationFrame(sample);
-        }
-      };
-      requestAnimationFrame(sample);
-    },
-    { measured: measure, frames: SAMPLED_FRAMES },
-  );
+      requestAnimationFrame(sampleUntilEnded);
+    });
+    const sampling = window as Sampling;
+    const morphs = sampling.morphs ?? new WeakMap();
+    morphs.set(element, morph);
+    Object.assign(window, { morphs });
+  }, measure);
 }
 
-async function sampledFrames(control: Locator): Promise<Frame[]> {
-  const read = (): Promise<Frame[]> =>
-    control.evaluate(
-      (element) =>
-        JSON.parse(element.getAttribute("data-frames") ?? "[]") as Frame[],
-    );
-  await expect.poll(async () => (await read()).length).toBe(SAMPLED_FRAMES);
-  return read();
+function sampledFrames(control: Locator): Promise<Frame[]> {
+  return control.evaluate((element) => {
+    const morph = (window as Sampling).morphs?.get(element);
+    if (morph === undefined) {
+      throw new Error("nothing is sampling this control");
+    }
+    return morph;
+  });
 }
 
 function offTheCurve(
