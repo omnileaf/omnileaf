@@ -30,11 +30,20 @@ const SCOPES: readonly Scope[] = ["every", "light", "dark"];
 
 const DEFAULT_SELECTOR = ":root,\n[data-theme]";
 
-const REDUCED_MOTION_SELECTOR =
-  "  :root,\n  :root[data-platform],\n  [data-theme],\n  :root[data-platform] [data-theme]";
+const UNLESS_SYSTEM_KEEPS_MOTION = ':root:not([data-system-motion="kept"])';
 
-const SYSTEM_REDUCED_MOTION_SELECTOR =
-  ":root[data-reduced-motion],\n:root[data-reduced-motion][data-platform],\n:root[data-reduced-motion] [data-theme],\n:root[data-reduced-motion][data-platform] [data-theme]";
+const SYSTEM_REMOVED_MOTION = ':root[data-system-motion="removed"]';
+
+function everyThemedPartUnder(root: string, indent: string): string {
+  return [
+    root,
+    `${root}[data-platform]`,
+    `${root} [data-theme]`,
+    `${root}[data-platform] [data-theme]`,
+  ]
+    .map((selector) => `${indent}${selector}`)
+    .join(",\n");
+}
 
 function nativeName(token: Token): string {
   return `--native-${token.kind}-${token.name}`;
@@ -152,8 +161,11 @@ function indexFile(
     stilled.length === 0
       ? []
       : [
-          `@media (prefers-reduced-motion: reduce) {\n${REDUCED_MOTION_SELECTOR} {\n${stilled.join("\n")}\n  }\n}\n`,
-          block(SYSTEM_REDUCED_MOTION_SELECTOR, stilledAt("  ")),
+          `@media (prefers-reduced-motion: reduce) {\n${everyThemedPartUnder(UNLESS_SYSTEM_KEEPS_MOTION, "  ")} {\n${stilled.join("\n")}\n  }\n}\n`,
+          block(
+            everyThemedPartUnder(SYSTEM_REMOVED_MOTION, ""),
+            stilledAt("  "),
+          ),
         ];
   return [`${imports}\n`, theme, ...reducedMotion].join("\n");
 }

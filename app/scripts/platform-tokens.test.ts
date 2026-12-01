@@ -310,10 +310,10 @@ test("stops movement under reduced motion on every platform and every themed par
 
   expect(files.get("index.css")).toContain(
     `@media (prefers-reduced-motion: reduce) {
-  :root,
-  :root[data-platform],
-  [data-theme],
-  :root[data-platform] [data-theme] {
+  :root:not([data-system-motion="kept"]),
+  :root:not([data-system-motion="kept"])[data-platform],
+  :root:not([data-system-motion="kept"]) [data-theme],
+  :root:not([data-system-motion="kept"])[data-platform] [data-theme] {
     --native-duration-move: 0ms;
   }
 }
@@ -321,14 +321,14 @@ test("stops movement under reduced motion on every platform and every themed par
   );
 });
 
-test("stops movement the same way once the app marks the system's reduced motion", () => {
+test("stops movement the same way once the system reports its animations removed", () => {
   const files = render(FADE, MOVE);
 
   expect(files.get("index.css")).toContain(
-    `:root[data-reduced-motion],
-:root[data-reduced-motion][data-platform],
-:root[data-reduced-motion] [data-theme],
-:root[data-reduced-motion][data-platform] [data-theme] {
+    `:root[data-system-motion="removed"],
+:root[data-system-motion="removed"][data-platform],
+:root[data-system-motion="removed"] [data-theme],
+:root[data-system-motion="removed"][data-platform] [data-theme] {
   --native-duration-move: 0ms;
 }
 `,
