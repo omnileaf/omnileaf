@@ -29,6 +29,7 @@ use tauri_specta::{Builder, Commands, collect_commands, collect_events};
 #[cfg(debug_assertions)]
 use crate::crash_reporting::developer_crashes;
 use crate::{
+    android_setting,
     app_lock::{self, AppLock, AppLockTurning, LockAfter, LockWords},
     app_updates::{self, CheckedForUpdates, UpdateStatus},
     back_navigation, back_swipe,
@@ -55,10 +56,11 @@ use crate::{
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
     system_bars::{self, Theme, ThemePreference},
-    system_bold_text,
+    system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
-    system_contrast::{self, SystemContrast},
-    system_reduced_motion, system_settings, system_sign_in,
+    system_contrast::{SystemContrast, SystemContrastSetting},
+    system_reduced_motion::SystemReducedMotion,
+    system_settings, system_sign_in,
     tray::{TrayItemChosen, TrayMenu},
     update_notices::{self, UpdateNoticeTurning, UpdateNoticeWords, UpdateNotices},
     version_details,
@@ -548,7 +550,7 @@ async fn watch_system_contrast(
     app: AppHandle,
     on_change: Channel<SystemContrast>,
 ) -> Result<(), IpcError> {
-    system_contrast::watch(&app, on_change).await
+    android_setting::watch::<SystemContrastSetting>(&app, on_change).await
 }
 
 #[tauri::command]
@@ -680,7 +682,7 @@ async fn remember_update_notice_words(
 #[tauri::command]
 #[specta::specta]
 async fn watch_system_bold_text(app: AppHandle, on_change: Channel<bool>) -> Result<(), IpcError> {
-    system_bold_text::watch(&app, on_change).await
+    android_setting::watch::<SystemBoldText>(&app, on_change).await
 }
 
 #[tauri::command]
@@ -689,7 +691,7 @@ async fn watch_system_reduced_motion(
     app: AppHandle,
     on_change: Channel<bool>,
 ) -> Result<(), IpcError> {
-    system_reduced_motion::watch(&app, on_change).await
+    android_setting::watch::<SystemReducedMotion>(&app, on_change).await
 }
 
 #[tauri::command]
