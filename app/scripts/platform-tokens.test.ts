@@ -321,6 +321,20 @@ test("stops movement under reduced motion on every platform and every themed par
   );
 });
 
+test("stops movement the same way once the app marks the system's reduced motion", () => {
+  const files = render(FADE, MOVE);
+
+  expect(files.get("index.css")).toContain(
+    `:root[data-reduced-motion],
+:root[data-reduced-motion][data-platform],
+:root[data-reduced-motion] [data-theme],
+:root[data-reduced-motion][data-platform] [data-theme] {
+  --native-duration-move: 0ms;
+}
+`,
+  );
+});
+
 test("ports real macOS values for a colour, a size and a motion token", () => {
   const macos = renderPlatformTokens(tokens).get("tokens-macos.css") ?? "";
 
