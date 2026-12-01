@@ -16,6 +16,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   BOOK_TITLE,
+  LOADING_A_PAGE,
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
@@ -23,6 +24,7 @@ import {
   PAGE_WIDTH,
   pageDrawnAtRest,
   pageIndexOf,
+  pauseTheClock,
   pinchTo,
   PREVIOUS_BOOK,
   readerBackend,
@@ -1190,7 +1192,6 @@ const DIRECTIONS = [
   { direction: "rightToLeft", next: "ArrowLeft" },
 ] as const;
 
-const PAUSE_AHEAD_MS = 1000;
 const SPINNER_DELAY_MS = 100;
 const LONGEST_DECODE_WAIT_MS = 250;
 const STEADY_TURN_MS = 200;
@@ -1259,15 +1260,8 @@ function neverFrom(first: number): (index: number) => Promise<void> {
 function loadingSaid(page: Page): Locator {
   return page
     .getByRole("main")
-    .getByText(/^Loading page \d+$/)
+    .getByText(LOADING_A_PAGE)
     .filter({ visible: true });
-}
-
-async function pauseTheClock(page: Page): Promise<void> {
-  await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
-  );
 }
 
 test("lets go of the page kept up a moment after the first turn onto a page on its way, however steadily the turns go on", async ({
@@ -1629,7 +1623,6 @@ test.describe("turning between books", () => {
   const LAST_PAGE = `main img[alt="Page ${String(PAGE_COUNT)}"]`;
   const FIRST_PAGE = 'main img[alt="Page 1"]';
   const BOOK_LOADING = "[data-book-loading]";
-  const LOADING_A_PAGE = /^Loading page \d+$/;
   const LOADING_THE_NEXT_BOOKS_PAGE = /^Loading page 1$/;
   const LOADING_THE_FIRST_PAGE = /^Loading page 1$/;
   const LONGER_THAN_THE_SPINNER_WAITS_MS = 400;
