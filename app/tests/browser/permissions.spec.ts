@@ -7,22 +7,40 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  sidewaysOverflow,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { LONG_FOLDER_NAME } from "./long-folders.ts";
+import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
-const LINKED_FOLDERS = [
+function linkedFolders(
+  folders: readonly { name: string; location: string }[],
+): LibraryFolder[] {
+  return folders.map(
+    ({ name, location }, index) =>
+      ({
+        id: String(index + 1),
+        kind: "linked",
+        name,
+        location,
+        isAvailable: true,
+      }) as LibraryFolder,
+  );
+}
+
+const LINKED_FOLDERS = linkedFolders([
   { name: "Comics", location: "/storage/emulated/0/Comics" },
   { name: "Manga", location: "/storage/1234-5678/Manga" },
-].map(
-  ({ name, location }, index) =>
-    ({
-      id: String(index + 1),
-      kind: "linked",
-      name,
-      location,
-      isAvailable: true,
-    }) as LibraryFolder,
+]);
+
+const LONG_NAMED_FOLDERS = linkedFolders(
+  ["a", "b", "c"].map((letter) => ({
+    name: `${letter} ${LONG_FOLDER_NAME}`,
+    location: `/storage/emulated/0/${letter}`,
+  })),
 );
 
 let settingsOpened = 0;
@@ -78,12 +96,22 @@ test.describe("on Windows with folders linked", () => {
     await openPermissions(page);
 
     await expect(rows(page)).toHaveText([
-      "Folders Picked with the system’s folder picker. Allowed",
-      "Notifications For finished downloads. Asked when downloads arrive. Not asked yet",
-      "Local network To find your own server. Asked when you add one. Not asked yet",
-      "Camera To scan a pairing code. Asked when you pair a device. Not asked yet",
-      "Open Windows Settings Change any of these there.",
+      "Folders 2 folders Allowed",
+      "Notifications For finished downloads. Not asked yet",
+      "Local network To find your own server. Not asked yet",
+      "Camera To scan a pairing code. Not asked yet",
+      "Open Windows Settings",
     ]);
+  });
+
+  test("introduces them in one short line", async ({ page }) => {
+    await openPermissions(page);
+
+    await expect(
+      page.getByText("Omnileaf asks only when a feature needs it.", {
+        exact: true,
+      }),
+    ).toBeVisible();
   });
 
   test("its last row opens Windows Settings", async ({ page }) => {
@@ -135,12 +163,10 @@ test.describe("when the settings can't be opened", () => {
 test.describe("on Android", () => {
   test.use({ backend: backendOn("android") });
 
-  test("names the folders picked with Android's picker", async ({ page }) => {
+  test("counts the folders without naming them", async ({ page }) => {
     await openPermissions(page);
 
-    await expect(rows(page).first()).toContainText(
-      "Comics and Manga, picked with Android’s folder picker.",
-    );
+    await expect(rows(page).first()).toHaveText("Folders 2 folders Allowed");
   });
 
   test("ends with Open Android settings, in a list of its own", async ({
@@ -158,13 +184,59 @@ test.describe("on Android", () => {
   });
 });
 
-test.describe("before any folder is linked", () => {
-  test.use({ backend: backendOn("windows", []) });
+for (const platform of ["windows", "android"] as const) {
+  test.describe(`before any folder is linked on ${platform}`, () => {
+    test.use({ backend: backendOn(platform, []) });
 
-  test("nothing has been asked", async ({ page }) => {
+    test("says none is linked and that nothing has been asked", async ({
+      page,
+    }) => {
+      await openPermissions(page);
+
+      await expect(rows(page).first()).toHaveText(
+        "Folders No folders linked Not asked yet",
+      );
+    });
+  });
+}
+
+test.describe("when the folders can't be read", () => {
+  test.use({
+    backend: {
+      ...backendOn("android"),
+      libraryFolders: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the folders could not be read",
+        });
+      },
+    },
+  });
+
+  test("leaves the Folders row with no line under it and no status", async ({
+    page,
+  }) => {
     await openPermissions(page);
 
-    await expect(rows(page).first()).toContainText("Not asked yet");
+    await expect(rows(page).first()).toHaveText("Folders");
+  });
+});
+
+test.describe("with three folders of long names and the largest text", () => {
+  test.use({ backend: backendOn("android", LONG_NAMED_FOLDERS) });
+
+  test.beforeEach(async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+  });
+
+  test("counts them without a name, and every row fits", async ({ page }) => {
+    await openPermissions(page);
+
+    await expect(rows(page).first()).toHaveText("Folders 3 folders Allowed");
+    await expect(page.getByText(LONG_FOLDER_NAME)).toHaveCount(0);
+    expect(await sidewaysOverflow(page, "body")).toEqual([]);
+    expect(await textClippedUnmarked(page)).toEqual([]);
+    expect(await overlaps(page)).toEqual([]);
   });
 });
 

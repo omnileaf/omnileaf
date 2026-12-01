@@ -11,8 +11,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 
-const UPDATES_HELP =
-  "For update notifications and finished downloads. Asked when you turn on Notify me about updates.";
+const UPDATES_HELP = "For updates and finished downloads.";
 
 let access: NotificationAccess = "notAsked";
 
@@ -70,7 +69,7 @@ test.describe("a build without the check", () => {
     await page.goto("/settings/privacy/permissions");
 
     await expect(notificationsRow(page)).toHaveText(
-      "Notifications For finished downloads. Asked when downloads arrive. Not asked yet",
+      "Notifications For finished downloads. Not asked yet",
     );
   });
 });

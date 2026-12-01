@@ -10,7 +10,10 @@ import type {
 import type { CoverPath } from "#lib/library/cover-url.ts";
 import { standInLook } from "#lib/library/series-look.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
-import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+import {
+  folderStandIn,
+  writerStandIn,
+} from "#lib/screenshot-mode/stand-ins.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 import {
   standInBook,
@@ -117,11 +120,21 @@ test("names a series' creators as writers and artists by what they did", () => {
   const standIn = standInOverview(overview());
 
   expect(standIn.creators.map(({ name }) => name)).toEqual([
-    "Writer 1",
-    "Writer 2",
+    expect.stringMatching(/^Writer \d{2,3}$/),
+    expect.stringMatching(/^Writer \d{2,3}$/),
     "Artist 3",
-    "Writer 4",
+    expect.stringMatching(/^Writer \d{2,3}$/),
   ]);
+});
+
+test("names a writer by the stand-in the library's writer group gives them", () => {
+  const real = overview();
+
+  const standIn = standInOverview(real);
+
+  expect(standIn.creators[0]?.name).toBe(
+    writerStandIn(real.creators[0]?.name ?? ""),
+  );
 });
 
 test("shows a stand-in summary that names nothing of the series", () => {
