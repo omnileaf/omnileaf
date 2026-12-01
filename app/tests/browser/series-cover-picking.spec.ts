@@ -83,6 +83,9 @@ async function holdFirstCover(page: Page): Promise<void> {
 
 async function holdByFinger(page: Page, target: Locator): Promise<CDPSession> {
   const session = await page.context().newCDPSession(page);
+  await target.evaluate((shown) => {
+    shown.scrollIntoView({ block: "center" });
+  });
   const box = await boxOf(target);
   const finger = {
     id: FINGER_ID,
