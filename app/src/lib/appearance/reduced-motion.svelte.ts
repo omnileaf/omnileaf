@@ -1,29 +1,33 @@
-import { SvelteSet } from "svelte/reactivity";
+import { MediaQuery } from "svelte/reactivity";
 
-import { followReducedMotion } from "#lib/page/display-modes.ts";
+import {
+  followSystemMotion,
+  type SystemMotion,
+} from "#lib/page/display-modes.ts";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
-const SYSTEM = "system";
+interface MotionQuery {
+  readonly current: boolean;
+}
 
 export class ReducedMotion {
-  readonly #removedBy = new SvelteSet<typeof SYSTEM>();
+  readonly #query: MotionQuery;
+  #reported: SystemMotion | undefined = $state();
 
-  get isRemovedBySystem(): boolean {
-    return this.#removedBy.has(SYSTEM);
+  constructor(query: MotionQuery = new MediaQuery(REDUCED_MOTION)) {
+    this.#query = query;
   }
 
   get isReduced(): boolean {
-    return this.isRemovedBySystem || window.matchMedia(REDUCED_MOTION).matches;
+    return this.#reported === undefined
+      ? this.#query.current
+      : this.#reported === "removed";
   }
 
   followSystem(isRemoved: boolean): void {
-    if (isRemoved) {
-      this.#removedBy.add(SYSTEM);
-    } else {
-      this.#removedBy.delete(SYSTEM);
-    }
-    followReducedMotion(isRemoved);
+    this.#reported = isRemoved ? "removed" : "kept";
+    followSystemMotion(this.#reported);
   }
 }
 

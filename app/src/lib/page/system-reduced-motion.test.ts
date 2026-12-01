@@ -27,7 +27,7 @@ function mediaQueryAsks(reduces: boolean): void {
 }
 
 afterEach(() => {
-  document.documentElement.removeAttribute("data-reduced-motion");
+  delete document.documentElement.dataset.systemMotion;
   vi.restoreAllMocks();
 });
 
@@ -38,9 +38,7 @@ test("reduces motion once the phone removes animations", async () => {
   await followSystemReducedMotion("android", reportingEach([true]), motion);
 
   expect(motion.isReduced).toBe(true);
-  expect(document.documentElement.hasAttribute("data-reduced-motion")).toBe(
-    true,
-  );
+  expect(document.documentElement.dataset.systemMotion).toBe("removed");
 });
 
 test("moves again once the phone gives its animations back", async () => {
@@ -54,22 +52,17 @@ test("moves again once the phone gives its animations back", async () => {
   );
 
   expect(motion.isReduced).toBe(false);
-  expect(document.documentElement.hasAttribute("data-reduced-motion")).toBe(
-    false,
-  );
+  expect(document.documentElement.dataset.systemMotion).toBe("kept");
 });
 
-test("keeps motion reduced while the media query still asks for it", async () => {
+test("moves again once the phone keeps its animations, though the media query asks for less", async () => {
   mediaQueryAsks(true);
   const motion = new ReducedMotion();
 
-  await followSystemReducedMotion(
-    "android",
-    reportingEach([true, false]),
-    motion,
-  );
+  await followSystemReducedMotion("android", reportingEach([false]), motion);
 
-  expect(motion.isReduced).toBe(true);
+  expect(motion.isReduced).toBe(false);
+  expect(document.documentElement.dataset.systemMotion).toBe("kept");
 });
 
 test("stops moving in script at once with the phone's animations removed", async () => {

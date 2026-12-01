@@ -30,8 +30,10 @@ export function followBoldText(isBold: boolean): void {
   markRoot("data-bold-text", isBold ? "" : undefined);
 }
 
-export function followReducedMotion(isReduced: boolean): void {
-  markRoot("data-reduced-motion", isReduced ? "" : undefined);
+export type SystemMotion = "removed" | "kept";
+
+export function followSystemMotion(motion: SystemMotion): void {
+  markRoot("data-system-motion", motion);
 }
 
 export interface ThemeMatch {
