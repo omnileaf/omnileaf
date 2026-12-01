@@ -36,6 +36,7 @@
     shownSection,
   } from "./section-listing";
   import type { ChapterVolumes } from "./chapter-volumes";
+  import { holdScrollPlace } from "./scroll-place";
   import { numberedSections, sectionHeading } from "./section-heading";
   import { tabWords } from "./section-names";
   import { showsSectionNotes } from "./section-note";
@@ -101,8 +102,16 @@
   let search = $state("");
   let panelArea = $state<HTMLElement | null>(null);
   let heldPanel = $state<number | undefined>();
+  let heldTabsHeight = $state<number | undefined>();
   const heldPanelSize = $derived(
     heldPanel === undefined ? undefined : `${String(heldPanel)}px`,
+  );
+  let tabsArea = $state<HTMLElement | null>(null);
+  let releaseScrollPlace: (() => void) | undefined;
+  const heldTabsSize = $derived(
+    heldTabsHeight === undefined
+      ? undefined
+      : `min-block-size: ${String(heldTabsHeight)}px`,
   );
   let isFinding = $state(false);
   let isSorting = $state(false);
@@ -123,6 +132,25 @@
     readFor = key;
     onListing(change);
   }
+
+  $effect(() => () => {
+    releaseScrollPlace?.();
+  });
+
+  $effect(() => {
+    if (heldTabsHeight === undefined) {
+      return undefined;
+    }
+    const list = books?.list;
+    if (list === undefined || list === staleList || list.kind === "loading") {
+      return undefined;
+    }
+    return afterNextPaint(() => {
+      releaseScrollPlace?.();
+      releaseScrollPlace = undefined;
+      heldTabsHeight = undefined;
+    });
+  });
 
   $effect(() => {
     const key = readKey(section, view);
@@ -224,6 +252,23 @@
     findField?.focus();
   }
 
+  function afterNextPaint(then: () => void): () => void {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(then);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }
+
+  function holdTabsThroughTabChange(): void {
+    if (tabsArea !== null) {
+      releaseScrollPlace?.();
+      releaseScrollPlace = holdScrollPlace(tabsArea);
+      heldTabsHeight = tabsArea.offsetHeight;
+    }
+  }
+
   function isTab(value: string): value is BookSection {
     return tabs.some((tab) => tab.section === value);
   }
@@ -266,9 +311,12 @@
 
 {#if tabs.length > 0 && section !== undefined}
   <Tabs
+    bind:ref={tabsArea}
+    style={heldTabsSize}
     value={section}
     onValueChange={(chosen: string) => {
       if (isTab(chosen)) {
+        holdTabsThroughTabChange();
         search = "";
         heldPanel = undefined;
         const chosenView = sectionView(

@@ -23,6 +23,8 @@ const OUTLINED =
 
 const NATIVE_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-control not-disabled:active:opacity-50 ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
 
+const ANDROID_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
+
 export const BUTTON_LOOKS = {
   text: `font-medium text-foreground android:text-accent ios:font-semibold ${FOCUS_RING}`,
   quiet: `font-semibold text-accent transition-control not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
@@ -168,9 +170,12 @@ export function buttonClasses(
     return BUTTON_LOOKS[look];
   }
   if (look === "header-control") {
-    return phone.width !== undefined && isPhone(platform, phone.width)
-      ? NATIVE_HEADER_CONTROL
-      : BUTTON_LOOKS[look];
+    if (phone.width === undefined || !isPhone(platform, phone.width)) {
+      return BUTTON_LOOKS[look];
+    }
+    return platform === "android"
+      ? ANDROID_HEADER_CONTROL
+      : NATIVE_HEADER_CONTROL;
   }
   const variant = phone.variant ?? NATIVE_VARIANT_OF[look];
   if (variant === undefined) {

@@ -3,6 +3,7 @@
   import { Dialog } from "bits-ui";
   import { untrack } from "svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -194,7 +195,9 @@
     bind:ref={sheet}
     onOpenAutoFocus={focusSheet}
     wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass="inset-bs-sheet-top block-auto"
+    phoneClass={android.isOn
+      ? "inset-bs-large-sheet-top block-auto"
+      : "inset-bs-sheet-top block-auto"}
     onDismiss={() => {
       isOpen = false;
     }}
@@ -358,13 +361,12 @@
                   class={[
                     "max-inline-full min-inline-none",
                     android.isOn && view !== "wide"
-                      ? [
+                      ? cn(
                           ANDROID_FILTER_CHIP_LOOK.chip,
                           "flex items-center",
-                          holding >= count
-                            ? "border-transparent bg-native-accent-soft text-foreground"
-                            : "",
-                        ]
+                          holding >= count &&
+                            "bg-native-accent-soft text-foreground inset-ring-0",
+                        )
                       : [
                           "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
                           holding >= count

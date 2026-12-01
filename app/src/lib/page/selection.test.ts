@@ -141,3 +141,13 @@ test("chooses one book alone, dropping the others, and shift-click then extends 
     [at(3), at(4), at(5)],
   ]);
 });
+
+test("inverts the picks among the books listed, keeping picks it does not list", () => {
+  const selection = new Selection<string>();
+  selection.begin(at(1));
+  selection.toggle(at(5));
+
+  selection.invert([at(0), at(1), at(2)]);
+
+  expect(selection.picked.toSorted()).toEqual([at(0), at(2), at(5)].toSorted());
+});

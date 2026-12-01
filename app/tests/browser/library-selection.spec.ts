@@ -303,10 +303,9 @@ test("selecting has no accessibility violations", async ({ page }) => {
 });
 
 test.describe("the selection header on a phone", { tag: "@native" }, () => {
-  const BAR_BUTTON = { ios: 44, android: 48 } as const;
-  const PLAIN_BUTTON = { android: 40 } as const;
+  const BAR_BUTTON = { ios: 44, android: 40 } as const;
 
-  test("ends selecting from the phone's own bar button and offers Select all as a plain button on Android", async ({
+  test("ends selecting from the phone's own bar button and offers Select all as an icon button on Android", async ({
     page,
     platform,
   }) => {
@@ -326,7 +325,10 @@ test.describe("the selection header on a phone", { tag: "@native" }, () => {
 
     expect(cancel.width).toBeCloseTo(BAR_BUTTON[platform], 0);
     expect(cancel.height).toBeCloseTo(BAR_BUTTON[platform], 0);
-    expect(selectAll.height).toBeCloseTo(PLAIN_BUTTON[platform], 0);
+    expect([selectAll.width, selectAll.height]).toEqual([
+      BAR_BUTTON[platform],
+      BAR_BUTTON[platform],
+    ]);
   });
 
   test("ends selecting with Done, beside Select all and the count, on an iPhone", async ({

@@ -99,3 +99,24 @@ test("draws the loading caption as tall as the title and count on android with t
   expect(realCaption).toBeGreaterThan(0);
   expect(loadingCaption).toBeCloseTo(realCaption, 0);
 });
+
+test("draws an Android phone's loading covers 8px apart with 4px corners and an 85% title line", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+
+  const screen = await render(CoverSkeletons, { showsCount: false });
+  const [first, second] = screen.container.querySelectorAll(".aspect-cover");
+  const title = first?.nextElementSibling?.firstElementChild;
+  const firstBox = first?.getBoundingClientRect();
+
+  expect({
+    gap: Math.round(
+      (second?.getBoundingClientRect().left ?? 0) - (firstBox?.right ?? 0),
+    ),
+    corner: getComputedStyle(first ?? document.body).borderTopLeftRadius,
+    title: Math.round(
+      ((title?.getBoundingClientRect().width ?? 0) / (firstBox?.width ?? 1)) *
+        100,
+    ),
+  }).toEqual({ gap: 8, corner: "4px", title: 85 });
+});

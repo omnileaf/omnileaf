@@ -39,7 +39,7 @@
 </script>
 
 {#if isAndroidPhone}
-  <div class="flex items-center gap-sm px-lg py-sm">
+  <div class="flex items-center gap-sm py-sm ps-lg pe-xl">
     <OutlinedSelect
       label={m.library_sort_by()}
       labelClass="bg-native-sheet"

@@ -6,27 +6,47 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { isPhone, isPointer, usesCommandKey } from "#lib/page/platform.ts";
-  import { foldingBarLook, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
+  import {
+    ANDROID_PINNED_BAR,
+    foldingBarLook,
+    NATIVE_TOP_BAR,
+  } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { SelectionAction } from "./selection-actions.ts";
 
+  interface BarButton {
+    readonly look: string;
+    readonly label: string;
+    readonly icon: IconName;
+    readonly onclick: () => void;
+    readonly keys?: string;
+  }
+
   const ICON_SIZE = 20;
+  const ANDROID_BAR = `${ANDROID_PINNED_BAR} gap-none bg-native-top-bar-scrolled px-xs`;
+  const ANDROID_BAR_BUTTON =
+    "native-target mx-xs shrink-0 block-native-button inline-native-button";
+  const ANDROID_NAVIGATION_ICON = `${ANDROID_BAR_BUTTON} text-native-on-top-bar`;
+  const ANDROID_ACTION_ICON = `${ANDROID_BAR_BUTTON} text-muted`;
 
   let {
     platform,
     count,
     onSelectAll,
+    onInvert,
     onCancel,
     actions = [],
   }: {
     platform: Platform;
     count: number;
     onSelectAll: () => void;
+    onInvert?: () => void;
     onCancel: () => void;
     actions?: readonly SelectionAction[];
   } = $props();
@@ -68,17 +88,64 @@
   </Button>
 {/snippet}
 
+{#snippet androidBarButton({ look, label, icon, onclick, keys }: BarButton)}
+  <Tooltip
+    {label}
+    type="button"
+    aria-label={label}
+    aria-keyshortcuts={keys}
+    {onclick}
+  >
+    {#snippet child({ props })}
+      <Button {...props} look="header-control" class={look}>
+        <Icon name={icon} />
+      </Button>
+    {/snippet}
+  </Tooltip>
+{/snippet}
+
 <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
 <div
   data-page-toolbar
   data-picking-bar={onIosPhone || undefined}
-  class={[
-    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
-    onIosTablet ? "flex-wrap justify-between" : "gap-sm",
-    onAndroidPhone ? "bg-native-top-bar-scrolled" : "bg-background",
-  ]}
+  class={onAndroidPhone
+    ? ANDROID_BAR
+    : [
+        "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
+        onIosTablet ? "flex-wrap justify-between" : "gap-sm",
+        "bg-background",
+      ]}
 >
-  {#if onIosPhone}
+  {#if onAndroidPhone}
+    {@render androidBarButton({
+      look: ANDROID_NAVIGATION_ICON,
+      label: m.library_cancel_selecting(),
+      icon: "x",
+      onclick: onCancel,
+      keys: "Escape",
+    })}
+    <p
+      class="flex-1 truncate min-inline-none {NATIVE_TOP_BAR.barTitle}"
+      aria-live="polite"
+    >
+      {m.library_selected_series({ count })}
+    </p>
+    {@render androidBarButton({
+      look: ANDROID_ACTION_ICON,
+      label: m.library_select_all(),
+      icon: "list-checks",
+      onclick: onSelectAll,
+      keys: selectAllKeys,
+    })}
+    {#if onInvert !== undefined}
+      {@render androidBarButton({
+        look: ANDROID_ACTION_ICON,
+        label: m.library_invert_selection(),
+        icon: "arrow-left-right",
+        onclick: onInvert,
+      })}
+    {/if}
+  {:else if onIosPhone}
     {@render selectAll()}
     <p
       class="flex-1 truncate min-inline-none {foldingBarLook(platform)
@@ -115,20 +182,14 @@
             ? undefined
             : "block-touch-target inline-touch-target in-toolbar:block-pointer-button in-toolbar:inline-pointer-button"}
         >
-          {#if onAndroidPhone}
-            <Icon name="x" />
-          {:else}
-            <X size={ICON_SIZE} aria-hidden="true" />
-          {/if}
+          <X size={ICON_SIZE} aria-hidden="true" />
         </Button>
       {/snippet}
     </Tooltip>
     <p
       class={[
         "flex-1",
-        onAndroidPhone
-          ? "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title"
-          : (bar?.title ?? "text-title font-semibold in-toolbar:text-body"),
+        bar?.title ?? "text-title font-semibold in-toolbar:text-body",
       ]}
       aria-live="polite"
     >
