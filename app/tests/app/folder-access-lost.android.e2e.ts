@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { mainNavigationLink, useAppSession } from "./app-session.ts";
+import { mainNavigationLink, describeOnEmulator } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
   SAMPLE_ON_DEVICE,
@@ -37,57 +37,57 @@ const CHOOSE_IT_AGAIN = xpath(
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+describeOnEmulator("folder access lost", (appSession) => {
+  async function adbShell(command: string): Promise<void> {
+    await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });
+  }
 
-async function adbShell(command: string): Promise<void> {
-  await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });
-}
+  async function isInBackground(): Promise<true | undefined> {
+    const state = await appSession().runMobileCommand("queryAppState", {
+      appId: APP_ID,
+    });
+    return state === IN_THE_BACKGROUND ? true : undefined;
+  }
 
-async function isInBackground(): Promise<true | undefined> {
-  const state = await appSession().runMobileCommand("queryAppState", {
-    appId: APP_ID,
+  async function putAppInTheBackgroundAndBack(): Promise<void> {
+    await appSession().runMobileCommand("backgroundApp", {
+      seconds: STAYS_IN_THE_BACKGROUND,
+    });
+    await pollUntil(
+      isInBackground,
+      LEAVE_SCREEN_TIMEOUT_MS,
+      "the app in the background",
+    );
+    await appSession().runMobileCommand("activateApp", { appId: APP_ID });
+  }
+
+  beforeAll(async () => {
+    await adbShell(`rm -rf '${MOVED_AWAY}'`);
+    await putSampleLibraryOnTheDevice();
+    await addSampleLibraryFromFiles(appSession());
+  }, SETUP_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await adbShell(`rm -rf '${MOVED_AWAY}'`);
+    await removeSampleLibraryFromTheDevice();
   });
-  return state === IN_THE_BACKGROUND ? true : undefined;
-}
 
-async function putAppInTheBackgroundAndBack(): Promise<void> {
-  await appSession().runMobileCommand("backgroundApp", {
-    seconds: STAYS_IN_THE_BACKGROUND,
-  });
-  await pollUntil(
-    isInBackground,
-    LEAVE_SCREEN_TIMEOUT_MS,
-    "the app in the background",
+  test(
+    "lists a linked folder Android no longer lets Omnileaf open under Needs attention in Settings, with Choose it again",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await adbShell(`mv '${SAMPLE_ON_DEVICE}' '${MOVED_AWAY}'`);
+
+      await putAppInTheBackgroundAndBack();
+
+      await (await appSession().waitFor(SETTINGS_LINK)).click();
+      await (
+        await appSession().waitFor(NEEDS_ATTENTION, NOTICE_TIMEOUT_MS)
+      ).click();
+
+      await appSession().waitFor(CANT_OPEN);
+      const chooseAgain = await appSession().waitFor(CHOOSE_IT_AGAIN);
+      expect(await chooseAgain.text()).toBe("Choose it again");
+    },
   );
-  await appSession().runMobileCommand("activateApp", { appId: APP_ID });
-}
-
-beforeAll(async () => {
-  await adbShell(`rm -rf '${MOVED_AWAY}'`);
-  await putSampleLibraryOnTheDevice();
-  await addSampleLibraryFromFiles(appSession());
-}, SETUP_TIMEOUT_MS);
-
-afterAll(async () => {
-  await adbShell(`rm -rf '${MOVED_AWAY}'`);
-  await removeSampleLibraryFromTheDevice();
 });
-
-test(
-  "lists a linked folder Android no longer lets Omnileaf open under Needs attention in Settings, with Choose it again",
-  { timeout: TEST_TIMEOUT_MS },
-  async () => {
-    await adbShell(`mv '${SAMPLE_ON_DEVICE}' '${MOVED_AWAY}'`);
-
-    await putAppInTheBackgroundAndBack();
-
-    await (await appSession().waitFor(SETTINGS_LINK)).click();
-    await (
-      await appSession().waitFor(NEEDS_ATTENTION, NOTICE_TIMEOUT_MS)
-    ).click();
-
-    await appSession().waitFor(CANT_OPEN);
-    const chooseAgain = await appSession().waitFor(CHOOSE_IT_AGAIN);
-    expect(await chooseAgain.text()).toBe("Choose it again");
-  },
-);

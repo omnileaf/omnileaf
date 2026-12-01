@@ -126,7 +126,7 @@
         icon: ShieldCheck,
         iconName: "shield-check",
         label: m.permissions_title(),
-        summary: permissionsSummary(data.linkedFolders),
+        summary: permissionsSummary(data.folderCount),
       },
     ]}
   />

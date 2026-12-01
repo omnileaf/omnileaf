@@ -7,7 +7,7 @@ import {
   openSettingsPage,
   SHOWN_PATH,
   shownPage,
-  useAppSession,
+  describeOnEmulator,
 } from "./app-session.ts";
 import {
   chooseOnTheIcon,
@@ -44,134 +44,134 @@ const TURN_OFF = xpath(
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
-
-async function adb(args: readonly string[]): Promise<string> {
-  const { stdout } = await run("adb", args, { timeout: ADB_TIMEOUT_MS });
-  return stdout;
-}
-
-async function publishedShortcuts(): Promise<string> {
-  return adb(["shell", "dumpsys", "shortcut"]);
-}
-
-function isSavedOff(saved: string | undefined): boolean {
-  if (saved === undefined) {
-    return false;
+describeOnEmulator("icon actions", (appSession) => {
+  async function adb(args: readonly string[]): Promise<string> {
+    const { stdout } = await run("adb", args, { timeout: ADB_TIMEOUT_MS });
+    return stdout;
   }
-  const settings: unknown = JSON.parse(saved);
-  return (
-    isRecord(settings) &&
-    isRecord(settings.activity) &&
-    settings.activity.kind === "off"
-  );
-}
 
-async function turnScreenshotModeBackOff(): Promise<void> {
-  await appSession().waitFor(TURNED_ON_NOTICE);
-  await (await appSession().waitFor(TURN_OFF)).click();
-  await waitUntilSavedOnThePhone(
-    SCREENSHOT_MODE_KEY,
-    isSavedOff,
-    "Screenshot mode to be saved off on the phone",
-  );
-}
+  async function publishedShortcuts(): Promise<string> {
+    return adb(["shell", "dumpsys", "shortcut"]);
+  }
 
-async function searchAfterAnyEarlierChoice(): Promise<void> {
-  await appSession().waitFor(MAIN_NAVIGATION);
-  await chooseOnTheIcon("searchLibrary");
-  await appSession().waitUntil(ON_LIBRARY_SEARCH, "library search");
-}
-
-async function stopTheApp(): Promise<void> {
-  await adb(["shell", "am", "force-stop", APP_ID]);
-}
-
-async function isRunning(): Promise<boolean> {
-  const pids = await adb(["shell", "pidof", APP_ID, "||", "true"]);
-  return pids.trim() !== "";
-}
-
-/** Android keeps the task and the activity's saved state when it reclaims a backgrounded app's process, as it does when memory runs low. */
-async function reclaimTheAppInTheBackground(): Promise<void> {
-  await adb(["shell", "input", "keyevent", HOME_KEY]);
-  await pollUntil(
-    async () => {
-      await adb(["shell", "am", "kill", APP_ID]);
-      return (await isRunning()) ? undefined : true;
-    },
-    RESTART_TIMEOUT_MS,
-    "the app's process to be reclaimed",
-  );
-}
-
-test("publishes Screenshot mode with its state, Continue reading and Search the library", async () => {
-  await expect
-    .poll(publishedShortcuts, { timeout: PUBLISHED_TIMEOUT_MS })
-    .toSatisfy((dump: string) =>
-      SHORTCUT_LABELS.every((label) => dump.includes(label)),
+  function isSavedOff(saved: string | undefined): boolean {
+    if (saved === undefined) {
+      return false;
+    }
+    const settings: unknown = JSON.parse(saved);
+    return (
+      isRecord(settings) &&
+      isRecord(settings.activity) &&
+      settings.activity.kind === "off"
     );
-});
+  }
 
-test("Search the library on the icon opens library search", async () => {
-  await chooseOnTheIcon("searchLibrary");
+  async function turnScreenshotModeBackOff(): Promise<void> {
+    await appSession().waitFor(TURNED_ON_NOTICE);
+    await (await appSession().waitFor(TURN_OFF)).click();
+    await waitUntilSavedOnThePhone(
+      SCREENSHOT_MODE_KEY,
+      isSavedOff,
+      "Screenshot mode to be saved off on the phone",
+    );
+  }
 
-  await appSession().waitUntil(ON_LIBRARY_SEARCH, "library search");
+  async function searchAfterAnyEarlierChoice(): Promise<void> {
+    await appSession().waitFor(MAIN_NAVIGATION);
+    await chooseOnTheIcon("searchLibrary");
+    await appSession().waitUntil(ON_LIBRARY_SEARCH, "library search");
+  }
 
-  expect(await appSession().run(SHOWN_PATH)).toBe("/search");
-});
+  async function stopTheApp(): Promise<void> {
+    await adb(["shell", "am", "force-stop", APP_ID]);
+  }
 
-test("Screenshot mode on the icon turns it on and says so", async () => {
-  await chooseOnTheIcon("screenshotMode");
+  async function isRunning(): Promise<boolean> {
+    const pids = await adb(["shell", "pidof", APP_ID, "||", "true"]);
+    return pids.trim() !== "";
+  }
 
-  const notice = await (await appSession().waitFor(TURNED_ON_NOTICE)).text();
-  await turnScreenshotModeBackOff();
+  /** Android keeps the task and the activity's saved state when it reclaims a backgrounded app's process, as it does when memory runs low. */
+  async function reclaimTheAppInTheBackground(): Promise<void> {
+    await adb(["shell", "input", "keyevent", HOME_KEY]);
+    await pollUntil(
+      async () => {
+        await adb(["shell", "am", "kill", APP_ID]);
+        return (await isRunning()) ? undefined : true;
+      },
+      RESTART_TIMEOUT_MS,
+      "the app's process to be reclaimed",
+    );
+  }
 
-  expect(notice).toContain("Turns off at");
-});
+  test("publishes Screenshot mode with its state, Continue reading and Search the library", async () => {
+    await expect
+      .poll(publishedShortcuts, { timeout: PUBLISHED_TIMEOUT_MS })
+      .toSatisfy((dump: string) =>
+        SHORTCUT_LABELS.every((label) => dump.includes(label)),
+      );
+  });
 
-test("reopening from Recents does not choose again the shortcut that first opened the app", async () => {
-  await stopTheApp();
+  test("Search the library on the icon opens library search", async () => {
+    await chooseOnTheIcon("searchLibrary");
 
-  await chooseOnTheIcon("screenshotMode", NEW_TASK | LAUNCHED_FROM_HISTORY);
-  await followRestartedApp(appSession());
-  await searchAfterAnyEarlierChoice();
+    await appSession().waitUntil(ON_LIBRARY_SEARCH, "library search");
 
-  expect(await appSession().run(TOLD_SCREENSHOT_MODE_CHANGED)).toBe(false);
-});
+    expect(await appSession().run(SHOWN_PATH)).toBe("/search");
+  });
 
-test("coming back after Android reclaimed the app does not choose again the shortcut that opened it", async () => {
-  await stopTheApp();
-  await chooseOnTheIcon("screenshotMode");
-  await followRestartedApp(appSession());
-  await turnScreenshotModeBackOff();
+  test("Screenshot mode on the icon turns it on and says so", async () => {
+    await chooseOnTheIcon("screenshotMode");
 
-  await reclaimTheAppInTheBackground();
-  await openFromTheLauncher();
-  await followRestartedApp(appSession());
-  await searchAfterAnyEarlierChoice();
+    const notice = await (await appSession().waitFor(TURNED_ON_NOTICE)).text();
+    await turnScreenshotModeBackOff();
 
-  expect(await appSession().run(TOLD_SCREENSHOT_MODE_CHANGED)).toBe(false);
-});
+    expect(notice).toContain("Turns off at");
+  });
 
-test("a shortcut chosen after Android reclaimed the app drops the page left", async () => {
-  await openSettingsPage(appSession(), "Appearance");
-  await reclaimTheAppInTheBackground();
+  test("reopening from Recents does not choose again the shortcut that first opened the app", async () => {
+    await stopTheApp();
 
-  await chooseOnTheIcon("screenshotMode");
-  await followRestartedApp(appSession());
-  await turnScreenshotModeBackOff();
+    await chooseOnTheIcon("screenshotMode", NEW_TASK | LAUNCHED_FROM_HISTORY);
+    await followRestartedApp(appSession());
+    await searchAfterAnyEarlierChoice();
 
-  expect(await shownPage(appSession(), "Library")).toBe("Library");
-  expect(await appSession().run(SHOWN_PATH)).toBe("/");
-});
+    expect(await appSession().run(TOLD_SCREENSHOT_MODE_CHANGED)).toBe(false);
+  });
 
-test("coming back from the launcher after Android reclaimed the app keeps the page left", async () => {
-  await openSettingsPage(appSession(), "Appearance");
-  await reclaimTheAppInTheBackground();
+  test("coming back after Android reclaimed the app does not choose again the shortcut that opened it", async () => {
+    await stopTheApp();
+    await chooseOnTheIcon("screenshotMode");
+    await followRestartedApp(appSession());
+    await turnScreenshotModeBackOff();
 
-  await openFromTheLauncher();
-  await followRestartedApp(appSession());
+    await reclaimTheAppInTheBackground();
+    await openFromTheLauncher();
+    await followRestartedApp(appSession());
+    await searchAfterAnyEarlierChoice();
 
-  expect(await shownPage(appSession(), "Appearance")).toBe("Appearance");
+    expect(await appSession().run(TOLD_SCREENSHOT_MODE_CHANGED)).toBe(false);
+  });
+
+  test("a shortcut chosen after Android reclaimed the app drops the page left", async () => {
+    await openSettingsPage(appSession(), "Appearance");
+    await reclaimTheAppInTheBackground();
+
+    await chooseOnTheIcon("screenshotMode");
+    await followRestartedApp(appSession());
+    await turnScreenshotModeBackOff();
+
+    expect(await shownPage(appSession(), "Library")).toBe("Library");
+    expect(await appSession().run(SHOWN_PATH)).toBe("/");
+  });
+
+  test("coming back from the launcher after Android reclaimed the app keeps the page left", async () => {
+    await openSettingsPage(appSession(), "Appearance");
+    await reclaimTheAppInTheBackground();
+
+    await openFromTheLauncher();
+    await followRestartedApp(appSession());
+
+    expect(await shownPage(appSession(), "Appearance")).toBe("Appearance");
+  });
 });
