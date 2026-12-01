@@ -650,6 +650,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root,
+  --spacing-native-tab-row-menu: var(--native-spacing-tab-row-menu);
   :root[data-platform],
   [data-theme],
   :root[data-platform] [data-theme] {

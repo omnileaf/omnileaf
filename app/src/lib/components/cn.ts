@@ -634,6 +634,7 @@ export const TOKEN_THEME = {
     "native-tab-indicator",
     "native-tab-min",
     "native-target",
+    "native-tab-row-menu",
     "native-text-field-block-tall",
     "native-text-field-tall",
     "native-tile-badge",

@@ -548,6 +548,7 @@
 
 :root[data-platform="android"],
 :root[data-platform="android"] [data-theme="light"] {
+  --native-spacing-tab-row-menu: 200px;
   --native-color-button-primary: #326a4d;
   --native-color-on-button-primary: #e6ffed;
   --native-color-button-secondary: #d0e8d7;
