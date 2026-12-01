@@ -58,6 +58,14 @@ const ANDROID_TEXT: readonly Pair[] = [
   ["--destructive", "--background"],
   ["--destructive-foreground", "--destructive"],
   ["--color-on-danger", "--color-danger-fill"],
+  ["--color-on-danger", "--color-danger-hover"],
+  ["--color-on-danger", "--color-danger-pressed"],
+  ["--color-on-chip", "--color-chip"],
+  ["--text-color-accent", "--color-accent-soft"],
+  ["--color-on-accent-soft", "--color-accent-soft"],
+  ["--foreground", "--color-empty-art"],
+  ["on-button-plain", "accent-soft"],
+  ["on-cover-badge", "cover-badge"],
 ];
 
 const ANDROID_MARKS: readonly Pair[] = [
@@ -69,6 +77,7 @@ const ANDROID_MARKS: readonly Pair[] = [
   ["--ring", "--background"],
   ["--control-edge", "--background"],
   ["--control-edge", "--card"],
+  ["switch-on", "accent-soft"],
 ];
 
 const ANDROID_RISING: readonly Pair[] = [
@@ -86,6 +95,14 @@ const ANDROID_RISING: readonly Pair[] = [
   ["--color-on-danger", "--color-danger-fill"],
   ["--ring", "--background"],
   ["--control-edge", "--background"],
+  ["on-tab-pill", "tab-pill"],
+  ["on-button-secondary", "button-secondary"],
+  ["on-jump-current", "jump-current"],
+  ["on-cover-badge", "cover-badge"],
+  ["--color-on-chip", "--color-chip"],
+  ["--text-color-accent", "--color-accent-soft"],
+  ["--foreground", "--color-empty-art"],
+  ["--color-on-danger", "--color-danger-pressed"],
 ];
 
 const CASES: readonly ContrastCase[] = [
