@@ -12,6 +12,8 @@ import { phoneOf } from "#lib/page/platform.ts";
 export interface SectionTileLook {
   readonly link: string;
   readonly cover: string;
+  readonly progressRow: string;
+  readonly caption: string;
   readonly pickedCover: string;
   readonly readMark: string;
   readonly readCheckSize: number;
@@ -23,15 +25,17 @@ export interface SectionTileLook {
 const READ_MARK_CIRCLE =
   "absolute flex items-center justify-center rounded-full bg-accent text-on-accent block-native-read-mark inline-native-read-mark";
 
-const TILE_LINK =
-  "flex flex-col gap-cover-caption min-inline-none focus-visible:focus-ring";
+const TILE_LINK = "flex flex-col min-inline-none focus-visible:focus-ring";
+const CAPTION = "flex flex-col min-inline-none";
 const COVER_BOX = "relative block aspect-cover overflow-hidden bg-chip";
 const MISSING_RUN_BOX =
   "flex aspect-cover items-center justify-center border border-dashed text-muted";
 
 const SHADCN_TILE: SectionTileLook = {
-  link: `${TILE_LINK} rounded-cover`,
+  link: `${TILE_LINK} gap-cover-caption rounded-cover`,
   cover: `${COVER_BOX} rounded-cover border border-cover-edge`,
+  progressRow: "contents",
+  caption: CAPTION,
   pickedCover: PICKED_COVER_RING,
   readMark: `${READ_MARK_CIRCLE} inset-e-read-mark-inset inset-bs-read-mark-inset ring-2 ring-background`,
   readCheckSize: 14,
@@ -41,8 +45,10 @@ const SHADCN_TILE: SectionTileLook = {
 };
 
 const ANDROID_TILE: SectionTileLook = {
-  link: `${TILE_LINK} rounded-native-cover ${ANDROID_PICKED_TILE} ${ANDROID_CAPTIONED_PICKED_TILE}`,
+  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover ${ANDROID_PICKED_TILE} ${ANDROID_CAPTIONED_PICKED_TILE}`,
   cover: `${COVER_BOX} rounded-native-cover`,
+  progressRow: "contents max-medium:flex max-medium:block-progress-thin",
+  caption: `${CAPTION} max-medium:gap-xs`,
   pickedCover: ANDROID_PICKED_COVER,
   readMark: `${READ_MARK_CIRCLE} inset-s-xs inset-bs-xs`,
   readCheckSize: 16,

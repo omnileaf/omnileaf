@@ -679,6 +679,20 @@ test.describe(
       ).toHaveCount(0);
     });
 
+    test("lines up a read volume's title with one in progress", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES}`);
+
+      const [read, started] = await Promise.all(
+        ["Volume 1", "Volume 2"].map((title) =>
+          boxOf(volumeTiles(page).getByText(title, { exact: true })),
+        ),
+      );
+
+      expect(read?.y).toBe(started?.y);
+    });
+
     test("opens a volume's page from its tile, and Back comes back to the volumes", async ({
       page,
     }) => {
