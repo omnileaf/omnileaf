@@ -43,7 +43,7 @@ test("passes the APIs the floor's engine has", () => {
   ).toEqual([]);
 });
 
-test("passes the base64 methods devalue only calls once it has found them", () => {
+test("allows the base64 methods devalue checks for before calling", () => {
   expect(
     newerThanTheFloor(
       "export const encode = (buffer) => new Uint8Array(buffer).toBase64(); export const decode = (text) => Uint8Array.fromBase64(text).buffer;",

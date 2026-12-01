@@ -7,7 +7,7 @@ import { ON_THE_CLIENT_BUILD } from "./client-build.ts";
 
 const linter = new Linter({ configType: "flat" });
 
-const FOUND_BEFORE_DEVALUE_CALLS_THEM = {
+const FEATURE_DETECTED_BY_DEVALUE = {
   "es-x/no-uint8array-frombase64": "off",
   "es-x/no-uint8array-prototype-tobase64": "off",
 } as const satisfies Linter.RulesRecord;
@@ -41,7 +41,7 @@ const BUNDLE_FLOOR: Linter.Config[] = [
   {
     rules: {
       ...FLAGGED_WHATEVER_THEIR_RECEIVER,
-      ...FOUND_BEFORE_DEVALUE_CALLS_THEM,
+      ...FEATURE_DETECTED_BY_DEVALUE,
     },
   },
 ];
