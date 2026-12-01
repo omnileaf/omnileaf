@@ -7,6 +7,93 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
+    <style>
+      html[data-outdated-webview] body > :not(#outdated-webview) {
+        display: none !important;
+      }
+      #outdated-webview {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 2147483647;
+        overflow: auto;
+        padding: 48px 24px;
+        background: #ffffff;
+        color: #1a1a1a;
+        font: 16px/1.5 sans-serif;
+      }
+      #outdated-webview h1 {
+        margin: 0 0 16px;
+        font-size: 22px;
+        font-weight: bold;
+        line-height: 1.3;
+      }
+      #outdated-webview p {
+        margin: 0 0 12px;
+      }
+      @media (prefers-color-scheme: dark) {
+        #outdated-webview {
+          background: #121212;
+          color: #f2f2f2;
+        }
+      }
+    </style>
+    <script>
+      (function () {
+        function supports(condition) {
+          return (
+            typeof CSS === "object" &&
+            typeof CSS.supports === "function" &&
+            CSS.supports(condition)
+          );
+        }
+
+        function matches(query) {
+          return typeof matchMedia === "function" && matchMedia(query).matches;
+        }
+
+        var hasEveryFeature =
+          typeof Object.hasOwn === "function" &&
+          typeof Array.prototype.at === "function" &&
+          typeof structuredClone === "function" &&
+          "CSSLayerBlockRule" in window &&
+          supports("(color: color-mix(in oklab, red, blue))") &&
+          supports("(color: oklch(50% 0.1 120))") &&
+          supports("(container-type: inline-size)") &&
+          supports("(height: 1dvh)") &&
+          supports("selector(:has(*))") &&
+          matches("(width >= 0px)");
+
+        if (hasEveryFeature || !/\bAndroid\b/.test(navigator.userAgent)) {
+          return;
+        }
+
+        document.documentElement.setAttribute("data-outdated-webview", "");
+        document.addEventListener("DOMContentLoaded", function () {
+          var message = document.createElement("main");
+          message.id = "outdated-webview";
+          var lines = [
+            ["h1", "Update Android System WebView"],
+            [
+              "p",
+              "This device’s Android System WebView is too old to run Omnileaf.",
+            ],
+            [
+              "p",
+              "Update it in Play Store › Android System WebView, or on a device without the Play Store, in Settings › Apps. Then open Omnileaf again.",
+            ],
+          ];
+          for (var index = 0; index < lines.length; index += 1) {
+            var line = document.createElement(lines[index][0]);
+            line.textContent = lines[index][1];
+            message.appendChild(line);
+          }
+          document.body.appendChild(message);
+        });
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body>
