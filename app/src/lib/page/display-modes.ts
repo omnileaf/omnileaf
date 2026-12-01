@@ -30,6 +30,10 @@ export function followBoldText(isBold: boolean): void {
   markRoot("data-bold-text", isBold ? "" : undefined);
 }
 
+export function followReducedMotion(isReduced: boolean): void {
+  markRoot("data-reduced-motion", isReduced ? "" : undefined);
+}
+
 export interface ThemeMatch {
   readonly status: "ok" | "error";
 }

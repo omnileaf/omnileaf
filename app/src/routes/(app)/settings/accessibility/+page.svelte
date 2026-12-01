@@ -16,6 +16,7 @@
     ANIMATION_GROUPS,
     getAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
+  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
@@ -63,8 +64,11 @@
     long: m.accessibility_long_press_long,
   } satisfies Record<LongPressLength, () => string>;
 
+  const isSystemReducingMotion = $derived(
+    systemReducesMotion.current || reducedMotion.isRemovedBySystem,
+  );
   const isMotionReduced = $derived(
-    systemReducesMotion.current ||
+    isSystemReducingMotion ||
       ANIMATION_GROUPS.every((group) => !animations.isOn(group)),
   );
 
@@ -135,7 +139,7 @@
       label={m.accessibility_reduce_motion()}
       description={m.accessibility_reduce_motion_help()}
       isOn={isMotionReduced}
-      disabled={systemReducesMotion.current}
+      disabled={isSystemReducingMotion}
       onToggle={() => {
         reduceMotion(!isMotionReduced);
       }}
