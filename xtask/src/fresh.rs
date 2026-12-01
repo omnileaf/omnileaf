@@ -14,7 +14,7 @@ use crate::{
     dev::{Devices, Platform},
     devices::{self, Device, Kind, State},
     process::{Machine, Process},
-    test_device::{self, NoTestDevice, Pick},
+    test_device::{self, NoTestDevice, PhysicalDevices, Pick},
 };
 
 pub(crate) const TAURI_CONFIG: &str = "app/src-tauri/tauri.conf.json";
@@ -89,6 +89,7 @@ pub(crate) fn clear_phones(
     root: &Path,
     platforms: &[Platform],
     chosen: &Devices,
+    physical: PhysicalDevices,
 ) -> anyhow::Result<()> {
     let config_path = root.join(TAURI_CONFIG);
     let config = fs::read_to_string(&config_path)
@@ -98,7 +99,13 @@ pub(crate) fn clear_phones(
     if platforms.contains(&Platform::Android) {
         let toolchain = android::Toolchain::locate(|key| env::var_os(key), env::consts::OS)
             .context("find the Android SDK; cargo xtask doctor shows how to install it")?;
-        clear_android(&machine, &toolchain, chosen.android.as_deref(), &identifier)?;
+        clear_android(
+            &machine,
+            &toolchain,
+            chosen.android.as_deref(),
+            &identifier,
+            physical,
+        )?;
     }
     if platforms.contains(&Platform::Ios) {
         clear_ios(&machine, chosen.ios.as_deref(), &identifier)?;
@@ -106,23 +113,29 @@ pub(crate) fn clear_phones(
     Ok(())
 }
 
-#[expect(clippy::print_stdout, reason = "progress output for the developer")]
 fn clear_android(
     machine: &impl Machine,
     toolchain: &android::Toolchain,
     chosen: Option<&str>,
     identifier: &str,
+    physical: PhysicalDevices,
 ) -> anyhow::Result<()> {
     let devices = devices::android_devices(machine, toolchain);
-    let serial = match pick(&devices, chosen)? {
-        Pick::Ready(device) => device
-            .id
-            .clone()
-            .with_context(|| format!("find the serial of {}", device.name))?,
+    let (serial, device) = match pick(&devices, chosen)? {
+        Pick::Ready(device) => {
+            test_device::permit_physical(device, chosen, physical)?;
+            (
+                device
+                    .id
+                    .clone()
+                    .with_context(|| format!("find the serial of {}", device.name))?,
+                device,
+            )
+        }
         Pick::Boot(device) => {
             let serial = test_device::boot_emulator(machine, toolchain, &device.name)?;
             test_device::wait_until_booted(machine, toolchain, &serial)?;
-            serial
+            (serial, device)
         }
     };
     let adb = toolchain.adb();
@@ -130,7 +143,11 @@ fn clear_android(
         devices::adb_on(machine, &adb, &serial, &["shell", "pm", "path", identifier])
             .is_some_and(|path| !path.trim().is_empty());
     if is_installed {
-        println!("==> remove {identifier} from {serial}");
+        test_device::announce(&test_device::announcement(
+            device,
+            &serial,
+            &test_device::DeviceAction::RemoveApp { identifier },
+        ));
         devices::adb_on(machine, &adb, &serial, &["uninstall", identifier])
             .with_context(|| format!("remove {identifier} from {serial}"))?;
     }
@@ -311,5 +328,80 @@ mod tests {
     #[test]
     fn rejects_a_tauri_config_without_an_identifier() {
         assert!(app_identifier(r#"{ "productName": "Omnileaf" }"#).is_err());
+    }
+
+    struct RecordingMachine {
+        calls: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl Machine for RecordingMachine {
+        fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
+            let name = Path::new(program).file_name()?.to_string_lossy();
+            self.calls
+                .borrow_mut()
+                .push(format!("{name} {}", args.join(" ")));
+            match (name.as_ref(), args) {
+                ("adb", ["devices", "-l"]) => Some(
+                    "List of devices attached\n46181FDAP00204 device model:Pixel_9_Pro\n"
+                        .to_owned(),
+                ),
+                ("adb", ["-s", _, "shell", "pm", ..]) => {
+                    Some("package:/data/app/base.apk".to_owned())
+                }
+                ("adb", ["-s", _, "uninstall", _]) => Some("Success".to_owned()),
+                _ => None,
+            }
+        }
+    }
+
+    fn toolchain() -> android::Toolchain {
+        android::Toolchain {
+            sdk: PathBuf::from("/sdk"),
+            ndk: android::NdkSearch::NoneInstalled,
+        }
+    }
+
+    fn uninstalls(machine: &RecordingMachine) -> usize {
+        machine
+            .calls
+            .borrow()
+            .iter()
+            .filter(|call| call.contains("uninstall"))
+            .count()
+    }
+
+    #[test]
+    fn leaves_a_phone_alone_unless_it_is_named_by_serial_with_the_flag() {
+        let machine = RecordingMachine {
+            calls: std::cell::RefCell::default(),
+        };
+
+        let refused = [
+            (None, PhysicalDevices::Allowed),
+            (Some("46181FDAP00204"), PhysicalDevices::Refused),
+            (Some("Pixel 9 Pro"), PhysicalDevices::Allowed),
+        ]
+        .map(|(chosen, physical)| {
+            clear_android(&machine, &toolchain(), chosen, "app.example", physical).is_err()
+        });
+
+        assert_eq!((refused, uninstalls(&machine)), ([true; 3], 0));
+    }
+
+    #[test]
+    fn removes_the_app_from_a_phone_named_by_serial_with_the_flag() {
+        let machine = RecordingMachine {
+            calls: std::cell::RefCell::default(),
+        };
+
+        let cleared = clear_android(
+            &machine,
+            &toolchain(),
+            Some("46181FDAP00204"),
+            "app.example",
+            PhysicalDevices::Allowed,
+        );
+
+        assert_eq!((cleared.is_ok(), uninstalls(&machine)), (true, 1));
     }
 }

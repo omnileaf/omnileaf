@@ -44,7 +44,12 @@ use std::{
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 
-use crate::{policy::RepositoryFile, process::Process};
+use crate::{
+    devices::Kind,
+    policy::RepositoryFile,
+    process::Process,
+    test_device::{ALLOW_PHYSICAL_FLAG, PhysicalDevices},
+};
 
 const SCREENSHOTS: &str = "target/screenshots";
 const DEV_EXAMPLES: &str = "\
@@ -141,9 +146,12 @@ enum Command {
         only: Option<check::Group>,
         #[command(flatten)]
         narrowing: Narrowing,
-        /// The Android device or emulator `--only android` tests on, by name; it picks one when left out.
+        /// The Android emulator `--only android` tests on, by name; it picks a running one, or boots one, when left out. A phone is named by its serial and needs `--allow-physical-device` too.
         #[arg(long)]
         android_device: Option<String>,
+        /// Let `--only android` install on and test a physical phone named by its serial with `--android-device`; the tests are written for emulators.
+        #[arg(long)]
+        allow_physical_device: bool,
         /// The iOS Simulator `--only ios` tests on, by name; it picks one when left out.
         #[arg(long)]
         ios_device: Option<String>,
@@ -165,6 +173,9 @@ enum Command {
         /// Start the app with no data: remove it from the phones, emulators and Simulators, and give the desktop app a new data folder under `target/dev-data`.
         #[arg(long)]
         fresh: bool,
+        /// Let `--fresh` remove the app from a physical Android phone named by its serial with `--android-device`, which deletes its data.
+        #[arg(long, requires = "fresh")]
+        allow_physical_device: bool,
     },
     /// List the phones, emulators and Simulators `dev` can run the app on.
     #[command(
@@ -250,12 +261,17 @@ fn main() -> anyhow::Result<()> {
             only,
             narrowing,
             android_device,
+            allow_physical_device,
             ios_device,
         } => {
             let steps = narrowing.apply(check::select(check::STEPS, only))?;
-            let process =
-                process_for_check(only, android_device.as_deref(), ios_device.as_deref())?
-                    .with_test_partition(narrowing.partition);
+            let process = process_for_check(
+                only,
+                android_device.as_deref(),
+                PhysicalDevices::from(allow_physical_device),
+                ios_device.as_deref(),
+            )?
+            .with_test_partition(narrowing.partition);
             check::run_all(steps, &process)?;
         }
         Command::Bindings => regenerate_bindings()?,
@@ -264,28 +280,15 @@ fn main() -> anyhow::Result<()> {
             ios_device,
             android_device,
             fresh,
-        } => {
-            let devices = dev::Devices {
+            allow_physical_device,
+        } => run_dev(
+            &platforms,
+            &dev::Devices {
                 ios: ios_device,
                 android: android_device,
-            };
-            let platforms = dev::platforms_to_run(&platforms, &devices, std::env::consts::OS)?;
-            let devices = dev::settle_devices(&platforms, &devices, &Process::in_workspace())?;
-            let root = workspace::root();
-            let mut desktop_data = None;
-            if fresh {
-                fresh::clear_phones(&root, &platforms, &devices)?;
-                if platforms.contains(&dev::Platform::Desktop) {
-                    desktop_data = Some(fresh::start_desktop_data(&root)?);
-                }
-            }
-            let session = dev::Session {
-                platforms,
-                devices,
-                desktop_data,
-            };
-            dev::run(&root, &session)?;
-        }
+            },
+            fresh.then(|| PhysicalDevices::from(allow_physical_device)),
+        )?,
         Command::Devices => list_devices()?,
         Command::Doctor => {
             let os = std::env::consts::OS;
@@ -357,9 +360,33 @@ fn regenerate_bindings() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn run_dev(
+    platforms: &[dev::Platform],
+    chosen: &dev::Devices,
+    fresh: Option<PhysicalDevices>,
+) -> anyhow::Result<()> {
+    let platforms = dev::platforms_to_run(platforms, chosen, std::env::consts::OS)?;
+    let devices = dev::settle_devices(&platforms, chosen, &Process::in_workspace())?;
+    let root = workspace::root();
+    let mut desktop_data = None;
+    if let Some(physical) = fresh {
+        fresh::clear_phones(&root, &platforms, &devices, physical)?;
+        if platforms.contains(&dev::Platform::Desktop) {
+            desktop_data = Some(fresh::start_desktop_data(&root)?);
+        }
+    }
+    let session = dev::Session {
+        platforms,
+        devices,
+        desktop_data,
+    };
+    dev::run(&root, &session)
+}
+
 fn process_for_check(
     only: Option<check::Group>,
     android_device: Option<&str>,
+    physical: PhysicalDevices,
     ios_device: Option<&str>,
 ) -> anyhow::Result<Process> {
     anyhow::ensure!(
@@ -367,11 +394,15 @@ fn process_for_check(
         "--android-device only applies with --only android"
     );
     anyhow::ensure!(
+        physical == PhysicalDevices::Refused || only == Some(check::Group::Android),
+        "{ALLOW_PHYSICAL_FLAG} only applies with --only android"
+    );
+    anyhow::ensure!(
         ios_device.is_none() || only == Some(check::Group::Ios),
         "--ios-device only applies with --only ios"
     );
     match only {
-        Some(check::Group::Android) => ready_for_android_tests(android_device),
+        Some(check::Group::Android) => ready_for_android_tests(android_device, physical),
         Some(check::Group::Ios) => ready_for_ios_tests(ios_device),
         Some(
             check::Group::Rust
@@ -390,7 +421,10 @@ fn ready_for_ios_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
     Ok(process.with_step_env(test_device::SIMULATOR_UDID, udid))
 }
 
-fn ready_for_android_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
+fn ready_for_android_tests(
+    chosen: Option<&str>,
+    physical: PhysicalDevices,
+) -> anyhow::Result<Process> {
     let process = Process::in_workspace();
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     let toolchain = android::Toolchain::locate(|key| std::env::var_os(key), os)
@@ -401,8 +435,14 @@ fn ready_for_android_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
     let compilers = ndk.lint_compilers(os, arch).with_context(|| {
         format!("find the NDK's clang for this {arch} {os} host; the NDK ships it only for x86_64 Linux, macOS and Windows")
     })?;
-    let device = test_device::ready_android(&process, &toolchain, chosen)?;
+    let device = test_device::ready_android(&process, &toolchain, chosen, physical)?;
     test_device::build_android_app(&workspace::root(), device.target)?;
+    let process = match device.kind {
+        Kind::AndroidDevice => {
+            process.with_step_env(test_device::ALLOWED_PHYSICAL_SERIAL, device.serial.clone())
+        }
+        Kind::AndroidEmulator | Kind::IosDevice | Kind::IosSimulator => process,
+    };
     Ok(process
         .with_step_env(test_device::ANDROID_SERIAL, device.serial)
         .with_step_env(android::ANDROID_HOME, toolchain.sdk)
@@ -572,9 +612,11 @@ fn print_lines(lines: &[impl Display]) {
 mod tests {
     use clap::Parser;
 
-    use super::{Cli, Command, Fragments};
+    use super::{Cli, Command, Fragments, process_for_check};
     use crate::changelog;
+    use crate::check::Group;
     use crate::dev::Platform;
+    use crate::test_device::PhysicalDevices;
 
     fn parsed_platforms(args: &[&str]) -> Vec<Platform> {
         let cli = Cli::try_parse_from(["xtask", "dev"].iter().chain(args)).unwrap();
@@ -597,6 +639,23 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn allows_a_physical_device_only_for_the_android_tests() {
+        let refused = [None, Some(Group::Rust), Some(Group::Ios)]
+            .map(|only| process_for_check(only, None, PhysicalDevices::Allowed, None).is_err());
+
+        assert_eq!(refused, [true; 3]);
+    }
+
+    #[test]
+    fn allows_a_physical_device_with_fresh_only() {
+        let alone = Cli::try_parse_from(["xtask", "dev", "--allow-physical-device"]);
+        let with_fresh =
+            Cli::try_parse_from(["xtask", "dev", "--fresh", "--allow-physical-device"]);
+
+        assert_eq!((alone.is_err(), with_fresh.is_ok()), (true, true));
     }
 
     #[test]
