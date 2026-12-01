@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.CommonExtension
 import io.gitlab.arturbosch.detekt.Detekt
+import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
 
 plugins {
     id("com.diffplug.spotless")
@@ -31,6 +32,10 @@ val oneDetektAtATime =
 
 tasks.withType<Detekt>().configureEach {
     exclude(tauriGeneratedSources)
+    usesService(oneDetektAtATime)
+}
+
+tasks.withType<DetektCreateBaselineTask>().configureEach {
     usesService(oneDetektAtATime)
 }
 
