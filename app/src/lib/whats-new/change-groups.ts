@@ -1,4 +1,8 @@
-import type { ChangeKind, VersionNotes } from "#lib/ipc/bindings.ts";
+import type {
+  ChangeEntry,
+  ChangeKind,
+  VersionNotes,
+} from "#lib/ipc/bindings.ts";
 
 export interface ChangeGroup {
   readonly kind: ChangeKind;
@@ -13,9 +17,18 @@ const CHANGELOG_ORDER = {
   fix: 4,
 } as const satisfies Record<ChangeKind, number>;
 
+function groupedByKind(
+  entries: readonly ChangeEntry[],
+): Map<ChangeKind, ChangeEntry[]> {
+  const grouped = new Map<ChangeKind, ChangeEntry[]>();
+  for (const entry of entries) {
+    grouped.set(entry.kind, [...(grouped.get(entry.kind) ?? []), entry]);
+  }
+  return grouped;
+}
+
 export function changeGroups(notes: VersionNotes): readonly ChangeGroup[] {
-  const grouped = Map.groupBy(notes.entries, (entry) => entry.kind);
-  return [...grouped]
+  return [...groupedByKind(notes.entries)]
     .toSorted(
       ([earlier], [later]) => CHANGELOG_ORDER[earlier] - CHANGELOG_ORDER[later],
     )
