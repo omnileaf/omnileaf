@@ -17,12 +17,7 @@
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
-  import {
-    type FolderScanFollower,
-    type FolderScanSource,
-    followFolderScans,
-    isFinished,
-  } from "./folder-scans";
+  import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
   import {
@@ -88,25 +83,14 @@
     (id) => countFolderBooks(id),
   );
   const adding = new FolderAdding(
-    (onProgress) => addFolder(onProgress),
+    () => addFolder(),
     () => notices,
-    () => {
-      void folders.load();
-    },
   );
   const rescans = new Rescans(
-    (id, onProgress) => rescanFolder(id, onProgress),
+    (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
     (id) => folders.withId(id),
   );
-  const listReloading: FolderScanFollower = {
-    follow: ({ step }) => {
-      if (isFinished(step)) {
-        void folders.load();
-      }
-    },
-    finishedSeen: [],
-  };
 
   const homeChange = new HomeFolderChange(
     {
@@ -115,16 +99,19 @@
       move: () => homeCommands.move(),
     },
     () => notices,
-    (moved) => readMovedHome(folders, rescans, moved),
+    async (moved) => {
+      await readMovedHome(folders, rescans, moved);
+    },
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
 
   onMount(() =>
-    followFolderScans(
-      folderScans,
-      [adding, rescans, listReloading],
-      folders.load(),
-    ),
+    followFolderScans(folderScans, [adding, rescans], {
+      ready: folders.load(),
+      onEnded: () => {
+        void folders.load();
+      },
+    }),
   );
 
   function homeHint(): string {
@@ -281,13 +268,7 @@
 {/snippet}
 
 {#snippet rescanButton(folder: LibraryFolder)}
-  <RescanButton
-    {folder}
-    {rescans}
-    onFinished={() => {
-      void folders.load();
-    }}
-  />
+  <RescanButton {folder} {rescans} />
 {/snippet}
 
 <div

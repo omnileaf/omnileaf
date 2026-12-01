@@ -31,6 +31,27 @@ function backendFor(search = "") {
 
 type RemovalTarget = Parameters<FakeBackend["removeFromLibrary"]>[0][number];
 
+type ScanStates = Awaited<ReturnType<FakeBackend["libraryFolderScans"]>>;
+
+function finishedRescanOf(states: ScanStates) {
+  const [state] = states;
+  if (
+    state?.task.kind !== "rescanning" ||
+    state.task.step.kind !== "finished"
+  ) {
+    throw new Error("no rescan of the sample folder finished");
+  }
+  return state.task.step.result;
+}
+
+function finishedAddOf(states: ScanStates) {
+  const [state] = states;
+  if (state?.task.kind !== "adding" || state.task.step.kind !== "finished") {
+    throw new Error("no add of the sample folder finished");
+  }
+  return state.task.step.result;
+}
+
 test("lists the library as the boards draw it, newest first", async () => {
   const { backend } = backendFor();
 
@@ -303,9 +324,8 @@ test("refuses to hide a file type this version reads", async () => {
 test("names the file types a rescan skipped when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  const rescan = await backend.rescanLibraryFolder("folder", {
-    send: () => Promise.resolve(),
-  });
+  await backend.rescanLibraryFolder("folder", "untilForgotten");
+  const rescan = finishedRescanOf(await backend.libraryFolderScans());
 
   expect(
     rescan.skippedTypes?.map(({ fileType, files }) => [fileType, files]),
@@ -319,12 +339,11 @@ test("names the file types a rescan skipped when asked to", async () => {
 test("adds a folder holding only files of types it skips when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  const scan = await backend.addLibraryFolder({
-    send: () => Promise.resolve(),
-  });
+  await backend.addLibraryFolder("untilForgotten");
+  const scan = finishedAddOf(await backend.libraryFolderScans());
 
   expect(scan).toMatchObject({ books: 0, unsupportedBooks: 4 });
-  expect(scan?.skippedTypes?.map(({ fileType }) => fileType)).toEqual([
+  expect(scan.skippedTypes?.map(({ fileType }) => fileType)).toEqual([
     "cbr",
     "rar",
   ]);
@@ -1547,9 +1566,7 @@ test("lists the series of a folder found again as connected", async () => {
   const [missing] = await backend.missingLibraryFolders();
   await backend.showMissingLibraryFolder(missing?.folder.id ?? "", true);
 
-  await backend.relocateLibraryFolder(missing?.folder.id ?? "", {
-    send: () => Promise.resolve(),
-  });
+  await backend.relocateLibraryFolder(missing?.folder.id ?? "");
 
   expect(await connectionOfSeriesThree(backend)).toBe(true);
 });
@@ -1558,9 +1575,7 @@ test("finds a missing folder again where it went", async () => {
   const { backend } = backendFor("?missing=folder");
   const [missing] = await backend.missingLibraryFolders();
 
-  await backend.relocateLibraryFolder(missing?.folder.id ?? "", {
-    send: () => Promise.resolve(),
-  });
+  await backend.relocateLibraryFolder(missing?.folder.id ?? "");
 
   expect([
     await backend.missingLibraryFolders(),
@@ -1608,7 +1623,6 @@ test("leaves a share missing when choosing it again is cancelled or fails", asyn
       const [missing] = await backend.missingLibraryFolders();
       const relocated = await backend.relocateLibraryFolder(
         missing?.folder.id ?? "",
-        { send: () => Promise.resolve() },
       );
       return [
         relocated?.outcome.kind ?? null,
@@ -2110,8 +2124,6 @@ const SHOWING_EVERY_BOOK = {
 
 const LIBRARY_FOLDER = "folder";
 
-const NO_PROGRESS_CHANNEL = { send: () => Promise.resolve() };
-
 test("drops a removed series and its books from the library", async () => {
   const { backend } = backendFor();
   const before = await backend.libraryFolderBookCount(LIBRARY_FOLDER);
@@ -2251,7 +2263,7 @@ test("previews a series again after its folder is added back", async () => {
   const { backend } = backendFor();
   const targets: RemovalTarget[] = [{ kind: "series", id: sampleSeriesId(8) }];
   await backend.removeFromLibrary(targets, false);
-  await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("never");
 
   const preview = await backend.previewRemoval(targets);
 
@@ -2382,7 +2394,7 @@ test("leaves removed books removed after a rescan", async () => {
     false,
   );
 
-  await backend.rescanLibraryFolder(LIBRARY_FOLDER, NO_PROGRESS_CHANNEL);
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "never");
 
   const { books } = await backend.seriesBooks(
     sampleSeriesId(1),
@@ -2404,7 +2416,8 @@ test("brings removed books back with their reading when the folder is added agai
     false,
   );
 
-  const scan = await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("untilForgotten");
+  const scan = finishedAddOf(await backend.libraryFolderScans());
 
   const eight = await backend.seriesBooks(
     sampleSeriesId(8),
@@ -2550,9 +2563,11 @@ test("wakes library changes when a removal is undone by adding the folder", asyn
   );
   emitted.length = 0;
 
-  await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("never");
 
-  expect(emitted).toEqual(["library-changed"]);
+  expect(emitted.filter((event) => event === "library-changed")).toEqual([
+    "library-changed",
+  ]);
 });
 
 type ChapterHit = Awaited<

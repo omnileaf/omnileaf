@@ -2,12 +2,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { TauriEvent } from "@tauri-apps/api/event";
 import { afterEach, expect, test } from "vitest";
 
-import {
-  commands,
-  events,
-  type IpcError,
-  type ScanProgress,
-} from "./bindings.ts";
+import { commands, events, type IpcError } from "./bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { installFakeIpc, removeFakeIpc } from "./fake-ipc.ts";
 import { seriesIdIn } from "#lib/series/series-id.ts";
@@ -30,8 +25,9 @@ const backend: Partial<FakeBackend> = {
   seriesOverview: () => {
     throw new CommandFailure(MISSING_SERIES);
   },
-  addLibraryFolder: async (onProgress) => {
-    await onProgress.send({ stage: "finding", found: 7 });
+  watchOpenWith: async (onHanded) => {
+    await onHanded.send("first.cbz");
+    await onHanded.send("second.cbz");
     return null;
   },
 };
@@ -63,14 +59,14 @@ test("turns a command failure into the binding's error result", async () => {
 
 test("sends a channel's messages to the page in order", async () => {
   installFakeIpc(window, backend, "/sample/");
-  const heard: ScanProgress[] = [];
-  const progress = new Channel<ScanProgress>((message) => {
+  const heard: string[] = [];
+  const handed = new Channel<string>((message) => {
     heard.push(message);
   });
 
-  await commands.addLibraryFolder(progress);
+  await commands.watchOpenWith(handed);
 
-  await expect.poll(() => heard).toEqual([{ stage: "finding", found: 7 }]);
+  await expect.poll(() => heard).toEqual(["first.cbz", "second.cbz"]);
 });
 
 test("delivers events the backend emits to the page's listeners", async () => {

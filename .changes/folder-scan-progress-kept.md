@@ -3,4 +3,4 @@ type: fix
 area: settings
 credit: [kaiserbh]
 ---
-Leaving Settings › Library or the library while a folder is being scanned no longer loses its progress, and coming back shows how the scan ended.
+Settings › Library and the library now keep showing a folder's scan after you leave and come back, show how it ended, and show the rescans the app runs on its own.

@@ -7,12 +7,13 @@ export async function readMovedHome(
   folders: LibraryFolders,
   rescans: Rescans,
   moved: LibraryFolder["id"],
-): Promise<void> {
+): Promise<LibraryFolder | undefined> {
   await folders.load();
   const folder = folders.withId(moved);
   if (folder === undefined) {
-    return;
+    return undefined;
   }
-  await rescans.rescan(folder);
+  const end = await rescans.rescan(folder);
   await folders.load();
+  return end === "failed" ? folder : undefined;
 }

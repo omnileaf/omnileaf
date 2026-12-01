@@ -1,39 +1,59 @@
 import { tick } from "svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type Locator, page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import type {
   FolderScan,
   IpcErrorCode,
-  ScanProgress,
+  ScanFailure,
   SkippedType,
 } from "#lib/ipc/bindings.ts";
+import type { ScanReport } from "#lib/ipc/fake-folder-scans.ts";
 import { NOTICE_WINDOW_MS, Notices } from "#lib/notices/notices.ts";
 import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import { compositedContrast } from "../../../tests/components/contrast-ratio";
+import { FakeScanSource } from "../../../tests/components/fake-scan-source";
 
 import type { AddFolder } from "./add-folder";
 import "../../app.css";
 
 import AddFolderButton from "./AddFolderButton.svelte";
 import { FolderAdding } from "./folder-adding.svelte";
+import { followFolderScans } from "./folder-scans";
 import FolderNotice from "./FolderNotice.svelte";
 
 type AddFolderResult = Awaited<ReturnType<AddFolder>>;
 
-class PendingScan {
-  report: (progress: ScanProgress) => void = () => undefined;
-  finish: (result: AddFolderResult) => void = () => undefined;
+type Answer =
+  | { readonly kind: "scanned"; readonly scan: FolderScan }
+  | { readonly kind: "replied"; readonly result: AddFolderResult };
 
-  readonly addFolder: AddFolder = (onProgress) => {
-    this.report = onProgress;
+const scanSource = new FakeScanSource();
+let stopFollowing: () => void = () => undefined;
+
+beforeEach(() => {
+  scanSource.clear();
+});
+
+class PendingScan {
+  report: ScanReport = () => Promise.resolve();
+  finish: (answer: Answer) => void = () => undefined;
+
+  readonly addFolder: AddFolder = scanSource.adding((report) => {
+    this.report = report;
     return new Promise((resolve) => {
-      this.finish = resolve;
+      this.finish = (answer) => {
+        resolve(endOf(answer));
+      };
     });
-  };
+  });
+}
+
+function endOf(answer: Answer): FolderScan | ScanFailure {
+  return answer.kind === "scanned" ? answer.scan : "internal";
 }
 
 const SAMPLE_SCAN: FolderScan = {
@@ -45,29 +65,38 @@ const SAMPLE_SCAN: FolderScan = {
   unreadableFolders: 0,
 };
 
-function answering(...results: AddFolderResult[]): AddFolder {
+function answering(...answers: Answer[]): AddFolder {
   return () => {
-    const result = results.shift();
-    if (result === undefined) {
+    const answer = answers.shift();
+    if (answer === undefined) {
       throw new Error("the picker was opened more often than the test expects");
     }
-    return Promise.resolve(result);
+    return answer.kind === "scanned"
+      ? scanSource.adding(() => Promise.resolve(answer.scan))()
+      : Promise.resolve(answer.result);
   };
 }
 
-function scanned(scan: Partial<FolderScan>): AddFolderResult {
-  return { status: "ok", data: { ...SAMPLE_SCAN, ...scan } };
+function scanned(scan: Partial<FolderScan>): Answer {
+  return { kind: "scanned", scan: { ...SAMPLE_SCAN, ...scan } };
 }
 
-function failed(code: IpcErrorCode): AddFolderResult {
-  return { status: "error", error: { code, message: "from the backend" } };
+function failed(code: IpcErrorCode): Answer {
+  return {
+    kind: "replied",
+    result: { status: "error", error: { code, message: "from the backend" } },
+  };
 }
 
 const MIN_ICON_CONTRAST = 4.5;
 
-const CANCELLED: AddFolderResult = { status: "ok", data: null };
+const CANCELLED: Answer = {
+  kind: "replied",
+  result: { status: "ok", data: null },
+};
 
 afterEach(async () => {
+  stopFollowing();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   await clearToasts();
@@ -102,6 +131,7 @@ async function renderWith(
 ) {
   const notices = new Notices();
   const adding = new FolderAdding(addFolder, () => notices);
+  stopFollowing = followFolderScans(scanSource, [adding]);
   const dismissals = { count: 0 };
   await render(AddFolderButton, { adding, placement: "empty-state" });
   const notice = await render(FolderNotice, {
@@ -178,7 +208,7 @@ test("says so in the page when the folder holds no books", async () => {
   await expect
     .element(status)
     .toHaveTextContent("Found no books in Sample Library.");
-  expect(page.getByRole("listitem").elements()).toEqual([]);
+  await expect.poll(() => page.getByRole("listitem").elements()).toEqual([]);
 });
 
 test("mentions the books and folders inside it that couldn't be read", async () => {
@@ -333,7 +363,7 @@ test("turns the finding toast into the result in the same place", async () => {
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "finding", found: 3 });
+  void scan.report({ stage: "finding", found: 3 });
   const finding = toastSaying("Finding books");
   await expect.element(finding).toBeVisible();
   const shownWhileFinding = finding.element();
@@ -352,8 +382,8 @@ test("shows no finding toast on Android and still reports the result", async () 
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "finding", found: 3 });
-  scan.report({ stage: "reading", scanned: 1, total: 7 });
+  void scan.report({ stage: "finding", found: 3 });
+  void scan.report({ stage: "reading", scanned: 1, total: 7 });
   await tick();
   expect(toastSaying("Finding books").elements()).toEqual([]);
 
@@ -417,7 +447,7 @@ test("keeps finding books for as long as the scan runs", async () => {
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "reading", scanned: 1, total: 7 });
+  void scan.report({ stage: "reading", scanned: 1, total: 7 });
   const finding = toastSaying("Finding books");
   await expect.element(finding).toBeVisible();
 
@@ -530,7 +560,7 @@ test("swaps the finding toast for the warning when the scan fails", async () => 
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "reading", scanned: 1, total: 7 });
+  void scan.report({ stage: "reading", scanned: 1, total: 7 });
   const finding = toastSaying("Finding books");
   await expect.element(finding).toBeVisible();
 
@@ -546,9 +576,9 @@ test("disables the button while the folder is being added and scanned", async ()
 
   await button.click();
   await expect.element(button).toBeDisabled();
-  scan.report({ stage: "reading", scanned: 0, total: 7 });
+  void scan.report({ stage: "reading", scanned: 0, total: 7 });
   await expect.element(button).toBeDisabled();
-  scan.finish(CANCELLED);
+  scan.finish(scanned({}));
 
   await expect.element(button).toBeEnabled();
 });
@@ -558,7 +588,7 @@ test("shows how far the scan has got while it runs", async () => {
   const { button } = await renderWith(scan.addFolder);
   await button.click();
 
-  scan.report({ stage: "reading", scanned: 32, total: 100 });
+  void scan.report({ stage: "reading", scanned: 32, total: 100 });
 
   const bar = page.getByRole("progressbar", {
     name: "Finding books",
@@ -574,7 +604,7 @@ test("counts the books found so far before the total is known", async () => {
   const { button } = await renderWith(scan.addFolder);
   await button.click();
 
-  scan.report({ stage: "finding", found: 214 });
+  void scan.report({ stage: "finding", found: 214 });
 
   const bar = page.getByRole("progressbar", {
     name: "Finding books",
@@ -588,10 +618,10 @@ test("eases the count found so far up instead of jumping to it", async () => {
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "finding", found: 0 });
+  void scan.report({ stage: "finding", found: 0 });
   await tick();
 
-  scan.report({ stage: "finding", found: 214 });
+  void scan.report({ stage: "finding", found: 214 });
   await tick();
 
   expect(page.getByText("214 so far").query()).toBeNull();
@@ -602,9 +632,9 @@ test("announces that books are being found without announcing each count", async
   const scan = new PendingScan();
   const { button } = await renderWith(scan.addFolder);
   await button.click();
-  scan.report({ stage: "finding", found: 0 });
+  void scan.report({ stage: "finding", found: 0 });
 
-  scan.report({ stage: "reading", scanned: 32, total: 100 });
+  void scan.report({ stage: "reading", scanned: 32, total: 100 });
 
   const count = toastSaying("Finding books").getByText("32 of 100 books");
   await expect.element(count).toBeVisible();
@@ -616,7 +646,7 @@ test("says it is finding books before the scan has counted them", async () => {
   const { button } = await renderWith(scan.addFolder);
   await button.click();
 
-  scan.report({ stage: "finding", found: 0 });
+  void scan.report({ stage: "finding", found: 0 });
 
   const bar = page.getByRole("progressbar", {
     name: "Finding books",
@@ -634,7 +664,7 @@ test("keeps the result when word of the scan arrives after it finished", async (
   const result = toastSaying("Added 7 books from Sample Library");
   await expect.element(result).toBeVisible();
 
-  scan.report({ stage: "reading", scanned: 7, total: 7 });
+  void scan.report({ stage: "reading", scanned: 7, total: 7 });
 
   await expect.element(result).toBeVisible();
   expect(page.getByRole("listitem").elements()).toHaveLength(1);

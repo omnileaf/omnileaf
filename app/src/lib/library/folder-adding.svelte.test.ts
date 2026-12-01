@@ -1,12 +1,17 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import type { FolderScanState } from "#lib/ipc/bindings.ts";
+import type {
+  FolderScan,
+  FolderScanState,
+  ScanTask,
+} from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
 import { FolderAdding } from "./folder-adding.svelte";
+import type { ScanId } from "./folder-scans";
 
-const SCAN = {
+const SCAN: FolderScan = {
   name: "Comics",
   series: 3,
   books: 7,
@@ -15,16 +20,51 @@ const SCAN = {
   unreadableFolders: 0,
 };
 
+type AddingStep = Extract<ScanTask, { kind: "adding" }>["step"];
+
+function scanId(scan: number): ScanId {
+  return scan as ScanId;
+}
+
+function startedScan(scan: number): AddFolder {
+  return () =>
+    Promise.resolve({
+      status: "ok",
+      data: { scan: scanId(scan), failure: null },
+    });
+}
+
 function countingPicks(): { addFolder: AddFolder; picks: () => number } {
   let picks = 0;
   return {
     addFolder: () => {
       picks += 1;
-      return Promise.resolve({ status: "ok", data: SCAN });
+      return startedScan(1)();
     },
     picks: () => picks,
   };
 }
+
+function stateOf(
+  scan: number,
+  revision: number,
+  step: AddingStep,
+): FolderScanState {
+  return {
+    scan: scanId(scan),
+    revision,
+    task: { kind: "adding", beingAdded: null, step },
+  };
+}
+
+function reading(scanned: number): AddingStep {
+  return {
+    kind: "running",
+    count: { stage: "reading", scanned, total: 7 },
+  };
+}
+
+const ADDED: AddingStep = { kind: "finished", result: SCAN };
 
 test("opens no picker and stays idle when asked first and told not to", async () => {
   const { addFolder, picks } = countingPicks();
@@ -32,7 +72,6 @@ test("opens no picker and stays idle when asked first and told not to", async ()
   const adding = new FolderAdding(
     addFolder,
     () => notices,
-    () => {},
     () => Promise.resolve(false),
   );
 
@@ -48,7 +87,6 @@ test("stays enabled while it asks before picking", async () => {
   const adding = new FolderAdding(
     addFolder,
     () => notices,
-    () => {},
     () =>
       new Promise((resolve) => {
         answer = resolve;
@@ -60,107 +98,53 @@ test("stays enabled while it asks before picking", async () => {
   answer(true);
   await added;
 
-  expect([whileAsking, adding.outcome.kind]).toEqual([false, "scanned"]);
+  expect(whileAsking).toBe(false);
 });
-
-test("names the folder being added until its scan ends", async () => {
-  const notices = new Notices();
-  let endScan: () => void = () => {};
-  const adding = new FolderAdding(
-    async (onProgress) => {
-      onProgress({
-        stage: "adding",
-        name: "Manga",
-        location: "/media/usb/Manga",
-      });
-      onProgress({ stage: "finding", found: 38 });
-      await new Promise<void>((resolve) => {
-        endScan = resolve;
-      });
-      return { status: "ok", data: SCAN };
-    },
-    () => notices,
-  );
-
-  const added = adding.add();
-  await Promise.resolve();
-  const whileScanning = adding.beingAdded;
-  endScan();
-  await added;
-
-  expect([whileScanning, adding.beingAdded]).toEqual([
-    { name: "Manga", location: "/media/usb/Manga" },
-    undefined,
-  ]);
-});
-
-test("adds a dropped folder through its own command without asking first", async () => {
-  const { addFolder, picks } = countingPicks();
-  const notices = new Notices();
-  let asked = 0;
-  const adding = new FolderAdding(
-    addFolder,
-    () => notices,
-    () => {},
-    () => {
-      asked += 1;
-      return Promise.resolve(true);
-    },
-  );
-
-  await adding.addWith(() => Promise.resolve({ status: "ok", data: SCAN }));
-
-  expect([asked, picks(), adding.outcome.kind]).toEqual([0, 0, "scanned"]);
-});
-
-function stateOf(
-  revision: number,
-  step: FolderScanState["step"],
-): FolderScanState {
-  return {
-    scan: 1,
-    revision,
-    task: { kind: "adding" },
-    step,
-    beingAdded: null,
-  };
-}
 
 test("keeps a scan's newer state over an older one heard after it", () => {
   const notices = new Notices();
   const adding = new FolderAdding(countingPicks().addFolder, () => notices);
 
-  adding.follow(stateOf(3, { kind: "added", scan: SCAN }));
-  adding.follow(
-    stateOf(2, {
-      kind: "running",
-      progress: { stage: "reading", scanned: 2, total: 7 },
-    }),
-  );
+  adding.follow(stateOf(1, 3, ADDED));
+  adding.follow(stateOf(1, 2, reading(2)));
 
   expect(adding.outcome).toEqual({ kind: "scanned", scan: SCAN });
-  expect(adding.finishedSeen).toEqual([1]);
+  expect(adding.finishedShown).toEqual([1]);
 });
 
-test("leaves a scan it is running itself to its own progress", async () => {
+test("shows its own scan as under way until the core tells how it ended, when the reply comes first", async () => {
   const notices = new Notices();
-  const adding = new FolderAdding(
-    async (onProgress) => {
-      onProgress({ stage: "reading", scanned: 4, total: 7 });
-      adding.follow(
-        stateOf(2, {
-          kind: "running",
-          progress: { stage: "reading", scanned: 1, total: 7 },
-        }),
-      );
-      expect(adding.outcome).toEqual({ kind: "reading", scanned: 4, total: 7 });
-      return Promise.resolve({ status: "ok", data: SCAN });
-    },
-    () => notices,
-  );
+  const adding = new FolderAdding(startedScan(5), () => notices);
 
   await adding.add();
+  const beforeItWasTold = adding.outcome.kind;
+  adding.follow(stateOf(5, 9, ADDED));
 
+  expect(beforeItWasTold).toBe("adding");
   expect(adding.outcome).toEqual({ kind: "scanned", scan: SCAN });
-  expect(adding.isFollowedFromElsewhere).toBe(false);
+  expect(adding.finishedShown).toEqual([5]);
+});
+
+test("never goes back to an older scan heard after a newer one", () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+
+  adding.follow(stateOf(5, 1, reading(3)));
+  adding.follow(stateOf(4, 2, ADDED));
+
+  expect(adding.outcome).toEqual({ kind: "reading", scanned: 3, total: 7 });
+  expect(adding.finishedShown).toEqual([]);
+});
+
+test("shows the failure notice of an add that failed while it was followed", () => {
+  const notices = new Notices();
+  const shown = vi.spyOn(notices, "show");
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+
+  adding.follow(stateOf(1, 1, { kind: "failed", failure: "folderUnreadable" }));
+
+  expect(adding.outcome.kind).toBe("idle");
+  expect(shown).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Couldn't read that folder" }),
+  );
 });

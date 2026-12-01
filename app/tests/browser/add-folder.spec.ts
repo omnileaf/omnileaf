@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -17,16 +18,17 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 const EMPTY_LIBRARY = "Your library is empty";
 const HALF = 0.5;
 const LIBRARY_CHANGED = "library-changed";
+const SAMPLE_LIBRARY = {
+  name: "Sample Library",
+  series: 3,
+  books: 7,
+  unreadableBooks: 0,
+  unsupportedBooks: 0,
+  unreadableFolders: 0,
+};
 const SAMPLE_LIBRARY_SCANNED = {
   ...DEFAULT_BACKEND,
-  addLibraryFolder: () => ({
-    name: "Sample Library",
-    series: 3,
-    books: 7,
-    unreadableBooks: 0,
-    unsupportedBooks: 0,
-    unreadableFolders: 0,
-  }),
+  addLibraryFolder: adding(() => SAMPLE_LIBRARY),
 };
 
 const PLACES = [
@@ -150,10 +152,10 @@ test.describe("once a folder brings the library its first books", () => {
   test.use({
     backend: {
       ...SAMPLE_LIBRARY_SCANNED,
-      addLibraryFolder: () => {
+      addLibraryFolder: adding(() => {
         added.hasBooks = true;
-        return SAMPLE_LIBRARY_SCANNED.addLibraryFolder();
-      },
+        return SAMPLE_LIBRARY;
+      }),
       librarySeries: pagedSeries(() => (added.hasBooks ? sampleSeries(3) : [])),
       librarySeriesCount: () => (added.hasBooks ? 3 : 0),
     },
@@ -204,10 +206,10 @@ test.describe("while the folder is being scanned", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "reading", scanned: 32, total: 100 });
+      addLibraryFolder: adding(async (report) => {
+        await report({ stage: "reading", scanned: 32, total: 100 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -256,10 +258,10 @@ test.describe("while the scan is still finding books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "finding", found: 214 });
+      addLibraryFolder: adding(async (report) => {
+        await report({ stage: "finding", found: 214 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -313,13 +315,13 @@ test.describe("from finding books to the result", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "finding", found: 214 });
+      addLibraryFolder: adding(async (report) => {
+        await report({ stage: "finding", found: 214 });
         await new Promise<void>((resolve) => {
           scan.finish = resolve;
         });
-        return SAMPLE_LIBRARY_SCANNED.addLibraryFolder();
-      },
+        return SAMPLE_LIBRARY;
+      }),
     },
   });
 

@@ -12,7 +12,7 @@
   } from "#lib/components/ui/alert/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import type { FolderScan } from "#lib/ipc/bindings.ts";
-  import type { Notices } from "#lib/notices/notices.ts";
+  import type { Notices, ToastHandle } from "#lib/notices/notices.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
@@ -48,8 +48,13 @@
     class: className,
   }: Props = $props();
 
+  let scanToast: ToastHandle | undefined;
+
   onDestroy(() => {
     adding.withdrawFailure();
+    if (adding.isAdding) {
+      scanToast?.dismiss();
+    }
   });
 
   function shownName(scan: FolderScan): string {
@@ -74,9 +79,6 @@
   const android = androidListLook();
 
   function isFollowedInToast(outcome: FolderOutcome): boolean {
-    if (adding.isFollowedFromElsewhere) {
-      return false;
-    }
     return (
       (!android.isOn &&
         (outcome.kind === "finding" || outcome.kind === "reading")) ||
@@ -85,7 +87,7 @@
   }
 
   function followInToast(): void {
-    notices.present(
+    scanToast = notices.present(
       ScanToast,
       (toast) => ({
         adding,

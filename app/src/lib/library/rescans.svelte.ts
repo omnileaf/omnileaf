@@ -6,13 +6,18 @@ import type {
   FolderScanState,
   LibraryFolder,
   RescanOutcome,
-  ScanStep as CoreScanStep,
+  ScanTask,
   SkippedType,
 } from "#lib/ipc/bindings.ts";
 
-import { type FolderScanFollower, isFinished, isNewer } from "./folder-scans";
+import {
+  type FolderScanFollower,
+  type ScanId,
+  ShownScan,
+  stepOf,
+} from "./folder-scans";
 import type { RescanFolder } from "./rescan-folder";
-import { followScan, type ScanStep, toScanStep } from "./scan-step";
+import type { ScanStep } from "./scan-step";
 
 export type RemoveFolderBooks = typeof commands.removeBooksOfEmptiedFolder;
 
@@ -30,92 +35,28 @@ export type RescanStatus =
 
 export type EmptiedFolder = "foundEmpty" | "removalFailed";
 
+export type RescanEnd = "read" | "failed";
+
 export type FolderOf = (id: LibraryFolder["id"]) => LibraryFolder | undefined;
 
-const NOWHERE: FolderOf = () => undefined;
+type Rescanning = Extract<ScanTask, { kind: "rescanning" }>;
 
-const LAST_REVISION = Number.MAX_SAFE_INTEGER;
+const NOT_STARTED: ScanStep = { kind: "finding", found: 0 };
 
 export class Rescans implements FolderScanFollower {
   status: RescanStatus = $state({ kind: "idle" });
 
   readonly #emptied = new SvelteMap<LibraryFolder["id"], EmptiedFolder>();
-  readonly #finishedSeen: number[] = [];
-  #shown: Pick<FolderScanState, "scan" | "revision"> | undefined;
-  #own: { folder: LibraryFolder; scan?: number } | undefined;
+  readonly #shown = new ShownScan();
 
   constructor(
     private readonly rescanFolder: RescanFolder,
     private readonly removeFolderBooks: RemoveFolderBooks,
-    private readonly folderOf: FolderOf = NOWHERE,
+    private readonly folderOf: FolderOf,
   ) {}
 
-  get finishedSeen(): readonly number[] {
-    return this.#finishedSeen;
-  }
-
-  follow(state: FolderScanState): void {
-    if (state.task.kind !== "rescanning") {
-      return;
-    }
-    const own = this.#own;
-    if (own !== undefined && own.folder.id === state.task.folder) {
-      own.scan = state.scan;
-      this.#see(state);
-      return;
-    }
-    const folder = this.folderOf(state.task.folder);
-    if (
-      own !== undefined ||
-      folder === undefined ||
-      !isNewer(state, this.#shown)
-    ) {
-      return;
-    }
-    this.#shown = state;
-    this.#see(state);
-    this.#show(folder, state.step);
-  }
-
-  #see(state: FolderScanState): void {
-    if (isFinished(state.step)) {
-      this.#finishedSeen.push(state.scan);
-    }
-  }
-
-  #show(folder: LibraryFolder, step: CoreScanStep): void {
-    switch (step.kind) {
-      case "started":
-        this.status = { kind: "finding", found: 0, folder };
-        return;
-      case "running":
-        if (step.progress.stage !== "adding") {
-          this.status = { ...toScanStep(step.progress), folder };
-        }
-        return;
-      case "rescanned":
-        this.#finish(folder, step.rescan);
-        return;
-      case "added":
-      case "failed":
-        this.status = { kind: "failed", folder };
-        return;
-    }
-  }
-
-  #finish(
-    folder: LibraryFolder,
-    {
-      outcome,
-      skippedTypes = [],
-    }: Pick<FolderRescan, "outcome" | "skippedTypes">,
-  ): void {
-    this.status = { kind: "finished", folder, outcome, skippedTypes };
-    if (outcome.kind === "foundEmpty") {
-      this.#emptied.set(folder.id, "foundEmpty");
-    } else {
-      this.#emptied.delete(folder.id);
-    }
+  get finishedShown(): readonly ScanId[] {
+    return this.#shown.finishedShown;
   }
 
   get isBusy(): boolean {
@@ -138,28 +79,60 @@ export class Rescans implements FolderScanFollower {
     return this.#emptied.get(folder.id);
   }
 
-  async rescan(folder: LibraryFolder): Promise<void> {
-    this.status = { kind: "finding", found: 0, folder };
-    const own: { folder: LibraryFolder; scan?: number } = { folder };
-    this.#own = own;
-    const result = await this.rescanFolder(
-      folder.id,
-      followScan(
-        () => this.isBusy,
-        (step) => {
-          this.status = { ...step, folder };
-        },
-      ),
-    );
-    this.#own = undefined;
-    if (own.scan !== undefined) {
-      this.#shown = { scan: own.scan, revision: LAST_REVISION };
-    }
-    if (result.status === "error") {
-      this.status = { kind: "failed", folder };
+  follow(state: FolderScanState): void {
+    if (state.task.kind !== "rescanning" || !this.#shown.takes(state)) {
       return;
     }
-    this.#finish(folder, result.data);
+    const folder = this.folderOf(state.task.folder);
+    if (folder === undefined) {
+      this.#leave(state.task);
+      return;
+    }
+    this.#show(folder, state.task);
+  }
+
+  #leave({ folder, step }: Rescanning): void {
+    const isShowingIt =
+      this.status.kind !== "idle" && this.status.folder.id === folder;
+    if (step.kind !== "running" && isShowingIt) {
+      this.status = { kind: "idle" };
+    }
+  }
+
+  #show(folder: LibraryFolder, { step }: Rescanning): void {
+    switch (step.kind) {
+      case "running":
+        this.status = { ...stepOf(step.count), folder };
+        return;
+      case "finished":
+        this.#finish(folder, step.result);
+        return;
+      case "failed":
+        this.status = { kind: "failed", folder };
+        return;
+    }
+  }
+
+  #finish(
+    folder: LibraryFolder,
+    { outcome, skippedTypes = [] }: FolderRescan,
+  ): void {
+    this.status = { kind: "finished", folder, outcome, skippedTypes };
+    if (outcome.kind === "foundEmpty") {
+      this.#emptied.set(folder.id, "foundEmpty");
+    } else {
+      this.#emptied.delete(folder.id);
+    }
+  }
+
+  async rescan(folder: LibraryFolder): Promise<RescanEnd> {
+    this.status = { ...NOT_STARTED, folder };
+    const rescanned = await this.rescanFolder(folder.id);
+    if (rescanned.status === "error") {
+      this.status = { kind: "failed", folder };
+      return "failed";
+    }
+    return rescanned.data.failure === null ? "read" : "failed";
   }
 
   async removeBooks(folder: LibraryFolder): Promise<number | undefined> {

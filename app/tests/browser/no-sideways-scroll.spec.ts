@@ -1,7 +1,9 @@
 import english from "../../messages/en.json" with { type: "json" };
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
+import type { FakeAdded } from "../../src/lib/ipc/fake-folder-scans.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   APP_PAGES,
   boxOf,
   expect,
@@ -36,12 +38,12 @@ const DRAG_DISTANCE = 30;
 function withoutFolderChooser(): FakeBackend {
   return {
     ...longFoldersOn("linux"),
-    addLibraryFolder: () => {
+    addLibraryFolder: adding(() => {
       throw new CommandFailure({
         code: "folderChooserMissing",
         message: "no desktop portal or zenity can show a folder chooser",
       });
-    },
+    }),
   };
 }
 
@@ -70,9 +72,9 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
 
 function withAddFolder(
   platform: (typeof PLATFORMS)[number],
-  addLibraryFolder: FakeBackend["addLibraryFolder"],
+  added: () => FakeAdded,
 ): FakeBackend {
-  return { ...onPlatform(platform).backend, addLibraryFolder };
+  return { ...onPlatform(platform).backend, addLibraryFolder: adding(added) };
 }
 
 for (const platform of PLATFORMS) {

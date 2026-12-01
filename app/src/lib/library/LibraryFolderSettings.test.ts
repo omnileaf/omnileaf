@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -13,7 +13,6 @@ import {
   type Platform,
   type LibraryFolder,
   type RescanOutcome,
-  type ScanProgress,
 } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -21,14 +20,15 @@ import { swipeAcross } from "../../../tests/components/row-swipe-finger";
 import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
+import { FakeScanSource } from "../../../tests/components/fake-scan-source";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { AddFolder } from "./add-folder";
-import type { FolderScanSource } from "./folder-scans";
 import type { HomeCommands } from "./home-folder-change.svelte";
 import LibraryFolderSettings from "./LibraryFolderSettings.svelte";
 import type { RescanFolder } from "./rescan-folder";
 import type { RemoveFolderBooks } from "./rescans.svelte";
+import type { ScanReport } from "#lib/ipc/fake-folder-scans.ts";
 
 const ANDROID_TABLET_WIDTH = 800;
 
@@ -127,9 +127,16 @@ const FOUND_CHOICE: HomeChoice = {
   library: { series: FOUND_SERIES, books: FOUND_BOOKS, lastBackupAtMs: null },
 };
 
+const scanSource = new FakeScanSource();
+
+beforeEach(() => {
+  scanSource.clear();
+});
+
 function rescanning(outcome: RescanOutcome): RescanFolder {
-  return (id) =>
-    Promise.resolve({ status: "ok", data: { id, name: "", outcome } });
+  return scanSource.rescanning((id) =>
+    Promise.resolve({ id, name: "", outcome }),
+  );
 }
 
 const NOTHING_CHANGED = rescanning({ kind: "rescanned", ...NO_CHANGES });
@@ -138,17 +145,17 @@ const BOOKS_REMOVED: RemoveFolderBooks = () =>
   Promise.resolve({ status: "ok", data: { kind: "removed", books: 3 } });
 
 class PendingRescan {
-  report: (progress: ScanProgress) => void = () => undefined;
+  report: ScanReport = () => Promise.resolve();
   finish: (outcome: RescanOutcome) => void = () => undefined;
 
-  readonly rescanFolder: RescanFolder = (id, onProgress) => {
-    this.report = onProgress;
+  readonly rescanFolder: RescanFolder = scanSource.rescanning((id, report) => {
+    this.report = report;
     return new Promise((resolve) => {
       this.finish = (outcome) => {
-        resolve({ status: "ok", data: { id, name: "", outcome } });
+        resolve({ id, name: "", outcome });
       };
     });
-  };
+  });
 }
 
 afterEach(async () => {
@@ -202,12 +209,6 @@ function linesOf(report: Locator): (string | null)[] {
     .map((line) => line.textContent);
 }
 
-const NO_SCANS: FolderScanSource = {
-  read: () => Promise.resolve([]),
-  listen: () => Promise.resolve(() => undefined),
-  forget: () => Promise.resolve(),
-};
-
 async function renderSettings({
   addFolder = NOTHING_PICKED,
   removeFolder = NOTHING_REMOVED,
@@ -233,7 +234,7 @@ async function renderSettings({
     addFolder,
     rescanFolder,
     removeFolderBooks,
-    folderScans: NO_SCANS,
+    folderScans: scanSource,
     homeCommands,
     notices,
     usesStandIns: false,
@@ -300,20 +301,17 @@ test("lists a folder once it is added", async () => {
   const library = [HOME];
   serveFolders(library);
   const { folders } = await renderSettings({
-    addFolder: () => {
+    addFolder: scanSource.adding(() => {
       library.push(COMICS);
       return Promise.resolve({
-        status: "ok",
-        data: {
-          name: COMICS.name,
-          series: 3,
-          books: 7,
-          unreadableBooks: 0,
-          unsupportedBooks: 0,
-          unreadableFolders: 0,
-        },
+        name: COMICS.name,
+        series: 3,
+        books: 7,
+        unreadableBooks: 0,
+        unsupportedBooks: 0,
+        unreadableFolders: 0,
       });
-    },
+    }),
   });
 
   await folders.getByRole("button", { name: "Add a folder" }).click();
@@ -327,13 +325,10 @@ test("lists a folder that was saved before its scan failed", async () => {
   const library = [HOME];
   serveFolders(library);
   const { folders } = await renderSettings({
-    addFolder: () => {
+    addFolder: scanSource.adding(() => {
       library.push(COMICS);
-      return Promise.resolve({
-        status: "error",
-        error: { code: "internal", message: "the scan stopped" },
-      });
-    },
+      return Promise.resolve("internal");
+    }),
   });
 
   await folders.getByRole("button", { name: "Add a folder" }).click();
@@ -355,7 +350,7 @@ test("says when the folders couldn't be loaded", async () => {
     addFolder: NOTHING_PICKED,
     rescanFolder: NOTHING_CHANGED,
     removeFolderBooks: BOOKS_REMOVED,
-    folderScans: NO_SCANS,
+    folderScans: scanSource,
     homeCommands: new HomeCommandsAsked().commands,
     notices: new Notices(),
     usesStandIns: false,
@@ -771,19 +766,17 @@ test("reports the books and folders a rescan couldn't read or open yet", async (
 test("names each type of file a rescan skipped", async () => {
   serveFolders([HOME, COMICS]);
   const { folders } = await renderSettings({
-    rescanFolder: (id) =>
+    rescanFolder: scanSource.rescanning((id) =>
       Promise.resolve({
-        status: "ok",
-        data: {
-          id,
-          name: "",
-          outcome: { kind: "rescanned", ...NO_CHANGES, unsupportedBooks: 4 },
-          skippedTypes: [
-            { fileType: "cbr", files: 3, firstLocations: [] },
-            { fileType: "rar", files: 1, firstLocations: [] },
-          ],
-        },
+        id,
+        name: "",
+        outcome: { kind: "rescanned", ...NO_CHANGES, unsupportedBooks: 4 },
+        skippedTypes: [
+          { fileType: "cbr", files: 3, firstLocations: [] },
+          { fileType: "rar", files: 1, firstLocations: [] },
+        ],
       }),
+    ),
   });
 
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
@@ -806,7 +799,7 @@ test("shows how far a rescan has got", async () => {
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
-  pending.report({ stage: "reading", scanned: 3, total: 7 });
+  void pending.report({ stage: "reading", scanned: 3, total: 7 });
 
   await expect
     .element(rescanReport(folders))
@@ -829,7 +822,7 @@ test("keeps a rescan's report when word of it arrives after it finished", async 
     .element(rescanReport(folders))
     .toHaveTextContent("Sample Comics is up to date.");
 
-  pending.report({ stage: "reading", scanned: 2, total: 2 });
+  void pending.report({ stage: "reading", scanned: 2, total: 2 });
 
   await expect
     .element(rescanReport(folders))
@@ -880,7 +873,7 @@ function emptyingComics(): {
     library,
     rescanFolder: (id) => {
       library.splice(1, 1, { ...COMICS, isAvailable: false });
-      return FOUND_EMPTY(id, () => undefined);
+      return FOUND_EMPTY(id);
     },
   };
 }
@@ -961,10 +954,7 @@ test("keeps the warning of a folder found empty while another folder is rescanne
   ];
   const { folders } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(id),
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
   await expect
@@ -989,10 +979,7 @@ test("rescans a folder found empty from its warning", async () => {
   ];
   const { folders } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(id),
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
@@ -1087,7 +1074,7 @@ test("drops the question to remove the books once the folder is rescanned while 
       const outcome = rescans.shift();
       return outcome === undefined
         ? new Promise(() => undefined)
-        : rescanning(outcome)(id, () => undefined);
+        : rescanning(outcome)(id);
     },
     countFolderBooks: () =>
       new Promise((resolve) => {
@@ -1197,10 +1184,7 @@ test("rescans a folder whose books stayed because it holds books again", async (
   ];
   const { folders, dialog, toasts } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(outcomes.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(outcomes.shift() ?? { kind: "foundEmpty" })(id),
     removeFolderBooks: () =>
       Promise.resolve({ status: "ok", data: { kind: "kept" } }),
   });
@@ -1325,7 +1309,7 @@ test("shows a folder as available once a rescan reaches it again", async () => {
   const { folders } = await renderSettings({
     rescanFolder: (id) => {
       library.splice(1, 1, COMICS);
-      return NOTHING_CHANGED(id, () => undefined);
+      return NOTHING_CHANGED(id);
     },
   });
 

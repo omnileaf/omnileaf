@@ -1,16 +1,23 @@
 import { FolderX, Lock, type LucideIcon, TriangleAlert } from "@lucide/svelte";
 
 import type {
+  FolderBeingAdded,
   FolderScan,
   FolderScanState,
   IpcErrorCode,
+  ScanTask,
 } from "#lib/ipc/bindings.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import type { AddFolder } from "./add-folder";
-import { type FolderScanFollower, isFinished, isNewer } from "./folder-scans";
-import { followScan, type ScanStep, toScanStep } from "./scan-step";
+import {
+  type FolderScanFollower,
+  type ScanId,
+  ShownScan,
+  stepOf,
+} from "./folder-scans";
+import type { ScanStep } from "./scan-step";
 
 export type FolderOutcome =
   | { readonly kind: "idle" }
@@ -95,86 +102,75 @@ const FAILURES = {
   internal: ADDING_FAILED,
 } satisfies Record<IpcErrorCode, Failure>;
 
-export interface FolderBeingAdded {
-  readonly name: string;
-  readonly location: string;
-}
-
 export type MayPick = () => Promise<boolean>;
+
+type Adding = Extract<ScanTask, { kind: "adding" }>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
 
-const LAST_REVISION = Number.MAX_SAFE_INTEGER;
-
 export class FolderAdding implements FolderScanFollower {
-  outcome: FolderOutcome = $state({ kind: "idle" });
   beingAdded: FolderBeingAdded | undefined = $state();
-  isFollowedFromElsewhere = $state(false);
+  #followed: FolderOutcome = $state({ kind: "idle" });
+  #isPicking = $state(false);
+  #awaited: ScanId | undefined = $state();
+  #latest: ScanId | undefined = $state();
+  readonly #shown = new ShownScan();
   #failure: Notice | undefined;
-  readonly #finishedSeen: number[] = [];
-  #shown: Pick<FolderScanState, "scan" | "revision"> | undefined;
-  #own: { scan?: number } | undefined;
 
   constructor(
     private readonly addFolder: AddFolder,
     private readonly notices: () => Notices,
-    private readonly onFinished: () => void = () => {},
     private readonly mayPick: MayPick = ALWAYS_PICK,
   ) {}
 
+  get outcome(): FolderOutcome {
+    return this.#isPicking || this.#isAwaiting
+      ? { kind: "adding" }
+      : this.#followed;
+  }
+
   get isAdding(): boolean {
+    const { kind } = this.outcome;
+    return kind === "adding" || kind === "finding" || kind === "reading";
+  }
+
+  get finishedShown(): readonly ScanId[] {
+    return this.#shown.finishedShown;
+  }
+
+  get #isAwaiting(): boolean {
     return (
-      this.outcome.kind === "adding" ||
-      this.outcome.kind === "finding" ||
-      this.outcome.kind === "reading"
+      this.#awaited !== undefined &&
+      (this.#latest === undefined || this.#latest < this.#awaited)
     );
   }
 
-  get finishedSeen(): readonly number[] {
-    return this.#finishedSeen;
-  }
-
   follow(state: FolderScanState): void {
-    if (state.task.kind !== "adding") {
+    if (state.task.kind !== "adding" || !this.#shown.takes(state)) {
       return;
     }
-    if (
-      isFinished(state.step) &&
-      (this.#own !== undefined || isNewer(state, this.#shown))
-    ) {
-      this.#finishedSeen.push(state.scan);
+    if (this.#latest === undefined || state.scan > this.#latest) {
+      this.#isPicking = false;
     }
-    if (this.#own !== undefined) {
-      this.#own.scan = state.scan;
-      return;
-    }
-    if (!isNewer(state, this.#shown)) {
-      return;
-    }
-    this.#shown = state;
-    this.isFollowedFromElsewhere = true;
-    this.#show(state);
+    this.#latest = state.scan;
+    this.#show(state.task);
   }
 
-  #show({ step, beingAdded }: FolderScanState): void {
-    this.beingAdded = isFinished(step) ? undefined : (beingAdded ?? undefined);
+  #show({ beingAdded, step }: Adding): void {
     switch (step.kind) {
-      case "started":
-        this.outcome = { kind: "adding" };
-        return;
       case "running":
-        this.outcome =
-          step.progress.stage === "adding"
-            ? { kind: "adding" }
-            : toScanStep(step.progress);
+        this.beingAdded = beingAdded ?? undefined;
+        this.#followed = stepOf(step.count);
         return;
-      case "added":
-        this.outcome = { kind: "scanned", scan: step.scan };
-        this.onFinished();
+      case "finished":
+        this.beingAdded = undefined;
+        this.withdrawFailure();
+        this.#followed = { kind: "scanned", scan: step.result };
         return;
-      case "rescanned":
       case "failed":
-        this.outcome = { kind: "idle" };
+        this.beingAdded = undefined;
+        this.#followed = { kind: "idle" };
+        this.#fail(step.failure);
         return;
     }
   }
@@ -186,58 +182,35 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   async addWith(addFolder: AddFolder): Promise<void> {
-    const own: { scan?: number } = {};
-    this.#own = own;
-    this.isFollowedFromElsewhere = false;
-    try {
-      await this.#addOwn(addFolder);
-    } finally {
-      this.#own = undefined;
-      if (own.scan !== undefined) {
-        this.#shown = { scan: own.scan, revision: LAST_REVISION };
-      }
-    }
-  }
-
-  async #addOwn(addFolder: AddFolder): Promise<void> {
-    this.outcome = { kind: "adding" };
-    const follow = followScan(
-      () => this.isAdding,
-      (step) => {
-        this.outcome = step;
-      },
-    );
-    const result = await addFolder((progress) => {
-      if (progress.stage === "adding" && this.isAdding) {
-        this.beingAdded = { name: progress.name, location: progress.location };
-      }
-      follow(progress);
-    });
-    this.beingAdded = undefined;
+    this.#isPicking = true;
+    const result = await addFolder();
+    this.#isPicking = false;
     if (result.status === "error") {
-      this.outcome = { kind: "idle" };
-      this.#failure = this.#failureNotice(result.error.code);
-      this.notices().show(this.#failure);
-      this.onFinished();
+      this.#fail(result.error.code);
       return;
     }
-    this.withdrawFailure();
-    if (result.data === null) {
-      this.outcome = { kind: "idle" };
-      return;
+    if (result.data !== null) {
+      const { scan } = result.data;
+      this.#awaited =
+        this.#awaited === undefined || scan > this.#awaited
+          ? scan
+          : this.#awaited;
     }
-    this.outcome = { kind: "scanned", scan: result.data };
-    this.onFinished();
   }
 
   dismiss(): void {
-    this.outcome = { kind: "idle" };
+    this.#followed = { kind: "idle" };
   }
 
   withdrawFailure(): void {
     if (this.#failure !== undefined) {
       this.notices().withdraw(this.#failure);
     }
+  }
+
+  #fail(code: IpcErrorCode): void {
+    this.#failure = this.#failureNotice(code);
+    this.notices().show(this.#failure);
   }
 
   #failureNotice(code: IpcErrorCode): Notice {

@@ -1,94 +1,77 @@
 import type { Page } from "@playwright/test";
 
-import type {
-  FolderBeingAdded,
-  ScanProgress,
-} from "../../src/lib/ipc/bindings.ts";
+import type { ScanFailure } from "../../src/lib/ipc/bindings.ts";
 import {
+  type FakeAdded,
+  FakeFolderScans,
+  type FakeRescanned,
+  type ScanReport,
+} from "../../src/lib/ipc/fake-folder-scans.ts";
+import {
+  CommandFailure,
   emitFakeEvent,
   type FakeBackend,
-  type FakeChannel,
 } from "./fake-backend.ts";
 
-const FOLDER_SCAN_STATE = "folder-scan-state";
+const FOLDER_SCAN_CHANGED = "folder-scan-changed";
 
-type WireState = Awaited<ReturnType<FakeBackend["libraryFolderScans"]>>[number];
+const SCAN_FAILURES: ReadonlySet<string> = new Set<ScanFailure>([
+  "folderUnreadable",
+  "folderNotFound",
+  "folderAlreadyInLibrary",
+  "internal",
+]);
 
-export class FakeFolderScans {
-  #page: Page | undefined;
-  #states: WireState[] = [];
-  #lastScan = 0;
-  #lastRevision = 0;
+let pageTold: Page | undefined;
 
-  tellOn(page: Page): void {
-    this.#page = page;
-    this.#states = [];
+export const folderScans = new FakeFolderScans(async (state) => {
+  if (pageTold === undefined) {
+    throw new Error("no page follows the fake folder scans");
   }
+  await emitFakeEvent(pageTold, FOLDER_SCAN_CHANGED, state);
+});
 
-  readonly list = (): WireState[] => this.#states;
-
-  readonly forget = (scans: number[]): undefined => {
-    this.#states = this.#states.filter(
-      (state) => isRunning(state) || !scans.includes(state.scan),
-    );
-    return undefined;
-  };
-
-  async start(task: WireState["task"]): Promise<number> {
-    this.#lastScan += 1;
-    await this.#tell({
-      scan: this.#lastScan,
-      revision: 0,
-      task,
-      step: { kind: "started" },
-      beingAdded: null,
-    });
-    return this.#lastScan;
-  }
-
-  async report(
-    scan: number,
-    channel: FakeChannel<ScanProgress>,
-    progress: ScanProgress,
-  ): Promise<void> {
-    await channel.send(progress);
-    const beingAdded: FolderBeingAdded | null =
-      progress.stage === "adding"
-        ? { name: progress.name, location: progress.location }
-        : this.#find(scan).beingAdded;
-    await this.#tell({
-      ...this.#find(scan),
-      step: { kind: "running", progress },
-      beingAdded,
-    });
-  }
-
-  async finish(scan: number, step: WireState["step"]): Promise<void> {
-    await this.#tell({ ...this.#find(scan), step, beingAdded: null });
-  }
-
-  #find(scan: number): WireState {
-    const found = this.#states.find((state) => state.scan === scan);
-    if (found === undefined) {
-      throw new Error(`no scan ${String(scan)} to report on`);
-    }
-    return found;
-  }
-
-  async #tell(state: WireState): Promise<void> {
-    this.#lastRevision += 1;
-    const told = { ...state, revision: this.#lastRevision };
-    this.#states = [
-      ...this.#states.filter((kept) => kept.scan !== state.scan),
-      told,
-    ];
-    if (this.#page === undefined) {
-      throw new Error("the fake folder scans have no page to tell");
-    }
-    await emitFakeEvent(this.#page, FOLDER_SCAN_STATE, told);
-  }
+export function tellScansTo(page: Page): void {
+  pageTold = page;
+  folderScans.clear();
 }
 
-function isRunning(state: WireState): boolean {
-  return state.step.kind === "started" || state.step.kind === "running";
+type Read<Result> = (
+  report: ScanReport,
+) => Result | ScanFailure | Promise<Result | ScanFailure>;
+
+export function adding(read: Read<FakeAdded>): FakeBackend["addLibraryFolder"] {
+  return (kept) =>
+    folderScans.add(kept, (report) => failureOf(() => read(report)));
+}
+
+export function linking(
+  read: (folder: string, report: ScanReport) => ReturnType<Read<FakeAdded>>,
+): FakeBackend["linkLibraryFolder"] {
+  return (folder, kept) =>
+    folderScans.add(kept, (report) => failureOf(() => read(folder, report)));
+}
+
+export function rescanning(
+  read: (id: string, report: ScanReport) => ReturnType<Read<FakeRescanned>>,
+): FakeBackend["rescanLibraryFolder"] {
+  return (id, kept) =>
+    folderScans.rescan(id, kept, (report) => failureOf(() => read(id, report)));
+}
+
+function isScanFailure(code: string): code is ScanFailure {
+  return SCAN_FAILURES.has(code);
+}
+
+async function failureOf<Result>(
+  read: () => Result | ScanFailure | Promise<Result | ScanFailure>,
+): Promise<Result | ScanFailure> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof CommandFailure && isScanFailure(error.error.code)) {
+      return error.error.code;
+    }
+    throw error;
+  }
 }
