@@ -11,6 +11,8 @@ import {
   type LicencesMode,
 } from "./scripts/javascript-licences.ts";
 import { buildDateOf } from "./scripts/build-date.ts";
+import { BUILD_TARGET } from "./scripts/browser-floor.ts";
+import { ecmascriptFloor } from "./scripts/ecmascript-floor.ts";
 import { sampleLibraryArt } from "./scripts/sample-library-art.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 
@@ -24,6 +26,7 @@ const IOS_ONLY_APP_SPECS = "tests/app/**/*.ios.e2e.ts";
 const SLOW_APP_SPECS = "tests/app/**/*.slow.e2e.ts";
 const SLOW_ANDROID_APP_SPECS = "tests/app/**/*.android.slow.e2e.ts";
 const HARNESS_TESTS = "tests/app/**/*.test.ts";
+const NODE_SCRIPT_TESTS = "scripts/**/*.node.test.ts";
 const BRANDING = "../branding";
 /** The interface ships inside the app, so no newer version can appear while it runs. */
 const NO_VERSION_POLLING = 0;
@@ -61,7 +64,10 @@ function keepIconArtworkOutOfTheCss(filePath: string): false | undefined {
 }
 
 export default defineConfig({
-  build: { assetsInlineLimit: keepIconArtworkOutOfTheCss },
+  build: {
+    target: BUILD_TARGET,
+    assetsInlineLimit: keepIconArtworkOutOfTheCss,
+  },
   clearScreen: false,
   server: {
     port: DEV_SERVER_PORT,
@@ -83,6 +89,7 @@ export default defineConfig({
       strategy: ["custom-chosen", "preferredLanguage", "baseLocale"],
     }),
     javascriptLicences(licencesMode),
+    ecmascriptFloor(),
     sampleLibraryArt(),
   ],
   test: {
@@ -92,6 +99,7 @@ export default defineConfig({
         test: {
           name: "components",
           include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, NODE_SCRIPT_TESTS],
           expect: { requireAssertions: true },
           browser: {
             enabled: true,
@@ -99,6 +107,14 @@ export default defineConfig({
             provider: playwright({ contextOptions: TEST_BROWSER_CONTEXT }),
             instances: [{ browser: "chromium" }],
           },
+        },
+      },
+      {
+        test: {
+          name: "scripts",
+          include: [NODE_SCRIPT_TESTS],
+          environment: "node",
+          expect: { requireAssertions: true },
         },
       },
       {
