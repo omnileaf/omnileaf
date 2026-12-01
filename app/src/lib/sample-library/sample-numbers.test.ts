@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 
 import {
+  chapterCountOf,
   isFiledInVolume,
   lastVolume,
   missingVolumes,
   numberingOf,
   sectionsOf,
+  volumeCountOf,
   volumesReadOf,
 } from "./sample-numbers.ts";
 
@@ -21,14 +23,21 @@ test("merges the volumes missing up to the highest into runs", () => {
   ]);
 });
 
-test("counts the books in each section a series' books fall in, in reading order", () => {
-  const books = ["Chapter 2", "Sketches", "Volume 1", "Chapter 3"].map(
-    numberingOf,
-  );
+test("counts the books in each section a series' books fall in, and those read, in reading order", () => {
+  const books = [
+    ["Chapter 2", true],
+    ["Sketches", false],
+    ["Volume 1", false],
+    ["Chapter 3", false],
+  ] as const;
+  const read = books.map(([title, isRead]) => ({
+    numbering: numberingOf(title),
+    isRead,
+  }));
 
-  expect(sectionsOf(books)).toEqual([
-    { section: "volumes", bookCount: 1 },
-    { section: "chapters", bookCount: 2 },
+  expect(sectionsOf(read)).toEqual([
+    { section: "volumes", bookCount: 1, readCount: 0 },
+    { section: "chapters", bookCount: 2, readCount: 1 },
   ]);
 });
 
@@ -102,4 +111,50 @@ test("files a chapter in the volume it is read inside and no other book", () => 
     isFiledInVolume(3, volumeBook),
     isFiledInVolume(null, volumeBook),
   ]).toEqual([true, false, false, true]);
+});
+
+test("counts a volume once whether a volume book or a chapter filed in it holds it", () => {
+  const books = [
+    "Volume 1",
+    "Volume 2 · Chapter 3",
+    "Volume 2 · Chapter 4",
+    "Chapter 9",
+  ].map(numberingOf);
+
+  expect(volumeCountOf(books)).toBe(2);
+});
+
+test("counts each number a range file holds, once where ranges overlap", () => {
+  const range = (first: number, last: number) => ({
+    ...numberingOf("Volume 1"),
+    numbers: { first, last },
+  });
+
+  expect(
+    volumeCountOf([range(1, 3), range(4, 4), range(6, 6), range(3, 5)]),
+  ).toBe(6);
+});
+
+test("counts a range wider than any series without walking it", () => {
+  const wide = { ...numberingOf("Volume 1"), numbers: { first: 1, last: 4e9 } };
+
+  expect(volumeCountOf([wide, numberingOf("Volume 2")])).toBe(4e9);
+});
+
+test("counts no volumes in a series of loose chapters and specials", () => {
+  const books = ["Chapter 2", "Sketches"].map(numberingOf);
+
+  expect(volumeCountOf(books)).toBe(0);
+});
+
+test("counts the chapters filed in no volume, leaving out those a volume holds", () => {
+  const books = [
+    "Volume 1",
+    "Volume 2 · Chapter 3",
+    "Chapter 9",
+    "Chapter 10",
+    "Sketches",
+  ].map(numberingOf);
+
+  expect(chapterCountOf(books)).toBe(2);
 });

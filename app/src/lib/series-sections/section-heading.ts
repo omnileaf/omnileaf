@@ -49,10 +49,14 @@ function volumesLine(volumes: SeriesSection, series: HeadedSeries): string {
     : m.series_read_only({ read });
 }
 
-function chaptersLine(series: HeadedSeries): string {
+function chaptersLine(chapters: SeriesSection, series: HeadedSeries): string {
+  const read = m.series_read_only({ read: chapters.readCount });
   return series.lastVolume === null
-    ? ""
-    : m.series_after_volume({ number: series.lastVolume });
+    ? read
+    : m.series_ordered_line({
+        order: m.series_after_volume({ number: series.lastVolume }),
+        line: read,
+      });
 }
 
 export function sectionHeading(
@@ -62,6 +66,7 @@ export function sectionHeading(
   const shown = series.sections.find((each) => each.section === section) ?? {
     section,
     bookCount: 0,
+    readCount: 0,
   };
   const [counted] = numberedSections({ ...series, sections: [shown] });
   const title = sectionCount(counted ?? shown);
@@ -69,8 +74,8 @@ export function sectionHeading(
     case "volumes":
       return { title, line: volumesLine(shown, series) };
     case "chapters":
-      return { title, line: chaptersLine(series) };
+      return { title, line: chaptersLine(shown, series) };
     case "specials":
-      return { title, line: "" };
+      return { title, line: m.series_read_only({ read: shown.readCount }) };
   }
 }

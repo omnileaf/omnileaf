@@ -16,7 +16,7 @@ const READS_IN_FLIGHT_AND_TRAILING = 2;
 const MOST_READS_AFTER_A_BURST =
   (READS_IN_FLIGHT_AND_TRAILING + 1) * MOST_SECTIONS_NEAR_THE_SCREEN;
 const FRESH_TITLE = "Sample Series Renamed";
-const FIRST_DRAW_OF_EVERY_SECTION_MS = 30_000;
+const FIRST_DRAW_OF_EVERY_SECTION_MS = 15_000;
 
 function writerName(number: number): string {
   return `Author ${String(number).padStart(3, "0")}`;

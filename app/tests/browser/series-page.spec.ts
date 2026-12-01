@@ -1195,10 +1195,10 @@ test("shows only the books not read, and the books the other way round", async (
   await expectListed(page, 9);
   await expect(books(page).first()).toContainText(shelf.titleOf(3));
 
-  await sortBy(page, "Last first");
+  await sortBy(page, "Newest first");
 
   await expect(books(page).first()).toContainText(shelf.titleOf(11));
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   await shown(page, "All").click();
 
@@ -1254,7 +1254,9 @@ test.describe("when marking books fails", () => {
     overviewsRead = 0;
   });
 
-  test("reports the failure and reads nothing again", async ({ page }) => {
+  test("says so without offering a problem report, and reads nothing again", async ({
+    page,
+  }) => {
     await openSeries(page);
     const readBefore = overviewsRead;
     await pickBooks(page, 4);
@@ -1266,7 +1268,8 @@ test.describe("when marking books fails", () => {
     await expect(
       page.getByRole("main").getByText("Couldn't mark those books. Try again."),
     ).toBeVisible();
-    await expect.poll(() => reported).toHaveLength(1);
+    await framesPassed(page);
+    expect(reported).toEqual([]);
     expect(overviewsRead).toBe(readBefore);
   });
 });
@@ -1371,8 +1374,8 @@ test("keeps the show choices and the order the same size whichever is chosen", a
   const before = await sizes();
 
   await shown(page, "Unread").click();
-  await sortBy(page, "Last first");
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await sortBy(page, "Newest first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   expect(await sizes()).toEqual(before);
 });

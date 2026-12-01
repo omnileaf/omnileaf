@@ -22,6 +22,8 @@
     onChoose: (option: Option) => void;
   } = $props();
 
+  const LABEL_WEIGHTED_SEGMENTS = "*:flex-auto";
+
   const id = $props.id();
 </script>
 
@@ -42,8 +44,10 @@
     {labels}
     {chosen}
     labelledBy="{id}-label"
+    size={isRow ? "small" : "regular"}
     isFullWidth={!isRow}
-    class={isRow ? "flex-2 min-inline-none" : ""}
+    isAtRowEnd={isRow}
+    class={isRow ? "" : LABEL_WEIGHTED_SEGMENTS}
     {onChoose}
   />
 </div>

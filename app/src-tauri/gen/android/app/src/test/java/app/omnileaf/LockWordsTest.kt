@@ -2,6 +2,9 @@ package app.omnileaf
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 private val HANDED =
     LockWords(
@@ -29,4 +32,28 @@ class LockWordsTest {
 
         assertEquals(listOf(false, false, false), blanks)
     }
+
+    @Test
+    fun `shows the same built-in words on the lock screen`() {
+        val strings = builtInStrings()
+
+        val words =
+            LockWords(
+                title = strings.getValue("app_lock_locked_title"),
+                body = strings.getValue("app_lock_locked_body"),
+                unlock = strings.getValue("app_lock_unlock"),
+                prompt = strings.getValue("app_lock_unlock_prompt"),
+                turnedOff = strings.getValue("app_lock_turned_off_no_screen_lock"),
+            )
+
+        assertEquals(HANDED, words)
+    }
+}
+
+private fun builtInStrings(): Map<String, String> {
+    val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/values/strings.xml"))
+    val strings = document.getElementsByTagName("string")
+    return (0 until strings.length)
+        .map { strings.item(it) as Element }
+        .associate { it.getAttribute("name") to it.textContent }
 }

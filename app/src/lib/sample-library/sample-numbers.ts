@@ -74,11 +74,15 @@ export function isFiledInVolume(
   );
 }
 
-export function sectionsOf(books: readonly SampleNumbering[]): SeriesSection[] {
-  return SECTIONS_IN_ORDER.map((section) => ({
-    section,
-    bookCount: books.filter((book) => book.section === section).length,
-  })).filter(({ bookCount }) => bookCount > 0);
+export function sectionsOf(books: readonly ReadNumbering[]): SeriesSection[] {
+  return SECTIONS_IN_ORDER.map((section) => {
+    const held = books.filter(({ numbering }) => numbering.section === section);
+    return {
+      section,
+      bookCount: held.length,
+      readCount: held.filter(({ isRead }) => isRead).length,
+    };
+  }).filter(({ bookCount }) => bookCount > 0);
 }
 
 export interface ReadNumbering {
@@ -88,6 +92,33 @@ export interface ReadNumbering {
 
 function volumeOf({ kind, numbers, volume }: SampleNumbering): number | null {
   return kind === "volume" ? (numbers?.first ?? null) : volume;
+}
+
+export function chapterCountOf(books: readonly SampleNumbering[]): number {
+  return books.filter(({ section }) => section === "chapters").length;
+}
+
+export function volumeCountOf(books: readonly SampleNumbering[]): number {
+  const spans = books
+    .flatMap(({ kind, numbers, volume }) => {
+      if (kind === "volume" && numbers !== null) {
+        return [[numbers.first, numbers.last] as const];
+      }
+      return kind === "chapter" && volume !== null
+        ? [[volume, volume] as const]
+        : [];
+    })
+    .sort(([left], [right]) => left - right);
+  let counted = 0;
+  let covered = 0;
+  for (const [first, last] of spans) {
+    const next = Math.max(first, covered + 1);
+    if (last >= next) {
+      counted += last - next + 1;
+      covered = last;
+    }
+  }
+  return counted;
 }
 
 export function volumesReadOf(

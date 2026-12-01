@@ -9,7 +9,8 @@
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
 
-  import { currentPlatform, hasNativeLook } from "./platform";
+  import { WindowWidth } from "./breakpoints";
+  import { currentPlatform, hasNativeLook, phoneOf } from "./platform";
   import { followFittingColumns, followLineOfItsOwn } from "./segment-columns";
   import SegmentFace from "./SegmentFace.svelte";
 
@@ -111,6 +112,15 @@
   const ANDROID_PHONE_SMALL_FACE =
     "max-medium:gap-sm max-medium:px-lg max-medium:text-native-segment max-medium:leading-native-segment max-medium:tracking-native-segment";
 
+  const ANDROID_PHONE_REGULAR = {
+    face: "max-medium:px-lg",
+    onRow: "max-medium:flex-auto",
+    tightestFace: "max-medium:px-md",
+  };
+
+  const RULER =
+    "invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none";
+
   const MACOS_SMALL = {
     track: "min-block-native-button-small rounded-native-button-small",
     segment:
@@ -183,12 +193,25 @@
       return `${look.face} ${ANDROID_PHONE_SMALL_FACE}`;
     }
     if (usesNativeTokens && size === "regular") {
-      return hugsLabels
-        ? `${NATIVE_LOOK.face} ${HUGGING.face}`
+      if (hugsLabels) {
+        return `${NATIVE_LOOK.face} ${HUGGING.face}`;
+      }
+      return isAndroid
+        ? `${NATIVE_LOOK.face} ${ANDROID_PHONE_REGULAR.face}`
         : NATIVE_LOOK.face;
     }
     return look.face;
   });
+
+  const width = new WindowWidth();
+  const givesUpPadding = $derived(
+    phoneOf(platform, width.current) === "android" &&
+      size === "regular" &&
+      !hugsLabels,
+  );
+  const rulerFace = $derived(
+    givesUpPadding ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
+  );
 
   function onRowOf(): string {
     if (hasEqualMacosColumns) {
@@ -197,14 +220,28 @@
     if (hugsLabels) {
       return HUGGING.segment;
     }
+    if (isAndroid && size === "regular") {
+      return `${look.onRow} ${ANDROID_PHONE_REGULAR.onRow}`;
+    }
     return isMacosSmall ? "flex-auto" : look.onRow;
   }
 
   let track = $state<HTMLElement | null>(null);
   let ruler: HTMLElement | undefined = $state();
+  let roomyRuler: HTMLElement | undefined = $state();
   let fittedColumns: number | undefined = $state();
-  const columns = $derived(fittedColumns ?? options.length);
+  let roomyColumns: number | undefined = $state();
+  const isRoomy = $derived(
+    roomyColumns === undefined || roomyColumns === options.length,
+  );
+  const columns = $derived.by(() => {
+    const tightest = fittedColumns ?? options.length;
+    return tightest === options.length || roomyColumns === undefined
+      ? tightest
+      : roomyColumns;
+  });
   const isOneRow = $derived(columns === options.length);
+  const segmentFace = $derived(isRoomy || !isOneRow ? face : rulerFace);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
   const isPillRows = $derived(spansLastRow && !isOneRow);
   const lastSpan = $derived(
@@ -223,6 +260,24 @@
       },
       {
         fitsOneRowByWidest: hasEqualMacosColumns || fitsOneRowByWidest,
+        spansLastRow,
+        room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
+      },
+    );
+  });
+
+  $effect(() => {
+    if (!givesUpPadding || track === null || roomyRuler === undefined) {
+      return;
+    }
+    return followFittingColumns(
+      track,
+      roomyRuler,
+      (fitted) => {
+        roomyColumns = fitted;
+      },
+      {
+        fitsOneRowByWidest,
         spansLastRow,
         room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
       },
@@ -309,7 +364,7 @@
           : isWindows
             ? WINDOWS_LOOK.segment
             : look.segment,
-        face,
+        segmentFace,
         isOneRow
           ? [onRowOf(), "text-nowrap"]
           : "min-inline-none touch:min-block-touch-target",
@@ -341,30 +396,35 @@
       />
     </RadioGroupItem>
   {/each}
-  <span
-    bind:this={ruler}
-    aria-hidden="true"
-    class="invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none"
-  >
-    {#each options as option (option)}
-      <span
-        class={cn(
-          "flex flex-none items-center",
-          face,
-          isMacosSmall && MACOS_SMALL.segment,
-          segmentClass,
-        )}
-      >
-        <SegmentFace
-          label={labels[option]()}
-          icon={icons?.[option]}
-          iconClass={look.icon}
-          isShown={false}
-        />
-      </span>
-    {/each}
+  <span bind:this={ruler} aria-hidden="true" class={RULER}>
+    {@render copies(rulerFace)}
   </span>
+  {#if givesUpPadding}
+    <span bind:this={roomyRuler} aria-hidden="true" class={RULER}>
+      {@render copies(face)}
+    </span>
+  {/if}
 </RadioGroup>
 {#if isCrowded}
   {@render crowded?.()}
 {/if}
+
+{#snippet copies(copyFace: string)}
+  {#each options as option (option)}
+    <span
+      class={cn(
+        "flex flex-none items-center",
+        copyFace,
+        isMacosSmall && MACOS_SMALL.segment,
+        segmentClass,
+      )}
+    >
+      <SegmentFace
+        label={labels[option]()}
+        icon={icons?.[option]}
+        iconClass={look.icon}
+        isShown={false}
+      />
+    </span>
+  {/each}
+{/snippet}

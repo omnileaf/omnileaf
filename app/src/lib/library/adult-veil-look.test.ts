@@ -51,3 +51,64 @@ test("keeps today's veil on an iPad", async () => {
   expect(veil.color).not.toBe("rgb(255, 255, 255)");
   expect(mark.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+test("marks an Android phone's veiled cover with a 20px eye, 14px 18+ and an 11px hint", async () => {
+  await veilOn("android", PHONE);
+
+  const type = (text: string) => {
+    const style = getComputedStyle(page.getByText(text).element());
+    return [style.fontSize, style.lineHeight, style.fontWeight];
+  };
+  const eye = document.querySelector("svg")?.getBoundingClientRect();
+
+  expect({
+    eye: [eye?.width, eye?.height],
+    label: type("18+"),
+    hint: type("Tap to show"),
+  }).toEqual({
+    eye: [20, 20],
+    label: ["14px", "20px", "500"],
+    hint: ["11px", "16px", "500"],
+  });
+});
+
+test("keeps the iPhone's veil words as they were", async () => {
+  await veilOn("ios", PHONE);
+
+  const label = getComputedStyle(page.getByText("18+").element());
+
+  expect([
+    label.fontWeight,
+    document.querySelector("svg")?.getBoundingClientRect().width,
+  ]).toEqual(["700", 18]);
+});
+
+function asRgba(colour: string): string {
+  const swatch = document.createElement("canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+  if (swatch === null) {
+    throw new Error("no canvas to read the colour on");
+  }
+  swatch.fillStyle = colour;
+  swatch.fillRect(0, 0, 1, 1);
+  const [red, green, blue, alpha] = swatch.getImageData(0, 0, 1, 1).data;
+  return `rgba(${String(red)}, ${String(green)}, ${String(blue)}, ${String(Math.round(((alpha ?? 0) / 255) * 100) / 100)})`;
+}
+
+test.each([
+  ["light", "rgba(7, 3, 1, 0.68)"],
+  ["dark", "rgba(28, 13, 9, 0.68)"],
+])(
+  "tints an Android phone's %s veil from black and the accent",
+  async (theme, scrim) => {
+    await veilOn("android", PHONE);
+    document.documentElement.dataset.theme = theme;
+
+    const veil = page.getByText("18+").element().parentElement;
+
+    expect(
+      asRgba(getComputedStyle(veil ?? document.body).backgroundColor),
+    ).toBe(scrim);
+  },
+);

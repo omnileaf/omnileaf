@@ -58,6 +58,14 @@ export class Selection<Id> {
     }
   }
 
+  invert(listed: readonly Id[]): void {
+    for (const item of listed) {
+      if (!this.#picked.delete(item)) {
+        this.#picked.add(item);
+      }
+    }
+  }
+
   pickOnly(listed: readonly Id[], kept: readonly Id[] = []): void {
     this.#picked.clear();
     this.pickAll(kept);

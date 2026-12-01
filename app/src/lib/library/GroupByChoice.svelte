@@ -72,7 +72,7 @@
     hasEqualColumns
     {onChoose}
     isFullWidth={android.isOn}
-    class={android.isOn ? "mbs-md" : "mbs-sm large:mbs-icon-gap"}
+    class={android.isOn ? "mbs-sm" : "mbs-sm large:mbs-icon-gap"}
   />
   {#if !android.isOn && explainsCreator}
     {@render hint()}
@@ -80,7 +80,10 @@
 </div>
 
 {#snippet hint()}
-  <p id={hintId} class={android.isOn ? ROW_SUBTITLE_MUTED_TYPE : hintClass}>
+  <p
+    id={hintId}
+    class={android.isOn ? [ROW_SUBTITLE_MUTED_TYPE, "mbs-2xs"] : hintClass}
+  >
     {m.library_group_creator_hint()}
   </p>
 {/snippet}

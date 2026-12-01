@@ -95,3 +95,28 @@ test("keeps an Android tablet's series bar buttons as they were", async () => {
     "svg",
   ]);
 });
+
+test("opens an Android phone's series menu 4px under More, with muted 20px icons and no rules", async () => {
+  await barOn("android", false);
+  const more = page.getByRole("button", { name: /^More/ });
+  await more.click();
+  const menu = page.getByRole("menu").element();
+  const chip = more.element().getBoundingClientRect();
+  const box = menu.getBoundingClientRect();
+  const icon = menu.querySelector("svg");
+  if (icon === null) {
+    throw new Error("the menu draws no icon");
+  }
+
+  expect({
+    below: box.top - chip.bottom,
+    rules: menu.querySelectorAll("[role=separator]").length,
+    icon: icon.getBoundingClientRect().width,
+    ink: getComputedStyle(icon).color,
+  }).toEqual({
+    below: 4,
+    rules: 0,
+    icon: 20,
+    ink: "rgb(88, 97, 90)",
+  });
+});

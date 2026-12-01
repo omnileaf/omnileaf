@@ -11,7 +11,7 @@ import { type ActionGroupLook, actionGroupLook } from "./action-group.ts";
 import type { WidthClass } from "./breakpoints.ts";
 import { phoneOf } from "./platform.ts";
 
-export const KIT_BUTTON_ICON_SIZE = 18;
+export const KIT_BUTTON_ICON_SIZE = 20;
 
 export interface ProblemButton {
   readonly look?: ButtonLook;
@@ -66,7 +66,7 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
     "rounded-full bg-native-button-secondary text-native-on-button-secondary block-problem-media inline-problem-media",
   bookTitle:
     "text-native-page-title/native-page-title font-native-page-title tracking-native-page-title",
-  chip: "inline-flex items-center rounded-native-segment border border-native-button-outline-edge bg-transparent px-md text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
+  chip: "inline-flex items-center rounded-native-segment border border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
   noticeTone: "warning",
   hasKitIcons: true,
 };

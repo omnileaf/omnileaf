@@ -192,7 +192,12 @@
     class={[
       "grid grid-cols-collection-heading items-center heading-two-rows:flex heading-two-rows:flex-wrap heading-two-rows:gap-x-title-count in-toolbar:flex in-toolbar:flex-1 in-toolbar:gap-sm in-toolbar:min-inline-none",
       stacksUnderTitle
-        ? "pbs-xs pbe-lg heading-two-rows:gap-y-none"
+        ? [
+            "content-end heading-two-rows:gap-y-none",
+            count === undefined
+              ? "pbe-md min-block-medium-bar-title-alone"
+              : "pbe-lg min-block-medium-bar-title",
+          ]
         : "heading-two-rows:gap-y-2xs",
     ]}
   >
@@ -241,7 +246,7 @@
     {#if actions !== undefined && !hasLargeTitle}
       <div
         bind:this={buttons}
-        class="col-start-4 row-start-1 ms-title-count flex items-center justify-self-end *:native-target medium:gap-sm android:max-large:gap-none android:max-large:*:mx-xs android:max-large:*:block-native-button android:max-large:*:inline-native-button heading-two-rows:order-2 heading-two-rows:ms-auto heading-stacked:order-6 heading-stacked:col-span-full heading-stacked:col-start-1 heading-stacked:row-start-auto heading-stacked:mbs-sm heading-stacked:basis-full heading-stacked:justify-end in-toolbar:ms-auto in-toolbar:shrink-0"
+        class="col-start-4 row-start-1 ms-title-count flex items-center justify-self-end *:native-target medium:gap-sm android:max-large:gap-none android:max-large:*:mx-xs android:max-large:*:block-native-button android:max-large:*:inline-native-button android:max-medium:*:text-native-on-icon-button-plain heading-two-rows:order-2 heading-two-rows:ms-auto heading-stacked:order-6 heading-stacked:col-span-full heading-stacked:col-start-1 heading-stacked:row-start-auto heading-stacked:mbs-sm heading-stacked:basis-full heading-stacked:justify-end in-toolbar:ms-auto in-toolbar:shrink-0"
       >
         {@render actions()}
       </div>

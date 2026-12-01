@@ -15,9 +15,11 @@ use std::{fs, path::Path, sync::mpsc, thread, time::Duration};
 use omnileaf_engine::{
     BookId, BookReading, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanged, LibraryChanges,
     LibraryListing, LibrarySeries, OpenedBook, ProbedFormat, READING_SAVE_DELAY, ReadMark,
-    ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
+    ReadingArrival, ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
 };
-use omnileaf_testkit::{ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg};
+use omnileaf_testkit::{
+    ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg, strip_jpeg,
+};
 use support::{FixedClock, ScratchFolder};
 use tokio::{
     sync::{
@@ -31,6 +33,8 @@ use tokio::{
 const SEED: u64 = 47;
 const PAGES: u32 = 6;
 const LAST_PAGE: u32 = PAGES - 1;
+const SMALL_PAGE_WIDTH: u16 = 32;
+const SMALL_PAGE_HEIGHT: u16 = 48;
 const FOLDER: &str = "Sample Library";
 const SERIES: &str = "Sample Series 01";
 const FIRST_BOOK: &str = "Sample Series 01 v01";
@@ -55,6 +59,17 @@ impl Shelf {
         let series = comics.path().join(FOLDER).join(SERIES);
         write_book(&series.join(format!("{FIRST_BOOK}.cbz")), SEED);
         write_book(&series.join(format!("{SECOND_BOOK}.cbz")), SEED + 1);
+        Self::on(name, comics).await
+    }
+
+    async fn with_a_book_of(name: &str, pages: u32) -> Self {
+        let comics = ScratchFolder::new(&format!("{name}-comics"));
+        let series = comics.path().join(FOLDER).join(SERIES);
+        write_small_book(&series.join(format!("{FIRST_BOOK}.cbz")), pages);
+        Self::on(name, comics).await
+    }
+
+    async fn on(name: &str, comics: ScratchFolder) -> Self {
         let home = ScratchFolder::new(&format!("{name}-home"));
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
@@ -144,7 +159,12 @@ impl Shelf {
     async fn restore(&self, index: usize) -> OpenedBook {
         let opened = self.open(index).await;
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         opened
@@ -176,8 +196,23 @@ fn write_book(path: &Path, seed: u64) {
             bytes: page_jpeg(seed, index, PageShape::Portrait).unwrap(),
         })
         .collect();
+    write_entries(path, &entries);
+}
+
+fn write_small_book(path: &Path, pages: u32) {
+    let page = strip_jpeg(SMALL_PAGE_WIDTH, SMALL_PAGE_HEIGHT).unwrap();
+    let entries: Vec<ArchiveEntry> = (0..pages)
+        .map(|index| ArchiveEntry {
+            name: format!("{:03}.jpg", index + 1),
+            bytes: page.clone(),
+        })
+        .collect();
+    write_entries(path, &entries);
+}
+
+fn write_entries(path: &Path, entries: &[ArchiveEntry]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+    fs::write(path, cbz(entries, Compression::Stored).unwrap()).unwrap();
 }
 
 /// Waits for the next save, failing on the real clock rather than hanging, since a paused clock's timeout would fire while the store writes on its own thread.
@@ -328,6 +363,300 @@ async fn marks_a_read_book_unread_once_a_page_before_its_last_is_saved() {
     assert_eq!(shelf.reading(0).await, started_on(4));
 }
 
+const LONG_BOOK_PAGES: u32 = 192;
+const PAGED_BACK_BOOK_PAGES: u32 = 20;
+const PAGE_LEFT_ON: u32 = 9;
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Open,
+    PageBackInto,
+    Show(u32),
+    TurnPastEnd,
+    Close,
+    MarkUnread,
+}
+
+struct LastPageCase {
+    name: &'static str,
+    pages: u32,
+    steps: Vec<Step>,
+    reading: BookReading,
+}
+
+fn shown(pages: impl IntoIterator<Item = u32>) -> impl Iterator<Item = Step> {
+    pages.into_iter().map(Step::Show)
+}
+
+fn left_on_page_ten() -> Vec<Step> {
+    vec![Step::Open, Step::Show(PAGE_LEFT_ON), Step::Close]
+}
+
+fn read_to_the_end_then_marked_unread() -> Vec<Step> {
+    let last = PAGED_BACK_BOOK_PAGES - 1;
+    vec![Step::Open, Step::Show(last), Step::Close, Step::MarkUnread]
+}
+
+fn with(mut before: Vec<Step>, after: impl IntoIterator<Item = Step>) -> Vec<Step> {
+    before.extend(after);
+    before
+}
+
+fn case(name: &'static str, pages: u32, steps: Vec<Step>, reading: BookReading) -> LastPageCase {
+    LastPageCase {
+        name,
+        pages,
+        steps,
+        reading,
+    }
+}
+
+fn cases_arriving_without_reading() -> Vec<LastPageCase> {
+    let last = PAGED_BACK_BOOK_PAGES - 1;
+    let unread_again = || vec![Step::Open, Step::Close, Step::MarkUnread, Step::Open];
+    vec![
+        case(
+            "paged-back-into-then-forward",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                left_on_page_ten(),
+                [Step::PageBackInto, Step::TurnPastEnd, Step::Close],
+            ),
+            started_on(PAGE_LEFT_ON + 1),
+        ),
+        case(
+            "paged-back-into-then-a-page-back",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                left_on_page_ten(),
+                [Step::PageBackInto, Step::Show(last - 1), Step::Close],
+            ),
+            started_on(last),
+        ),
+        case(
+            "marked-unread-and-opened-again",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                read_to_the_end_then_marked_unread(),
+                [Step::Open, Step::Close],
+            ),
+            started_on(PAGED_BACK_BOOK_PAGES),
+        ),
+        case(
+            "marked-unread-opened-again-and-turned-forward",
+            PAGED_BACK_BOOK_PAGES,
+            with(
+                read_to_the_end_then_marked_unread(),
+                [Step::Open, Step::TurnPastEnd, Step::Close],
+            ),
+            BookReading::Read,
+        ),
+        case(
+            "one-page-opened-and-closed",
+            1,
+            vec![Step::Open, Step::Close],
+            BookReading::Read,
+        ),
+        case(
+            "one-page-marked-unread-and-opened-again",
+            1,
+            with(unread_again(), [Step::Close]),
+            started_on(1),
+        ),
+        case(
+            "one-page-marked-unread-opened-again-and-turned-forward",
+            1,
+            with(unread_again(), [Step::TurnPastEnd, Step::Close]),
+            BookReading::Read,
+        ),
+        case(
+            "two-pages-opened-and-closed",
+            2,
+            vec![Step::Open, Step::Close],
+            BookReading::NotStarted,
+        ),
+    ]
+}
+
+fn cases_reading_through() -> Vec<LastPageCase> {
+    let last = LONG_BOOK_PAGES - 1;
+    let opened_then =
+        |steps: Vec<Step>| with(vec![Step::Open], steps.into_iter().chain([Step::Close]));
+    vec![
+        case(
+            "spreads-ending-on-a-pair",
+            5,
+            opened_then(vec![Step::Show(1), Step::Show(4)]),
+            BookReading::Read,
+        ),
+        case(
+            "spreads-ending-on-a-single-page",
+            4,
+            opened_then(vec![Step::Show(1), Step::Show(3)]),
+            BookReading::Read,
+        ),
+        case(
+            "long-book-second-to-last",
+            LONG_BOOK_PAGES,
+            opened_then(vec![Step::Show(last - 1)]),
+            started_on(last),
+        ),
+        case(
+            "long-book-read-to-the-end",
+            LONG_BOOK_PAGES,
+            opened_then(shown(1..=last).collect()),
+            BookReading::Read,
+        ),
+        case(
+            "long-book-back-from-last",
+            LONG_BOOK_PAGES,
+            opened_then(vec![Step::Show(last), Step::Show(last - 1)]),
+            started_on(last),
+        ),
+        case(
+            "long-strip",
+            LONG_BOOK_PAGES,
+            opened_then(shown((3..last).step_by(3).chain([last])).collect()),
+            BookReading::Read,
+        ),
+    ]
+}
+
+fn last_page_cases_shared_with_the_sample_library() -> Vec<LastPageCase> {
+    let mut cases = cases_arriving_without_reading();
+    cases.extend(cases_reading_through());
+    cases
+}
+
+impl Shelf {
+    async fn take(&self, step: Step, opened: &mut Option<OpenedBook>) {
+        match step {
+            Step::Open => {
+                *opened = Some(self.restore(0).await);
+            }
+            Step::PageBackInto => {
+                let book = self.open(0).await;
+                let last = u32::try_from(book.pages.len() - 1).unwrap();
+                self.library
+                    .reading_restored(book.id, last, UtcOffset::UTC, ReadingArrival::PagedBackInto)
+                    .await
+                    .unwrap();
+                *opened = Some(book);
+            }
+            Step::Show(page) => self.show(opened.as_ref().unwrap(), page).await,
+            Step::TurnPastEnd => {
+                self.library
+                    .turned_past_end(opened.as_ref().unwrap().id)
+                    .await
+                    .unwrap();
+            }
+            Step::Close => self.close(opened.as_ref().unwrap()).await,
+            Step::MarkUnread => {
+                self.library
+                    .mark_books(vec![self.book(0).await], ReadMark::Unread)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    fn sessions_recorded(&self) -> Vec<(u32, u32, i64, i64)> {
+        let connection = rusqlite::Connection::open(self.home.path().join(DATABASE_FILE)).unwrap();
+        let mut listed = connection
+            .prepare(
+                "SELECT page, first_page, started_at_ms, ended_at_ms FROM reading_session ORDER BY id",
+            )
+            .unwrap();
+        listed
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn reads_a_book_once_its_last_page_is_reached_by_reading_and_never_by_opening_it() {
+    let cases = last_page_cases_shared_with_the_sample_library();
+    let expected: Vec<_> = cases.iter().map(|case| (case.name, case.reading)).collect();
+    let mut read = Vec::new();
+
+    for case in cases {
+        let shelf = Shelf::with_a_book_of(case.name, case.pages).await;
+        let mut opened = None;
+        for step in case.steps {
+            shelf.take(step, &mut opened).await;
+        }
+        read.push((case.name, shelf.reading(0).await));
+    }
+
+    assert_eq!(read, expected);
+}
+
+impl Shelf {
+    fn last_register_written(&self) -> u64 {
+        rusqlite::Connection::open(self.home.path().join(DATABASE_FILE))
+            .unwrap()
+            .query_row("SELECT max(seq) FROM sync_register", [], |row| row.get(0))
+            .unwrap()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn writes_and_tells_nothing_when_a_read_book_turns_past_its_end_again() {
+    let shelf = Shelf::with_two_books("past-end-again").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, LAST_PAGE).await;
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.library.put_away().await.unwrap();
+    let mut saved = shelf.library.reading_saved();
+    let written = shelf.last_register_written();
+
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.library.put_away().await.unwrap();
+
+    assert_eq!(
+        (shelf.last_register_written(), saved.try_recv()),
+        (written, Err(TryRecvError::Empty))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn marks_a_book_read_again_when_it_turns_past_its_end_after_being_marked_unread() {
+    let shelf = Shelf::with_two_books("past-end-after-unread").await;
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, LAST_PAGE).await;
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf
+        .library
+        .mark_books(vec![opened.id], ReadMark::Unread)
+        .await
+        .unwrap();
+
+    shelf.library.turned_past_end(opened.id).await.unwrap();
+    shelf.close(&opened).await;
+
+    assert_eq!(shelf.reading(0).await, BookReading::Read);
+}
+
+#[tokio::test(start_paused = true)]
+async fn records_no_reading_session_for_a_book_only_paged_back_into() {
+    let shelf = Shelf::with_a_book_of("paged-back-sessions", PAGED_BACK_BOOK_PAGES).await;
+    let mut opened = None;
+    for step in left_on_page_ten() {
+        shelf.take(step, &mut opened).await;
+    }
+    let before = shelf.sessions_recorded();
+
+    for step in [Step::PageBackInto, Step::TurnPastEnd, Step::Close] {
+        shelf.take(step, &mut opened).await;
+    }
+
+    assert_eq!(shelf.sessions_recorded(), before);
+}
+
 #[tokio::test(start_paused = true)]
 async fn keeps_a_read_book_read_when_it_closes_again_with_no_page_turned() {
     let shelf = Shelf::with_two_books("reopened-read").await;
@@ -373,7 +702,12 @@ async fn saves_the_page_reached_in_a_book_when_the_reader_restores_the_next_one(
 
     shelf
         .library
-        .reading_restored(second.id, second.start_page, UtcOffset::UTC)
+        .reading_restored(
+            second.id,
+            second.start_page,
+            UtcOffset::UTC,
+            ReadingArrival::Opened,
+        )
         .await
         .unwrap();
     shelf.close(&second).await;

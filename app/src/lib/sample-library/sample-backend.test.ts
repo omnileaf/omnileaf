@@ -114,14 +114,58 @@ test("opens Volume 3 of Sample Series 04 on its saved page beside its neighbours
   expect(opened.next?.title).toBe("Volume 4");
 });
 
+const VOLUME_3_START_PAGE = 13;
+
+async function openVolume3(backend: FakeBackend, page = VOLUME_3_START_PAGE) {
+  await backend.readingRestored(sampleBookId(4, 3), page, 0, "opened");
+}
+
 test("keeps the page last shown, so the series carries on from it", async () => {
   const { backend, emitted } = backendFor();
+  await openVolume3(backend);
 
   await backend.pageShown(sampleBookId(4, 3), 40, 0);
   const overview = await backend.seriesOverview(sampleSeriesId(4));
 
-  expect(overview.upNext?.reading).toEqual({ state: "started", page: 40 });
+  expect(overview.upNext?.reading).toEqual({ state: "started", page: 41 });
   expect(emitted).toContain("reading-saved");
+});
+
+const VOLUME_3_LAST_PAGE = 191;
+
+test("marks a volume read once its last page is shown, so the series carries on from the next", async () => {
+  const { backend } = backendFor();
+  const before = await backend.seriesOverview(sampleSeriesId(4));
+  await openVolume3(backend);
+
+  await backend.pageShown(sampleBookId(4, 3), VOLUME_3_LAST_PAGE, 0);
+  const after = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect({
+    title: after.upNext?.title,
+    readCount: after.readCount - before.readCount,
+    volumesRead:
+      (after.volumesRead?.read ?? 0) - (before.volumesRead?.read ?? 0),
+  }).toEqual({ title: "Volume 4", readCount: 1, volumesRead: 1 });
+});
+
+test("leaves a started volume unread when the reader opens it on its last page", async () => {
+  const { backend } = backendFor();
+
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 3");
+});
+
+test("marks a volume read once the reader turns forward from the last page it opened on", async () => {
+  const { backend } = backendFor();
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+
+  await backend.turnedPastEnd(sampleBookId(4, 3));
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 4");
 });
 
 test("marks books read and says the library changed", async () => {
@@ -393,8 +437,8 @@ test("sums up each series by its year, the books in each section, the volumes it
   const overviews = [await summed(4), await summed(11)];
 
   expect(overviews).toEqual([
-    [2008, [{ section: "volumes", bookCount: 8 }], [], 8],
-    [2015, [{ section: "chapters", bookCount: 154 }], [], null],
+    [2008, [{ section: "volumes", bookCount: 8, readCount: 2 }], [], 8],
+    [2015, [{ section: "chapters", bookCount: 154, readCount: 147 }], [], null],
   ]);
 });
 
@@ -614,20 +658,29 @@ const STRIP_CHAPTERS_RESET = [
 const STRIP_RESET_PAGE = 1;
 const STRIP_TITLE = "Sample Series 20";
 
+async function showPageFromOne(
+  backend: FakeBackend,
+  book: string,
+  pageFromOne: number,
+) {
+  await backend.readingRestored(book, pageFromOne, 0, "opened");
+  await backend.pageShown(book, pageFromOne - 1, 0);
+}
+
 async function leaveStripPagesLeft(backend: FakeBackend, pagesLeft: number) {
   for (const chapter of STRIP_CHAPTERS_RESET) {
-    await backend.pageShown(
+    await showPageFromOne(
+      backend,
       sampleBookId(STRIP_SERIES_NUMBER, chapter),
       STRIP_RESET_PAGE,
-      0,
     );
   }
   const leftOutsideLast =
     STRIP_CHAPTERS_RESET.length * (STRIP_CHAPTER_PAGES - STRIP_RESET_PAGE);
-  await backend.pageShown(
+  await showPageFromOne(
+    backend,
     sampleBookId(STRIP_SERIES_NUMBER, STRIP_LAST_CHAPTER),
     STRIP_CHAPTER_PAGES - (pagesLeft - leftOutsideLast),
-    0,
   );
 }
 
@@ -2931,14 +2984,29 @@ test("keeps the sample library's covers flat on android and stacks them elsewher
   expect(stacked).toEqual([false, true, true, true, true]);
 });
 
-test("counts the volumes and chapters of each sample series by how its books are numbered", async () => {
+test("counts the volumes of each sample series as its series page does, and its chapters by how its books are numbered", async () => {
   const { backend } = backendFor();
 
   const { series } = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
 
-  expect(
-    series.every((one) => one.volumeCount + one.chapterCount <= one.bookCount),
-  ).toBe(true);
+  const onSeriesPage = await Promise.all(
+    series.map(async (one) => {
+      const overview = await backend.seriesOverview(one.id);
+      return {
+        volumes: overview.volumesRead?.volumes ?? 0,
+        chapters:
+          overview.sections.find(({ section }) => section === "chapters")
+            ?.bookCount ?? 0,
+      };
+    }),
+  );
+  expect(series.map((one) => one.volumeCount)).toEqual(
+    onSeriesPage.map(({ volumes }) => volumes),
+  );
+  expect(series.map((one) => one.chapterCount)).toEqual(
+    onSeriesPage.map(({ chapters }) => chapters),
+  );
+  expect(series.every((one) => one.chapterCount <= one.bookCount)).toBe(true);
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
 });

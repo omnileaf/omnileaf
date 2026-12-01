@@ -201,14 +201,13 @@ export class FakeShelf {
       },
       clearBookmarks: (books) => {
         this.bookmarksCleared.push([...books]);
-        let cleared = 0;
-        for (const book of this.#books) {
-          if (books.includes(book.id) && book.isBookmarked) {
-            this.#setBookmarks(book.id, this.#pagesOf(book.id), false);
-            cleared += 1;
-          }
-        }
-        return cleared;
+        return this.#books
+          .filter((book) => books.includes(book.id) && book.isBookmarked)
+          .map((book) => {
+            const pages = this.#pagesOf(book.id);
+            this.#setBookmarks(book.id, pages, false);
+            return { book: book.id, pages };
+          });
       },
     };
   }

@@ -133,8 +133,8 @@ pub use library::{
     Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree, ShownOnDisk,
 };
 pub use library_book::{
-    BookCursor, BookFileState, BookId, BookReading, BooksShown, ReadMark, SeriesBook,
-    SeriesBookListing, SeriesBookPage,
+    BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
+    SeriesBook, SeriesBookListing, SeriesBookPage,
 };
 pub use library_category::{CategoryId, CategoryRename, LibraryCategory};
 pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};
@@ -179,7 +179,7 @@ pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
-pub use reading_progress::ReadingSaved;
+pub use reading_progress::{ReadingArrival, ReadingSaved};
 pub use reading_session::READING_SAVE_DELAY;
 pub use recent_log::RecentLog;
 pub use release_notes::{

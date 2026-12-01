@@ -1,34 +1,42 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 export interface CoverSkeletonLook {
+  readonly grid: string;
   readonly tile: string;
+  readonly cover: string;
   readonly caption: string;
+  readonly progressRoom: string;
   readonly title: string;
   readonly meta: string;
 }
 
 const TODAYS_LOOK: CoverSkeletonLook = {
+  grid: "",
   tile: "flex flex-col gap-sm",
+  cover: "",
   caption: "flex flex-col gap-sm",
-  title: "block-md",
-  meta: "block-sm",
+  progressRoom: "",
+  title: "block-md inline-4/5",
+  meta: "block-sm inline-9/20",
 };
 
 const ANDROID_LOOK: CoverSkeletonLook = {
-  tile: "flex flex-col gap-cover-caption medium:gap-sm",
+  grid: "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!",
+  tile: "flex flex-col gap-cover-caption medium:gap-sm max-medium:gap-sm",
+  cover: "max-medium:rounded-native-cover",
   caption: "flex flex-col",
-  title: "block-md my-xs",
-  meta: "block-sm my-xs medium:mbs-2xs",
+  progressRoom: "max-medium:pbs-md",
+  title: "block-md my-xs inline-4/5 max-medium:inline-17/20",
+  meta: "block-sm my-xs inline-9/20 medium:mbs-2xs max-medium:mbs-sm max-medium:inline-1/2",
 };
 
 const COVER_SKELETON_LOOKS = {
   android: ANDROID_LOOK,
   ios: TODAYS_LOOK,
   linux: {
-    tile: TODAYS_LOOK.tile,
-    caption: TODAYS_LOOK.caption,
-    title: "block-cover-caption-line",
-    meta: "block-md",
+    ...TODAYS_LOOK,
+    title: "block-cover-caption-line inline-4/5",
+    meta: "block-md inline-9/20",
   },
   macos: TODAYS_LOOK,
   windows: TODAYS_LOOK,

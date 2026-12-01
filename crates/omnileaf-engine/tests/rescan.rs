@@ -9,6 +9,7 @@ mod details;
 mod rar_books;
 mod scanned;
 mod support;
+mod volume_recounts;
 
 use std::{
     fs,
@@ -1019,4 +1020,20 @@ fn tells_the_interface_what_a_rescan_found_by_kind() {
             serde_json::json!({ "kind": "foundEmpty" }),
         ]
     );
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_that_gained_many_books_once_the_rescan_has_finished() {
+    let folder = Rescanned::new("rescan-volume-recounts").await;
+    volume_recounts::watch(folder.scanned.home.path());
+    for number in 101_u32..=260 {
+        write_book(
+            &folder.path(SERIES_01).join(format!("v{number:03}.cbz")),
+            u64::from(number),
+        );
+    }
+
+    folder.rescan().await;
+
+    assert_eq!(volume_recounts::seen(folder.scanned.home.path()), [162]);
 }

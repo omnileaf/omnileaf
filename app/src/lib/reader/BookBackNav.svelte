@@ -16,7 +16,7 @@
 
   const SERIES_NAME = "truncate text-small text-muted expanded:hidden";
   const ANDROID_BAR_TITLE =
-    "truncate text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-foreground";
+    "truncate ps-xs pe-sm text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title text-foreground";
 
   let {
     place,
@@ -32,9 +32,10 @@
 
   const width = new WindowWidth();
   const isOnPhone = $derived(isPhone(platform, width.current));
+  const isOnAndroidPhone = $derived(isOnPhone && platform === "android");
   const namesSeries = $derived(!(isOnPhone && platform === "ios"));
   const seriesName = $derived(
-    isOnPhone && platform === "android" ? ANDROID_BAR_TITLE : SERIES_NAME,
+    isOnAndroidPhone ? ANDROID_BAR_TITLE : SERIES_NAME,
   );
   const inLibraryPlace = $derived(
     place !== null && place.isInLibrary ? place : null,
@@ -43,7 +44,12 @@
 
 <nav
   aria-label={m.reader_breadcrumb()}
-  class="flex items-center gap-xs self-start px-reader-bar-inline pbs-reader-bar-top min-inline-none expanded:px-lg expanded:pbs-md"
+  class={[
+    "flex items-center gap-xs self-start min-inline-none expanded:px-lg expanded:pbs-md",
+    isOnAndroidPhone
+      ? "px-sm pbs-safe-top"
+      : "px-reader-bar-inline pbs-reader-bar-top",
+  ]}
 >
   <a
     href={wayBack.href}

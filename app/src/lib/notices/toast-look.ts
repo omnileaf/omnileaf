@@ -62,3 +62,21 @@ const TOAST_LOOKS = {
 export function toastLook(platform: Platform): ToastLook {
   return TOAST_LOOKS[platform];
 }
+
+const SNACKBAR_DISMISS =
+  "shrink-0 opacity-100 block-pointer-target inline-pointer-target before:block-touch-target before:inline-touch-target";
+
+export const SNACKBAR = {
+  row: {
+    card: "items-center gap-xs max-medium:rounded-native-notice",
+    words: "py-native-notice-tall-block",
+    dismiss: SNACKBAR_DISMISS,
+  },
+  stacked: {
+    card: "flex-wrap items-start gap-x-xs gap-y-none max-medium:rounded-native-notice",
+    words: "pbs-native-notice-tall-block pbe-xs",
+    dismiss: `${SNACKBAR_DISMISS} self-start mbs-xs`,
+  },
+  wordsBeforeDismiss: "pe-xs",
+  stackedActions: "flex basis-full justify-end pbe-xs",
+} as const;

@@ -320,6 +320,7 @@
   --spacing-icon-tile: 2.25rem;
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
+  --spacing-choice-dialog: 19.5rem;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-edit-dialog: 37.5rem;
   --spacing-edit-dialog-height: min(45rem, calc(100% - 6px - 2em));
@@ -405,6 +406,8 @@
   --spacing-series-row-pad-wide: 0.375rem;
   --spacing-list-cover: 3.25rem;
   --spacing-list-progress: 8.75rem;
+  --spacing-list-progress-wide: 10rem;
+  --spacing-list-row-progress: 5.5rem;
   --spacing-list-row-block: 0.625rem;
   --spacing-field-card-block: 1.125rem;
   --spacing-ways-heading-gap: 1.625rem;
@@ -442,6 +445,9 @@
   --spacing-continue-disc-small: 2rem;
   --spacing-downloaded-mark: 1.375rem;
   --spacing-compact-continue-lift: 3.25rem;
+  --spacing-compact-continue-clear: 2.75rem;
+  --spacing-continue-mark: 1.5rem;
+  --spacing-continue-mark-small: 1.25rem;
   --spacing-badge-inset-wide: 0.4375rem;
   --spacing-badge-block: 0.25rem;
   --spacing-badge-block-wide: 0.3125rem;
@@ -510,6 +516,9 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-veil-mark: 1.25rem;
+  --spacing-medium-bar-title: 4.5rem;
+  --spacing-medium-bar-title-alone: 3rem;
   --spacing-radio-dot: 0.5rem;
   --spacing-colour-swatch: 2.5rem;
   --spacing-settings-list: 17rem;
@@ -562,6 +571,8 @@
   --spacing-panel-button: 2rem;
   --spacing-sheet-top: 3.75rem;
   --spacing-below-sheet-top: calc(100% - var(--spacing-sheet-top));
+  --spacing-large-sheet-top: 4.5rem;
+  --spacing-below-large-sheet-top: calc(100% - var(--spacing-large-sheet-top));
   --spacing-library-search: 15rem;
   --spacing-library-search-toolbar: 16.25rem;
   --spacing-search-field: 2.875rem;
@@ -593,6 +604,8 @@
   --spacing-result-card: 0.625rem;
   --spacing-nothing-found: 26.25rem;
   --spacing-nothing-found-lift: 10rem;
+  --spacing-nothing-found-android: 20rem;
+  --spacing-filter-word: 0.375rem;
   --spacing-quick-open: 40rem;
   --spacing-quick-open-top: 5.625rem;
   --spacing-quick-open-field: 3.5rem;
@@ -702,6 +715,8 @@
   --spacing-reader-quick: 3.25rem;
   --spacing-up-next: 30rem;
   --spacing-page-problem: 16rem;
+  --spacing-page-problem-android: 20rem;
+  --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
   --spacing-damaged-book: 32.5rem;
@@ -771,6 +786,9 @@
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
   --spacing-page-bottom: calc(var(--spacing-safe-bottom) + var(--spacing-xl));
+  --spacing-android-problem-foot: calc(
+    var(--spacing-safe-bottom) + var(--spacing-2xl)
+  );
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
@@ -794,6 +812,7 @@
 
   --container-prose: 27.5rem;
   --container-empty: 24rem;
+  --container-empty-phone: 20rem;
   --container-section: 45rem;
   --container-narrow: 35rem;
   --container-segmented: 22.5rem;
@@ -820,6 +839,7 @@
   --radius-cover: 0.375rem;
   --radius-drag-box: 0.375rem;
   --radius-list-cover: 0.25rem;
+  --radius-filter-word: 0.25rem;
   --radius-slider-cap: 0.5rem;
   --radius-slider-join: 0.125rem;
   --radius-field: 0.625rem;
@@ -873,6 +893,7 @@
   --z-index-tab-bar: 1;
   --z-index-top-tab-bar: 2;
   --z-index-touch-target: 1;
+  --z-index-veil: 1;
   --z-index-drag-box: 5;
   --z-index-notice: 10;
   --z-index-dialog: 20;
@@ -1919,10 +1940,27 @@
   inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-sm));
 }
 
+@utility inset-bs-cover-corner {
+  inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-xs));
+}
+
+@utility inset-bs-compact-cover-title {
+  inset-block-start: calc(
+    150cqi - var(--continue-disc) - var(--spacing-compact-continue-clear)
+  );
+}
+
 @utility inset-bs-stacked-cover-end {
   inset-block-start: calc(
     150cqi + var(--spacing-cover-stack-room) - var(--continue-disc) -
       var(--spacing-sm)
+  );
+}
+
+@utility inset-bs-phone-stacked-cover-corner {
+  inset-block-start: calc(
+    150cqi + var(--spacing-cover-stack-room-phone) - var(--continue-disc) -
+      var(--spacing-xs)
   );
 }
 

@@ -62,9 +62,9 @@ test("rounds the open More button to 8px on an Android phone", async () => {
     .getByRole("button", { name: "More for the library" })
     .element();
 
-  expect(getComputedStyle(trigger).borderTopLeftRadius).toBe(
-    ANDROID_OPEN_RADIUS,
-  );
+  await expect
+    .poll(() => getComputedStyle(trigger).borderTopLeftRadius)
+    .toBe(ANDROID_OPEN_RADIUS);
 });
 
 test("keeps 16px Lucide icons in the menu on an iPhone", async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
@@ -12,6 +13,11 @@
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
+  import {
+    DOCKED_BAR_TOAST_ROOM,
+    makesToastRoom,
+  } from "#lib/notices/toast-room.ts";
+  import { FINE_POINTER_QUERY } from "#lib/page/breakpoints.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -48,6 +54,7 @@
   } = $props();
 
   const android = new AndroidPhone();
+  const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
   const FEWEST_ACTIONS_NEEDING_ROOM = 4;
   const keptActions = $derived(
     selectionActions({ keepsLabels, onLabels, onMarkRead }),
@@ -75,9 +82,10 @@
     role="group"
     aria-label={m.library_selection_toolbar()}
     data-picking-bar
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end shrink-0 bg-bar pbe-safe-bottom {DOCKED_BAR}"
+    {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
+    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
   >
-    <ul class="flex px-lg {rowSpacing} {DOCKED_ROW}">
+    <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
       {#each keptActions as { name, iconName, label, act } (name)}
         <li class="flex min-inline-none">
           <Button
@@ -152,7 +160,9 @@
       onclick={onCancel}
     >
       {m.library_cancel()}
-      <Kbd>{m.series_escape_key()}</Kbd>
+      {#if hasFinePointer.current}
+        <Kbd>{m.series_escape_key()}</Kbd>
+      {/if}
     </Button>
   </SelectionToolbar>
 {:else}

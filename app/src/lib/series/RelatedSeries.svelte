@@ -8,7 +8,7 @@
     RelatedReason,
     RelatedSeries,
   } from "#lib/ipc/bindings.ts";
-  import AdultVeil from "#lib/library/AdultVeil.svelte";
+  import AdultVeil, { VEIL_HOST } from "#lib/library/AdultVeil.svelte";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
@@ -116,6 +116,7 @@
             <span
               class={[
                 "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+                VEIL_HOST,
                 PHONE_COVER,
               ]}
             >
