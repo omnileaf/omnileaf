@@ -1,0 +1,561 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use specta::{Type, Types, datatype::DataType};
+use tokio::sync::broadcast;
+
+use crate::{
+    FolderId, FolderRescan, FolderScan, LibraryError, ScanProgress, ipc_brand::branded_number,
+};
+
+const SCAN_STATE_BACKLOG: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ScanId(u32);
+
+impl Type for ScanId {
+    fn definition(types: &mut Types) -> DataType {
+        branded_number("ScanId", types)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanEnded {
+    pub scan: ScanId,
+    pub failure: Option<ScanFailure>,
+}
+
+impl ScanEnded {
+    pub(crate) fn of<T>(scan: ScanId, result: &Result<T, LibraryError>) -> Self {
+        Self {
+            scan,
+            failure: result.as_ref().err().map(ScanFailure::from),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ResultKept {
+    UntilForgotten,
+    Never,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderScanState {
+    pub scan: ScanId,
+    pub revision: u32,
+    pub task: ScanTask,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ScanTask {
+    Adding {
+        being_added: Option<FolderBeingAdded>,
+        step: ScanStep<FolderScan>,
+    },
+    Rescanning {
+        folder: FolderId,
+        step: ScanStep<FolderRescan>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderBeingAdded {
+    pub name: String,
+    pub location: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ScanStep<Finished> {
+    Running { count: ScanCount },
+    Finished { result: Finished },
+    Failed { failure: ScanFailure },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "stage", rename_all = "camelCase")]
+pub enum ScanCount {
+    Finding { found: u32 },
+    Reading { scanned: u32, total: u32 },
+}
+
+const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: 0 };
+
+/// The failures a scan can end in, each named as the interface's error code for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanFailure {
+    FolderUnreadable,
+    FolderNotFound,
+    FolderAlreadyInLibrary,
+    Internal,
+}
+
+impl From<&LibraryError> for ScanFailure {
+    fn from(error: &LibraryError) -> Self {
+        match error {
+            LibraryError::FolderUnreadable { .. } => Self::FolderUnreadable,
+            LibraryError::FolderNotFound { .. } => Self::FolderNotFound,
+            LibraryError::FolderAlreadyInLibrary { .. } => Self::FolderAlreadyInLibrary,
+            _ => Self::Internal,
+        }
+    }
+}
+
+impl ScanTask {
+    fn is_running(&self) -> bool {
+        matches!(
+            self,
+            Self::Adding {
+                step: ScanStep::Running { .. },
+                ..
+            } | Self::Rescanning {
+                step: ScanStep::Running { .. },
+                ..
+            }
+        )
+    }
+
+    fn is_same_work(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Adding { .. }, Self::Adding { .. }) => true,
+            (Self::Rescanning { folder, .. }, Self::Rescanning { folder: other, .. }) => {
+                folder == other
+            }
+            (Self::Adding { .. }, Self::Rescanning { .. })
+            | (Self::Rescanning { .. }, Self::Adding { .. }) => false,
+        }
+    }
+
+    fn counted(&mut self, progress: &ScanProgress) {
+        match (self, progress) {
+            (Self::Adding { being_added, .. }, ScanProgress::Adding { name, location }) => {
+                *being_added = Some(FolderBeingAdded {
+                    name: name.clone(),
+                    location: location.clone(),
+                });
+            }
+            (Self::Rescanning { .. }, ScanProgress::Adding { .. }) => {}
+            (
+                Self::Adding { step, .. },
+                ScanProgress::Finding { .. } | ScanProgress::Reading { .. },
+            ) => {
+                *step = ScanStep::Running {
+                    count: count_of(progress),
+                }
+            }
+            (
+                Self::Rescanning { step, .. },
+                ScanProgress::Finding { .. } | ScanProgress::Reading { .. },
+            ) => {
+                *step = ScanStep::Running {
+                    count: count_of(progress),
+                }
+            }
+        }
+    }
+
+    fn failed(&mut self, failure: ScanFailure) {
+        match self {
+            Self::Adding { step, .. } => *step = ScanStep::Failed { failure },
+            Self::Rescanning { step, .. } => *step = ScanStep::Failed { failure },
+        }
+    }
+}
+
+fn count_of(progress: &ScanProgress) -> ScanCount {
+    match *progress {
+        ScanProgress::Reading { scanned, total } => ScanCount::Reading { scanned, total },
+        ScanProgress::Finding { found } => ScanCount::Finding { found },
+        ScanProgress::Adding { .. } => NOTHING_FOUND_YET,
+    }
+}
+
+struct Entry {
+    state: FolderScanState,
+    kept: ResultKept,
+}
+
+#[derive(Default)]
+struct ScanLog {
+    last_scan: u32,
+    last_revision: u32,
+    entries: Vec<Entry>,
+}
+
+impl ScanLog {
+    fn start(&mut self, task: ScanTask, kept: ResultKept) -> FolderScanState {
+        self.entries
+            .retain(|entry| entry.state.task.is_running() || !entry.state.task.is_same_work(&task));
+        self.last_scan += 1;
+        self.last_revision += 1;
+        let state = FolderScanState {
+            scan: ScanId(self.last_scan),
+            revision: self.last_revision,
+            task,
+        };
+        self.entries.push(Entry {
+            state: state.clone(),
+            kept,
+        });
+        state
+    }
+
+    fn change(
+        &mut self,
+        scan: ScanId,
+        change: impl FnOnce(&mut ScanTask),
+    ) -> Option<FolderScanState> {
+        let at = self
+            .entries
+            .iter()
+            .position(|entry| entry.state.scan == scan && entry.state.task.is_running())?;
+        let entry = self.entries.get_mut(at)?;
+        self.last_revision += 1;
+        entry.state.revision = self.last_revision;
+        change(&mut entry.state.task);
+        let changed = entry.state.clone();
+        if !changed.task.is_running() && entry.kept == ResultKept::Never {
+            self.entries.remove(at);
+        }
+        Some(changed)
+    }
+
+    fn forget(&mut self, forgotten: &[ScanId]) {
+        self.entries.retain(|entry| {
+            entry.state.task.is_running() || !forgotten.contains(&entry.state.scan)
+        });
+    }
+
+    fn current(&self) -> Vec<FolderScanState> {
+        self.entries
+            .iter()
+            .map(|entry| entry.state.clone())
+            .collect()
+    }
+}
+
+#[derive(Clone)]
+pub struct FolderScans {
+    log: Arc<Mutex<ScanLog>>,
+    told: broadcast::Sender<FolderScanState>,
+}
+
+impl Default for FolderScans {
+    fn default() -> Self {
+        Self {
+            log: Arc::default(),
+            told: broadcast::Sender::new(SCAN_STATE_BACKLOG),
+        }
+    }
+}
+
+impl FolderScans {
+    #[must_use]
+    pub fn current(&self) -> Vec<FolderScanState> {
+        self.log().current()
+    }
+
+    #[must_use]
+    pub fn subscribe(&self) -> broadcast::Receiver<FolderScanState> {
+        self.told.subscribe()
+    }
+
+    pub fn forget(&self, scans: &[ScanId]) {
+        self.log().forget(scans);
+    }
+
+    pub(crate) fn start(&self, task: ScanTask, kept: ResultKept) -> ScanHandle {
+        let started = self.log().start(task, kept);
+        let scan = started.scan;
+        self.tell(started);
+        ScanHandle {
+            scans: self.clone(),
+            scan,
+            has_ended: false,
+        }
+    }
+
+    fn change(&self, scan: ScanId, change: impl FnOnce(&mut ScanTask)) {
+        let changed = self.log().change(scan, change);
+        if let Some(changed) = changed {
+            self.tell(changed);
+        }
+    }
+
+    fn tell(&self, state: FolderScanState) {
+        if self.told.send(state).is_err() {
+            tracing::trace!("no one follows the folder scans");
+        }
+    }
+
+    fn log(&self) -> MutexGuard<'_, ScanLog> {
+        self.log.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+pub(crate) fn adding() -> ScanTask {
+    ScanTask::Adding {
+        being_added: None,
+        step: ScanStep::Running {
+            count: NOTHING_FOUND_YET,
+        },
+    }
+}
+
+pub(crate) fn rescanning(folder: FolderId) -> ScanTask {
+    ScanTask::Rescanning {
+        folder,
+        step: ScanStep::Running {
+            count: NOTHING_FOUND_YET,
+        },
+    }
+}
+
+/// Reports a scan as failed when dropped before it ends, so a scan that panics never stays running.
+pub(crate) struct ScanHandle {
+    scans: FolderScans,
+    scan: ScanId,
+    has_ended: bool,
+}
+
+impl ScanHandle {
+    pub(crate) fn id(&self) -> ScanId {
+        self.scan
+    }
+
+    pub(crate) fn step(&self, progress: &ScanProgress) {
+        self.scans.change(self.scan, |task| task.counted(progress));
+    }
+
+    pub(crate) fn added(mut self, result: &Result<FolderScan, LibraryError>) {
+        self.has_ended = true;
+        self.scans.change(self.scan, |task| match (task, result) {
+            (ScanTask::Adding { step, .. }, Ok(scan)) => {
+                *step = ScanStep::Finished {
+                    result: scan.clone(),
+                };
+            }
+            (task, result) => task.failed(failure_of(result)),
+        });
+    }
+
+    pub(crate) fn rescanned(mut self, result: &Result<FolderRescan, LibraryError>) {
+        self.has_ended = true;
+        self.scans.change(self.scan, |task| match (task, result) {
+            (ScanTask::Rescanning { step, .. }, Ok(rescan)) => {
+                *step = ScanStep::Finished {
+                    result: rescan.clone(),
+                };
+            }
+            (task, result) => task.failed(failure_of(result)),
+        });
+    }
+}
+
+fn failure_of<T>(result: &Result<T, LibraryError>) -> ScanFailure {
+    result
+        .as_ref()
+        .err()
+        .map_or(ScanFailure::Internal, ScanFailure::from)
+}
+
+impl Drop for ScanHandle {
+    fn drop(&mut self) {
+        if !self.has_ended {
+            self.scans
+                .change(self.scan, |task| task.failed(ScanFailure::Internal));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::RescanOutcome;
+
+    fn folder(id: &str) -> FolderId {
+        serde_json::from_value(serde_json::json!(id)).expect("a folder id")
+    }
+
+    fn rescan_of(id: &str) -> FolderRescan {
+        FolderRescan {
+            id: folder(id),
+            name: "Sample Comics".to_owned(),
+            outcome: RescanOutcome::FoundEmpty,
+            skipped_types: Vec::new(),
+        }
+    }
+
+    fn reading(scanned: u32) -> ScanProgress {
+        ScanProgress::Reading { scanned, total: 20 }
+    }
+
+    #[test]
+    fn keeps_a_running_scan_with_its_latest_count() {
+        let scans = FolderScans::default();
+        let scan = scans.start(rescanning(folder("2")), ResultKept::Never);
+
+        scan.step(&reading(3));
+        scan.step(&reading(6));
+
+        assert_eq!(
+            scans.current(),
+            [FolderScanState {
+                scan: scan.id(),
+                revision: 3,
+                task: ScanTask::Rescanning {
+                    folder: folder("2"),
+                    step: ScanStep::Running {
+                        count: ScanCount::Reading {
+                            scanned: 6,
+                            total: 20
+                        },
+                    },
+                },
+            }],
+        );
+    }
+
+    #[test]
+    fn keeps_a_result_asked_for_until_it_is_forgotten() {
+        let scans = FolderScans::default();
+        let scan = scans.start(rescanning(folder("2")), ResultKept::UntilForgotten);
+        let id = scan.id();
+        scan.rescanned(&Ok(rescan_of("2")));
+
+        assert_eq!(scans.current().len(), 1);
+
+        scans.forget(&[id]);
+
+        assert!(scans.current().is_empty());
+    }
+
+    #[test]
+    fn keeps_no_result_nobody_asked_for() {
+        let scans = FolderScans::default();
+        let mut told = scans.subscribe();
+        let scan = scans.start(rescanning(folder("2")), ResultKept::Never);
+
+        scan.rescanned(&Ok(rescan_of("2")));
+
+        assert!(scans.current().is_empty());
+        let last = std::iter::from_fn(|| told.try_recv().ok()).last();
+        assert!(matches!(
+            last.map(|state| state.task),
+            Some(ScanTask::Rescanning {
+                step: ScanStep::Finished { .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn never_forgets_a_scan_still_running() {
+        let scans = FolderScans::default();
+        let scan = scans.start(adding(), ResultKept::UntilForgotten);
+
+        scans.forget(&[scan.id()]);
+
+        assert_eq!(scans.current().len(), 1);
+    }
+
+    #[test]
+    fn leaves_an_ended_scan_as_it_ended() {
+        let scans = FolderScans::default();
+        let scan = scans.start(rescanning(folder("2")), ResultKept::UntilForgotten);
+        let id = scan.id();
+        scan.rescanned(&Err(LibraryError::FolderNotFound { id: folder("2") }));
+
+        scans.change(id, |task| task.counted(&reading(9)));
+
+        assert!(matches!(
+            scans.current()[0].task,
+            ScanTask::Rescanning {
+                step: ScanStep::Failed {
+                    failure: ScanFailure::FolderNotFound
+                },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn fails_a_scan_dropped_before_it_ends() {
+        let scans = FolderScans::default();
+        let scan = scans.start(adding(), ResultKept::UntilForgotten);
+
+        drop(scan);
+
+        assert!(matches!(
+            scans.current()[0].task,
+            ScanTask::Adding {
+                step: ScanStep::Failed {
+                    failure: ScanFailure::Internal
+                },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn replaces_a_kept_result_when_its_folder_is_scanned_again() {
+        let scans = FolderScans::default();
+        scans
+            .start(rescanning(folder("2")), ResultKept::UntilForgotten)
+            .rescanned(&Ok(rescan_of("2")));
+        let other = scans.start(rescanning(folder("3")), ResultKept::UntilForgotten);
+
+        let again = scans.start(rescanning(folder("2")), ResultKept::UntilForgotten);
+
+        let kept: Vec<ScanId> = scans.current().iter().map(|state| state.scan).collect();
+        assert_eq!(kept, [other.id(), again.id()]);
+    }
+
+    #[test]
+    fn keeps_the_name_of_a_folder_being_added_while_it_is_counted() {
+        let scans = FolderScans::default();
+        let scan = scans.start(adding(), ResultKept::Never);
+        scan.step(&ScanProgress::Adding {
+            name: "Sample Comics".to_owned(),
+            location: "/media/Sample Comics".to_owned(),
+        });
+
+        scan.step(&reading(4));
+
+        assert!(matches!(
+            &scans.current()[0].task,
+            ScanTask::Adding {
+                being_added: Some(FolderBeingAdded { name, .. }),
+                step: ScanStep::Running { .. },
+            } if name == "Sample Comics"
+        ));
+    }
+
+    #[test]
+    fn numbers_every_change_after_the_one_before() {
+        let scans = FolderScans::default();
+        let mut told = scans.subscribe();
+        let first = scans.start(adding(), ResultKept::Never);
+        let second = scans.start(rescanning(folder("2")), ResultKept::Never);
+
+        first.step(&reading(1));
+
+        let revisions: Vec<u32> = std::iter::from_fn(|| told.try_recv().ok())
+            .map(|state| state.revision)
+            .collect();
+        assert_eq!(revisions, [1, 2, 3]);
+        assert!(second.id() > first.id());
+    }
+}

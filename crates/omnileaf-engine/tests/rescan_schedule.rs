@@ -11,6 +11,7 @@ mod stepped_clock;
     reason = "these tests move a clock of their own rather than read the fixed one"
 )]
 mod support;
+mod told_scans;
 
 use std::{
     fs,
@@ -36,6 +37,7 @@ use tokio::{
     sync::{mpsc::unbounded_channel, oneshot},
     time::timeout,
 };
+use told_scans::{Ended, scans_ended};
 
 const SERIES: &str = "Sample Series 01";
 const JUST_BEFORE: Duration = Duration::from_millis(1);
@@ -173,6 +175,22 @@ async fn rescans_every_folder_once_its_turn_comes_and_finds_the_books_added_mean
             ..FileChanges::default()
         }))
     );
+}
+
+#[tokio::test]
+async fn tells_of_each_folder_a_scheduled_rescan_reads_and_keeps_nothing() {
+    let running = Running::new("schedule-told").await;
+    running.clock.advance(RESCAN_EVERY);
+    let mut told = running.library.folder_scans().subscribe();
+
+    let rescans = running.rescan_due().await;
+
+    let ended: Vec<Ended> = rescans
+        .iter()
+        .map(|rescan| Ended::Rescanned(rescan.id))
+        .collect();
+    assert_eq!(scans_ended(&mut told), ended);
+    assert_eq!(running.library.folder_scans().current(), []);
 }
 
 #[tokio::test]

@@ -9,6 +9,7 @@
 )]
 mod books;
 mod support;
+mod told_scans;
 
 use std::{
     ffi::OsString,
@@ -24,6 +25,7 @@ use omnileaf_engine::{
 };
 use omnileaf_formats::{Details, Entry, Storage};
 use support::{FixedClock, ScratchFolder};
+use told_scans::{Ended, scans_ended};
 
 const SEED: u64 = 11;
 
@@ -303,6 +305,22 @@ async fn names_the_place_of_a_file_outside_the_library_as_not_in_it() {
         ),
         ("Odd Tale", "Loose Comics", false)
     );
+}
+
+#[tokio::test]
+async fn tells_of_the_folder_of_an_opened_file_being_added() {
+    let opening = Opening::new("add-opened-folder-told").await;
+    let path = opening.file("Loose Comics", "Odd Tale.cbz", SEED);
+    let to_read = opening.library.open_file(path).await.unwrap();
+    let mut told = opening.library.folder_scans().subscribe();
+
+    opening
+        .library
+        .add_opened_book_folder(to_read.book, |_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Added]);
 }
 
 #[tokio::test]

@@ -70,6 +70,7 @@ use crate::{
     file_disposal::{DisposalFailure, FileDisposal, FileFate},
     file_in_storage::FileInStorage,
     file_type::HiddenFileTypes,
+    folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId},
     history::whole_seconds,
     library_changes::CatalogWritten,
     library_folder::{folder_location, root_folder},
@@ -144,9 +145,22 @@ pub struct Library {
     learns_reading_speed: AtomicBool,
     screenshot_mode: AtomicBool,
     catalog_writes: broadcast::Sender<CatalogWritten>,
+    folder_scans: FolderScans,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     pub(crate) opened_files: OpenedFiles,
+}
+
+struct RescanRequest {
+    removed_books: RemovedBooks,
+    kept: ResultKept,
+}
+
+impl RescanRequest {
+    const UNASKED: Self = Self {
+        removed_books: RemovedBooks::LeftOut,
+        kept: ResultKept::Never,
+    };
 }
 
 struct RootFiles {
@@ -270,6 +284,7 @@ impl Library {
             learns_reading_speed: AtomicBool::new(true),
             screenshot_mode: AtomicBool::new(false),
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
+            folder_scans: FolderScans::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
             opened_files: OpenedFiles::default(),
@@ -335,13 +350,51 @@ impl Library {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all, fields(folder))]
     pub async fn add_folder(
         &self,
         folder: impl Into<RootLocator>,
+        on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> Result<FolderScan, LibraryError> {
+        let (_, added) = self
+            .add_folder_kept(folder.into(), ResultKept::Never, on_progress)
+            .await;
+        added
+    }
+
+    pub async fn add_folder_followed(
+        &self,
+        folder: impl Into<RootLocator>,
+        kept: ResultKept,
+    ) -> ScanEnded {
+        let (scan, added) = self.add_folder_kept(folder.into(), kept, |_| {}).await;
+        ScanEnded::of(scan, &added)
+    }
+
+    async fn add_folder_kept(
+        &self,
+        folder: RootLocator,
+        kept: ResultKept,
+        mut on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> (ScanId, Result<FolderScan, LibraryError>) {
+        let scan = self.folder_scans.start(folder_scans::adding(), kept);
+        let id = scan.id();
+        let added = self
+            .read_added_folder(folder, |progress| {
+                scan.step(&progress);
+                on_progress(progress);
+            })
+            .await;
+        scan.added(&added);
+        (id, added)
+    }
+
+    #[tracing::instrument(skip_all, fields(folder))]
+    async fn read_added_folder(
+        &self,
+        folder: RootLocator,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
-        let locator = self.folder_to_read(folder.into()).await?;
+        let locator = self.folder_to_read(folder).await?;
         let folder = root_folder(&locator);
         tracing::Span::current().record("folder", tracing::field::display(folder.display()));
         let Some(files) = self.files_of(&locator) else {
@@ -1969,8 +2022,9 @@ impl Library {
             return Err(LibraryError::FolderAlreadyInLibrary { id });
         }
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, RemovedBooks::LeftOut, on_progress)
+        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED, on_progress)
             .await
+            .1
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
@@ -2033,8 +2087,20 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderRescan, LibraryError> {
         let scanning = self.catalog_change_lock.lock().await;
-        self.rescan_while_scanning(id, scanning, RemovedBooks::LeftOut, on_progress)
+        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED, on_progress)
             .await
+            .1
+    }
+
+    #[tracing::instrument(skip_all, fields(folder = %id))]
+    pub async fn rescan_folder_followed(&self, id: FolderId, kept: ResultKept) -> ScanEnded {
+        let scanning = self.catalog_change_lock.lock().await;
+        let how = RescanRequest {
+            removed_books: RemovedBooks::LeftOut,
+            kept,
+        };
+        let (scan, rescanned) = self.rescan_while_scanning(id, scanning, how, |_| {}).await;
+        ScanEnded::of(scan, &rescanned)
     }
 
     pub(crate) async fn rescan_folder_bringing_back_removed_books(
@@ -2043,13 +2109,13 @@ impl Library {
         copied: Vec<PathBuf>,
     ) -> Result<FolderRescan, LibraryError> {
         let scanning = self.catalog_change_lock.lock().await;
-        self.rescan_while_scanning(
-            id,
-            scanning,
-            RemovedBooks::BringingBackUnder(copied),
-            |_| {},
-        )
-        .await
+        let how = RescanRequest {
+            removed_books: RemovedBooks::BringingBackUnder(copied),
+            kept: ResultKept::Never,
+        };
+        self.rescan_while_scanning(id, scanning, how, |_| {})
+            .await
+            .1
     }
 
     #[tracing::instrument(skip_all)]
@@ -2090,8 +2156,8 @@ impl Library {
                 tracing::debug!("leave the folders whose turn came until no other scan runs");
                 break;
             };
-            let rescan = self
-                .rescan_while_scanning(id, scanning, RemovedBooks::LeftOut, |_| {})
+            let (_, rescan) = self
+                .rescan_while_scanning(id, scanning, RescanRequest::UNASKED, |_| {})
                 .await;
             match unless_removed(rescan) {
                 Ok(Some(rescan)) => {
@@ -2153,7 +2219,27 @@ impl Library {
         &self,
         id: FolderId,
         _scanning: MutexGuard<'_, ()>,
-        removed_books: RemovedBooks,
+        how: RescanRequest,
+        mut on_progress: impl FnMut(ScanProgress) + Send,
+    ) -> (ScanId, Result<FolderRescan, LibraryError>) {
+        let scan = self
+            .folder_scans
+            .start(folder_scans::rescanning(id), how.kept);
+        let scan_id = scan.id();
+        let rescanned = self
+            .rescan_root(id, &how.removed_books, |progress| {
+                scan.step(&progress);
+                on_progress(progress);
+            })
+            .await;
+        scan.rescanned(&rescanned);
+        (scan_id, rescanned)
+    }
+
+    async fn rescan_root(
+        &self,
+        id: FolderId,
+        removed_books: &RemovedBooks,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderRescan, LibraryError> {
         let root = self
@@ -2168,7 +2254,7 @@ impl Library {
                 root.id,
                 unplugging_kind(&root),
                 files,
-                &removed_books,
+                removed_books,
                 on_progress,
             )
             .await?
@@ -2398,6 +2484,11 @@ impl Library {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Changed> {
         self.store.subscribe()
+    }
+
+    #[must_use]
+    pub fn folder_scans(&self) -> &FolderScans {
+        &self.folder_scans
     }
 
     #[must_use]
