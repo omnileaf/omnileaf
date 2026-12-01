@@ -227,5 +227,38 @@ test.describe(
         .poll(async () => (await fades()).includes(NO_SECONDS))
         .toBe(false);
     });
+
+    test("gives the motion back once the phone keeps animations, though the app opened with reduced motion", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/settings/library/tabs");
+      await reportSystemReducedMotion(false);
+
+      const duration = await slideDurationOfNeighbourWhileDragging(page);
+      const spinner = await styleOf(
+        page,
+        "motion-safe:animate-spin",
+        "animationName",
+      );
+      const fade = await transitionDurationOf(page, "transition-control");
+
+      expect([duration, spinner]).toEqual([MOVE_SECONDS, "spin"]);
+      expect(fade).not.toBe(NO_SECONDS);
+    });
+
+    test("lets Reduce motion be chosen once the phone keeps animations, though the app opened with reduced motion", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/settings/accessibility");
+      const reduceMotion = page.getByRole("switch", { name: "Reduce motion" });
+      await expect(reduceMotion).toBeDisabled();
+
+      await reportSystemReducedMotion(false);
+
+      await expect(reduceMotion).toBeEnabled();
+      await expect(reduceMotion).not.toBeChecked();
+    });
   },
 );
