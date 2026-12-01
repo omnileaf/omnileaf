@@ -134,7 +134,7 @@
     setSeriesSelection,
   } from "#lib/library/series-selection.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
-  import { endsOnBack } from "#lib/page/selection-back.svelte.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
   import ViewOptions from "#lib/library/ViewOptions.svelte";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
@@ -168,6 +168,10 @@
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
+  import {
+    folderStandIn,
+    writerStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
 
   import UpdateBanner from "#lib/updates/UpdateBanner.svelte";
@@ -850,7 +854,7 @@
       case "folder":
         return folders.map((folder) => ({
           key: folder.id,
-          name: folder.name,
+          name: screenshotMode.isOn ? folderStandIn(folder.name) : folder.name,
           listSeries: (after) =>
             commands.folderSeries(folder.id, after, listedBy()),
           countSeries: () =>
@@ -886,8 +890,9 @@
   function writerGroup({ name }: LibraryWriter): Group {
     return {
       key: `writer:${name}`,
-      name,
-      creator: name,
+      ...(screenshotMode.isOn
+        ? { name: writerStandIn(name) }
+        : { name, creator: name }),
       listSeries: (after) => commands.writerSeries(name, after, listedBy()),
       countSeries: () => commands.writerSeriesCount(name, listedBy().filter),
     };
