@@ -7,6 +7,9 @@ import { ON_THE_CLIENT_BUILD } from "./client-build.ts";
 
 const linter = new Linter({ configType: "flat" });
 
+const HOW_TO_ALLOW_A_MISREAD_NAME =
+  "A rule that misreads a name: turn it off beside FEATURE_DETECTED_BY_DEVALUE in app/scripts/ecmascript-floor.ts.";
+
 const FEATURE_DETECTED_BY_DEVALUE = {
   "es-x/no-uint8array-frombase64": "off",
   "es-x/no-uint8array-prototype-tobase64": "off",
@@ -28,7 +31,7 @@ const NEWER_INSTANCE_METHOD_RULES = [
 const FLAGGED_WHATEVER_THEIR_RECEIVER: Linter.RulesRecord = Object.fromEntries(
   NEWER_INSTANCE_METHOD_RULES.map((rule) => [
     rule,
-    ["error", { aggressive: true }],
+    ["error", { aggressive: true, allowTestedProperty: true }],
   ]),
 );
 
@@ -49,8 +52,8 @@ export function newerThanTheFloor(code: string): string[] {
   return linter
     .verify(code, BUNDLE_FLOOR)
     .map(
-      ({ line, column, message }) =>
-        `${String(line)}:${String(column)} ${message}`,
+      ({ line, column, message, ruleId }) =>
+        `${String(line)}:${String(column)} ${message}${ruleId === null ? "" : ` (${ruleId})`}`,
     );
 }
 
@@ -68,7 +71,7 @@ export function ecmascriptFloor(): Plugin {
       );
       if (problems.length > 0) {
         this.error(
-          `the bundle uses what its oldest web view lacks:\n${problems.join("\n")}`,
+          `the bundle uses what its oldest web view lacks:\n${problems.join("\n")}\n${HOW_TO_ALLOW_A_MISREAD_NAME}`,
         );
       }
     },

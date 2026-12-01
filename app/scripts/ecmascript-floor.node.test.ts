@@ -6,27 +6,37 @@ import { ecmascriptFloor, newerThanTheFloor } from "./ecmascript-floor.ts";
 test("names an API the floor's engine lacks", () => {
   expect(
     newerThanTheFloor("export const grouped = Map.groupBy([1], (n) => n);"),
-  ).toEqual(["1:24 ES2024 'Map.groupBy' is forbidden."]);
+  ).toEqual(["1:24 ES2024 'Map.groupBy' is forbidden. (es-x/no-map-groupby)"]);
 });
 
 test("names syntax the floor's engine cannot parse", () => {
   expect(newerThanTheFloor("export const letters = /[\\p{L}--a]/v;")).toEqual([
-    "1:24 ES2024 RegExp 'v' flag is forbidden.",
+    "1:24 ES2024 RegExp 'v' flag is forbidden. (es-x/no-regexp-v-flag)",
   ]);
 });
 
 test("names a set operation on a value whose type it cannot see", () => {
   expect(
     newerThanTheFloor("export const join = (a, b) => a.union(b);"),
-  ).toEqual(["1:31 ES2025 'Set.prototype.union' method is forbidden."]);
+  ).toEqual([
+    "1:31 ES2025 'Set.prototype.union' method is forbidden. (es-x/no-set-prototype-union)",
+  ]);
 });
 
 test("names a string method on a value whose type it cannot see", () => {
   expect(
     newerThanTheFloor("export const isWhole = (s) => s.isWellFormed();"),
   ).toEqual([
-    "1:31 ES2024 'String.prototype.isWellFormed' method is forbidden.",
+    "1:31 ES2024 'String.prototype.isWellFormed' method is forbidden. (es-x/no-string-prototype-iswellformed)",
   ]);
+});
+
+test("passes a set operation the code checks for before calling", () => {
+  expect(
+    newerThanTheFloor(
+      'export const joined = (s) => { if (typeof s.union === "function") return s.union(s); return s; };',
+    ),
+  ).toEqual([]);
 });
 
 test("passes an iterator-helper name on a value whose type it cannot see", () => {
@@ -46,14 +56,16 @@ test("names a resizable buffer at its constructor", () => {
     newerThanTheFloor(
       "export const buffer = new ArrayBuffer(8, { maxByteLength: 16 });",
     ),
-  ).toEqual(["1:42 ES2024 Resizable ArrayBuffer is forbidden."]);
+  ).toEqual([
+    "1:42 ES2024 Resizable ArrayBuffer is forbidden. (es-x/no-resizable-and-growable-arraybuffers)",
+  ]);
 });
 
 test("names a buffer transfer on a value whose type it cannot see", () => {
   expect(
     newerThanTheFloor("export const moved = (buf) => buf.transfer();"),
   ).toEqual([
-    "1:31 ES2024 'ArrayBuffer.prototype.transfer' method is forbidden.",
+    "1:31 ES2024 'ArrayBuffer.prototype.transfer' method is forbidden. (es-x/no-arraybuffer-prototype-transfer)",
   ]);
 });
 
@@ -116,7 +128,7 @@ test("fails the build naming only the chunk that uses what the floor lacks", () 
 
   expect(error.mock.calls).toEqual([
     [
-      "the bundle uses what its oldest web view lacks:\ngrouped.js:1:24 ES2024 'Map.groupBy' is forbidden.",
+      "the bundle uses what its oldest web view lacks:\ngrouped.js:1:24 ES2024 'Map.groupBy' is forbidden. (es-x/no-map-groupby)\nA rule that misreads a name: turn it off beside FEATURE_DETECTED_BY_DEVALUE in app/scripts/ecmascript-floor.ts.",
     ],
   ]);
 });
