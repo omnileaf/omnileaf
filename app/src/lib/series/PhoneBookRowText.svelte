@@ -7,7 +7,7 @@
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
 
-  import { bookSummary, progressOf } from "./book-reading";
+  import { bookSummary } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
 
@@ -47,7 +47,7 @@
   {:else}
     <ItemDescription class="truncate">{bookSummary(book)}</ItemDescription>
   {/if}
-  {#if progress === "below" && progressOf(book) !== undefined}
+  {#if progress === "below"}
     <span class="mbs-xs flex block-progress-thin">
       <BookProgress
         {book}

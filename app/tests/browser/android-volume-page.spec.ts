@@ -274,23 +274,6 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     expect(list.y - (sort.y + sort.height)).toBeCloseTo(16, 0);
   });
 
-  test("centres a chapter with no progress in its 72px row", async ({
-    page,
-  }) => {
-    await page.goto(VOLUME_PAGE);
-    const unread = chapterRows(page).filter({ hasText: CHAPTER_SEVEN });
-
-    const row = await boxOf(unread);
-    const title = await boxOf(unread.getByText(CHAPTER_SEVEN, { exact: true }));
-    const line = await boxOf(unread.getByText("Unread · 28 pages"));
-
-    expect(row.height).toBeCloseTo(72, 0);
-    expect(title.y - row.y).toBeCloseTo(
-      row.y + row.height - (line.y + line.height),
-      0,
-    );
-  });
-
   test("draws no progress bars on its chapters while they're being picked", async ({
     page,
   }) => {
