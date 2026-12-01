@@ -67,7 +67,7 @@ impl fmt::Display for OpenCosts {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "one open waited {:?} on average and {:?} at worst over {} opens",
+            "one open waited {:?} on average and {:?} at worst over {} opens, the warm-up pass included",
             self.mean(),
             self.worst(),
             self.opens.load(Ordering::Relaxed)
