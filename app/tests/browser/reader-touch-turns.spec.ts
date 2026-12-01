@@ -646,6 +646,127 @@ test(
   },
 );
 
+interface FastTaps {
+  readonly way: "back" | "forward";
+  readonly button: string;
+  readonly lastDecoded: number;
+  readonly isHeldBack: (index: number) => boolean;
+}
+
+const FAST_TAPS = 6;
+const FAST_TAP_GAP_MS = 150;
+const FAST_TAPS_EACH_WAY: readonly FastTaps[] = [
+  {
+    way: "back",
+    button: "Previous page",
+    lastDecoded: 13,
+    isHeldBack: (index) => index < 12,
+  },
+  {
+    way: "forward",
+    button: "Next page",
+    lastDecoded: 17,
+    isHeldBack: (index) => index > 16,
+  },
+];
+
+async function servePagesHeldBack(
+  page: Page,
+  isHeldBack: (index: number) => boolean,
+): Promise<() => void> {
+  const arrival = Promise.withResolvers<undefined>();
+  await servePages(page, async (_route, index) => {
+    if (isHeldBack(index)) {
+      await arrival.promise;
+    }
+  });
+  return () => {
+    arrival.resolve(undefined);
+  };
+}
+
+async function recordFramesWithNoPage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.omnileafGappedFrames = [];
+    window.omnileafRecording = true;
+    const isVisible = (element: Element): boolean =>
+      element.checkVisibility({ visibilityProperty: true });
+    const holds = (box: DOMRect, x: number, y: number): boolean =>
+      box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+    const record = (): void => {
+      if (window.omnileafRecording !== true) {
+        return;
+      }
+      const area = document
+        .querySelector("[data-shown-page]")
+        ?.getBoundingClientRect();
+      if (area !== undefined) {
+        const x = area.left + area.width / 2;
+        const y = area.top + area.height / 2;
+        const isCovered = [
+          ...document.querySelectorAll("main [data-page-loading]"),
+        ].some(
+          (cover) =>
+            isVisible(cover) && holds(cover.getBoundingClientRect(), x, y),
+        );
+        const isPainted = [
+          ...document.querySelectorAll<HTMLImageElement>(
+            'main img[alt^="Page "]',
+          ),
+        ].some(
+          (image) =>
+            isVisible(image) &&
+            image.complete &&
+            image.naturalWidth > 0 &&
+            holds(image.getBoundingClientRect(), x, y),
+        );
+        window.omnileafGappedFrames?.push(isPainted && !isCovered ? 0 : 1);
+      }
+      requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  });
+}
+
+for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
+  test(
+    `keeps a page drawn through fast instant taps ${way} onto pages still on their way`,
+    { tag: "@native" },
+    async ({ page }) => {
+      const letPagesArrive = await servePagesHeldBack(page, isHeldBack);
+      await openBookWith(page, {});
+      await expect(
+        page
+          .getByRole("main")
+          .locator(`img[alt="Page ${String(lastDecoded)}"]`),
+      ).not.toHaveClass(/invisible/);
+      const session = await page.context().newCDPSession(page);
+      const tapZone = await centreOf(
+        page.getByRole("button", { name: button }),
+      );
+      const landsOn = way === "back" ? 14 - FAST_TAPS : 14 + FAST_TAPS;
+      await session.send("Emulation.setCPUThrottlingRate", {
+        rate: CPU_SLOWDOWN,
+      });
+      await recordFramesWithNoPage(page);
+
+      await tapEvery(session, tapZone, {
+        taps: FAST_TAPS,
+        gapMs: FAST_TAP_GAP_MS,
+      });
+      await expectOnPage(page, landsOn);
+      await waitFrames(page, FRAMES_TO_SETTLE);
+      letPagesArrive();
+      await expect.poll(() => pageDrawnAtRest(page)).toBe(landsOn);
+      const gapped = await stopRecording(page);
+      await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+
+      expect(gapped.length).toBeGreaterThan(0);
+      expect(gapped.filter((gaps) => gaps > 0)).toEqual([]);
+    },
+  );
+}
+
 interface Burst {
   readonly taps: number;
   readonly gapMs: number;

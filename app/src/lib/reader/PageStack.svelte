@@ -16,6 +16,7 @@
     cellsAround,
     type EdgePage,
     edgesAround,
+    type PageCell,
   } from "#lib/reader/page-cells.ts";
   import {
     type SlideStart,
@@ -137,6 +138,7 @@
   let heldPoint: HeldPoint | undefined;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
+  let drawn: Spread | undefined = $state.raw();
   const onScreen = $derived(
     turnsOnScreen(
       flight === undefined
@@ -153,16 +155,15 @@
     reach: flight?.kind === "cut" ? 0 : NEIGHBOUR_TURNS,
   });
   const cells = $derived(
-    cellsAround(
-      spreads,
-      inView,
-      pagesAround(shown, pages.length, keptAround(heading)),
-    ),
+    cellsAround(spreads, inView, [
+      ...pagesAround(shown, pages.length, keptAround(heading)),
+      ...(drawn ?? []),
+    ]),
   );
   const wanted = $derived(pagesWanted());
-  const isTargetReady = $derived(
-    cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
-  );
+  const target = $derived(cells.find((cell) => cell.offset === 0));
+  const isTargetReady = $derived(target?.spread.every(isReady) ?? true);
+  const held = $derived(heldSpread());
   const edgeCells = $derived(
     edgesAround(
       edges.map(({ at }) => at),
@@ -237,6 +238,36 @@
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
+
+  function isSameSpread(one: Spread, other: Spread): boolean {
+    return (
+      one.length === other.length &&
+      one.every((index, place) => other[place] === index)
+    );
+  }
+
+  function heldSpread(): Spread | undefined {
+    const last = drawn;
+    if (
+      !isAtRest ||
+      isTargetReady ||
+      last === undefined ||
+      target === undefined ||
+      isSameSpread(last, target.spread) ||
+      !last.every(isReady)
+    ) {
+      return undefined;
+    }
+    return cells.find((cell) => isSameSpread(cell.spread, last))?.spread;
+  }
+
+  function isHeld(cell: PageCell): boolean {
+    return held !== undefined && isSameSpread(cell.spread, held);
+  }
+
+  function isHiddenUnderHeld(cell: PageCell): boolean {
+    return held !== undefined && cell.offset === 0;
+  }
 
   function pagesWanted(): readonly number[] {
     if (!isSliderHeld) {
@@ -346,6 +377,7 @@
       const shift = flight === undefined ? lastSlide : shiftInFlight();
       const start = flight?.isFlying === true ? "inMotion" : "fromRest";
       stopFlying();
+      drawn = undefined;
       const from = shift + restOf(turned);
       flight = {
         from,
@@ -650,6 +682,12 @@
   });
 
   $effect(() => {
+    if (target !== undefined && isTargetReady) {
+      drawn = target.spread;
+    }
+  });
+
+  $effect(() => {
     if (isShownReady) {
       untrack(onShownReady);
     }
@@ -684,7 +722,8 @@
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
       {@const isOnScreen = isPainted(cell.offset)}
-      {@const isInView = isOnScreen || !isNeighbour}
+      {@const isHeldUp = isHeld(cell)}
+      {@const isInView = isOnScreen || !isNeighbour || isHeldUp}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
@@ -693,10 +732,11 @@
           isNeighbour
             ? "fixed inset-s-none inset-bs-none overflow-hidden"
             : "col-start-1 row-start-1",
-          !isOnScreen && "invisible",
+          ((!isOnScreen && !isHeldUp) || isHiddenUnderHeld(cell)) &&
+            "invisible",
           isReversed && "flex-row-reverse",
         ]}
-        style:translate={placeOf(cell.offset)}
+        style:translate={placeOf(isHeldUp ? 0 : cell.offset)}
         style:min-width="{spaceWidth}px"
         style:min-height="{spaceHeight}px"
         style:width={isNeighbour ? `${String(spaceWidth)}px` : "max-content"}
@@ -800,7 +840,9 @@
       {@render overlay()}
       <PageProblem
         failedPage={failedInSpread}
-        slowPage={isSlow && isAtRest && isOnAPage ? loadingInSpread : undefined}
+        slowPage={isSlow && isAtRest && isOnAPage && held === undefined
+          ? loadingInSpread
+          : undefined}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
