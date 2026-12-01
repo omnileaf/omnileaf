@@ -10,21 +10,28 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import AboutCover from "./AboutCover.svelte";
 
-const PHONE = { width: 390, height: 844 };
+type Window = { readonly width: number; readonly height: number };
+
+const PHONE: Window = { width: 390, height: 844 };
+const TABLET: Window = { width: 820, height: 1180 };
 const STAND_IN: ShownCover = { kind: "standIn" };
 
-async function coverNameOn(
+async function expectCoverNamed(
+  name: string,
   platform: Platform,
   cover: ShownCover,
-): Promise<string | null> {
-  await page.viewport(PHONE.width, PHONE.height);
+  window: Window = PHONE,
+): Promise<void> {
+  await page.viewport(window.width, window.height);
   followCorePlatform(platform);
+
   const screen = await render(AboutCover, {
     title: "Series 02",
     cover,
     coverUrl: () => "",
   });
-  return screen.getByRole("img").element().getAttribute("aria-label");
+
+  await expect.element(screen.getByRole("img")).toHaveAccessibleName(name);
 }
 
 afterEach(() => {
@@ -33,14 +40,14 @@ afterEach(() => {
 });
 
 test("says an Android phone's hero cover is a stand-in", async () => {
-  expect(await coverNameOn("android", STAND_IN)).toBe(
-    "Cover of Series 02, a stand-in",
-  );
+  await expectCoverNamed("Cover of Series 02, a stand-in", "android", STAND_IN);
 });
 
-test.each<[string, Platform, ShownCover]>([
-  ["a real cover on an Android phone", "android", { kind: "none" }],
-  ["a stand-in on an iPhone", "ios", STAND_IN],
-])("names %s by its title alone", async (_, platform, cover) => {
-  expect(await coverNameOn(platform, cover)).toBe("Cover of Series 02");
+test.each<[string, Platform, ShownCover, Window]>([
+  ["a real cover on an Android phone", "android", { kind: "none" }, PHONE],
+  ["a stand-in on an iPhone", "ios", STAND_IN, PHONE],
+  ["a stand-in on an Android tablet", "android", STAND_IN, TABLET],
+  ["a stand-in on an iPad", "ios", STAND_IN, TABLET],
+])("names %s by its title alone", async (_, platform, cover, window) => {
+  await expectCoverNamed("Cover of Series 02", platform, cover, window);
 });
