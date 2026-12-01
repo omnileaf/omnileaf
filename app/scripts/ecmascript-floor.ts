@@ -57,22 +57,33 @@ export function newerThanTheFloor(code: string): string[] {
     );
 }
 
+type BundleOutput =
+  | { readonly type: "chunk"; readonly fileName: string; readonly code: string }
+  | { readonly type: "asset"; readonly fileName: string };
+
+export function floorReport(
+  outputs: readonly BundleOutput[],
+): string | undefined {
+  const problems = outputs.flatMap((output) =>
+    output.type === "chunk"
+      ? newerThanTheFloor(output.code).map(
+          (problem) => `${output.fileName}:${problem}`,
+        )
+      : [],
+  );
+  return problems.length === 0
+    ? undefined
+    : `the bundle uses what its oldest web view lacks:\n${problems.join("\n")}\n${HOW_TO_ALLOW_A_MISREAD_NAME}`;
+}
+
 export function ecmascriptFloor(): Plugin {
   return {
     name: "omnileaf:ecmascript-floor",
     ...ON_THE_CLIENT_BUILD,
     generateBundle(_options, bundle) {
-      const problems = Object.values(bundle).flatMap((output) =>
-        output.type === "chunk"
-          ? newerThanTheFloor(output.code).map(
-              (problem) => `${output.fileName}:${problem}`,
-            )
-          : [],
-      );
-      if (problems.length > 0) {
-        this.error(
-          `the bundle uses what its oldest web view lacks:\n${problems.join("\n")}\n${HOW_TO_ALLOW_A_MISREAD_NAME}`,
-        );
+      const report = floorReport(Object.values(bundle));
+      if (report !== undefined) {
+        this.error(report);
       }
     },
   };
