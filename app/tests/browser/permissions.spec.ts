@@ -7,22 +7,40 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  sidewaysOverflow,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 
-const LINKED_FOLDERS = [
+const LONG_FOLDER_NAME = "A long folder of comics and manga ".repeat(4).trim();
+
+function linkedFolders(
+  folders: readonly { name: string; location: string }[],
+): LibraryFolder[] {
+  return folders.map(
+    ({ name, location }, index) =>
+      ({
+        id: String(index + 1),
+        kind: "linked",
+        name,
+        location,
+        isAvailable: true,
+      }) as LibraryFolder,
+  );
+}
+
+const LINKED_FOLDERS = linkedFolders([
   { name: "Comics", location: "/storage/emulated/0/Comics" },
   { name: "Manga", location: "/storage/1234-5678/Manga" },
-].map(
-  ({ name, location }, index) =>
-    ({
-      id: String(index + 1),
-      kind: "linked",
-      name,
-      location,
-      isAvailable: true,
-    }) as LibraryFolder,
+]);
+
+const LONG_NAMED_FOLDERS = linkedFolders(
+  ["a", "b", "c"].map((letter) => ({
+    name: `${letter} ${LONG_FOLDER_NAME}`,
+    location: `/storage/emulated/0/${letter}`,
+  })),
 );
 
 let settingsOpened = 0;
@@ -53,6 +71,29 @@ function rows(page: Page) {
   return page.getByRole("list", { name: "Permissions" }).getByRole("listitem");
 }
 
+function rowsHoldingTheirText(page: Page): Promise<string[]> {
+  return page
+    .getByRole("list", { name: "Permissions" })
+    .getByRole("listitem")
+    .evaluateAll((items) =>
+      items
+        .filter((item) => {
+          const row = item.getBoundingClientRect();
+          return [...item.querySelectorAll("span")].some((part) => {
+            const box = part.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              (box.left < row.left - 0.5 ||
+                box.right > row.right + 0.5 ||
+                box.bottom > row.bottom + 0.5 ||
+                part.scrollWidth > part.clientWidth + 1)
+            );
+          });
+        })
+        .map((item) => item.textContent.trim()),
+    );
+}
+
 test.beforeEach(() => {
   settingsOpened = 0;
 });
@@ -78,12 +119,22 @@ test.describe("on Windows with folders linked", () => {
     await openPermissions(page);
 
     await expect(rows(page)).toHaveText([
-      "Folders Picked with the system’s folder picker. Allowed",
-      "Notifications For finished downloads. Asked when downloads arrive. Not asked yet",
-      "Local network To find your own server. Asked when you add one. Not asked yet",
-      "Camera To scan a pairing code. Asked when you pair a device. Not asked yet",
-      "Open Windows Settings Change any of these there.",
+      "Folders 2 folders Allowed",
+      "Notifications For finished downloads. Not asked yet",
+      "Local network To find your own server. Not asked yet",
+      "Camera To scan a pairing code. Not asked yet",
+      "Open Windows Settings",
     ]);
+  });
+
+  test("introduces them in one short line", async ({ page }) => {
+    await openPermissions(page);
+
+    await expect(
+      page.getByText("Omnileaf asks only when a feature needs it.", {
+        exact: true,
+      }),
+    ).toBeVisible();
   });
 
   test("its last row opens Windows Settings", async ({ page }) => {
@@ -135,12 +186,10 @@ test.describe("when the settings can't be opened", () => {
 test.describe("on Android", () => {
   test.use({ backend: backendOn("android") });
 
-  test("names the folders picked with Android's picker", async ({ page }) => {
+  test("counts the folders without naming them", async ({ page }) => {
     await openPermissions(page);
 
-    await expect(rows(page).first()).toContainText(
-      "Comics and Manga, picked with Android’s folder picker.",
-    );
+    await expect(rows(page).first()).toHaveText("Folders 2 folders Allowed");
   });
 
   test("ends with Open Android settings, in a list of its own", async ({
@@ -158,13 +207,36 @@ test.describe("on Android", () => {
   });
 });
 
-test.describe("before any folder is linked", () => {
-  test.use({ backend: backendOn("windows", []) });
+for (const platform of ["windows", "android"] as const) {
+  test.describe(`before any folder is linked on ${platform}`, () => {
+    test.use({ backend: backendOn(platform, []) });
 
-  test("nothing has been asked", async ({ page }) => {
+    test("says none is linked and that nothing has been asked", async ({
+      page,
+    }) => {
+      await openPermissions(page);
+
+      await expect(rows(page).first()).toHaveText(
+        "Folders No folder linked Not asked yet",
+      );
+    });
+  });
+}
+
+test.describe("with three folders of long names and the largest text", () => {
+  test.use({ backend: backendOn("android", LONG_NAMED_FOLDERS) });
+
+  test.beforeEach(async ({ page }) => {
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+  });
+
+  test("counts them without a name, and every row fits", async ({ page }) => {
     await openPermissions(page);
 
-    await expect(rows(page).first()).toContainText("Not asked yet");
+    await expect(rows(page).first()).toHaveText("Folders 3 folders Allowed");
+    await expect(page.getByText("A long folder")).toHaveCount(0);
+    expect(await sidewaysOverflow(page, "body")).toEqual([]);
+    expect(await rowsHoldingTheirText(page)).toEqual([]);
   });
 });
 

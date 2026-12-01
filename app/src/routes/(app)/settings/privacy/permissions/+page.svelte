@@ -38,7 +38,7 @@
     readonly icon: Glyph;
     readonly iconName: IconName;
     readonly label: string;
-    readonly description: string;
+    readonly description: string | undefined;
     readonly state: PermissionState | undefined;
   }
 
@@ -77,10 +77,7 @@
       icon: Folder,
       iconName: "folder",
       label: m.permissions_folders(),
-      description: foldersDescription(
-        data.appInfo.platform,
-        data.linkedFolders,
-      ),
+      description: foldersDescription(data.linkedFolders),
       state: foldersState(data.linkedFolders),
     },
     {
@@ -158,11 +155,6 @@
           <span class="font-semibold android:font-regular desktop:text-callout">
             {label}
           </span>
-          <span
-            class="text-detail text-muted android:text-native-row-subtitle/native-row-subtitle"
-          >
-            {m.permissions_open_help()}
-          </span>
         </span>
         <ExternalLink
           size={ICON_SIZE}
@@ -217,11 +209,16 @@
           >
             {row.label}
           </span>
-          <span
-            class={["text-muted", android.isOn ? ANDROID_LINE : "text-detail"]}
-          >
-            {row.description}
-          </span>
+          {#if row.description !== undefined}
+            <span
+              class={[
+                "text-muted",
+                android.isOn ? ANDROID_LINE : "text-detail",
+              ]}
+            >
+              {row.description}
+            </span>
+          {/if}
         </span>
         {#if row.state !== undefined}
           {#if android.isOn}

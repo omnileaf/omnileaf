@@ -41,25 +41,25 @@ describe("the folders row", () => {
     expect(foldersState(undefined)).toBeUndefined();
   });
 
-  test("names the linked folders on Android", () => {
-    expect(foldersDescription("android", LINKED)).toBe(
-      "Comics, Manga, and Old comics, picked with Android’s folder picker.",
+  test("counts the linked folders", () => {
+    expect(foldersDescription(["Comics"])).toBe("1 folder");
+    expect(foldersDescription(LINKED)).toBe("3 folders");
+  });
+
+  test("says no folder is linked before one is", () => {
+    expect(foldersDescription([])).toBe("No folder linked");
+  });
+
+  test("never names a folder", () => {
+    const longName = "Comics ".repeat(20).trim();
+
+    expect(foldersDescription([longName, "Manga", "Old comics"])).toBe(
+      "3 folders",
     );
   });
 
-  test.each<Platform>(["ios", "macos", "windows", "linux"])(
-    "says the system's picker chose them on %s",
-    (platform) => {
-      expect(foldersDescription(platform, LINKED)).toBe(
-        "Picked with the system’s folder picker.",
-      );
-    },
-  );
-
-  test("says the system's picker chooses them on Android before any is linked", () => {
-    expect(foldersDescription("android", [])).toBe(
-      "Picked with the system’s folder picker.",
-    );
+  test("says nothing while the folders can't be read", () => {
+    expect(foldersDescription(undefined)).toBeUndefined();
   });
 });
 
@@ -81,7 +81,7 @@ describe("the way to the system's settings", () => {
 describe("the notifications row", () => {
   test("is for finished downloads and not asked in a build without the update check", () => {
     expect(notificationsRow(false, "allowed")).toEqual({
-      description: "For finished downloads. Asked when downloads arrive.",
+      description: "For finished downloads.",
       state: "notAsked",
     });
   });
@@ -93,8 +93,7 @@ describe("the notifications row", () => {
 
     expect(states).toEqual(
       ["allowed", "notAsked", "notAllowed"].map((state) => ({
-        description:
-          "For update notifications and finished downloads. Asked when you turn on Notify me about updates.",
+        description: "For updates and finished downloads.",
         state,
       })),
     );

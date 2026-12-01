@@ -71,7 +71,8 @@ const PAGE_STARTS: readonly PageStart[] = [
   },
   {
     route: "/settings/privacy/permissions",
-    first: (page) => page.getByText(/^Omnileaf asks for each one/),
+    first: (page) =>
+      page.getByText(/^Omnileaf asks only when a feature needs it/),
   },
   {
     route: "/settings/storage",
@@ -175,7 +176,9 @@ test.describe(
       page,
     }) => {
       await page.goto("/settings/privacy/permissions");
-      const intro = await boxOf(page.getByText(/^Omnileaf asks for each one/));
+      const intro = await boxOf(
+        page.getByText(/^Omnileaf asks only when a feature needs it/),
+      );
       const list = await boxOf(page.getByRole("list", { name: "Permissions" }));
 
       expect(list.y - (intro.y + intro.height)).toBeCloseTo(0, 0);

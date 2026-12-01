@@ -5,7 +5,6 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { readFolderList } from "#lib/library/library-folders.svelte.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 
 export type PermissionState = "allowed" | "notAsked" | "notAllowed";
 
@@ -49,17 +48,13 @@ export function foldersState(
   return linked.length > 0 ? "allowed" : "notAsked";
 }
 
-export function foldersDescription(
-  platform: Platform,
-  linked: LinkedFolders,
-): string {
-  if (platform !== "android" || linked === undefined || linked.length === 0) {
-    return m.permissions_folders_picked();
+export function foldersDescription(linked: LinkedFolders): string | undefined {
+  if (linked === undefined) {
+    return undefined;
   }
-  const folders = new Intl.ListFormat(getLocale(), {
-    type: "conjunction",
-  }).format(linked);
-  return m.permissions_folders_picked_android({ folders });
+  return linked.length > 0
+    ? m.settings_folder_count({ count: linked.length })
+    : m.permissions_folders_none();
 }
 
 export function systemSettingsLabel(platform: Platform): string | undefined {
