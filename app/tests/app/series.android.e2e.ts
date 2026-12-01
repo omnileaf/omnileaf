@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { useAppSession } from "./app-session.ts";
+import { describeOnEmulator } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
   putSampleLibraryOnTheDevice,
@@ -20,28 +20,28 @@ if (books === null) { return false; }
 books.scrollIntoView({ block: "start" });
 return true;`;
 
-const appSession = useAppSession();
+describeOnEmulator("series", (appSession) => {
+  async function openFirstSeries(): Promise<string> {
+    await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
+    return (await appSession().waitFor(SERIES_PAGE_HEADING)).text();
+  }
 
-async function openFirstSeries(): Promise<string> {
-  await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
-  return (await appSession().waitFor(SERIES_PAGE_HEADING)).text();
-}
+  beforeAll(async () => {
+    await putSampleLibraryOnTheDevice();
+    await addSampleLibraryFromFiles(appSession());
+  }, SETUP_TIMEOUT_MS);
 
-beforeAll(async () => {
-  await putSampleLibraryOnTheDevice();
-  await addSampleLibraryFromFiles(appSession());
-}, SETUP_TIMEOUT_MS);
+  afterAll(removeSampleLibraryFromTheDevice);
 
-afterAll(removeSampleLibraryFromTheDevice);
+  test("opens a series of a folder picked in Files on its own page, with its books in order", async () => {
+    const heading = await openFirstSeries();
 
-test("opens a series of a folder picked in Files on its own page, with its books in order", async () => {
-  const heading = await openFirstSeries();
-
-  expect(heading).toBe("Sample Series 01");
-  await appSession().waitUntil(
-    SCROLL_TO_THE_BOOKS,
-    "the volumes list scrolled into view",
-  );
-  const first = await appSession().waitFor(FIRST_BOOK);
-  expect(await first.text()).toMatch(/^Volume 1/);
+    expect(heading).toBe("Sample Series 01");
+    await appSession().waitUntil(
+      SCROLL_TO_THE_BOOKS,
+      "the volumes list scrolled into view",
+    );
+    const first = await appSession().waitFor(FIRST_BOOK);
+    expect(await first.text()).toMatch(/^Volume 1/);
+  });
 });

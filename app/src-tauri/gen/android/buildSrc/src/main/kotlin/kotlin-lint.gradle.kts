@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.CommonExtension
 import io.gitlab.arturbosch.detekt.Detekt
+import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
 
 plugins {
     id("com.diffplug.spotless")
@@ -24,8 +25,18 @@ detekt {
     config.setFrom(isolated.rootProject.projectDirectory.file("config/detekt/detekt.yml"))
 }
 
+val oneDetektAtATime =
+    gradle.sharedServices.registerIfAbsent("oneDetektAtATime", OneDetektAtATime::class) {
+        maxParallelUsages = 1
+    }
+
 tasks.withType<Detekt>().configureEach {
     exclude(tauriGeneratedSources)
+    usesService(oneDetektAtATime)
+}
+
+tasks.withType<DetektCreateBaselineTask>().configureEach {
+    usesService(oneDetektAtATime)
 }
 
 extensions.configure<CommonExtension> {

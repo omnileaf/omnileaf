@@ -11,7 +11,10 @@ import type {
 import { type NamedSeries, standInLook } from "#lib/library/series-look.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
-import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+import {
+  folderStandIn,
+  writerStandIn,
+} from "#lib/screenshot-mode/stand-ins.ts";
 
 function seriesOf(
   book: Pick<HistoryEntry, "series" | "seriesTitle">,
@@ -46,11 +49,13 @@ function creatorStandIns(): (
   creator: SeriesCreator,
   index: number,
 ) => SeriesCreator {
-  const writer = counted(m.stand_in_writer);
   const artist = counted(m.stand_in_artist);
   return (creator, index) => ({
     ...creator,
-    name: (creator.role === "art" ? artist : writer)(creator, index),
+    name:
+      creator.role === "art"
+        ? artist(creator, index)
+        : writerStandIn(creator.name),
   });
 }
 
