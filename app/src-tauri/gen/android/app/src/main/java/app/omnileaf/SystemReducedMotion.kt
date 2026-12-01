@@ -4,14 +4,11 @@ internal fun isMotionRemoved(animatorDurationScale: Float): Boolean = animatorDu
 
 internal class ReducedMotionChanges(
     private val read: () -> Float,
-    private val tell: (Boolean) -> Unit,
+    tell: (Boolean) -> Unit,
 ) {
-    private var told: Boolean? = null
+    private val changes = DistinctChanges(tell)
 
     fun check() {
-        val isRemoved = isMotionRemoved(read())
-        if (isRemoved == told) return
-        told = isRemoved
-        tell(isRemoved)
+        changes.follow(isMotionRemoved(read()))
     }
 }
