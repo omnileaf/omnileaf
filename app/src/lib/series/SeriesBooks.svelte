@@ -246,6 +246,17 @@
 
   let isPickingAll = $state(false);
 
+  $effect(() => {
+    if (
+      isPhonePicking &&
+      phone?.endsWhenNonePicked === true &&
+      selection.count === 0 &&
+      !isPickingAll
+    ) {
+      void end();
+    }
+  });
+
   async function pickAll(): Promise<void> {
     const endsBefore = endings;
     isPickingAll = true;

@@ -59,17 +59,21 @@
 </script>
 
 <div
-  class={["flex items-center gap-sm", phone === "android" ? "py-sm" : "pbs-md"]}
+  class={["flex items-center gap-sm", phone === "android" ? "py-xs" : "pbs-md"]}
 >
   <div bind:clientWidth={available} class="relative flex-1 min-inline-none">
     <ul
       aria-label={m.library_filters_in_use()}
-      class="flex items-center gap-sm overflow-hidden"
+      class={[
+        "flex items-center gap-sm overflow-hidden",
+        phone === "android" && "py-sm",
+      ]}
     >
       {#each chips.slice(0, shown) as chip (chip.id)}
         <FilterChipItem
           label={chip.label}
           chipClass={look.chip}
+          removeClass={look.remove}
           removeSize={look.removeSize}
           onRemove={() => {
             onRemove(chip.id);
@@ -85,7 +89,7 @@
             class={look.more}
             onclick={onMore}
           >
-            + {folded}
+            {look.moreLabel(folded)}
           </Button>
         </li>
       {/if}
@@ -100,12 +104,13 @@
           <FilterChipItem
             label={chip.label}
             chipClass={look.chip}
+            removeClass={look.remove}
             removeSize={look.removeSize}
             onRemove={() => {}}
           />
         {/each}
         <li class="flex shrink-0">
-          <span class={look.more}>+ {chips.length}</span>
+          <span class={look.more}>{look.moreLabel(chips.length)}</span>
         </li>
       </ul>
     {/key}
@@ -114,8 +119,8 @@
     <Button
       type="button"
       variant="plain"
-      size="small"
-      class="shrink-0"
+      size={phone === "android" ? "regular" : "small"}
+      class={["shrink-0", phone === "android" && "-me-md"]}
       onclick={onClearAll}
     >
       {m.library_clear_all()}

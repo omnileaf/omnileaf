@@ -2,11 +2,16 @@
   import { onMount, type Snippet, tick } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
-  import { laidOutSize, measurableScaleOf } from "#lib/page/shown-scale.ts";
+  import {
+    laidOutSize,
+    measurableScaleOf,
+    ShownScales,
+  } from "#lib/page/shown-scale.ts";
 
   import { columnsOf, optionId, type Reveal } from "./grid-keys";
   import { rowWindow, type Seen } from "./row-window";
   import { scrollerOf } from "./scroller";
+  import { lookInTheSharedFrame } from "./shared-frame";
   import { RowHeights, stackWindow } from "./stack-window";
 
   interface Listbox {
@@ -240,8 +245,8 @@
     return { columns, rowStride: strideFrom(first, null, scale) };
   }
 
-  async function look(): Promise<void> {
-    const scale = list === null ? undefined : measurableScaleOf(list);
+  async function look(scales = new ShownScales()): Promise<void> {
+    const scale = list === null ? undefined : scales.measurableScaleOf(list);
     if (scale === undefined) {
       return;
     }
@@ -418,19 +423,28 @@
     return item;
   }
 
-  let pendingLook: number | undefined;
+  let stopWaitingToLook: (() => void) | undefined;
+
+  function lookAlongsideTheOtherGrids(scales: ShownScales): void {
+    void look(scales);
+  }
 
   function lookNextFrame(): void {
-    pendingLook ??= requestAnimationFrame(() => {
-      pendingLook = undefined;
+    stopWaitingToLook = lookInTheSharedFrame(lookAlongsideTheOtherGrids);
+  }
+
+  function lookBeforeDrawingWhileUnmeasured(): void {
+    if (measure === undefined) {
       void look();
-    });
+      return;
+    }
+    lookNextFrame();
   }
 
   onMount(() => {
     onRevealReady?.(revealItem);
-    void look();
-    const resized = new ResizeObserver(lookNextFrame);
+    lookNextFrame();
+    const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
     const restyled = new MutationObserver(() => {
       void look();
     });
@@ -448,9 +462,7 @@
     });
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
-      if (pendingLook !== undefined) {
-        cancelAnimationFrame(pendingLook);
-      }
+      stopWaitingToLook?.();
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });

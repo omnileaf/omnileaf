@@ -353,3 +353,98 @@ fn reads_a_book_number_from_its_decimal_value_and_refuses_one_that_cannot_be_hel
         [true, true, false, false, false]
     );
 }
+
+const FILED_IN_ONE_VOLUME: &[&str] =
+    &["Sample Series 04 (2019)/Volume 02/Sample Series 04 c001.cbz"];
+const FILED_ACROSS_TWO_VOLUMES: &[&str] = &[
+    "Sample Series 04 (2019)/Volume 01/Sample Series 04 c001.cbz",
+    "Sample Series 04 (2019)/Volume 01/Sample Series 04 c002.cbz",
+    "Sample Series 04 (2019)/Volume 01/Sample Series 04 c003.cbz",
+    "Sample Series 04 (2019)/Volume 01/Sample Series 04 c004.cbz",
+    "Sample Series 04 (2019)/Volume 01/Sample Series 04 c005.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c006.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c007.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c008.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c009.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c010.cbz",
+];
+const VOLUME_A_FILED_CHAPTER_AND_A_LOOSE_ONE: &[&str] = &[
+    "Sample Series 04 (2019)/Sample Series 04 v01.cbz",
+    "Sample Series 04 (2019)/Volume 02/Sample Series 04 c003.cbz",
+    "Sample Series 04 (2019)/Sample Series 04 c010.cbz",
+];
+const A_RANGE_BESIDE_SINGLES: &[&str] = &[
+    "Sample Series 04 (2019)/Sample Series 04 v01-03.cbz",
+    "Sample Series 04 (2019)/Sample Series 04 v04.cbz",
+    "Sample Series 04 (2019)/Sample Series 04 v06.cbz",
+];
+
+fn count_in(served: &Value, field: &str) -> u64 {
+    served.get(field).and_then(Value::as_u64).unwrap()
+}
+
+fn books_in_section(overview: &Value, section: &str) -> u64 {
+    overview["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|counted| counted["section"] == section)
+        .map_or(0, |counted| count_in(counted, "bookCount"))
+}
+
+#[tokio::test]
+async fn counts_a_series_by_volumes_and_chapters_in_the_library_as_its_page_does() {
+    let cases: [(&str, &[&str], u64, u64); 5] = [
+        ("one chapter filed in a volume", FILED_IN_ONE_VOLUME, 1, 0),
+        (
+            "ten chapters across two volumes",
+            FILED_ACROSS_TWO_VOLUMES,
+            2,
+            0,
+        ),
+        (
+            "a volume, a filed chapter and a loose one",
+            VOLUME_A_FILED_CHAPTER_AND_A_LOOSE_ONE,
+            2,
+            1,
+        ),
+        (
+            "a range beside single volumes",
+            A_RANGE_BESIDE_SINGLES,
+            5,
+            0,
+        ),
+        ("volumes, chapters and a special", SERIES_04_BOOKS, 5, 1),
+    ];
+    for (name, books, volumes, chapters) in cases {
+        let sample =
+            Sample::scan(&format!("library-counts-{}", name.replace(' ', "-")), books).await;
+        let library = &sample.scanned.library;
+        let listed = library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap()
+            .series
+            .into_iter()
+            .find(|series| series.id == sample.series)
+            .unwrap();
+        let listed = serde_json::to_value(listed).unwrap();
+        let page =
+            serde_json::to_value(library.series_overview(sample.series).await.unwrap()).unwrap();
+
+        assert_eq!(
+            (
+                name,
+                (
+                    count_in(&listed, "volumeCount"),
+                    count_in(&listed, "chapterCount")
+                ),
+                (
+                    page["volumesRead"]["volumes"].as_u64().unwrap_or(0),
+                    books_in_section(&page, "chapters")
+                )
+            ),
+            (name, (volumes, chapters), (volumes, chapters))
+        );
+    }
+}

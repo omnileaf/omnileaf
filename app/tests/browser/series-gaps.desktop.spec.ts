@@ -31,7 +31,7 @@ function kinds(page: Page) {
 
 async function sortLastFirst(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sort: In order" }).click();
-  await page.getByRole("menuitemradio", { name: "Last first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
 }
 
 function volumeItems(page: Page) {

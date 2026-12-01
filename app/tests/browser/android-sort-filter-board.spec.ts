@@ -1,0 +1,446 @@
+import type { Locator, Page } from "@playwright/test";
+
+import {
+  DEFAULT_LIBRARY_VIEW,
+  type LibraryFilterChoices,
+} from "../../src/lib/ipc/bindings.ts";
+import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  targetOf,
+  test,
+  tokenColour,
+  viewportOf,
+} from "./fixtures.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+
+const LIBRARY = sampleSeries(12);
+const CHOICES: LibraryFilterChoices = {
+  formats: ["comic", "manga", "book"],
+  languages: ["ja", "en", "fr", "de"],
+  tags: ["Slice of life", "Seinen", "Sea"],
+  ratesAdult: true,
+  keepsBookmarks: true,
+  smart: ["quickReads", "forgotten", "duplicates"],
+};
+const SETTING_END = 24;
+const TOUCH_TARGET = 48;
+const ROW_GAP = 16;
+const HUGGING_PADDING = 16;
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+async function openSheet(page: Page): Promise<Locator> {
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "Series" })).toContainText(
+    LIBRARY[0]?.title ?? "",
+  );
+  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+  await expect(sheet).toBeVisible();
+  await settle(sheet);
+  return sheet;
+}
+
+async function labelWidthsOf(group: Locator): Promise<number[]> {
+  return group.getByRole("radio").evaluateAll((segments) =>
+    segments.map((segment) => {
+      const range = document.createRange();
+      range.selectNodeContents(segment);
+      return range.getBoundingClientRect().width;
+    }),
+  );
+}
+
+async function widthsOf(group: Locator): Promise<number[]> {
+  return group
+    .getByRole("radio")
+    .evaluateAll((segments) =>
+      segments.map((segment) => segment.getBoundingClientRect().width),
+    );
+}
+
+test.describe(
+  "the sort row, segments and title rule of the library's sort and filter sheet on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: pagedSeries(() => LIBRARY),
+        librarySeriesCount: () => LIBRARY.length,
+        libraryFilterChoices: () => CHOICES,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material sheet");
+    });
+
+    test("ends the sort row 24px from the sheet's edge, as the filter rows do", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+
+      const [sheetBox, order] = await Promise.all([
+        boxOf(sheet),
+        boxOf(sheet.getByRole("button", { name: /^Order:/ })),
+      ]);
+
+      expect(sheetBox.x + sheetBox.width - (order.x + order.width)).toBeCloseTo(
+        SETTING_END,
+        0,
+      );
+    });
+
+    test("gives the order button a 48px touch target round its 40px circle", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+
+      expect(
+        await targetOf(sheet.getByRole("button", { name: /^Order:/ })),
+      ).toMatchObject({ width: TOUCH_TARGET, height: TOUCH_TARGET });
+    });
+
+    test("draws the order button as an unfilled outline round Material's one swap arrow", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const order = sheet.getByRole("button", { name: /^Order:/ });
+
+      await expect(order).toHaveCSS("background-color", TRANSPARENT);
+      await expect(order.locator("[data-icon='arrow-down-up']")).toHaveCount(1);
+      await expect(order.locator("svg")).toHaveCount(0);
+    });
+
+    test("gives each Read state segment its label and an equal share of the rest of the row", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const group = sheet.getByRole("radiogroup", { name: "Read state" });
+
+      const [widths, labels] = await Promise.all([
+        widthsOf(group),
+        labelWidthsOf(group),
+      ]);
+
+      const shares = widths.map((width, index) => width - (labels[index] ?? 0));
+      const [first = 0] = shares;
+      for (const share of shares) {
+        expect(share).toBeCloseTo(first, 0);
+      }
+      expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(8);
+    });
+
+    test("rules the title row's foot, not its head, once the settings scroll under it", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const title = sheet.getByRole("heading", { name: "Sort and filter" });
+      const head = title.locator("xpath=..");
+
+      await sheet.locator("[data-sheet-body]").evaluate((body) => {
+        body.scrollTo({ top: body.scrollHeight / 2 });
+      });
+
+      await expect(head).toHaveCSS("border-bottom-width", "1px");
+      await expect(head).toHaveCSS("border-top-width", "0px");
+    });
+
+    for (const name of ["18+", "Bookmarked"]) {
+      test(`hugs ${name}'s segments to their labels and gives its words the rest of the row`, async ({
+        page,
+      }) => {
+        const sheet = await openSheet(page);
+        const group = sheet.getByRole("radiogroup", { name, exact: true });
+        await group.scrollIntoViewIfNeeded();
+        const words = sheet.getByText(name, { exact: true });
+
+        const [widths, labels, groupBox, wordsBox, sheetBox] =
+          await Promise.all([
+            widthsOf(group),
+            labelWidthsOf(group),
+            boxOf(group),
+            boxOf(words.locator("xpath=..")),
+            boxOf(sheet),
+          ]);
+
+        widths.forEach((width, index) => {
+          expect(width - (labels[index] ?? 0)).toBeCloseTo(
+            HUGGING_PADDING * 2,
+            0,
+          );
+        });
+        expect(groupBox.x - (wordsBox.x + wordsBox.width)).toBeCloseTo(
+          ROW_GAP,
+          0,
+        );
+        expect(
+          sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
+        ).toBeCloseTo(SETTING_END, 0);
+      });
+    }
+  },
+);
+
+const FILTERED = {
+  ...NEW_LIBRARY_LISTING,
+  filter: {
+    ...NEW_LIBRARY_LISTING.filter,
+    languages: ["ja"],
+    tags: ["Sea"],
+    smart: ["quickReads" as const],
+  },
+};
+const CLEAR_ALL_HEIGHT = 40;
+const CLEAR_ALL_FROM_EDGE = 4;
+const ACTION_HEIGHT = 40;
+const ACTION_TYPE = "14px";
+const ACTION_ICON = 20;
+const NOTE_WIDTH = 320;
+const leavesNothing = (filter: { smart: readonly string[] }) =>
+  filter.smart.length > 0;
+
+test.describe(
+  "the chips and Clear all of the filters in use on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: pagedSeries(() => LIBRARY),
+        librarySeriesCount: () => LIBRARY.length,
+        libraryFilterChoices: () => CHOICES,
+        libraryListing: () => FILTERED,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material chips");
+    });
+
+    async function openLibrary(page: Page): Promise<Locator> {
+      await page.goto("/");
+      await expect(page.getByRole("list", { name: "Series" })).toContainText(
+        LIBRARY[0]?.title ?? "",
+      );
+      return page.getByRole("list", { name: "Filters in use" });
+    }
+
+    test("sets Clear all as a 40px text button 4px from the screen's edge, the chips centred beside it", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+
+      const [clear, chip] = await Promise.all([
+        boxOf(page.getByRole("button", { name: "Clear all" })),
+        boxOf(chips.getByRole("listitem").first()),
+      ]);
+
+      expect(clear.height).toBeCloseTo(CLEAR_ALL_HEIGHT, 0);
+      expect(viewportOf(page).width - (clear.x + clear.width)).toBeCloseTo(
+        CLEAR_ALL_FROM_EDGE,
+        0,
+      );
+      expect(chip.y + chip.height / 2).toBeCloseTo(
+        clear.y + clear.height / 2,
+        0,
+      );
+    });
+
+    test("gives Clear all a 48px touch target", async ({ page }) => {
+      await openLibrary(page);
+
+      expect(
+        (await targetOf(page.getByRole("button", { name: "Clear all" })))
+          .height,
+      ).toBeCloseTo(TOUCH_TARGET, 0);
+    });
+
+    test("draws each chip as an outline with no fill", async ({ page }) => {
+      const chips = await openLibrary(page);
+
+      await expect(chips.getByRole("listitem").first()).toHaveCSS(
+        "background-color",
+        TRANSPARENT,
+      );
+    });
+
+    test("folds the filters that do not fit into one chip that reads +1", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+
+      await expect(
+        chips.getByRole("button", { name: /more filter/ }),
+      ).toHaveText("+1");
+    });
+  },
+);
+
+test.describe(
+  "the words, measure and Clear all filters of no series matching the filters on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: (
+          after: Parameters<ReturnType<typeof pagedSeries>>[0],
+          listing: Parameters<ReturnType<typeof pagedSeries>>[1],
+        ) =>
+          pagedSeries(() => (leavesNothing(listing.filter) ? [] : LIBRARY))(
+            after,
+            listing,
+          ),
+        librarySeriesCount: (filter: { smart: readonly string[] }) =>
+          leavesNothing(filter) ? 0 : LIBRARY.length,
+        libraryFilterChoices: () => CHOICES,
+        libraryListing: () => FILTERED,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material empty state");
+    });
+
+    function noMatches(page: Page): Locator {
+      return page.getByRole("region", {
+        name: "No series match these filters",
+      });
+    }
+
+    test("says the library has not changed with a typographic apostrophe", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expect(noMatches(page)).toContainText(
+        "Your library hasn’t changed.",
+      );
+    });
+
+    test("offers Clear all filters as a 40px outlined button in the muted colour with a 20px cross", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const clear = noMatches(page).getByRole("button", {
+        name: "Clear all filters",
+      });
+
+      const [box, icon] = await Promise.all([
+        boxOf(clear),
+        boxOf(clear.locator("[data-icon='x']")),
+      ]);
+
+      expect(box.height).toBeCloseTo(ACTION_HEIGHT, 0);
+      expect(icon.width).toBeCloseTo(ACTION_ICON, 0);
+      await expect(clear).toHaveCSS("background-color", TRANSPARENT);
+      await expect(clear).toHaveCSS("font-size", ACTION_TYPE);
+      await expect(clear).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    });
+
+    test("gives Clear all filters a 48px touch target round its 40px outline", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const clear = noMatches(page).getByRole("button", {
+        name: "Clear all filters",
+      });
+      await expect(clear).toBeVisible();
+
+      expect((await boxOf(clear)).height).toBeCloseTo(ACTION_HEIGHT, 0);
+      expect((await targetOf(clear)).height).toBeCloseTo(TOUCH_TARGET, 0);
+    });
+
+    test("centres its words on a 320px measure and itself between the chips and the navigation bar", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const region = noMatches(page);
+      await expect(region).toBeVisible();
+
+      const [note, icon, clear, chips, bar] = await Promise.all([
+        boxOf(region.locator('[data-slot="empty-description"]')),
+        boxOf(region.locator("svg").first()),
+        boxOf(region.getByRole("button", { name: "Clear all filters" })),
+        boxOf(page.getByRole("button", { name: "Clear all", exact: true })),
+        boxOf(page.getByRole("navigation", { name: "Main" })),
+      ]);
+
+      expect(note.width).toBeCloseTo(NOTE_WIDTH, 0);
+      expect(note.x + note.width / 2).toBeCloseTo(
+        viewportOf(page).width / 2,
+        0,
+      );
+      const chipsRowEnd = chips.y + chips.height + 8;
+      expect(icon.y - chipsRowEnd).toBeCloseTo(
+        bar.y - (clear.y + clear.height),
+        0,
+      );
+    });
+  },
+);
+
+const HINT_UNDER_NAME = 2;
+const CHOICES_UNDER_HINT = 8;
+const NAMING_NO_WRITER = LIBRARY.slice(0, 2);
+
+test.describe(
+  "Group by's spacing and the no-creator line on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: pagedSeries(() => LIBRARY),
+        librarySeriesCount: () => LIBRARY.length,
+        libraryView: () => ({ ...DEFAULT_LIBRARY_VIEW, groupBy: "creator" }),
+        libraryWriters: () => ({ writers: [], next: null }),
+        writerlessSeries: pagedSeries(() => NAMING_NO_WRITER),
+        writerlessSeriesCount: () => NAMING_NO_WRITER.length,
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material sheet");
+    });
+
+    test("sets Group by's hint 2px under its name and its choices 8px under the hint", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "View options" }).click();
+      const sheet = page.getByRole("dialog", { name: "View options" });
+      await settle(sheet);
+
+      const [name, hint, choices] = await Promise.all([
+        boxOf(sheet.getByText("Group by", { exact: true })),
+        boxOf(sheet.getByText("A series with two writers shows under both.")),
+        boxOf(sheet.getByRole("radiogroup", { name: "Group by" })),
+      ]);
+
+      expect(hint.y - (name.y + name.height)).toBeCloseTo(HINT_UNDER_NAME, 0);
+      expect(choices.y - (hint.y + hint.height)).toBeCloseTo(
+        CHOICES_UNDER_HINT,
+        0,
+      );
+    });
+
+    test("points to Edit details under the series that name no writer", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expect(
+        page.getByRole("region", { name: "No creator in the files" }),
+      ).toContainText("2 series · add one in Edit details");
+    });
+  },
+);

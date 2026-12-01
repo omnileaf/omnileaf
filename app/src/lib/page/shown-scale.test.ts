@@ -1,6 +1,11 @@
 import { expect, onTestFinished, test } from "vitest";
 
-import { laidOutSize, measurableScaleOf, shownScaleOf } from "./shown-scale";
+import {
+  laidOutSize,
+  measurableScaleOf,
+  ShownScales,
+  shownScaleOf,
+} from "./shown-scale";
 
 function placed(scale: string, inside: Element = document.body): HTMLElement {
   const element = document.createElement("div");
@@ -48,6 +53,19 @@ test("measures nothing of an element drawn mirrored", () => {
   const element = placed("scaleY(-1)");
 
   expect(measurableScaleOf(element)).toBeUndefined();
+});
+
+test("reads each ancestor's scale once for the elements measured together", () => {
+  const outer = placed("scale(0.5)");
+  const first = placed("none", outer);
+  const second = placed("none", outer);
+  const scales = new ShownScales();
+  scales.shownScaleOf(first);
+
+  outer.style.transform = "none";
+
+  expect(scales.shownScaleOf(second)).toBe(0.5);
+  expect(shownScaleOf(second)).toBe(1);
 });
 
 test("gives back the exact laid out size of a size measured through an uneven scale", () => {

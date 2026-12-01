@@ -79,17 +79,23 @@ const SHARED_PHONE_LOOK: CategoryTabsLook = {
   },
 };
 
+const ANDROID_PHONE_ROW =
+  "-ms-page-start -me-page-end flex items-center inset-shadow-[0_-1px_0_var(--color-native-tab-rule)]";
+
+export const TAB_ROW_ROOM = `${ANDROID_PHONE_ROW} block-touch-target`;
+
 const ANDROID_PHONE_LOOK: CategoryTabsLook = {
   usesMaterialIcons: true,
   strip: "",
-  row: "-ms-page-start -me-page-end flex items-center inset-shadow-[0_-1px_0_var(--color-native-tab-rule)]",
+  row: ANDROID_PHONE_ROW,
   tab: `relative shrink-0 px-lg text-native-tab-label/native-tab-label font-native-tab-label tracking-native-tab-label whitespace-nowrap transition-control min-inline-native-tab-min min-block-touch-target active:bg-native-row-pressed ${ROW_FOCUS_RING}`,
   chosenTab:
     "text-native-on-tab-current after:absolute after:inset-x-lg after:inset-be-none after:rounded-ss-native-tab-indicator after:rounded-se-native-tab-indicator after:bg-native-tab-indicator after:block-native-tab-indicator",
   otherTab: "text-native-on-tab",
   arrow:
-    "mx-xs shrink-0 text-native-on-tab block-touch-target inline-touch-target active:bg-native-row-pressed",
-  arrowFace: "",
+    "group/arrow shrink-0 text-native-on-tab block-touch-target inline-touch-target",
+  arrowFace:
+    "flex items-center justify-center rounded-full block-native-button inline-native-button group-active/arrow:bg-native-row-pressed",
   sheet: {
     ...SHARED_SHEET,
     header: "flex flex-col px-lg pbe-sm",

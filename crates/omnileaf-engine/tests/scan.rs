@@ -9,6 +9,7 @@ mod details;
 mod rar_books;
 mod scanned;
 mod support;
+mod volume_recounts;
 
 use std::fs;
 #[cfg(not(feature = "rar"))]
@@ -17,7 +18,9 @@ use std::path::Path;
 use books::{write_book, write_book_with, write_page};
 use details::stored_details;
 use omnileaf_db::rusqlite::types::Value;
-use omnileaf_engine::{FileChanges, FolderScan, LibraryError, RescanOutcome, ScanProgress};
+use omnileaf_engine::{
+    FileChanges, FolderScan, Library, LibraryError, RescanOutcome, ScanProgress,
+};
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
 use omnileaf_sync_proto::SourceId;
@@ -30,7 +33,7 @@ use omnileaf_testkit::{
 #[cfg(feature = "rar")]
 use rar_books::write_rar_book;
 use scanned::{Scanned, owned};
-use support::ScratchFolder;
+use support::{FixedClock, ScratchFolder};
 
 const FULL_COMIC_INFO: &str = "<ComicInfo>
     <Series>Sample Series 01</Series>
@@ -1030,4 +1033,30 @@ fn tells_the_interface_each_stage_of_a_scan_by_name() {
             serde_json::json!({ "stage": "reading", "scanned": 3, "total": 7 }),
         ]
     );
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_read_in_many_batches_once_the_scan_has_finished() {
+    let comics = ScratchFolder::new("scan-volume-recounts");
+    for number in 1..=160 {
+        write_book(
+            &comics
+                .path()
+                .join("Sample Series 01")
+                .join(format!("v{number:03}.cbz")),
+            number,
+        );
+    }
+    let home = ScratchFolder::new("scan-volume-recounts-home");
+    let library = Library::open(home.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    volume_recounts::watch(home.path());
+
+    library
+        .add_folder(comics.path().to_path_buf(), |_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(volume_recounts::seen(home.path()), [160]);
 }

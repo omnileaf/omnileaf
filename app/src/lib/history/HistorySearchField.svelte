@@ -86,7 +86,7 @@
           {...props}
           look="icon"
           class={isAndroidBar
-            ? ANDROID_SEARCH_VIEW.clear
+            ? ANDROID_SEARCH_VIEW.clearAtEdge
             : "shrink-0 bg-chip text-muted block-search-clear inline-search-clear"}
         >
           {#if isAndroidBar}

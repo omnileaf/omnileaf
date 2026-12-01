@@ -1,4 +1,4 @@
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 
@@ -69,6 +69,7 @@ async function renderGrid(
   );
   const list = screen.getByRole("list", { name: LABEL });
   await expect.element(list.getByRole("listitem").first()).toBeVisible();
+  await nextFrame();
   return { screen, list };
 }
 
@@ -1032,4 +1033,48 @@ test("ends at the last row when asked to drop the gap under it", async () => {
   const { under } = await spaceUnderLastRow("dropped");
 
   expect(under).toBe(0);
+});
+
+function rowsSizeWhenFirstDrawn(frame: HTMLElement): Promise<string> {
+  return new Promise((resolve) => {
+    new ResizeObserver((_, observer) => {
+      observer.disconnect();
+      resolve(frame.style.getPropertyValue("--rows-size"));
+    }).observe(frame);
+  });
+}
+
+test("makes room for its rows before the frame it was put in part-way through is drawn", async () => {
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  let grid: ReturnType<typeof mount> | undefined;
+  onTestFinished(() => {
+    if (grid !== undefined) {
+      void unmount(grid);
+    }
+    holder.remove();
+  });
+
+  const rowsSize = await new Promise<string>((resolve) => {
+    requestAnimationFrame(() => {
+      grid = mount(VirtualGrid<Sample>, {
+        target: holder,
+        props: {
+          items: samples(TEN_THOUSAND),
+          key: (sample: Sample) => sample.id,
+          label: LABEL,
+          isComplete: true,
+          cell,
+          class: "grid-cols-4 gap-lg",
+        },
+      });
+      flushSync();
+      const frame = holder.querySelector<HTMLElement>(".virtual-rows");
+      if (frame !== null) {
+        resolve(rowsSizeWhenFirstDrawn(frame));
+      }
+    });
+  });
+
+  expect(rowsSize).not.toBe("");
 });
