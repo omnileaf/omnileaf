@@ -35,6 +35,28 @@ test("passes an iterator-helper name on a value whose type it cannot see", () =>
   ).toEqual([]);
 });
 
+test("passes a resize call on a value whose type it cannot see", () => {
+  expect(
+    newerThanTheFloor("export const fit = (chart) => chart.resize();"),
+  ).toEqual([]);
+});
+
+test("names a resizable buffer at its constructor", () => {
+  expect(
+    newerThanTheFloor(
+      "export const buffer = new ArrayBuffer(8, { maxByteLength: 16 });",
+    ),
+  ).toEqual(["1:42 ES2024 Resizable ArrayBuffer is forbidden."]);
+});
+
+test("names a buffer transfer on a value whose type it cannot see", () => {
+  expect(
+    newerThanTheFloor("export const moved = (buf) => buf.transfer();"),
+  ).toEqual([
+    "1:31 ES2024 'ArrayBuffer.prototype.transfer' method is forbidden.",
+  ]);
+});
+
 test("passes the APIs the floor's engine has", () => {
   expect(
     newerThanTheFloor(

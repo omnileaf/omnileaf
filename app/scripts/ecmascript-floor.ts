@@ -12,7 +12,7 @@ const FEATURE_DETECTED_BY_DEVALUE = {
   "es-x/no-uint8array-prototype-tobase64": "off",
 } as const satisfies Linter.RulesRecord;
 
-const UNMISTAKABLE_INSTANCE_METHODS = [
+const NEWER_INSTANCE_METHOD_RULES = [
   "es-x/no-set-prototype-union",
   "es-x/no-set-prototype-intersection",
   "es-x/no-set-prototype-difference",
@@ -23,11 +23,10 @@ const UNMISTAKABLE_INSTANCE_METHODS = [
   "es-x/no-string-prototype-iswellformed",
   "es-x/no-string-prototype-towellformed",
   "es-x/no-arraybuffer-prototype-transfer",
-  "es-x/no-resizable-and-growable-arraybuffers",
 ] as const;
 
 const FLAGGED_WHATEVER_THEIR_RECEIVER: Linter.RulesRecord = Object.fromEntries(
-  UNMISTAKABLE_INSTANCE_METHODS.map((rule) => [
+  NEWER_INSTANCE_METHOD_RULES.map((rule) => [
     rule,
     ["error", { aggressive: true }],
   ]),
