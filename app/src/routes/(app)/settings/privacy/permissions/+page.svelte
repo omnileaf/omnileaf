@@ -151,10 +151,10 @@
         <span aria-hidden="true" class={TILE}>
           <Settings size={ICON_SIZE} />
         </span>
-        <span class="flex grow basis-permission-reason flex-col gap-2xs">
-          <span class="font-semibold android:font-regular desktop:text-callout">
-            {label}
-          </span>
+        <span
+          class="grow basis-permission-reason font-semibold android:font-regular desktop:text-callout"
+        >
+          {label}
         </span>
         <ExternalLink
           size={ICON_SIZE}
