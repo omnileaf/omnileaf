@@ -316,10 +316,11 @@ test.describe("from finding books to the result", () => {
     backend: {
       ...DEFAULT_BACKEND,
       addLibraryFolder: adding(async (report) => {
-        await report({ stage: "finding", found: 214 });
-        await new Promise<void>((resolve) => {
+        const finished = new Promise<void>((resolve) => {
           scan.finish = resolve;
         });
+        await report({ stage: "finding", found: 214 });
+        await finished;
         return SAMPLE_LIBRARY;
       }),
     },

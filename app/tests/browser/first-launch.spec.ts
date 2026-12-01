@@ -1717,15 +1717,16 @@ test.describe("while a folder is still being scanned", () => {
     backend: {
       ...FIRST_LAUNCH_BACKEND,
       addLibraryFolder: adding(async (report) => {
+        const ended = new Promise<void>((resolve) => {
+          endScan = resolve;
+        });
         await report({
           stage: "adding",
           name: MANGA.name,
           location: MANGA.location,
         });
         await report({ stage: "finding", found: 38 });
-        await new Promise<void>((resolve) => {
-          endScan = resolve;
-        });
+        await ended;
         device.folders.push(MANGA);
         device.books.set(MANGA.id, 38);
         device.series.set(MANGA.id, 32);

@@ -73,15 +73,16 @@ test.use({
     libraryFolders: () => ({ folders: [...linked], next: null }),
     libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 0),
     addLibraryFolder: adding(async (report) => {
+      const ended = new Promise<void>((resolve) => {
+        endScan = resolve;
+      });
       await report({
         stage: "adding",
         name: COMICS.name,
         location: COMICS.location,
       });
       await report({ stage: "finding", found: 38 });
-      await new Promise<void>((resolve) => {
-        endScan = resolve;
-      });
+      await ended;
       linked = [...linked, COMICS];
       return {
         name: COMICS.name,
