@@ -173,13 +173,13 @@ const ON_TONAL_PRESSED: SchemeColours = [
   "#4157491a",
   "#adc5b41a",
 ];
-const SWITCH_ON: SchemeColours = [
-  "#326a4d",
-  "#78d99f",
-  "#114c32",
-  "#a4d1b4",
-  "#002a18",
-  "#c2f0d2",
+const FIELD: SchemeColours = [
+  "#dbe5dc",
+  "#1f2822",
+  "#dbe5dc",
+  "#1f2822",
+  "#dbe5dc",
+  "#1f2822",
 ];
 const SECONDARY: SchemeColours = [
   "#4e6456",
@@ -238,7 +238,7 @@ const SCHEME_ROLES: Readonly<Record<string, SchemeColours>> = {
   "--ring": SECONDARY,
   "--destructive": ERROR,
   "--destructive-foreground": ON_ERROR,
-  "--muted": ["#dbe5dc", "#1f2822", "#dbe5dc", "#1f2822", "#dbe5dc", "#1f2822"],
+  "--muted": FIELD,
   "--color-danger-fill": ERROR,
   "--color-on-danger": ON_ERROR,
   "--native-color-focus-ring": SECONDARY,
@@ -257,18 +257,11 @@ const SCHEME_ROLES: Readonly<Record<string, SchemeColours>> = {
   "--native-color-on-cover-badge": ON_TONAL,
   "--native-color-progress-rest": TONAL,
   "--native-color-progress-idle-track": TONAL,
-  "--color-chip": [
-    "#dbe5dc",
-    "#1f2822",
-    "#dbe5dc",
-    "#1f2822",
-    "#dbe5dc",
-    "#1f2822",
-  ],
+  "--color-chip": FIELD,
   "--color-on-chip": ON_TONAL,
   "--color-empty-art": TONAL,
-  "--native-color-switch-on": SWITCH_ON,
-  "--native-color-switch-on-border": SWITCH_ON,
+  "--native-color-switch-on": PRIMARY,
+  "--native-color-switch-on-border": PRIMARY,
   "--native-color-switch-halo-on": [
     "#326a4d1f",
     "#78d99f1f",
