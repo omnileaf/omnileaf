@@ -229,27 +229,52 @@ fn attached_device(machine: &impl Machine, adb: &Path, attached: &Attached) -> D
         AdbState::Unauthorized => State::Unauthorized,
         AdbState::Offline => State::Offline,
     };
+    let kind = if is_emulator(machine, adb, attached, state) {
+        Kind::AndroidEmulator
+    } else {
+        Kind::AndroidDevice
+    };
     let reported = (state == State::Ready)
-        .then(|| reported_name(machine, adb, attached))
+        .then(|| reported_name(machine, adb, attached, kind))
         .flatten();
     let name = reported
         .or_else(|| attached.model.as_ref().map(|model| model.replace('_', " ")))
         .unwrap_or_else(|| attached.serial.clone());
     Device {
-        kind: if attached.is_emulator() {
-            Kind::AndroidEmulator
-        } else {
-            Kind::AndroidDevice
-        },
+        kind,
         state,
         name,
         id: Some(attached.serial.clone()),
     }
 }
 
+fn is_emulator(machine: &impl Machine, adb: &Path, attached: &Attached, state: State) -> bool {
+    if state != State::Ready || !attached.has_emulator_serial() {
+        return false;
+    }
+    let values: Vec<String> = android::QEMU_PROPERTIES
+        .iter()
+        .filter_map(|property| {
+            adb_on(
+                machine,
+                adb,
+                &attached.serial,
+                &["shell", "getprop", property],
+            )
+        })
+        .collect();
+    let values: Vec<&str> = values.iter().map(String::as_str).collect();
+    android::is_emulator(&attached.serial, &values)
+}
+
 /// Tauri matches `--android-device` against an emulator's AVD name or a phone's Bluetooth name.
-fn reported_name(machine: &impl Machine, adb: &Path, attached: &Attached) -> Option<String> {
-    if attached.is_emulator() {
+fn reported_name(
+    machine: &impl Machine,
+    adb: &Path,
+    attached: &Attached,
+    kind: Kind,
+) -> Option<String> {
+    if kind == Kind::AndroidEmulator {
         let output = adb_on(machine, adb, &attached.serial, AVD_NAME)?;
         output
             .lines()
@@ -388,6 +413,10 @@ mod tests {
             "Bluetooth Status\n  enabled: true\n  name: Test Pixel\n",
         ),
         (
+            "/sdk/platform-tools/adb -s emulator-5554 shell getprop ro.boot.qemu",
+            "1\n",
+        ),
+        (
             "/sdk/platform-tools/adb -s emulator-5554 emu avd name",
             "Pixel_10_Pro\r\nOK\r\n",
         ),
@@ -434,6 +463,48 @@ mod tests {
                     Some("R5CT10ABCDE")
                 ),
                 device(Kind::AndroidEmulator, State::Off, "Pixel_10_Pro_XL", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn lists_a_phone_that_borrows_an_emulator_serial_as_a_device() {
+        let machine = FakeMachine {
+            outputs: &[
+                (
+                    "/sdk/platform-tools/adb devices -l",
+                    "List of devices attached\n\
+                     emulator-5556 device model:Pixel_9_Pro\n\
+                     emulator-5558 device model:Pixel_8\n",
+                ),
+                (
+                    "/sdk/platform-tools/adb -s emulator-5556 shell getprop ro.boot.qemu",
+                    "\n",
+                ),
+                (
+                    "/sdk/platform-tools/adb -s emulator-5556 shell getprop ro.kernel.qemu",
+                    "0\n",
+                ),
+            ],
+        };
+
+        let devices = discover(&machine, Some(&toolchain()), "linux").unwrap();
+
+        assert_eq!(
+            devices,
+            [
+                device(
+                    Kind::AndroidDevice,
+                    State::Ready,
+                    "Pixel 9 Pro",
+                    Some("emulator-5556")
+                ),
+                device(
+                    Kind::AndroidDevice,
+                    State::Ready,
+                    "Pixel 8",
+                    Some("emulator-5558")
+                ),
             ]
         );
     }

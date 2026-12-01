@@ -13,6 +13,8 @@ const NDK_SOURCE_PROPERTIES: &str = "source.properties";
 const PINNED_NDK_FILE: &str = ".android-ndk-version";
 const NDK_REVISION_FIELD: &str = "Pkg.Revision";
 const EMULATOR_SERIAL_PREFIX: &str = "emulator-";
+pub(crate) const QEMU_PROPERTIES: [&str; 2] = ["ro.boot.qemu", "ro.kernel.qemu"];
+const QEMU_MARKER: &str = "1";
 const MODEL_FIELD: &str = "model:";
 const TRANSPORT_FIELD: &str = "transport_id:";
 const BLUETOOTH_NAME_FIELD: &str = "name:";
@@ -33,9 +35,23 @@ pub(crate) struct Attached {
 }
 
 impl Attached {
-    pub(crate) fn is_emulator(&self) -> bool {
-        self.serial.starts_with(EMULATOR_SERIAL_PREFIX)
+    pub(crate) fn has_emulator_serial(&self) -> bool {
+        has_emulator_serial(&self.serial)
     }
+}
+
+fn has_emulator_serial(serial: &str) -> bool {
+    serial
+        .strip_prefix(EMULATOR_SERIAL_PREFIX)
+        .is_some_and(|port| !port.is_empty() && port.chars().all(|digit| digit.is_ascii_digit()))
+}
+
+/// Only an emulator's system reports `ro.boot.qemu` or `ro.kernel.qemu` as 1, and a serial alone can be forwarded to any device.
+pub(crate) fn is_emulator(serial: &str, qemu_properties: &[&str]) -> bool {
+    has_emulator_serial(serial)
+        && qemu_properties
+            .iter()
+            .any(|value| value.trim() == QEMU_MARKER)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -643,13 +659,30 @@ mod tests {
     }
 
     #[test]
-    fn tells_emulators_from_phones_by_serial() {
+    fn tells_an_emulator_serial_from_a_phone_serial() {
         let attached = attached_devices(
-            "List of devices attached\nemulator-5554 device\n46181FDAP00204 device\n",
+            "List of devices attached\nemulator-5554 device\n46181FDAP00204 device\nemulator-55x device\nemulator- device\n",
         );
 
-        let emulators: Vec<bool> = attached.iter().map(Attached::is_emulator).collect();
-        assert_eq!(emulators, [true, false]);
+        let emulators: Vec<bool> = attached.iter().map(Attached::has_emulator_serial).collect();
+
+        assert_eq!(emulators, [true, false, false, false]);
+    }
+
+    #[test]
+    fn calls_a_device_an_emulator_only_when_its_system_says_qemu() {
+        let verdicts = [
+            ("emulator-5554", vec!["1", ""]),
+            ("emulator-5554", vec!["", "1\n"]),
+            ("emulator-5554", vec!["", ""]),
+            ("emulator-5554", vec!["0", "0"]),
+            ("emulator-5554", vec![]),
+            ("46181FDAP00204", vec!["1", "1"]),
+            ("emulator-5554x", vec!["1", "1"]),
+        ]
+        .map(|(serial, properties)| is_emulator(serial, &properties));
+
+        assert_eq!(verdicts, [true, true, false, false, false, false, false]);
     }
 
     #[test]
