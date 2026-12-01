@@ -17,6 +17,7 @@ mod folder_access;
 #[cfg(any(target_os = "linux", test))]
 mod folder_chooser;
 mod folder_picker;
+mod folder_scans;
 mod folder_share;
 mod folder_storage;
 #[cfg(desktop)]
@@ -124,6 +125,7 @@ pub fn run() {
         .manage(problem_reporting::ShownProblemReport::default())
         .manage(home_folder::ChosenHome::default())
         .manage(files_to_open::FilesToOpen::default())
+        .manage(folder_scans::FolderScans::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_opener::Builder::new()

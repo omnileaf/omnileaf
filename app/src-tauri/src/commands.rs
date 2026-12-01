@@ -37,6 +37,7 @@ use crate::{
     document_handover,
     file_trash::SystemTrash,
     files_to_open::{FileOpenRequested, FilesToOpen},
+    folder_scans::{FolderScanState, FolderScans, ScanStep, ScanTask},
     folder_picker::{pick_folder, pick_folder_near},
     folder_share::SystemShares,
     full_screen::{self, FullScreenChange},
@@ -205,6 +206,8 @@ macro_rules! app_commands {
             library_folder_book_count,
             rescan_library_folder,
             rescan_library_folders,
+            library_folder_scans,
+            forget_folder_scans,
             remove_books_of_emptied_folder,
             found_library,
             choose_home_folder,
@@ -255,6 +258,7 @@ pub(crate) fn builder() -> Builder<Wry> {
         .commands(registered_commands())
         .events(collect_events![
             FileOpenRequested,
+            FolderScanState,
             LibraryChanged,
             ReadingSaved,
             TrayItemChosen
@@ -334,15 +338,15 @@ fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
 async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
+    scans: State<'_, FolderScans>,
     on_progress: Channel<ScanProgress>,
 ) -> Result<Option<FolderScan>, IpcError> {
+    let app = window.app_handle().clone();
     let picked = off_the_runtime(move || pick_folder(&window)).await?;
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let added = library
-        .add_folder(folder, reporting_to(on_progress))
-        .await?;
+    let added = add_folder_followed(&app, &library, &scans, folder, on_progress).await?;
     #[cfg(target_os = "macos")]
     crate::folder_share::remember_shares(&library).await;
     Ok(Some(added))
@@ -351,13 +355,50 @@ async fn add_library_folder(
 #[tauri::command]
 #[specta::specta]
 async fn link_library_folder(
+    app: AppHandle,
     library: State<'_, Library>,
+    scans: State<'_, FolderScans>,
     folder: PathBuf,
     on_progress: Channel<ScanProgress>,
 ) -> Result<FolderScan, IpcError> {
-    Ok(library
-        .add_folder(folder, reporting_to(on_progress))
-        .await?)
+    add_folder_followed(&app, &library, &scans, folder, on_progress).await
+}
+
+async fn add_folder_followed(
+    app: &AppHandle,
+    library: &Library,
+    scans: &FolderScans,
+    folder: impl Into<RootLocator>,
+    on_progress: Channel<ScanProgress>,
+) -> Result<FolderScan, IpcError> {
+    let scan = scans.start(app, ScanTask::Adding);
+    let added = library
+        .add_folder(folder, scans.reporting(app, scan, on_progress))
+        .await;
+    scans.finish(app, scan, &added, |added| ScanStep::Added {
+        scan: added.clone(),
+    });
+    Ok(added?)
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn library_folder_scans(scans: State<'_, FolderScans>) -> Vec<FolderScanState> {
+    scans.current()
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn forget_folder_scans(scans: State<'_, FolderScans>, forgotten: Vec<u32>) {
+    scans.forget(&forgotten);
 }
 
 #[tauri::command]
@@ -375,18 +416,33 @@ async fn add_opened_book_folder(
 #[tauri::command]
 #[specta::specta]
 async fn rescan_library_folder(
-    #[cfg_attr(
-        not(target_os = "ios"),
-        expect(unused_variables, reason = "only iOS reopens picked folders")
-    )]
     app: AppHandle,
     library: State<'_, Library>,
+    scans: State<'_, FolderScans>,
+    id: FolderId,
+    on_progress: Channel<ScanProgress>,
+) -> Result<FolderRescan, IpcError> {
+    let scan = scans.start(&app, ScanTask::Rescanning { folder: id });
+    let rescanned = rescan_folder(&app, &library, &scans, scan, id, on_progress).await;
+    scans.finish(&app, scan, &rescanned, |rescan| ScanStep::Rescanned {
+        rescan: rescan.clone(),
+    });
+    rescanned
+}
+
+async fn rescan_folder(
+    app: &AppHandle,
+    library: &Library,
+    scans: &FolderScans,
+    scan: u32,
     id: FolderId,
     on_progress: Channel<ScanProgress>,
 ) -> Result<FolderRescan, IpcError> {
     #[cfg(target_os = "ios")]
-    crate::folder_access::reopen_picked_folders(&app, &library).await?;
-    Ok(library.rescan_folder(id, reporting_to(on_progress)).await?)
+    crate::folder_access::reopen_picked_folders(app, library).await?;
+    Ok(library
+        .rescan_folder(id, scans.reporting(app, scan, on_progress))
+        .await?)
 }
 
 #[tauri::command]

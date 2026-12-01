@@ -208,6 +208,8 @@ export const commands = {
 	libraryFolderBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_book_count", { id })),
 	rescanLibraryFolder: (id: string & { readonly __brand: "FolderId" }, onProgress: Channel<ScanProgress>) => typedError<FolderRescan, IpcError>(__TAURI_INVOKE("rescan_library_folder", { id, onProgress })),
 	rescanLibraryFolders: () => typedError<FolderRescan[], IpcError>(__TAURI_INVOKE("rescan_library_folders")),
+	libraryFolderScans: () => __TAURI_INVOKE<FolderScanState[]>("library_folder_scans"),
+	forgetFolderScans: (forgotten: number[]) => __TAURI_INVOKE<void>("forget_folder_scans", { forgotten }),
 	removeBooksOfEmptiedFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<BooksRemoval, IpcError>(__TAURI_INVOKE("remove_books_of_emptied_folder", { id })),
 	foundLibrary: () => __TAURI_INVOKE<{
 	series: number,
@@ -266,6 +268,7 @@ export const commands = {
 /** Events */
 export const events = {
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
+	folderScanState: makeEvent<FolderScanState>("folder-scan-state"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
 	readingSaved: makeEvent<ReadingSaved>("reading-saved"),
 	trayItemChosen: makeEvent<TrayItemChosen>("tray-item-chosen"),
@@ -550,6 +553,11 @@ export type FileToRead = {
 
 export type FileType = string;
 
+export type FolderBeingAdded = {
+	name: string,
+	location: string,
+};
+
 export type FolderGroupPage = {
 	groups: LibraryFolderGroup[],
 	next: string & { readonly __brand: "FolderGroupCursor" } | null,
@@ -579,6 +587,14 @@ export type FolderScan = {
 	unsupportedBooks: number,
 	unreadableFolders: number,
 	skippedTypes?: SkippedType[],
+};
+
+export type FolderScanState = {
+	scan: number,
+	revision: number,
+	task: ScanTask,
+	step: ScanStep,
+	beingAdded: FolderBeingAdded | null,
 };
 
 export type FoundLibrary = {
@@ -991,6 +1007,10 @@ export type SavedProblemReport = {
 };
 
 export type ScanProgress = { stage: "adding"; name: string; location: string } | { stage: "finding"; found: number } | { stage: "reading"; scanned: number; total: number };
+
+export type ScanStep = { kind: "started" } | { kind: "running"; progress: ScanProgress } | { kind: "added"; scan: FolderScan } | { kind: "rescanned"; rescan: FolderRescan } | { kind: "failed" };
+
+export type ScanTask = { kind: "adding" } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" } };
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */

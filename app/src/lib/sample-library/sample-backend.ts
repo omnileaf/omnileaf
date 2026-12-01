@@ -2363,6 +2363,8 @@ export function sampleBackend(
       ...(scenario.skipped === "types" ? { skippedTypes: skippedTypes() } : {}),
     }),
     rescanLibraryFolders: () => [],
+    libraryFolderScans: () => [],
+    forgetFolderScans: () => undefined,
     removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
     foundLibrary: () =>
       scenario.home === "library"

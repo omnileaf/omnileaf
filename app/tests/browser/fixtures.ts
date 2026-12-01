@@ -254,6 +254,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   rescanLibraryFolders: () => [],
+  libraryFolderScans: () => [],
+  forgetFolderScans: () => undefined,
   removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
   foundLibrary: () => null,
   chooseHomeFolder: () => null,
