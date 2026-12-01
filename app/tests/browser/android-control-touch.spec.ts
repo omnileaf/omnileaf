@@ -21,6 +21,8 @@ const SEGMENT_END = "20px";
 const PRESSED = "8px";
 const LARGE_PRESSED = "12px";
 const KIT_SPRING_SECONDS = "0.383s";
+const MORPH_START_FRAMES = 60;
+const SETTLED_TAIL_FRAMES = 60;
 const CLOSE = 0.05;
 const ACCENT_CONTAINER = "rgb(180, 240, 203)";
 const STILL_EVERY_GROUP = "navigation sheets reader loading";
@@ -139,82 +141,103 @@ interface Frame {
 }
 
 interface Sampling {
-  readonly morphs?: WeakMap<Element, Promise<Frame[]>>;
+  morphs?: WeakMap<Element, Promise<Frame[]>>;
 }
 
 async function startSampling(
   control: Locator,
   measure: Measure,
 ): Promise<void> {
-  await control.evaluate((element, measured) => {
-    const TRANSITIONED = {
-      borderStartStartRadius: ["border-top-left-radius"],
-      borderStartEndRadius: ["border-top-right-radius"],
-      thumbSize: ["width"],
-      thumbOffset: ["width", "margin-left", "margin-right"],
-    } as const;
-    const isThumb = measured === "thumbSize" || measured === "thumbOffset";
-    const target = isThumb
-      ? element.querySelector("[data-switch-thumb]")
-      : element;
-    if (target === null) {
-      throw new Error("the switch has no thumb");
-    }
-    const valueOf = (): number => {
-      const box = target.getBoundingClientRect();
-      if (measured === "thumbSize") {
-        return box.width;
+  await control.evaluate(
+    (element, { measured, startFrames, tailFrames }) => {
+      const TRANSITIONED = {
+        borderStartStartRadius: ["border-top-left-radius"],
+        borderStartEndRadius: ["border-top-right-radius"],
+        thumbSize: ["width"],
+        thumbOffset: ["width", "margin-left", "margin-right"],
+      } as const;
+      const isThumb = measured === "thumbSize" || measured === "thumbOffset";
+      const target = isThumb
+        ? element.querySelector("[data-switch-thumb]")
+        : element;
+      if (target === null) {
+        throw new Error("the switch has no thumb");
       }
-      if (measured === "thumbOffset") {
-        const track = target.parentElement?.getBoundingClientRect();
-        return box.left - (track?.left ?? 0);
-      }
-      const drawn = Number.parseFloat(getComputedStyle(target)[measured]);
-      return Math.min(drawn, box.height / 2, box.width / 2);
-    };
-    const runningMorph = (): CSSTransition[] => {
-      const properties: readonly string[] = TRANSITIONED[measured];
-      return target
-        .getAnimations()
-        .filter(
-          (animation): animation is CSSTransition =>
-            animation instanceof CSSTransition &&
-            animation.playState !== "finished" &&
-            properties.includes(animation.transitionProperty),
-        );
-    };
-    const sampled: Frame[] = [];
-    let hasMorphed = false;
-    const sample = (): boolean => {
-      const running = runningMorph();
-      hasMorphed ||= running.length > 0;
-      sampled.push({
-        value: valueOf(),
-        progress: running[0]?.effect?.getComputedTiming().progress ?? null,
-      });
-      return hasMorphed && running.length === 0;
-    };
-    sample();
-    const morph = new Promise<Frame[]>((ended) => {
-      const sampleUntilEnded = (): void => {
-        if (sample()) {
-          ended(sampled);
-          return;
+      const valueOf = (): number => {
+        const box = target.getBoundingClientRect();
+        if (measured === "thumbSize") {
+          return box.width;
         }
-        requestAnimationFrame(sampleUntilEnded);
+        if (measured === "thumbOffset") {
+          const track = target.parentElement?.getBoundingClientRect();
+          return box.left - (track?.left ?? 0);
+        }
+        const drawn = Number.parseFloat(getComputedStyle(target)[measured]);
+        return Math.min(drawn, box.height / 2, box.width / 2);
       };
-      requestAnimationFrame(sampleUntilEnded);
-    });
-    const sampling = window as Sampling;
-    const morphs = sampling.morphs ?? new WeakMap();
-    morphs.set(element, morph);
-    Object.assign(window, { morphs });
-  }, measure);
+      const properties: readonly string[] = TRANSITIONED[measured];
+      const runningMorph = (): CSSTransition[] =>
+        target
+          .getAnimations()
+          .filter(
+            (animation): animation is CSSTransition =>
+              animation instanceof CSSTransition &&
+              animation.playState !== "finished" &&
+              properties.includes(animation.transitionProperty),
+          );
+      const sampled: Frame[] = [];
+      const sampleIsMorphing = (): boolean => {
+        const running = runningMorph();
+        sampled.push({
+          value: valueOf(),
+          progress: running[0]?.effect?.getComputedTiming().progress ?? null,
+        });
+        return running.length > 0;
+      };
+      sampleIsMorphing();
+      const morph = new Promise<Frame[]>((settled, neverBegan) => {
+        let framesBeforeMorph = 0;
+        let framesAfterMorph = 0;
+        let hasMorphed = false;
+        const sampleUntilSettled = (): void => {
+          const isMorphing = sampleIsMorphing();
+          hasMorphed ||= isMorphing;
+          if (!hasMorphed) {
+            framesBeforeMorph += 1;
+            if (framesBeforeMorph >= startFrames) {
+              neverBegan(
+                new Error(
+                  `no transition of ${properties.join(", ")} began on the ${measured} target within ${String(startFrames)} frames`,
+                ),
+              );
+              return;
+            }
+          } else if (!isMorphing) {
+            framesAfterMorph += 1;
+            if (framesAfterMorph >= tailFrames) {
+              settled(sampled);
+              return;
+            }
+          }
+          requestAnimationFrame(sampleUntilSettled);
+        };
+        requestAnimationFrame(sampleUntilSettled);
+      });
+      const sampling = window as Window & Sampling;
+      sampling.morphs ??= new WeakMap<Element, Promise<Frame[]>>();
+      sampling.morphs.set(element, morph);
+    },
+    {
+      measured: measure,
+      startFrames: MORPH_START_FRAMES,
+      tailFrames: SETTLED_TAIL_FRAMES,
+    },
+  );
 }
 
 function sampledFrames(control: Locator): Promise<Frame[]> {
   return control.evaluate((element) => {
-    const morph = (window as Sampling).morphs?.get(element);
+    const morph = (window as Window & Sampling).morphs?.get(element);
     if (morph === undefined) {
       throw new Error("nothing is sampling this control");
     }
