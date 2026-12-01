@@ -17,6 +17,7 @@
     drawnAfter,
     type EdgePage,
     edgesAround,
+    isKeepingAPage,
     isSameSpread,
     type PageCell,
     spreadToHold,
@@ -240,6 +241,9 @@
   const held = $derived(
     spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
   );
+  const isKeeping = $derived(
+    isKeepingAPage(cells, drawn, { isReady, isDrawn }),
+  );
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
@@ -378,6 +382,9 @@
       stopFlying();
       flight = undefined;
     }
+    if (turned !== 0 && !settles && drawn === undefined && !isSpreadSettled) {
+      isSlow = true;
+    }
     lastPosition = at;
     lastSlide = across;
   }
@@ -385,6 +392,7 @@
   function cutTo(at: number, across: number): void {
     lastPosition = at;
     lastSlide = across;
+    drawn = undefined;
     if (flight === undefined) {
       return;
     }
@@ -679,7 +687,7 @@
   });
 
   $effect(() => {
-    if (held === undefined) {
+    if (!isKeeping) {
       return;
     }
     const waiting = setTimeout(() => {

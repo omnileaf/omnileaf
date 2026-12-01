@@ -4,6 +4,7 @@ import {
   cellsAround,
   drawnAfter,
   edgesAround,
+  isKeepingAPage,
   isSameSpread,
   type PagesState,
   spreadToHold,
@@ -282,4 +283,101 @@ test("keeps the spread drawn last past the pages", () => {
   const drawn = drawnAfter(cells, [6], pagesWhere({ ready: [], drawn: [6] }));
 
   expect(drawn).toEqual([6]);
+});
+
+test("keeps the same held spread through further turns onto pages on their way", () => {
+  const turnedOnAgain = cellsAround(SINGLES, resting(6), [2, 5, 6]);
+  const kept = { drawn: [2], isAtRest: true };
+  const pages = pagesWhere({ ready: [], drawn: [2] });
+
+  const first = spreadToHold(TURNED_FROM_2_TO_5, kept, pages);
+  const second = spreadToHold(turnedOnAgain, kept, pages);
+
+  expect(second).toBe(first);
+});
+
+test("keeps the pair drawn last while one page of the pair turned to is still on its way", () => {
+  const cells = cellsAround(PAIRS, resting(2), [1, 2, 3, 4]);
+
+  const drawn = drawnAfter(cells, [1, 2], {
+    isReady: (index) => index !== 3,
+    isDrawn: (index) => index === 1 || index === 2,
+  });
+
+  expect(drawn).toEqual([1, 2]);
+});
+
+test("drops the pair drawn last once the pair turned to has arrived with one page failed", () => {
+  const cells = cellsAround(PAIRS, resting(2), [1, 2, 3, 4]);
+
+  const drawn = drawnAfter(cells, [1, 2], {
+    isReady: () => true,
+    isDrawn: (index) => index !== 4,
+  });
+
+  expect(drawn).toBeUndefined();
+});
+
+test("has nothing drawn while a book's first page is on its way", () => {
+  const cells = cellsAround(SINGLES, resting(0), [0, 1]);
+
+  const drawn = drawnAfter(
+    cells,
+    undefined,
+    pagesWhere({ ready: [], drawn: [] }),
+  );
+
+  expect(drawn).toBeUndefined();
+});
+
+test("takes a book's first page as drawn once it is drawn", () => {
+  const cells = cellsAround(SINGLES, resting(0), [0, 1]);
+
+  const drawn = drawnAfter(
+    cells,
+    undefined,
+    pagesWhere({ ready: [], drawn: [0] }),
+  );
+
+  expect(drawn).toBe(SINGLES[0]);
+});
+
+test("keeps a page while the one turned to is on its way", () => {
+  expect(
+    isKeepingAPage(
+      TURNED_FROM_2_TO_5,
+      [2],
+      pagesWhere({ ready: [], drawn: [2] }),
+    ),
+  ).toBe(true);
+});
+
+test("counts a kept page that is no longer drawn, as it stays loaded", () => {
+  expect(
+    isKeepingAPage(
+      TURNED_FROM_2_TO_5,
+      [2],
+      pagesWhere({ ready: [], drawn: [] }),
+    ),
+  ).toBe(true);
+});
+
+test("keeps no page once the one turned to is ready", () => {
+  expect(
+    isKeepingAPage(
+      TURNED_FROM_2_TO_5,
+      [2],
+      pagesWhere({ ready: [5], drawn: [2] }),
+    ),
+  ).toBe(false);
+});
+
+test("keeps no page when nothing is drawn", () => {
+  expect(
+    isKeepingAPage(
+      TURNED_FROM_2_TO_5,
+      undefined,
+      pagesWhere({ ready: [], drawn: [] }),
+    ),
+  ).toBe(false);
 });

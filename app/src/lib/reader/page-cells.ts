@@ -90,19 +90,30 @@ export function drawnAfter(
   return target.spread.every(isDrawn) ? target.spread : undefined;
 }
 
+export function isKeepingAPage(
+  cells: readonly PageCell[],
+  drawn: Spread | undefined,
+  { isReady }: PagesState,
+): boolean {
+  const target = targetOf(cells);
+  return (
+    drawn !== undefined &&
+    target !== undefined &&
+    !target.spread.every(isReady) &&
+    !isSameSpread(drawn, target.spread)
+  );
+}
+
 export function spreadToHold(
   cells: readonly PageCell[],
   { drawn, isAtRest }: DrawnSpread,
-  { isReady, isDrawn }: PagesState,
+  pagesState: PagesState,
 ): Spread | undefined {
-  const target = targetOf(cells);
   if (
     !isAtRest ||
     drawn === undefined ||
-    target === undefined ||
-    target.spread.every(isReady) ||
-    isSameSpread(drawn, target.spread) ||
-    !drawn.every(isDrawn)
+    !isKeepingAPage(cells, drawn, pagesState) ||
+    !drawn.every(pagesState.isDrawn)
   ) {
     return undefined;
   }

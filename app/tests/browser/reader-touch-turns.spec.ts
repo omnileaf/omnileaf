@@ -6,6 +6,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   BOOK_TITLE,
+  LOADING_A_PAGE,
   NEXT_BOOK,
   NOT_STARTED,
   openLongStrip,
@@ -203,6 +204,11 @@ async function pagesStillHeld(page: Page): Promise<string[]> {
 }
 
 async function openBookWith(page: Page, look: object): Promise<void> {
+  await openBookOnItsWay(page, look);
+  await expect(shownPage(page, 14)).toBeVisible();
+}
+
+async function openBookOnItsWay(page: Page, look: object): Promise<void> {
   await page.addInitScript(
     ({ key, value, guides }) => {
       localStorage.setItem(key, value);
@@ -216,7 +222,6 @@ async function openBookWith(page: Page, look: object): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
   ).toBeAttached();
-  await expect(shownPage(page, 14)).toBeVisible();
 }
 
 function shownPage(page: Page, number: number): Locator {
@@ -413,11 +418,15 @@ async function recordUncoveredFrames(
                 return box.left <= x && x <= box.right;
               }),
           ).length;
-          const loading = document.querySelector('main [role="status"] p');
-          const isLoadingShown =
-            loading?.textContent.startsWith("Loading page") === true &&
-            loading.checkVisibility({ visibilityProperty: true });
-          window.omnileafGappedFrames?.push(isLoadingShown ? 0 : gaps);
+          const isPageStateSaid = [
+            ...document.querySelectorAll('main [role="status"]'),
+          ].some(
+            (status) =>
+              /^(Loading page|This page couldn't be shown)/.test(
+                status.textContent.trim(),
+              ) && status.checkVisibility({ visibilityProperty: true }),
+          );
+          window.omnileafGappedFrames?.push(isPageStateSaid ? 0 : gaps);
         }
         requestAnimationFrame(record);
       };
@@ -656,32 +665,67 @@ test(
 );
 
 interface FastTaps {
-  readonly way: "back" | "forward";
+  readonly way: string;
   readonly button: string;
-  readonly lastDecoded: number;
+  readonly landsOn: number;
   readonly isHeldBack: (index: number) => boolean;
+  readonly fails: (index: number) => boolean;
+  readonly opens: (page: Page) => Promise<void>;
 }
 
 const FAST_TAPS = 6;
 const FAST_TAP_GAP_MS = 150;
-const FAST_TAPS_EACH_WAY: readonly FastTaps[] = [
+const NO_PAGE_FAILS = (): boolean => false;
+
+function opensWithPageDecoded(number: number): (page: Page) => Promise<void> {
+  return async (page) => {
+    await openBookWith(page, {});
+    await expect(
+      page.getByRole("main").locator(`img[alt="Page ${String(number)}"]`),
+    ).not.toHaveClass(/invisible/);
+  };
+}
+
+const FAST_TAPS_BACK: FastTaps = {
+  way: "back",
+  button: "Previous page",
+  landsOn: 14 - FAST_TAPS,
+  isHeldBack: (index) => index < 12,
+  fails: NO_PAGE_FAILS,
+  opens: opensWithPageDecoded(13),
+};
+const FAST_TAPS_FORWARD: FastTaps = {
+  way: "forward",
+  button: "Next page",
+  landsOn: 14 + FAST_TAPS,
+  isHeldBack: (index) => index > 16,
+  fails: NO_PAGE_FAILS,
+  opens: opensWithPageDecoded(17),
+};
+const FAST_TAPS_EACH_WAY = [FAST_TAPS_BACK, FAST_TAPS_FORWARD] as const;
+const FAST_TAPS_TABLE: readonly FastTaps[] = [
+  ...FAST_TAPS_EACH_WAY,
   {
-    way: "back",
-    button: "Previous page",
-    lastDecoded: 13,
-    isHeldBack: (index) => index < 12,
+    ...FAST_TAPS_BACK,
+    way: "back across a page that fails",
+    fails: (index) => index === 12,
+    opens: (page) => openBookWith(page, {}),
   },
   {
-    way: "forward",
-    button: "Next page",
-    lastDecoded: 17,
-    isHeldBack: (index) => index > 16,
+    ...FAST_TAPS_FORWARD,
+    way: "forward before the first page is drawn",
+    isHeldBack: () => true,
+    opens: async (page) => {
+      await openBookOnItsWay(page, {});
+      await expect(page.getByText(LOADING_A_PAGE)).toBeVisible();
+    },
   },
 ];
 
 async function servePagesHeldBack(
   page: Page,
   isHeldBack: (index: number) => boolean,
+  fails: (index: number) => boolean = NO_PAGE_FAILS,
 ): Promise<() => void> {
   const arrival = Promise.withResolvers<undefined>();
   await servePages(page, async (_route, index) => {
@@ -689,28 +733,35 @@ async function servePagesHeldBack(
       await arrival.promise;
     }
   });
+  await page.route(fakeProtocolRoute("omni"), async (route) => {
+    const index = pageIndexOf(route.request().url());
+    await (index !== undefined && fails(index)
+      ? route.abort()
+      : route.fallback());
+  });
   return () => {
     arrival.resolve(undefined);
   };
 }
 
-for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
+for (const {
+  way,
+  button,
+  landsOn,
+  isHeldBack,
+  fails,
+  opens,
+} of FAST_TAPS_TABLE) {
   test(
     `never leaves the page area empty through fast instant taps ${way} onto pages still on their way`,
     { tag: "@native" },
     async ({ page }) => {
-      const letPagesArrive = await servePagesHeldBack(page, isHeldBack);
-      await openBookWith(page, {});
-      await expect(
-        page
-          .getByRole("main")
-          .locator(`img[alt="Page ${String(lastDecoded)}"]`),
-      ).not.toHaveClass(/invisible/);
+      const letPagesArrive = await servePagesHeldBack(page, isHeldBack, fails);
+      await opens(page);
       const session = await page.context().newCDPSession(page);
       const tapZone = await centreOf(
         page.getByRole("button", { name: button }),
       );
-      const landsOn = way === "back" ? 14 - FAST_TAPS : 14 + FAST_TAPS;
       await session.send("Emulation.setCPUThrottlingRate", {
         rate: CPU_SLOWDOWN,
       });
@@ -1208,40 +1259,40 @@ test.describe("a long book", { tag: "@native" }, () => {
     );
   });
 
-  for (const { layout, mostMounted } of [
+  const MOUNTED_EACH_LAYOUT = [
     { layout: "one", mostMounted: MOST_PAGES_HELD },
     { layout: "two", mostMounted: MOST_PAIR_PAGES_HELD },
-  ] as const) {
-    test(`keeps at most three pages drawn and as many held through fast instant taps back onto pages on their way, ${layout} at a time`, async ({
-      page,
-    }) => {
-      const letPagesArrive = await servePagesHeldBack(
+  ] as const;
+  for (const { layout, mostMounted } of MOUNTED_EACH_LAYOUT) {
+    for (const { way, button, isHeldBack } of FAST_TAPS_EACH_WAY) {
+      test(`keeps at most ${String(MOST_CELLS_DRAWN)} cells drawn and ${String(mostMounted)} pages mounted through fast instant taps ${way} onto pages on their way, ${layout} at a time`, async ({
         page,
-        (index) => index < 12,
-      );
-      await openBookWith(page, { layout });
-      const session = await page.context().newCDPSession(page);
-      const previous = await centreOf(
-        page.getByRole("button", { name: "Previous page" }),
-      );
-      await recordPagesHeld(page);
+      }) => {
+        const letPagesArrive = await servePagesHeldBack(page, isHeldBack);
+        await openBookWith(page, { layout });
+        const session = await page.context().newCDPSession(page);
+        const tapZone = await centreOf(
+          page.getByRole("button", { name: button }),
+        );
+        await recordPagesHeld(page);
 
-      await tapEvery(session, previous, {
-        taps: FAST_TAPS,
-        gapMs: FAST_TAP_GAP_MS,
+        await tapEvery(session, tapZone, {
+          taps: FAST_TAPS,
+          gapMs: FAST_TAP_GAP_MS,
+        });
+        await waitFrames(page, FRAMES_TO_SETTLE);
+        letPagesArrive();
+        const number = await pageNumber(page);
+        await expect
+          .poll(() => pageDrawnAtRest(page))
+          .toBeGreaterThanOrEqual(number);
+        const held = await stopRecordingPagesHeld(page);
+
+        expect(number).not.toBe(14);
+        expect(held.mostDrawn).toBeLessThanOrEqual(MOST_CELLS_DRAWN);
+        expect(held.mostMounted).toBeLessThanOrEqual(mostMounted);
       });
-      await waitFrames(page, FRAMES_TO_SETTLE);
-      letPagesArrive();
-      const number = await pageNumber(page);
-      await expect
-        .poll(() => pageDrawnAtRest(page))
-        .toBeGreaterThanOrEqual(number);
-      const held = await stopRecordingPagesHeld(page);
-
-      expect(number).toBeLessThan(14);
-      expect(held.mostDrawn).toBeLessThanOrEqual(MOST_CELLS_DRAWN);
-      expect(held.mostMounted).toBeLessThanOrEqual(mostMounted);
-    });
+    }
   }
 
   test("keeps at most three pages drawn, and the page drawn on its number, through a burst of taps", async ({

@@ -1192,13 +1192,16 @@ const DIRECTIONS = [
   { direction: "rightToLeft", next: "ArrowLeft" },
 ] as const;
 
-const SPINNER_DELAY_MS = 100;
 const LONGEST_DECODE_WAIT_MS = 250;
 const STEADY_TURN_MS = 200;
 const QUICK_TURNS = 5;
 const QUICK_TURN_GAP_MS = 60;
 const SLIDER_STEPS = 4;
-const SLIDER_STEP_MS = 150;
+const SLIDER_PACES = [
+  { pace: "steady", stepMs: 150 },
+  { pace: "quick", stepMs: 50 },
+] as const;
+const TURNS_BEFORE_THE_LAYOUT_CHANGES = 5;
 
 for (const { direction, next } of DIRECTIONS) {
   test.describe(`a book read ${direction}`, () => {
@@ -1300,11 +1303,10 @@ test("says a page is on its way as soon as the page kept up is let go, though th
   await expect(anyPage(page, 14)).toHaveCount(0);
 });
 
-test("says a page is on its way, not the page before, through a steady drag of the slider", async ({
-  page,
-}) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+async function dragSliderOnePageAtATime(
+  page: Page,
+  stepMs: number,
+): Promise<void> {
   const track = await page.getByRole("slider", { name: "Page" }).boundingBox();
   if (track === null) {
     throw new Error("the page slider is not on screen");
@@ -1312,20 +1314,78 @@ test("says a page is on its way, not the page before, through a steady drag of t
   const y = track.y + track.height / 2;
   const atPage = (number: number): number =>
     track.x + (track.width * (number - 1)) / (PAGE_COUNT - 1);
-
   await page.mouse.move(atPage(14), y);
   await page.mouse.down();
   for (let step = 1; step <= SLIDER_STEPS; step += 1) {
     await page.mouse.move(atPage(14 + step), y);
-    await page.clock.runFor(SLIDER_STEP_MS);
+    await page.clock.runFor(stepMs);
   }
+}
 
-  await expect(loadingSaid(page)).toHaveCount(1);
-  await expect(anyPage(page, 14)).toBeHidden();
-  await page.mouse.up();
+for (const { pace, stepMs } of SLIDER_PACES) {
+  test(`says a page is on its way, not the page before, through a ${pace} drag of the slider`, async ({
+    page,
+  }) => {
+    await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+    await pauseTheClock(page);
+
+    await dragSliderOnePageAtATime(page, stepMs);
+    await expectOnPage(page, 14 + SLIDER_STEPS);
+    const draggedForMs = SLIDER_STEPS * stepMs;
+    if (draggedForMs < LONGEST_DECODE_WAIT_MS) {
+      await expect(anyPage(page, 14)).toBeVisible();
+      await expect(loadingSaid(page)).toHaveCount(0);
+      await page.clock.runFor(LONGEST_DECODE_WAIT_MS - draggedForMs);
+    }
+
+    await expect(loadingSaid(page)).toHaveText([
+      `Loading page ${String(14 + SLIDER_STEPS)}`,
+    ]);
+    await expect(anyPage(page, 14)).toHaveCount(0);
+    await page.mouse.up();
+  });
+}
+
+test("lets go of the page kept up as soon as the layout changes", async ({
+  page,
+}) => {
+  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+  await pauseTheClock(page);
+  for (let turn = 0; turn < TURNS_BEFORE_THE_LAYOUT_CHANGES; turn += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expectOnPage(page, 14 + TURNS_BEFORE_THE_LAYOUT_CHANGES);
+  await expect(anyPage(page, 14)).toBeVisible();
+
+  await page.getByRole("button", { name: "Show the controls" }).click();
+  await page.getByRole("button", { name: /^Two pages/ }).click();
+
+  await expect(anyPage(page, 14)).toHaveCount(0);
 });
 
-test("keeps no failed page up while the next one is on its way", async ({
+test("lets go of the page kept up a moment after it was kept, though a drag moved the pages meanwhile", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openBookWith(
+    page,
+    { pageTurn: "slide" },
+    { pageArrives: neverFrom(15) },
+  );
+  await pauseTheClock(page);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expectOnPage(page, 16);
+
+  await dragBy(page, -SHORT_DRAG_PX);
+  await page.mouse.up();
+  await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
+
+  await expect(loadingSaid(page)).toHaveText(["Loading page 16"]);
+  await expect(anyPage(page, 14)).toHaveCount(0);
+});
+
+test("says at once that the page after a failed one is on its way, keeping no failed page up", async ({
   page,
 }) => {
   await openBookWith(
@@ -1344,10 +1404,6 @@ test("keeps no failed page up while the next one is on its way", async ({
   await expectOnPage(page, 16);
 
   await expect(anyPage(page, 15)).toBeHidden();
-  await expect(
-    page.getByRole("main").locator("[data-page-loading]"),
-  ).toBeVisible();
-  await page.clock.runFor(SPINNER_DELAY_MS);
   await expect(loadingSaid(page)).toHaveText(["Loading page 16"]);
 });
 
