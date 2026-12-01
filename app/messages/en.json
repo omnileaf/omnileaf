@@ -312,7 +312,7 @@
   "library_tabs_deleted": "{tab} deleted",
   "library_tabs_rename_failed": "Couldn't rename {tab}. Try again.",
   "library_tabs_delete_failed": "Couldn't delete {tab}. Try again.",
-  "library_tabs_arrange_failed": "Couldn't keep the order of the tabs. Try again.",
+  "library_tabs_arrange_failed": "Couldn't change the tabs. Try again.",
   "library_tabs_category_count": [
     {
       "declarations": [

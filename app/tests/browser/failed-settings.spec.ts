@@ -147,7 +147,7 @@ test.describe("library tabs the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't keep the order of the tabs. Try again.",
+      "Couldn't change the tabs. Try again.",
       reports,
     );
     await expect.poll(() => rowNames(page)).toEqual(before);
