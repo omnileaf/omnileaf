@@ -45,6 +45,7 @@ class SystemReducedMotionPlugin(
 
     override fun onDestroy(activity: AppCompatActivity) {
         stopObserving()
+        changes = null
     }
 
     private fun observe(following: ReducedMotionChanges) {
