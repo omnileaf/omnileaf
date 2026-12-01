@@ -24,8 +24,14 @@ detekt {
     config.setFrom(isolated.rootProject.projectDirectory.file("config/detekt/detekt.yml"))
 }
 
+val oneDetektAtATime =
+    gradle.sharedServices.registerIfAbsent("oneDetektAtATime", OneDetektAtATime::class) {
+        maxParallelUsages = 1
+    }
+
 tasks.withType<Detekt>().configureEach {
     exclude(tauriGeneratedSources)
+    usesService(oneDetektAtATime)
 }
 
 extensions.configure<CommonExtension> {
