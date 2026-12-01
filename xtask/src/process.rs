@@ -13,6 +13,11 @@ use crate::{
 
 pub(crate) trait Machine {
     fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String>;
+
+    fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
+        self.stdout_of(program, args)
+            .ok_or_else(|| "the command failed".to_owned())
+    }
 }
 
 pub(crate) struct Process {
@@ -75,6 +80,28 @@ impl Machine for Process {
             .ok()
             .filter(|output| output.status.success())?;
         Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
+        let output = command_for(program)
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .map_err(|error| error.to_string())?;
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+        if output.status.success() {
+            return Ok(text(&output.stdout));
+        }
+        let reason = [text(&output.stderr), text(&output.stdout)]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        Err(if reason.is_empty() {
+            output.status.to_string()
+        } else {
+            reason
+        })
     }
 }
 

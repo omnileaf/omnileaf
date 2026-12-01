@@ -111,7 +111,10 @@
   >
     <span
       data-continue-cover
-      class="relative row-span-4 flex aspect-cover items-center justify-center self-start overflow-hidden rounded-native-cover bg-chip text-muted inline-native-continue-cover"
+      class={[
+        "relative row-span-4 flex aspect-cover items-center justify-center self-start overflow-hidden rounded-native-cover bg-chip text-muted inline-native-continue-cover",
+        cover.kind === "standIn" && "android:max-medium:bg-background",
+      ]}
     >
       {#if cover.kind === "none"}
         <BookImage size={NO_COVER_ICON_SIZE} aria-hidden="true" />

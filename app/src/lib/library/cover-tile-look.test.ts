@@ -371,7 +371,7 @@ test("tints Android's badges for the dark theme", async () => {
 
   expect([look.badge.fill, look.badge.label]).toEqual([
     "rgb(120, 217, 159)",
-    "rgb(0, 57, 29)",
+    "rgb(31, 72, 51)",
   ]);
 });
 

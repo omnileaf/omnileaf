@@ -424,6 +424,36 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     ).toBeVisible();
     expect((await boxOf(firstEntry)).y).toBe(entryBefore.y);
   });
+
+  test("closes the search and clears it on back, and leaves History on the next back", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Search History" }).click();
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.fill("Volume 4");
+    await expect(field).toHaveValue("Volume 4");
+
+    await page.goBack();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "History" }),
+    ).toBeVisible();
+    await expect(field).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe("/history");
+    await page.getByRole("button", { name: "Search History" }).click();
+    await expect(
+      page.getByRole("searchbox", { name: "Search History" }),
+    ).toHaveValue("");
+
+    await page.goBack();
+    await expect(
+      page.getByRole("searchbox", { name: "Search History" }),
+    ).toBeHidden();
+    await page.goBack();
+
+    expect(page.url()).toBe("about:blank");
+  });
 });
 
 test.describe("History on an Android tablet", { tag: "@native" }, () => {

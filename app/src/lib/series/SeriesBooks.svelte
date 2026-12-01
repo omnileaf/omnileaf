@@ -40,7 +40,7 @@
   import type { SeriesBookCommands } from "./series-book-commands";
   import BookTable from "./BookTable.svelte";
   import { Selection } from "#lib/page/selection.svelte.ts";
-  import { endsOnBack } from "#lib/page/selection-back.svelte.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import BarControls from "./BarControls.svelte";
   import { type BarControl, PHONE_PICKING } from "./phone-picking";
   import PickingToolbar from "./PickingToolbar.svelte";
