@@ -77,8 +77,8 @@
       icon: Folder,
       iconName: "folder",
       label: m.permissions_folders(),
-      description: foldersDescription(data.linkedFolders),
-      state: foldersState(data.linkedFolders),
+      description: foldersDescription(data.folderCount),
+      state: foldersState(data.folderCount),
     },
     {
       icon: Bell,

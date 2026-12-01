@@ -28,32 +28,32 @@ export async function linkedFolderCount(): Promise<LinkedFolderCount> {
   return folders.kind === "loaded" ? folders.linked.length : undefined;
 }
 
-export function permissionsSummary(linked: LinkedFolderCount): string {
-  if (linked === undefined) {
+export function permissionsSummary(count: LinkedFolderCount): string {
+  if (count === undefined) {
     return "";
   }
-  return linked > 0
+  return count > 0
     ? m.permissions_summary_folders_allowed()
     : m.permissions_summary_nothing_asked();
 }
 
 export function foldersState(
-  linked: LinkedFolderCount,
+  count: LinkedFolderCount,
 ): PermissionState | undefined {
-  if (linked === undefined) {
+  if (count === undefined) {
     return undefined;
   }
-  return linked > 0 ? "allowed" : "notAsked";
+  return count > 0 ? "allowed" : "notAsked";
 }
 
 export function foldersDescription(
-  linked: LinkedFolderCount,
+  count: LinkedFolderCount,
 ): string | undefined {
-  if (linked === undefined) {
+  if (count === undefined) {
     return undefined;
   }
-  return linked > 0
-    ? m.settings_folder_count({ count: linked })
+  return count > 0
+    ? m.settings_folder_count({ count })
     : m.permissions_folders_none();
 }
 
