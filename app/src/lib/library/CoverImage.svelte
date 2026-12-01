@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+
   import type { CoverUrl } from "./cover-url";
   import type { ShownCover } from "./series-look";
 
@@ -24,8 +26,10 @@
   <div
     aria-hidden="true"
     class={[
-      "absolute inset-none bg-stand-in-pattern",
+      "absolute inset-none flex items-center justify-center text-muted bg-stand-in-pattern android:max-medium:bg-transparent android:max-medium:bg-none",
       isBlurred && "scale-110 blur-glass",
     ]}
-  ></div>
+  >
+    <Icon name="book" class="hidden android:max-medium:block" />
+  </div>
 {/if}

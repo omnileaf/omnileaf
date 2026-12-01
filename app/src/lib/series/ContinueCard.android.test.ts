@@ -9,11 +9,16 @@ import type {
   SeriesBook,
   SeriesOverview,
 } from "#lib/ipc/bindings.ts";
+import type { ShownCover } from "#lib/library/series-look.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import ContinueCardHarness from "./ContinueCardHarness.svelte";
 
 const PHONE = { width: 400, height: 800 } as const;
+const STAND_IN: ShownCover = { kind: "standIn" };
+const CONTINUE_WELL_WIDTH = 64;
+const BOOK_SIZE = 24;
+const LIGHT_MUTED = "rgb(88, 97, 90)";
 
 const BOOK: SeriesBook = {
   id: "0190a3e4-0000-8000-8000-0000000000b1" as SeriesBook["id"],
@@ -219,4 +224,77 @@ test("says the page of a long strip's chapter whose pages aren't counted", async
   await expect
     .element(screen.getByText("Chapter 138, page 1", { exact: true }))
     .toBeVisible();
+});
+
+interface ContinueWell {
+  readonly fill: string;
+  readonly width: number;
+  readonly book: {
+    readonly display: string;
+    readonly colour: string;
+    readonly size: readonly [number, number];
+    readonly offCentre: readonly [number, number];
+  };
+}
+
+async function continueWellOn(
+  platform: Platform,
+  cover: ShownCover,
+): Promise<ContinueWell> {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform(platform);
+  await render(ContinueCardHarness, { overview: OVERVIEW, cover });
+  const well = document.querySelector<HTMLElement>("[data-continue-cover]");
+  if (well === null) {
+    throw new Error("the card drew no cover well");
+  }
+  const book = well.querySelector<HTMLElement>("[data-icon=book]");
+  const behind = well.getBoundingClientRect();
+  const drawn = book?.getBoundingClientRect();
+  return {
+    fill: getComputedStyle(well).backgroundColor,
+    width: behind.width,
+    book: {
+      display: book === null ? "absent" : getComputedStyle(book).display,
+      colour: book === null ? "" : getComputedStyle(book).color,
+      size: [drawn?.width ?? 0, drawn?.height ?? 0],
+      offCentre: [
+        Math.round(
+          (drawn?.x ?? 0) +
+            (drawn?.width ?? 0) / 2 -
+            (behind.x + behind.width / 2),
+        ),
+        Math.round(
+          (drawn?.y ?? 0) +
+            (drawn?.height ?? 0) / 2 -
+            (behind.y + behind.height / 2),
+        ),
+      ],
+    },
+  };
+}
+
+test("sets a stand-in cover in the page colour on an Android phone's continue card, with the book in its middle", async () => {
+  const well = await continueWellOn("android", STAND_IN);
+
+  expect(well).toEqual({
+    fill: getComputedStyle(document.body).backgroundColor,
+    width: CONTINUE_WELL_WIDTH,
+    book: {
+      display: "block",
+      colour: LIGHT_MUTED,
+      size: [BOOK_SIZE, BOOK_SIZE],
+      offCentre: [0, 0],
+    },
+  });
+});
+
+test("keeps an iPhone's stand-in well in the fill of its missing-cover well, with no book", async () => {
+  const missing = await continueWellOn("ios", { kind: "none" });
+  document.body.replaceChildren();
+
+  const standIn = await continueWellOn("ios", STAND_IN);
+
+  expect([standIn.fill, standIn.book.display]).toEqual([missing.fill, "none"]);
 });

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   mainNavigationLink,
   openLibraryPage,
-  useAppSession,
+  describeOnEmulator,
 } from "./app-session.ts";
 import { type Session, xpath } from "./webdriver.ts";
 
@@ -36,55 +36,58 @@ const ALLOW_ACCESS = xpath("//*[@resource-id='android:id/button1']");
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+describeOnEmulator("home folder", (appSession) => {
+  async function adbShell(command: string): Promise<void> {
+    await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });
+  }
 
-async function adbShell(command: string): Promise<void> {
-  await run("adb", ["shell", command], { timeout: ADB_TIMEOUT_MS });
-}
+  /** The picker opens at the top of the storage on some phones and in Documents on others, and it asks for the grant before it hands the tree back. */
+  async function pickHomeFolder(session: Session): Promise<void> {
+    await session.inNativeContext(async () => {
+      const listed = await session.findWithin(
+        PICKED_FOLDER,
+        FOLDER_LISTED_TIMEOUT_MS,
+      );
+      if (listed === undefined) {
+        await (
+          await session.waitFor(DOCUMENTS_FOLDER, PICKER_TIMEOUT_MS)
+        ).click();
+      }
+      await (await session.waitFor(PICKED_FOLDER, PICKER_TIMEOUT_MS)).click();
+      await (await session.waitFor(USE_THIS_FOLDER, PICKER_TIMEOUT_MS)).click();
+      await (await session.waitFor(ALLOW_ACCESS, PICKER_TIMEOUT_MS)).click();
+    });
+  }
 
-/** The picker opens at the top of the storage on some phones and in Documents on others, and it asks for the grant before it hands the tree back. */
-async function pickHomeFolder(session: Session): Promise<void> {
-  await session.inNativeContext(async () => {
-    const listed = await session.findWithin(
-      PICKED_FOLDER,
-      FOLDER_LISTED_TIMEOUT_MS,
-    );
-    if (listed === undefined) {
-      await (
-        await session.waitFor(DOCUMENTS_FOLDER, PICKER_TIMEOUT_MS)
-      ).click();
-    }
-    await (await session.waitFor(PICKED_FOLDER, PICKER_TIMEOUT_MS)).click();
-    await (await session.waitFor(USE_THIS_FOLDER, PICKER_TIMEOUT_MS)).click();
-    await (await session.waitFor(ALLOW_ACCESS, PICKER_TIMEOUT_MS)).click();
+  async function openLibrarySettings(): Promise<void> {
+    await openLibraryPage(appSession());
+    await (await appSession().waitFor(SETTINGS_LINK)).click();
+    await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
+  }
+
+  beforeAll(async () => {
+    await adbShell(`rm -rf '${HOME_FOLDER_PATH}'`);
+    await adbShell(`mkdir -p '${HOME_FOLDER_PATH}'`);
   });
-}
 
-async function openLibrarySettings(): Promise<void> {
-  await openLibraryPage(appSession());
-  await (await appSession().waitFor(SETTINGS_LINK)).click();
-  await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
-}
+  afterAll(async () => {
+    await adbShell(`rm -rf '${HOME_FOLDER_PATH}'`);
+  });
 
-beforeAll(async () => {
-  await adbShell(`rm -rf '${HOME_FOLDER_PATH}'`);
-  await adbShell(`mkdir -p '${HOME_FOLDER_PATH}'`);
+  test(
+    "picks the home folder through the picker",
+    async () => {
+      await openLibrarySettings();
+
+      await (await appSession().waitFor(HOME_FOLDER_ROW)).click();
+      await pickHomeFolder(appSession());
+
+      const moved = await appSession().waitFor(
+        MOVED_HOME_PLACE,
+        MOVE_TIMEOUT_MS,
+      );
+      expect(await moved.text()).toContain(PICKED_PLACE_SUFFIX);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
-
-afterAll(async () => {
-  await adbShell(`rm -rf '${HOME_FOLDER_PATH}'`);
-});
-
-test(
-  "picks the home folder through the picker",
-  async () => {
-    await openLibrarySettings();
-
-    await (await appSession().waitFor(HOME_FOLDER_ROW)).click();
-    await pickHomeFolder(appSession());
-
-    const moved = await appSession().waitFor(MOVED_HOME_PLACE, MOVE_TIMEOUT_MS);
-    expect(await moved.text()).toContain(PICKED_PLACE_SUFFIX);
-  },
-  TEST_TIMEOUT_MS,
-);
