@@ -19,6 +19,8 @@ pub(crate) const ANDROID_SERIAL: &str = "ANDROID_SERIAL";
 pub(crate) const SIMULATOR_UDID: &str = "OMNILEAF_SIMULATOR_UDID";
 pub(crate) const ALLOWED_PHYSICAL_SERIAL: &str = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 pub(crate) const ALLOW_PHYSICAL_FLAG: &str = "--allow-physical-device";
+pub(crate) const ANDROID_APK: &str =
+    "app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk";
 
 const BOOT_TIMEOUT: Duration = Duration::from_secs(300);
 const BOOT_POLL: Duration = Duration::from_secs(2);
@@ -155,15 +157,19 @@ pub(crate) enum DeviceAction<'a> {
 }
 
 pub(crate) fn announcement(device: &Device, serial: &str, action: &DeviceAction) -> String {
-    let (label, session_data) = match device.kind {
-        Kind::AndroidEmulator | Kind::IosSimulator => ("emulator", "clear"),
-        Kind::AndroidDevice | Kind::IosDevice => ("physical device", "keep"),
+    let is_physical = device.kind == Kind::AndroidDevice;
+    let label = if is_physical {
+        "physical device"
+    } else {
+        "emulator"
     };
-    let what = match action {
-        DeviceAction::RunAppTests => format!(
-            "install the debug app and run the app tests, whose Appium sessions {session_data} its data"
-        ),
-        DeviceAction::RemoveApp { identifier } => {
+    let what = match (action, is_physical) {
+        (DeviceAction::RunAppTests, false) => {
+            "install the debug app and run the app tests, whose Appium sessions clear its data"
+                .to_owned()
+        }
+        (DeviceAction::RunAppTests, true) => "install the debug build over the app with adb install -r, which never uninstalls it, then run the app tests that do not write into the app's data; they still add the sample library folder and change system settings such as display size, volume and language".to_owned(),
+        (DeviceAction::RemoveApp { identifier }, _) => {
             format!("uninstall {identifier}, which deletes its data")
         }
     };
@@ -246,6 +252,22 @@ pub(crate) fn usable(device: &Device) -> Result<Pick<'_>, NoTestDevice> {
     }
 }
 
+pub(crate) fn ready_serial(
+    machine: &impl Machine,
+    toolchain: &android::Toolchain,
+    picked: &Pick<'_>,
+) -> anyhow::Result<String> {
+    let serial = match picked {
+        Pick::Ready(device) => device
+            .id
+            .clone()
+            .with_context(|| format!("find the serial of {}", device.name))?,
+        Pick::Boot(device) => boot_emulator(machine, toolchain, &device.name)?,
+    };
+    wait_until_booted(machine, toolchain, &serial)?;
+    Ok(serial)
+}
+
 pub(crate) fn ready_android(
     machine: &impl Machine,
     toolchain: &android::Toolchain,
@@ -253,17 +275,9 @@ pub(crate) fn ready_android(
     physical: PhysicalDevices,
 ) -> anyhow::Result<AndroidTestDevice> {
     let devices = devices::android_devices(machine, toolchain);
-    let (serial, device) = match pick_android(&devices, chosen, physical)? {
-        Pick::Ready(device) => (
-            device
-                .id
-                .clone()
-                .with_context(|| format!("find the serial of {}", device.name))?,
-            device,
-        ),
-        Pick::Boot(device) => (boot_emulator(machine, toolchain, &device.name)?, device),
-    };
-    wait_until_booted(machine, toolchain, &serial)?;
+    let picked = pick_android(&devices, chosen, physical)?;
+    let serial = ready_serial(machine, toolchain, &picked)?;
+    let (Pick::Ready(device) | Pick::Boot(device)) = picked;
     announce(&announcement(device, &serial, &DeviceAction::RunAppTests));
     let abi = devices::adb_on(machine, &toolchain.adb(), &serial, CPU_ABI)
         .with_context(|| format!("read the ABI of {serial}"))?;
@@ -273,6 +287,38 @@ pub(crate) fn ready_android(
         serial,
         target,
         kind: device.kind,
+    })
+}
+
+pub(crate) fn session_env(kind: Kind, serial: &str) -> Vec<(&'static str, String)> {
+    let allowance =
+        (kind == Kind::AndroidDevice).then(|| (ALLOWED_PHYSICAL_SERIAL, serial.to_owned()));
+    allowance
+        .into_iter()
+        .chain([(ANDROID_SERIAL, serial.to_owned())])
+        .collect()
+}
+
+pub(crate) fn install_over_app(
+    machine: &impl Machine,
+    toolchain: &android::Toolchain,
+    serial: &str,
+    apk: &Path,
+) -> anyhow::Result<()> {
+    let apk_path = apk
+        .to_str()
+        .with_context(|| format!("read the path {}", apk.display()))?;
+    devices::adb_on(
+        machine,
+        &toolchain.adb(),
+        serial,
+        &["install", "-r", apk_path],
+    )
+    .map(drop)
+    .with_context(|| {
+        format!(
+            "adb install -r of {apk_path} on {serial} failed; the installed app was left as it was"
+        )
     })
 }
 
@@ -712,9 +758,86 @@ mod tests {
             lines,
             [
                 "==> Pixel_10_Pro (emulator-5554, emulator): install the debug app and run the app tests, whose Appium sessions clear its data",
-                "==> Test Pixel (R5CX20TESTA, physical device): install the debug app and run the app tests, whose Appium sessions keep its data",
+                "==> Test Pixel (R5CX20TESTA, physical device): install the debug build over the app with adb install -r, which never uninstalls it, then run the app tests that do not write into the app's data; they still add the sample library folder and change system settings such as display size, volume and language",
                 "==> Test Pixel (R5CX20TESTA, physical device): uninstall app.example, which deletes its data",
             ]
+        );
+    }
+
+    #[test]
+    fn hands_the_serial_to_the_tests_and_the_allowance_only_for_a_phone() {
+        let emulator = session_env(Kind::AndroidEmulator, "emulator-5554");
+        let phone = session_env(Kind::AndroidDevice, SERIAL);
+
+        assert_eq!(
+            (emulator, phone),
+            (
+                vec![(ANDROID_SERIAL, "emulator-5554".to_owned())],
+                vec![
+                    (ALLOWED_PHYSICAL_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_SERIAL, SERIAL.to_owned())
+                ]
+            )
+        );
+    }
+
+    struct InstallMachine {
+        installs: bool,
+        calls: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl Machine for InstallMachine {
+        fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
+            let name = Path::new(program).file_name()?.to_string_lossy();
+            self.calls
+                .borrow_mut()
+                .push(format!("{name} {}", args.join(" ")));
+            self.installs.then(|| "Success\n".to_owned())
+        }
+    }
+
+    fn toolchain() -> android::Toolchain {
+        android::Toolchain {
+            sdk: std::path::PathBuf::from("/sdk"),
+            ndk: android::NdkSearch::NoneInstalled,
+        }
+    }
+
+    #[test]
+    fn installs_the_build_over_the_app_without_uninstalling_it() {
+        let machine = InstallMachine {
+            installs: true,
+            calls: std::cell::RefCell::default(),
+        };
+
+        let installed =
+            install_over_app(&machine, &toolchain(), SERIAL, Path::new("/work/app.apk"));
+
+        assert_eq!(
+            (installed.is_ok(), machine.calls.into_inner()),
+            (
+                true,
+                vec![format!("adb -s {SERIAL} install -r /work/app.apk")]
+            )
+        );
+    }
+
+    #[test]
+    fn stops_without_uninstalling_when_the_phone_refuses_the_install() {
+        let machine = InstallMachine {
+            installs: false,
+            calls: std::cell::RefCell::default(),
+        };
+
+        let installed =
+            install_over_app(&machine, &toolchain(), SERIAL, Path::new("/work/app.apk"));
+
+        assert_eq!(
+            (installed.is_err(), machine.calls.into_inner()),
+            (
+                true,
+                vec![format!("adb -s {SERIAL} install -r /work/app.apk")]
+            )
         );
     }
 }

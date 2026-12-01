@@ -370,7 +370,7 @@ fn run_dev(
     let root = workspace::root();
     let mut desktop_data = None;
     if let Some(physical) = fresh {
-        fresh::clear_phones(&root, &platforms, &devices, physical)?;
+        fresh::clear_phones(&root, &platforms, &devices, chosen, physical)?;
         if platforms.contains(&dev::Platform::Desktop) {
             desktop_data = Some(fresh::start_desktop_data(&root)?);
         }
@@ -436,15 +436,22 @@ fn ready_for_android_tests(
         format!("find the NDK's clang for this {arch} {os} host; the NDK ships it only for x86_64 Linux, macOS and Windows")
     })?;
     let device = test_device::ready_android(&process, &toolchain, chosen, physical)?;
-    test_device::build_android_app(&workspace::root(), device.target)?;
-    let process = match device.kind {
-        Kind::AndroidDevice => {
-            process.with_step_env(test_device::ALLOWED_PHYSICAL_SERIAL, device.serial.clone())
-        }
-        Kind::AndroidEmulator | Kind::IosDevice | Kind::IosSimulator => process,
-    };
+    let root = workspace::root();
+    test_device::build_android_app(&root, device.target)?;
+    if device.kind == Kind::AndroidDevice {
+        test_device::install_over_app(
+            &process,
+            &toolchain,
+            &device.serial,
+            &root.join(test_device::ANDROID_APK),
+        )?;
+    }
+    let process = test_device::session_env(device.kind, &device.serial)
+        .into_iter()
+        .fold(process, |process, (key, value)| {
+            process.with_step_env(key, value)
+        });
     Ok(process
-        .with_step_env(test_device::ANDROID_SERIAL, device.serial)
         .with_step_env(android::ANDROID_HOME, toolchain.sdk)
         .with_step_env(android::LINT_CC, compilers.cc)
         .with_step_env(android::LINT_AR, compilers.ar))

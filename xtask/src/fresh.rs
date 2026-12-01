@@ -88,7 +88,8 @@ struct TauriConfig {
 pub(crate) fn clear_phones(
     root: &Path,
     platforms: &[Platform],
-    chosen: &Devices,
+    settled: &Devices,
+    typed: &Devices,
     physical: PhysicalDevices,
 ) -> anyhow::Result<()> {
     let config_path = root.join(TAURI_CONFIG);
@@ -99,45 +100,35 @@ pub(crate) fn clear_phones(
     if platforms.contains(&Platform::Android) {
         let toolchain = android::Toolchain::locate(|key| env::var_os(key), env::consts::OS)
             .context("find the Android SDK; cargo xtask doctor shows how to install it")?;
-        clear_android(
-            &machine,
-            &toolchain,
-            chosen.android.as_deref(),
-            &identifier,
-            physical,
-        )?;
+        let choice = AndroidChoice {
+            settled: settled.android.as_deref(),
+            typed: typed.android.as_deref(),
+        };
+        clear_android(&machine, &toolchain, &choice, &identifier, physical)?;
     }
     if platforms.contains(&Platform::Ios) {
-        clear_ios(&machine, chosen.ios.as_deref(), &identifier)?;
+        clear_ios(&machine, settled.ios.as_deref(), &identifier)?;
     }
     Ok(())
+}
+
+struct AndroidChoice<'a> {
+    settled: Option<&'a str>,
+    typed: Option<&'a str>,
 }
 
 fn clear_android(
     machine: &impl Machine,
     toolchain: &android::Toolchain,
-    chosen: Option<&str>,
+    choice: &AndroidChoice<'_>,
     identifier: &str,
     physical: PhysicalDevices,
 ) -> anyhow::Result<()> {
     let devices = devices::android_devices(machine, toolchain);
-    let (serial, device) = match pick(&devices, chosen)? {
-        Pick::Ready(device) => {
-            test_device::permit_physical(device, chosen, physical)?;
-            (
-                device
-                    .id
-                    .clone()
-                    .with_context(|| format!("find the serial of {}", device.name))?,
-                device,
-            )
-        }
-        Pick::Boot(device) => {
-            let serial = test_device::boot_emulator(machine, toolchain, &device.name)?;
-            test_device::wait_until_booted(machine, toolchain, &serial)?;
-            (serial, device)
-        }
-    };
+    let picked = pick(&devices, choice.settled)?;
+    let (Pick::Ready(device) | Pick::Boot(device)) = picked;
+    test_device::permit_physical(device, choice.typed, physical)?;
+    let serial = test_device::ready_serial(machine, toolchain, &picked)?;
     let adb = toolchain.adb();
     let is_installed =
         devices::adb_on(machine, &adb, &serial, &["shell", "pm", "path", identifier])
@@ -216,7 +207,7 @@ pub(crate) fn desktop_data_folder(root: &Path, run: u64) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devices::Kind;
+    use crate::{device_choice, devices::Kind};
 
     #[test]
     fn keeps_a_fresh_desktop_run_s_data_in_its_own_folder_under_target() {
@@ -334,6 +325,22 @@ mod tests {
         calls: std::cell::RefCell<Vec<String>>,
     }
 
+    impl RecordingMachine {
+        fn new() -> Self {
+            Self {
+                calls: std::cell::RefCell::default(),
+            }
+        }
+
+        fn uninstalls(&self) -> usize {
+            self.calls
+                .borrow()
+                .iter()
+                .filter(|call| call.contains("uninstall"))
+                .count()
+        }
+    }
+
     impl Machine for RecordingMachine {
         fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
             let name = Path::new(program).file_name()?.to_string_lossy();
@@ -344,6 +351,9 @@ mod tests {
                 ("adb", ["devices", "-l"]) => Some(
                     "List of devices attached\nR5CX20TESTA device model:Pixel_Test\n".to_owned(),
                 ),
+                ("adb", ["-s", _, "shell", "getprop", "sys.boot_completed"]) => {
+                    Some("1\n".to_owned())
+                }
                 ("adb", ["-s", _, "shell", "pm", ..]) => {
                     Some("package:/data/app/base.apk".to_owned())
                 }
@@ -360,47 +370,46 @@ mod tests {
         }
     }
 
-    fn uninstalls(machine: &RecordingMachine) -> usize {
-        machine
-            .calls
-            .borrow()
-            .iter()
-            .filter(|call| call.contains("uninstall"))
-            .count()
+    fn clear(
+        machine: &RecordingMachine,
+        settled: Option<&str>,
+        typed: Option<&str>,
+        physical: PhysicalDevices,
+    ) -> anyhow::Result<()> {
+        let choice = AndroidChoice { settled, typed };
+        clear_android(machine, &toolchain(), &choice, "app.example", physical)
     }
 
     #[test]
     fn leaves_a_phone_alone_unless_it_is_named_by_serial_with_the_flag() {
-        let machine = RecordingMachine {
-            calls: std::cell::RefCell::default(),
-        };
+        let machine = RecordingMachine::new();
 
         let refused = [
             (None, PhysicalDevices::Allowed),
             (Some("R5CX20TESTA"), PhysicalDevices::Refused),
             (Some("Pixel Test"), PhysicalDevices::Allowed),
         ]
-        .map(|(chosen, physical)| {
-            clear_android(&machine, &toolchain(), chosen, "app.example", physical).is_err()
-        });
+        .map(|(typed, physical)| clear(&machine, Some("R5CX20TESTA"), typed, physical).is_err());
 
-        assert_eq!((refused, uninstalls(&machine)), ([true; 3], 0));
+        assert_eq!((refused, machine.uninstalls()), ([true; 3], 0));
     }
 
     #[test]
-    fn removes_the_app_from_a_phone_named_by_serial_with_the_flag() {
-        let machine = RecordingMachine {
-            calls: std::cell::RefCell::default(),
-        };
+    fn removes_the_app_from_a_phone_typed_by_serial_after_settle_names_it() {
+        let machine = RecordingMachine::new();
+        let listed = devices::android_devices(&machine, &toolchain());
+        let settled = device_choice::settle("Android", &listed, Some("R5CX20TESTA")).unwrap();
 
-        let cleared = clear_android(
+        let cleared = clear(
             &machine,
-            &toolchain(),
+            Some(&settled),
             Some("R5CX20TESTA"),
-            "app.example",
             PhysicalDevices::Allowed,
         );
 
-        assert_eq!((cleared.is_ok(), uninstalls(&machine)), (true, 1));
+        assert_eq!(
+            (settled.as_str(), cleared.is_ok(), machine.uninstalls()),
+            ("Pixel Test", true, 1)
+        );
     }
 }
