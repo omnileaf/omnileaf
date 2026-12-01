@@ -3,8 +3,7 @@ import { Linter } from "eslint";
 import type { Plugin } from "vite";
 
 import { NEWEST_ECMASCRIPT } from "./browser-floor.ts";
-
-const CLIENT_ENVIRONMENT = "client";
+import { ON_THE_CLIENT_BUILD } from "./client-build.ts";
 
 const linter = new Linter({ configType: "flat" });
 
@@ -59,9 +58,7 @@ export function newerThanTheFloor(code: string): string[] {
 export function ecmascriptFloor(): Plugin {
   return {
     name: "omnileaf:ecmascript-floor",
-    apply: "build",
-    applyToEnvironment: (environment) =>
-      environment.name === CLIENT_ENVIRONMENT,
+    ...ON_THE_CLIENT_BUILD,
     generateBundle(_options, bundle) {
       const problems = Object.values(bundle).flatMap((output) =>
         output.type === "chunk"

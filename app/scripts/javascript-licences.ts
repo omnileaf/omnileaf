@@ -15,6 +15,7 @@ import {
   type ShippedPackage,
   shippedFilesOf,
 } from "../src/lib/licences/shipped-packages.ts";
+import { ON_THE_CLIENT_BUILD } from "./client-build.ts";
 
 export type LicencesMode = "verify" | "write";
 
@@ -22,8 +23,6 @@ const APP_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CATALOGUE = "src/lib/licences/javascript.json";
 const LICENCE_FILE = /^(?:licen[cs]e|copying)(?:[._-]|$)/i;
 const SPDX_DOCUMENT = /\.spdx$/i;
-const CLIENT_ENVIRONMENT = "client";
-
 /** Packages whose code reaches the bundle without a module import: Tailwind's base styles and Paraglide's generated runtime. */
 const EMBEDDED_PACKAGES = ["tailwindcss", "@inlang/paraglide-js"] as const;
 
@@ -94,9 +93,7 @@ async function committedCatalogue(path: string): Promise<string | undefined> {
 export function javascriptLicences(mode: LicencesMode): Plugin {
   return {
     name: "omnileaf:javascript-licences",
-    apply: "build",
-    applyToEnvironment: (environment) =>
-      environment.name === CLIENT_ENVIRONMENT,
+    ...ON_THE_CLIENT_BUILD,
     async generateBundle(_options, bundle) {
       const moduleIds = Object.values(bundle).flatMap((output) =>
         output.type === "chunk" ? output.moduleIds : [],
