@@ -473,8 +473,6 @@
   --android-palette-on-surface-muted: #1d2620;
   --android-palette-primary: #002a18;
   --android-palette-on-primary: #ace7c3;
-  --android-palette-primary-container: #42574a;
-  --android-palette-on-primary-container: #ffffff;
   --android-palette-separator: #4b544e;
   --android-palette-outline: #3c453e;
   --android-palette-focus-ring: #14281d;
@@ -488,8 +486,6 @@
   --android-palette-on-surface-muted: #dee8df;
   --android-palette-primary: #c2f0d2;
   --android-palette-on-primary: #063320;
-  --android-palette-primary-container: #92a999;
-  --android-palette-on-primary-container: #000000;
   --android-palette-separator: #9ca69e;
   --android-palette-outline: #b1bbb3;
   --android-palette-focus-ring: #d3ebda;
@@ -508,6 +504,16 @@
   --destructive-foreground: var(--android-palette-on-error);
   --destructive-fill: var(--android-palette-error);
   --destructive-fill-foreground: var(--android-palette-on-error);
+  --destructive-fill-hover: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-hover),
+    var(--android-palette-error)
+  );
+  --destructive-fill-pressed: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-pressed),
+    var(--android-palette-error)
+  );
   --ring: var(--android-palette-focus-ring);
   --sidebar: var(--android-palette-window);
   --sidebar-foreground: var(--android-palette-on-surface);

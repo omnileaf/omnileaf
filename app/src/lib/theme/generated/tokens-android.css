@@ -659,8 +659,8 @@
   --native-color-button-primary-pressed: #1f48331a;
   --native-color-button-secondary-hover: #adc5b414;
   --native-color-button-secondary-pressed: #adc5b41a;
-  --native-color-switch-on: #a4d1b4;
-  --native-color-switch-on-border: #a4d1b4;
+  --native-color-switch-on: #78d99f;
+  --native-color-switch-on-border: #78d99f;
   --native-color-switch-off: #1f2822;
   --native-color-switch-off-border: #6e7870;
   --native-color-switch-thumb: #1f4833;
@@ -754,12 +754,8 @@
 :root[data-platform="android"][data-contrast="medium"] [data-theme="light"] {
   --native-color-button-primary: #114c32;
   --native-color-on-button-primary: #ace7c3;
-  --native-color-button-secondary: #647a6b;
-  --native-color-on-button-secondary: #ffffff;
   --native-color-button-primary-hover: #ace7c314;
   --native-color-button-primary-pressed: #ace7c31a;
-  --native-color-button-secondary-hover: #ffffff14;
-  --native-color-button-secondary-pressed: #ffffff1a;
   --native-color-switch-on: #114c32;
   --native-color-switch-on-border: #114c32;
   --native-color-switch-off-border: #58615a;
@@ -775,8 +771,6 @@
   --native-color-segment-pressed: #3c453e1a;
   --native-color-segment-selected-pressed: #ace7c31a;
   --native-color-progress-fill: #114c32;
-  --native-color-progress-rest: #647a6b;
-  --native-color-progress-idle-track: #647a6b;
   --native-color-row-pressed: #1d26201a;
   --native-color-on-button-outline: #3c453e;
   --native-color-button-outline-edge: #58615a;
@@ -797,15 +791,9 @@
   --native-color-on-bar-button: #3c453e;
   --native-color-bar-badge: #811b1d;
   --native-color-on-bar-badge: #ffceca;
-  --native-color-tab-pill: #647a6b;
-  --native-color-jump-current: #647a6b;
-  --native-color-on-jump-current: #ffffff;
   --native-color-on-tab: #3c453e;
   --native-color-on-tab-current: #114c32;
   --native-color-on-tab-bar-current: #33473b;
-  --native-color-on-tab-pill: #ffffff;
-  --native-color-cover-badge: #647a6b;
-  --native-color-on-cover-badge: #ffffff;
   --native-color-cover-accent: #114c32;
   --native-color-on-cover-accent: #ace7c3;
   --native-color-select-ring: #58615a;
@@ -825,12 +813,8 @@
 :root[data-platform="android"][data-contrast="medium"] [data-theme="dark"] {
   --native-color-button-primary: #a4d1b4;
   --native-color-on-button-primary: #133e29;
-  --native-color-button-secondary: #647a6b;
-  --native-color-on-button-secondary: #ffffff;
   --native-color-button-primary-hover: #133e2914;
   --native-color-button-primary-pressed: #133e291a;
-  --native-color-button-secondary-hover: #ffffff14;
-  --native-color-button-secondary-pressed: #ffffff1a;
   --native-color-switch-on: #a4d1b4;
   --native-color-switch-on-border: #a4d1b4;
   --native-color-switch-off-border: #8c968e;
@@ -846,8 +830,6 @@
   --native-color-segment-pressed: #b1bbb31a;
   --native-color-segment-selected-pressed: #133e291a;
   --native-color-progress-fill: #a4d1b4;
-  --native-color-progress-rest: #647a6b;
-  --native-color-progress-idle-track: #647a6b;
   --native-color-row-pressed: #ffffff1a;
   --native-color-on-button-outline: #b1bbb3;
   --native-color-button-outline-edge: #8c968e;
@@ -868,15 +850,9 @@
   --native-color-on-bar-button: #b1bbb3;
   --native-color-bar-badge: #ff9f99;
   --native-color-on-bar-badge: #60000a;
-  --native-color-tab-pill: #647a6b;
-  --native-color-jump-current: #647a6b;
-  --native-color-on-jump-current: #ffffff;
   --native-color-on-tab: #b1bbb3;
   --native-color-on-tab-current: #a4d1b4;
   --native-color-on-tab-bar-current: #b4ccbb;
-  --native-color-on-tab-pill: #ffffff;
-  --native-color-cover-badge: #647a6b;
-  --native-color-on-cover-badge: #ffffff;
   --native-color-cover-accent: #a4d1b4;
   --native-color-on-cover-accent: #133e29;
   --native-color-select-ring: #8c968e;
@@ -896,12 +872,8 @@
 :root[data-platform="android"][data-contrast="high"] [data-theme="light"] {
   --native-color-button-primary: #002a18;
   --native-color-on-button-primary: #ace7c3;
-  --native-color-button-secondary: #42574a;
-  --native-color-on-button-secondary: #ffffff;
   --native-color-button-primary-hover: #ace7c314;
   --native-color-button-primary-pressed: #ace7c31a;
-  --native-color-button-secondary-hover: #ffffff14;
-  --native-color-button-secondary-pressed: #ffffff1a;
   --native-color-switch-on: #002a18;
   --native-color-switch-on-border: #002a18;
   --native-color-switch-off-border: #3c453e;
@@ -917,8 +889,6 @@
   --native-color-segment-pressed: #1d26201a;
   --native-color-segment-selected-pressed: #ace7c31a;
   --native-color-progress-fill: #002a18;
-  --native-color-progress-rest: #42574a;
-  --native-color-progress-idle-track: #42574a;
   --native-color-row-pressed: #0000001a;
   --native-color-on-button-outline: #1d2620;
   --native-color-button-outline-edge: #3c453e;
@@ -939,16 +909,9 @@
   --native-color-on-bar-button: #1d2620;
   --native-color-bar-badge: #510007;
   --native-color-on-bar-badge: #ffcfcb;
-  --native-color-tab-pill: #42574a;
-  --native-color-accent-soft: #42574a;
-  --native-color-jump-current: #42574a;
-  --native-color-on-jump-current: #ffffff;
   --native-color-on-tab: #1d2620;
   --native-color-on-tab-current: #002a18;
   --native-color-on-tab-bar-current: #14281d;
-  --native-color-on-tab-pill: #ffffff;
-  --native-color-cover-badge: #42574a;
-  --native-color-on-cover-badge: #ffffff;
   --native-color-cover-accent: #002a18;
   --native-color-on-cover-accent: #ace7c3;
   --native-color-select-ring: #3c453e;
@@ -962,19 +925,14 @@
   --native-color-focus-ring: #14281d;
   --native-color-gap-edge: #3c453e;
   --native-color-colours-omnileaf-primary: #002a18;
-  --native-color-colours-omnileaf-container: #42574a;
 }
 
 :root[data-platform="android"][data-contrast="high"][data-theme="dark"],
 :root[data-platform="android"][data-contrast="high"] [data-theme="dark"] {
   --native-color-button-primary: #c2f0d2;
   --native-color-on-button-primary: #063320;
-  --native-color-button-secondary: #92a999;
-  --native-color-on-button-secondary: #000000;
   --native-color-button-primary-hover: #06332014;
   --native-color-button-primary-pressed: #0633201a;
-  --native-color-button-secondary-hover: #00000014;
-  --native-color-button-secondary-pressed: #0000001a;
   --native-color-switch-on: #c2f0d2;
   --native-color-switch-on-border: #c2f0d2;
   --native-color-switch-off-border: #b1bbb3;
@@ -990,8 +948,6 @@
   --native-color-segment-pressed: #dee8df1a;
   --native-color-segment-selected-pressed: #0633201a;
   --native-color-progress-fill: #c2f0d2;
-  --native-color-progress-rest: #92a999;
-  --native-color-progress-idle-track: #92a999;
   --native-color-row-pressed: #ffffff1a;
   --native-color-on-button-outline: #dee8df;
   --native-color-button-outline-edge: #b1bbb3;
@@ -1012,16 +968,9 @@
   --native-color-on-bar-button: #dee8df;
   --native-color-bar-badge: #ffdedb;
   --native-color-on-bar-badge: #60000a;
-  --native-color-tab-pill: #92a999;
-  --native-color-accent-soft: #92a999;
-  --native-color-jump-current: #92a999;
-  --native-color-on-jump-current: #000000;
   --native-color-on-tab: #dee8df;
   --native-color-on-tab-current: #c2f0d2;
   --native-color-on-tab-bar-current: #d3ebda;
-  --native-color-on-tab-pill: #000000;
-  --native-color-cover-badge: #92a999;
-  --native-color-on-cover-badge: #000000;
   --native-color-cover-accent: #c2f0d2;
   --native-color-on-cover-accent: #063320;
   --native-color-select-ring: #b1bbb3;
@@ -1035,7 +984,6 @@
   --native-color-focus-ring: #d3ebda;
   --native-color-gap-edge: #b1bbb3;
   --native-color-colours-omnileaf-primary: #c2f0d2;
-  --native-color-colours-omnileaf-container: #92a999;
 }
 
 :root[data-platform="android"][data-colours="wallpaper"],
