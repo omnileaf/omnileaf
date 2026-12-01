@@ -1151,7 +1151,7 @@
       ...chosenListing,
       filter: { ...withoutFilters(chosenListing).filter, tags: [tag] },
     });
-    await navigateTo(resolve("/(app)"), { replaceState: true, state: {} });
+    await navigateTo(resolve("/(app)"), { replace: true, state: {} });
   }
 
   function itemsShownOn(key: string): number {
