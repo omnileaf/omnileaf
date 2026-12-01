@@ -31,8 +31,12 @@
     type ActionGroupLook,
     actionGroupLook,
   } from "#lib/page/action-group.ts";
+  import AndroidMediumTopBar from "#lib/page/AndroidMediumTopBar.svelte";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
-  import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
+  import {
+    ANDROID_PHONE_EMPTY,
+    EMPTY_ACTION_GAP,
+  } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -54,6 +58,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const BACK_ICON_SIZE = 20;
   const ICON_SIZE = 16;
+  const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_ACTIONS: ActionGroupLook = {
     group: "flex flex-wrap justify-center gap-sm",
     main: "",
@@ -82,7 +87,6 @@
   const layout = $derived(problemLayout(platform, width.current));
   let isReadingAgain = $state(false);
   let attempts = $state(0);
-  let nameHeading: HTMLElement | null = $state(null);
   let tryAgainButton: HTMLButtonElement | null = $state(null);
 
   onMount(() =>
@@ -107,7 +111,7 @@
     await tick();
     (data.series.kind === "failed"
       ? tryAgainButton
-      : nameHeading?.querySelector("h1")
+      : document.querySelector<HTMLElement>("main h1")
     )?.focus();
   }
 
@@ -124,6 +128,12 @@
           short: data.from.title,
         },
   );
+
+  function countLine(found: readonly unknown[]): string {
+    return found.length > 0
+      ? m.creator_series_count({ count: found.length })
+      : m.creator_no_series();
+  }
 </script>
 
 {#if hasToolbar}
@@ -159,6 +169,12 @@
       </BreadcrumbItem>
     </Breadcrumb>
   </PageToolbar>
+{:else if isAndroidPhone && data.series.kind === "read"}
+  <AndroidMediumTopBar
+    title={data.name}
+    back={{ href: back.href, label: back.label }}
+    subtitle={countLine(data.series.series)}
+  />
 {:else}
   <header class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs">
     {#if isOnPhone}
@@ -197,33 +213,35 @@
   {@const found = data.series.series}
   <div
     class={[
-      "flex flex-1 flex-col gap-lg expanded:gap-xl",
+      "flex flex-1 flex-col",
+      !isAndroidPhone && "gap-lg expanded:gap-xl",
       hasToolbar && "pbs-xl",
     ]}
   >
-    <div bind:this={nameHeading} class="flex flex-col gap-2xs">
-      {#if isOnPhone}
-        <PageHeading title={data.name} size="large" />
-      {:else}
-        <h1
-          tabindex="-1"
-          class="text-page-title font-bold tracking-tight expanded:text-series-title"
-        >
-          {data.name}
-        </h1>
-      {/if}
-      {#if found.length > 0}
-        <p class="text-small text-muted">
-          {m.creator_series_count({ count: found.length })}
-        </p>
-      {:else if isAndroidPhone}
-        <p class="text-small text-muted">{m.creator_no_series()}</p>
-      {/if}
-    </div>
+    {#if !isAndroidPhone}
+      <div class="flex flex-col gap-2xs">
+        {#if isOnPhone}
+          <PageHeading title={data.name} size="large" />
+        {:else}
+          <h1
+            tabindex="-1"
+            class="text-page-title font-bold tracking-tight expanded:text-series-title"
+          >
+            {data.name}
+          </h1>
+        {/if}
+        {#if found.length > 0}
+          <p class="text-small text-muted">{countLine(found)}</p>
+        {/if}
+      </div>
+    {/if}
     {#if found.length > 0}
       <ul
         aria-label={m.creator_series_list({ name: data.name })}
-        class="grid grid-cols-3 gap-x-md gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide"
+        class={[
+          "grid grid-cols-3 gap-x-md gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
+          isAndroidPhone && "pbs-sm",
+        ]}
       >
         {#each found as series (series.id)}
           {@const shown = look(series)}
@@ -260,10 +278,15 @@
         iconName="folder-search"
         title={m.creator_empty({ name: data.name })}
         body={m.creator_empty_body()}
+        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}
       >
         <div class={cn(actions.group, EMPTY_ACTION_GAP)}>
           <a href={resolve("/(app)")} class={actions.other}>
-            <Library size={ICON_SIZE} aria-hidden="true" />
+            {#if isAndroidPhone}
+              <Icon name="library" size={ANDROID_BUTTON_ICON_SIZE} />
+            {:else}
+              <Library size={ICON_SIZE} aria-hidden="true" />
+            {/if}
             {m.series_back_label()}
           </a>
         </div>
