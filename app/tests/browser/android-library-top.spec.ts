@@ -1,0 +1,332 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { boxOf, expect, framesPassed, setTextScale, test } from "./fixtures.ts";
+import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+
+const STATUS_BAR = 24;
+const SMALL_BAR_BOTTOM = 88;
+const SCROLL_DISTANCE = 600;
+const WHEEL_STEPS = 12;
+const FINGER_ID = 1;
+const FINGER_STEPS = 12;
+const FINGER_TRAVEL = 400;
+const FINGER_X = 195;
+const FINGER_Y = 600;
+const BAR_TEXT_START = 16;
+const BAR_TITLE = { top: 34, height: 28, size: "22px" };
+const BAR_COUNT = { top: 62, height: 16, size: "12px" };
+const MENU_PLACE = { x: 170, y: 76 };
+const FIRST_COVER_WITHOUT_TABS = 168;
+const LARGE_TEXT = 1.3;
+const LARGE_TITLE_TOP = 88;
+const LARGE_TABS_TOP = 171.6;
+const COVERS_UNDER_TABS = 8;
+const ADD_FOLDER = { height: 40, inline: 16, glyph: 20 };
+
+interface ScrollFrame {
+  readonly scrolled: number;
+  readonly tabsTop: number;
+}
+
+declare global {
+  interface Window {
+    __omnileafScrollFrames?: ScrollFrame[];
+  }
+}
+
+async function underStatusBar(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((top) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.setProperty(
+        "--system-inset-top",
+        `${String(top)}px`,
+      );
+    });
+  }, STATUS_BAR);
+}
+
+function seriesList(page: Page): Locator {
+  return page.getByRole("list", { name: "Series" });
+}
+
+function firstCover(page: Page): Locator {
+  return seriesList(page)
+    .getByRole("listitem")
+    .first()
+    .getByRole("link")
+    .first();
+}
+
+function tabs(page: Page): Locator {
+  return page.getByRole("tablist", { name: "Categories" });
+}
+
+async function openLibrary(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(firstCover(page)).toBeVisible();
+}
+
+async function recordScrollFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const frames: ScrollFrame[] = [];
+    window.__omnileafScrollFrames = frames;
+    const main = document.querySelector("main");
+    const record = (): void => {
+      const row = document.querySelector("main [role=tablist]");
+      if (main !== null && row !== null) {
+        frames.push({
+          scrolled: main.scrollTop,
+          tabsTop: row.getBoundingClientRect().top,
+        });
+      }
+      requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  });
+}
+
+async function scrollFrames(page: Page): Promise<ScrollFrame[]> {
+  await framesPassed(page);
+  return page.evaluate(() => window.__omnileafScrollFrames ?? []);
+}
+
+async function scrollByWheel(page: Page): Promise<void> {
+  await page.mouse.move(FINGER_X, FINGER_Y);
+  for (let step = 0; step < WHEEL_STEPS; step += 1) {
+    await page.mouse.wheel(0, SCROLL_DISTANCE / WHEEL_STEPS);
+    await framesPassed(page);
+  }
+}
+
+async function scrollByTouch(page: Page): Promise<void> {
+  const finger = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove", y: number) =>
+    finger.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: [{ id: FINGER_ID, x: FINGER_X, y }],
+    });
+  await touch("touchStart", FINGER_Y);
+  for (let step = 1; step <= FINGER_STEPS; step += 1) {
+    await touch("touchMove", FINGER_Y - (FINGER_TRAVEL * step) / FINGER_STEPS);
+    await framesPassed(page);
+  }
+  await finger.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await finger.detach();
+}
+
+async function lineOf(text: Locator): Promise<{
+  readonly x: number;
+  readonly y: number;
+  readonly height: number;
+  readonly size: string;
+  readonly opacity: string;
+}> {
+  const box = await boxOf(text);
+  const style = await text.evaluate((element) => {
+    const shown = element.closest("[aria-hidden=true]") ?? element;
+    return {
+      size: getComputedStyle(element).fontSize,
+      opacity: getComputedStyle(shown).opacity,
+    };
+  });
+  return { x: box.x, y: box.y, height: box.height, ...style };
+}
+
+test.describe(
+  "the top of an Android phone's library under its status bar",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android phones' library");
+      await serveSampleArt(page);
+      await underStatusBar(page);
+    });
+
+    test.describe("with categories", () => {
+      test.use({ backend: sampleLibraryOn("android") });
+
+      for (const [input, scroll] of [
+        ["the wheel", scrollByWheel],
+        ["a finger", scrollByTouch],
+      ] as const) {
+        test(`pins the tab row under the small top bar while ${input} scrolls the covers`, async ({
+          page,
+        }) => {
+          await openLibrary(page);
+          await recordScrollFrames(page);
+
+          await scroll(page);
+          const frames = await scrollFrames(page);
+
+          expect(
+            frames.filter(({ tabsTop }) => tabsTop < SMALL_BAR_BOTTOM),
+          ).toEqual([]);
+          expect(frames.at(-1)?.tabsTop).toBe(SMALL_BAR_BOTTOM);
+          expect(frames.at(-1)?.scrolled).toBeGreaterThan(SMALL_BAR_BOTTOM);
+        });
+      }
+
+      test("lifts the pinned tab row with the small top bar, in its colour", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+
+        await scrollByWheel(page);
+        const bar = page.locator("[data-title-bar]");
+
+        await expect(page.locator("[data-library-head]")).toHaveCSS(
+          "background-color",
+          await bar.evaluate(
+            (element) => getComputedStyle(element).backgroundColor,
+          ),
+        );
+      });
+
+      test("folds the count under the title as the small top bar's second line", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        const count = await page
+          .locator("main header [data-slot=series-count]")
+          .innerText();
+
+        await scrollByWheel(page);
+        const bar = page.locator("[data-title-bar]");
+        const lines = {
+          title: await lineOf(bar.getByText("Library", { exact: true })),
+          count: await lineOf(bar.getByText(count, { exact: true })),
+        };
+
+        expect(lines).toEqual({
+          title: {
+            x: BAR_TEXT_START,
+            y: BAR_TITLE.top,
+            height: BAR_TITLE.height,
+            size: BAR_TITLE.size,
+            opacity: "1",
+          },
+          count: {
+            x: BAR_TEXT_START,
+            y: BAR_COUNT.top,
+            height: BAR_COUNT.height,
+            size: BAR_COUNT.size,
+            opacity: "1",
+          },
+        });
+      });
+
+      test("opens More right under its button, 12px in from the screen's end", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+
+        await page
+          .getByRole("button", { name: "More for the library" })
+          .click();
+        const menu = await boxOf(page.getByRole("menu"));
+
+        expect({ x: menu.x, y: menu.y }).toEqual(MENU_PLACE);
+      });
+
+      test("names its search action Search the library", async ({ page }) => {
+        await openLibrary(page);
+
+        await expect(
+          page
+            .locator("[data-title-bar]")
+            .getByRole("link", { name: "Search the library", exact: true }),
+        ).toBeVisible();
+      });
+
+      test.describe("at large text", () => {
+        test.beforeEach(async ({ page }) => {
+          await setTextScale(page, LARGE_TEXT);
+        });
+
+        test("sets the title, the tabs and the covers where the board does", async ({
+          page,
+        }) => {
+          await openLibrary(page);
+
+          const title = await boxOf(
+            page.getByRole("heading", { level: 1, name: "Library" }),
+          );
+          const row = await boxOf(tabs(page));
+          const cover = await boxOf(firstCover(page));
+
+          expect(title.y).toBe(LARGE_TITLE_TOP);
+          expect(row.y).toBeCloseTo(LARGE_TABS_TOP, 0);
+          expect(cover.y - (row.y + row.height)).toBe(COVERS_UNDER_TABS);
+        });
+      });
+    });
+
+    test.describe("without categories", () => {
+      const sample = sampleLibraryOn("android");
+      test.use({ backend: { ...sample, libraryCategories: () => [] } });
+
+      test("starts the covers 168px down, under the count line", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+
+        const cover = await boxOf(firstCover(page));
+
+        expect(cover.y).toBe(FIRST_COVER_WITHOUT_TABS);
+      });
+    });
+
+    test.describe("while it loads", () => {
+      test.use({ backend: sampleLibraryOn("android", { library: "loading" }) });
+
+      test("starts the skeleton covers 168px down when there is no tab row", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const skeleton = page
+          .getByRole("status", { name: "Loading your library" })
+          .locator("[data-slot=skeleton]")
+          .first();
+        await expect(skeleton).toBeVisible();
+
+        const cover = await boxOf(skeleton);
+
+        expect(cover.y).toBe(FIRST_COVER_WITHOUT_TABS);
+      });
+    });
+
+    test.describe("when it is empty", () => {
+      test.use({ backend: sampleLibraryOn("android", { library: "empty" }) });
+
+      test("leads Add a folder with the folder-with-plus glyph at 20px", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const button = page.getByRole("button", { name: "Add a folder" });
+        await expect(button).toBeVisible();
+
+        const glyph = button.locator("[data-icon=folder-plus]");
+        const box = await boxOf(button);
+        const icon = await boxOf(glyph);
+
+        expect({
+          height: box.height,
+          inlineStart: icon.x - box.x,
+          glyph: [icon.width, icon.height],
+        }).toEqual({
+          height: ADD_FOLDER.height,
+          inlineStart: ADD_FOLDER.inline,
+          glyph: [ADD_FOLDER.glyph, ADD_FOLDER.glyph],
+        });
+        await expect(button).toHaveCSS(
+          "padding-inline-end",
+          `${String(ADD_FOLDER.inline)}px`,
+        );
+      });
+    });
+  },
+);

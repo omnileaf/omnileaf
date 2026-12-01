@@ -632,6 +632,10 @@
   --text-native-count-badge: var(--native-text-count-badge);
   --leading-native-count-badge: var(--native-leading-count-badge);
   --tracking-native-count-badge: var(--native-tracking-count-badge);
+  --text-native-bar-subtitle: var(--native-text-bar-subtitle);
+  --leading-native-bar-subtitle: var(--native-leading-bar-subtitle);
+  --font-weight-native-bar-subtitle: var(--native-weight-bar-subtitle);
+  --tracking-native-bar-subtitle: var(--native-tracking-bar-subtitle);
   --text-native-collection-count: var(--native-text-collection-count);
   --leading-native-collection-count: var(--native-leading-collection-count);
   --font-weight-native-collection-count: var(--native-weight-collection-count);
@@ -646,11 +650,11 @@
   --tracking-native-books-heading: var(--native-tracking-books-heading);
   --spacing-native-series-hero-cover: var(--native-spacing-series-hero-cover);
   --spacing-native-library-menu: var(--native-spacing-library-menu);
+  --spacing-native-tab-row-menu: var(--native-spacing-tab-row-menu);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root,
-  --spacing-native-tab-row-menu: var(--native-spacing-tab-row-menu);
   :root[data-platform],
   [data-theme],
   :root[data-platform] [data-theme] {

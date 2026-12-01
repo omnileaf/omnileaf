@@ -536,6 +536,10 @@
   --native-text-count-badge: var(--text-caption);
   --native-leading-count-badge: var(--text-caption--line-height);
   --native-tracking-count-badge: 0;
+  --native-text-bar-subtitle: var(--text-caption);
+  --native-leading-bar-subtitle: var(--text-caption--line-height);
+  --native-weight-bar-subtitle: var(--font-weight-medium);
+  --native-tracking-bar-subtitle: 0;
   --native-text-collection-count: var(--text-small);
   --native-leading-collection-count: var(--text-small--line-height);
   --native-weight-collection-count: var(--font-weight-normal);
@@ -550,11 +554,11 @@
   --native-tracking-books-heading: 0;
   --native-spacing-series-hero-cover: var(--spacing-series-cover);
   --native-spacing-library-menu: 0px;
+  --native-spacing-tab-row-menu: 0px;
 }
 
 :root[data-platform="ios"],
 :root[data-platform="ios"] [data-theme="light"] {
-  --native-spacing-tab-row-menu: 0px;
   --native-color-glass: rgba(255, 255, 255, 0.7);
   --native-shadow-shadow-glass: 0 0 0 0.5px rgba(0, 0, 0, 0.12), -1px 0 0 -0.25px rgba(0, 0, 0, 0.22), 1px 0 0 -0.25px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 6px 6px -6px rgba(255, 255, 255, 0.3), inset 0 -12px 10px -6px rgba(255, 255, 255, 0.4), 0 8px 15px rgba(0, 0, 0, 0.02);
   --native-color-button-primary: #2f6f4f;

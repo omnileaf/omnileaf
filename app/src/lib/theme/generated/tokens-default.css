@@ -628,6 +628,10 @@
   --native-text-count-badge: var(--text-caption);
   --native-leading-count-badge: var(--text-caption--line-height);
   --native-tracking-count-badge: 0;
+  --native-text-bar-subtitle: var(--text-caption);
+  --native-leading-bar-subtitle: var(--text-caption--line-height);
+  --native-weight-bar-subtitle: var(--font-weight-medium);
+  --native-tracking-bar-subtitle: 0;
   --native-text-collection-count: var(--text-small);
   --native-leading-collection-count: var(--text-small--line-height);
   --native-weight-collection-count: var(--font-weight-normal);
@@ -642,5 +646,5 @@
   --native-tracking-books-heading: 0;
   --native-spacing-series-hero-cover: var(--spacing-series-cover);
   --native-spacing-library-menu: 0px;
-}
   --native-spacing-tab-row-menu: 0px;
+}

@@ -1822,6 +1822,12 @@
   inset-block-start: calc(var(--spacing-toolbar) - var(--spacing-title-gap));
 }
 
+@utility inset-bs-under-top-bar {
+  inset-block-start: calc(
+    var(--spacing-native-top-bar) - var(--spacing-title-gap)
+  );
+}
+
 @utility inset-bs-docked-top {
   inset-block-start: calc(
     var(--spacing-toolbar) - var(--spacing-title-gap) + var(--docked-head, 0px)

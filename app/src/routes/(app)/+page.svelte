@@ -116,6 +116,7 @@
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
   import SeriesCount from "#lib/library/SeriesCount.svelte";
+  import { seriesCountText } from "#lib/library/series-count-text.ts";
   import SeriesCovers from "#lib/library/SeriesCovers.svelte";
   import SeriesGroup from "#lib/library/SeriesGroup.svelte";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
@@ -203,6 +204,8 @@
   const PAGE_INSET = "pe-page-end max-medium:ps-page-start medium:ps-gutter";
   const PAGE_BLEED = "-me-page-end max-medium:-ms-page-start medium:-ms-gutter";
   const COVERS_GAP = "mbs-lg medium:mbs-xl android:max-medium:mbs-sm";
+  const PINNED_HEAD =
+    "sticky inset-bs-under-top-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end motion-safe:transition-colors motion-safe:duration-fade";
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
@@ -739,6 +742,19 @@
     loaded !== undefined && !loaded.series.isComplete,
   );
   const countsSeries = $derived(showsItemCounts || isCountWanted || isListLong);
+  const foldedCount = $derived(
+    showsItemCounts && seriesCount.count !== undefined
+      ? seriesCountText({
+          count: seriesCount.count,
+          hidden: hiddenSeries,
+          groupBy: androidPhone.isOn ? groupBy : "none",
+        })
+      : undefined,
+  );
+  const pinsHead = $derived(
+    androidPhone.isOn && (offersTabs || reservesTabRow),
+  );
+  let isBarFolded = $state(false);
 
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
@@ -1432,6 +1448,8 @@
     title={m.library_title()}
     showsLabel={screenshotMode.showsLabel}
     stacksCount
+    {foldedCount}
+    bind:isFolded={isBarFolded}
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -1536,7 +1554,13 @@
 <div
   bind:offsetHeight={headHeight}
   data-library-head
-  class="desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end"
+  class={[
+    "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
+    pinsHead && [
+      PINNED_HEAD,
+      isBarFolded ? "bg-native-top-bar-scrolled" : "bg-background",
+    ],
+  ]}
 >
   {#if offersTabs && !isMac}
     <CategoryTabs

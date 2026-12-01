@@ -25,6 +25,8 @@
     readonly platform: Platform;
     readonly largeTitle?: boolean | undefined;
     readonly stacksCount?: boolean | undefined;
+    readonly foldedCount?: string | undefined;
+    isFolded?: boolean;
   }
 
   let {
@@ -37,7 +39,12 @@
     platform,
     largeTitle,
     stacksCount = false,
+    foldedCount,
+    isFolded = $bindable(false),
   }: Props = $props();
+
+  const FOLDED_COUNT =
+    "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle";
 
   const width = new WindowWidth();
   const foldingBar = $derived(foldingBarLook(platform));
@@ -52,6 +59,11 @@
   );
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const isTitleFoldedIntoBar = $derived(isTitleUnderBar && !hasTabsAtTop);
+  const foldedSubtitle = $derived(stacksUnderTitle ? foldedCount : undefined);
+
+  $effect(() => {
+    isFolded = isTitleFoldedIntoBar;
+  });
 
   $effect(() => {
     const heading = header?.querySelector("h1");
@@ -167,7 +179,12 @@
           : "opacity-0",
       ]}
     >
-      {title}
+      {#if foldedSubtitle === undefined}
+        {title}
+      {:else}
+        <span class="block truncate">{title}</span>
+        <span class={FOLDED_COUNT}>{foldedSubtitle}</span>
+      {/if}
     </span>
     <div
       class={[
