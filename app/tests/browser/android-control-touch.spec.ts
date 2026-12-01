@@ -144,12 +144,15 @@ interface Sampling {
   morphs?: WeakMap<Element, Promise<Frame[]>>;
 }
 
+type Trigger = "pointerdown" | "pointerup";
+
 async function startSampling(
   control: Locator,
   measure: Measure,
+  trigger: Trigger,
 ): Promise<void> {
   await control.evaluate(
-    (element, { measured, startFrames, tailFrames }) => {
+    (element, { measured, trigger, startFrames, tailFrames }) => {
       const TRANSITIONED = {
         borderStartStartRadius: ["border-top-left-radius"],
         borderStartEndRadius: ["border-top-right-radius"],
@@ -196,23 +199,31 @@ async function startSampling(
       };
       sampleIsMorphing();
       const morph = new Promise<Frame[]>((settled, neverBegan) => {
+        let isTriggered = false;
+        addEventListener(
+          trigger,
+          () => {
+            isTriggered = true;
+          },
+          { capture: true, once: true },
+        );
         let framesBeforeMorph = 0;
         let framesAfterMorph = 0;
         let hasMorphed = false;
         const sampleUntilSettled = (): void => {
           const isMorphing = sampleIsMorphing();
           hasMorphed ||= isMorphing;
-          if (!hasMorphed) {
+          if (!hasMorphed && isTriggered) {
             framesBeforeMorph += 1;
             if (framesBeforeMorph >= startFrames) {
               neverBegan(
                 new Error(
-                  `no transition of ${properties.join(", ")} began on the ${measured} target within ${String(startFrames)} frames`,
+                  `no transition of ${properties.join(", ")} began on the ${measured} target within ${String(startFrames)} frames of ${trigger}`,
                 ),
               );
               return;
             }
-          } else if (!isMorphing) {
+          } else if (hasMorphed && !isMorphing) {
             framesAfterMorph += 1;
             if (framesAfterMorph >= tailFrames) {
               settled(sampled);
@@ -229,6 +240,7 @@ async function startSampling(
     },
     {
       measured: measure,
+      trigger,
       startFrames: MORPH_START_FRAMES,
       tailFrames: SETTLED_TAIL_FRAMES,
     },
@@ -343,10 +355,10 @@ async function sampleHeldAndReleased(
   control: Locator,
   measure: Measure,
 ): Promise<{ pressing: Frame[]; releasing: Frame[] }> {
-  await startSampling(control, measure);
+  await startSampling(control, measure, "pointerdown");
   await holdPointerOn(page, control);
   const pressing = await sampledFrames(control);
-  await startSampling(control, measure);
+  await startSampling(control, measure, "pointerup");
   await page.mouse.up();
   const releasing = await sampledFrames(control);
   return { pressing, releasing };
