@@ -8,7 +8,7 @@ import {
 } from "./android-device.ts";
 
 const EMULATOR: AttachedDevice = { serial: "emulator-5554", kind: "emulator" };
-const PHONE: AttachedDevice = { serial: "46181FDAP00204", kind: "physical" };
+const PHONE: AttachedDevice = { serial: "R5CX20TESTA", kind: "physical" };
 
 function fakeAdb(
   outputs: Readonly<Record<string, string>>,
@@ -27,7 +27,7 @@ test("lists an emulator only when its system reports qemu", async () => {
       "List of devices attached\n" +
       "emulator-5554\tdevice\n" +
       "emulator-5556\tdevice\n" +
-      "46181FDAP00204\tdevice\n" +
+      "R5CX20TESTA\tdevice\n" +
       "R5CT10ABCDE\tunauthorized\n" +
       "emulator-5558\toffline\n",
     "-s emulator-5554 shell getprop ro.boot.qemu": "1\n",
@@ -41,7 +41,7 @@ test("lists an emulator only when its system reports qemu", async () => {
   expect(attached).toEqual([
     { serial: "emulator-5554", kind: "emulator" },
     { serial: "emulator-5556", kind: "physical" },
-    { serial: "46181FDAP00204", kind: "physical" },
+    { serial: "R5CX20TESTA", kind: "physical" },
     { serial: "R5CT10ABCDE", kind: "physical" },
     { serial: "emulator-5558", kind: "physical" },
   ]);

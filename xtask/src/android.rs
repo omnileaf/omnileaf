@@ -661,7 +661,7 @@ mod tests {
     #[test]
     fn tells_an_emulator_serial_from_a_phone_serial() {
         let attached = attached_devices(
-            "List of devices attached\nemulator-5554 device\n46181FDAP00204 device\nemulator-55x device\nemulator- device\n",
+            "List of devices attached\nemulator-5554 device\nR5CX20TESTA device\nemulator-55x device\nemulator- device\n",
         );
 
         let emulators: Vec<bool> = attached.iter().map(Attached::has_emulator_serial).collect();
@@ -677,7 +677,7 @@ mod tests {
             ("emulator-5554", vec!["", ""]),
             ("emulator-5554", vec!["0", "0"]),
             ("emulator-5554", vec![]),
-            ("46181FDAP00204", vec!["1", "1"]),
+            ("R5CX20TESTA", vec!["1", "1"]),
             ("emulator-5554x", vec!["1", "1"]),
         ]
         .map(|(serial, properties)| is_emulator(serial, &properties));

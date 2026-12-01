@@ -474,7 +474,7 @@ mod tests {
                 (
                     "/sdk/platform-tools/adb devices -l",
                     "List of devices attached\n\
-                     emulator-5556 device model:Pixel_9_Pro\n\
+                     emulator-5556 device model:Pixel_Test\n\
                      emulator-5558 device model:Pixel_8\n",
                 ),
                 (
@@ -496,7 +496,7 @@ mod tests {
                 device(
                     Kind::AndroidDevice,
                     State::Ready,
-                    "Pixel 9 Pro",
+                    "Pixel Test",
                     Some("emulator-5556")
                 ),
                 device(

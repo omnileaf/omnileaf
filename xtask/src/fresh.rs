@@ -342,8 +342,7 @@ mod tests {
                 .push(format!("{name} {}", args.join(" ")));
             match (name.as_ref(), args) {
                 ("adb", ["devices", "-l"]) => Some(
-                    "List of devices attached\n46181FDAP00204 device model:Pixel_9_Pro\n"
-                        .to_owned(),
+                    "List of devices attached\nR5CX20TESTA device model:Pixel_Test\n".to_owned(),
                 ),
                 ("adb", ["-s", _, "shell", "pm", ..]) => {
                     Some("package:/data/app/base.apk".to_owned())
@@ -378,8 +377,8 @@ mod tests {
 
         let refused = [
             (None, PhysicalDevices::Allowed),
-            (Some("46181FDAP00204"), PhysicalDevices::Refused),
-            (Some("Pixel 9 Pro"), PhysicalDevices::Allowed),
+            (Some("R5CX20TESTA"), PhysicalDevices::Refused),
+            (Some("Pixel Test"), PhysicalDevices::Allowed),
         ]
         .map(|(chosen, physical)| {
             clear_android(&machine, &toolchain(), chosen, "app.example", physical).is_err()
@@ -397,7 +396,7 @@ mod tests {
         let cleared = clear_android(
             &machine,
             &toolchain(),
-            Some("46181FDAP00204"),
+            Some("R5CX20TESTA"),
             "app.example",
             PhysicalDevices::Allowed,
         );

@@ -405,7 +405,7 @@ mod tests {
             Kind::AndroidDevice,
             State::Ready,
             "Test Pixel",
-            "46181FDAP00204",
+            "R5CX20TESTA",
         )
     }
 
@@ -422,7 +422,7 @@ mod tests {
         device(Kind::AndroidEmulator, State::Off, "Pixel_10_Pro_XL")
     }
 
-    const SERIAL: &str = "46181FDAP00204";
+    const SERIAL: &str = "R5CX20TESTA";
 
     #[test]
     fn finds_nothing_when_no_device_is_attached() {
@@ -454,7 +454,7 @@ mod tests {
             .map(|physical| pick_android(&devices, None, physical));
 
         let refusal = Err(NoTestDevice::OnlyPhysical {
-            devices: vec!["Test Pixel (46181FDAP00204)".to_owned()],
+            devices: vec!["Test Pixel (R5CX20TESTA)".to_owned()],
         });
         assert_eq!(picked, [refusal.clone(), refusal]);
     }
@@ -712,8 +712,8 @@ mod tests {
             lines,
             [
                 "==> Pixel_10_Pro (emulator-5554, emulator): install the debug app and run the app tests, whose Appium sessions clear its data",
-                "==> Test Pixel (46181FDAP00204, physical device): install the debug app and run the app tests, whose Appium sessions keep its data",
-                "==> Test Pixel (46181FDAP00204, physical device): uninstall app.example, which deletes its data",
+                "==> Test Pixel (R5CX20TESTA, physical device): install the debug app and run the app tests, whose Appium sessions keep its data",
+                "==> Test Pixel (R5CX20TESTA, physical device): uninstall app.example, which deletes its data",
             ]
         );
     }
