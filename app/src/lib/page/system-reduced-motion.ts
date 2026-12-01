@@ -6,33 +6,17 @@ import {
 } from "#lib/appearance/reduced-motion.svelte.ts";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
-type WatchReducedMotion = (
-  onChange: (isReduced: boolean) => void,
-) => ReturnType<typeof commands.watchSystemReducedMotion>;
+import { followAndroidSetting, type WatchSetting } from "./android-setting.ts";
 
-const FOLLOWS_SYSTEM_REMOVED_ANIMATIONS = {
-  android: true,
-  ios: false,
-  linux: false,
-  macos: false,
-  windows: false,
-} satisfies Record<Platform, boolean>;
-
-const watchWithCommand: WatchReducedMotion = (onChange) =>
+const watchWithCommand: WatchSetting<boolean> = (onChange) =>
   commands.watchSystemReducedMotion(new Channel(onChange));
 
-export async function followSystemReducedMotion(
+export function followSystemReducedMotion(
   platform: Platform,
-  watch: WatchReducedMotion = watchWithCommand,
+  watch: WatchSetting<boolean> = watchWithCommand,
   motion: ReducedMotion = reducedMotion,
 ): Promise<void> {
-  if (!FOLLOWS_SYSTEM_REMOVED_ANIMATIONS[platform]) {
-    return;
-  }
-  const watched = await watch((isReduced) => {
-    motion.followSystem(isReduced);
+  return followAndroidSetting(platform, watch, (isRemoved) => {
+    motion.followSystem(isRemoved);
   });
-  if (watched.status === "error") {
-    reportError(watched.error);
-  }
 }
