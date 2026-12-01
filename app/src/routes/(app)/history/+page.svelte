@@ -40,7 +40,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
-  import { endsOnBack } from "#lib/page/selection-back.svelte.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
