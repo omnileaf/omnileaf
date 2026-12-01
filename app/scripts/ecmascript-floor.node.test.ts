@@ -1,6 +1,7 @@
-import { expect, test } from "vitest";
+import type { Rollup } from "vite";
+import { expect, test, vi } from "vitest";
 
-import { newerThanTheFloor } from "./ecmascript-floor.ts";
+import { ecmascriptFloor, newerThanTheFloor } from "./ecmascript-floor.ts";
 
 test("names an API the floor's engine lacks", () => {
   expect(
@@ -48,4 +49,52 @@ test("passes the base64 methods devalue only calls once it has found them", () =
       "export const encode = (buffer) => new Uint8Array(buffer).toBase64(); export const decode = (text) => Uint8Array.fromBase64(text).buffer;",
     ),
   ).toEqual([]);
+});
+
+test("runs on the client build only", () => {
+  const plugin = ecmascriptFloor();
+  const appliesTo = plugin.applyToEnvironment as (environment: {
+    name: string;
+  }) => boolean;
+
+  expect([
+    plugin.apply,
+    appliesTo({ name: "client" }),
+    appliesTo({ name: "ssr" }),
+  ]).toEqual(["build", true, false]);
+});
+
+test("fails the build naming only the chunk that uses what the floor lacks", () => {
+  const plugin = ecmascriptFloor();
+  const error = vi.fn();
+  const bundle = {
+    "grouped.js": {
+      type: "chunk",
+      fileName: "grouped.js",
+      code: "export const grouped = Map.groupBy([1], (n) => n);",
+    },
+    "kept.js": {
+      type: "chunk",
+      fileName: "kept.js",
+      code: "export const kept = [1].at(-1);",
+    },
+    "app.css": {
+      type: "asset",
+      fileName: "app.css",
+      source: "a { color: red }",
+    },
+  } as unknown as Rollup.OutputBundle;
+  const generateBundle = plugin.generateBundle as unknown as (
+    this: { error: typeof error },
+    options: unknown,
+    bundle: Rollup.OutputBundle,
+  ) => void;
+
+  generateBundle.call({ error }, {}, bundle);
+
+  expect(error.mock.calls).toEqual([
+    [
+      "the bundle uses what its oldest web view lacks:\ngrouped.js:1:24 ES2024 'Map.groupBy' is forbidden.",
+    ],
+  ]);
 });
