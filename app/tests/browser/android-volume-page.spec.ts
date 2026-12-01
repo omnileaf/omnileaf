@@ -261,6 +261,62 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(chapterRows(page)).toHaveText([/Chapter 7/]);
   });
 
+  test("starts its chapters 16px under the heading row's buttons", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+
+    const sort = await boxOf(
+      page.getByRole("button", { name: "Sort: In order" }),
+    );
+    const list = await boxOf(page.getByRole("list", { name: "Books" }));
+
+    expect(list.y - (sort.y + sort.height)).toBeCloseTo(16, 0);
+  });
+
+  test("centres a chapter with no progress in its 72px row", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    const unread = chapterRows(page).filter({ hasText: CHAPTER_SEVEN });
+
+    const row = await boxOf(unread);
+    const title = await boxOf(unread.getByText(CHAPTER_SEVEN, { exact: true }));
+    const line = await boxOf(unread.getByText("Unread · 28 pages"));
+
+    expect(row.height).toBeCloseTo(72, 0);
+    expect(title.y - row.y).toBeCloseTo(
+      row.y + row.height - (line.y + line.height),
+      0,
+    );
+  });
+
+  test("gives a started chapter an 80px row with its bar 12px above the row's end", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    const started = chapterRows(page).filter({ hasText: "Page 11 of 28" });
+
+    const row = await boxOf(started);
+    const bar = await boxOf(started.getByRole("progressbar"));
+
+    expect(row.height).toBeCloseTo(80, 0);
+    expect(
+      Math.abs(row.y + row.height - (bar.y + bar.height) - 12),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  test("draws no progress bars on its chapters while they're being picked", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    await startPickingFrom(page, CHAPTER_SEVEN);
+    const started = chapterRows(page).filter({ hasText: "Page 11 of 28" });
+
+    await expect(started.getByRole("progressbar")).toHaveCount(0);
+    expect((await boxOf(started)).height).toBeCloseTo(72, 0);
+  });
+
   test.describe("with chapters marked", () => {
     test.use({ backend: sampleLibraryOn("android") });
 

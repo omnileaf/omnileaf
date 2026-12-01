@@ -29,6 +29,7 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { bookActions } from "./book-actions";
+  import { progressOf } from "./book-reading";
   import type { BookRows } from "./book-listing";
   import BookMenu from "./BookMenu.svelte";
   import BookRowText from "./BookRowText.svelte";
@@ -66,6 +67,8 @@
     readonly plate: string;
     readonly surface: string;
     readonly progress: "beside" | "below";
+    readonly pickingProgress: "beside" | "none";
+    readonly startedRow: string;
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
     readonly isSwipeCapsule: boolean;
@@ -79,6 +82,8 @@
       plate: "overflow-hidden rounded-native-group bg-native-group",
       surface: "bg-native-group",
       progress: "beside",
+      pickingProgress: "beside",
+      startedRow: "",
       more: "menu",
       longPress: "menu",
       isSwipeCapsule: true,
@@ -87,9 +92,11 @@
       swipeLooks: undefined,
     },
     android: {
-      plate: "-ms-page-start -me-page-end",
+      plate: "-ms-page-start -me-page-end mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",
+      pickingProgress: "none",
+      startedRow: "min-block-book-row-progress!",
       more: "sheet",
       longPress: "pick",
       isSwipeCapsule: false,
@@ -295,7 +302,7 @@
           </span>
           <PhoneBookRowText
             {book}
-            progress={phone.progress}
+            progress={phone.pickingProgress}
             hasTwoLineTitle={hasTwoLineTitles}
           />
         </label>
@@ -475,6 +482,7 @@
             look="row"
             class={[
               "self-stretch min-inline-none",
+              progressOf(book) !== undefined && phone.startedRow,
               ROW_FOCUS_RING,
               whyAway !== undefined && "text-start",
             ]}
