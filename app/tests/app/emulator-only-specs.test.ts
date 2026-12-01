@@ -58,7 +58,7 @@ const ONLY_NAMES_THE_HELPER = `
 import { asTheApp } from "./helper.ts";
 import { describeOnEmulator } from "./app-session.ts";
 
-// describeOnEmulator
+const helper = "describeOnEmulator";
 test("works", async () => {
   await asTheApp("rm -f x");
 });
