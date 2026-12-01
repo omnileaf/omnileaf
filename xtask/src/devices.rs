@@ -229,7 +229,7 @@ fn attached_device(machine: &impl Machine, adb: &Path, attached: &Attached) -> D
         AdbState::Unauthorized => State::Unauthorized,
         AdbState::Offline => State::Offline,
     };
-    let kind = if is_emulator(machine, adb, attached, state) {
+    let kind = if qemu_confirms_emulator(machine, adb, attached, state) {
         Kind::AndroidEmulator
     } else {
         Kind::AndroidDevice
@@ -248,23 +248,23 @@ fn attached_device(machine: &impl Machine, adb: &Path, attached: &Attached) -> D
     }
 }
 
-fn is_emulator(machine: &impl Machine, adb: &Path, attached: &Attached, state: State) -> bool {
-    if state != State::Ready || !attached.has_emulator_serial() {
-        return false;
-    }
-    let values: Vec<String> = android::QEMU_PROPERTIES
-        .iter()
-        .filter_map(|property| {
+fn qemu_confirms_emulator(
+    machine: &impl Machine,
+    adb: &Path,
+    attached: &Attached,
+    state: State,
+) -> bool {
+    state == State::Ready
+        && attached.has_emulator_serial()
+        && android::QEMU_PROPERTIES.iter().any(|property| {
             adb_on(
                 machine,
                 adb,
                 &attached.serial,
                 &["shell", "getprop", property],
             )
+            .is_some_and(|value| android::is_emulator(&attached.serial, &[&value]))
         })
-        .collect();
-    let values: Vec<&str> = values.iter().map(String::as_str).collect();
-    android::is_emulator(&attached.serial, &values)
 }
 
 /// Tauri matches `--android-device` against an emulator's AVD name or a phone's Bluetooth name.
@@ -464,6 +464,45 @@ mod tests {
                 ),
                 device(Kind::AndroidEmulator, State::Off, "Pixel_10_Pro_XL", None),
             ]
+        );
+    }
+
+    struct CountingMachine {
+        calls: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl Machine for CountingMachine {
+        fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
+            let name = Path::new(program).file_name()?.to_string_lossy();
+            self.calls
+                .borrow_mut()
+                .push(format!("{name} {}", args.join(" ")));
+            match args {
+                ["devices", "-l"] => {
+                    Some("List of devices attached\nemulator-5554 device\n".to_owned())
+                }
+                ["-s", _, "shell", "getprop", "ro.boot.qemu"] => Some("1\n".to_owned()),
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn stops_asking_for_qemu_properties_once_one_reads_1() {
+        let machine = CountingMachine {
+            calls: std::cell::RefCell::default(),
+        };
+
+        let devices = discover(&machine, Some(&toolchain()), "linux").unwrap();
+
+        let asked_again = machine
+            .calls
+            .borrow()
+            .iter()
+            .any(|call| call.contains("ro.kernel.qemu"));
+        assert_eq!(
+            (devices[0].kind, asked_again),
+            (Kind::AndroidEmulator, false)
         );
     }
 
