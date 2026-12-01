@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { AdultTreatment } from "../../src/lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { accessibilityViolations, expect, test } from "./fixtures.ts";
+import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { settleBarTitle } from "./series-bar.ts";
@@ -255,6 +255,25 @@ test.describe(
       expect(await rowsLeftUnder(volumes)).toBe(
         await rowsTallerThanTheLast(volumes),
       );
+    });
+
+    test("puts Also in your library 24px under the series' last row of covers", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      const covers = page
+        .getByRole("list", { name: "Volumes" })
+        .getByRole("link");
+      const heading = page.getByRole("heading", {
+        name: "Also in your library",
+      });
+      await heading.scrollIntoViewIfNeeded();
+      await expect(covers).toHaveCount(8);
+
+      const above = await boxOf(covers.last());
+      const below = await boxOf(heading);
+
+      expect(below.y - (above.y + above.height)).toBe(24);
     });
 
     test("keeps the library's covers as they were", async ({ page }) => {
