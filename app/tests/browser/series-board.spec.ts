@@ -670,7 +670,7 @@ test.describe("a series with details while Screenshot mode is on", () => {
     }
     expect(shown).not.toContain(SUMMARY);
     await expect(about(page)).toContainText(
-      /Story: Writer \d{2,3} · Art: Artist 3/,
+      /Story: Writer \d{2,3} ·\s+Art: Artist 3/,
     );
     await expect(
       about(page).getByRole("list", { name: "Tags" }).getByRole("listitem"),
