@@ -6,7 +6,7 @@
     <color name="primary_light">#326a4d</color>
     <color name="primary_dark">#78d99f</color>
     <color name="on_primary_light">#e6ffed</color>
-    <color name="on_primary_dark">#00391d</color>
+    <color name="on_primary_dark">#1f4833</color>
     <color name="on_surface_light">#2c352e</color>
     <color name="on_surface_dark">#dee8df</color>
     <color name="on_surface_muted_light">#58615a</color>
