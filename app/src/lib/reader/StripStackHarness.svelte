@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    animationsSettingForDocument,
+    documentAnimations,
     setAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import type { BookPage } from "#lib/ipc/bindings.ts";
@@ -16,7 +16,7 @@
     size: { width: 800, height: 2400 },
   }));
 
-  setAnimationsSetting(animationsSettingForDocument());
+  setAnimationsSetting(documentAnimations);
 
   function nothing(): void {}
 </script>

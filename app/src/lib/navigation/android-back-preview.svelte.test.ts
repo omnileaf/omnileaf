@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { ReducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
+
 import {
   AndroidBackPreview,
   type PreviewScheduler,
@@ -166,6 +168,20 @@ test("has no page to let leave when no gesture was moving", () => {
   preview.navigationGoesAhead(COPY);
 
   expect(preview.phase).toBe("resting");
+});
+
+test("keeps square corners once the system removes animations", () => {
+  const motion = new ReducedMotion({ current: false });
+  const preview = new AndroidBackPreview({
+    ...LOOK,
+    isMotionReduced: () => motion.isReduced,
+  });
+
+  motion.followSystem(true);
+  swipedTo(preview, 1);
+
+  expect(preview.cornerPx).toBe(0);
+  delete document.documentElement.dataset.systemMotion;
 });
 
 test("keeps square corners with reduced motion", () => {

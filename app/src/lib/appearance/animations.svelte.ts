@@ -5,13 +5,12 @@ import {
   type ReducedMotion,
   reducedMotion,
 } from "#lib/appearance/reduced-motion.svelte.ts";
+import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
 import {
   browserPreferenceStore,
   type PreferenceStore,
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
-
-export const ANIMATIONS_PREFERENCE_KEY = "omnileaf.animationsStill";
 
 export const ANIMATION_GROUPS = [
   "navigation",
@@ -74,9 +73,9 @@ export class AnimationsSetting {
   }
 }
 
-export function animationsSettingForDocument(): AnimationsSetting {
-  return new AnimationsSetting(browserPreferenceStore());
-}
+export const documentAnimations = new AnimationsSetting(
+  browserPreferenceStore(),
+);
 
 export const [getAnimationsSetting, setAnimationsSetting] =
   createContext<AnimationsSetting>();

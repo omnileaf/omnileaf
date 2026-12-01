@@ -4,6 +4,7 @@ import type {
   BackSwipe,
   LibraryFilterChoices,
 } from "../../src/lib/ipc/bindings.ts";
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { easedBackProgress } from "../../src/lib/navigation/back-progress.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import {
@@ -37,6 +38,7 @@ const TOLERANCE_PX = 1;
 const FIRST_FRAMES = 3;
 const PHONE = { width: 412, height: 700 };
 let gestures: FakeChannel<BackSwipe> | undefined;
+let systemReducedMotions: FakeChannel<boolean> | undefined;
 
 test.use({
   platform: "android",
@@ -52,12 +54,22 @@ test.use({
       gestures = channel;
       return null;
     },
+    watchSystemReducedMotion: (channel) => {
+      systemReducedMotions = channel;
+      return null;
+    },
   },
 });
 
 test.beforeEach(() => {
   gestures = undefined;
+  systemReducedMotions = undefined;
 });
+
+async function reportSystemReducedMotion(isReduced: boolean): Promise<void> {
+  await expect.poll(() => systemReducedMotions).toBeDefined();
+  await systemReducedMotions?.send(isReduced);
+}
 
 async function gesture(step: BackSwipe): Promise<void> {
   await expect.poll(() => gestures).toBeDefined();
@@ -420,14 +432,28 @@ for (const size of PHONE_SIZES) {
       await expect(sheet).toBeHidden();
     });
 
-    test("keeps its size while held when the app's sheet motion is off", async ({
+    test("keeps its size while held once the phone removes animations with the app open", async ({
       page,
     }) => {
       const sheet = await openViewOptions(page);
-      await page.evaluate(() => {
-        document.documentElement.dataset.still = "sheets";
-      });
-      await settle(sheet);
+      await reportSystemReducedMotion(true);
+      const rest = await boxOf(sheet);
+
+      await gesture(started());
+      await gesture(moved(FULL_PROGRESS));
+
+      await expectSheetAtRest(sheet, rest);
+      await page.goBack();
+      await expect(sheet).toBeHidden();
+    });
+
+    test("keeps its size while held when the app's sheet motion is off", async ({
+      page,
+    }) => {
+      await page.addInitScript((key) => {
+        localStorage.setItem(key, "sheets");
+      }, ANIMATIONS_PREFERENCE_KEY);
+      const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
 
       await gesture(started());

@@ -6,6 +6,7 @@
   } from "bits-ui";
   import type { Snippet } from "svelte";
 
+  import { documentAnimations } from "#lib/appearance/animations.svelte.ts";
   import { cn } from "#lib/components/cn.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
@@ -44,7 +45,10 @@
   const drag = new SheetDrag(() => {
     onDismiss();
   });
-  const back = new SheetBackPreview(() => ref);
+  const back = new SheetBackPreview(
+    () => ref,
+    () => documentAnimations.moves("sheets"),
+  );
 
   const style = $derived(
     [
