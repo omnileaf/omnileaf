@@ -53,6 +53,10 @@
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import FolderNotice from "#lib/library/FolderNotice.svelte";
   import ContinueRow from "#lib/library/ContinueRow.svelte";
   import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
@@ -476,6 +480,9 @@
     isLabelling = true;
   }
   const adding = new FolderAdding(addFolderWithProgress, () => notices);
+  onMount(() =>
+    followFolderScans(CORE_FOLDER_SCANS, [adding], Promise.resolve()),
+  );
 
   let isCountWanted = $state(false);
   const isExpanded = new MediaQuery(EXPANDED_QUERY);

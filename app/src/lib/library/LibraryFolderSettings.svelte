@@ -17,6 +17,12 @@
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
+  import {
+    type FolderScanFollower,
+    type FolderScanSource,
+    followFolderScans,
+    isFinished,
+  } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
   import {
@@ -50,6 +56,7 @@
     addFolder,
     rescanFolder,
     removeFolderBooks,
+    folderScans,
     homeCommands,
     notices,
     usesStandIns,
@@ -62,6 +69,7 @@
     addFolder: AddFolder;
     rescanFolder: RescanFolder;
     removeFolderBooks: RemoveFolderBooks;
+    folderScans: FolderScanSource;
     homeCommands: HomeCommands;
     notices: Notices;
     usesStandIns: boolean;
@@ -89,7 +97,16 @@
   const rescans = new Rescans(
     (id, onProgress) => rescanFolder(id, onProgress),
     (id) => removeFolderBooks(id),
+    (id) => folders.withId(id),
   );
+  const listReloading: FolderScanFollower = {
+    follow: ({ step }) => {
+      if (isFinished(step)) {
+        void folders.load();
+      }
+    },
+    finishedSeen: [],
+  };
 
   const homeChange = new HomeFolderChange(
     {
@@ -102,9 +119,13 @@
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
 
-  onMount(() => {
-    void folders.load();
-  });
+  onMount(() =>
+    followFolderScans(
+      folderScans,
+      [adding, rescans, listReloading],
+      folders.load(),
+    ),
+  );
 
   function homeHint(): string {
     switch (platform) {

@@ -74,6 +74,9 @@
   const android = androidListLook();
 
   function isFollowedInToast(outcome: FolderOutcome): boolean {
+    if (adding.isFollowedFromElsewhere) {
+      return false;
+    }
     return (
       (!android.isOn &&
         (outcome.kind === "finding" || outcome.kind === "reading")) ||

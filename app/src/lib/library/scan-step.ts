@@ -17,14 +17,14 @@ export function followScan(
     if (!isScanning() || progress.stage === "adding") {
       return;
     }
-    show(
-      progress.stage === "finding"
-        ? { kind: "finding", found: progress.found }
-        : {
-            kind: "reading",
-            scanned: progress.scanned,
-            total: progress.total,
-          },
-    );
+    show(toScanStep(progress));
   };
+}
+
+export function toScanStep(
+  progress: Exclude<ScanProgress, { stage: "adding" }>,
+): ScanStep {
+  return progress.stage === "finding"
+    ? { kind: "finding", found: progress.found }
+    : { kind: "reading", scanned: progress.scanned, total: progress.total };
 }

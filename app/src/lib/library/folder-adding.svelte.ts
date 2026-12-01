@@ -1,11 +1,16 @@
 import { FolderX, Lock, type LucideIcon, TriangleAlert } from "@lucide/svelte";
 
-import type { FolderScan, IpcErrorCode } from "#lib/ipc/bindings.ts";
+import type {
+  FolderScan,
+  FolderScanState,
+  IpcErrorCode,
+} from "#lib/ipc/bindings.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import type { AddFolder } from "./add-folder";
-import { followScan, type ScanStep } from "./scan-step";
+import { type FolderScanFollower, isFinished, isNewer } from "./folder-scans";
+import { followScan, type ScanStep, toScanStep } from "./scan-step";
 
 export type FolderOutcome =
   | { readonly kind: "idle" }
@@ -99,10 +104,16 @@ export type MayPick = () => Promise<boolean>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
 
-export class FolderAdding {
+const LAST_REVISION = Number.MAX_SAFE_INTEGER;
+
+export class FolderAdding implements FolderScanFollower {
   outcome: FolderOutcome = $state({ kind: "idle" });
   beingAdded: FolderBeingAdded | undefined = $state();
+  isFollowedFromElsewhere = $state(false);
   #failure: Notice | undefined;
+  readonly #finishedSeen: number[] = [];
+  #shown: Pick<FolderScanState, "scan" | "revision"> | undefined;
+  #own: { scan?: number } | undefined;
 
   constructor(
     private readonly addFolder: AddFolder,
@@ -119,6 +130,55 @@ export class FolderAdding {
     );
   }
 
+  get finishedSeen(): readonly number[] {
+    return this.#finishedSeen;
+  }
+
+  follow(state: FolderScanState): void {
+    if (state.task.kind !== "adding") {
+      return;
+    }
+    if (
+      isFinished(state.step) &&
+      (this.#own !== undefined || isNewer(state, this.#shown))
+    ) {
+      this.#finishedSeen.push(state.scan);
+    }
+    if (this.#own !== undefined) {
+      this.#own.scan = state.scan;
+      return;
+    }
+    if (!isNewer(state, this.#shown)) {
+      return;
+    }
+    this.#shown = state;
+    this.isFollowedFromElsewhere = true;
+    this.#show(state);
+  }
+
+  #show({ step, beingAdded }: FolderScanState): void {
+    this.beingAdded = isFinished(step) ? undefined : (beingAdded ?? undefined);
+    switch (step.kind) {
+      case "started":
+        this.outcome = { kind: "adding" };
+        return;
+      case "running":
+        this.outcome =
+          step.progress.stage === "adding"
+            ? { kind: "adding" }
+            : toScanStep(step.progress);
+        return;
+      case "added":
+        this.outcome = { kind: "scanned", scan: step.scan };
+        this.onFinished();
+        return;
+      case "rescanned":
+      case "failed":
+        this.outcome = { kind: "idle" };
+        return;
+    }
+  }
+
   async add(): Promise<void> {
     if (await this.mayPick()) {
       await this.addWith(this.addFolder);
@@ -126,6 +186,20 @@ export class FolderAdding {
   }
 
   async addWith(addFolder: AddFolder): Promise<void> {
+    const own: { scan?: number } = {};
+    this.#own = own;
+    this.isFollowedFromElsewhere = false;
+    try {
+      await this.#addOwn(addFolder);
+    } finally {
+      this.#own = undefined;
+      if (own.scan !== undefined) {
+        this.#shown = { scan: own.scan, revision: LAST_REVISION };
+      }
+    }
+  }
+
+  async #addOwn(addFolder: AddFolder): Promise<void> {
     this.outcome = { kind: "adding" };
     const follow = followScan(
       () => this.isAdding,

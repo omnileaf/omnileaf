@@ -11,6 +11,7 @@
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import LibraryFolderSettings from "#lib/library/LibraryFolderSettings.svelte";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
@@ -77,6 +78,7 @@
     addFolder={addFolderWithProgress}
     rescanFolder={rescanFolderWithProgress}
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}
+    folderScans={CORE_FOLDER_SCANS}
     homeCommands={{
       choose: commands.chooseHomeFolder,
       use: libraryReturn.forgetting(commands.useFoundLibrary),

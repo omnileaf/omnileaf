@@ -24,6 +24,7 @@ import { clearToasts } from "../../../tests/components/clear-toasts";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { AddFolder } from "./add-folder";
+import type { FolderScanSource } from "./folder-scans";
 import type { HomeCommands } from "./home-folder-change.svelte";
 import LibraryFolderSettings from "./LibraryFolderSettings.svelte";
 import type { RescanFolder } from "./rescan-folder";
@@ -201,6 +202,12 @@ function linesOf(report: Locator): (string | null)[] {
     .map((line) => line.textContent);
 }
 
+const NO_SCANS: FolderScanSource = {
+  read: () => Promise.resolve([]),
+  listen: () => Promise.resolve(() => undefined),
+  forget: () => Promise.resolve(),
+};
+
 async function renderSettings({
   addFolder = NOTHING_PICKED,
   removeFolder = NOTHING_REMOVED,
@@ -226,6 +233,7 @@ async function renderSettings({
     addFolder,
     rescanFolder,
     removeFolderBooks,
+    folderScans: NO_SCANS,
     homeCommands,
     notices,
     usesStandIns: false,
@@ -347,6 +355,7 @@ test("says when the folders couldn't be loaded", async () => {
     addFolder: NOTHING_PICKED,
     rescanFolder: NOTHING_CHANGED,
     removeFolderBooks: BOOKS_REMOVED,
+    folderScans: NO_SCANS,
     homeCommands: new HomeCommandsAsked().commands,
     notices: new Notices(),
     usesStandIns: false,

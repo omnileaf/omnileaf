@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import type { FolderScanState } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
@@ -110,4 +111,56 @@ test("adds a dropped folder through its own command without asking first", async
   await adding.addWith(() => Promise.resolve({ status: "ok", data: SCAN }));
 
   expect([asked, picks(), adding.outcome.kind]).toEqual([0, 0, "scanned"]);
+});
+
+function stateOf(
+  revision: number,
+  step: FolderScanState["step"],
+): FolderScanState {
+  return {
+    scan: 1,
+    revision,
+    task: { kind: "adding" },
+    step,
+    beingAdded: null,
+  };
+}
+
+test("keeps a scan's newer state over an older one heard after it", () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+
+  adding.follow(stateOf(3, { kind: "added", scan: SCAN }));
+  adding.follow(
+    stateOf(2, {
+      kind: "running",
+      progress: { stage: "reading", scanned: 2, total: 7 },
+    }),
+  );
+
+  expect(adding.outcome).toEqual({ kind: "scanned", scan: SCAN });
+  expect(adding.finishedSeen).toEqual([1]);
+});
+
+test("leaves a scan it is running itself to its own progress", async () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(
+    async (onProgress) => {
+      onProgress({ stage: "reading", scanned: 4, total: 7 });
+      adding.follow(
+        stateOf(2, {
+          kind: "running",
+          progress: { stage: "reading", scanned: 1, total: 7 },
+        }),
+      );
+      expect(adding.outcome).toEqual({ kind: "reading", scanned: 4, total: 7 });
+      return Promise.resolve({ status: "ok", data: SCAN });
+    },
+    () => notices,
+  );
+
+  await adding.add();
+
+  expect(adding.outcome).toEqual({ kind: "scanned", scan: SCAN });
+  expect(adding.isFollowedFromElsewhere).toBe(false);
 });
