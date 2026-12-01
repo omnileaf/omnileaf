@@ -148,30 +148,45 @@
 @custom-variant status-worded (&:has(> [role="status"] > p));
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(:root:not([data-reduced-motion]) *) {
+      @slot;
+    }
+  }
+}
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where(:root[data-reduced-motion] *) {
+    @slot;
+  }
+}
 @custom-variant motion-navigation {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="navigation"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="navigation"]) *) {
       @slot;
     }
   }
 }
 @custom-variant motion-sheets {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="sheets"]) *) {
       @slot;
     }
   }
 }
 @custom-variant motion-reader {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="reader"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="reader"]) *) {
       @slot;
     }
   }
 }
 @custom-variant motion-loading {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="loading"]) *) {
       @slot;
     }
   }
@@ -1458,7 +1473,9 @@
   transition-duration: 0s;
 
   @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
+    &:where(:root:not([data-reduced-motion]) *) {
+      transition-duration: var(--transition-duration-fade);
+    }
   }
 }
 
@@ -1471,11 +1488,13 @@
   transition-duration: 0s;
 
   @media (prefers-reduced-motion: no-preference) {
-    transition-duration:
-      var(--transition-duration-fade), var(--transition-duration-fade),
-      var(--transition-duration-fade), var(--transition-duration-fade), 0s;
+    &:where(:root:not([data-reduced-motion]) *) {
+      transition-duration:
+        var(--transition-duration-fade), var(--transition-duration-fade),
+        var(--transition-duration-fade), var(--transition-duration-fade), 0s;
+    }
 
-    &:where(:root:not([data-still~="navigation"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="navigation"]) *) {
       transition-duration:
         var(--transition-duration-fade), var(--transition-duration-fade),
         var(--transition-duration-fade), var(--transition-duration-fade),
@@ -1490,7 +1509,9 @@
   transition-duration: 0s;
 
   @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
+    &:where(:root:not([data-reduced-motion]) *) {
+      transition-duration: var(--transition-duration-fade);
+    }
   }
 }
 
@@ -2123,7 +2144,7 @@
 
 @utility fade-motion {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="sheets"]) *) {
       transition-property: opacity;
       transition-duration: var(--transition-duration-slide);
       transition-timing-function: var(--ease-glass);
@@ -2147,7 +2168,7 @@
 @utility dialog-drop {
   @media (prefers-reduced-motion: no-preference) {
     &[class]:where([data-platform="android"] *):where(
-        :root:not([data-still~="sheets"]) *
+        :root:not([data-reduced-motion], [data-still~="sheets"]) *
       ) {
       transition-property: opacity, transform, clip-path;
       transition-duration: var(--transition-duration-flyout);
@@ -2190,7 +2211,7 @@
   translate: 100%;
 
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
+    &:where(:root:not([data-reduced-motion], [data-still~="loading"]) *) {
       animation: progress-band var(--transition-duration-band) var(--ease-out)
         infinite;
     }
