@@ -1,10 +1,14 @@
 import { CircleAlert } from "@lucide/svelte";
 
-import type { Notices } from "./notices.ts";
+import type { Notice, Notices } from "./notices.ts";
+
+export function failureNotice(title: string): Notice {
+  return { tone: "warning", icon: CircleAlert, title };
+}
 
 export function noticeFailure(
   notices: Pick<Notices, "show">,
   title: string,
 ): void {
-  notices.show({ tone: "warning", icon: CircleAlert, title });
+  notices.show(failureNotice(title));
 }

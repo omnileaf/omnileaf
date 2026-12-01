@@ -1,10 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
-import {
-  commands,
-  type IpcError,
-  type MissingFolder,
-} from "#lib/ipc/bindings.ts";
+import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
 import { folderTitle } from "#lib/library/folder-title.ts";
 import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
@@ -35,7 +31,7 @@ function notFixed({ folder, problem }: MissingFolder): string {
     : m.library_rescan_failed({ name: folderTitle(folder) });
 }
 
-type Fixed = { status: "ok" } | { status: "error"; error: IpcError };
+type Fixed = { status: "ok" } | { status: "error" };
 
 function fixFolder(
   missing: MissingFolder,
