@@ -14,9 +14,12 @@
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
   import {
     cellsAround,
+    drawnAfter,
     type EdgePage,
     edgesAround,
+    isSameSpread,
     type PageCell,
+    spreadToHold,
   } from "#lib/reader/page-cells.ts";
   import {
     type SlideStart,
@@ -139,7 +142,6 @@
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
-  let overdue: Spread | undefined = $state.raw();
   const onScreen = $derived(
     turnsOnScreen(
       flight === undefined
@@ -162,10 +164,12 @@
     ]),
   );
   const wanted = $derived(pagesWanted());
-  const target = $derived(cells.find((cell) => cell.offset === 0));
-  const targetSpread = $derived(target?.spread);
-  const isTargetReady = $derived(target?.spread.every(isReady) ?? true);
-  const held = $derived(heldSpread());
+  const isTargetReady = $derived(
+    cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
+  );
+  const held = $derived(
+    spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
+  );
   const edgeCells = $derived(
     edgesAround(
       edges.map(({ at }) => at),
@@ -241,29 +245,6 @@
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
 
-  function isSameSpread(one: Spread, other: Spread): boolean {
-    return (
-      one.length === other.length &&
-      one.every((index, place) => other[place] === index)
-    );
-  }
-
-  function heldSpread(): Spread | undefined {
-    const last = drawn;
-    if (
-      !isAtRest ||
-      isTargetReady ||
-      last === undefined ||
-      target === undefined ||
-      target.spread === overdue ||
-      isSameSpread(last, target.spread) ||
-      !last.every(isReady)
-    ) {
-      return undefined;
-    }
-    return cells.find((cell) => isSameSpread(cell.spread, last))?.spread;
-  }
-
   function isHeld(cell: PageCell): boolean {
     return held !== undefined && isSameSpread(cell.spread, held);
   }
@@ -329,7 +310,11 @@
   }
 
   function isReady(index: number): boolean {
-    return isBlank || decodedInView.has(index) || failed.has(index);
+    return isDrawn(index) || failed.has(index);
+  }
+
+  function isDrawn(index: number): boolean {
+    return isBlank || decodedInView.has(index);
   }
 
   function isLoadingSaidAtRest(index: number): boolean {
@@ -375,9 +360,6 @@
   function followTurn(at: number, across: number, settles: boolean): void {
     const turned = at - lastPosition;
     followHeading(turned);
-    if (turned !== 0) {
-      overdue = undefined;
-    }
     const isLetGo = lastSlide !== 0 && across === 0;
     if (settles && (turned !== 0 || isLetGo)) {
       const shift = flight === undefined ? lastSlide : shiftInFlight();
@@ -688,18 +670,21 @@
   });
 
   $effect(() => {
-    if (target !== undefined && isTargetReady) {
-      drawn = target.spread;
-    }
+    const next = drawnAfter(
+      cells,
+      untrack(() => drawn),
+      { isReady, isDrawn },
+    );
+    drawn = next;
   });
 
   $effect(() => {
-    const landedOn = targetSpread;
-    if (landedOn === undefined) {
+    if (held === undefined) {
       return;
     }
     const waiting = setTimeout(() => {
-      overdue = landedOn;
+      drawn = undefined;
+      isSlow = true;
     }, LONGEST_DECODE_WAIT_MS);
     return () => {
       clearTimeout(waiting);

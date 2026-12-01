@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 
-import { cellsAround, edgesAround, type SpreadsInView } from "./page-cells";
+import {
+  cellsAround,
+  drawnAfter,
+  edgesAround,
+  isSameSpread,
+  type PagesState,
+  spreadToHold,
+  type SpreadsInView,
+} from "./page-cells";
 
 const SINGLES = [[0], [1], [2], [3], [4], [5], [6]];
 const PAIRS = [[0], [1, 2], [3, 4], [5, 6], [7, 8]];
@@ -131,4 +139,147 @@ test("keeps no page past the end beside the spread a cut holds on screen", () =>
   });
 
   expect(edges).toEqual([]);
+});
+
+function pagesWhere({
+  ready,
+  drawn,
+}: {
+  ready: readonly number[];
+  drawn: readonly number[];
+}): PagesState {
+  return {
+    isReady: (index) => ready.includes(index) || drawn.includes(index),
+    isDrawn: (index) => drawn.includes(index),
+  };
+}
+
+const TURNED_FROM_2_TO_5 = cellsAround(SINGLES, resting(5), [2, 4, 5, 6]);
+
+test("takes two spreads of the same pages for the same spread", () => {
+  expect(isSameSpread([3, 4], [3, 4])).toBe(true);
+  expect(isSameSpread([3, 4], [3])).toBe(false);
+  expect(isSameSpread([3], [4])).toBe(false);
+});
+
+test("holds the spread drawn last while the one turned to is on its way", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: [2], isAtRest: true },
+    pagesWhere({ ready: [], drawn: [2] }),
+  );
+
+  expect(held).toEqual([2]);
+});
+
+test("holds the pair drawn last as the cells keep it", () => {
+  const cells = cellsAround(PAIRS, resting(3), [1, 2, 5, 6]);
+
+  const held = spreadToHold(
+    cells,
+    { drawn: [1, 2], isAtRest: true },
+    pagesWhere({ ready: [], drawn: [1, 2] }),
+  );
+
+  expect(held).toBe(PAIRS[1]);
+});
+
+test("holds nothing once the spread turned to is ready", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: [2], isAtRest: true },
+    pagesWhere({ ready: [5], drawn: [2] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("holds nothing while the pages move", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: [2], isAtRest: false },
+    pagesWhere({ ready: [], drawn: [2] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("holds nothing when nothing is drawn", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: undefined, isAtRest: true },
+    pagesWhere({ ready: [], drawn: [] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("holds no page that is ready but not drawn, as a failed one", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: [2], isAtRest: true },
+    pagesWhere({ ready: [2], drawn: [] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("holds no spread the cells no longer keep", () => {
+  const held = spreadToHold(
+    TURNED_FROM_2_TO_5,
+    { drawn: [1], isAtRest: true },
+    pagesWhere({ ready: [], drawn: [1] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("holds nothing past the pages", () => {
+  const cells = cellsAround(SINGLES, resting(SINGLES.length), [5, 6]);
+
+  const held = spreadToHold(
+    cells,
+    { drawn: [6], isAtRest: true },
+    pagesWhere({ ready: [], drawn: [6] }),
+  );
+
+  expect(held).toBeUndefined();
+});
+
+test("takes the spread turned to as drawn once it is drawn", () => {
+  const drawn = drawnAfter(
+    TURNED_FROM_2_TO_5,
+    [2],
+    pagesWhere({ ready: [], drawn: [2, 5] }),
+  );
+
+  expect(drawn).toEqual([5]);
+});
+
+test("keeps the spread drawn last while the one turned to is on its way", () => {
+  const drawn = drawnAfter(
+    TURNED_FROM_2_TO_5,
+    [2],
+    pagesWhere({ ready: [], drawn: [2] }),
+  );
+
+  expect(drawn).toEqual([2]);
+});
+
+test("drops the spread drawn last once the one turned to fails", () => {
+  const drawn = drawnAfter(
+    TURNED_FROM_2_TO_5,
+    [2],
+    pagesWhere({ ready: [5], drawn: [2] }),
+  );
+
+  expect(drawn).toBeUndefined();
+});
+
+test("keeps the spread drawn last past the pages", () => {
+  const cells = cellsAround(SINGLES, resting(SINGLES.length), [5, 6]);
+
+  const drawn = drawnAfter(cells, [6], pagesWhere({ ready: [], drawn: [6] }));
+
+  expect(drawn).toEqual([6]);
 });
