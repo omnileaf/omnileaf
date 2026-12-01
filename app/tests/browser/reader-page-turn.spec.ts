@@ -1178,7 +1178,7 @@ const DIRECTIONS = [
 ] as const;
 
 const PAUSE_AHEAD_MS = 1000;
-const SPINNER_DELAY_MS = 100;
+const LAST_PAGE_KEPT_MS = 250;
 
 for (const { direction, next } of DIRECTIONS) {
   test.describe(`a book read ${direction}`, () => {
@@ -1193,7 +1193,7 @@ for (const { direction, next } of DIRECTIONS) {
     });
 
     for (const { pages, layout, missing, says } of LOADING_AT_REST) {
-      test(`says once that ${pages} still on its way is loading, only after the spinner's delay`, async ({
+      test(`says once that ${pages} still on its way is loading, only after the last page is kept up a moment`, async ({
         page,
       }) => {
         const neverArriving = new Set<number>(missing);
@@ -1219,7 +1219,7 @@ for (const { direction, next } of DIRECTIONS) {
         await page.keyboard.press(next);
         await expectOnPage(page, layout === "two" ? 16 : 15);
         await expect(labels).toHaveCount(0);
-        await page.clock.runFor(SPINNER_DELAY_MS - 1);
+        await page.clock.runFor(LAST_PAGE_KEPT_MS - 1);
         await expect(labels).toHaveCount(0);
         await page.clock.runFor(1);
 

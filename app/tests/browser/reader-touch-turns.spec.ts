@@ -685,7 +685,7 @@ async function servePagesHeldBack(
   };
 }
 
-async function recordFramesWithNoPage(page: Page): Promise<void> {
+async function recordEmptyFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.omnileafGappedFrames = [];
     window.omnileafRecording = true;
@@ -720,7 +720,13 @@ async function recordFramesWithNoPage(page: Page): Promise<void> {
             image.naturalWidth > 0 &&
             holds(image.getBoundingClientRect(), x, y),
         );
-        window.omnileafGappedFrames?.push(isPainted && !isCovered ? 0 : 1);
+        const notice = document.querySelector('main [role="status"] p');
+        const isLoadingSaid =
+          notice?.textContent.startsWith("Loading page") === true &&
+          isVisible(notice);
+        window.omnileafGappedFrames?.push(
+          (isPainted && !isCovered) || isLoadingSaid ? 0 : 1,
+        );
       }
       requestAnimationFrame(record);
     };
@@ -730,7 +736,7 @@ async function recordFramesWithNoPage(page: Page): Promise<void> {
 
 for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
   test(
-    `keeps a page drawn through fast instant taps ${way} onto pages still on their way`,
+    `never leaves the page area empty through fast instant taps ${way} onto pages still on their way`,
     { tag: "@native" },
     async ({ page }) => {
       const letPagesArrive = await servePagesHeldBack(page, isHeldBack);
@@ -748,7 +754,7 @@ for (const { way, button, lastDecoded, isHeldBack } of FAST_TAPS_EACH_WAY) {
       await session.send("Emulation.setCPUThrottlingRate", {
         rate: CPU_SLOWDOWN,
       });
-      await recordFramesWithNoPage(page);
+      await recordEmptyFrames(page);
 
       await tapEvery(session, tapZone, {
         taps: FAST_TAPS,

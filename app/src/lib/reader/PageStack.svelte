@@ -139,6 +139,7 @@
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
+  let overdue: Spread | undefined = $state.raw();
   const onScreen = $derived(
     turnsOnScreen(
       flight === undefined
@@ -162,6 +163,7 @@
   );
   const wanted = $derived(pagesWanted());
   const target = $derived(cells.find((cell) => cell.offset === 0));
+  const targetSpread = $derived(target?.spread);
   const isTargetReady = $derived(target?.spread.every(isReady) ?? true);
   const held = $derived(heldSpread());
   const edgeCells = $derived(
@@ -253,6 +255,7 @@
       isTargetReady ||
       last === undefined ||
       target === undefined ||
+      target.spread === overdue ||
       isSameSpread(last, target.spread) ||
       !last.every(isReady)
     ) {
@@ -372,6 +375,9 @@
   function followTurn(at: number, across: number, settles: boolean): void {
     const turned = at - lastPosition;
     followHeading(turned);
+    if (turned !== 0) {
+      overdue = undefined;
+    }
     const isLetGo = lastSlide !== 0 && across === 0;
     if (settles && (turned !== 0 || isLetGo)) {
       const shift = flight === undefined ? lastSlide : shiftInFlight();
@@ -685,6 +691,19 @@
     if (target !== undefined && isTargetReady) {
       drawn = target.spread;
     }
+  });
+
+  $effect(() => {
+    const landedOn = targetSpread;
+    if (landedOn === undefined) {
+      return;
+    }
+    const waiting = setTimeout(() => {
+      overdue = landedOn;
+    }, LONGEST_DECODE_WAIT_MS);
+    return () => {
+      clearTimeout(waiting);
+    };
   });
 
   $effect(() => {
