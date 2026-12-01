@@ -125,14 +125,3 @@ test("pins a phone's session to it, keeps its data and installs nothing", () => 
     "appium:noReset": true,
   });
 });
-
-test("gives a phone's session neither the build to install nor the order to enforce it", () => {
-  const capabilities = appCapabilities(PHONE, APK);
-
-  expect(Object.keys(capabilities)).not.toEqual(
-    expect.arrayContaining(["appium:app"]),
-  );
-  expect(Object.keys(capabilities)).not.toEqual(
-    expect.arrayContaining(["appium:enforceAppInstall"]),
-  );
-});

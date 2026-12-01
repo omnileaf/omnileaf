@@ -12,7 +12,6 @@ export interface AppUnderTest {
 declare module "vitest" {
   interface ProvidedContext {
     appUnderTest: AppUnderTest;
-    /** Which kind of Android device the specs run on; only the Android launch provides it. */
     androidDeviceKind: DeviceKind;
     /** The generated library desktop specs link, which only the desktop launch provides. */
     sampleLibraryFolder: string;
