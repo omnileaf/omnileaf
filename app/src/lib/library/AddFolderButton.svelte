@@ -108,7 +108,7 @@
       {#if (placement === "list-row" || placement === "below-list") && android.isOn}
         <Icon name="plus" />
       {:else if placement === "empty-state" && android.isOn}
-        <Icon name="plus" size={EMPTY_STATE_ICON_SIZE} />
+        <Icon name="folder-plus" size={EMPTY_STATE_ICON_SIZE} />
       {:else}
         <Plus
           size={placement === "list-row" ? LIST_ROW_ICON_SIZE : ICON_SIZE}
