@@ -79,7 +79,7 @@ test.describe("on Android", () => {
       await expect(updateMessage(page)).toBeVisible();
       await expect(
         page.getByText(
-          "Update it in Play Store › Android System WebView, or on a device without the Play Store, in Settings › Apps. Then open Omnileaf again.",
+          "Omnileaf can't run on this version. Update it in the Play Store, then open Omnileaf again.",
         ),
       ).toBeVisible();
       await expect(library(page)).toBeHidden();
