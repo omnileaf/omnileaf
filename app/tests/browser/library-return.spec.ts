@@ -31,7 +31,7 @@ import {
   watchLibraryFrames,
 } from "./library-frames.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import { sampleLibraryOn } from "./screens.ts";
+import { freshSampleLibraryOn, sampleLibraryOn } from "./screens.ts";
 import {
   pagedSeries,
   sampleSeries,
@@ -582,6 +582,7 @@ test.describe(
 );
 
 const heldAnswers = new HeldAnswers();
+const heldLibrary = freshSampleLibraryOn("android");
 let gestures: FakeChannel<BackSwipe> | undefined;
 
 async function gesture(step: BackSwipe): Promise<void> {
@@ -613,7 +614,7 @@ test.describe(
   () => {
     test.use({
       backend: heldAnswers.answering({
-        ...SAMPLE,
+        ...heldLibrary.backend,
         watchBackSwipes: (channel) => {
           gestures = channel;
           return null;
@@ -624,6 +625,7 @@ test.describe(
     test.beforeEach(async ({ browserName, page }) => {
       test.skip(browserName !== "chromium", "touches through DevTools");
       heldAnswers.release();
+      heldLibrary.startAfresh();
       gestures = undefined;
       await page.setViewportSize(PHONE);
       await watchLibraryFrames(page);
@@ -678,7 +680,7 @@ test.describe(
       test.use({
         backend: heldAnswers.answering(
           withEmptyCategory({
-            ...SAMPLE,
+            ...heldLibrary.backend,
             watchBackSwipes: (channel) => {
               gestures = channel;
               return null;
@@ -732,7 +734,7 @@ test.describe(
     test.describe("with the Continue reading row", () => {
       test.use({
         backend: heldAnswers.answering(
-          withView(SAMPLE, { showsContinueRow: true }),
+          withView(heldLibrary.backend, { showsContinueRow: true }),
         ),
       });
 
