@@ -15,6 +15,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   MEDIUM_MIN_WIDTH,
   screenSizeOf,
   LARGEST_TEXT_SCALE,
@@ -189,6 +190,16 @@ function viewWith(
   };
 }
 
+/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
+async function zoomTextLikeAndroid(page: Page, scale: number): Promise<void> {
+  await page.evaluate((systemScale) => {
+    const root = document.documentElement.style;
+    root.setProperty("--system-font-scale", String(systemScale));
+    root.fontSize = `${String(systemScale * 100)}%`;
+  }, scale);
+  await framesPassed(page);
+}
+
 async function openWith(page: Page, view: LibraryView): Promise<void> {
   storedView = view;
   await page.goto("/");
@@ -342,6 +353,33 @@ test.describe("at every text size", () => {
         display: "compact",
         coversPerRow: MOST_COVERS_PER_ROW,
       });
+      const title = firstSeries(page).getByText(FIRST_TITLE);
+
+      for (const width of READABLE_TITLE_WIDTHS) {
+        await page.setViewportSize({ width, height: SCREEN_HEIGHT });
+
+        const room = await title.evaluate(
+          (element) =>
+            element.clientWidth /
+            Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+        expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
+          READABLE_TITLE_EMS,
+        );
+      }
+    });
+  }
+
+  for (const scale of LARGE_TEXT_SCALES) {
+    test(`gives a compact title room for about eight characters a line with Android's font at ${String(scale)} times its size`, async ({
+      page,
+    }) => {
+      await openWith(page, {
+        ...CHOSEN_VIEW,
+        display: "compact",
+        coversPerRow: MOST_COVERS_PER_ROW,
+      });
+      await zoomTextLikeAndroid(page, scale);
       const title = firstSeries(page).getByText(FIRST_TITLE);
 
       for (const width of READABLE_TITLE_WIDTHS) {

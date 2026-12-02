@@ -1945,7 +1945,7 @@
 }
 
 @utility covers-fit-titles {
-  --covers-readable-share: min(1, (var(--text-scale) - 1) * 2);
+  --covers-readable-share: min(1, (var(--shown-text-scale) - 1) * 2);
   --covers-title-min: max(
     var(--spacing-compact-cover-min),
     var(--spacing-compact-cover-readable) * var(--covers-readable-share)
