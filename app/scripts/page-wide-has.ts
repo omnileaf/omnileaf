@@ -1,76 +1,73 @@
-const PAGE_ELEMENT = /(?<![\w-])(?:main|html|body|:root)(?![\w-])/g;
-const HAS = ":has(";
-const IDENTIFIER = /^-?[\w-]+/;
-const ENDS_A_COMPOUND = /[\s{},)>+~]/;
-const NOT_A_DESCENDANT = /[{},)>+~]/;
+import {
+  arbitraryVariantSelectors,
+  type Compound,
+  compoundOf,
+  selectorList,
+  stepsOf,
+  styleSheetSelectors,
+} from "./css-selectors.ts";
+
+const PAGE_ELEMENTS = new Set(["main", "html", "body"]);
+const SELECTOR_ARGUMENTS = new Set(["is", "where", "not", "has"]);
+const ALTERNATIVES = new Set(["is", "where"]);
+const DESCENDANT = " ";
 const REASON =
   "restyles the whole page on every element added or removed under it; mark the page from the code that knows the state instead";
 
-function closingOf(source: string, open: number): number {
-  const closer = source[open] === "[" ? "]" : ")";
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === source[open]) {
-      depth += 1;
-    } else if (character === closer) {
-      depth -= 1;
-      if (depth === 0) {
-        return index + 1;
-      }
-    }
-  }
-  return source.length;
+function alternativesOf(compound: Compound): Compound[] {
+  return compound.pseudoClasses.flatMap(({ name, argument }) =>
+    ALTERNATIVES.has(name) && argument !== undefined
+      ? selectorList(argument)
+          .map(stepsOf)
+          .filter((steps) => steps.length === 1)
+          .map(([only]) => compoundOf(only?.compound ?? ""))
+      : [],
+  );
 }
 
-interface Compound {
-  readonly end: number;
-  readonly hasHas: boolean;
+function isPageElement(compound: Compound): boolean {
+  return (
+    PAGE_ELEMENTS.has(compound.type ?? "") ||
+    compound.pseudoClasses.some(({ name }) => name === "root") ||
+    alternativesOf(compound).some(isPageElement)
+  );
 }
 
-function compoundFrom(source: string, start: number): Compound {
-  let index = start;
-  let hasHas = false;
-  while (index < source.length) {
-    const rest = source.slice(index);
-    if (rest.startsWith(HAS)) {
-      hasHas = true;
-      index = closingOf(source, index + HAS.length - 1);
-    } else if (rest.startsWith("[")) {
-      index = closingOf(source, index);
-    } else if (/^[.#:]-?[\w-]/.test(rest)) {
-      const name = IDENTIFIER.exec(rest.slice(1))?.[0] ?? "";
-      index += 1 + name.length;
-      if (source[index] === "(") {
-        index = closingOf(source, index);
-      }
-    } else {
-      break;
-    }
-  }
-  return { end: index, hasHas };
+function isPageWideHas(compound: Compound): boolean {
+  const hasHas = compound.pseudoClasses.some(({ name }) => name === "has");
+  return (
+    (hasHas && isPageElement(compound)) ||
+    alternativesOf(compound).some(isPageWideHas)
+  );
 }
 
-function descendantAfter(source: string, end: number): string | undefined {
-  const gap = /^\s+/.exec(source.slice(end))?.[0] ?? "";
-  const next = source[end + gap.length];
-  if (gap === "" || next === undefined || NOT_A_DESCENDANT.test(next)) {
-    return undefined;
-  }
-  let stop = end + gap.length;
-  while (stop < source.length && !ENDS_A_COMPOUND.test(source[stop] ?? "")) {
-    stop += 1;
-  }
-  return source.slice(end + gap.length, stop);
-}
-
-export function pageWideHasProblems(source: string): string[] {
-  return [...source.matchAll(PAGE_ELEMENT)].flatMap((found) => {
-    const start = found.index;
-    const { end, hasHas } = compoundFrom(source, start + found[0].length);
-    const descendant = hasHas ? descendantAfter(source, end) : undefined;
-    return descendant === undefined
-      ? []
-      : [`${source.slice(start, end)} ${descendant} ${REASON}`];
+function problemsInSelector(selector: string): string[] {
+  return selectorList(selector).flatMap((complex) => {
+    const steps = stepsOf(complex);
+    const isPageWide = steps.some(
+      ({ compound, combinator }) =>
+        combinator === DESCENDANT && isPageWideHas(compoundOf(compound)),
+    );
+    const inArguments = steps.flatMap(({ compound }) =>
+      compoundOf(compound).pseudoClasses.flatMap(({ name, argument }) =>
+        SELECTOR_ARGUMENTS.has(name) && argument !== undefined
+          ? problemsInSelector(argument)
+          : [],
+      ),
+    );
+    return [
+      ...(isPageWide ? [complex.replaceAll(/\s+/g, " ")] : []),
+      ...inArguments,
+    ];
   });
+}
+
+export function pageWideHasProblems(source: string, path: string): string[] {
+  const selectors = [
+    ...(path.endsWith(".css") ? styleSheetSelectors(source) : []),
+    ...arbitraryVariantSelectors(source),
+  ];
+  return selectors
+    .flatMap(problemsInSelector)
+    .map((selector) => `${selector} ${REASON}`);
 }
