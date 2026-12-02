@@ -11,17 +11,15 @@
   import { watchTitleUnderBar } from "./title-under-bar";
   import { ANDROID_PINNED_BAR, NATIVE_TOP_BAR } from "./top-bar";
 
-  let {
-    title,
-    back,
-    subtitle,
-    size = "medium",
-  }: {
+  type Props = {
     title: string;
     back: { href: ResolvedPathname; label: string };
-    subtitle?: string | undefined;
-    size?: "small" | "medium" | undefined;
-  } = $props();
+  } & (
+    | { size?: "medium" | undefined; subtitle?: string | undefined }
+    | { size: "small"; subtitle?: never }
+  );
+
+  let { title, back, subtitle, size = "medium" }: Props = $props();
 
   const ARROW_SIZE = 24;
 

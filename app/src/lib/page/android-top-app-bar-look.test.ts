@@ -43,7 +43,7 @@ afterEach(() => {
 
 function asElement(element: Element | null): HTMLElement {
   if (!(element instanceof HTMLElement)) {
-    throw new Error("the medium top bar drew no such element");
+    throw new Error("the top app bar drew no such element");
   }
   return element;
 }
