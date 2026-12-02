@@ -31,7 +31,12 @@
   const IOS_BAR_ICON_SIZE = 22;
   const ITEM_ICON_SIZE = 16;
   const ANDROID_ITEM_ICON_SIZE = 20;
-  const ANDROID_PHONE_MENU_PLACE = { sideOffset: 0, alignOffset: 4 };
+  const ANDROID_PHONE_OPENER_GAP = 0;
+  const ANDROID_PHONE_END_INSET = 4;
+  const UNDER_THE_BUTTON = {
+    sideOffset: ANDROID_PHONE_OPENER_GAP,
+    alignOffset: ANDROID_PHONE_END_INSET,
+  };
   const platform = currentPlatform();
   const width = new WindowWidth();
   const ios = new IosPhone();
@@ -89,7 +94,7 @@
   <DropdownMenuContent
     to="main"
     align="end"
-    {...isAndroidPhone ? ANDROID_PHONE_MENU_PLACE : {}}
+    {...isAndroidPhone ? UNDER_THE_BUTTON : {}}
     class="android:max-medium:min-inline-native-library-menu"
   >
     {#if folded !== undefined}
