@@ -36,6 +36,12 @@ export function followSystemMotion(motion: SystemMotion): void {
   markRoot("data-system-motion", motion);
 }
 
+export const SYSTEM_FONT_SCALE = "--system-font-scale";
+
+export function followSystemFontScale(scale: number): void {
+  document.documentElement.style.setProperty(SYSTEM_FONT_SCALE, String(scale));
+}
+
 export interface ThemeMatch {
   readonly status: "ok" | "error";
 }
