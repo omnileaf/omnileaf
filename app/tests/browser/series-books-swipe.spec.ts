@@ -20,7 +20,7 @@ const FINGER_STEPS = 8;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
 const OTHER_PAGES = [37, 120] as const;
-const REVEALED_PX = 112;
+const RESTING_INSET_PX = 24;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
@@ -140,6 +140,29 @@ async function labelBoxOf(
     }
     throw new Error(`no ${words} in the action`);
   }, label);
+}
+
+async function restingInsetsOf(
+  page: Page,
+  index: number,
+  label: string,
+): Promise<{ icon: number; words: number }> {
+  const row = bookRow(page, index);
+  const action = row.getByRole("button", { name: label, exact: true });
+  const icon = await boxOf(action.locator("svg"));
+  const words = await labelBoxOf(action, label);
+  const swiped = await boxOf(row.locator("[data-swiped]"));
+  const holder = await boxOf(row);
+  const isTowardEnd = swiped.x > holder.x;
+  return isTowardEnd
+    ? {
+        icon: Math.round(icon.x - holder.x),
+        words: Math.round(swiped.x - (words.x + words.width)),
+      }
+    : {
+        icon: Math.round(icon.x - (swiped.x + swiped.width)),
+        words: Math.round(holder.x + holder.width - (words.x + words.width)),
+      };
 }
 
 async function swipeLeft(page: Page, index: number): Promise<void> {
@@ -383,6 +406,36 @@ test.describe(
       });
     }
 
+    for (const { side, share, label } of [
+      { side: "left", share: -SHORT_SWIPE, label: "Bookmark" },
+      { side: "right", share: SHORT_SWIPE, label: "Mark read" },
+    ] as const) {
+      test(`rests a short ${side} swipe open on ${label} beside its icon, 24px in from both ends`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await lift(await drag(page, PLAIN_BOOK, share));
+
+        const action = bookRow(page, PLAIN_BOOK).getByRole("button", {
+          name: label,
+          exact: true,
+        });
+        await expect(action).toHaveText(label);
+        await expect(action).toHaveCSS("font-size", "14px");
+        await expect(action).toHaveCSS("font-weight", "500");
+        await expect
+          .poll(() => restingInsetsOf(page, PLAIN_BOOK, label))
+          .toEqual({ icon: RESTING_INSET_PX, words: RESTING_INSET_PX });
+        const icon = await boxOf(action.locator("svg"));
+        const words = await labelBoxOf(action, label);
+        expect(icon.x + icon.width).toBeLessThan(words.x);
+        expect(
+          Math.abs(icon.y + icon.height / 2 - (words.y + words.height / 2)),
+        ).toBeLessThanOrEqual(1);
+      });
+    }
+
     test("marks the book read from Mark read on the tonal colour, left by a short swipe right", async ({
       page,
     }) => {
@@ -398,11 +451,8 @@ test.describe(
       );
 
       await expect
-        .poll(
-          async () =>
-            (await boxOf(bookRow(page, PLAIN_BOOK).locator("[data-swiped]"))).x,
-        )
-        .toBe(REVEALED_PX);
+        .poll(() => restingInsetsOf(page, PLAIN_BOOK, "Mark read"))
+        .toEqual({ icon: RESTING_INSET_PX, words: RESTING_INSET_PX });
       await action.tap();
 
       await expect.poll(() => shelf.marked.length).toBe(1);

@@ -29,6 +29,15 @@ export const PLAIN_SWIPE_LOOKS: SwipeLooks = {
 
 const TONAL_PANEL = "bg-native-row-current px-md text-native-on-row-current";
 
+const ANDROID_LABELLED_LOOK: SwipeActionLook = {
+  panel: TONAL_PANEL,
+  action:
+    "px-md text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap min-block-touch-target",
+  content: "gap-sm",
+  iconSize: 24,
+  showsLabel: true,
+};
+
 export const ANDROID_SWIPE_LOOKS: SwipeLooks = {
   short: {
     panel: "bg-chip px-md text-muted",
@@ -37,15 +46,8 @@ export const ANDROID_SWIPE_LOOKS: SwipeLooks = {
     iconSize: 24,
     showsLabel: false,
   },
-  acting: {
-    panel: TONAL_PANEL,
-    action:
-      "px-md text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap min-block-touch-target",
-    content: "gap-sm",
-    iconSize: 24,
-    showsLabel: true,
-  },
-  resting: { ...PLAIN_LOOK, panel: TONAL_PANEL },
+  acting: ANDROID_LABELLED_LOOK,
+  resting: ANDROID_LABELLED_LOOK,
 };
 
 export function swipeStageOf(

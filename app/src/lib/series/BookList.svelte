@@ -6,6 +6,7 @@
     EyeOff,
     type LucideIcon,
   } from "@lucide/svelte";
+  import { tick } from "svelte";
 
   import { resolve } from "$app/paths";
   import { assertNever } from "#lib/assert-never.ts";
@@ -37,7 +38,7 @@
   import BookSheet from "./BookSheet.svelte";
   import { bookmarkToggleOf } from "./bookmark-toggle";
   import { ACT_PAST_OPEN_PX, REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
-  import type { SwipeOutcome } from "./swipe";
+  import type { SwipeOutcome, SwipeSide } from "./swipe";
   import {
     ANDROID_SWIPE_LOOKS,
     PLAIN_SWIPE_LOOKS,
@@ -72,6 +73,7 @@
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
     readonly isSwipeCapsule: boolean;
+    readonly fitsRevealToAction: boolean;
     readonly pickedRow: string;
     readonly checkTarget: string;
     readonly swipeLooks: SwipeLooks;
@@ -86,6 +88,7 @@
       more: "menu",
       longPress: "menu",
       isSwipeCapsule: true,
+      fitsRevealToAction: false,
       pickedRow: "",
       checkTarget: "contents",
       swipeLooks: PLAIN_SWIPE_LOOKS,
@@ -98,6 +101,7 @@
       more: "sheet",
       longPress: "pick",
       isSwipeCapsule: false,
+      fitsRevealToAction: true,
       pickedRow:
         "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
       checkTarget:
@@ -257,6 +261,35 @@
       Number.parseFloat(style.paddingInlineEnd) +
       CAPSULE_GAP_PX;
     return Math.min(Math.max(measured, REVEALED_PX), CAPSULE_WIDEST_REVEAL_PX);
+  }
+
+  function actionRevealPx(row: HTMLElement): number | undefined {
+    const action = row.parentElement?.querySelector("[data-swipe-action]");
+    const panel = action?.parentElement;
+    if (!(action instanceof HTMLElement) || panel == null) {
+      return undefined;
+    }
+    const style = getComputedStyle(panel);
+    const fitted =
+      Number.parseFloat(style.paddingInlineStart) +
+      action.offsetWidth +
+      Number.parseFloat(style.paddingInlineEnd);
+    return Math.min(fitted, row.offsetWidth / 2);
+  }
+
+  async function fitRevealToAction(
+    book: SeriesBook,
+    side: SwipeSide,
+    row: HTMLElement,
+  ): Promise<void> {
+    await tick();
+    const revealPx = actionRevealPx(row);
+    if (revealPx !== undefined && swipe.isRevealed(book.id)) {
+      swipe.reveal(book.id, side, row, {
+        revealPx: () => revealPx,
+        actPastOpenPx: 0,
+      });
+    }
   }
 
   function releasePress(): void {
@@ -422,17 +455,19 @@
             swipe.isRevealed(book.id) ||
             (isContextMenu && menuFor === book.id);
           releasePress();
-          swiped(
-            book,
-            swipe.released(
-              phone?.isSwipeCapsule === true
-                ? {
-                    revealPx: () => capsuleRevealPx(event.currentTarget),
-                    actPastOpenPx: ACT_PAST_OPEN_PX,
-                  }
-                : undefined,
-            ),
+          const row = event.currentTarget;
+          const outcome = swipe.released(
+            phone?.isSwipeCapsule === true
+              ? {
+                  revealPx: () => capsuleRevealPx(row),
+                  actPastOpenPx: ACT_PAST_OPEN_PX,
+                }
+              : undefined,
           );
+          swiped(book, outcome);
+          if (outcome.kind === "reveal" && phone?.fitsRevealToAction === true) {
+            void fitRevealToAction(book, outcome.side, row);
+          }
           if (isRowGesture) {
             event.stopPropagation();
           }
