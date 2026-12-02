@@ -24,7 +24,7 @@ class SystemFontScalePlugin(
     @Command
     fun watch(invoke: Invoke) {
         val channel = invoke.parseArgs(WatchingFontScale::class.java).channel
-        val following = FontScaleChanges { scale -> channel.sendObject(scale) }
+        val following = FontScaleChanges { textZoom -> channel.sendObject(textZoom) }
         changes = following
         follow(activity.resources.configuration)
         invoke.resolve()

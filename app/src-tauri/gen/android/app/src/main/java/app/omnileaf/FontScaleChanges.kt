@@ -1,11 +1,11 @@
 package app.omnileaf
 
 internal class FontScaleChanges(
-    tell: (Double) -> Unit,
+    tell: (Int) -> Unit,
 ) {
     private val changes = DistinctChanges(tell)
 
     fun follow(fontScale: Float) {
-        changes.follow(zoomedTextScale(fontScale))
+        changes.follow(textZoomFor(fontScale))
     }
 }
