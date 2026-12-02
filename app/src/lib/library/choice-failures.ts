@@ -4,13 +4,17 @@ import { m } from "#lib/paraglide/messages.js";
 
 import type { ChoiceFailures } from "./stored-choice.svelte.ts";
 
+export function choiceNotKept(notices: Pick<Notices, "show">): void {
+  noticeFailure(notices, m.choice_not_kept());
+}
+
 export function choiceFailures(notices: Pick<Notices, "show">): ChoiceFailures {
   return {
     readFailed: (error) => {
       reportError(error);
     },
     notKept: () => {
-      noticeFailure(notices, m.choice_not_kept());
+      choiceNotKept(notices);
     },
   };
 }

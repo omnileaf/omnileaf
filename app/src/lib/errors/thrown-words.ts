@@ -1,17 +1,6 @@
-const UNDESCRIBABLE = "A thrown value that can't be described";
+import { isCoreFailure } from "./core-failure.ts";
 
-function isCoreFailure(
-  value: object,
-): value is { readonly code: string; readonly message: string } {
-  const fields = Object.keys(value).toSorted();
-  return (
-    fields.length === 2 &&
-    fields[0] === "code" &&
-    fields[1] === "message" &&
-    typeof Reflect.get(value, "code") === "string" &&
-    typeof Reflect.get(value, "message") === "string"
-  );
-}
+const UNDESCRIBABLE = "A thrown value that can't be described";
 
 function kindOf(value: unknown): string {
   if (Array.isArray(value)) {
@@ -37,7 +26,7 @@ function describe(reason: unknown): string {
   if (reason === undefined || reason === null) {
     return `Nothing was thrown (${String(reason)})`;
   }
-  if (typeof reason === "object" && isCoreFailure(reason)) {
+  if (isCoreFailure(reason)) {
     return `${reason.code}: ${reason.message}`;
   }
   return `Thrown: ${kindOf(reason)}`;
