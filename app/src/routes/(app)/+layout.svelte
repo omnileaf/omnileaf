@@ -205,7 +205,7 @@
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {
     const folders = new LibraryFolders(
       commands.libraryFolders,
-      libraryReturn.forgetting(commands.removeLibraryFolder),
+      libraryReturn.forgettingOnFolderRemoval(commands.removeLibraryFolder),
       commands.libraryFolderBookCount,
     );
     await folders.load();
@@ -382,7 +382,7 @@
       problem.kind === "missingFolder" ? [problem.missing] : [],
     )}
     onListingChosen={() => {
-      libraryReturn.forget();
+      libraryReturn.forgetForChosenListing();
     }}
   />
 {/key}

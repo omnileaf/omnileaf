@@ -166,13 +166,11 @@
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
-  const libraryReturn = setLibraryReturn(new LibraryReturn());
+  const libraryReturn = setLibraryReturn(new LibraryReturn(resolve("/(app)")));
   setPreviousScreens(
     new PreviousScreens(
       () => screenshotMode.isOn,
-      (pathname) =>
-        pathname !== resolve("/(app)") ||
-        libraryReturn.screenFor(screenshotMode.isOn) !== undefined,
+      (pathname) => libraryReturn.comesBackAsCopied(pathname),
     ),
   );
   followHistoryForBack(() => data.appInfo.platform);

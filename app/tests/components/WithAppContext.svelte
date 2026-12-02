@@ -59,7 +59,7 @@
   setSidebarSetting(new SidebarSetting(undefined));
   setAnimationsSetting(new AnimationsSetting(undefined));
   setScheduledRescansSetting(new ScheduledRescansSetting(undefined));
-  setLibraryReturn(new LibraryReturn());
+  setLibraryReturn(new LibraryReturn("/"));
 
   const Page = $derived(page);
 </script>
