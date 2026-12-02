@@ -209,6 +209,11 @@ const FILTERED = {
 };
 const CLEAR_ALL_HEIGHT = 40;
 const CLEAR_ALL_FROM_EDGE = 4;
+const BADGE = 16;
+const BADGE_FROM_END = 4;
+const BADGE_FROM_TOP = 6;
+const BADGE_TYPE = "11px";
+const BADGE_WEIGHT = "500";
 const ACTION_HEIGHT = 40;
 const ACTION_TYPE = "14px";
 const ACTION_ICON = 20;
@@ -289,6 +294,33 @@ test.describe(
       await expect(
         chips.getByRole("button", { name: /more filter/ }),
       ).toHaveText("+1");
+    });
+
+    test("counts the filters on in Material's 16px error badge, 4px in from the button's end and 6px down from its top", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const button = page.getByRole("button", {
+        name: "Sort and filter, 3 filters on",
+      });
+      const badge = button.getByText("3", { exact: true });
+
+      const [buttonBox, badgeBox, fill, text] = await Promise.all([
+        boxOf(button),
+        boxOf(badge),
+        tokenColour(page, "--native-color-bar-badge"),
+        tokenColour(page, "--native-color-on-bar-badge"),
+      ]);
+
+      expect([badgeBox.width, badgeBox.height]).toEqual([BADGE, BADGE]);
+      expect(
+        buttonBox.x + buttonBox.width - (badgeBox.x + badgeBox.width),
+      ).toBeCloseTo(BADGE_FROM_END, 0);
+      expect(badgeBox.y - buttonBox.y).toBeCloseTo(BADGE_FROM_TOP, 0);
+      await expect(badge).toHaveCSS("background-color", fill);
+      await expect(badge).toHaveCSS("color", text);
+      await expect(badge).toHaveCSS("font-size", BADGE_TYPE);
+      await expect(badge).toHaveCSS("font-weight", BADGE_WEIGHT);
     });
   },
 );

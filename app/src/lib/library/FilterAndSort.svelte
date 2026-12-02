@@ -19,6 +19,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { ANDROID_PHONE_BADGE } from "#lib/problems/attention-look.ts";
 
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
@@ -161,7 +162,20 @@
             : undefined}
       >
         {#if isAndroidPhone}
-          <Icon name="list-filter" />
+          <span class="relative flex">
+            <Icon name="list-filter" />
+            {#if filtersCount > 0}
+              <span
+                aria-hidden="true"
+                class={[
+                  "absolute inset-s-1/2 -inset-bs-2xs",
+                  ANDROID_PHONE_BADGE,
+                ]}
+              >
+                {numbers.format(filtersCount)}
+              </span>
+            {/if}
+          </span>
         {:else}
           <ListFilter
             size={ICON_SIZE}
@@ -174,7 +188,7 @@
             {m.library_filter()}
           </span>
         {/if}
-        {#if filtersCount > 0 && !isMac}
+        {#if filtersCount > 0 && !isMac && !isAndroidPhone}
           <span
             aria-hidden="true"
             class={[
