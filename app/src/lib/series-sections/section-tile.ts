@@ -1,6 +1,5 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 import {
-  ANDROID_CAPTIONED_PICKED_TILE,
   ANDROID_PICKED_CAPTION,
   ANDROID_PICKED_COVER,
   ANDROID_PICKED_TILE,
@@ -45,7 +44,7 @@ const SHADCN_TILE: SectionTileLook = {
 };
 
 const ANDROID_TILE: SectionTileLook = {
-  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover ${ANDROID_PICKED_TILE} ${ANDROID_CAPTIONED_PICKED_TILE}`,
+  link: `${TILE_LINK} gap-cover-caption max-medium:gap-sm rounded-native-cover ${ANDROID_PICKED_TILE}`,
   cover: `${COVER_BOX} rounded-native-cover`,
   progressRow: "contents max-medium:flex max-medium:block-progress-thin",
   caption: `${CAPTION} max-medium:gap-xs`,

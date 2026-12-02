@@ -28,7 +28,7 @@ const LIGHT_ON_ACCENT = "rgb(230, 255, 237)";
 const DARK_ACCENT = "rgb(120, 217, 159)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 const FRAME_INSET_PX = 4;
-const FRAME_CORNER = "12px";
+const FRAME_CORNER = "8px";
 
 async function twoSeries(): Promise<readonly LibrarySeries[]> {
   mockIPC(() => ({
@@ -120,17 +120,24 @@ test.each<LibraryDisplay>(["grid", "compact", "covers", "list"])(
   },
 );
 
-test("fills a chosen Android tile behind its cover and title with the accent", async () => {
+test("fills a chosen Android tile behind its cover and title with the accent, 4px round them", async () => {
   const tile = tileOf(await choosing("grid"), "true");
   const frame = getComputedStyle(tile, "::before");
   const tileBox = tile.getBoundingClientRect();
   const coverBox = coverOf(tile).getBoundingClientRect();
+  const frameLeft = tileBox.left + Number.parseFloat(frame.left);
+  const frameTop = tileBox.top + Number.parseFloat(frame.top);
 
   expect(frame.backgroundColor).toBe(LIGHT_ACCENT);
   expect(frame.borderTopLeftRadius).toBe(FRAME_CORNER);
-  expect(Number.parseFloat(frame.height)).toBeGreaterThan(tileBox.height);
-  expect(coverBox.left - tileBox.left).toBeGreaterThanOrEqual(FRAME_INSET_PX);
-  expect(tileBox.right - coverBox.right).toBeGreaterThanOrEqual(FRAME_INSET_PX);
+  expect(coverBox.left - frameLeft).toBeCloseTo(FRAME_INSET_PX, 0);
+  expect(
+    frameLeft + Number.parseFloat(frame.width) - coverBox.right,
+  ).toBeCloseTo(FRAME_INSET_PX, 0);
+  expect(coverBox.top - frameTop).toBeCloseTo(FRAME_INSET_PX, 0);
+  expect(
+    frameTop + Number.parseFloat(frame.height) - tileBox.bottom,
+  ).toBeCloseTo(FRAME_INSET_PX, 0);
 });
 
 test("dims a chosen Android cover to 76% over the accent", async () => {
