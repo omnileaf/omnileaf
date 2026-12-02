@@ -37,18 +37,32 @@ test("opens an Android phone's sheet with no control on the sheet itself", async
     .toHaveFocus();
 });
 
-test("leaves the focus where the sheet's own opening handler put it", async () => {
+function twoFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
+}
+
+test("moves no focus when the sheet's own opening handler prevents it", async () => {
   await render(DrawerHarness, {
     action: "Select",
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
-      page.getByRole("dialog", { name: "Volume 3" }).element().focus();
     },
   });
-
   await expect
     .element(page.getByRole("dialog", { name: "Volume 3" }))
-    .toHaveFocus();
+    .toBeVisible();
+
+  await twoFrames();
+
+  await expect
+    .element(page.getByRole("button", { name: "Select" }))
+    .not.toHaveFocus();
 });
 
 test("opens an Android phone's sheet on a crowded choice's visible fallback, not its hidden segments", async () => {
