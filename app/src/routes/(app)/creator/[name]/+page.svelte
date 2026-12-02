@@ -124,7 +124,9 @@
         }
       : {
           href: resolve("/(app)/series/[id]", { id: data.from.id }),
-          label: m.creator_back_to({ title: data.from.title }),
+          label: screenshotMode.isOn
+            ? m.reader_back_to_the_series()
+            : m.creator_back_to({ title: data.from.title }),
           short: data.from.title,
         },
   );

@@ -11,6 +11,7 @@ import {
   expect,
   EXPANDED_MIN_WIDTH,
   framesPassed,
+  tabTo,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -833,6 +834,65 @@ test.describe(
           ANDROID_BOARD.muted,
         );
       });
+    });
+  },
+);
+
+const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
+const PLAIN_BACK = "Back to the series";
+
+function everythingOnThePage(): string {
+  const elements = [...document.querySelectorAll("*")];
+  return [
+    document.title,
+    document.body.textContent,
+    ...elements.flatMap((element) =>
+      [...element.attributes].map(({ value }) => value),
+    ),
+  ].join("\n");
+}
+
+test.describe(
+  "a creator opened in Screenshot mode on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.skip(({ platform }) => platform !== "android", "Android's phone");
+    test.use({ backend: backendWith(THEIR_SERIES) });
+
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((stored) => {
+        window.localStorage.setItem("omnileaf.screenshotMode", stored);
+      }, SCREENSHOT_MODE_ON);
+    });
+
+    async function openTheWriter(page: Page): Promise<void> {
+      await page.goto(`/series/${SERIES_ID}`);
+      await page
+        .getByRole("region", { name: "About this series" })
+        .getByRole("link", { name: /^Writer / })
+        .first()
+        .click();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+
+    test("names the way back plainly, in its tooltip too", async ({ page }) => {
+      await openTheWriter(page);
+      const back = page.getByRole("link", { name: PLAIN_BACK });
+
+      await tabTo(page, back);
+
+      await expect(page.getByText(PLAIN_BACK, { exact: true })).toBeVisible();
+    });
+
+    test("holds the series it was opened from nowhere on the page", async ({
+      page,
+    }) => {
+      await openTheWriter(page);
+      await tabTo(page, page.locator("[data-title-bar] [data-back-link]"));
+
+      const shown = await page.evaluate(everythingOnThePage);
+
+      expect(shown).not.toContain(SERIES_TITLE);
     });
   },
 );
