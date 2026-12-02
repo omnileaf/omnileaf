@@ -54,6 +54,32 @@ test("still has somewhere to go back to after stepping back to an entry the page
   expect(depth.canGoBack).toBe(true);
 });
 
+test("has somewhere to go back to again once it steps forward to an entry it pushed", () => {
+  const depth = new BackDepth();
+  depth.push(null);
+  const second = depth.push(null);
+  depth.arriveAt(null);
+
+  depth.arriveAt(second);
+
+  expect(depth.canGoBack).toBe(true);
+});
+
+test("starts from the depth of the entry the page loads on", () => {
+  const before = new BackDepth();
+  before.push(null);
+  before.push(null);
+  const third = before.push(null);
+
+  const reloaded = new BackDepth(third);
+
+  expect(reloaded.canGoBack).toBe(true);
+});
+
+test("starts with nowhere to go back to on an entry it never pushed", () => {
+  expect(new BackDepth({ step: "loaded" }).canGoBack).toBe(false);
+});
+
 test("keeps the entry's place when the page replaces it", () => {
   const depth = new BackDepth();
   depth.push(null);

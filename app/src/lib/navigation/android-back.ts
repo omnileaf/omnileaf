@@ -19,11 +19,14 @@ export function followsHistoryForBack(platform: Platform): boolean {
 
 const DEPTH_KEY = "omnileafBackDepth";
 
+type StampedState = Record<typeof DEPTH_KEY, unknown>;
+
+function isStamped(state: unknown): state is StampedState {
+  return typeof state === "object" && state !== null && DEPTH_KEY in state;
+}
+
 function depthOf(state: unknown): number {
-  if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
-    return 0;
-  }
-  const depth = state[DEPTH_KEY];
+  const depth = isStamped(state) ? state[DEPTH_KEY] : 0;
   return typeof depth === "number" ? depth : 0;
 }
 
@@ -34,7 +37,7 @@ function withDepth(state: unknown, depth: number): object {
 }
 
 export function entryStateOf(state: unknown): string {
-  if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
+  if (!isStamped(state)) {
     return JSON.stringify(state);
   }
   return JSON.stringify(
@@ -46,7 +49,11 @@ export function entryStateOf(state: unknown): string {
 
 /** A popstate says where history arrived but not how many entries it crossed, so each pushed entry carries its own depth. */
 export class BackDepth {
-  #at = 0;
+  #at: number;
+
+  constructor(loadedOn: unknown = null) {
+    this.#at = depthOf(loadedOn);
+  }
 
   get canGoBack(): boolean {
     return this.#at > 0;
@@ -66,7 +73,7 @@ export class BackDepth {
   }
 }
 
-export const depth = new BackDepth();
+export const depth = new BackDepth(history.state);
 
 declare global {
   interface Window {
