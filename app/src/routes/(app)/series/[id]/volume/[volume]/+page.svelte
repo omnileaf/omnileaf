@@ -32,6 +32,7 @@
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
+  import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
@@ -43,7 +44,6 @@
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
   import { watchTitleUnderBar } from "#lib/page/title-under-bar.ts";
   import VolumeAbout from "#lib/series/VolumeAbout.svelte";
-  import { markEveryChapterIn } from "#lib/series/volume-marking.ts";
   import type { ListingChange } from "#lib/series-sections/section-listing.ts";
 
   import type { PageProps } from "./$types";
@@ -134,8 +134,13 @@
   }
 
   function markAll(read: ReadMark): Promise<void> {
-    return markEveryChapterIn(
-      { series: seriesId, volume: volumeNumber, notices, readAgain },
+    return markEveryBook(
+      {
+        series: seriesId,
+        listing: { ...EVERY_BOOK_IN_ORDER, volume: volumeNumber },
+        mark: bookCommands.mark,
+        notices,
+      },
       read,
     );
   }
