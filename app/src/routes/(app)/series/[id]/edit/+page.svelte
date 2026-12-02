@@ -16,6 +16,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     changesBetween,
     type DetailDraft,
@@ -37,6 +38,7 @@
   let { data }: PageProps = $props();
 
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   const width = new WindowWidth();
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
@@ -58,6 +60,15 @@
   );
 
   $effect(() => guardLeaving(() => changed.length > 0));
+
+  $effect(() => {
+    if (screenshotMode.isOn) {
+      untrack(() => {
+        isLeavingForGood = true;
+        backToSeries();
+      });
+    }
+  });
 
   afterNavigate(({ from }) => {
     hasPageBehind = from !== null;

@@ -83,6 +83,7 @@
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
+  import { detailEditing } from "#lib/series/detail-editing.ts";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
@@ -241,6 +242,11 @@
   let isLabelling = $state(false);
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (screenshotMode.isOn) {
+      editedSeries = undefined;
+    }
+  });
   let adultTreatment: AdultTreatment | undefined = $state();
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
@@ -524,7 +530,7 @@
             isLabelling = true;
           }
         : undefined}
-      onEditDetails={keepsDetailEdits && holdsBooks
+      onEditDetails={keepsDetailEdits && holdsBooks && !screenshotMode.isOn
         ? editDetailsFromMenu
         : undefined}
       showFolder={{
@@ -555,7 +561,14 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
-        onEditDetails={keepsDetailEdits ? editDetails : undefined}
+        usesStandIns={screenshotMode.isOn}
+        editing={detailEditing(
+          {
+            keepsEdits: keepsDetailEdits,
+            usesStandIns: screenshotMode.isOn,
+          },
+          editDetails,
+        )}
         underHead={isAndroidPhone
           ? overview.bookCount > 0
             ? continueUnderHead

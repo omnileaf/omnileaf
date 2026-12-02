@@ -43,11 +43,14 @@
     FLUSH_NOTE,
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInCategory } from "#lib/screenshot-mode/stand-ins.ts";
 
   const android = androidListLook();
   const ios = new IosPhone();
 
   const libraryReturn = getLibraryReturn();
+  const screenshotMode = getScreenshotMode();
   let keptTabs = $state<readonly LibraryTab[]>(NEW_LIBRARY_TABS);
   let categories = $state<readonly LibraryCategory[]>([]);
   let hasReadTabs = $state(false);
@@ -70,7 +73,10 @@
   const isMac = currentPlatform() === "macos";
   const isAndroid = currentPlatform() === "android";
   const arranged = $derived(
-    arrangedTabs(keptTabs, categories).map((tab) =>
+    arrangedTabs(
+      keptTabs,
+      screenshotMode.isOn ? categories.map(standInCategory) : categories,
+    ).map((tab) =>
       isMac && tab.id.kind === "all"
         ? { ...tab, name: m.library_tabs_all_mac() }
         : tab,

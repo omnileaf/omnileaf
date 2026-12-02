@@ -15,6 +15,7 @@
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
+  import { type ShownTag, shownTags } from "#lib/library/shown-tag.ts";
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
@@ -23,6 +24,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   const ICON_SIZE = 16;
   const PHONE_ICON_SIZE = 24;
@@ -45,15 +47,18 @@
   const ios = new IosPhone();
   const swipe = new RowSwipe((side) => side === "towardStart");
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   const locale = getLocale();
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
   const listId = $props.id();
 
+  const labelled = $derived(shownTags(tags, screenshotMode.isOn));
+  const renamed = $derived(labelled.find(({ name }) => name === renaming));
   const shown = $derived(
-    tags.filter((tag) =>
-      tag.name
+    labelled.filter((tag) =>
+      tag.label
         .toLocaleLowerCase(locale)
         .includes(found.trim().toLocaleLowerCase(locale)),
     ),
@@ -77,7 +82,7 @@
     await loadTags();
   }
 
-  async function remove(tag: string): Promise<void> {
+  async function remove({ name: tag, label }: ShownTag): Promise<void> {
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
       reportError(removed.error);
@@ -85,7 +90,7 @@
     }
     tags = tags.filter((one) => one.name !== tag);
     notices.offerUndo({
-      title: m.manage_tags_deleted({ tag }),
+      title: m.manage_tags_deleted({ tag: label }),
       undo: () => {
         void commands
           .labelSeries(removed.data, {
@@ -164,7 +169,7 @@
         {#each shown as tag (tag.name)}
           {#if ios.isOn}
             {@const removeTag = () => {
-              void remove(tag.name);
+              void remove(tag);
             }}
             <li>
               <SwipeActions
@@ -173,7 +178,7 @@
                 actions={[
                   {
                     name: "rename",
-                    label: m.manage_tags_rename({ tag: tag.name }),
+                    label: m.manage_tags_rename({ tag: tag.label }),
                     words: m.manage_tags_rename_action(),
                     isDestructive: false,
                     act: () => {
@@ -182,7 +187,7 @@
                   },
                   {
                     name: "delete",
-                    label: m.manage_tags_delete({ tag: tag.name }),
+                    label: m.manage_tags_delete({ tag: tag.label }),
                     words: m.manage_tags_delete_action(),
                     isDestructive: true,
                     act: removeTag,
@@ -196,7 +201,7 @@
                   <span
                     class="flex-1 truncate text-native-row-title/native-row-title"
                   >
-                    {tag.name}
+                    {tag.label}
                   </span>
                   <span class="shrink-0 text-muted">
                     {m.library_series_count({ count: tag.seriesCount })}
@@ -228,7 +233,7 @@
                     android.isOn ? "text-body" : "font-medium",
                   ]}
                 >
-                  {tag.name}
+                  {tag.label}
                 </span>
                 <span
                   class={[
@@ -239,13 +244,13 @@
                   {m.library_series_count({ count: tag.seriesCount })}
                 </span>
               </span>
-              <Tooltip label={m.manage_tags_rename({ tag: tag.name })}>
+              <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
                 {#snippet child({ props })}
                   <Button
                     {...props}
                     look="icon"
                     class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
-                    aria-label={m.manage_tags_rename({ tag: tag.name })}
+                    aria-label={m.manage_tags_rename({ tag: tag.label })}
                     onclick={() => {
                       renaming = tag.name;
                     }}
@@ -258,15 +263,15 @@
                   </Button>
                 {/snippet}
               </Tooltip>
-              <Tooltip label={m.manage_tags_delete({ tag: tag.name })}>
+              <Tooltip label={m.manage_tags_delete({ tag: tag.label })}>
                 {#snippet child({ props })}
                   <Button
                     {...props}
                     look="icon"
                     class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
-                    aria-label={m.manage_tags_delete({ tag: tag.name })}
+                    aria-label={m.manage_tags_delete({ tag: tag.label })}
                     onclick={() => {
-                      void remove(tag.name);
+                      void remove(tag);
                     }}
                   >
                     {#if phone.isOn}
@@ -284,7 +289,7 @@
     {/if}
   </div>
   <RenameTagDialog
-    tag={renaming}
+    tag={renamed}
     onRename={(tag: string, to: string) => {
       void rename(tag, to);
     }}

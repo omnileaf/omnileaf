@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
 
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
@@ -10,6 +10,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { standInFolder } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
 
   import type { AddFolder } from "./add-folder";
@@ -75,8 +76,21 @@
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
   const warnsAboveFolders = $derived(isPhone(platform, width.current));
 
+  let isListedWithStandIns = untrack(() => usesStandIns);
   const folders = new LibraryFolders(
-    (after) => listFolders(after),
+    async (after) => {
+      isListedWithStandIns = usesStandIns;
+      const listed = await listFolders(after);
+      return listed.status === "ok" && isListedWithStandIns
+        ? {
+            ...listed,
+            data: {
+              ...listed.data,
+              folders: listed.data.folders.map(standInFolder),
+            },
+          }
+        : listed;
+    },
     (id) => removeFolder(id),
     (id) => countFolderBooks(id),
   );
@@ -102,6 +116,14 @@
     },
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
+
+  $effect(() => {
+    if (usesStandIns !== isListedWithStandIns) {
+      untrack(() => {
+        void folders.load();
+      });
+    }
+  });
 
   onMount(() =>
     followFolderScans(folderScans, [adding, rescans], {

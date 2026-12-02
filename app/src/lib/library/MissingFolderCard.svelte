@@ -12,6 +12,8 @@
   import type { MissingFolder } from "#lib/ipc/bindings.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
   import {
     ALERT_TEXT_BUTTON,
@@ -33,6 +35,11 @@
     onHide: (missing: MissingFolder) => void;
     onDismiss: (missing: MissingFolder) => void;
   } = $props();
+
+  const screenshotMode = getScreenshotMode();
+  const shown = $derived(
+    screenshotMode.isOn ? standInMissingFolder(missing) : missing,
+  );
 </script>
 
 {#if currentPlatform() === "ios"}
@@ -46,6 +53,7 @@
 {:else}
   {@const content = missingFolderCardOf({
     missing,
+    shown,
     isStillFailing,
     handlers,
     onHide,

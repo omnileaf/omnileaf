@@ -19,10 +19,12 @@
   let {
     creators,
     from,
+    usesStandIns,
     onShowAll,
   }: {
     creators: readonly SeriesCreator[];
     from: string;
+    usesStandIns: boolean;
     onShowAll: () => void;
   } = $props();
 
@@ -60,7 +62,12 @@
     {#each lines as { before, names, after }, index (index)}
       {#if index > 0}{BETWEEN_ROLES}{/if}<span data-credit class={PHONE_CREDIT}>
         <span data-credit-words class={PHONE_CREDIT_WORDS}>
-          {before}<CreatorNames {names} {creators} {from} />{after}
+          {before}<CreatorNames
+            {names}
+            {creators}
+            {from}
+            {usesStandIns}
+          />{after}
         </span>
         {#if index === lines.length - 1 && credits.more > 0}
           {@render more(credits.more)}

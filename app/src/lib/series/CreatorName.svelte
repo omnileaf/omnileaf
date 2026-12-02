@@ -7,11 +7,13 @@
     seriesCount,
     from,
     linkClass,
+    usesStandIns,
   }: {
     name: string;
     seriesCount: number;
     from: string;
     linkClass: string;
+    usesStandIns: boolean;
   } = $props();
 
   const href = $derived(
@@ -22,7 +24,7 @@
   );
 </script>
 
-{#if seriesCount > 1}
+{#if seriesCount > 1 && !usesStandIns}
   <a {href} class={linkClass}>
     {name}
   </a>

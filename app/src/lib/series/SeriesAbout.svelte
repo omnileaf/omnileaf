@@ -54,6 +54,7 @@
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
+  import type { DetailEditing } from "./detail-editing.ts";
   import SeriesCredits from "./SeriesCredits.svelte";
   import SeriesDetailsList from "./SeriesDetailsList.svelte";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
@@ -108,22 +109,24 @@
 
   let {
     overview,
+    usesStandIns,
     details: sourced,
     cover,
     coverUrl,
     isWide,
     onMarkAll,
-    onEditDetails,
+    editing,
     underHead,
     heading = $bindable(null),
   }: {
     overview: SeriesOverview;
+    usesStandIns: boolean;
     details?: SeriesDetails | undefined;
     cover: ShownCover;
     coverUrl: CoverUrl;
     isWide: boolean;
     onMarkAll: (mark: ReadMark) => Promise<void>;
-    onEditDetails: (() => void) | undefined;
+    editing: DetailEditing;
     underHead?: Snippet | undefined;
     heading?: HTMLHeadingElement | null;
   } = $props();
@@ -182,6 +185,7 @@
       </h1>
       <SeriesCredits
         creators={overview.creators}
+        {usesStandIns}
         from={overview.id}
         onShowAll={() => {
           void showAllCreators();
@@ -261,20 +265,20 @@
       <CardHeader class="px-lg">
         <CardTitle class="text-title">{m.series_details()}</CardTitle>
         <CardAction>
-          {#if onEditDetails === undefined}
+          {#if editing.kind === "comingSoon"}
             <ComingSoonControl
               label={m.series_edit_details()}
               class="flex items-center justify-center rounded-shadcn-control block-pointer-target inline-pointer-target"
             >
               <Pencil size={ICON_SIZE} aria-hidden="true" />
             </ComingSoonControl>
-          {:else}
+          {:else if editing.kind === "offered"}
             <Tooltip
               label={m.series_edit_details()}
               type="button"
               aria-label={m.series_edit_details()}
               class="flex items-center justify-center rounded-shadcn-control text-foreground transition-control block-pointer-target inline-pointer-target hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed"
-              onclick={onEditDetails}
+              onclick={editing.onEdit}
             >
               <Pencil size={ICON_SIZE} aria-hidden="true" />
             </Tooltip>
@@ -284,6 +288,7 @@
       <CardContent class="px-lg">
         <SeriesDetailsList
           {overview}
+          {usesStandIns}
           {sourced}
           hasOrderLineAbove={orderLinePlace === "aboveDetails"}
           bind:ref={details}
@@ -334,6 +339,7 @@
         >
           <SeriesDetailsList
             {overview}
+            {usesStandIns}
             {sourced}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}

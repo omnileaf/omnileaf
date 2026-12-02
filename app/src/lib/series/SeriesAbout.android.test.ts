@@ -67,7 +67,8 @@ async function heroOn(
     coverUrl: () => "",
     isWide: false,
     onMarkAll: () => Promise.resolve(),
-    onEditDetails: undefined,
+    editing: { kind: "comingSoon" },
+    usesStandIns: false,
   });
   const cover = page.getByRole("img", { name: /^Cover of/ }).element();
   const title = page.getByRole("heading", { level: 1 }).element();
@@ -338,7 +339,8 @@ async function countLineOn(
     coverUrl: () => "",
     isWide: false,
     onMarkAll: () => Promise.resolve(),
-    onEditDetails: undefined,
+    editing: { kind: "comingSoon" },
+    usesStandIns: false,
   });
   return screen
     .getByText(/^Manga · /)
@@ -357,7 +359,8 @@ async function folderLineOn(platform: Platform) {
     coverUrl: () => "",
     isWide: false,
     onMarkAll: () => Promise.resolve(),
-    onEditDetails: undefined,
+    editing: { kind: "comingSoon" },
+    usesStandIns: false,
   });
   return screen
     .getByRole("img", { name: "Folder" })
@@ -397,7 +400,8 @@ async function folderPartsOn(
     coverUrl: () => "",
     isWide: false,
     onMarkAll: () => Promise.resolve(),
-    onEditDetails: undefined,
+    editing: { kind: "comingSoon" },
+    usesStandIns: false,
   });
   const part = (name: string) => {
     const element = screen.getByText(name, { exact: true }).element();
@@ -496,7 +500,8 @@ async function aboutOn(
     coverUrl: () => "",
     isWide: false,
     onMarkAll: () => Promise.resolve(),
-    onEditDetails: undefined,
+    editing: { kind: "comingSoon" },
+    usesStandIns: false,
   });
 }
 

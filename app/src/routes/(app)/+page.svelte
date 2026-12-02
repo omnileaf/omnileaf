@@ -171,6 +171,7 @@
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
   import {
     folderStandIn,
+    standInCategory,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -280,8 +281,11 @@
   );
   const knownTabs = new KnownLibraryTabs();
   const areTabsExpected = knownTabs.areExpected;
+  const shownCategories = $derived(
+    screenshotMode.isOn ? categories.map(standInCategory) : categories,
+  );
   const shownTabs = $derived(
-    arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
+    arrangedTabs(keptTabs, shownCategories).filter(({ isHidden }) => !isHidden),
   );
   let filterChoices = $state<LibraryFilterChoices>(
     returnedTo?.filterChoices ?? NO_FILTER_CHOICES,
@@ -466,6 +470,11 @@
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (screenshotMode.isOn) {
+      editedSeries = undefined;
+    }
+  });
 
   function editDetails(series: LibrarySeries): void {
     editedSeries = {
@@ -668,7 +677,7 @@
     },
     menu: {
       canLabel: keepsLabels,
-      canEditDetails: keepsDetailEdits,
+      canEditDetails: keepsDetailEdits && !screenshotMode.isOn,
       onEditDetails: editDetails,
       onMarkRead: (one: LibrarySeries) => {
         void markRead([one.id]);
@@ -861,9 +870,9 @@
             commands.folderSeriesCount(folder.id, listedBy().filter),
         }));
       case "category":
-        return categories.length === 0
+        return shownCategories.length === 0
           ? []
-          : [...categories.map(categoryGroup), CATEGORYLESS_GROUP];
+          : [...shownCategories.map(categoryGroup), CATEGORYLESS_GROUP];
       case "creator":
         return [...writers.map(writerGroup), WRITERLESS_GROUP];
       default:

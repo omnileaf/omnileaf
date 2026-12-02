@@ -15,6 +15,10 @@
     FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import {
+    folderStandIn,
+    placeStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
 
   import AddFolderButton from "./AddFolderButton.svelte";
@@ -96,11 +100,18 @@
   const isCountedFirst = $derived(android.isOn && !isInCard);
 
   const beingAdded = $derived.by((): ShownFolder | undefined => {
-    const folder = adding.beingAdded;
-    if (
-      folder === undefined ||
-      shownFolders.some((shown) => shown.location === folder.location)
-    ) {
+    const added = adding.beingAdded;
+    if (added === undefined) {
+      return undefined;
+    }
+    const folder = usesStandIns
+      ? {
+          ...added,
+          name: folderStandIn(added.name),
+          location: placeStandIn(added.location),
+        }
+      : added;
+    if (shownFolders.some((shown) => shown.location === folder.location)) {
       return undefined;
     }
     return { kind: "linked", ...folder, isAvailable: true };

@@ -1,0 +1,7 @@
+---
+type: fix
+area: settings
+credit: [kaiserbh]
+---
+
+Screenshot mode now shows stand-ins for category, tag, creator, folder and server names everywhere they appeared, and hides Edit details.

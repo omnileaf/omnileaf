@@ -15,10 +15,12 @@
     names,
     creators,
     from,
+    usesStandIns,
   }: {
     names: readonly string[];
     creators: readonly SeriesCreator[];
     from: string;
+    usesStandIns: boolean;
   } = $props();
 
   const platform = currentPlatform();
@@ -44,6 +46,7 @@
       seriesCount={countFor(part.value)}
       {from}
       {linkClass}
+      {usesStandIns}
     />
   {:else}
     {part.value}

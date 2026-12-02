@@ -13,6 +13,7 @@ import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 import {
   folderStandIn,
+  tagStandIn,
   writerStandIn,
 } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -66,7 +67,7 @@ export function standInOverview(overview: SeriesOverview): SeriesOverview {
     title: standInLook(overview).title,
     creators: overview.creators.map(creatorStandIns()),
     summary: overview.summary === null ? null : m.stand_in_summary(),
-    tags: overview.tags.map(counted(m.stand_in_tag)),
+    tags: overview.tags.map((_, index) => tagStandIn(index)),
     cover: null,
     folder: overview.folder === null ? null : folderStandIn(overview.folder),
     folderPath: overview.folderPath.map((folder) => folderStandIn(folder)),

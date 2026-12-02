@@ -8,26 +8,28 @@
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { ShownTag } from "./shown-tag.ts";
+
   let {
     tag,
     onRename,
     onClose,
   }: {
-    tag: string | undefined;
+    tag: Pick<ShownTag, "name" | "label"> | undefined;
     onRename: (tag: string, to: string) => void;
     onClose: () => void;
   } = $props();
 
-  let typed = $derived(tag ?? "");
+  let typed = $derived(tag?.label ?? "");
   const fieldId = $props.id();
 
   function rename(): void {
     const to = typed.trim();
-    if (tag === undefined || to === "" || to === tag) {
+    if (tag === undefined || to === "" || to === tag.label) {
       onClose();
       return;
     }
-    onRename(tag, to);
+    onRename(tag.name, to);
   }
 </script>
 
@@ -54,7 +56,7 @@
         ]}
       >
         <DialogTitle class="text-title font-bold">
-          {m.manage_tags_rename({ tag: tag ?? "" })}
+          {m.manage_tags_rename({ tag: tag?.label ?? "" })}
         </DialogTitle>
         <label for={fieldId} class="text-detail font-medium">
           {m.manage_tags_tag()}
