@@ -78,4 +78,38 @@ test.describe("listening for page errors", () => {
 
     expect(await heard()).toEqual(["a part broke"]);
   });
+
+  test("hears a nothing-thrown error that only starts like the loop notice", async ({
+    page,
+  }) => {
+    const heard = await listenForPageErrors(page);
+    await page.goto("/");
+
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new ErrorEvent("error", {
+          message: "ResizeObserver loop of a different kind",
+        }),
+      );
+    });
+
+    expect(await heard()).toEqual(["ResizeObserver loop of a different kind"]);
+  });
+
+  test("still hears an error thrown before the page reloaded", async ({
+    page,
+  }) => {
+    const heard = await listenForPageErrors(page);
+    await page.goto("/");
+    await page.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("a heading failed to refit");
+      });
+    });
+    await expect.poll(async () => (await heard()).length).toBe(1);
+
+    await page.reload();
+
+    expect((await heard()).map(wordsOf)).toEqual(["a heading failed to refit"]);
+  });
 });

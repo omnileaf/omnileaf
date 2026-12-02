@@ -1,32 +1,37 @@
 import type { Page } from "@playwright/test";
 
-const RESIZE_LOOP_NOTICE = /^ResizeObserver loop/u;
+import { RESIZE_LOOP_NOTICE } from "../../src/lib/crash-report/interface-errors.ts";
 
-interface HeardErrors {
-  heardErrors?: string[];
-}
+export const PAGE_ERROR_BINDING = "hearPageError";
 
-/** Browsers raise a ResizeObserver loop notice as a window error although nothing was thrown, and the app's own error listener ignores it. */
 export async function listenForPageErrors(
   page: Page,
 ): Promise<() => Promise<string[]>> {
-  await page.addInitScript((noticeSource) => {
-    const notice = new RegExp(noticeSource, "u");
-    const heard: string[] = [];
-    (window as Window & HeardErrors).heardErrors = heard;
-    window.addEventListener("error", (event) => {
-      const nothingThrown = event.error === undefined || event.error === null;
-      if (!(nothingThrown && notice.test(event.message))) {
-        heard.push(event.message);
-      }
-    });
-    window.addEventListener("unhandledrejection", (event) => {
-      heard.push(String(event.reason));
-    });
-    window.addEventListener("omnileaf:interface-error", (event) => {
-      heard.push(String(event instanceof CustomEvent ? event.detail : event));
-    });
-  }, RESIZE_LOOP_NOTICE.source);
-  return () =>
-    page.evaluate(() => (window as Window & HeardErrors).heardErrors ?? []);
+  const heard: string[] = [];
+  await page.exposeFunction(PAGE_ERROR_BINDING, (message: string) => {
+    heard.push(message);
+  });
+  await page.addInitScript(
+    ({ binding, noticeSource }) => {
+      const notice = new RegExp(noticeSource, "u");
+      const hear = Reflect.get(window, binding) as (message: string) => void;
+      window.addEventListener("error", (event) => {
+        const nothingThrown = event.error === undefined || event.error === null;
+        if (!(nothingThrown && notice.test(event.message))) {
+          hear(event.message);
+        }
+      });
+      window.addEventListener("unhandledrejection", (event) => {
+        hear(String(event.reason));
+      });
+      window.addEventListener("omnileaf:interface-error", (event) => {
+        hear(String(event instanceof CustomEvent ? event.detail : event));
+      });
+    },
+    { binding: PAGE_ERROR_BINDING, noticeSource: RESIZE_LOOP_NOTICE.source },
+  );
+  return async () => {
+    await page.evaluate(() => undefined);
+    return [...heard];
+  };
 }
