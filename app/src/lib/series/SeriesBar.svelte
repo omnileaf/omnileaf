@@ -20,6 +20,10 @@
   } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import {
+    type MarkAllWords,
+    SERIES_MARK_ALL_WORDS,
+  } from "./mark-all-words.ts";
   import { backChip, type BarPlacement, menuChip } from "./series-chip.ts";
   import SeriesMenu from "./SeriesMenu.svelte";
 
@@ -36,6 +40,7 @@
     showFolder,
     backToSeries,
     restingPlacement = "band",
+    markWords = SERIES_MARK_ALL_WORDS,
   }: {
     title: string | undefined;
     isTitleUnderBar: boolean;
@@ -50,6 +55,7 @@
     };
     backToSeries?: Pick<SeriesOverview, "id" | "title"> | undefined;
     restingPlacement?: BarPlacement;
+    markWords?: MarkAllWords;
   } = $props();
 
   const platform = currentPlatform();
@@ -128,6 +134,7 @@
       {onEditDetails}
       {showFolder}
       {placement}
+      {markWords}
     />
   {:else if isLoading && isAndroidPhone}
     <Button

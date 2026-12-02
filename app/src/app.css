@@ -148,32 +148,72 @@
 @custom-variant status-worded (&:has(> [role="status"] > p));
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
-@custom-variant motion-navigation {
+@custom-variant motion-safe {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="navigation"]) *) {
+    &:where(:root:not([data-system-motion="removed"]) *) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:root:not([data-system-motion="kept"]) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-system-motion="removed"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-navigation {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="navigation"]) *
+    ) {
+      @slot;
+    }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="navigation"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-sheets {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="sheets"]) *
+    ) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="sheets"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-reader {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="reader"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="reader"]) *
+    ) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="reader"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-loading {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="loading"]) *
+    ) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="loading"]) *) {
+    @slot;
   }
 }
 @custom-variant select-focused (&:has(select:focus-visible));
@@ -1455,11 +1495,7 @@
 @utility transition-control {
   transition-property: color, background-color, border-color, opacity;
   transition-timing-function: var(--ease-out);
-  transition-duration: 0s;
-
-  @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
-  }
+  transition-duration: var(--transition-duration-fade);
 }
 
 @utility transition-shape {
@@ -1468,30 +1504,22 @@
   transition-timing-function:
     var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
     var(--ease-emphasized);
-  transition-duration: 0s;
+  transition-duration:
+    var(--transition-duration-fade), var(--transition-duration-fade),
+    var(--transition-duration-fade), var(--transition-duration-fade), 0s;
 
-  @media (prefers-reduced-motion: no-preference) {
+  @variant motion-navigation {
     transition-duration:
       var(--transition-duration-fade), var(--transition-duration-fade),
-      var(--transition-duration-fade), var(--transition-duration-fade), 0s;
-
-    &:where(:root:not([data-still~="navigation"]) *) {
-      transition-duration:
-        var(--transition-duration-fade), var(--transition-duration-fade),
-        var(--transition-duration-fade), var(--transition-duration-fade),
-        var(--transition-duration-morph);
-    }
+      var(--transition-duration-fade), var(--transition-duration-fade),
+      var(--transition-duration-morph);
   }
 }
 
 @utility transition-tint {
   transition-property: color, background-color;
   transition-timing-function: var(--ease-out);
-  transition-duration: 0s;
-
-  @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
-  }
+  transition-duration: var(--transition-duration-fade);
 }
 
 @utility focus-ring {
@@ -2122,33 +2150,29 @@
 }
 
 @utility fade-motion {
-  @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
-      transition-property: opacity;
-      transition-duration: var(--transition-duration-slide);
-      transition-timing-function: var(--ease-glass);
+  @variant motion-sheets {
+    transition-property: opacity;
+    transition-duration: var(--transition-duration-slide);
+    transition-timing-function: var(--ease-glass);
 
-      &:where([data-platform="macos"] *) {
-        transition-duration: var(--transition-duration-fade);
-      }
+    &:where([data-platform="macos"] *) {
+      transition-duration: var(--transition-duration-fade);
+    }
 
-      @starting-style {
-        opacity: 0;
-      }
+    @starting-style {
+      opacity: 0;
+    }
 
-      &[data-starting-style],
-      &[data-state="closed"] {
-        opacity: 0;
-      }
+    &[data-starting-style],
+    &[data-state="closed"] {
+      opacity: 0;
     }
   }
 }
 
 @utility dialog-drop {
-  @media (prefers-reduced-motion: no-preference) {
-    &[class]:where([data-platform="android"] *):where(
-        :root:not([data-still~="sheets"]) *
-      ) {
+  &[class]:where([data-platform="android"] *) {
+    @variant motion-sheets {
       transition-property: opacity, transform, clip-path;
       transition-duration: var(--transition-duration-flyout);
       transition-timing-function: var(--ease-flyout);
@@ -2189,11 +2213,9 @@
   inline-size: calc(100% / 3);
   translate: 100%;
 
-  @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
-      animation: progress-band var(--transition-duration-band) var(--ease-out)
-        infinite;
-    }
+  @variant motion-loading {
+    animation: progress-band var(--transition-duration-band) var(--ease-out)
+      infinite;
   }
 }
 

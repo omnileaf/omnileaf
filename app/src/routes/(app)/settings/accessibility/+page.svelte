@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { MediaQuery } from "svelte/reactivity";
-
   import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
   import {
     TEXT_SIZES,
@@ -16,6 +14,7 @@
     ANIMATION_GROUPS,
     getAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
+  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
@@ -43,9 +42,6 @@
   const animations = getAnimationsSetting();
   const phone = new AndroidPhone();
   const notices = getNotices();
-  const systemReducesMotion = new MediaQuery(
-    "(prefers-reduced-motion: reduce)",
-  );
   const pageId = $props.id();
   const textHeadingId = `${pageId}-text`;
   const textSizeId = `${pageId}-text-size`;
@@ -64,7 +60,7 @@
   } satisfies Record<LongPressLength, () => string>;
 
   const isMotionReduced = $derived(
-    systemReducesMotion.current ||
+    reducedMotion.isReduced ||
       ANIMATION_GROUPS.every((group) => !animations.isOn(group)),
   );
 
@@ -135,7 +131,7 @@
       label={m.accessibility_reduce_motion()}
       description={m.accessibility_reduce_motion_help()}
       isOn={isMotionReduced}
-      disabled={systemReducesMotion.current}
+      disabled={reducedMotion.isReduced}
       onToggle={() => {
         reduceMotion(!isMotionReduced);
       }}

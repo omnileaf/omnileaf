@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import { on } from "svelte/events";
-  import { prefersReducedMotion } from "svelte/motion";
 
   import {
     afterNavigate,
@@ -11,6 +10,7 @@
     onNavigate,
   } from "$app/navigation";
   import { navigating, page } from "$app/state";
+  import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
@@ -55,7 +55,7 @@
   } = $props();
 
   const androidBack = new AndroidBackPreview({
-    isMotionReduced: () => prefersReducedMotion.current,
+    isMotionReduced: () => reducedMotion.isReduced,
     pageBehind: () => {
       const shown = navigating.to?.url ?? page.url;
       const behind = entryBehind(shown.pathname, backGoesUp.entries);

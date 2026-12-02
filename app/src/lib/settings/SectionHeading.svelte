@@ -14,19 +14,14 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
+  import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     currentPlatform,
     hasTopTabBar,
     isPhone,
   } from "#lib/page/platform.ts";
-  import { watchScrolled } from "#lib/page/scrolled.ts";
-  import { watchTitleUnderBar } from "#lib/page/title-under-bar.ts";
-  import {
-    ANDROID_PINNED_BAR,
-    backIcon,
-    NATIVE_TOP_BAR,
-  } from "#lib/page/top-bar.ts";
+  import { backIcon, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { barChip } from "#lib/series/series-chip.ts";
@@ -60,7 +55,6 @@
   const TODAYS_TITLE =
     "text-bar-title font-bold tracking-tight touch:medium:max-expanded:text-page-title";
   const PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} ios:ps-xs android:mbs-none`;
-  const ANDROID_PHONE_TITLE = `${NATIVE_TOP_BAR.largeTitle} mbs-xs`;
 
   const platform = currentPlatform();
   const width = new WindowWidth();
@@ -77,25 +71,6 @@
   const hasAndroidTopBar = $derived(
     platform === "android" && !showsSectionsBeside(width.current),
   );
-  const isTitleInBar = $derived(androidTitle === "in-bar");
-  let barHeight = $state(0);
-  let isTitleUnderBar = $state(false);
-
-  $effect(() => {
-    if (!hasAndroidTopBar || barHeight === 0) {
-      return;
-    }
-    const main = document.querySelector("main");
-    if (isTitleInBar && main !== null) {
-      return watchScrolled(main, (isScrolled) => {
-        isTitleUnderBar = isScrolled;
-      });
-    }
-    return watchTitleUnderBar(barHeight, (isUnder) => {
-      isTitleUnderBar = isUnder;
-    });
-  });
-
   const backLabel = $derived(m.back_to({ page: parent.title }));
   const isNested = $derived(parent.route !== SETTINGS_ROUTE);
   const hasTitleBar = $derived(
@@ -198,63 +173,11 @@
     </h1>
   </header>
 {:else if hasAndroidTopBar}
-  <header
-    bind:clientHeight={barHeight}
-    data-title-bar
-    class={cn(
-      ANDROID_PINNED_BAR,
-      "ps-xs",
-      NATIVE_TOP_BAR.edge,
-      isTitleUnderBar ? NATIVE_TOP_BAR.scrolled : "border-transparent",
-    )}
-  >
-    <Tooltip label={backLabel}>
-      {#snippet child({ props })}
-        <a
-          {...props}
-          href={resolve(parent.route)}
-          data-back-link
-          aria-label={backLabel}
-          class="native-target mx-xs flex shrink-0 items-center justify-center rounded-full text-native-on-top-bar block-native-button inline-native-button hover:bg-hover active:bg-pressed"
-        >
-          <Icon name="arrow-left" size={ARROW_SIZE} class="rtl:-scale-x-100" />
-        </a>
-      {/snippet}
-    </Tooltip>
-    {#if isTitleInBar}
-      <h1
-        tabindex="-1"
-        class={[
-          "flex-1 truncate ps-xs pe-sm min-inline-none",
-          NATIVE_TOP_BAR.barTitle,
-        ]}
-      >
-        {title}
-      </h1>
-    {:else}
-      <span
-        aria-hidden="true"
-        class={[
-          "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none motion-safe:transition-opacity motion-safe:duration-fade",
-          NATIVE_TOP_BAR.barTitle,
-          isTitleUnderBar ? "opacity-100" : "opacity-0",
-        ]}
-      >
-        {title}
-      </span>
-    {/if}
-  </header>
-  {#if !isTitleInBar}
-    <h1
-      tabindex="-1"
-      class={[
-        "pbe-md wrap-anywhere",
-        isPhone(platform, width.current) ? ANDROID_PHONE_TITLE : PHONE_TITLE,
-      ]}
-    >
-      {title}
-    </h1>
-  {/if}
+  <AndroidTopAppBar
+    {title}
+    back={{ href: resolve(parent.route), label: backLabel }}
+    size={androidTitle === "in-bar" ? "small" : "medium"}
+  />
 {:else if !hasTitleBar}
   <header
     class="flex flex-col items-start touch:max-medium:-mbs-sm touch:medium:max-expanded:-mbs-lg desktop:max-medium:-mbs-md"
