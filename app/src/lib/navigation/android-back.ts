@@ -33,6 +33,17 @@ function withDepth(state: unknown, depth: number): object {
     : { [DEPTH_KEY]: depth };
 }
 
+export function entryStateOf(state: unknown): string {
+  if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
+    return JSON.stringify(state);
+  }
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(state).filter(([key]) => key !== DEPTH_KEY),
+    ),
+  );
+}
+
 /** A popstate says where history arrived but not how many entries it crossed, so each pushed entry carries its own depth. */
 export class BackDepth {
   #at = 0;

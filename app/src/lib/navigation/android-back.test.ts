@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import { BackDepth, followHistoryForBack } from "./android-back";
+import { BackDepth, entryStateOf, followHistoryForBack } from "./android-back";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -71,6 +71,24 @@ test("keeps the state the page gives each entry", () => {
   const pushed = depth.push({ step: "kept" });
 
   expect(pushed).toMatchObject({ step: "kept" });
+});
+
+test("reads two entries an overlay stacks on one page as the same entry", () => {
+  const depth = new BackDepth();
+  const page = depth.push({ step: "page" });
+
+  const overlay = depth.push(page);
+
+  expect(entryStateOf(overlay)).toBe(entryStateOf(page));
+});
+
+test("reads entries the page gave different states as different entries", () => {
+  const depth = new BackDepth();
+
+  const first = depth.push({ step: "first" });
+  const second = depth.push({ step: "second" });
+
+  expect(entryStateOf(second)).not.toBe(entryStateOf(first));
 });
 
 test("tells Android after every navigation, so its back gesture follows the page's history", () => {
