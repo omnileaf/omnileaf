@@ -8,7 +8,7 @@ import NoMatches from "./NoMatches.svelte";
 test("names three filters with no comma before and", async () => {
   const unread = withReadState(NEW_LIBRARY_LISTING, "unread").filter;
 
-  render(NoMatches, {
+  await render(NoMatches, {
     filter: { ...unread, languages: ["ja"], smart: ["quickReads"] },
     onClear: vi.fn(),
   });
