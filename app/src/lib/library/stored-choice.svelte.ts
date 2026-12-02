@@ -25,6 +25,7 @@ export class StoredChoice<Value> {
   reading: ChoiceReading<Value> = $state({ kind: "reading" });
 
   #kept: Value | undefined;
+  #stored: Value | undefined;
   #unstored: Value | undefined;
   #isStoring = false;
 
@@ -35,6 +36,7 @@ export class StoredChoice<Value> {
   ) {
     if (kept !== undefined) {
       this.#kept = kept;
+      this.#stored = kept;
       this.reading = { kind: "read", value: kept };
     }
   }
@@ -44,6 +46,8 @@ export class StoredChoice<Value> {
     const result = await this.storage.read();
     if (result.status === "error") {
       this.failures.readFailed(result.error);
+    } else {
+      this.#stored = result.data;
     }
     if (this.reading.kind === "reading") {
       this.reading = {
@@ -63,13 +67,20 @@ export class StoredChoice<Value> {
     }
   }
 
-  /** Uses the choice at once and stores it after any store under way, so the one chosen last is the one kept. */
+  /** Uses the choice at once and stores it after any store under way, so the one chosen last is the one kept; a choice that can't be stored goes back to the last one that was. */
   choose(value: Value): void {
     this.#kept = undefined;
     this.reading = { kind: "read", value };
     this.#unstored = value;
     if (!this.#isStoring) {
       void this.#storeUntilKept();
+    }
+  }
+
+  #goBackIfNothingNewer(): void {
+    const stored = this.#stored;
+    if (this.#unstored === undefined && stored !== undefined) {
+      this.reading = { kind: "read", value: stored };
     }
   }
 
@@ -83,7 +94,10 @@ export class StoredChoice<Value> {
       ) {
         this.#unstored = undefined;
         const result = await this.storage.store(value);
-        if (result.status === "error") {
+        if (result.status === "ok") {
+          this.#stored = value;
+        } else {
+          this.#goBackIfNothingNewer();
           this.failures.notKept();
         }
       }

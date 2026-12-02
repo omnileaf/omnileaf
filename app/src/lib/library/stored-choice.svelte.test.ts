@@ -151,7 +151,7 @@ test("stores only the last of the views chosen while one is being stored", async
   });
 });
 
-test("says a view it couldn't store was not kept, without reporting it, and keeps drawing it", async () => {
+test("says a view it couldn't store was not kept, without reporting it, and goes back to the stored one", async () => {
   const failures = quiet();
   const setting = new StoredChoice<LibraryView>(
     {
@@ -169,7 +169,72 @@ test("says a view it couldn't store was not kept, without reporting it, and keep
     expect(failures.notKept).toHaveBeenCalledTimes(1);
   });
   expect(failures.readFailed).not.toHaveBeenCalled();
-  expect(setting.reading).toEqual({ kind: "read", value: COMPACT });
+  expect(setting.reading).toEqual({ kind: "read", value: STORED });
+});
+
+test("goes back to the last view stored, not the one read at the start", async () => {
+  const stores: StoreResult[] = [
+    STORED_OK,
+    { status: "error", error: FAILURE },
+  ];
+  const setting = new StoredChoice<LibraryView>(
+    {
+      read: reading({ status: "ok", data: STORED }),
+      store: () => Promise.resolve(stores.shift() ?? STORED_OK),
+      fallback: DEFAULT_LIBRARY_VIEW,
+    },
+    quiet(),
+  );
+  await setting.load();
+  setting.choose(COMPACT);
+  await vi.waitFor(() => {
+    expect(stores).toHaveLength(1);
+  });
+
+  setting.choose(GRID);
+
+  await vi.waitFor(() => {
+    expect(setting.reading).toEqual({ kind: "read", value: COMPACT });
+  });
+});
+
+test("stays on a newer view chosen while the one before it failed to store", async () => {
+  const results: StoreResult[] = [
+    { status: "error", error: FAILURE },
+    STORED_OK,
+  ];
+  const waiting: (() => void)[] = [];
+  const failures = quiet();
+  const setting = new StoredChoice<LibraryView>(
+    {
+      read: reading({ status: "ok", data: STORED }),
+      store: () =>
+        new Promise((resolve) => {
+          waiting.push(() => {
+            resolve(results.shift() ?? STORED_OK);
+          });
+        }),
+      fallback: DEFAULT_LIBRARY_VIEW,
+    },
+    failures,
+  );
+  await setting.load();
+  setting.choose(COMPACT);
+  setting.choose(GRID);
+
+  waiting.shift()?.();
+  await vi.waitFor(() => {
+    expect(failures.notKept).toHaveBeenCalledTimes(1);
+  });
+  expect(setting.reading).toEqual({ kind: "read", value: GRID });
+  await vi.waitFor(() => {
+    expect(waiting).toHaveLength(1);
+  });
+  waiting.shift()?.();
+
+  await vi.waitFor(() => {
+    expect(setting.reading).toEqual({ kind: "read", value: GRID });
+  });
 });
 
 test("keeps a view chosen while the stored one was still being read", async () => {
