@@ -28,8 +28,6 @@ const ANDROID_MENU_CHIP = {
   folded: ANDROID_BAR_BUTTON,
 } satisfies AndroidChips;
 
-export const ANDROID_FOLDED_BACK_CHIP = `${NATIVE_TOP_BAR.barButton} ${ANDROID_BACK_CHIP.folded}`;
-
 export function barChip(platform: Platform, width: WidthClass): string {
   if (platform === "windows") {
     return WINDOWS_BAR_BUTTON;

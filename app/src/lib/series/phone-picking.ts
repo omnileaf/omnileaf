@@ -6,7 +6,7 @@ import {
 import type { PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_TOP_APP_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
-import { ANDROID_FOLDED_BACK_CHIP } from "./series-chip.ts";
+import { backChip } from "./series-chip.ts";
 
 export type BarControl = "close" | "done" | "selectAll";
 
@@ -56,7 +56,7 @@ export const ANDROID_PICKING = {
     "rounded-native-selection-action text-native-on-icon-button-plain block-native-toolbar-button inline-native-toolbar-button disabled:text-native-on-control-disabled",
   deleteAction: "text-native-on-button-destructive",
   iconSize: 24,
-  close: `flex items-center justify-center rounded-full focus-visible:focus-ring ${ANDROID_FOLDED_BACK_CHIP}`,
+  close: `flex items-center justify-center rounded-full focus-visible:focus-ring ${backChip("android", "compact", "folded")}`,
   isIconOnly: true,
   isDocked: true,
   overTopBar: `fixed inset-bs-none inset-x-none z-series-bar flex flex-wrap items-center gap-sm ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${ANDROID_TOP_APP_BAR} ${NATIVE_TOP_BAR.scrolled}`,
