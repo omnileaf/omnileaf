@@ -164,11 +164,7 @@ async fn gives_a_file_the_library_already_holds_that_books_own_id() {
     let opening = Opening::new("open-inside").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
 
     let to_read = opening
         .library
@@ -361,11 +357,7 @@ async fn refuses_to_add_the_folder_of_a_book_the_library_already_holds() {
     let opening = Opening::new("add-held-folder").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
     let held = opening
         .library
         .open_file(folder.join("Held Tale.cbz"))
@@ -434,11 +426,7 @@ async fn gives_a_document_the_library_already_holds_that_books_own_id() {
     let opening = Opening::new("open-held-document").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
     let held = opening
         .library
         .open_file(folder.join("Held Tale.cbz"))

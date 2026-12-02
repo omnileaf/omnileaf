@@ -389,7 +389,7 @@ async fn keeps_the_same_series_folder_in_two_linked_folders_apart() {
 
     scanned
         .library
-        .add_folder(second.path().to_path_buf(), |_| {})
+        .add_folder(second.path().to_path_buf())
         .await
         .unwrap();
 
@@ -1072,7 +1072,7 @@ async fn counts_the_volumes_of_a_series_read_in_many_batches_once_the_scan_has_f
     volume_recounts::watch(home.path());
 
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
 

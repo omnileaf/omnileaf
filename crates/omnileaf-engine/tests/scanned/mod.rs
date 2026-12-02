@@ -34,10 +34,7 @@ impl Scanned {
             .await
             .unwrap();
         let mut told = library.folder_scans().subscribe();
-        let scan = library
-            .add_folder(folder.to_path_buf(), |_| {})
-            .await
-            .unwrap();
+        let scan = library.add_folder(folder.to_path_buf()).await.unwrap();
         let progress = std::iter::from_fn(|| told.try_recv().ok()).collect();
         let page = library.folders(None).await.unwrap();
         let id = page.folders.last().unwrap().id;

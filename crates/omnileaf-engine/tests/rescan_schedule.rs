@@ -103,7 +103,7 @@ impl Running {
             .unwrap()
             .reading_trees_with(tree.opener());
         library
-            .add_folder(comics.path().to_path_buf(), |_| {})
+            .add_folder(comics.path().to_path_buf())
             .await
             .unwrap();
         let linked = library
@@ -378,7 +378,7 @@ async fn leaves_the_folders_for_a_later_turn_while_another_scan_runs() {
         tokio::spawn(async move {
             running
                 .library
-                .add_folder(running.tree.locator(), |_| {})
+                .add_folder(running.tree.locator())
                 .await
                 .unwrap();
         })

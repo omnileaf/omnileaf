@@ -353,11 +353,8 @@ impl Library {
     pub async fn add_folder(
         &self,
         folder: impl Into<RootLocator>,
-        on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
-        let (_, added) = self
-            .add_folder_kept(folder.into(), ScanStarter::App, on_progress)
-            .await;
+        let (_, added) = self.add_folder_kept(folder.into(), ScanStarter::App).await;
         added
     }
 
@@ -367,7 +364,7 @@ impl Library {
         kept: ResultKept,
     ) -> ScanEnded {
         let (scan, added) = self
-            .add_folder_kept(folder.into(), ScanStarter::Page(kept), |_| {})
+            .add_folder_kept(folder.into(), ScanStarter::Page(kept))
             .await;
         ScanEnded::of(scan, &added)
     }
@@ -376,15 +373,11 @@ impl Library {
         &self,
         folder: RootLocator,
         starter: ScanStarter,
-        mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> (ScanId, Result<FolderScan, LibraryError>) {
         let scan = self.folder_scans.start(starter.adding(), starter.kept());
         let id = scan.id();
         let added = self
-            .read_added_folder(folder, |progress| {
-                scan.step(&progress);
-                on_progress(progress);
-            })
+            .read_added_folder(folder, |progress| scan.step(&progress))
             .await;
         scan.added(&added);
         (id, added)

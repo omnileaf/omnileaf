@@ -136,7 +136,7 @@ async fn adds_a_folder_and_scans_the_books_in_it() {
     let mut told = library.folder_scans().subscribe();
 
     let scan = library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -173,7 +173,7 @@ async fn lists_and_counts_the_series_held_in_one_folder() {
     write_sample_library(comics.path()).unwrap();
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
     let folders = all_folders(&library).await;
@@ -225,7 +225,7 @@ async fn adds_a_bookmarked_folder_and_scans_the_books_in_it() {
     let library = open(home.path()).await;
     let picked = bookmarked(comics.path().join(SAMPLE_LIBRARY_NAME), PICKED_BOOKMARK);
 
-    let scan = library.add_folder(picked, |_| {}).await.unwrap();
+    let scan = library.add_folder(picked).await.unwrap();
 
     assert_eq!((scan.series, scan.books), (3, 7));
     assert_eq!(
@@ -243,10 +243,7 @@ async fn opens_each_bookmarked_folder_through_its_bookmark() {
     let comics = ScratchFolder::new("Bookmarked Comics");
     let library = open(home.path()).await;
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK))
         .await
         .unwrap();
 
@@ -268,7 +265,7 @@ async fn follows_a_bookmarked_folder_that_moved_and_keeps_its_new_bookmark() {
     std::fs::create_dir(&before).unwrap();
     let library = open(home.path()).await;
     library
-        .add_folder(bookmarked(before.clone(), PICKED_BOOKMARK), |_| {})
+        .add_folder(bookmarked(before.clone(), PICKED_BOOKMARK))
         .await
         .unwrap();
     std::fs::rename(&before, &after).unwrap();
@@ -293,14 +290,11 @@ async fn leaves_a_bookmarked_folder_in_place_when_another_library_folder_is_wher
     let manga = ScratchFolder::new("Already Linked");
     let library = open(home.path()).await;
     library
-        .add_folder(manga.path().to_path_buf(), |_| {})
+        .add_folder(manga.path().to_path_buf())
         .await
         .unwrap();
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK))
         .await
         .unwrap();
 
@@ -327,11 +321,11 @@ async fn follows_two_bookmarked_folders_that_traded_names() {
     std::fs::create_dir(&manga).unwrap();
     let library = open(home.path()).await;
     library
-        .add_folder(bookmarked(comics.clone(), b"first"), |_| {})
+        .add_folder(bookmarked(comics.clone(), b"first"))
         .await
         .unwrap();
     library
-        .add_folder(bookmarked(manga.clone(), b"second"), |_| {})
+        .add_folder(bookmarked(manga.clone(), b"second"))
         .await
         .unwrap();
     std::fs::rename(&comics, &between).unwrap();
@@ -378,11 +372,11 @@ async fn moves_a_bookmarked_folder_into_the_place_another_one_just_left() {
     std::fs::create_dir(&current).unwrap();
     let library = open(home.path()).await;
     library
-        .add_folder(bookmarked(newer.clone(), b"newer"), |_| {})
+        .add_folder(bookmarked(newer.clone(), b"newer"))
         .await
         .unwrap();
     library
-        .add_folder(bookmarked(current.clone(), b"current"), |_| {})
+        .add_folder(bookmarked(current.clone(), b"current"))
         .await
         .unwrap();
     std::fs::rename(&current, &older).unwrap();
@@ -419,10 +413,7 @@ async fn reads_a_bookmarked_folder_as_available_once_its_bookmark_opens_again() 
     let comics = ScratchFolder::new("Back Again");
     let library = open(home.path()).await;
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK))
         .await
         .unwrap();
     library
@@ -442,10 +433,10 @@ async fn keeps_a_bookmarked_folder_and_its_books_hidden_when_its_bookmark_wont_o
     write_sample_library(comics.path()).unwrap();
     let library = open(home.path()).await;
     library
-        .add_folder(
-            bookmarked(comics.path().join(SAMPLE_LIBRARY_NAME), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(
+            comics.path().join(SAMPLE_LIBRARY_NAME),
+            PICKED_BOOKMARK,
+        ))
         .await
         .unwrap();
     let linked = folder_named(&library, SAMPLE_LIBRARY_NAME).await;
@@ -481,18 +472,12 @@ async fn keeps_the_newer_bookmark_of_a_folder_picked_again() {
     let comics = ScratchFolder::new("Picked Again");
     let library = open(home.path()).await;
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK))
         .await
         .unwrap();
 
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), REFRESHED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), REFRESHED_BOOKMARK))
         .await
         .unwrap();
 
@@ -508,7 +493,7 @@ async fn remembers_its_folders_after_a_restart() {
     let comics = ScratchFolder::new("Sample Comics");
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     drop(library);
@@ -529,9 +514,7 @@ async fn leaves_out_a_folder_it_cannot_read() {
     let home = ScratchFolder::new("library-unreadable-home");
     let library = open(home.path()).await;
 
-    let outcome = library
-        .add_folder(home.path().join("not-there"), |_| {})
-        .await;
+    let outcome = library.add_folder(home.path().join("not-there")).await;
 
     assert!(matches!(
         outcome,
@@ -550,7 +533,7 @@ async fn forgets_a_removed_folder_and_leaves_its_files() {
     comics.write("one.cbz", b"");
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = folder_named(&library, "Removed Comics").await;
@@ -582,7 +565,7 @@ async fn reports_a_folder_already_removed() {
     let comics = ScratchFolder::new("Removed Twice");
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = folder_named(&library, "Removed Twice").await;
@@ -615,7 +598,7 @@ async fn pages_through_more_folders_than_one_page_holds() {
     for index in 0..MORE_FOLDERS_THAN_A_PAGE_HOLDS {
         let folder = comics.path().join(format!("Sample Series {index:03}"));
         std::fs::create_dir(&folder).unwrap();
-        library.add_folder(folder, |_| {}).await.unwrap();
+        library.add_folder(folder).await.unwrap();
     }
 
     let first_page = library.folders(None).await.unwrap();
@@ -635,7 +618,7 @@ async fn keeps_one_home_folder_at_its_new_location_after_the_home_moves() {
     let moved_home = parent.path().join("After");
     let library = open(&first_home).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     close(library).await;
@@ -665,7 +648,7 @@ async fn reads_a_folder_picked_inside_the_home_as_the_home() {
     library.rescan_folders().await.unwrap();
 
     let scan = library
-        .add_folder(home.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(home.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -688,7 +671,7 @@ async fn refuses_a_missing_folder_picked_inside_the_home() {
     let home = ScratchFolder::new("library-missing-inside-home");
     let library = open(home.path()).await;
 
-    let added = library.add_folder(home.path().join("Gone"), |_| {}).await;
+    let added = library.add_folder(home.path().join("Gone")).await;
 
     assert!(matches!(added, Err(LibraryError::FolderUnreadable { .. })));
     assert_eq!(
@@ -710,10 +693,10 @@ async fn reads_the_home_picked_through_private_var_as_the_home() {
     let library = open(home.path()).await;
 
     library
-        .add_folder(
-            bookmarked(spelled_through_private(home.path()), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(
+            spelled_through_private(home.path()),
+            PICKED_BOOKMARK,
+        ))
         .await
         .unwrap();
 
@@ -732,7 +715,7 @@ async fn reads_a_folder_picked_inside_the_home_through_private_var_as_the_home()
     let picked = spelled_through_private(&home.path().join(SAMPLE_LIBRARY_NAME));
 
     let scan = library
-        .add_folder(bookmarked(picked, PICKED_BOOKMARK), |_| {})
+        .add_folder(bookmarked(picked, PICKED_BOOKMARK))
         .await
         .unwrap();
 
@@ -749,10 +732,7 @@ async fn reads_the_home_picked_through_var_once_it_opened_through_private_var() 
     let home = ScratchFolder::new("library-opened-private-home");
     let library = open(&spelled_through_private(home.path())).await;
 
-    library
-        .add_folder(home.path().to_path_buf(), |_| {})
-        .await
-        .unwrap();
+    library.add_folder(home.path().to_path_buf()).await.unwrap();
 
     let folders = all_folders(&library).await;
     assert_eq!(
@@ -772,10 +752,7 @@ async fn keeps_a_bookmarked_folder_where_it_was_when_its_bookmark_opens_through_
     let comics = ScratchFolder::new("Reopened Through Private");
     let library = open(home.path()).await;
     library
-        .add_folder(
-            bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK),
-            |_| {},
-        )
+        .add_folder(bookmarked(comics.path().to_path_buf(), PICKED_BOOKMARK))
         .await
         .unwrap();
 

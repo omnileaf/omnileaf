@@ -124,7 +124,7 @@ impl Removing {
     async fn add_folder_again(&self) {
         self.scanned
             .library
-            .add_folder(self.comics.path().to_path_buf(), |_| {})
+            .add_folder(self.comics.path().to_path_buf())
             .await
             .unwrap();
     }
@@ -541,7 +541,7 @@ async fn a_rescan_of_another_folder_does_not_clear_markers_of_books_it_does_not_
     write_book(&other.path().join("Sample Series 03").join("v01.cbz"), 7);
     let library = &linked.scanned.library;
     library
-        .add_folder(other.path().to_path_buf(), |_| {})
+        .add_folder(other.path().to_path_buf())
         .await
         .unwrap();
     let other_id = library
@@ -573,7 +573,7 @@ async fn adding_a_folder_clears_only_the_markers_of_the_books_it_holds() {
     linked.mark_removed(held).await;
 
     library
-        .add_folder(other.comics.path().to_path_buf(), |_| {})
+        .add_folder(other.comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -605,7 +605,7 @@ async fn removing_waits_for_a_running_scan_then_removes_what_it_recorded() {
     let scanning = tokio::spawn({
         let library = Arc::clone(&library);
         let folder = tree.locator();
-        async move { library.add_folder(folder, |_| {}).await.unwrap() }
+        async move { library.add_folder(folder).await.unwrap() }
     });
     held.reached().await;
     let mut removal = pin!(library.remove_from_library(&targets, FileFate::keep()));
