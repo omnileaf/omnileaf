@@ -9,6 +9,10 @@
 )]
 mod books;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
 mod told_scans;
 
 use std::{fs, path::PathBuf};

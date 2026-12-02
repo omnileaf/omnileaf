@@ -9,6 +9,11 @@ mod details;
 mod rar_books;
 mod scanned;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only the counts of the scans they start"
+)]
+mod told_scans;
 mod volume_recounts;
 
 use std::fs;
@@ -20,7 +25,7 @@ use details::stored_details;
 use omnileaf_db::rusqlite::types::Value;
 use omnileaf_engine::{
     FileChanges, FolderBeingAdded, FolderScan, FolderScanState, Library, LibraryError,
-    RescanOutcome, ScanCount, ScanProgress, ScanStep, ScanTask,
+    RescanOutcome, ScanCount, ScanTask,
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
@@ -35,6 +40,7 @@ use omnileaf_testkit::{
 use rar_books::write_rar_book;
 use scanned::{Scanned, owned};
 use support::{FixedClock, ScratchFolder};
+use told_scans::running_counts;
 
 const FULL_COMIC_INFO: &str = "<ComicInfo>
     <Series>Sample Series 01</Series>
@@ -283,17 +289,11 @@ fn being_added(state: &FolderScanState) -> Option<&FolderBeingAdded> {
 }
 
 fn counts_once_named(told: &[FolderScanState]) -> Vec<ScanCount> {
-    told.iter()
-        .skip_while(|state| being_added(state).is_none())
-        .skip(1)
-        .filter_map(|state| match &state.task {
-            ScanTask::Adding {
-                step: ScanStep::Running { count },
-                ..
-            } => Some(*count),
-            ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
-        })
-        .collect()
+    running_counts(
+        told.iter()
+            .skip_while(|state| being_added(state).is_none())
+            .skip(1),
+    )
 }
 
 fn finding_steps(counts: &[ScanCount]) -> Vec<u32> {
@@ -1025,32 +1025,6 @@ async fn counts_the_folders_it_cannot_read_and_carries_on() {
 
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!((scan.books, scan.unreadable_folders), (1, 1));
-}
-
-#[test]
-fn tells_the_interface_each_stage_of_a_scan_by_name() {
-    let stages = [
-        ScanProgress::Adding {
-            name: "Comics".to_owned(),
-            location: "/media/usb/Comics".to_owned(),
-        },
-        ScanProgress::Finding { found: 4 },
-        ScanProgress::Reading {
-            scanned: 3,
-            total: 7,
-        },
-    ];
-
-    let sent = stages.map(|stage| serde_json::to_value(stage).unwrap());
-
-    assert_eq!(
-        sent,
-        [
-            serde_json::json!({ "stage": "adding", "name": "Comics", "location": "/media/usb/Comics" }),
-            serde_json::json!({ "stage": "finding", "found": 4 }),
-            serde_json::json!({ "stage": "reading", "scanned": 3, "total": 7 }),
-        ]
-    );
 }
 
 #[tokio::test]

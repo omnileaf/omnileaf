@@ -4,6 +4,11 @@
 )]
 
 mod support;
+#[expect(
+    dead_code,
+    reason = "this test reads only the counts of the scan it starts"
+)]
+mod told_scans;
 
 use std::{
     path::{Path, PathBuf},
@@ -15,11 +20,11 @@ use omnileaf_engine::{
     DesktopCoversPerRow, FolderId, FolderKind, Inclusion, Library, LibraryDisplay, LibraryError,
     LibraryFilter, LibraryFilterChoices, LibraryFolder, LibraryGrouping, LibraryListing,
     LibrarySort, LibrarySortBy, LibraryTab, LibraryTabId, LibraryView, OnCovers, PhoneCoversPerRow,
-    ResolvedBookmark, RootLocator, ScanCount, ScanStep, ScanTask, SmartFilter, SortDirection,
-    TabletCoversPerRow,
+    ResolvedBookmark, RootLocator, ScanCount, SmartFilter, SortDirection, TabletCoversPerRow,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
+use told_scans::{running_counts, told_states};
 
 const MORE_FOLDERS_THAN_A_PAGE_HOLDS: usize = 120;
 const PICKED_BOOKMARK: &[u8] = b"bookmark picked in Files";
@@ -141,15 +146,7 @@ async fn adds_a_folder_and_scans_the_books_in_it() {
         .unwrap();
 
     assert_eq!((scan.series, scan.books), (3, 7));
-    let last_count = std::iter::from_fn(|| told.try_recv().ok())
-        .filter_map(|state| match state.task {
-            ScanTask::Adding {
-                step: ScanStep::Running { count },
-                ..
-            } => Some(count),
-            ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
-        })
-        .last();
+    let last_count = running_counts(&told_states(&mut told)).last().copied();
     assert_eq!(
         last_count,
         Some(ScanCount::Reading {

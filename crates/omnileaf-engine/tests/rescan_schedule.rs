@@ -11,6 +11,10 @@ mod stepped_clock;
     reason = "these tests move a clock of their own rather than read the fixed one"
 )]
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
 mod told_scans;
 mod tree_of_folder;
 
