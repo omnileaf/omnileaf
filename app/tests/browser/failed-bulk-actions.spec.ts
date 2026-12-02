@@ -103,7 +103,7 @@ async function selectSecondSeries(page: Page): Promise<void> {
   await page.waitForTimeout(HELD_MS);
   const picked = list.getByRole("checkbox", { name: LIBRARY[1]?.title ?? "" });
   await picked.dispatchEvent("pointerup", touch);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
   await expect(picked).toBeChecked();
 }
 

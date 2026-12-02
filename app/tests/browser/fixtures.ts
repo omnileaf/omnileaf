@@ -543,7 +543,7 @@ export async function selectByLongPress(
   await page.clock.runFor(LONGEST_PRESS_MS + releaseAfterMs);
   const picked = card.getByRole("checkbox");
   await picked.dispatchEvent("pointerup", LONG_PRESS_TOUCH);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
 }
 
 export async function lengthOf(

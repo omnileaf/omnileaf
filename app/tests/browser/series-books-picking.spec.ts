@@ -168,7 +168,7 @@ async function hold(
     pointerType: "touch",
     isPrimary: true,
   });
-  await target.dispatchEvent("click");
+  await target.dispatchEvent("click", { detail: 1 });
 }
 
 interface Finger {
@@ -611,6 +611,25 @@ test.describe(
 
       await expect(bookCheckbox(page, 1)).toBeChecked();
       await bookCheckbox(page, 1).click();
+      await expect(bookCheckbox(page, 1)).toHaveCount(0);
+    });
+
+    test("lets an assistive click through after a long press whose release click never came", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's long press");
+      await page.clock.install();
+      await openSeries(page);
+      const row = bookRows(page).getByText(shelf.titleOf(1));
+      const touch = { pointerType: "touch", isPrimary: true };
+      await row.dispatchEvent("pointerdown", touch);
+      await page.clock.runFor(LONG_PRESS_MS);
+      await row.dispatchEvent("pointercancel", touch);
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+
+      await bookCheckbox(page, 1).dispatchEvent("click");
+
       await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 
