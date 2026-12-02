@@ -28,7 +28,9 @@ use crate::{
     library_folder::root_folder,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
-    page_sizes::{PageSizes, SizeFill, SizeFills, fill_sizes, opening_window, probe_window},
+    page_sizes::{
+        PageSizes, SizeFill, SizeFills, one_size_read_per_page, opening_window, probe_window,
+    },
     side_borders::{BookLeft, Measuring, book_side_borders},
 };
 
@@ -157,8 +159,16 @@ impl PageError {
 
 impl Pages {
     pub(crate) fn open(transcode_folder: PathBuf, decodes: Arc<DecodePermits>) -> io::Result<Self> {
+        Self::with_workers(transcode_folder, decodes, WORKERS)
+    }
+
+    fn with_workers(
+        transcode_folder: PathBuf,
+        decodes: Arc<DecodePermits>,
+        workers: NonZeroUsize,
+    ) -> io::Result<Self> {
         Ok(Self {
-            lane: PageLane::start(WORKER_NAME, WORKERS)?,
+            lane: PageLane::start(WORKER_NAME, workers)?,
             shared: Arc::new(Shared {
                 memory: Mutex::new(MemoryCache::new(MEMORY_BUDGET_BYTES)),
                 in_flight: PagesInFlight::default(),
@@ -309,12 +319,8 @@ impl Pages {
         window: Range<usize>,
     ) {
         let (sender, receiver) = oneshot::channel();
-        let reading = opened.clone();
-        self.lane.read_sizes(Box::new(move || {
-            if sender.send(fill_sizes(&reading, sizes, &window)).is_err() {
-                tracing::trace!("the router stopped waiting for a book's page sizes");
-            }
-        }));
+        self.lane
+            .read_sizes(one_size_read_per_page(opened, sizes, &window, sender));
         self.shared.size_fills.insert(
             opened.file,
             SizeFill {
@@ -684,17 +690,125 @@ fn written_direction(book: &mut Book) -> Option<ReadingDirection> {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::Barrier, thread};
+    use std::{
+        ffi::OsStr,
+        fs::File,
+        sync::{Barrier, mpsc},
+        thread,
+        time::Duration,
+    };
 
-    use omnileaf_formats::LocalStorage;
+    use omnileaf_formats::{Entry, LocalStorage};
     use omnileaf_sync_proto::{Fingerprint, ImageEntry};
-    use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_webp};
+    use omnileaf_testkit::{
+        ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png, page_webp,
+    };
 
     use super::*;
     use crate::file_in_storage::FileInStorage;
 
     const PAGE_COUNT: usize = 30;
     const RACED_PAGES: u32 = 12;
+    const FOLDER_PAGES: u32 = 8;
+    const HELD_PAGE: &str = "002.png";
+    const ASKED_PAGE: u32 = 5;
+    const WAIT: Duration = Duration::from_secs(10);
+
+    #[derive(Debug)]
+    struct HeldFolder {
+        opened: Mutex<Vec<String>>,
+        reached: Mutex<Option<mpsc::Sender<()>>>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Storage for HeldFolder {
+        fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+            LocalStorage.entries(folder)
+        }
+
+        fn details(&self, path: &Path) -> io::Result<Details> {
+            LocalStorage.details(path)
+        }
+
+        fn open(&self, file: &Path) -> io::Result<File> {
+            let name = file
+                .file_name()
+                .map(OsStr::to_string_lossy)
+                .unwrap_or_default()
+                .into_owned();
+            let is_held = name == HELD_PAGE;
+            self.opened.lock().unwrap().push(name);
+            if is_held && let Some(reached) = self.reached.lock().unwrap().take() {
+                reached.send(()).unwrap();
+                self.release.lock().unwrap().recv_timeout(WAIT).unwrap();
+            }
+            LocalStorage.open(file)
+        }
+    }
+
+    fn folder_book(folder: &ScratchFolder) -> PathBuf {
+        for index in 0..FOLDER_PAGES {
+            folder.write(
+                &format!("book/{index:03}.png"),
+                &page_png(3, index, PageShape::Portrait).unwrap(),
+            );
+        }
+        folder.path().join("book")
+    }
+
+    #[tokio::test]
+    async fn reads_a_page_asked_for_while_the_sizes_of_the_other_pages_are_still_read() {
+        let folder = ScratchFolder::new("sizes-yield-to-pages");
+        let (reached, has_reached) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let storage = Arc::new(HeldFolder {
+            opened: Mutex::default(),
+            reached: Mutex::new(Some(reached)),
+            release: Mutex::new(released),
+        });
+        let stored = FileInStorage {
+            storage: Arc::clone(&storage) as Arc<dyn Storage>,
+            path: folder_book(&folder),
+        };
+        let pages = Pages::with_workers(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+            NonZeroUsize::MIN,
+        )
+        .unwrap();
+        let file = BookFileAt {
+            book: omnileaf_sync_proto::BookId::local(
+                &Fingerprint::pmf1([ImageEntry { crc32: 3, size: 1 }]).unwrap(),
+            ),
+            rev: 1,
+        };
+        let opened = pages.shared.books.open(file, &stored).unwrap();
+        let window = 0..1;
+        let known = probe_window(&mut opened.lock(), &window);
+        pages.fill_sizes_later(&opened, BookFileId::UNSTORED, known, window);
+        has_reached.recv_timeout(WAIT).unwrap();
+        let page = opened.page(ASKED_PAGE).unwrap();
+        let shared = Arc::clone(&pages.shared);
+        let reading = opened.clone();
+
+        let asked = pages
+            .lane
+            .read_page(page.path, move || shared.serve(&reading, page));
+        release.send(()).unwrap();
+        asked.await.unwrap().unwrap();
+
+        let opened_after_the_held_page: Vec<String> = storage
+            .opened
+            .lock()
+            .unwrap()
+            .iter()
+            .skip_while(|name| *name != HELD_PAGE)
+            .skip(1)
+            .take(1)
+            .cloned()
+            .collect();
+        assert_eq!(opened_after_the_held_page, ["005.png"]);
+    }
 
     fn webp_book(folder: &ScratchFolder) -> FileInStorage {
         let entries: Vec<ArchiveEntry> = (0..RACED_PAGES)

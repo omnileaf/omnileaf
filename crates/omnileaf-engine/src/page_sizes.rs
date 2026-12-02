@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     ops::Range,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use omnileaf_db::catalog::{BookFileId, PageDimensions};
@@ -11,6 +11,7 @@ use tokio::sync::oneshot::{self, error::TryRecvError};
 
 use crate::{
     describe_error,
+    lane::Job,
     open_books::{BookFileAt, OpenBook},
 };
 
@@ -40,16 +41,63 @@ pub(crate) fn probe_window(book: &mut Book, window: &Range<usize>) -> PageSizes 
         .collect()
 }
 
-/// Reads the sizes of the pages outside `window`, letting go of the book between pages so a page someone waits for is read in between.
-pub(crate) fn fill_sizes(opened: &OpenBook, sizes: PageSizes, window: &Range<usize>) -> PageSizes {
-    (0..)
-        .zip(sizes)
-        .map(|(index, size)| {
-            if window.contains(&index) {
-                size
-            } else {
-                probe_size(&mut opened.lock(), index)
-            }
+struct SizesBeingRead {
+    sizes: PageSizes,
+    unread: usize,
+    done: Option<oneshot::Sender<PageSizes>>,
+}
+
+impl SizesBeingRead {
+    fn read(&mut self, index: usize, size: Option<PageDimensions>) {
+        if let Some(slot) = self.sizes.get_mut(index) {
+            *slot = size;
+        }
+        self.unread = self.unread.saturating_sub(1);
+        if self.unread == 0 {
+            self.hand_over();
+        }
+    }
+
+    fn hand_over(&mut self) {
+        if let Some(done) = self.done.take()
+            && done.send(std::mem::take(&mut self.sizes)).is_err()
+        {
+            tracing::trace!("the router stopped waiting for a book's page sizes");
+        }
+    }
+}
+
+pub(crate) fn one_size_read_per_page(
+    opened: &OpenBook,
+    sizes: PageSizes,
+    window: &Range<usize>,
+    done: oneshot::Sender<PageSizes>,
+) -> Vec<Job> {
+    let unread: Vec<usize> = (0..sizes.len())
+        .filter(|index| !window.contains(index))
+        .collect();
+    let mut reading = SizesBeingRead {
+        sizes,
+        unread: unread.len(),
+        done: Some(done),
+    };
+    if unread.is_empty() {
+        reading.hand_over();
+        return Vec::new();
+    }
+    let reading = Arc::new(Mutex::new(reading));
+    unread
+        .into_iter()
+        .map(|index| -> Job {
+            let opened = opened.clone();
+            let reading = Arc::clone(&reading);
+            Box::new(move || {
+                let size = probe_size(&mut opened.lock(), index);
+                reading
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .read(index, size);
+            })
         })
         .collect()
 }
