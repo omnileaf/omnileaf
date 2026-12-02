@@ -7,6 +7,7 @@
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import {
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
@@ -58,21 +59,13 @@
     if (!hasLargeTitle || bar === null || heading == null) {
       return;
     }
-    const barBottom = bar.getBoundingClientRect().bottom;
-    const watching = new IntersectionObserver(
-      ([seen]) => {
-        if (seen !== undefined) {
-          isTitleUnderBar =
-            !seen.isIntersecting &&
-            seen.boundingClientRect.bottom <= (seen.rootBounds?.top ?? 0);
-        }
+    return watchHeadingUnderBar(
+      heading,
+      bar.getBoundingClientRect().bottom,
+      (isUnder) => {
+        isTitleUnderBar = isUnder;
       },
-      { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
     );
-    watching.observe(heading);
-    return () => {
-      watching.disconnect();
-    };
   });
 
   const FITS = ["roomy", "crowded", "stacked"] as const;

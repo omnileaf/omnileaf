@@ -42,6 +42,13 @@
     return undefined;
   }
 
+  /** bits-ui writes its `dir` prop onto the slider's element, and here that prop only makes the track's top its start, so the element keeps the page's own direction. */
+  function withPageDirection(
+    props: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return { ...props, dir: undefined };
+  }
+
   function isKeyHandler(value: unknown): value is KeyHandler {
     return typeof value === "function";
   }
@@ -86,28 +93,39 @@
     class={STRIP_SCRUBBER.track}
     style={`--progress: ${String(progress)}`}
   >
-    <span aria-hidden="true" data-scrubber-range class={STRIP_SCRUBBER.range}
-    ></span>
-    <span aria-hidden="true" data-scrubber-rest class={STRIP_SCRUBBER.rest}
-    ></span>
-    <Slider.Thumb index={0}>
-      {#snippet child({ props }: { props: Record<string, unknown> })}
+    {#snippet child({ props: root }: { props: Record<string, unknown> })}
+      <span {...withPageDirection(root)}>
         <span
-          {...props}
-          style={undefined}
-          data-scrubber-handle
-          aria-label={m.reader_slider()}
-          aria-valuemin={1}
-          aria-valuemax={count}
-          aria-valuenow={shown + 1}
-          aria-valuetext={m.reader_slider_value({ page: shown + 1, count })}
-          class={STRIP_SCRUBBER.handle}
-          onkeydown={keyHandler(props)}
+          aria-hidden="true"
+          data-scrubber-range
+          class={STRIP_SCRUBBER.range}
         ></span>
-      {/snippet}
-    </Slider.Thumb>
-    <span aria-hidden="true" data-scrubber-count class={STRIP_SCRUBBER.count}>
-      {position}
-    </span>
+        <span aria-hidden="true" data-scrubber-rest class={STRIP_SCRUBBER.rest}
+        ></span>
+        <Slider.Thumb index={0}>
+          {#snippet child({ props }: { props: Record<string, unknown> })}
+            <span
+              {...props}
+              style={undefined}
+              data-scrubber-handle
+              aria-label={m.reader_slider()}
+              aria-valuemin={1}
+              aria-valuemax={count}
+              aria-valuenow={shown + 1}
+              aria-valuetext={m.reader_slider_value({ page: shown + 1, count })}
+              class={STRIP_SCRUBBER.handle}
+              onkeydown={keyHandler(props)}
+            ></span>
+          {/snippet}
+        </Slider.Thumb>
+        <span
+          aria-hidden="true"
+          data-scrubber-count
+          class={STRIP_SCRUBBER.count}
+        >
+          {position}
+        </span>
+      </span>
+    {/snippet}
   </Slider.Root>
 </div>

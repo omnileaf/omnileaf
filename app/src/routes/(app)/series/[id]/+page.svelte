@@ -91,7 +91,7 @@
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
-  import { watchTitleUnderBar } from "#lib/page/title-under-bar.ts";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import SeriesTitleBar from "#lib/series/SeriesTitleBar.svelte";
   import {
     standInBook,
@@ -250,6 +250,7 @@
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
   let isTitleUnderBar = $state(false);
+  let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
     await rescanEveryFolder();
@@ -395,8 +396,8 @@
   });
 
   $effect(() => {
-    if (overview !== undefined && barHeight > 0 && !hasToolbar) {
-      return watchTitleUnderBar(barHeight, (isUnder) => {
+    if (heading !== null && barHeight > 0 && !hasToolbar) {
+      return watchHeadingUnderBar(heading, barHeight, (isUnder) => {
         isTitleUnderBar = isUnder;
       });
     }
@@ -587,6 +588,7 @@
         />
       {/snippet}
       <SeriesAbout
+        bind:heading
         {overview}
         details={sourcedDetails}
         {cover}
