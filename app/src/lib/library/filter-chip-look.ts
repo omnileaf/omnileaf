@@ -1,6 +1,6 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { unitList } from "#lib/language/unit-list.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 
 export interface FilterChipLook {
   readonly chip: string;
@@ -53,10 +53,7 @@ export const ANDROID_FILTER_CHIP_LOOK: FilterChipLook = {
   moreName: (folded) =>
     m.library_more_filters_named({
       count: folded.length,
-      filters: new Intl.ListFormat(getLocale(), {
-        type: "unit",
-        style: "short",
-      }).format(folded),
+      filters: unitList().format(folded),
     }),
   remove: "native-target block-xl inline-xl",
   removeName: (filter) => m.library_remove_the_filter({ filter }),
