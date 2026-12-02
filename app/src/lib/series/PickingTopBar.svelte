@@ -28,12 +28,7 @@
 </script>
 
 <Portal to="main">
-  <div
-    bind:this={element}
-    data-picking-bar
-    {@attach marksPickingBar}
-    class={look}
-  >
+  <div bind:this={element} {@attach marksPickingBar} class={look}>
     <BarControls controls={picking.leading} {...controls} />
     <h2
       bind:this={countElement}

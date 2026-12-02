@@ -89,18 +89,30 @@ describe.each(PAGE_MARKS)("while a page holds %s", (_, marks, mark) => {
 describe("while a page holds a picking bar", () => {
   const root = document.documentElement;
 
-  test("marks the root until the bar goes", () => {
+  interface BarMarks {
+    readonly isBar: boolean;
+    readonly isRootMarked: boolean;
+  }
+
+  function barMarksOf(bar: Element): BarMarks {
+    return {
+      isBar: bar.hasAttribute("data-picking-bar"),
+      isRootMarked: root.hasAttribute("data-holds-picking-bar"),
+    };
+  }
+
+  test("names the bar and marks the root until the bar goes", () => {
     const bar = document.createElement("div");
     pageWith(bar);
 
     const release = attach(marksPickingBar, bar);
-    const whileShown = root.hasAttribute("data-holds-picking-bar");
+    const whileShown = barMarksOf(bar);
     release();
 
-    expect({
-      whileShown,
-      afterwards: root.hasAttribute("data-holds-picking-bar"),
-    }).toEqual({ whileShown: true, afterwards: false });
+    expect({ whileShown, afterwards: barMarksOf(bar) }).toEqual({
+      whileShown: { isBar: true, isRootMarked: true },
+      afterwards: { isBar: false, isRootMarked: false },
+    });
   });
 
   test("keeps the root marked while another page's bar is still shown", () => {
@@ -112,22 +124,32 @@ describe("while a page holds a picking bar", () => {
     const releaseLeaving = attach(marksPickingBar, leaving);
     const releaseArriving = attach(marksPickingBar, arriving);
     releaseLeaving();
-    const whileArrivingShows = root.hasAttribute("data-holds-picking-bar");
+    const whileArrivingShows = {
+      leaving: barMarksOf(leaving),
+      arriving: barMarksOf(arriving),
+    };
     releaseArriving();
 
-    expect({
-      whileArrivingShows,
-      afterwards: root.hasAttribute("data-holds-picking-bar"),
-    }).toEqual({ whileArrivingShows: true, afterwards: false });
+    expect({ whileArrivingShows, afterwards: barMarksOf(arriving) }).toEqual({
+      whileArrivingShows: {
+        leaving: { isBar: false, isRootMarked: true },
+        arriving: { isBar: true, isRootMarked: true },
+      },
+      afterwards: { isBar: false, isRootMarked: false },
+    });
   });
 
-  test("leaves the root alone for a bar outside any page", () => {
+  test("names a bar outside any page but leaves the root alone", () => {
     const bar = document.createElement("div");
     document.body.append(bar);
 
     const release = attach(marksPickingBar, bar);
-
-    expect(root.hasAttribute("data-holds-picking-bar")).toBe(false);
+    const whileShown = barMarksOf(bar);
     release();
+
+    expect({ whileShown, afterwards: barMarksOf(bar) }).toEqual({
+      whileShown: { isBar: true, isRootMarked: false },
+      afterwards: { isBar: false, isRootMarked: false },
+    });
   });
 });

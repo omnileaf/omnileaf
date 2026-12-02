@@ -108,7 +108,6 @@
 <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
 <div
   data-page-toolbar
-  data-picking-bar={onIosPhone || undefined}
   {@attach onIosPhone && marksPickingBar}
   class={onAndroidPhone
     ? ANDROID_BAR

@@ -32,7 +32,16 @@ export const marksHeroBar = marksOwnPage("data-holds-hero-bar");
 
 export const marksPicking = marksOwnPage("data-holds-picking");
 
-export const marksPickingBar: Attachment = (bar) =>
-  bar.closest("main") === null
-    ? undefined
-    : hold(document.documentElement, "data-holds-picking-bar");
+const PICKING_BAR = "data-picking-bar";
+
+export const marksPickingBar: Attachment = (bar) => {
+  bar.setAttribute(PICKING_BAR, "");
+  const releaseRoot =
+    bar.closest("main") === null
+      ? undefined
+      : hold(document.documentElement, "data-holds-picking-bar");
+  return () => {
+    bar.removeAttribute(PICKING_BAR);
+    releaseRoot?.();
+  };
+};

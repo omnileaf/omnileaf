@@ -509,7 +509,6 @@
 >
   {#if showsOwnHeading}
     <div
-      data-picking-bar={isPhonePickingInFlow || undefined}
       {@attach isPhonePickingInFlow && marksPickingBar}
       class={[
         "flex items-center gap-sm min-block-series-back",
