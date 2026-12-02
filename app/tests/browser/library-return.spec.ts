@@ -234,23 +234,34 @@ function withEmptyCategory(backend: FakeBackend): FakeBackend {
   };
 }
 
-let seriesAdded = false;
+type SeriesChange = "added" | "removed";
 
-function withSeriesAddedOnceAsked(backend: FakeBackend): FakeBackend {
+let seriesChange: SeriesChange | undefined;
+
+function withSeriesChangedOnceAsked(backend: FakeBackend): FakeBackend {
   const added = sampleSeries(1).map((series) => ({
     ...series,
     title: ADDED_TITLE,
   }));
+  const countChange = { added: 1, removed: -1 } as const;
   return {
     ...backend,
     librarySeries: async (after, ...asked) => {
       const listed = await backend.librarySeries(after, ...asked);
-      return seriesAdded && after === null
-        ? { ...listed, series: [...added, ...listed.series] }
-        : listed;
+      if (seriesChange === undefined || after !== null) {
+        return listed;
+      }
+      return {
+        ...listed,
+        series:
+          seriesChange === "added"
+            ? [...added, ...listed.series]
+            : listed.series.slice(1),
+      };
     },
     librarySeriesCount: async (...asked) =>
-      (await backend.librarySeriesCount(...asked)) + Number(seriesAdded),
+      (await backend.librarySeriesCount(...asked)) +
+      (seriesChange === undefined ? 0 : countChange[seriesChange]),
   };
 }
 
@@ -269,7 +280,7 @@ test.describe(
   () => {
     test.beforeEach(async ({ browserName, page }) => {
       test.skip(browserName !== "chromium", "frames under a slowed CPU");
-      seriesAdded = false;
+      seriesChange = undefined;
       await page.setViewportSize(PHONE);
       await watchLibraryFrames(page);
     });
@@ -277,7 +288,7 @@ test.describe(
     test.describe("with the sample library", () => {
       test.use({
         backend: answeringLikeAPhone(
-          withEmptyCategory(withSeriesAddedOnceAsked(SAMPLE)),
+          withEmptyCategory(withSeriesChangedOnceAsked(SAMPLE)),
         ),
       });
 
@@ -422,30 +433,32 @@ test.describe(
         ).toEqual([]);
       });
 
-      test("shows a series added while away once the Library has read itself again, holding the opened series in place", async ({
-        page,
-      }) => {
-        await page.goto("/");
-        await libraryAtRest(page);
-        await scrollLibraryDown(page);
-        const left = await libraryFrameNow(page);
-        const opened = await openSeriesInView(page);
-        seriesAdded = true;
+      for (const change of ["added", "removed"] as const) {
+        test(`shows a series ${change} while away once the Library has read itself again, holding the opened series in place`, async ({
+          page,
+        }) => {
+          await page.goto("/");
+          await libraryAtRest(page);
+          await scrollLibraryDown(page);
+          const left = await libraryFrameNow(page);
+          const opened = await openSeriesInView(page);
+          seriesChange = change;
 
-        const frames = await framesComingBack(page, goBackInHistory);
+          const frames = await framesComingBack(page, goBackInHistory);
 
-        expect(
-          frames.filter((frame) => frame.skeletonTiles > 0),
-          describeFrames(frames),
-        ).toEqual([]);
-        expect(frames.at(0)?.count).toBe(left.count);
-        expect(frames.at(-1)?.count).not.toBe(left.count);
-        await expect
-          .poll(async () =>
-            Math.abs((await cardTop(page, opened.href)) - opened.top),
-          )
-          .toBeLessThanOrEqual(SLACK_PX);
-      });
+          expect(
+            frames.filter((frame) => frame.skeletonTiles > 0),
+            describeFrames(frames),
+          ).toEqual([]);
+          expect(frames.at(0)?.count).toBe(left.count);
+          expect(frames.at(-1)?.count).not.toBe(left.count);
+          await expect
+            .poll(async () =>
+              Math.abs((await cardTop(page, opened.href)) - opened.top),
+            )
+            .toBeLessThanOrEqual(SLACK_PX);
+        });
+      }
     });
 
     test.describe("after hiding 18+ series in Settings", () => {

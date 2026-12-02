@@ -127,6 +127,28 @@ test("brings the place back when content shrinks past it and grows again in one 
   expect(screen.scrollTop).toBe(SHOWN_LOWER_LINK_AT);
 });
 
+test("keeps the link where it was left when what is above it moves below it, the content keeping its height", async () => {
+  const screen = document.createElement("main");
+  const list = document.createElement("div");
+  const above = linkTo("above");
+  const left = linkTo("left");
+  screen.style.height = `${String(SCREEN_HEIGHT_PX)}px`;
+  screen.style.overflowY = "scroll";
+  left.href = "/series/left";
+  list.append(gap(), above, left, gap());
+  screen.append(list);
+  document.body.append(screen);
+  screen.scrollTop = SHOWN_LOWER_LINK_AT;
+  const place = placeOf(screen, new URL(left.href));
+  stops.push(holdScrollPlace(screen, place));
+  await framesDrawn();
+
+  list.append(above);
+  await framesDrawn();
+
+  expect(linkTopWithin(screen, left)).toBe(place.anchor?.offset);
+});
+
 test("leaves a scroll made with no touch, wheel or key alone while the content grows", async () => {
   const { screen } = screenShowingSeriesTwice();
   screen.scrollTop = SHOWN_LOWER_LINK_AT;
