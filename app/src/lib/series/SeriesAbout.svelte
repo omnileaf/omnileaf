@@ -115,7 +115,7 @@
     onMarkAll,
     onEditDetails,
     underHead,
-    heading = $bindable(),
+    heading = $bindable(null),
   }: {
     overview: SeriesOverview;
     details?: SeriesDetails | undefined;
@@ -125,7 +125,7 @@
     onMarkAll: (mark: ReadMark) => Promise<void>;
     onEditDetails: (() => void) | undefined;
     underHead?: Snippet | undefined;
-    heading?: HTMLHeadingElement | undefined;
+    heading?: HTMLHeadingElement | null;
   } = $props();
 
   const platform = currentPlatform();
