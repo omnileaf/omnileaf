@@ -39,7 +39,9 @@
   import type { SwipeOutcome } from "./swipe";
   import {
     ANDROID_SWIPE_LOOKS,
+    PLAIN_SWIPE_LOOKS,
     type SwipeActionLook,
+    type SwipeLooks,
     swipeStageOf,
   } from "./swipe-action-look";
   import {
@@ -57,7 +59,6 @@
     readonly act: (how: SwipeHow) => void;
   }
 
-  const SWIPE_ICON_SIZE = 20;
   const CAPSULE_GAP_PX = 8;
   const CAPSULE_WIDEST_REVEAL_PX = 156;
   const RUN_HEADING = `ps-native-row-start pbs-lg pbe-sm ${ANDROID_SUBHEADING}`;
@@ -72,7 +73,7 @@
     readonly isSwipeCapsule: boolean;
     readonly pickedRow: string;
     readonly checkTarget: string;
-    readonly swipeLooks: typeof ANDROID_SWIPE_LOOKS | undefined;
+    readonly swipeLooks: SwipeLooks;
   }
 
   const PHONE_LISTS: Readonly<Record<PhonePlatform, PhoneList>> = {
@@ -86,7 +87,7 @@
       isSwipeCapsule: true,
       pickedRow: "",
       checkTarget: "contents",
-      swipeLooks: undefined,
+      swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
       plate: "-ms-page-start -me-page-end mbs-xs",
@@ -210,9 +211,9 @@
     }
   }
 
-  function swipeLookOf(book: SeriesBook): SwipeActionLook | undefined {
-    const looks = phone?.swipeLooks;
-    return looks?.[
+  function swipeLookOf(book: SeriesBook): SwipeActionLook {
+    const looks = phone?.swipeLooks ?? PLAIN_SWIPE_LOOKS;
+    return looks[
       swipeStageOf(swipe.isRevealed(book.id), swipe.letGoOutcome(book.id))
     ];
   }
@@ -351,9 +352,7 @@
         <div
           class={[
             "absolute inset-none flex items-center",
-            isCapsule
-              ? "bg-native-grouped-ground p-2xs"
-              : (swipeLook?.panel ?? "bg-accent px-sm text-on-accent"),
+            isCapsule ? "bg-native-grouped-ground p-2xs" : swipeLook.panel,
             side === "towardEnd" ? "justify-start" : "justify-end",
           ]}
         >
@@ -368,8 +367,7 @@
               : undefined}
             class={isCapsule
               ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
-              : (swipeLook?.action ??
-                "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target")}
+              : swipeLook.action}
             onclick={() => {
               tapRevealed(deed);
             }}
@@ -377,19 +375,14 @@
             <span
               class={[
                 "flex items-center",
-                isCapsule
-                  ? "gap-xs"
-                  : (swipeLook?.content ?? "flex-col gap-2xs"),
+                isCapsule ? "gap-xs" : swipeLook.content,
                 isCapsule && swipe.isRevealed(book.id)
                   ? "text-center whitespace-normal min-inline-none"
                   : "shrink-0",
               ]}
             >
-              <deed.icon
-                size={swipeLook?.iconSize ?? SWIPE_ICON_SIZE}
-                aria-hidden="true"
-              />
-              {#if swipeLook?.showsLabel !== false}
+              <deed.icon size={swipeLook.iconSize} aria-hidden="true" />
+              {#if swipeLook.showsLabel}
                 {deed.label}
               {/if}
             </span>

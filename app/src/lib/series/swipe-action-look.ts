@@ -1,6 +1,6 @@
 import type { SwipeOutcome } from "./swipe";
 
-export type SwipeStage = "short" | "acting" | "resting";
+type SwipeStage = "short" | "acting" | "resting";
 
 export interface SwipeActionLook {
   readonly panel: string;
@@ -10,11 +10,26 @@ export interface SwipeActionLook {
   readonly showsLabel: boolean;
 }
 
+export type SwipeLooks = Readonly<Record<SwipeStage, SwipeActionLook>>;
+
+const PLAIN_LOOK: SwipeActionLook = {
+  panel: "bg-accent px-sm text-on-accent",
+  action:
+    "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target",
+  content: "flex-col gap-2xs",
+  iconSize: 20,
+  showsLabel: true,
+};
+
+export const PLAIN_SWIPE_LOOKS: SwipeLooks = {
+  short: PLAIN_LOOK,
+  acting: PLAIN_LOOK,
+  resting: PLAIN_LOOK,
+};
+
 const TONAL_PANEL = "bg-native-row-current px-md text-native-on-row-current";
 
-export const ANDROID_SWIPE_LOOKS: Readonly<
-  Record<SwipeStage, SwipeActionLook>
-> = {
+export const ANDROID_SWIPE_LOOKS: SwipeLooks = {
   short: {
     panel: "bg-chip px-md text-muted",
     action: "px-md min-block-touch-target",
@@ -30,14 +45,7 @@ export const ANDROID_SWIPE_LOOKS: Readonly<
     iconSize: 24,
     showsLabel: true,
   },
-  resting: {
-    panel: TONAL_PANEL,
-    action:
-      "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target",
-    content: "flex-col gap-2xs",
-    iconSize: 20,
-    showsLabel: true,
-  },
+  resting: { ...PLAIN_LOOK, panel: TONAL_PANEL },
 };
 
 export function swipeStageOf(
