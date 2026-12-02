@@ -56,7 +56,7 @@ export const ANDROID_FILTER_CHIP_LOOK: FilterChipLook = {
       filters: unitList().format(folded),
     }),
   remove: "native-target block-xl inline-xl",
-  removeName: (filter) => m.library_remove_the_filter({ filter }),
+  removeName: (filter) => m.library_remove_filter_named({ filter }),
   removeSize: 18,
 };
 
