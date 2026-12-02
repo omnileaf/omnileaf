@@ -1,6 +1,5 @@
-import { CircleAlert } from "@lucide/svelte";
-
 import type { commands } from "#lib/ipc/bindings.ts";
+import { noticeIfFailed } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 
 export async function openSettingsOrWarn(
@@ -8,8 +7,5 @@ export async function openSettingsOrWarn(
   notices: Pick<Notices, "show">,
   failedTitle: string,
 ): Promise<void> {
-  const opened = await open();
-  if (opened.status === "error") {
-    notices.show({ tone: "warning", icon: CircleAlert, title: failedTitle });
-  }
+  noticeIfFailed(notices, await open(), failedTitle);
 }

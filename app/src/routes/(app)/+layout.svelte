@@ -80,11 +80,11 @@
   import { type Shortcut, shortcut } from "#lib/shortcut.ts";
   import {
     offersUpdateCheck,
-    updateCheckForApp,
+    startUpdateCheck,
   } from "#lib/updates/update-check.svelte.ts";
   import {
     noticeWords,
-    updateNoticesForApp,
+    startUpdateNotices,
   } from "#lib/updates/update-notices.svelte.ts";
 
   import type { LayoutProps } from "./$types";
@@ -123,7 +123,8 @@
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
-  const updateCheck = updateCheckForApp(notices);
+  const updateCheck = startUpdateCheck(notices);
+  const updateNotices = startUpdateNotices(notices);
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
@@ -199,8 +200,8 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem, folderFinder, notices).then(() =>
-      needsAttention.gather(),
+    void fixProblem(problem, folderFinder, notices, screenshotMode.isOn).then(
+      () => needsAttention.gather(),
     );
   }
 
@@ -243,7 +244,7 @@
     void needsAttention.gather();
     checkForUpdatesIfDue();
     if (offersUpdateCheck(data.appInfo)) {
-      void updateNoticesForApp(notices).keepWords(noticeWords());
+      void updateNotices.keepWords(noticeWords());
     }
     return listenForLibraryChanges(() => {
       void needsAttention.gather();

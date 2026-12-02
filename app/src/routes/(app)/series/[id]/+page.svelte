@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    CircleAlert,
-    RefreshCw,
-    TriangleAlert,
-    Unplug,
-  } from "@lucide/svelte";
+  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -56,7 +51,11 @@
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+    noticeIfFailed,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -253,7 +252,8 @@
   let isTitleUnderBar = $state(false);
 
   async function rescan(): Promise<void> {
-    await rescanEveryFolder();
+    const rescanned = await rescanEveryFolder();
+    noticeIfFailed(notices, rescanned, m.library_rescan_all_failed());
     readAgain();
   }
 
@@ -300,7 +300,7 @@
       (folder) => rescanFolderWithProgress(folder, () => undefined),
     );
     if (checked.status === "error") {
-      noticeFailure(notices, m.series_check_failed());
+      noticeFailureOf(notices, checked.error, m.series_check_failed());
     } else if (checked.data === "stillAway") {
       notices.show({
         tone: "plain",
@@ -359,15 +359,11 @@
   }
 
   function sayMarkFailed(): void {
-    notices.show({
-      tone: "warning",
-      icon: TriangleAlert,
-      title: m.series_mark_failed(),
-    });
+    noticeFailure(notices, m.series_mark_failed());
   }
 
-  function sayLabelsFailed(): void {
-    noticeFailure(notices, m.library_labels_failed());
+  function sayLabelsFailed(error: unknown): void {
+    noticeFailureOf(notices, error, m.library_labels_failed());
   }
 
   $effect(() => {
@@ -752,7 +748,6 @@
     bind:isOpen={isLabelling}
     series={[foundId]}
     from="categories"
-    onApplyFailed={sayLabelsFailed}
-    onError={sayLabelsFailed}
+    onFailed={sayLabelsFailed}
   />
 {/if}

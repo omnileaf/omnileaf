@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { TriangleAlert } from "@lucide/svelte";
   import { tick } from "svelte";
   import { on } from "svelte/events";
 
@@ -8,6 +7,7 @@
   import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import DragBox from "#lib/library/DragBox.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
+  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
@@ -199,11 +199,7 @@
       return;
     }
     outcome = { kind: "none" };
-    notices.show({
-      tone: "warning",
-      icon: TriangleAlert,
-      title: m.series_mark_failed(),
-    });
+    noticeFailure(notices, m.series_mark_failed());
   }
 
   function announced(shown: Outcome): string {

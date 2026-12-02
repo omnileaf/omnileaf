@@ -10,6 +10,8 @@ export type RescanFolder = (
 export const rescanFolderWithProgress: RescanFolder = (id, onProgress) =>
   commands.rescanLibraryFolder(id, new Channel(onProgress));
 
-export async function rescanEveryFolder(): Promise<void> {
-  await commands.rescanLibraryFolders();
+export function rescanEveryFolder(): ReturnType<
+  typeof commands.rescanLibraryFolders
+> {
+  return commands.rescanLibraryFolders();
 }

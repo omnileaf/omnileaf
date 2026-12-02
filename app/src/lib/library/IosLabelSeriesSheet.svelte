@@ -25,15 +25,13 @@
     series,
     from,
     onApplied,
-    onApplyFailed,
-    onError,
+    onFailed,
   }: {
     isOpen?: boolean;
     series: readonly SeriesId[];
     from: LabelsFrom;
     onApplied?: () => void;
-    onApplyFailed: (error: unknown) => void;
-    onError: (error: unknown) => void;
+    onFailed: (error: unknown) => void;
   } = $props();
 
   const count = $derived(series.length);
@@ -55,7 +53,7 @@
   async function load(): Promise<void> {
     const loaded = await commands.seriesLabels([...series]);
     if (loaded.status !== "ok") {
-      onError(loaded.error);
+      onFailed(loaded.error);
       isOpen = false;
       return;
     }
@@ -74,7 +72,7 @@
   async function apply(): Promise<void> {
     const applied = await commands.labelSeries([...series], draft.changes());
     if (applied.status !== "ok") {
-      onApplyFailed(applied.error);
+      onFailed(applied.error);
       return;
     }
     isOpen = false;

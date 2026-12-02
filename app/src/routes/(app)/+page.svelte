@@ -1,11 +1,6 @@
 <script lang="ts">
   import { Channel } from "@tauri-apps/api/core";
-  import {
-    CircleAlert,
-    FolderOpen,
-    RefreshCw,
-    TriangleAlert,
-  } from "@lucide/svelte";
+  import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -143,8 +138,12 @@
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
-  import { folderTitle } from "#lib/library/folder-title.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
+  import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+  import {
+    noticeFailureOf,
+    noticeIfFailed,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
@@ -155,6 +154,7 @@
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { isCoreFailure } from "#lib/errors/core-failure.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
@@ -341,7 +341,13 @@
       void commands
         .showMissingLibraryFolder(folder.id, true)
         .then((shown) => {
-          sayIfFailed(shown, m.missing_show_failed({ name: folder.name }));
+          noticeIfFailed(
+            notices,
+            shown,
+            m.missing_show_failed({
+              name: shownFolderName(folder, screenshotMode.isOn),
+            }),
+          );
         })
         .then(loadMissingFolders);
     },
@@ -369,8 +375,8 @@
   const folderFinder = new FolderFinder(
     ({ folder }) => commands.relocateLibraryFolder(folder.id, new Channel()),
     {
-      onError: () => {
-        noticeFailure(notices, m.missing_find_failed());
+      onError: (error) => {
+        noticeFailureOf(notices, error, folderFindFailure(error));
       },
       onShareStillUnreachable: (missing) => {
         folderNotices.stillFailing(missing);
@@ -386,6 +392,10 @@
 
   async function signInTo(missing: MissingFolder): Promise<void> {
     const signedIn = await commands.signInToLibraryFolder(missing.folder.id);
+    if (signedIn.status === "error" && !isCoreFailure(signedIn.error)) {
+      reportError(signedIn.error);
+      return;
+    }
     const outcome = signedIn.status === "error" ? "failed" : signedIn.data;
     switch (outcome) {
       case "signedIn":
@@ -406,21 +416,15 @@
   function readAgain({ folder }: MissingFolder): void {
     void rescanFolderWithProgress(folder.id, () => undefined)
       .then((rescanned) => {
-        sayIfFailed(
+        noticeIfFailed(
+          notices,
           rescanned,
-          m.library_rescan_failed({ name: folderTitle(folder) }),
+          m.library_rescan_failed({
+            name: shownFolderName(folder, screenshotMode.isOn),
+          }),
         );
       })
       .then(loadMissingFolders);
-  }
-
-  function sayIfFailed(
-    result: { readonly status: "ok" | "error" },
-    title: string,
-  ): void {
-    if (result.status === "error") {
-      noticeFailure(notices, title);
-    }
   }
 
   async function loadMissingFolders(): Promise<void> {
@@ -437,22 +441,31 @@
 
   function showInFolder(series: LibrarySeries): void {
     void commands.showSeriesInFolder(series.id).then((shown) => {
-      sayIfFailed(shown, m.show_file_failed());
+      noticeIfFailed(notices, shown, m.show_file_failed());
     });
   }
 
   function showPickedInFolder(): void {
-    for (const id of selection.picked) {
-      void commands.showSeriesInFolder(id).then((shown) => {
-        sayIfFailed(shown, m.show_file_failed());
-      });
-    }
+    void Promise.all(
+      Array.from(selection.picked, (id) => commands.showSeriesInFolder(id)),
+    ).then((shown) => {
+      const failed = shown.find(({ status }) => status === "error");
+      if (failed !== undefined) {
+        noticeIfFailed(notices, failed, m.show_file_failed());
+      }
+    });
   }
 
   async function unlink(folder: LibraryFolder): Promise<void> {
     unlinking = undefined;
     const removed = await commands.removeLibraryFolder(folder.id);
-    sayIfFailed(removed, m.library_remove_folder_failed({ name: folder.name }));
+    noticeIfFailed(
+      notices,
+      removed,
+      m.library_remove_folder_failed({
+        name: shownFolderName(folder, screenshotMode.isOn),
+      }),
+    );
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
@@ -462,7 +475,7 @@
       selection.end();
     },
   );
-  const updateCheck = updateCheckForApp(notices);
+  const updateCheck = updateCheckForApp();
   setSeriesSelection(selection);
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
@@ -532,17 +545,8 @@
     selection.end();
   }
 
-  function sayFailed(title: string): void {
-    notices.show({
-      tone: "warning",
-      icon: TriangleAlert,
-      title,
-      body: m.library_action_failed_body(),
-    });
-  }
-
-  function sayLabelsFailed(): void {
-    sayFailed(m.library_labels_failed());
+  function sayLabelsFailed(error: unknown): void {
+    noticeFailureOf(notices, error, m.library_labels_failed());
   }
 
   function markPickedRead(): void {
@@ -1084,7 +1088,7 @@
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
-      sayFailed(m.library_remove_failed());
+      noticeFailureOf(notices, removed.error, m.library_remove_failed());
       return;
     }
     selection.end();
@@ -1099,14 +1103,16 @@
   async function markRead(series: SeriesId[]): Promise<void> {
     const marked = await commands.markSeriesRead(series);
     if (marked.status !== "ok") {
-      sayFailed(m.library_mark_read_failed());
+      noticeFailureOf(notices, marked.error, m.library_mark_read_failed());
       return;
     }
     selection.end();
     notices.offerUndo({
       title: m.library_marked_read({ count: series.length }),
       undo: () => {
-        void commands.markBooks(marked.data, "unread");
+        void commands.markBooks(marked.data, "unread").then((undone) => {
+          noticeIfFailed(notices, undone, m.undo_failed());
+        });
       },
     });
   }
@@ -1389,8 +1395,7 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onApplyFailed={sayLabelsFailed}
-    onError={sayLabelsFailed}
+    onFailed={sayLabelsFailed}
   />
 {:else}
   <LabelSeriesDialog
@@ -1398,8 +1403,7 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onApplyFailed={sayLabelsFailed}
-    onError={sayLabelsFailed}
+    onFailed={sayLabelsFailed}
   />
 {/if}
 
@@ -1657,9 +1661,12 @@
               void commands
                 .showMissingLibraryFolder(folder.id, false)
                 .then((hidden) => {
-                  sayIfFailed(
+                  noticeIfFailed(
+                    notices,
                     hidden,
-                    m.missing_hide_failed({ name: folder.name }),
+                    m.missing_hide_failed({
+                      name: shownFolderName(folder, screenshotMode.isOn),
+                    }),
                   );
                 })
                 .then(loadMissingFolders);
