@@ -948,11 +948,7 @@ async fn keeps_one_book_per_file_when_a_folder_is_scanned_again() {
     let (scanned, _, _) =
         Scanned::folder("scan-twice", &comics.path().join(SAMPLE_LIBRARY_NAME)).await;
 
-    let again = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let again = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(
         again.outcome,
@@ -975,7 +971,7 @@ async fn refuses_to_scan_a_folder_missing_from_the_library() {
         Scanned::folder("scan-removed", &comics.path().join(SAMPLE_LIBRARY_NAME)).await;
     scanned.library.remove_folder(scanned.id).await.unwrap();
 
-    let outcome = scanned.library.rescan_folder(scanned.id, |_| {}).await;
+    let outcome = scanned.library.rescan_folder(scanned.id).await;
 
     assert!(matches!(outcome, Err(LibraryError::FolderNotFound { id }) if id == scanned.id));
 }

@@ -10,3 +10,10 @@ pub(crate) fn branded_string(brand: &'static str, types: &mut Types) -> DataType
         String::definition(types),
     )))
 }
+
+pub(crate) fn branded_number(brand: &'static str, types: &mut Types) -> DataType {
+    DataType::Reference(Reference::opaque(Branded::new(
+        brand,
+        u32::definition(types),
+    )))
+}

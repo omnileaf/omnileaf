@@ -2,7 +2,7 @@
   import { Link2 } from "@lucide/svelte";
 
   import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
-  import { linkFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { linkFolder } from "#lib/library/add-folder.ts";
   import type { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { FolderBookCounts } from "#lib/library/folder-book-counts.svelte.ts";
   import type { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
@@ -55,9 +55,7 @@
 
   const goesOn = $derived(linked.length > 0 || adding.isAdding);
   const takesDrops = $derived(deviceKindOf(platform) === "desktop");
-  const drops = new FolderDrops((folder) =>
-    adding.addWith(linkFolderWithProgress(folder)),
-  );
+  const drops = new FolderDrops((folder) => adding.addWith(linkFolder(folder)));
 
   $effect(() => (takesDrops ? drops.watch() : undefined));
 

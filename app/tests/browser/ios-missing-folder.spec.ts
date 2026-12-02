@@ -12,6 +12,7 @@ import {
   expect,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  rescanning,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -80,10 +81,10 @@ test.use({
       asked.push(`sign in ${id}`);
       return signIn;
     },
-    rescanLibraryFolder: (id) => {
+    rescanLibraryFolder: rescanning((id) => {
       asked.push(`rescan ${id}`);
       return { id, name: "Manga", outcome: { kind: "unreachable" } };
-    },
+    }),
     libraryFolderBookCount: () => 41,
   },
 });

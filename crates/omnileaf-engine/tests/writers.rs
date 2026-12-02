@@ -113,7 +113,7 @@ impl Shelf {
 
     async fn rescan(&self) -> RescanOutcome {
         self.library
-            .rescan_folder(self.folder, |_| {})
+            .rescan_folder(self.folder)
             .await
             .unwrap()
             .outcome

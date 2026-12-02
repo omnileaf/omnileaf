@@ -81,8 +81,13 @@ test.describe("on android", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("main").getByText("6 series", { exact: true }),
-    ).toHaveCount(2);
+      page.locator("main header").getByText("6 series", { exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("region", { name: "Comics", exact: true })
+        .getByText("6 series", { exact: true }),
+    ).toHaveCount(1);
     await expect(page.getByText(/· by /)).toHaveCount(0);
   });
 });
@@ -157,7 +162,7 @@ test.describe(
 
       await expect(
         page
-          .getByRole("main")
+          .locator("main header")
           .getByText("6 series · by creator", { exact: true }),
       ).toBeVisible();
     });
@@ -171,9 +176,11 @@ test.describe(
         await page.goto("/");
 
         await expect(
-          page.getByRole("main").getByText("6 series · 2 hidden · by creator", {
-            exact: true,
-          }),
+          page
+            .locator("main header")
+            .getByText("6 series · 2 hidden · by creator", {
+              exact: true,
+            }),
         ).toBeVisible();
       });
     });
@@ -278,7 +285,7 @@ for (const { groupBy, first, next, backend } of SPACED_GROUPINGS) {
           await page.goto("/");
           const count = await boxOf(
             page
-              .getByRole("main")
+              .locator("main header")
               .getByText(/^6 series/)
               .first(),
           );

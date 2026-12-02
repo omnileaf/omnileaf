@@ -24,6 +24,7 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -687,6 +688,9 @@ export function sampleBackend(
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
   const hiddenTypes = new Set<string>();
+  const scans = new FakeFolderScans((state) => {
+    events.emit("folder-scan-changed", state);
+  });
   const removedBooks = new Map<string, RemovedBook>();
 
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
@@ -1349,7 +1353,7 @@ export function sampleBackend(
     whatsNewNotice: () => ({ kind: "nothing" }),
     libraryProblem: () => null,
     homeArrival: () => null,
-    addLibraryFolder: () => {
+    addLibraryFolder: (kept) => {
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
@@ -1364,17 +1368,21 @@ export function sampleBackend(
             }
           : null;
       if (restored.books === 0) {
-        return skipped;
+        return skipped === null
+          ? null
+          : scans.add(kept, () => Promise.resolve(skipped));
       }
       events.emit("library-changed", null);
-      return {
-        name: LIBRARY_FOLDER_NAME,
-        unreadableBooks: 0,
-        unsupportedBooks: 0,
-        unreadableFolders: 0,
-        ...skipped,
-        ...restored,
-      };
+      return scans.add(kept, () =>
+        Promise.resolve({
+          name: LIBRARY_FOLDER_NAME,
+          unreadableBooks: 0,
+          unsupportedBooks: 0,
+          unreadableFolders: 0,
+          ...skipped,
+          ...restored,
+        }),
+      );
     },
     linkLibraryFolder: () => {
       throw failure(
@@ -2363,22 +2371,29 @@ export function sampleBackend(
       };
     },
     libraryFolderBookCount: () => bookCount(library),
-    rescanLibraryFolder: () => ({
-      id: LIBRARY_FOLDER_ID,
-      name: LIBRARY_FOLDER_NAME,
-      outcome: {
-        kind: "rescanned",
-        added: 0,
-        updated: 0,
-        moved: 0,
-        removed: 0,
-        unreadableBooks: 0,
-        unsupportedBooks: scenario.skipped === "types" ? SKIPPED_FILES : 0,
-        unreadableFolders: 0,
-      },
-      ...(scenario.skipped === "types" ? { skippedTypes: skippedTypes() } : {}),
-    }),
+    rescanLibraryFolder: (id, kept) =>
+      scans.rescan(id, kept, () =>
+        Promise.resolve({
+          id: LIBRARY_FOLDER_ID,
+          name: LIBRARY_FOLDER_NAME,
+          outcome: {
+            kind: "rescanned",
+            added: 0,
+            updated: 0,
+            moved: 0,
+            removed: 0,
+            unreadableBooks: 0,
+            unsupportedBooks: scenario.skipped === "types" ? SKIPPED_FILES : 0,
+            unreadableFolders: 0,
+          },
+          ...(scenario.skipped === "types"
+            ? { skippedTypes: skippedTypes() }
+            : {}),
+        }),
+      ),
     rescanLibraryFolders: () => [],
+    libraryFolderScans: scans.list,
+    forgetFolderScans: scans.forget,
     removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
     foundLibrary: () =>
       scenario.home === "library"

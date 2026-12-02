@@ -10,17 +10,12 @@ export const commands = {
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
 	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
-	addLibraryFolder: (onProgress: Channel<ScanProgress>) => typedError<{
-	name: string,
-	series: number,
-	books: number,
-	unreadableBooks: number,
-	unsupportedBooks: number,
-	unreadableFolders: number,
-	skippedTypes?: SkippedType[],
-} | null, IpcError>(__TAURI_INVOKE("add_library_folder", { onProgress })),
-	linkLibraryFolder: (folder: string, onProgress: Channel<ScanProgress>) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, onProgress })),
-	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }, onProgress: Channel<ScanProgress>) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book, onProgress })),
+	addLibraryFolder: (kept: ResultKept) => typedError<{
+	scan: number & { readonly __brand: "ScanId" },
+	failure: ScanFailure | null,
+} | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
+	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
 	matchSystemBars: (theme: Theme, preference: ThemePreference) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference })),
 	rememberedTheme: () => typedError<"system" | "light" | "dark" | null, IpcError>(__TAURI_INVOKE("remembered_theme")),
 	followBackHistory: (canGoBack: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("follow_back_history", { canGoBack })),
@@ -195,12 +190,12 @@ export const commands = {
 } | null, IpcError>(__TAURI_INVOKE("book_missing_folder", { id })),
 	libraryHiddenSeriesCount: () => typedError<number, IpcError>(__TAURI_INVOKE("library_hidden_series_count")),
 	showMissingLibraryFolder: (id: string & { readonly __brand: "FolderId" }, isShown: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("show_missing_library_folder", { id, isShown })),
-	relocateLibraryFolder: (id: string & { readonly __brand: "FolderId" }, onProgress: Channel<ScanProgress>) => typedError<{
+	relocateLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<{
 	id: string & { readonly __brand: "FolderId" },
 	name: string,
 	outcome: RescanOutcome,
 	skippedTypes?: SkippedType[],
-} | null, IpcError>(__TAURI_INVOKE("relocate_library_folder", { id, onProgress })),
+} | null, IpcError>(__TAURI_INVOKE("relocate_library_folder", { id })),
 	signInToLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<SignInOutcome, IpcError>(__TAURI_INVOKE("sign_in_to_library_folder", { id })),
 	showSeriesInFolder: (series: string & { readonly __brand: "SeriesId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_series_in_folder", { series })),
 	showBookInFolder: (book: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_book_in_folder", { book })),
@@ -208,8 +203,10 @@ export const commands = {
 	previewRemoval: (targets: RemovalTarget[]) => typedError<RemovalPreview, IpcError>(__TAURI_INVOKE("preview_removal", { targets })),
 	removeFromLibrary: (targets: RemovalTarget[], deleteFiles: boolean) => typedError<RemovalReport, IpcError>(__TAURI_INVOKE("remove_from_library", { targets, deleteFiles })),
 	libraryFolderBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_book_count", { id })),
-	rescanLibraryFolder: (id: string & { readonly __brand: "FolderId" }, onProgress: Channel<ScanProgress>) => typedError<FolderRescan, IpcError>(__TAURI_INVOKE("rescan_library_folder", { id, onProgress })),
+	rescanLibraryFolder: (id: string & { readonly __brand: "FolderId" }, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("rescan_library_folder", { id, kept })),
 	rescanLibraryFolders: () => typedError<FolderRescan[], IpcError>(__TAURI_INVOKE("rescan_library_folders")),
+	libraryFolderScans: () => __TAURI_INVOKE<FolderScanState[]>("library_folder_scans"),
+	forgetFolderScans: (forgotten: (number & { readonly __brand: "ScanId" })[]) => __TAURI_INVOKE<void>("forget_folder_scans", { forgotten }),
 	removeBooksOfEmptiedFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<BooksRemoval, IpcError>(__TAURI_INVOKE("remove_books_of_emptied_folder", { id })),
 	foundLibrary: () => __TAURI_INVOKE<{
 	series: number,
@@ -268,6 +265,8 @@ export const commands = {
 /** Events */
 export const events = {
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
+	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
+	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
 	readingSaved: makeEvent<ReadingSaved>("reading-saved"),
 	trayItemChosen: makeEvent<TrayItemChosen>("tray-item-chosen"),
@@ -552,6 +551,11 @@ export type FileToRead = {
 
 export type FileType = string;
 
+export type FolderBeingAdded = {
+	name: string,
+	location: string,
+};
+
 export type FolderGroupPage = {
 	groups: LibraryFolderGroup[],
 	next: string & { readonly __brand: "FolderGroupCursor" } | null,
@@ -582,6 +586,16 @@ export type FolderScan = {
 	unreadableFolders: number,
 	skippedTypes?: SkippedType[],
 };
+
+export type FolderScanChanged = FolderScanState;
+
+export type FolderScanState = {
+	scan: number & { readonly __brand: "ScanId" },
+	revision: number,
+	task: ScanTask,
+};
+
+export type FolderScansReplaced = FolderScanState[];
 
 export type FoundLibrary = {
 	series: number,
@@ -985,6 +999,8 @@ export type RescanOutcome = {
 	kind: "rescanned",
 } & FileChanges | { kind: "unreachable" } | { kind: "foundEmpty" };
 
+export type ResultKept = "untilForgotten" | "never";
+
 export type SavedPlace = { kind: "folder"; folder: string } | { kind: "appFiles" };
 
 export type SavedProblemReport = {
@@ -992,7 +1008,18 @@ export type SavedProblemReport = {
 	file: string,
 };
 
-export type ScanProgress = { stage: "adding"; name: string; location: string } | { stage: "finding"; found: number } | { stage: "reading"; scanned: number; total: number };
+export type ScanCount = { stage: "finding"; found: number } | { stage: "reading"; scanned: number; total: number };
+
+export type ScanEnded = {
+	scan: number & { readonly __brand: "ScanId" },
+	failure: ScanFailure | null,
+};
+
+export type ScanFailure = "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "internal";
+
+export type ScanStep<Finished> = { kind: "running"; count: ScanCount } | { kind: "finished"; result: Finished } | { kind: "failed"; failure: ScanFailure };
+
+export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */
@@ -1183,6 +1210,8 @@ export type SpellingSuggestion = {
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
 };
+
+export type StartedBy = "page" | "app";
 
 /**  Byte counts cross as plain numbers, which hold the size of any disk exactly. */
 export type StorageUse = {

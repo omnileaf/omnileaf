@@ -12,23 +12,11 @@
   import type { Rescans } from "./rescans.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
-  let {
-    folder,
-    rescans,
-    onFinished,
-  }: {
-    folder: LibraryFolder;
-    rescans: Rescans;
-    onFinished: () => void;
-  } = $props();
+  let { folder, rescans }: { folder: LibraryFolder; rescans: Rescans } =
+    $props();
 
   const android = androidListLook();
   const spins = $derived(rescans.isRescanning(folder));
-
-  async function rescan(): Promise<void> {
-    await rescans.rescan(folder);
-    onFinished();
-  }
 </script>
 
 <RowActionButton
@@ -37,7 +25,7 @@
   disabled={rescans.isBusy}
   class={["ios:max-medium:text-accent", FOLDER_ACTION]}
   onclick={() => {
-    void rescan();
+    void rescans.rescan(folder);
   }}
 >
   {#if android.isOn}

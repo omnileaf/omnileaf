@@ -46,7 +46,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import {
     rescanEveryFolder,
-    rescanFolderWithProgress,
+    rescanFolderReportingFailure,
   } from "#lib/library/rescan-folder.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
@@ -292,7 +292,7 @@
     }
     const checked = await checkFolderAgain(
       () => commands.seriesMissingFolder(id),
-      (folder) => rescanFolderWithProgress(folder, () => undefined),
+      rescanFolderReportingFailure,
     );
     if (checked.status === "error") {
       reportError(checked.error);
