@@ -15,7 +15,8 @@ use omnileaf_engine::{
     DesktopCoversPerRow, FolderId, FolderKind, Inclusion, Library, LibraryDisplay, LibraryError,
     LibraryFilter, LibraryFilterChoices, LibraryFolder, LibraryGrouping, LibraryListing,
     LibrarySort, LibrarySortBy, LibraryTab, LibraryTabId, LibraryView, OnCovers, PhoneCoversPerRow,
-    ResolvedBookmark, RootLocator, ScanProgress, SmartFilter, SortDirection, TabletCoversPerRow,
+    ResolvedBookmark, RootLocator, ScanCount, ScanStep, ScanTask, SmartFilter, SortDirection,
+    TabletCoversPerRow,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -132,19 +133,26 @@ async fn adds_a_folder_and_scans_the_books_in_it() {
     let comics = ScratchFolder::new("library-add-comics");
     write_sample_library(comics.path()).unwrap();
     let library = open(home.path()).await;
-    let mut progress = Vec::new();
+    let mut told = library.folder_scans().subscribe();
 
     let scan = library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |step| {
-            progress.push(step);
-        })
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
         .await
         .unwrap();
 
     assert_eq!((scan.series, scan.books), (3, 7));
+    let last_count = std::iter::from_fn(|| told.try_recv().ok())
+        .filter_map(|state| match state.task {
+            ScanTask::Adding {
+                step: ScanStep::Running { count },
+                ..
+            } => Some(count),
+            ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
+        })
+        .last();
     assert_eq!(
-        progress.last(),
-        Some(&ScanProgress::Reading {
+        last_count,
+        Some(ScanCount::Reading {
             scanned: 7,
             total: 7
         })
