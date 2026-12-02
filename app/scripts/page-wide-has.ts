@@ -17,10 +17,12 @@ const REASON =
 function alternativesOf(compound: Compound): Compound[] {
   return compound.pseudoClasses.flatMap(({ name, argument }) =>
     ALTERNATIVES.has(name) && argument !== undefined
-      ? selectorList(argument)
-          .map(stepsOf)
-          .filter((steps) => steps.length === 1)
-          .map(([only]) => compoundOf(only?.compound ?? ""))
+      ? selectorList(argument).flatMap((complex) => {
+          const rightmost = stepsOf(complex).at(-1);
+          return rightmost === undefined
+            ? []
+            : [compoundOf(rightmost.compound)];
+        })
       : [],
   );
 }
@@ -44,10 +46,14 @@ function isPageWideHas(compound: Compound): boolean {
 function problemsInSelector(selector: string): string[] {
   return selectorList(selector).flatMap((complex) => {
     const steps = stepsOf(complex);
-    const isPageWide = steps.some(
-      ({ compound, combinator }) =>
-        combinator === DESCENDANT && isPageWideHas(compoundOf(compound)),
+    const pageWideAt = steps.findIndex(({ compound }) =>
+      isPageWideHas(compoundOf(compound)),
     );
+    const isPageWide =
+      pageWideAt !== -1 &&
+      steps
+        .slice(pageWideAt)
+        .some(({ combinator }) => combinator === DESCENDANT);
     const inArguments = steps.flatMap(({ compound }) =>
       compoundOf(compound).pseudoClasses.flatMap(({ name, argument }) =>
         SELECTOR_ARGUMENTS.has(name) && argument !== undefined
@@ -67,7 +73,6 @@ export function pageWideHasProblems(source: string, path: string): string[] {
     ...(path.endsWith(".css") ? styleSheetSelectors(source) : []),
     ...arbitraryVariantSelectors(source),
   ];
-  return selectors
-    .flatMap(problemsInSelector)
-    .map((selector) => `${selector} ${REASON}`);
+  const offenders = new Set(selectors.flatMap(problemsInSelector));
+  return [...offenders].map((selector) => `${selector} ${REASON}`);
 }

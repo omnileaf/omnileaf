@@ -13,19 +13,45 @@ const AT_RULES_WITHOUT_STYLE_RULES = new Set([
   "theme",
 ]);
 const ARBITRARY_VARIANT_START = /(?:^|[\s"'`:{])$/;
+const IN_VARIANT = "in-";
+const ESCAPE = "\\";
 const SPACE_IN_A_CLASS = /(?<!\\)_/g;
 const COMMENT = /\/\*[\s\S]*?\*\//g;
 
+function endOfString(text: string, open: number): number {
+  let index = open + 1;
+  while (index < text.length) {
+    const character = text[index];
+    if (character === ESCAPE) {
+      index += 2;
+    } else if (character === text[open]) {
+      return index + 1;
+    } else {
+      index += 1;
+    }
+  }
+  return text.length;
+}
+
+function afterEscapeOrString(text: string, index: number): number | undefined {
+  const character = text[index] ?? "";
+  if (character === ESCAPE) {
+    return index + 2;
+  }
+  return QUOTES.has(character) ? endOfString(text, index) : undefined;
+}
+
 export function closingOf(text: string, open: number): number {
   const expected: string[] = [];
-  let quote: string | undefined;
-  for (let index = open; index < text.length; index += 1) {
+  let index = open;
+  while (index < text.length) {
+    const skipped = afterEscapeOrString(text, index);
+    if (skipped !== undefined) {
+      index = skipped;
+      continue;
+    }
     const character = text[index] ?? "";
-    if (quote !== undefined) {
-      quote = character === quote ? undefined : quote;
-    } else if (QUOTES.has(character)) {
-      quote = character;
-    } else if (character in CLOSERS) {
+    if (character in CLOSERS) {
       expected.push(CLOSERS[character] ?? "");
     } else if (character === expected.at(-1)) {
       expected.pop();
@@ -33,6 +59,7 @@ export function closingOf(text: string, open: number): number {
         return index + 1;
       }
     }
+    index += 1;
   }
   return text.length;
 }
@@ -42,11 +69,14 @@ function topLevelPieces(text: string, separator: string): string[] {
   let start = 0;
   let index = 0;
   while (index < text.length) {
+    const skipped = afterEscapeOrString(text, index);
+    if (skipped !== undefined) {
+      index = skipped;
+      continue;
+    }
     const character = text[index] ?? "";
-    if (character in CLOSERS || QUOTES.has(character)) {
-      index = QUOTES.has(character)
-        ? text.indexOf(character, index + 1) + 1 || text.length
-        : closingOf(text, index);
+    if (character in CLOSERS) {
+      index = closingOf(text, index);
       continue;
     }
     if (character === separator) {
@@ -92,7 +122,10 @@ export function stepsOf(complex: string): Step[] {
   };
   while (index < complex.length) {
     const character = complex[index] ?? "";
-    if (character in CLOSERS) {
+    const skipped = afterEscapeOrString(complex, index);
+    if (skipped !== undefined) {
+      index = skipped;
+    } else if (character in CLOSERS) {
       index = closingOf(complex, index);
     } else if (COMBINATOR.test(character)) {
       endCompound(index);
@@ -164,11 +197,14 @@ export function styleSheetSelectors(styles: string): string[] {
   let preludeStart = 0;
   let index = 0;
   while (index < source.length) {
+    const skipped = afterEscapeOrString(source, index);
+    if (skipped !== undefined) {
+      index = skipped;
+      continue;
+    }
     const character = source[index] ?? "";
-    if (character === "(" || QUOTES.has(character)) {
-      index = QUOTES.has(character)
-        ? source.indexOf(character, index + 1) + 1 || source.length
-        : closingOf(source, index);
+    if (character === "(") {
+      index = closingOf(source, index);
       continue;
     }
     const prelude = source.slice(preludeStart, index).trim();
@@ -215,6 +251,16 @@ export function styleSheetSelectors(styles: string): string[] {
   return selectors;
 }
 
+function isInVariant(text: string, open: number): boolean {
+  const variantStart = open - IN_VARIANT.length;
+  return (
+    text.slice(variantStart, open) === IN_VARIANT &&
+    ARBITRARY_VARIANT_START.test(
+      text.slice(Math.max(0, variantStart - 1), variantStart),
+    )
+  );
+}
+
 export function arbitraryVariantSelectors(text: string): string[] {
   const selectors: string[] = [];
   for (
@@ -222,15 +268,25 @@ export function arbitraryVariantSelectors(text: string): string[] {
     index !== -1;
     index = text.indexOf("[", index + 1)
   ) {
+    const isIn = isInVariant(text, index);
     if (
+      !isIn &&
       !ARBITRARY_VARIANT_START.test(text.slice(Math.max(0, index - 1), index))
     ) {
       continue;
     }
     const close = closingOf(text, index);
-    const variant = text.slice(index + 1, close - 1);
-    if (text[close] === ":" && variant.includes("&")) {
-      selectors.push(variant.replaceAll(SPACE_IN_A_CLASS, " "));
+    const variant = text
+      .slice(index + 1, close - 1)
+      .replaceAll(SPACE_IN_A_CLASS, " ");
+    if (text[close] !== ":") {
+      continue;
+    }
+    if (isIn) {
+      selectors.push(`:where(${variant}) &`);
+      index = close - 1;
+    } else if (variant.includes("&")) {
+      selectors.push(variant);
       index = close - 1;
     }
   }

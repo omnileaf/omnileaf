@@ -155,3 +155,94 @@ const icon = "max-medium:[[role=menu]:has([role=menuitem]>svg:first-child)_&:not
     ),
   ).toEqual([]);
 });
+
+test("names a nested rule whose parent ends in a page element behind a combinator", () => {
+  expect(
+    pageWideHasProblems(
+      `.shell main {
+  &:has(.x) * {
+    color: red;
+  }
+}`,
+      STYLES,
+    ),
+  ).toEqual([`:is(.shell main):has(.x) * ${REASON}`]);
+});
+
+test("names a nested rule under a body picked by its platform", () => {
+  expect(
+    pageWideHasProblems(
+      `[data-platform="windows"] body {
+  &:has(.x) span {
+    color: red;
+  }
+}`,
+      STYLES,
+    ),
+  ).toEqual([`:is([data-platform="windows"] body):has(.x) span ${REASON}`]);
+});
+
+test("names an :is() entry that ends in a page element behind a combinator", () => {
+  expect(
+    pageWideHasProblems(`:is(.shell main):has(.x) * { color: red; }`, STYLES),
+  ).toEqual([`:is(.shell main):has(.x) * ${REASON}`]);
+});
+
+test("names a descendant that comes after a child of the page element", () => {
+  expect(
+    pageWideHasProblems(`main:has(.x) > div span { color: red; }`, STYLES),
+  ).toEqual([`main:has(.x) > div span ${REASON}`]);
+});
+
+test("passes a page-wide :has() that styles only the page element's children", () => {
+  expect(
+    pageWideHasProblems(`main:has(.x) > div { color: red; }`, STYLES),
+  ).toEqual([]);
+});
+
+test("names Tailwind's in- variant under a page-wide :has()", () => {
+  expect(
+    pageWideHasProblems(
+      `<div class="flex in-[main:has(.x)]:hidden"></div>`,
+      COMPONENT,
+    ),
+  ).toEqual([`:where(main:has(.x)) & ${REASON}`]);
+});
+
+test("reads past an escaped bracket in a class name", () => {
+  expect(
+    pageWideHasProblems(
+      String.raw`.a\(b main:has(.x) * { color: red; }`,
+      STYLES,
+    ),
+  ).toEqual([String.raw`.a\(b main:has(.x) * ${REASON}`]);
+});
+
+test("reads past an escaped quote in a string", () => {
+  expect(
+    pageWideHasProblems(
+      String.raw`.quote::before {
+  content: "\"";
+}
+main:has(.x) * {
+  color: red;
+}`,
+      STYLES,
+    ),
+  ).toEqual([`main:has(.x) * ${REASON}`]);
+});
+
+test("names a page-wide :has() once however deeply its rules nest", () => {
+  expect(
+    pageWideHasProblems(
+      `main:has(.x) {
+  .a {
+    .b {
+      color: red;
+    }
+  }
+}`,
+      STYLES,
+    ),
+  ).toEqual([`:is(main:has(.x)) .a ${REASON}`]);
+});
