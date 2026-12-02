@@ -73,9 +73,9 @@ export class AnimationsSetting {
   }
 }
 
-export const documentAnimations = new AnimationsSetting(
-  browserPreferenceStore(),
-);
+export function animationsSettingForDocument(): AnimationsSetting {
+  return new AnimationsSetting(browserPreferenceStore());
+}
 
 export const [getAnimationsSetting, setAnimationsSetting] =
   createContext<AnimationsSetting>();

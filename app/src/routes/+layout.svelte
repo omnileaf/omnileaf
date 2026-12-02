@@ -88,7 +88,7 @@
   import { followSystemClock } from "#lib/general/system-clock.ts";
   import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
   import {
-    documentAnimations,
+    animationsSettingForDocument,
     setAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import ScreenshotModeAnnouncement from "#lib/screenshot-mode/ScreenshotModeAnnouncement.svelte";
@@ -149,7 +149,7 @@
   const smartFeatures = setSmartFeatures(smartFeaturesForDocument());
   setOpensOnSetting(opensOnSettingForDocument());
   const timeFormat = setTimeFormatSetting(timeFormatSettingForDocument());
-  const animations = setAnimationsSetting(documentAnimations);
+  const animations = setAnimationsSetting(animationsSettingForDocument());
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   setNotices(

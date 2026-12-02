@@ -1,3 +1,4 @@
+import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
 import { assertNever } from "#lib/assert-never.ts";
 
 import {
@@ -25,7 +26,13 @@ const END_ROUNDING_PX = 1;
 
 const NO_SHAPE: SheetBackShape = { scale: 1, layoutHeight: 0 };
 const REST_SCALE = "1";
+const SHEETS_STILL = "sheets";
 const FOLLOWING_FINGER = "translate, transform, rotate";
+
+export function isSheetMotionOn(): boolean {
+  const still = document.documentElement.dataset.still ?? "";
+  return !reducedMotion.isReduced && !still.split(" ").includes(SHEETS_STILL);
+}
 
 function resettingStyle(): string {
   return [
@@ -117,7 +124,7 @@ export class SheetBackPreview {
 
   constructor(
     sheet: () => HTMLElement | null,
-    isMotionOn: () => boolean,
+    isMotionOn: () => boolean = isSheetMotionOn,
     scheduler: PreviewScheduler = BROWSER_SCHEDULER,
   ) {
     this.#sheet = sheet;

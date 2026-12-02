@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "vitest";
 
 import { AnimationsSetting } from "#lib/appearance/animations.svelte.ts";
-import { ReducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
+import {
+  ReducedMotion,
+  reducedMotion,
+} from "#lib/appearance/reduced-motion.svelte.ts";
 import { memoryPreferenceStore } from "#lib/preferences/memory-preference-store.ts";
 
 import type { PreviewScheduler } from "./android-back-preview.svelte";
@@ -54,6 +57,7 @@ afterEach(() => {
     sheet.remove();
   }
   delete document.documentElement.dataset.systemMotion;
+  delete document.documentElement.dataset.still;
 });
 
 function preview(
@@ -118,6 +122,38 @@ test("holds a sheet still once the system removes animations", () => {
   sheet.follow(moved(1));
 
   expect([sheet.phase, sheet.style]).toEqual([undefined, undefined]);
+});
+
+test("holds a sheet still while the document holds sheets still", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  const sheet = new SheetBackPreview(() => element);
+
+  document.documentElement.dataset.still = "loading sheets";
+  sheet.follow(started);
+  sheet.follow(moved(1));
+
+  expect([sheet.phase, sheet.style]).toEqual([undefined, undefined]);
+});
+
+test("holds a sheet still once the system reports its animations removed", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  const sheet = new SheetBackPreview(() => element);
+
+  reducedMotion.followSystem(true);
+  sheet.follow(started);
+  sheet.follow(moved(1));
+
+  expect([sheet.phase, sheet.style]).toEqual([undefined, undefined]);
+});
+
+test("shrinks a sheet by default while the document lets sheets move", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  const sheet = new SheetBackPreview(() => element);
+
+  reducedMotion.followSystem(false);
+  sheet.follow(started);
+
+  expect(sheet.phase).toBe("held");
 });
 
 test("leaves a sheet alone until a gesture starts", () => {
