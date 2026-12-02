@@ -9,6 +9,7 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   MEDIUM_MIN_WIDTH,
+  rescanning,
   test,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -64,14 +65,14 @@ function awayShelf(): FakeBackend {
       asked.push(`book ${id}`);
       return FOLDER;
     },
-    rescanLibraryFolder: (id) => {
+    rescanLibraryFolder: rescanning((id) => {
       asked.push(`rescan ${id}`);
       return {
         id,
         name: FOLDER.folder.name,
         outcome: { kind: "unreachable" },
       };
-    },
+    }),
     relocateLibraryFolder: (id) => {
       asked.push(`relocate ${id}`);
       return null;

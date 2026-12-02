@@ -17,6 +17,7 @@
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
+  import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
   import {
@@ -50,11 +51,11 @@
     addFolder,
     rescanFolder,
     removeFolderBooks,
+    folderScans,
     homeCommands,
     notices,
     usesStandIns,
     platform,
-    onShowBooks,
   }: {
     listFolders: ListFolders;
     removeFolder: RemoveFolder;
@@ -62,11 +63,11 @@
     addFolder: AddFolder;
     rescanFolder: RescanFolder;
     removeFolderBooks: RemoveFolderBooks;
+    folderScans: FolderScanSource;
     homeCommands: HomeCommands;
     notices: Notices;
     usesStandIns: boolean;
     platform: Platform;
-    onShowBooks?: (() => void) | undefined;
   } = $props();
 
   const width = new WindowWidth();
@@ -80,15 +81,13 @@
     (id) => countFolderBooks(id),
   );
   const adding = new FolderAdding(
-    (onProgress) => addFolder(onProgress),
+    () => addFolder(),
     () => notices,
-    () => {
-      void folders.load();
-    },
   );
   const rescans = new Rescans(
-    (id, onProgress) => rescanFolder(id, onProgress),
+    (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
+    (id) => folders.withId(id),
   );
 
   const homeChange = new HomeFolderChange(
@@ -98,13 +97,20 @@
       move: () => homeCommands.move(),
     },
     () => notices,
-    (moved) => readMovedHome(folders, rescans, moved),
+    async (moved) => {
+      await readMovedHome(folders, rescans, moved);
+    },
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
 
-  onMount(() => {
-    void folders.load();
-  });
+  onMount(() =>
+    followFolderScans(folderScans, [adding, rescans], {
+      ready: folders.load(),
+      onEnded: () => {
+        void folders.load();
+      },
+    }),
+  );
 
   function homeHint(): string {
     switch (platform) {
@@ -260,13 +266,7 @@
 {/snippet}
 
 {#snippet rescanButton(folder: LibraryFolder)}
-  <RescanButton
-    {folder}
-    {rescans}
-    onFinished={() => {
-      void folders.load();
-    }}
-  />
+  <RescanButton {folder} {rescans} />
 {/snippet}
 
 <div
@@ -300,7 +300,6 @@
     {adding}
     {notices}
     {usesStandIns}
-    {onShowBooks}
     rowAction={rescanButton}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}

@@ -530,6 +530,10 @@
   --native-text-count-badge: calc(0.6875rem * var(--text-scale));
   --native-leading-count-badge: calc(16 / 11);
   --native-tracking-count-badge: 0.5px;
+  --native-text-bar-subtitle: calc(0.75rem * var(--text-scale));
+  --native-leading-bar-subtitle: calc(16 / 12);
+  --native-weight-bar-subtitle: var(--font-weight-medium);
+  --native-tracking-bar-subtitle: 0.5px;
   --native-text-collection-count: calc(0.875rem * var(--text-scale));
   --native-leading-collection-count: calc(1.25 / 0.875);
   --native-weight-collection-count: var(--font-weight-medium);
@@ -544,6 +548,7 @@
   --native-tracking-books-heading: 0.15px;
   --native-spacing-series-hero-cover: 112px;
   --native-spacing-library-menu: 208px;
+  --native-spacing-tab-row-menu: 200px;
 }
 
 :root[data-platform="android"],

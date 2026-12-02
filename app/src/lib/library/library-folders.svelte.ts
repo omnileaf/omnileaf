@@ -69,6 +69,16 @@ export class LibraryFolders {
     }
   }
 
+  withId(id: LibraryFolder["id"]): LibraryFolder | undefined {
+    const { list } = this;
+    if (list.kind !== "loaded") {
+      return undefined;
+    }
+    const listed =
+      list.home === undefined ? list.linked : [list.home, ...list.linked];
+    return listed.find((folder) => folder.id === id);
+  }
+
   async remove(folder: LibraryFolder): Promise<RemoveOutcome> {
     const result = await this.removeFolder(folder.id);
     if (result.status === "error" && result.error.code !== "folderNotFound") {

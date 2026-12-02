@@ -1,9 +1,12 @@
 import js from "@eslint/js";
 import betterTailwindcss from "eslint-plugin-better-tailwindcss";
+import esX from "eslint-plugin-es-x";
 import svelte from "eslint-plugin-svelte";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+import { NEWEST_ECMASCRIPT } from "./scripts/browser-floor.ts";
 
 export const REPORT_ERROR_ONLY_CALLED = {
   selector:
@@ -58,6 +61,11 @@ export default defineConfig(
         GOTO_OPTIONS_THROUGH_NAVIGATE_TO,
       ],
     },
+  },
+  {
+    files: ["src/**/*.{ts,svelte}"],
+    ignores: ["src/**/*.test.ts"],
+    extends: [esX.configs[NEWEST_ECMASCRIPT]],
   },
   {
     files: ["src/lib/navigation/navigate-to.ts"],

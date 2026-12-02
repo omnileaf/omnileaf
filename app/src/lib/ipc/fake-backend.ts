@@ -14,15 +14,16 @@ export interface FakeChannel<Message> {
   send(message: Message): Promise<void>;
 }
 
-/** A value as it crosses IPC: ids as plain strings and channels as something to send on. */
 type Wire<Value> =
   Value extends Channel<infer Message>
     ? FakeChannel<Message>
-    : Value extends { readonly __brand: string }
-      ? string
-      : Value extends object
-        ? { [Key in keyof Value]: Wire<Value[Key]> }
-        : Value;
+    : Value extends number & { readonly __brand: string }
+      ? number
+      : Value extends { readonly __brand: string }
+        ? string
+        : Value extends object
+          ? { [Key in keyof Value]: Wire<Value[Key]> }
+          : Value;
 
 type Answer<Name extends keyof Commands> = Wire<
   Outcome<Awaited<ReturnType<Commands[Name]>>>

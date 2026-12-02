@@ -556,6 +556,10 @@ for (const platform of PLATFORMS) {
       await page.goto("/");
       const heading = buttonHolderOf(page);
       const folded = await foldsIntoMore(page);
+      const searchName =
+        platform === "android"
+          ? english.search_open_library
+          : english.search_open;
       const named = [
         ...(folded
           ? []
@@ -573,10 +577,7 @@ for (const platform of PLATFORMS) {
                 english.library_filter_and_sort,
               ],
             ] as const)),
-        [
-          heading.getByRole("link", { name: english.search_open }),
-          english.search_open,
-        ],
+        [heading.getByRole("link", { name: searchName }), searchName],
         [
           heading.getByRole("button", { name: english.library_more }),
           english.library_more,

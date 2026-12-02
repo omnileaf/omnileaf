@@ -50,6 +50,7 @@ const HANDLE_GAP = 22;
 const LAYOUT_ROUNDING_PX = 0.5;
 const NARROWEST_PHONE_WIDTH = 320;
 const LARGE_TEXT_SCALE = 2;
+const FRAMES_TO_WATCH = 30;
 
 function backendWith(categories: readonly LibraryCategory[]) {
   const inCategory = (category: string) =>
@@ -109,6 +110,30 @@ async function linesOf(button: Locator): Promise<number> {
     range.selectNodeContents(label);
     return new Set([...range.getClientRects()].map(({ top }) => top)).size;
   });
+}
+
+async function farthestScrollOver(
+  strip: Locator,
+  frames: number,
+): Promise<number> {
+  return strip.evaluate(
+    (element, count) =>
+      new Promise<number>((done) => {
+        let farthest = Math.abs(element.scrollLeft);
+        let left = count;
+        const watch = (): void => {
+          farthest = Math.max(farthest, Math.abs(element.scrollLeft));
+          left -= 1;
+          if (left === 0) {
+            done(farthest);
+          } else {
+            requestAnimationFrame(watch);
+          }
+        };
+        requestAnimationFrame(watch);
+      }),
+    frames,
+  );
 }
 
 async function openEveryCategory(page: Page): Promise<Locator> {
@@ -248,6 +273,45 @@ test.describe(
 
         expect(strip.scrolls).toBe(true);
         expect(strip.last).toBeGreaterThan(strip.edge);
+      });
+
+      test("leaves the row where it is when a whole tab is tapped", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        const comics = tabs(page).getByRole("tab", { name: "Comics" });
+        const box = await boxOf(comics);
+
+        await page.touchscreen.tap(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        await expect(comics).toHaveAttribute("aria-selected", "true");
+
+        expect(await farthestScrollOver(tabs(page), FRAMES_TO_WATCH)).toBe(0);
+      });
+
+      test("scrolls a tab cut by the row's end just into view when it is tapped", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        const cut = tabs(page).getByRole("tab", { name: "Plan to read" });
+        const box = await boxOf(cut);
+        const row = await boxOf(tabs(page));
+
+        await page.touchscreen.tap(
+          (box.x + row.x + row.width) / 2,
+          box.y + box.height / 2,
+        );
+        await expect(cut).toHaveAttribute("aria-selected", "true");
+
+        const gapAtEnd = async (): Promise<number> => {
+          const shown = await boxOf(cut);
+          return row.x + row.width - (shown.x + shown.width);
+        };
+
+        await expect.poll(gapAtEnd).toBeGreaterThanOrEqual(0);
+        expect(await gapAtEnd()).toBeLessThan(1);
       });
 
       test("rules the row's foot with the separator colour, and mutes the arrow", async ({

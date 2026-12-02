@@ -2,19 +2,18 @@
   import { EyeOff, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import {
     type AdultContent,
     type AdultTreatment,
     commands,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
+  import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import LibraryFolderSettings from "#lib/library/LibraryFolderSettings.svelte";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderKeepingResult } from "#lib/library/rescan-folder.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
@@ -73,9 +72,10 @@
     listFolders={commands.libraryFolders}
     removeFolder={libraryReturn.forgetting(commands.removeLibraryFolder)}
     countFolderBooks={commands.libraryFolderBookCount}
-    addFolder={addFolderWithProgress}
-    rescanFolder={rescanFolderWithProgress}
+    addFolder={addFolderKeepingResult}
+    rescanFolder={rescanFolderKeepingResult}
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}
+    folderScans={CORE_FOLDER_SCANS}
     homeCommands={{
       choose: commands.chooseHomeFolder,
       use: libraryReturn.forgetting(commands.useFoundLibrary),
@@ -84,9 +84,6 @@
     {notices}
     usesStandIns={screenshotMode.isOn}
     platform={data.appInfo.platform}
-    onShowBooks={() => {
-      void goto(resolve("/(app)"));
-    }}
   />
   {#if android.isOn}
     <div data-settings-group>

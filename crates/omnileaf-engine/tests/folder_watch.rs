@@ -17,12 +17,13 @@ use std::{fs, time::Duration};
 
 use books::write_book;
 use omnileaf_engine::{
-    AppFiles, FolderWatch, FolderWatchSwitch, LIBRARY_CHANGES_GATHERED_FOR, Library,
-    LibraryChanged, LibraryFolders, LibraryListing,
+    AppFiles, FolderId, FolderScanState, FolderWatch, FolderWatchSwitch,
+    LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanged, LibraryFolders, LibraryListing,
+    ScanStep, ScanTask,
 };
 use scanned::Scanned;
 use support::ScratchFolder;
-use tokio::time::timeout;
+use tokio::{sync::broadcast::Receiver, time::timeout};
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
@@ -61,6 +62,22 @@ async fn while_watching<T>(watch: FolderWatch<'_>, body: impl Future<Output = T>
         biased;
         done = body => Some(done),
         () = watch.rescan_on_change() => None,
+    }
+}
+
+async fn rescan_ended(told: &mut Receiver<FolderScanState>) -> FolderId {
+    loop {
+        if let Ok(FolderScanState {
+            task:
+                ScanTask::Rescanning {
+                    folder,
+                    step: ScanStep::Finished { .. },
+                },
+            ..
+        }) = told.recv().await
+        {
+            return folder;
+        }
     }
 }
 
@@ -113,6 +130,24 @@ async fn lists_a_book_added_to_a_watched_folder_within_three_seconds() {
         )
         .await
     );
+}
+
+#[tokio::test]
+async fn tells_of_a_watched_folder_being_rescanned_when_its_books_change() {
+    let (scanned, comics) = linked("watch-scan-told").await;
+    let mut told = scanned.library.folder_scans().subscribe();
+    let watch = scanned
+        .library
+        .watch_folders(&app_files(&scanned), &switched_on())
+        .await;
+
+    let ended = while_watching(watch, async {
+        write_book(&comics.path().join(SERIES_03).join("v01.cbz"), 3);
+        timeout(SHOWN_WITHIN, rescan_ended(&mut told)).await
+    })
+    .await;
+
+    assert_eq!(ended, Some(Ok(scanned.id)));
 }
 
 #[tokio::test]

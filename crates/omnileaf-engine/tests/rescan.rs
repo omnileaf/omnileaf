@@ -26,7 +26,7 @@ use omnileaf_db::{
     store::{ReadingState, Store, reading_state},
 };
 use omnileaf_engine::{
-    FileChanges, FolderRescan, Library, LibraryFolder, RescanOutcome, ScanProgress,
+    FileChanges, FolderRescan, Library, LibraryFolder, RescanOutcome, ScanCount, ScanStep, ScanTask,
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
@@ -65,15 +65,24 @@ impl Rescanned {
         self.comics.path().join(location)
     }
 
-    async fn rescan(&self) -> (FolderRescan, Vec<ScanProgress>) {
-        let mut progress = Vec::new();
+    async fn rescan(&self) -> (FolderRescan, Vec<ScanCount>) {
+        let mut told = self.scanned.library.folder_scans().subscribe();
         let rescan = self
             .scanned
             .library
-            .rescan_folder(self.scanned.id, |step| progress.push(step))
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
-        (rescan, progress)
+        let counted = std::iter::from_fn(|| told.try_recv().ok())
+            .filter_map(|state| match state.task {
+                ScanTask::Rescanning {
+                    step: ScanStep::Running { count },
+                    ..
+                } => Some(count),
+                ScanTask::Rescanning { .. } | ScanTask::Adding { .. } => None,
+            })
+            .collect();
+        (rescan, counted)
     }
 
     async fn changes(&self) -> RescanOutcome {
@@ -179,12 +188,12 @@ async fn finds_nothing_changed_when_no_file_did() {
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
     assert_eq!(rescan.name, folder.folder().await.name);
-    assert_eq!(progress.first(), Some(&ScanProgress::Finding { found: 0 }));
+    assert_eq!(progress.first(), Some(&ScanCount::Finding { found: 0 }));
     assert_eq!(
         progress[progress.len() - 2..],
         [
-            ScanProgress::Finding { found: 3 },
-            ScanProgress::Reading {
+            ScanCount::Finding { found: 3 },
+            ScanCount::Reading {
                 scanned: 0,
                 total: 0
             }
@@ -267,11 +276,7 @@ async fn finds_nothing_changed_in_an_unchanged_folder_of_images() {
     write_page(&comics.path().join(SERIES_01).join("Ch 01"), 1);
     let (scanned, _, _) = Scanned::folder("rescan-images", comics.path()).await;
 
-    let rescan = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let rescan = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
 }
@@ -296,7 +301,7 @@ async fn adds_a_book_whose_file_appeared() {
     );
     assert_eq!(
         progress.last(),
-        Some(&ScanProgress::Reading {
+        Some(&ScanCount::Reading {
             scanned: 1,
             total: 1
         })
@@ -715,9 +720,9 @@ async fn lists_a_file_it_skips_for_its_type_again_on_every_rescan() {
     comics.write(&format!("{SERIES_01}/v02.cbr"), UNKNOWN_RAR_SIGNATURE);
     let (scanned, _, _) = Scanned::folder("rescan-skipped-again", comics.path()).await;
     let library = &scanned.library;
-    library.rescan_folder(scanned.id, |_| {}).await.unwrap();
+    library.rescan_folder(scanned.id).await.unwrap();
 
-    let again = library.rescan_folder(scanned.id, |_| {}).await.unwrap();
+    let again = library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(again.skipped_types, [skipped_cbr_in_series_01("v02.cbr")]);
 }
@@ -770,10 +775,10 @@ async fn removes_the_last_book_gone_from_the_home_folder_since_the_library_lives
         .clone();
     let kept_at_home = folder.scanned.home.path().join("v01.cbz");
     write_book(&kept_at_home, 7);
-    library.rescan_folder(home.id, |_| {}).await.unwrap();
+    library.rescan_folder(home.id).await.unwrap();
     fs::remove_file(&kept_at_home).unwrap();
 
-    let rescan = library.rescan_folder(home.id, |_| {}).await.unwrap();
+    let rescan = library.rescan_folder(home.id).await.unwrap();
 
     assert_eq!(
         rescan.outcome,
@@ -844,11 +849,7 @@ async fn finds_nothing_changed_in_a_folder_that_never_held_books() {
     let comics = ScratchFolder::new("rescan-never-held-books");
     let (scanned, _, _) = Scanned::folder("rescan-never-held-books", comics.path()).await;
 
-    let rescan = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let rescan = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
     assert!(

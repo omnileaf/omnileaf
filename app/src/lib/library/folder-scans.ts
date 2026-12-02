@@ -1,0 +1,172 @@
+import {
+  commands,
+  events,
+  type FolderScanState,
+  type ScanCount,
+  type ScanTask,
+} from "#lib/ipc/bindings.ts";
+
+import type { ScanStep } from "./scan-step";
+
+export type ScanId = FolderScanState["scan"];
+
+export type Heard =
+  | { readonly kind: "one"; readonly state: FolderScanState }
+  | { readonly kind: "all"; readonly states: readonly FolderScanState[] };
+
+export interface FolderScanSource {
+  readonly read: () => Promise<readonly FolderScanState[]>;
+  readonly listen: (onHeard: (heard: Heard) => void) => Promise<() => void>;
+  readonly forget: (scans: ScanId[]) => Promise<void>;
+}
+
+export interface FolderScanFollower {
+  follow(state: FolderScanState): void;
+  heardAll(states: readonly FolderScanState[]): void;
+  readonly finishedShown: readonly ScanId[];
+}
+
+export interface Following {
+  readonly ready?: Promise<unknown>;
+  readonly onEnded?: () => void;
+}
+
+export const CORE_FOLDER_SCANS: FolderScanSource = {
+  read: () => commands.libraryFolderScans(),
+  listen: async (onHeard) => {
+    const stopOne = await events.folderScanChanged.listen((event) => {
+      onHeard({ kind: "one", state: event.payload });
+    });
+    const stopAll = await events.folderScansReplaced.listen((event) => {
+      onHeard({ kind: "all", states: event.payload });
+    });
+    return () => {
+      stopOne();
+      stopAll();
+    };
+  },
+  forget: (scans) => commands.forgetFolderScans(scans),
+};
+
+export function hasEnded(task: ScanTask): boolean {
+  return task.step.kind !== "running";
+}
+
+export function isNothingFound(count: ScanCount): boolean {
+  return count.stage === "finding" && count.found === 0;
+}
+
+export function stepOf(count: ScanCount): ScanStep {
+  return count.stage === "finding"
+    ? { kind: "finding", found: count.found }
+    : { kind: "reading", scanned: count.scanned, total: count.total };
+}
+
+export class ShownScan {
+  #shown: FolderScanState | undefined;
+  readonly #finishedShown: ScanId[] = [];
+
+  get finishedShown(): readonly ScanId[] {
+    return this.#finishedShown;
+  }
+
+  get latest(): ScanId | undefined {
+    return this.#shown?.scan;
+  }
+
+  takes(state: FolderScanState): boolean {
+    if (hasEnded(state.task) && !this.#finishedShown.includes(state.scan)) {
+      this.#finishedShown.push(state.scan);
+    }
+    const shown = this.#shown;
+    const isNewer =
+      shown === undefined ||
+      state.scan > shown.scan ||
+      (state.scan === shown.scan && state.revision > shown.revision);
+    if (isNewer) {
+      this.#shown = state;
+    }
+    return isNewer;
+  }
+
+  isRunningMissingFrom(states: readonly FolderScanState[]): boolean {
+    const shown = this.#shown;
+    return (
+      shown !== undefined &&
+      !hasEnded(shown.task) &&
+      !states.some((state) => state.scan === shown.scan)
+    );
+  }
+}
+
+export function followFolderScans(
+  source: FolderScanSource,
+  followers: readonly FolderScanFollower[],
+  { ready = Promise.resolve(), onEnded }: Following = {},
+): () => void {
+  let wasStopped = false;
+  const isStopped = (): boolean => wasStopped;
+  let stopListening: (() => void) | undefined;
+
+  function follow(state: FolderScanState): void {
+    for (const follower of followers) {
+      follower.follow(state);
+    }
+  }
+
+  function followAll(states: readonly FolderScanState[]): void {
+    states.forEach(follow);
+    for (const follower of followers) {
+      follower.heardAll(states);
+    }
+    if (states.some((state) => hasEnded(state.task))) {
+      onEnded?.();
+    }
+  }
+
+  function followLive(heard: Heard): void {
+    if (isStopped()) {
+      return;
+    }
+    if (heard.kind === "all") {
+      followAll(heard.states);
+      return;
+    }
+    follow(heard.state);
+    if (hasEnded(heard.state.task)) {
+      onEnded?.();
+    }
+  }
+
+  async function start(): Promise<void> {
+    await ready;
+    if (isStopped()) {
+      return;
+    }
+    const stop = await source.listen(followLive);
+    if (isStopped()) {
+      stop();
+      return;
+    }
+    stopListening = stop;
+    const states = await source.read();
+    if (!isStopped()) {
+      followAll(states);
+    }
+  }
+
+  start().catch((error: unknown) => {
+    reportError(error);
+  });
+
+  return () => {
+    wasStopped = true;
+    stopListening?.();
+    const shown = followers.flatMap((follower) => follower.finishedShown);
+    if (shown.length > 0) {
+      source.forget(shown).catch((error: unknown) => {
+        reportError(error);
+      });
+    }
+  };
+}

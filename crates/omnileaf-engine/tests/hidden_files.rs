@@ -95,7 +95,7 @@ impl Hiding {
 
     async fn rescan(&self) -> RescanOutcome {
         self.library()
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap()
             .outcome
@@ -267,11 +267,7 @@ async fn hides_a_file_type_a_scan_skipped_so_rescans_skip_its_files_no_more() {
     let skipped = scan.skipped_types.first().unwrap().file_type.clone();
 
     scanned.library.hide_file_type(skipped).await.unwrap();
-    let rescan = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let rescan = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(
         (rescan.outcome, rescan.skipped_types),

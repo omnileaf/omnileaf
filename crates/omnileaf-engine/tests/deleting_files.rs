@@ -760,7 +760,7 @@ async fn the_library_lock_is_held_while_files_are_disposed_so_a_rescan_waits() {
     let folder = deleting.scanned.id;
 
     let waited = waits_while_files_are_disposed(&deleting, async {
-        library.rescan_folder(folder, |_| {}).await.unwrap();
+        library.rescan_folder(folder).await.unwrap();
     })
     .await;
 
@@ -1437,7 +1437,7 @@ async fn a_disposal_that_never_returns_fails_the_rest_of_its_root_and_frees_the_
     deleting
         .scanned
         .library
-        .rescan_folder(deleting.scanned.id, |_| {})
+        .rescan_folder(deleting.scanned.id)
         .await
         .unwrap();
 }

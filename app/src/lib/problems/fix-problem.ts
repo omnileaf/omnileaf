@@ -2,7 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
-import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
 import { shownFolderName } from "#lib/library/shown-folder-name.ts";
 import { noticeIfFailed, type Outcome } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
@@ -42,7 +42,7 @@ function fixFolder(
     case "needsSignIn":
       return commands.signInToLibraryFolder(missing.folder.id);
     case "needsMounting":
-      return rescanFolderWithProgress(missing.folder.id, () => undefined);
+      return rescanFolderReportingFailure(missing.folder.id);
     default:
       finder.find(missing);
       return Promise.resolve({ status: "ok" });

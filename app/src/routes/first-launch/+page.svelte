@@ -33,7 +33,7 @@
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { addFolderOnce } from "#lib/library/add-folder.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { folderTitle } from "#lib/library/folder-title.ts";
   import {
@@ -42,8 +42,12 @@
   } from "#lib/library/home-arrival.ts";
   import { HomeFolderChange } from "#lib/library/home-folder-change.svelte.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
   import { choiceNotKept } from "#lib/library/choice-failures.ts";
@@ -83,17 +87,15 @@
     () => data.appInfo.platform === "android",
   );
   const adding = new FolderAdding(
-    addFolderWithProgress,
+    addFolderOnce,
     () => notices,
-    () => {
-      void folders.load();
-    },
     () => pickerQuestion.ask(),
   );
 
   const rescans = new Rescans(
-    rescanFolderWithProgress,
+    rescanFolderOnce,
     commands.removeBooksOfEmptiedFolder,
+    (id) => folders.withId(id),
   );
   const homeChange = new HomeFolderChange(
     {
@@ -114,7 +116,14 @@
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
-    void folders.load().then(showHomeArrival);
+    const loaded = folders.load();
+    void loaded.then(showHomeArrival);
+    return followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
+      ready: loaded,
+      onEnded: () => {
+        void folders.load();
+      },
+    });
   });
 
   function arrivalToTell(): HomeArrival | null {
@@ -156,14 +165,12 @@
   }
 
   async function readMovedHomeBooks(moved: LibraryFolder["id"]): Promise<void> {
-    await readMovedHome(folders, rescans, moved);
-    if (rescans.status.kind === "failed") {
+    const unread = await readMovedHome(folders, rescans, moved);
+    if (unread !== undefined) {
       notices.show({
         tone: "warning",
         icon: TriangleAlert,
-        title: m.library_rescan_failed({
-          name: folderTitle(rescans.status.folder),
-        }),
+        title: m.library_rescan_failed({ name: folderTitle(unread) }),
       });
     }
   }

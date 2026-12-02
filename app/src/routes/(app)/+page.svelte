@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { Channel } from "@tauri-apps/api/core";
-  import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
+  import {
+    CircleAlert,
+    FolderOpen,
+    RefreshCw,
+    TriangleAlert,
+  } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -28,7 +32,7 @@
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
@@ -47,6 +51,10 @@
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import FolderNotice from "#lib/library/FolderNotice.svelte";
   import ContinueRow from "#lib/library/ContinueRow.svelte";
   import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
@@ -84,7 +92,7 @@
   import RemoveFolderDialog from "#lib/library/RemoveFolderDialog.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { noteRemoval, seriesTargets } from "#lib/library/removal-notice.ts";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
     filtersOn,
     withoutFilters,
@@ -110,6 +118,7 @@
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
   import SeriesCount from "#lib/library/SeriesCount.svelte";
+  import { seriesCountText } from "#lib/library/series-count-text.ts";
   import SeriesCovers from "#lib/library/SeriesCovers.svelte";
   import SeriesGroup from "#lib/library/SeriesGroup.svelte";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
@@ -146,7 +155,11 @@
   } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
-  import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
+  import {
+    ANDROID_PINNED_HEAD,
+    foldsBarActionsIntoMore,
+  } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
@@ -373,7 +386,7 @@
   );
 
   const folderFinder = new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id, new Channel()),
+    ({ folder }) => commands.relocateLibraryFolder(folder.id),
     {
       onError: (error) => {
         noticeFailureOf(notices, error, folderFindFailure(error));
@@ -414,7 +427,7 @@
   }
 
   function readAgain({ folder }: MissingFolder): void {
-    void rescanFolderWithProgress(folder.id, () => undefined)
+    void rescanFolderReportingFailure(folder.id)
       .then((rescanned) => {
         noticeIfFailed(
           notices,
@@ -496,7 +509,8 @@
     labelsFrom = from;
     isLabelling = true;
   }
-  const adding = new FolderAdding(addFolderWithProgress, () => notices);
+  const adding = new FolderAdding(addFolderKeepingResult, () => notices);
+  onMount(() => followFolderScans(CORE_FOLDER_SCANS, [adding]));
 
   let isCountWanted = $state(false);
   const isExpanded = new MediaQuery(EXPANDED_QUERY);
@@ -751,6 +765,19 @@
     loaded !== undefined && !loaded.series.isComplete,
   );
   const countsSeries = $derived(showsItemCounts || isCountWanted || isListLong);
+  const countLine = $derived({
+    hidden: hiddenSeries,
+    groupBy: androidPhone.isOn ? groupBy : ("none" as const),
+  });
+  const foldedCount = $derived(
+    showsItemCounts && seriesCount.count !== undefined
+      ? seriesCountText({ count: seriesCount.count, ...countLine })
+      : undefined,
+  );
+  const pinsHead = $derived(
+    androidPhone.isOn && (offersTabs || reservesTabRow),
+  );
+  const foldingBar = new FoldingBar();
 
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
@@ -1355,12 +1382,21 @@
   })}
 {/snippet}
 
+{#snippet activeFilters()}
+  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
+    <ActiveFilters
+      listing={chosenListing}
+      onChoose={chooseListing}
+      onMore={() => {
+        isCountWanted = true;
+        isFilterOpen = true;
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet shownCount()}
-  <SeriesCount
-    count={seriesCount.count}
-    hidden={hiddenSeries}
-    groupBy={androidPhone.isOn ? groupBy : "none"}
-  />
+  <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
 <svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
@@ -1444,6 +1480,8 @@
     title={m.library_title()}
     showsLabel={screenshotMode.showsLabel}
     stacksCount
+    {foldedCount}
+    folding={foldingBar}
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -1548,7 +1586,16 @@
 <div
   bind:offsetHeight={headHeight}
   data-library-head
-  class="desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end"
+  class={[
+    "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
+    pinsHead && [
+      ANDROID_PINNED_HEAD.row,
+      foldingBar.isTitleUnder
+        ? ANDROID_PINNED_HEAD.folded
+        : ANDROID_PINNED_HEAD.unfolded,
+    ],
+  ]}
+  style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
   {#if offersTabs && !isMac}
     <CategoryTabs
@@ -1559,21 +1606,23 @@
   {:else if reservesTabRow}
     <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
-  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
-    <ActiveFilters
-      listing={chosenListing}
-      onChoose={chooseListing}
-      onMore={() => {
-        isCountWanted = true;
-        isFilterOpen = true;
-      }}
-    />
+  {#if !androidPhone.isOn}
+    {@render activeFilters()}
   {/if}
 </div>
+{#if androidPhone.isOn}
+  {@render activeFilters()}
+{/if}
 <div
-  class={isGridBesidePanel
-    ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
-    : "flex flex-1 flex-col"}
+  class={[
+    isGridBesidePanel
+      ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
+      : "flex flex-1 flex-col",
+    pinsHead && ANDROID_PINNED_HEAD.clearedBelow,
+  ]}
+  style:--pinned-head-bottom={pinsHead
+    ? `${String(foldingBar.height + headHeight)}px`
+    : undefined}
 >
   <div
     {@attach offersTabs &&
@@ -1608,7 +1657,6 @@
           />
           <FolderNotice
             {adding}
-            {notices}
             usesStandIns={screenshotMode.isOn}
             onDismissed={returnFocusFromNotice}
           />
@@ -1681,7 +1729,6 @@
       <FolderNotice
         class="mbs-sm"
         {adding}
-        {notices}
         usesStandIns={screenshotMode.isOn}
         onDismissed={returnFocusFromNotice}
       />

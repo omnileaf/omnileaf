@@ -13,6 +13,8 @@
     homeArrivalNotice,
     takeHomeArrival,
   } from "#lib/library/home-arrival.ts";
+  import AddingToasts from "#lib/library/AddingToasts.svelte";
+  import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
   import {
@@ -94,6 +96,7 @@
   let { children, data }: LayoutProps = $props();
 
   const language = getLanguageSetting();
+  const LIBRARY_ROUTE = "/(app)";
   const notices = getNotices();
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
@@ -356,6 +359,18 @@
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
 <ScreenshotModeNotice platform={data.appInfo.platform} />
 <LowSpaceNotice {storage} device={wordingContext.device} />
+<AddingToasts
+  source={CORE_FOLDER_SCANS}
+  {notices}
+  usesStandIns={screenshotMode.isOn}
+  showBooks={() =>
+    page.route.id === LIBRARY_ROUTE
+      ? undefined
+      : () => {
+          void goto(resolve(LIBRARY_ROUTE));
+        }}
+/>
+
 <AppKeyboardShortcuts
   isOpen={isShowingShortcuts}
   platform={data.appInfo.platform}

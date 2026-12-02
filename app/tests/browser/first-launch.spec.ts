@@ -18,14 +18,16 @@ import {
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
-  IPAD_USER_AGENT,
-  IPHONE_USER_AGENT,
   expect,
   FAKE_APP_VERSION,
+  IPAD_USER_AGENT,
+  IPHONE_USER_AGENT,
   LARGEST_TEXT_SCALE,
+  linking,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   setTextScale,
@@ -152,7 +154,7 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
     device.comicViewer = "omnileaf";
     return null;
   },
-  addLibraryFolder: () => {
+  addLibraryFolder: adding(() => {
     device.folders.push(SAMPLE_COMICS);
     device.books.set(SAMPLE_COMICS.id, 7);
     return {
@@ -163,7 +165,7 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
       unsupportedBooks: 0,
       unreadableFolders: 0,
     };
-  },
+  }),
 };
 
 const HOME_HEADING = "Where your library lives";
@@ -1778,16 +1780,17 @@ test.describe("while a folder is still being scanned", () => {
   test.use({
     backend: {
       ...FIRST_LAUNCH_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({
+      addLibraryFolder: adding(async (report) => {
+        const ended = new Promise<void>((resolve) => {
+          endScan = resolve;
+        });
+        await report({
           stage: "adding",
           name: MANGA.name,
           location: MANGA.location,
         });
-        await onProgress.send({ stage: "finding", found: 38 });
-        await new Promise<void>((resolve) => {
-          endScan = resolve;
-        });
+        await report({ stage: "finding", found: 38 });
+        await ended;
         device.folders.push(MANGA);
         device.books.set(MANGA.id, 38);
         device.series.set(MANGA.id, 32);
@@ -1799,7 +1802,7 @@ test.describe("while a folder is still being scanned", () => {
           unsupportedBooks: 0,
           unreadableFolders: 0,
         };
-      },
+      }),
     },
   });
 
@@ -1923,7 +1926,7 @@ test.describe("dropping folders on a desktop", () => {
   test.use({
     backend: {
       ...FIRST_LAUNCH_BACKEND,
-      linkLibraryFolder: (folder) => {
+      linkLibraryFolder: linking((folder) => {
         linked.push(folder);
         device.folders.push({
           id: "7",
@@ -1940,7 +1943,7 @@ test.describe("dropping folders on a desktop", () => {
           unsupportedBooks: 0,
           unreadableFolders: 0,
         };
-      },
+      }),
     },
   });
 
