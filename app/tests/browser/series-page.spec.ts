@@ -1550,6 +1550,8 @@ for (const { platform, statusBar, target, tapped } of [
                   ],
                 };
           },
+          seriesBooks: (_id, listing, after) =>
+            shelf.backend().seriesBooks(SERIES_ID, listing, after),
         },
       });
 
@@ -1563,17 +1565,19 @@ for (const { platform, statusBar, target, tapped } of [
         await expect(
           page.getByRole("heading", { level: 1, name: RELATED_SERIES.title }),
         ).toBeVisible();
+        const relatedBarTitle = page
+          .getByRole("main")
+          .locator("header")
+          .getByText(RELATED_SERIES.title);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "0");
 
-        await page.getByRole("main").evaluate((main) => {
+        const scrolledTo = await page.getByRole("main").evaluate((main) => {
           main.scrollTo({ top: 600 });
+          return main.scrollTop;
         });
 
-        await expect(
-          page
-            .getByRole("main")
-            .locator("header")
-            .getByText(RELATED_SERIES.title),
-        ).toHaveCSS("opacity", "1");
+        expect(scrolledTo).toBe(600);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "1");
       });
     });
   });
