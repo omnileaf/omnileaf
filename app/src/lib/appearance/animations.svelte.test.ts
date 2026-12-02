@@ -1,16 +1,7 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
 import { AnimationsSetting } from "./animations.svelte";
-
-function asksToReduceMotion(reduces: boolean): void {
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query) => ({ matches: reduces, media: query }) as MediaQueryList,
-  );
-}
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+import { ReducedMotion } from "./reduced-motion.svelte";
 
 function memoryStore() {
   const values = new Map<string, string>();
@@ -66,13 +57,16 @@ test("follows a change another window made to the stored groups", () => {
 });
 
 test("moves a group in script only while it is on and the system does not ask for less motion", () => {
-  const setting = new AnimationsSetting(memoryStore());
-  asksToReduceMotion(false);
+  const query = { current: false };
+  const setting = new AnimationsSetting(
+    memoryStore(),
+    new ReducedMotion(query),
+  );
   const moving = setting.moves("navigation");
   setting.turn("navigation", false);
   const heldStill = setting.moves("navigation");
   setting.turn("navigation", true);
-  asksToReduceMotion(true);
+  query.current = true;
 
   expect([moving, heldStill, setting.moves("navigation")]).toEqual([
     true,

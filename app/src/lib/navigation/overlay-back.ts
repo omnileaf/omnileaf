@@ -14,7 +14,11 @@ import {
   type StartedNavigation,
 } from "./navigate-to";
 import { isInAppShell } from "./sections";
-import { followsHistoryForBack, tellAndroidHowFarBack } from "./android-back";
+import {
+  entryStateOf,
+  followsHistoryForBack,
+  tellAndroidHowFarBack,
+} from "./android-back";
 import type { BackGestureStep } from "./back-preview";
 
 export interface PageHistory {
@@ -242,10 +246,9 @@ export class OverlayBack {
 const windowHistory: PageHistory = {
   push: () => {
     history.pushState(history.state, "", location.href);
-    const entry = JSON.stringify(history.state);
+    const entry = entryStateOf(history.state);
     const url = location.href;
-    return () =>
-      location.href === url && JSON.stringify(history.state) === entry;
+    return () => location.href === url && entryStateOf(history.state) === entry;
   },
   back: (steps) => {
     history.go(-steps);

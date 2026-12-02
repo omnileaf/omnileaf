@@ -426,3 +426,62 @@ test.each<[DrawnPlatform, number]>([
     ]).toEqual([size, size]);
   },
 );
+
+function captionOf(link: HTMLElement): {
+  readonly title: DOMRect;
+  readonly meta: DOMRect;
+} {
+  const [title, meta] = Array.from(link.lastElementChild?.children ?? []);
+  if (title === undefined || meta === undefined) {
+    throw new Error("the tile drew no title and line");
+  }
+  return {
+    title: title.getBoundingClientRect(),
+    meta: meta.getBoundingClientRect(),
+  };
+}
+
+function coverOf(link: HTMLElement): DOMRect {
+  const cover = link.firstElementChild;
+  if (cover === null) {
+    throw new Error("the tile drew no cover");
+  }
+  return cover.getBoundingClientRect();
+}
+
+test("lines up the titles of a started and an unstarted volume on an Android phone", async () => {
+  const { link, started } = await drawTiles("android");
+
+  expect(captionOf(link).title.top - coverOf(link).bottom).toBe(
+    captionOf(started).title.top - coverOf(started).bottom,
+  );
+});
+
+test("puts a started volume's bar 8px under its cover and its title 8px under the bar on an Android phone", async () => {
+  const { started } = await drawTiles("android");
+  const bar = started.querySelector("[role=progressbar]");
+  if (bar === null) {
+    throw new Error("the started volume drew no bar");
+  }
+
+  const { top, bottom } = bar.getBoundingClientRect();
+
+  expect([
+    top - coverOf(started).bottom,
+    captionOf(started).title.top - bottom,
+  ]).toEqual([8, 8]);
+});
+
+test("leaves 4px between a volume's title and its line on an Android phone", async () => {
+  const { link } = await drawTiles("android");
+
+  const { title, meta } = captionOf(link);
+
+  expect(meta.top - title.bottom).toBe(4);
+});
+
+test("keeps a desktop volume's title right under its cover", async () => {
+  const { link } = await drawTiles();
+
+  expect(captionOf(link).title.top - coverOf(link).bottom).toBe(6);
+});

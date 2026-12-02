@@ -62,10 +62,10 @@
         </span>
       {/if}
     </span>
-    <span aria-hidden="true" class="contents">
+    <span aria-hidden="true" class={look.progressRow}>
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class="flex flex-col min-inline-none">
+    <span class={look.caption}>
       <span class={look.title}>{bookWords(book)}</span>
       <span class={look.meta}>{meta}</span>
     </span>

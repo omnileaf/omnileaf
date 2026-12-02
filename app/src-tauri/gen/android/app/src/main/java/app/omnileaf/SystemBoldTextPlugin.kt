@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.app.Activity
 import android.content.res.Configuration
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -27,6 +28,10 @@ class SystemBoldTextPlugin(
         changes = following
         follow(activity.resources.configuration)
         invoke.resolve()
+    }
+
+    override fun onDestroy(activity: AppCompatActivity) {
+        changes = null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

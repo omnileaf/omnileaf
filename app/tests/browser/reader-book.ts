@@ -110,6 +110,16 @@ export function pageIndexOf(url: string): number | undefined {
   return found?.[1] === undefined ? undefined : Number(found[1]);
 }
 
+const PAUSE_AHEAD_MS = 1000;
+export const LOADING_A_PAGE = /^Loading page \d+$/;
+
+export async function pauseTheClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt(
+    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
+  );
+}
+
 const IMMUTABLE = { "cache-control": "public, max-age=31536000, immutable" };
 export const AS_ANDROID_SERVES = { "cache-control": "no-store" };
 

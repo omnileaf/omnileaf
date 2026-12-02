@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import english from "../../messages/en.json" with { type: "json" };
-import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations.svelte.ts";
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { boxOf, expect, settle, test } from "./fixtures.ts";
 import { touch } from "./library-frames.ts";
 import { sampleLibraryOn } from "./screens.ts";

@@ -43,6 +43,7 @@ export const commands = {
 	turnUpdateNoticesOff: () => typedError<null, IpcError>(__TAURI_INVOKE("turn_update_notices_off")),
 	rememberUpdateNoticeWords: (words: UpdateNoticeWords) => typedError<null, IpcError>(__TAURI_INVOKE("remember_update_notice_words", { words })),
 	watchSystemBoldText: (onChange: Channel<boolean>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_system_bold_text", { onChange })),
+	watchSystemReducedMotion: (onChange: Channel<boolean>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_system_reduced_motion", { onChange })),
 	wallpaperColours: () => typedError<{
 	light: ColourRoles,
 	dark: ColourRoles,

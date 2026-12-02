@@ -11,6 +11,7 @@ import {
   expect,
   EXPANDED_MIN_WIDTH,
   framesPassed,
+  tabTo,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -673,6 +674,265 @@ test.describe(
       );
 
       expect(corner).toBeLessThan(again.height / 2);
+    });
+  },
+);
+
+const STATUS_BAR = 24;
+const ANDROID_BOARD = {
+  back: { x: 8, y: 36, width: 40, height: 40 },
+  name: { x: 16, y: 92 },
+  count: { y: 124, size: "14px", weight: "500" },
+  barEnd: 160,
+  firstCover: 168,
+  emptyColumn: { x: 24, width: 342 },
+  emptyNote: { x: 35, width: 320 },
+  buttonGlyph: 20,
+  onSurface: "rgb(44, 53, 46)",
+  muted: "rgb(88, 97, 90)",
+} as const;
+
+async function openUnderStatusBar(page: Page): Promise<void> {
+  await page.addInitScript((top) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.setProperty(
+        "--system-inset-top",
+        `${String(top)}px`,
+      );
+    });
+  }, STATUS_BAR);
+  await openCreatorFromSeries(page);
+}
+
+test.describe(
+  "a creator under the medium top app bar on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.skip(({ platform }) => platform !== "android", "Android's phone");
+
+    test.describe("with series", () => {
+      test.use({ backend: backendWith(THEIR_SERIES) });
+
+      test("holds a bare 40 back arrow in the on-surface colour in the bar", async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page);
+
+        const back = await boxOf(backToSeries(page));
+
+        expect(back).toEqual(ANDROID_BOARD.back);
+        await expect(backToSeries(page)).toHaveCSS(
+          "color",
+          ANDROID_BOARD.onSurface,
+        );
+      });
+
+      test("sets the name and the count in the bar's title block", async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page);
+        const count = page.getByText("3 series in your library");
+
+        const name = await boxOf(creatorHeading(page));
+        const line = await boxOf(count);
+
+        expect(name.x).toBeCloseTo(ANDROID_BOARD.name.x, 0);
+        expect(name.y).toBeCloseTo(ANDROID_BOARD.name.y, 0);
+        expect(line.y).toBeCloseTo(ANDROID_BOARD.count.y, 0);
+        await expect(count).toHaveCSS("font-size", ANDROID_BOARD.count.size);
+        await expect(count).toHaveCSS(
+          "font-weight",
+          ANDROID_BOARD.count.weight,
+        );
+      });
+
+      test("starts their covers 8 under the bar", async ({ page }) => {
+        await openUnderStatusBar(page);
+
+        const cover = await boxOf(
+          page
+            .getByRole("list", { name: `Series by ${CREATOR}` })
+            .getByRole("link")
+            .first()
+            .locator(":scope > span")
+            .first(),
+        );
+
+        expect(cover.y).toBeCloseTo(ANDROID_BOARD.firstCover, 0);
+      });
+    });
+
+    test.describe("with none of their series left", () => {
+      test.use({ backend: backendWith([]) });
+
+      function emptyHeading(page: Page): Locator {
+        return page.getByRole("heading", {
+          level: 2,
+          name: `No series by ${CREATOR} in your library`,
+        });
+      }
+
+      function backToTheLibrary(page: Page): Locator {
+        return page
+          .getByRole("main")
+          .getByRole("link", { name: "Back to the library" })
+          .last();
+      }
+
+      test("gives the heading the screen's width less 24 on each side", async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page);
+
+        const heading = await boxOf(emptyHeading(page));
+
+        expect(heading.x).toBeCloseTo(ANDROID_BOARD.emptyColumn.x, 0);
+        expect(heading.width).toBeCloseTo(ANDROID_BOARD.emptyColumn.width, 0);
+      });
+
+      test("keeps the note to 320 wide, centred", async ({ page }) => {
+        await openUnderStatusBar(page);
+
+        const note = await boxOf(
+          page.getByText("Their files may have moved or been removed."),
+        );
+
+        expect(note.x).toBeCloseTo(ANDROID_BOARD.emptyNote.x, 0);
+        expect(note.width).toBeCloseTo(ANDROID_BOARD.emptyNote.width, 0);
+      });
+
+      test("centres the block between the bar and the navigation bar", async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page);
+
+        const glyph = await boxOf(
+          page.getByRole("main").locator("[data-icon=folder-search]"),
+        );
+        const button = await boxOf(backToTheLibrary(page));
+        const navigation = await boxOf(
+          page.getByRole("navigation", { name: "Main" }),
+        );
+
+        expect(glyph.y - ANDROID_BOARD.barEnd).toBeCloseTo(
+          navigation.y - (button.y + button.height),
+          0,
+        );
+      });
+
+      test("leads back to the library in muted text beside the 20 library glyph", async ({
+        page,
+      }) => {
+        await openUnderStatusBar(page);
+        const glyph = backToTheLibrary(page).locator("[data-icon=library]");
+
+        const box = await boxOf(glyph);
+
+        expect(box.width).toBeCloseTo(ANDROID_BOARD.buttonGlyph, 0);
+        await expect(backToTheLibrary(page)).toHaveCSS(
+          "color",
+          ANDROID_BOARD.muted,
+        );
+      });
+    });
+  },
+);
+
+const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
+const PLAIN_BACK = "Back to the series";
+
+function everythingOnThePage(): string {
+  const elements = [...document.querySelectorAll("*")];
+  return [
+    document.title,
+    document.body.textContent,
+    ...elements.flatMap((element) =>
+      [...element.attributes].map(({ value }) => value),
+    ),
+  ].join("\n");
+}
+
+async function openTheWriter(page: Page): Promise<void> {
+  await page.goto(`/series/${SERIES_ID}`);
+  await page
+    .getByRole("region", { name: "About this series" })
+    .getByRole("link", { name: /^Writer / })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+test.describe(
+  "a creator opened in Screenshot mode on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.skip(({ platform }) => platform !== "android", "Android's phone");
+    test.use({ backend: backendWith(THEIR_SERIES) });
+
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((stored) => {
+        window.localStorage.setItem("omnileaf.screenshotMode", stored);
+      }, SCREENSHOT_MODE_ON);
+    });
+
+    test("names the way back plainly, in its tooltip too", async ({ page }) => {
+      await openTheWriter(page);
+      const back = page.getByRole("link", { name: PLAIN_BACK });
+
+      await tabTo(page, back);
+
+      await expect(page.getByText(PLAIN_BACK, { exact: true })).toBeVisible();
+    });
+
+    test("holds the series it was opened from nowhere on the page", async ({
+      page,
+    }) => {
+      await openTheWriter(page);
+      await tabTo(page, page.locator("[data-title-bar] [data-back-link]"));
+
+      const shown = await page.evaluate(everythingOnThePage);
+
+      expect(shown).not.toContain(SERIES_TITLE);
+    });
+  },
+);
+
+test.describe(
+  "a creator opened in Screenshot mode on an iPad",
+  { tag: "@native" },
+  () => {
+    test.skip(({ platform }) => platform !== "ios", "the iPad's back chip");
+    test.use({ backend: backendWith(THEIR_SERIES) });
+
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize(TABLET);
+      await page.addInitScript((stored) => {
+        window.localStorage.setItem("omnileaf.screenshotMode", stored);
+      }, SCREENSHOT_MODE_ON);
+    });
+
+    function backChip(page: Page): Locator {
+      return page.locator("header [data-back-link]");
+    }
+
+    test("holds the series it was opened from nowhere on the page", async ({
+      page,
+    }) => {
+      await openTheWriter(page);
+
+      const shown = await page.evaluate(everythingOnThePage);
+
+      expect(shown).not.toContain(SERIES_TITLE);
+    });
+
+    test("names the back chip with the words it shows", async ({ page }) => {
+      await openTheWriter(page);
+
+      const shown = (await backChip(page).innerText()).trim();
+      const name = (await backChip(page).getAttribute("aria-label")) ?? "";
+
+      expect(shown).not.toBe("");
+      expect(name.toLowerCase()).toContain(shown.toLowerCase());
     });
   },
 );

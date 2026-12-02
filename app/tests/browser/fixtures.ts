@@ -279,6 +279,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   savedRoute: () => null,
   openingPageShown: () => null,
   watchSystemBoldText: () => null,
+  watchSystemReducedMotion: () => null,
   systemClock: () => "followsLanguage",
   appLock: () => {
     throw new CommandFailure({

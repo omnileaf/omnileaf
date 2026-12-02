@@ -12,6 +12,7 @@ import {
   openLibraryMore,
   pressViewOptions,
 } from "./library-controls.ts";
+import { listenForPageErrors, PAGE_ERROR_BINDING } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { openViewOptions, viewOptions } from "./view-options.ts";
 
@@ -362,29 +363,11 @@ for (const [platform, { project, target }] of Object.entries(PLATFORMS)) {
   });
 }
 
-interface HeardErrors {
-  heardErrors?: string[];
-}
-
 /** Hears a resize observer's callback changing a control's layout as an error too, since the browser only reports it once the change loops. */
 async function listenForErrors(page: Page): Promise<() => Promise<string[]>> {
-  const thrown: string[] = [];
-  page.on("pageerror", (error) => {
-    if (!/^ResizeObserver loop/u.test(error.message)) {
-      thrown.push(error.message);
-    }
-  });
-  await page.addInitScript(() => {
-    const heard: string[] = [];
-    (window as Window & HeardErrors).heardErrors = heard;
-    window.addEventListener("error", (event) => {
-      if (!/^ResizeObserver loop/u.test(event.message)) {
-        heard.push(event.message);
-      }
-    });
-    window.addEventListener("omnileaf:interface-error", (event) => {
-      heard.push(String(event instanceof CustomEvent ? event.detail : event));
-    });
+  const heard = await listenForPageErrors(page);
+  await page.addInitScript((binding) => {
+    const hear = Reflect.get(window, binding) as (message: string) => void;
     const layoutOfControls = (): string =>
       [...document.querySelectorAll("[role=radiogroup]")]
         .map(
@@ -399,7 +382,7 @@ async function listenForErrors(page: Page): Promise<() => Promise<string[]>> {
           callback(entries, observer);
           queueMicrotask(() => {
             if (layoutOfControls() !== before) {
-              heard.push(
+              hear(
                 "a resize observer's callback changed a segmented control's layout",
               );
             }
@@ -407,13 +390,8 @@ async function listenForErrors(page: Page): Promise<() => Promise<string[]>> {
         });
       }
     };
-  });
-  return async () => [
-    ...thrown,
-    ...(await page.evaluate(
-      () => (window as Window & HeardErrors).heardErrors ?? [],
-    )),
-  ];
+  }, PAGE_ERROR_BINDING);
+  return heard;
 }
 
 interface WrappingCase {

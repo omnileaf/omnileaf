@@ -6,19 +6,12 @@ import {
   type SystemContrast,
 } from "#lib/ipc/bindings.ts";
 
+import { followsAndroidSettings } from "./android-setting.ts";
 import { contrastChoice } from "./contrast-choice.svelte.ts";
 
 type WatchContrast = (
   onChange: (contrast: SystemContrast) => void,
 ) => Promise<unknown>;
-
-const FOLLOWS_SYSTEM_CONTRAST = {
-  android: true,
-  ios: false,
-  linux: false,
-  macos: false,
-  windows: false,
-} satisfies Record<Platform, boolean>;
 
 function watchWithCommand(
   onChange: (contrast: SystemContrast) => void,
@@ -30,7 +23,7 @@ export function followSystemContrast(
   platform: Platform,
   watch: WatchContrast = watchWithCommand,
 ): void {
-  if (!FOLLOWS_SYSTEM_CONTRAST[platform]) {
+  if (!followsAndroidSettings(platform)) {
     return;
   }
   void watch((contrast) => {

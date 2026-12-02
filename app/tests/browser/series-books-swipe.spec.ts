@@ -20,6 +20,7 @@ const FINGER_STEPS = 8;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
 const OTHER_PAGES = [37, 120] as const;
+const REVEALED_PX = 112;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
@@ -117,6 +118,28 @@ async function lift(session: CDPSession): Promise<void> {
     type: "touchEnd",
     touchPoints: [],
   });
+}
+
+async function labelBoxOf(
+  action: Locator,
+  label: string,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  return action.evaluate((shown, words) => {
+    const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+    for (
+      let node = walker.nextNode();
+      node !== null;
+      node = walker.nextNode()
+    ) {
+      if (node.textContent?.trim() === words) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const { x, y, width, height } = range.getBoundingClientRect();
+        return { x, y, width, height };
+      }
+    }
+    throw new Error(`no ${words} in the action`);
+  }, label);
 }
 
 async function swipeLeft(page: Page, index: number): Promise<void> {
@@ -248,7 +271,7 @@ test.describe(
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 
-    test("leaves Bookmark on the accent behind a row swiped open a little", async ({
+    test("leaves Bookmark on the tonal colour, with its label, behind a row swiped open a little", async ({
       page,
     }) => {
       await openSeries(page);
@@ -260,9 +283,14 @@ test.describe(
         exact: true,
       });
       await expect(action).toBeVisible();
+      await expect(action).toHaveText("Bookmark");
       await expect(action.locator("xpath=..")).toHaveCSS(
         "background-color",
-        await tokenColour(page, "--color-accent"),
+        await tokenColour(page, "--color-native-row-current"),
+      );
+      await expect(action).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-native-on-row-current"),
       );
     });
 
@@ -304,6 +332,80 @@ test.describe(
       await expect
         .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
         .toEqual([0]);
+    });
+
+    for (const { side, share } of [
+      { side: "left", share: -SHORT_SWIPE },
+      { side: "right", share: SHORT_SWIPE },
+    ] as const) {
+      test(`draws a ${side} swipe short of acting in grey, with its icon alone`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        const finger = await drag(page, PLAIN_BOOK, share);
+
+        const action = bookRow(page, PLAIN_BOOK).locator("[data-swipe-action]");
+        await expect(action.locator("xpath=..")).toHaveCSS(
+          "background-color",
+          await tokenColour(page, "--color-chip"),
+        );
+        await expect(action).toHaveText("");
+        await expect(action.locator("svg")).toBeVisible();
+        await lift(finger);
+      });
+    }
+
+    for (const { side, share, label } of [
+      { side: "left", share: -FULL_SWIPE, label: "Bookmark" },
+      { side: "right", share: FULL_SWIPE, label: "Mark read" },
+    ] as const) {
+      test(`draws a ${side} swipe past acting in the tonal colour, its icon beside ${label}`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        const finger = await drag(page, PLAIN_BOOK, share);
+
+        const action = bookRow(page, PLAIN_BOOK).locator("[data-swipe-action]");
+        await expect(action.locator("xpath=..")).toHaveCSS(
+          "background-color",
+          await tokenColour(page, "--color-native-row-current"),
+        );
+        await expect(action).toHaveText(label);
+        const icon = await boxOf(action.locator("svg"));
+        const words = await labelBoxOf(action, label);
+        expect(icon.x + icon.width).toBeLessThan(words.x);
+        expect(
+          Math.abs(icon.y + icon.height / 2 - (words.y + words.height / 2)),
+        ).toBeLessThanOrEqual(1);
+        await lift(finger);
+      });
+    }
+
+    test("marks the book read from Mark read on the tonal colour, left by a short swipe right", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, PLAIN_BOOK, SHORT_SWIPE));
+      const action = bookRow(page, PLAIN_BOOK).getByRole("button", {
+        name: "Mark read",
+      });
+      await expect(action).toHaveText("Mark read");
+      await expect(action.locator("xpath=..")).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--color-native-row-current"),
+      );
+
+      await expect
+        .poll(
+          async () =>
+            (await boxOf(bookRow(page, PLAIN_BOOK).locator("[data-swiped]"))).x,
+        )
+        .toBe(REVEALED_PX);
+      await action.tap();
+
+      await expect.poll(() => shelf.marked.length).toBe(1);
     });
 
     test("does nothing once Nothing is chosen for it", async ({ page }) => {

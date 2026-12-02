@@ -45,6 +45,7 @@ async function renderGrid(
     onNearEnd?: () => void;
     cell?: typeof cell;
     baseElement?: HTMLElement;
+    trailingGap?: "kept" | "dropped";
   } = {},
 ) {
   const screen = await render(
@@ -60,6 +61,9 @@ async function renderGrid(
         : { onNearEnd: options.onNearEnd }),
       cell: options.cell ?? cell,
       class: "grid-cols-4 gap-lg",
+      ...(options.trailingGap === undefined
+        ? {}
+        : { trailingGap: options.trailingGap }),
     },
     { baseElement: options.baseElement ?? document.body },
   );
@@ -997,6 +1001,38 @@ test("lays out its rows once drawn at a size again after being drawn at none", a
   await expect
     .poll(() => frame?.getBoundingClientRect().height)
     .toBeGreaterThan(window.innerHeight);
+});
+
+async function spaceUnderLastRow(
+  trailingGap: "kept" | "dropped" | undefined,
+): Promise<{ readonly under: number; readonly gap: number }> {
+  const { list } = await renderGrid(8, {
+    ...(trailingGap === undefined ? {} : { trailingGap }),
+  });
+  await settled();
+  const shown = list.element();
+  const frame = shown.parentElement;
+  if (frame === null) {
+    throw new Error("the grid has no frame");
+  }
+  return {
+    under:
+      frame.getBoundingClientRect().bottom -
+      shown.getBoundingClientRect().bottom,
+    gap: Number.parseFloat(getComputedStyle(shown).rowGap),
+  };
+}
+
+test("keeps a row gap's room under the last row by default", async () => {
+  const { under, gap } = await spaceUnderLastRow(undefined);
+
+  expect(under).toBe(gap);
+});
+
+test("ends at the last row when asked to drop the gap under it", async () => {
+  const { under } = await spaceUnderLastRow("dropped");
+
+  expect(under).toBe(0);
 });
 
 function rowsSizeWhenFirstDrawn(frame: HTMLElement): Promise<string> {
