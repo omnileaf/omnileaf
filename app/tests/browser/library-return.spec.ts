@@ -548,6 +548,43 @@ test.describe(
         });
       }
 
+      for (const { change, shown, gone } of [
+        { change: "added", shown: [LATER.name, SOON.name], gone: [] },
+        { change: "renamed", shown: [SOMEDAY], gone: [LATER.name] },
+        { change: "removed", shown: [], gone: [LATER.name] },
+      ] as const) {
+        test(`shows a category ${change} while away once the Library has read itself again, holding the opened series in place`, async ({
+          page,
+        }) => {
+          await page.goto("/");
+          await libraryAtRest(page);
+          await scrollLibraryDown(page);
+          const opened = await openSeriesInView(page);
+          categoryChange = change;
+
+          const frames = await framesComingBack(page, goBackInHistory);
+
+          expect(
+            frames.filter((frame) => frame.skeletonTiles > 0),
+            describeFrames(frames),
+          ).toEqual([]);
+          for (const name of shown) {
+            await expect(
+              page.getByRole("tab", { name, exact: true }),
+            ).toBeAttached();
+          }
+          for (const name of gone) {
+            await expect(
+              page.getByRole("tab", { name, exact: true }),
+            ).toHaveCount(0);
+          }
+          await expect
+            .poll(async () =>
+              Math.abs((await cardTop(page, opened.href)) - opened.top),
+            )
+            .toBeLessThanOrEqual(SLACK_PX);
+        });
+      }
     });
 
     test.describe("after hiding 18+ series in Settings", () => {
