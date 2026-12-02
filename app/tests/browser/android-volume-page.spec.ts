@@ -15,6 +15,7 @@ import {
   setTextScale,
   sidewaysOverflow,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 import {
   CommandFailure,
@@ -36,6 +37,7 @@ const SERIES_FOLDER = "Sample Comics";
 const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
 const SHOW_FAILED = "Couldn’t open the folder. Try again.";
+const PLACE_LINE_PX = 20;
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -150,6 +152,22 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     );
 
     expect(card.y - (cover.y + cover.height)).toBeCloseTo(16, 0);
+  });
+
+  test("puts Continue 256px down, 188px tall with its place on one line", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    const card = page.getByRole("region", { name: "Continue", exact: true });
+
+    const box = await boxOf(card);
+    const place = await boxOf(
+      card.getByText("Volume 2 · Chapter 6, page 11 of 28", { exact: true }),
+    );
+    const extraPlaceLines = Math.round(place.height / PLACE_LINE_PX) - 1;
+
+    expect(box.y).toBeCloseTo(256, 0);
+    expect(box.height - extraPlaceLines * PLACE_LINE_PX).toBeCloseTo(188, 0);
   });
 
   test("draws the link to its series in the accent without an underline", async ({
@@ -273,6 +291,44 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     const list = await boxOf(page.getByRole("list", { name: "Books" }));
 
     expect(list.y - (sort.y + sort.height)).toBeCloseTo(16, 0);
+  });
+
+  test("starts its first chapter's row 84px under Continue, its title and summary centred in it", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+
+    const card = await boxOf(
+      page.getByRole("region", { name: "Continue", exact: true }),
+    );
+    const first = chapterRows(page).first();
+    const row = await boxOf(first);
+    const text = await boxOf(first.locator('[data-slot="item-content"]'));
+
+    expect(row.y - (card.y + card.height)).toBeCloseTo(84, 0);
+    expect(row.height).toBeCloseTo(72, 0);
+    expect(
+      Math.abs(text.y + text.height / 2 - (row.y + row.height / 2)),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  test("draws its heading row's icons muted and each chapter's More at x 338", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    const muted = await tokenColour(page, "--color-muted");
+
+    for (const name of ["Find a book", "Sort: In order"]) {
+      await expect(page.getByRole("button", { name })).toHaveCSS(
+        "color",
+        muted,
+      );
+    }
+    const more = await boxOf(
+      page.getByRole("button", { name: "More for Volume 2 · Chapter 5" }),
+    );
+    expect(more.x).toBeCloseTo(338, 0);
+    expect(more.width).toBeCloseTo(40, 0);
   });
 
   test("draws no progress bars on its chapters while they're being picked", async ({
