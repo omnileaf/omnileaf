@@ -1010,7 +1010,6 @@ export type ScanEnded = {
 	failure: ScanFailure | null,
 };
 
-/**  The failures a scan can end in, each named as the interface's error code for it. */
 export type ScanFailure = "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "internal";
 
 export type ScanStep<Finished> = { kind: "running"; count: ScanCount } | { kind: "finished"; result: Finished } | { kind: "failed"; failure: ScanFailure };

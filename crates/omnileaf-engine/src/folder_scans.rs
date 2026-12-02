@@ -92,7 +92,6 @@ pub enum ScanCount {
 
 const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: 0 };
 
-/// The failures a scan can end in, each named as the interface's error code for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ScanFailure {
@@ -323,7 +322,6 @@ pub(crate) fn rescanning(folder: FolderId) -> ScanTask {
     }
 }
 
-/// Reports a scan as failed when dropped before it ends, so a scan that panics never stays running.
 pub(crate) struct ScanHandle {
     scans: FolderScans,
     scan: ScanId,
