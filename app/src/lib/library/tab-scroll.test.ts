@@ -22,3 +22,14 @@ test("forgets every tab's place at once", () => {
 
   expect(scroll.recall("manga")).toBe(0);
 });
+
+test("lands a tab left at its place that far below the covers' top", () => {
+  const scroll = new TabScroll();
+  scroll.remember("manga", 640);
+
+  expect(scroll.landingTop("manga", 180)).toBe(820);
+});
+
+test("lands a tab nobody scrolled at the very top, above the covers", () => {
+  expect(new TabScroll().landingTop("manga", 180)).toBe(0);
+});

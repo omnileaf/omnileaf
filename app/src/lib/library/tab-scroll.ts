@@ -13,6 +13,11 @@ export class TabScroll {
     return this.#tops.get(tab) ?? 0;
   }
 
+  landingTop(tab: string, coversTop: number): number {
+    const left = this.recall(tab);
+    return left === 0 ? 0 : coversTop + left;
+  }
+
   kept(): ReadonlyMap<string, number> {
     return new Map(this.#tops);
   }
