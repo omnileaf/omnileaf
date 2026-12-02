@@ -160,10 +160,10 @@
     if (main === undefined) {
       return;
     }
-    if (landedOn !== undefined) {
-      stopHoldingScroll = holdScrollTop(main, landedOn);
-    } else if (restored !== undefined) {
+    if (restored !== undefined) {
       stopHoldingScroll = holdScrollPlace(main, restored);
+    } else if (landedOn !== undefined) {
+      stopHoldingScroll = holdScrollTop(main, landedOn);
     } else if (isNewScreen(navigation)) {
       main.scrollTop = 0;
     }

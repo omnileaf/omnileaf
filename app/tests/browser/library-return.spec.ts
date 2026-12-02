@@ -48,6 +48,10 @@ const POPSTATE_LAG_MS = 20;
 const SERIES_ANSWER_HELD_MS = 600;
 const LONG_LIBRARY = 300;
 const LATER = { id: "later", name: "Later" } as const;
+const SOON = { id: "soon", name: "Soon" } as const;
+const SOMEDAY = "Someday";
+const IPHONE_SWIPE_PROGRESS = 0.7;
+const backSwipes = new BackSwipes();
 const ADDED_TITLE = "Sample Series 00";
 const HELD_FRAMES = 10;
 const GESTURE_PROGRESS = 0.6;
@@ -155,6 +159,13 @@ async function tapBack(page: Page, session: CDPSession): Promise<void> {
   await touch(session, page.getByRole("link", { name: "Back to the library" }));
 }
 
+async function swipeBackOnAnIphone(): Promise<void> {
+  await backSwipes.send(
+    { kind: "moved", progress: IPHONE_SWIPE_PROGRESS },
+    { kind: "released", progress: IPHONE_SWIPE_PROGRESS, velocity: 0 },
+  );
+}
+
 async function goBackInHistory(page: Page): Promise<void> {
   await page.evaluate(() => {
     history.back();
@@ -245,6 +256,46 @@ function withEmptyCategory(backend: FakeBackend): FakeBackend {
   };
 }
 
+type CategoryChange = "added" | "renamed" | "removed";
+
+type WireCategory = Awaited<
+  ReturnType<FakeBackend["libraryCategories"]>
+>[number];
+
+let categoryChange: CategoryChange | undefined;
+
+function withCategoriesChangedOnceAsked(backend: FakeBackend): FakeBackend {
+  const changed = {
+    added: (categories) => [...categories, SOON],
+    renamed: (categories) =>
+      categories.map((category) =>
+        category.id === LATER.id ? { ...category, name: SOMEDAY } : category,
+      ),
+    removed: (categories) =>
+      categories.filter((category) => category.id !== LATER.id),
+  } satisfies Record<
+    CategoryChange,
+    (categories: readonly WireCategory[]) => readonly WireCategory[]
+  >;
+  return {
+    ...backend,
+    libraryCategories: async () => {
+      const categories = await backend.libraryCategories();
+      return categoryChange === undefined
+        ? categories
+        : [...changed[categoryChange](categories)];
+    },
+    categorySeries: (category, ...asked) =>
+      category === SOON.id
+        ? { series: [], next: null }
+        : backend.categorySeries(category, ...asked),
+    categorySeriesCount: (category, ...asked) =>
+      category === SOON.id
+        ? 0
+        : backend.categorySeriesCount(category, ...asked),
+  };
+}
+
 type SeriesChange = "added" | "removed";
 
 let seriesChange: SeriesChange | undefined;
@@ -292,6 +343,8 @@ test.describe(
     test.beforeEach(async ({ browserName, page }) => {
       test.skip(browserName !== "chromium", "frames under a slowed CPU");
       seriesChange = undefined;
+      categoryChange = undefined;
+      backSwipes.forget();
       await page.setViewportSize(PHONE);
       await watchLibraryFrames(page);
     });
@@ -299,7 +352,14 @@ test.describe(
     test.describe("with the sample library", () => {
       test.use({
         backend: answeringLikeAPhone(
-          withEmptyCategory(withSeriesChangedOnceAsked(SAMPLE)),
+          withCategoriesChangedOnceAsked(
+            withEmptyCategory(
+              withSeriesChangedOnceAsked({
+                ...SAMPLE,
+                watchBackSwipes: backSwipes.watch,
+              }),
+            ),
+          ),
         ),
       });
 
@@ -444,32 +504,50 @@ test.describe(
         ).toEqual([]);
       });
 
-      for (const change of ["added", "removed"] as const) {
-        test(`shows a series ${change} while away once the Library has read itself again, holding the opened series in place`, async ({
-          page,
-        }) => {
-          await page.goto("/");
-          await libraryAtRest(page);
-          await scrollLibraryDown(page);
-          const left = await libraryFrameNow(page);
-          const opened = await openSeriesInView(page);
-          seriesChange = change;
+      for (const { way, platform, comeBack } of [
+        {
+          way: "a history back",
+          platform: "android",
+          comeBack: goBackInHistory,
+        },
+        {
+          way: "a swipe back on an iPhone",
+          platform: "ios",
+          comeBack: swipeBackOnAnIphone,
+        },
+      ] as const) {
+        test.describe(`coming back by ${way}`, () => {
+          test.use({ platform });
 
-          const frames = await framesComingBack(page, goBackInHistory);
+          for (const change of ["added", "removed"] as const) {
+            test(`shows a series ${change} while away once the Library has read itself again, holding the opened series in place`, async ({
+              page,
+            }) => {
+              await page.goto("/");
+              await libraryAtRest(page);
+              await scrollLibraryDown(page);
+              const left = await libraryFrameNow(page);
+              const opened = await openSeriesInView(page);
+              seriesChange = change;
 
-          expect(
-            frames.filter((frame) => frame.skeletonTiles > 0),
-            describeFrames(frames),
-          ).toEqual([]);
-          expect(frames.at(0)?.count).toBe(left.count);
-          expect(frames.at(-1)?.count).not.toBe(left.count);
-          await expect
-            .poll(async () =>
-              Math.abs((await cardTop(page, opened.href)) - opened.top),
-            )
-            .toBeLessThanOrEqual(SLACK_PX);
+              const frames = await framesComingBack(page, comeBack);
+
+              expect(
+                frames.filter((frame) => frame.skeletonTiles > 0),
+                describeFrames(frames),
+              ).toEqual([]);
+              expect(frames.at(0)?.count).toBe(left.count);
+              expect(frames.at(-1)?.count).not.toBe(left.count);
+              await expect
+                .poll(async () =>
+                  Math.abs((await cardTop(page, opened.href)) - opened.top),
+                )
+                .toBeLessThanOrEqual(SLACK_PX);
+            });
+          }
         });
       }
+
     });
 
     test.describe("after hiding 18+ series in Settings", () => {
@@ -585,8 +663,6 @@ test.describe(
 
 const heldAnswers: HeldReads = { isHolding: false, waiting: [] };
 const heldLibrary = freshSampleLibraryOn("android");
-const backSwipes = new BackSwipes();
-
 async function swipeBack(page: Page): Promise<void> {
   await backSwipes.send(started(), moved(GESTURE_PROGRESS));
   await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
