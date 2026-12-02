@@ -3,6 +3,10 @@
   import { Dialog } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
 
+  import {
+    ANDROID_PHONE_COUNT_BADGE,
+    Badge,
+  } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
@@ -19,7 +23,6 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import { ANDROID_PHONE_BADGE } from "#lib/problems/attention-look.ts";
 
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
@@ -165,15 +168,16 @@
           <span class="relative flex">
             <Icon name="list-filter" />
             {#if filtersCount > 0}
-              <span
+              <Badge
+                look="count"
                 aria-hidden="true"
                 class={[
                   "absolute inset-s-1/2 -inset-bs-2xs",
-                  ANDROID_PHONE_BADGE,
+                  ANDROID_PHONE_COUNT_BADGE,
                 ]}
               >
                 {numbers.format(filtersCount)}
-              </span>
+              </Badge>
             {/if}
           </span>
         {:else}
