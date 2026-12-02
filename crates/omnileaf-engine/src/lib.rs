@@ -121,7 +121,7 @@ pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDis
 pub use file_type::FileType;
 pub use folder_scans::{
     FolderBeingAdded, FolderScanState, FolderScans, ResultKept, ScanCount, ScanEnded, ScanFailure,
-    ScanId, ScanStep, ScanTask,
+    ScanId, ScanStep, ScanTask, StartedBy,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};

@@ -43,7 +43,7 @@ use crate::{
     home_folder::{self, ChosenHome, ChosenHomeFolder, HomeMoved},
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
-    library_events::{FolderScanChanged, LibraryChanged, ReadingSaved},
+    library_events::{FolderScanChanged, FolderScansReplaced, LibraryChanged, ReadingSaved},
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
     problem_reporting::{self, ShownProblemReport},
@@ -258,6 +258,7 @@ pub(crate) fn builder() -> Builder<Wry> {
         .events(collect_events![
             FileOpenRequested,
             FolderScanChanged,
+            FolderScansReplaced,
             LibraryChanged,
             ReadingSaved,
             TrayItemChosen
@@ -385,7 +386,7 @@ async fn add_opened_book_folder(
     library: State<'_, Library>,
     book: BookId,
 ) -> Result<FolderScan, IpcError> {
-    Ok(library.add_opened_book_folder(book, |_| {}).await?)
+    Ok(library.add_opened_book_folder(book).await?)
 }
 
 #[tauri::command]
@@ -417,7 +418,7 @@ async fn relocate_library_folder(
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let relocated = library.relocate_folder(id, folder, |_| {}).await?;
+    let relocated = library.relocate_folder(id, folder).await?;
     #[cfg(target_os = "macos")]
     crate::folder_share::remember_shares(&library).await;
     Ok(Some(relocated))

@@ -2,8 +2,6 @@
   import { EyeOff, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import {
     type AdultContent,
     type AdultTreatment,
@@ -87,9 +85,6 @@
     {notices}
     usesStandIns={screenshotMode.isOn}
     platform={data.appInfo.platform}
-    onShowBooks={() => {
-      void goto(resolve("/(app)"));
-    }}
   />
   {#if android.isOn}
     <div data-settings-group>

@@ -125,7 +125,7 @@ async fn rescans_an_unchanged_library_of_1_000_books_within_300_ms() {
         .run(
             async |_| (),
             async |()| {
-                let rescan = library.rescan_folder(folder, |_| {}).await.unwrap();
+                let rescan = library.rescan_folder(folder).await.unwrap();
                 assert_eq!(
                     rescan.outcome,
                     RescanOutcome::Rescanned(FileChanges::default())
@@ -187,7 +187,7 @@ async fn rescans_1_000_books_with_300_removed_but_still_on_disk_within_300_ms() 
         .run(
             async |_| (),
             async |()| {
-                let rescan = library.rescan_folder(folder, |_| {}).await.unwrap();
+                let rescan = library.rescan_folder(folder).await.unwrap();
                 assert_eq!(
                     rescan.outcome,
                     RescanOutcome::Rescanned(FileChanges::default())

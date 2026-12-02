@@ -10,6 +10,7 @@ import {
   type FolderScanFollower,
   type FolderScanSource,
   followFolderScans,
+  type Heard,
   type ScanId,
 } from "./folder-scans";
 import { Rescans } from "./rescans.svelte";
@@ -63,7 +64,7 @@ function rescanOf(
 class HeldSource implements FolderScanSource {
   readonly asked: string[] = [];
   readonly forgotten: ScanId[][] = [];
-  told: (state: FolderScanState) => void = () => undefined;
+  told: (heard: Heard) => void = () => undefined;
   #listening = Promise.withResolvers<undefined>();
   #reading = Promise.withResolvers<readonly FolderScanState[]>();
 
@@ -73,11 +74,11 @@ class HeldSource implements FolderScanSource {
   };
 
   readonly listen = async (
-    onState: (state: FolderScanState) => void,
+    onHeard: (heard: Heard) => void,
   ): Promise<() => void> => {
     this.asked.push("listen");
     await this.#listening.promise;
-    this.told = onState;
+    this.told = onHeard;
     return () => {
       this.asked.push("unlisten");
     };
@@ -103,6 +104,10 @@ class HeardStates implements FolderScanFollower {
 
   follow(state: FolderScanState): void {
     this.heard.push(state);
+  }
+
+  heardAll(states: readonly FolderScanState[]): void {
+    this.heard.push(...states);
   }
 }
 
@@ -170,8 +175,8 @@ test("asks for the list again once per ended scan it hears and once per read", a
   ]);
   await settled();
 
-  source.told(rescanOf(COMICS, 3, 4, READING));
-  source.told(rescanOf(COMICS, 3, 5, UP_TO_DATE));
+  source.told({ kind: "one", state: rescanOf(COMICS, 3, 4, READING) });
+  source.told({ kind: "one", state: rescanOf(COMICS, 3, 5, UP_TO_DATE) });
 
   expect(reloads).toBe(2);
 });
@@ -216,4 +221,23 @@ test("marks only the ended rescans it showed as shown", () => {
   rescans.follow(rescanOf(COMICS, 2, 3, READING));
 
   expect(rescans.finishedShown).toEqual([1]);
+});
+
+test("ends a rescan it showed running once a full list no longer has it", () => {
+  const rescans = rescansOf(COMICS);
+  rescans.follow(rescanOf(COMICS, 1, 1, READING));
+
+  rescans.heardAll([]);
+
+  expect([rescans.status.kind, rescans.isBusy]).toEqual(["idle", false]);
+});
+
+test("keeps a rescan it shows running while a full list still has it", () => {
+  const rescans = rescansOf(COMICS);
+  const running = rescanOf(COMICS, 1, 1, READING);
+  rescans.follow(running);
+
+  rescans.heardAll([running]);
+
+  expect(rescans.status.kind).toBe("reading");
 });

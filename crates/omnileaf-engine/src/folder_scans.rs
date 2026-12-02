@@ -5,7 +5,8 @@ use specta::{Type, Types, datatype::DataType};
 use tokio::sync::broadcast;
 
 use crate::{
-    FolderId, FolderRescan, FolderScan, LibraryError, ScanProgress, ipc_brand::branded_number,
+    FolderId, FolderRescan, FolderScan, LibraryError, ScanProgress, describe_error,
+    ipc_brand::branded_number,
 };
 
 const SCAN_STATE_BACKLOG: usize = 64;
@@ -59,6 +60,7 @@ pub struct FolderScanState {
 )]
 pub enum ScanTask {
     Adding {
+        started_by: StartedBy,
         being_added: Option<FolderBeingAdded>,
         step: ScanStep<FolderScan>,
     },
@@ -66,6 +68,13 @@ pub enum ScanTask {
         folder: FolderId,
         step: ScanStep<FolderRescan>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StartedBy {
+    Page,
+    App,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -304,8 +313,32 @@ impl FolderScans {
     }
 }
 
-pub(crate) fn adding() -> ScanTask {
+#[derive(Clone, Copy)]
+pub(crate) enum ScanStarter {
+    Page(ResultKept),
+    App,
+}
+
+impl ScanStarter {
+    pub(crate) fn kept(self) -> ResultKept {
+        match self {
+            Self::Page(kept) => kept,
+            Self::App => ResultKept::Never,
+        }
+    }
+
+    pub(crate) fn adding(self) -> ScanTask {
+        let started_by = match self {
+            Self::Page(_) => StartedBy::Page,
+            Self::App => StartedBy::App,
+        };
+        adding(started_by)
+    }
+}
+
+pub(crate) fn adding(started_by: StartedBy) -> ScanTask {
     ScanTask::Adding {
+        started_by,
         being_added: None,
         step: ScanStep::Running {
             count: NOTHING_FOUND_YET,
@@ -363,10 +396,13 @@ impl ScanHandle {
 }
 
 fn failure_of<T>(result: &Result<T, LibraryError>) -> ScanFailure {
-    result
-        .as_ref()
-        .err()
-        .map_or(ScanFailure::Internal, ScanFailure::from)
+    match result {
+        Ok(_) => ScanFailure::Internal,
+        Err(error) => {
+            tracing::warn!(error = %describe_error(error), "a folder's scan failed");
+            ScanFailure::from(error)
+        }
+    }
 }
 
 impl Drop for ScanHandle {
@@ -462,7 +498,7 @@ mod tests {
     #[test]
     fn never_forgets_a_scan_still_running() {
         let scans = FolderScans::default();
-        let scan = scans.start(adding(), ResultKept::UntilForgotten);
+        let scan = scans.start(adding(StartedBy::Page), ResultKept::UntilForgotten);
 
         scans.forget(&[scan.id()]);
 
@@ -492,7 +528,7 @@ mod tests {
     #[test]
     fn fails_a_scan_dropped_before_it_ends() {
         let scans = FolderScans::default();
-        let scan = scans.start(adding(), ResultKept::UntilForgotten);
+        let scan = scans.start(adding(StartedBy::Page), ResultKept::UntilForgotten);
 
         drop(scan);
 
@@ -524,7 +560,7 @@ mod tests {
     #[test]
     fn keeps_the_name_of_a_folder_being_added_while_it_is_counted() {
         let scans = FolderScans::default();
-        let scan = scans.start(adding(), ResultKept::Never);
+        let scan = scans.start(adding(StartedBy::Page), ResultKept::Never);
         scan.step(&ScanProgress::Adding {
             name: "Sample Comics".to_owned(),
             location: "/media/Sample Comics".to_owned(),
@@ -537,6 +573,7 @@ mod tests {
             ScanTask::Adding {
                 being_added: Some(FolderBeingAdded { name, .. }),
                 step: ScanStep::Running { .. },
+                ..
             } if name == "Sample Comics"
         ));
     }
@@ -545,7 +582,7 @@ mod tests {
     fn numbers_every_change_after_the_one_before() {
         let scans = FolderScans::default();
         let mut told = scans.subscribe();
-        let first = scans.start(adding(), ResultKept::Never);
+        let first = scans.start(adding(StartedBy::Page), ResultKept::Never);
         let second = scans.start(rescanning(folder("2")), ResultKept::Never);
 
         first.step(&reading(1));

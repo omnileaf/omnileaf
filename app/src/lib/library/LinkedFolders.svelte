@@ -48,7 +48,6 @@
     addArea,
     addPlacement = "card",
     countingLook = "words",
-    onShowBooks,
   }: {
     platform: Platform;
     folders: LibraryFolders;
@@ -63,7 +62,6 @@
     usesStandIns: boolean;
     hint?: Snippet | undefined;
     addArea?: Snippet | undefined;
-    onShowBooks?: (() => void) | undefined;
     addPlacement?: "card" | "below-list" | "none";
     countingLook?: CountingLook;
   } = $props();
@@ -381,9 +379,7 @@
   >
     <FolderNotice
       {adding}
-      {notices}
       {usesStandIns}
-      onShow={onShowBooks}
       onDismissed={() => {
         addButton?.focus();
       }}

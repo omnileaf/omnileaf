@@ -123,7 +123,7 @@ async fn reads_the_books_of_the_tree_the_home_folder_moved_to() {
     let library = open_reading(app_storage.path(), &trees).await;
     let moved = library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
 
-    let rescan = library.rescan_folder(moved, |_| {}).await.unwrap();
+    let rescan = library.rescan_folder(moved).await.unwrap();
 
     assert!(matches!(rescan.outcome, RescanOutcome::Rescanned(_)));
     assert_eq!(
@@ -138,7 +138,7 @@ async fn keeps_the_tree_as_the_home_folder_when_the_library_opens_again() {
     let trees = TreeOfFolder::new("tree-home-reopen-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     let moved = library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
-    library.rescan_folder(moved, |_| {}).await.unwrap();
+    library.rescan_folder(moved).await.unwrap();
     drop(library);
 
     let reopened = open_reading(app_storage.path(), &trees).await;
@@ -159,7 +159,7 @@ async fn keeps_the_books_left_in_app_storage_as_a_linked_folder() {
     let trees = TreeOfFolder::new("tree-home-left-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     let old_home = home(&library).await;
-    library.rescan_folder(old_home.id, |_| {}).await.unwrap();
+    library.rescan_folder(old_home.id).await.unwrap();
 
     library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
 
@@ -189,7 +189,7 @@ async fn keeps_the_books_of_the_tree_it_moved_away_from_as_a_linked_folder() {
     let trees = TreeOfFolder::new("tree-home-switch-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     let first = library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
-    library.rescan_folder(first, |_| {}).await.unwrap();
+    library.rescan_folder(first).await.unwrap();
 
     let second = library.move_home_to_tree(tree(MANGA_TREE)).await.unwrap();
 
@@ -221,10 +221,10 @@ async fn keeps_the_books_of_a_home_tree_it_lost_access_to() {
     let trees = TreeOfFolder::new("tree-home-lost-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     let moved = library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
-    library.rescan_folder(moved, |_| {}).await.unwrap();
+    library.rescan_folder(moved).await.unwrap();
     trees.lose_access();
 
-    let rescan = library.rescan_folder(moved, |_| {}).await.unwrap();
+    let rescan = library.rescan_folder(moved).await.unwrap();
 
     assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
     assert!(!home(&library).await.is_available);
@@ -240,12 +240,12 @@ async fn keeps_the_books_of_a_home_tree_that_lists_empty() {
     let trees = TreeOfFolder::new("tree-home-unplugged-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     let moved = library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
-    library.rescan_folder(moved, |_| {}).await.unwrap();
+    library.rescan_folder(moved).await.unwrap();
     let shelf = trees.scratch.path().join(SAMPLE_LIBRARY_NAME);
     fs::remove_dir_all(&shelf).unwrap();
     fs::create_dir(&shelf).unwrap();
 
-    let rescan = library.rescan_folder(moved, |_| {}).await.unwrap();
+    let rescan = library.rescan_folder(moved).await.unwrap();
 
     assert_eq!(rescan.outcome, RescanOutcome::FoundEmpty);
     assert_eq!(

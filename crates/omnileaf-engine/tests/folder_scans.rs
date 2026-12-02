@@ -14,7 +14,8 @@ mod support;
 mod told_scans;
 
 use books::write_book;
-use omnileaf_engine::{Library, ResultKept, ScanFailure};
+use omnileaf_engine::{Library, ResultKept, ScanFailure, ScanTask, StartedBy};
+use omnileaf_testkit::CapturedLog;
 use scanned::Scanned;
 use support::{FixedClock, ScratchFolder};
 use told_scans::{Ended, scans_ended};
@@ -90,11 +91,7 @@ async fn tells_of_a_folder_being_rescanned_until_it_is_read_and_keeps_nothing() 
     let (scanned, _, _) = Scanned::folder("scans-rescan", comics.path()).await;
     let mut told = scanned.library.folder_scans().subscribe();
 
-    scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(scans_ended(&mut told), [Ended::Rescanned(scanned.id)]);
     assert_eq!(scanned.library.folder_scans().current(), []);
@@ -155,4 +152,48 @@ async fn tells_of_a_rescan_of_a_folder_no_longer_in_the_library() {
             Some(ScanFailure::FolderNotFound)
         )
     );
+}
+
+#[tokio::test]
+async fn logs_why_a_scan_failed() {
+    let (library, home) = empty_library("scans-failure-logged").await;
+    let log = CapturedLog::default();
+    let _capturing = log.capture();
+
+    library
+        .add_folder_followed(home.path().join("nowhere"), ResultKept::UntilForgotten)
+        .await;
+
+    let warnings = log.warnings();
+    assert!(
+        warnings
+            .iter()
+            .any(|line| line.contains("a folder's scan failed") && line.contains("nowhere")),
+        "{warnings:#?}"
+    );
+}
+
+#[tokio::test]
+async fn tells_whether_a_page_or_the_app_itself_started_an_add() {
+    let (library, _home) = empty_library("scans-started-by").await;
+    let picked = comics("scans-started-by-picked");
+    let dropped = comics("scans-started-by-dropped");
+    let mut told = library.folder_scans().subscribe();
+
+    library
+        .add_folder_followed(picked.path().to_path_buf(), ResultKept::Never)
+        .await;
+    library
+        .add_folder(dropped.path().to_path_buf(), |_| {})
+        .await
+        .unwrap();
+
+    let mut starters: Vec<StartedBy> = std::iter::from_fn(|| told.try_recv().ok())
+        .filter_map(|state| match state.task {
+            ScanTask::Adding { started_by, .. } => Some(started_by),
+            ScanTask::Rescanning { .. } => None,
+        })
+        .collect();
+    starters.dedup();
+    assert_eq!(starters, [StartedBy::Page, StartedBy::App]);
 }

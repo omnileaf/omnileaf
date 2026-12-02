@@ -264,6 +264,7 @@ export const commands = {
 export const events = {
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
+	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
 	readingSaved: makeEvent<ReadingSaved>("reading-saved"),
 	trayItemChosen: makeEvent<TrayItemChosen>("tray-item-chosen"),
@@ -591,6 +592,8 @@ export type FolderScanState = {
 	revision: number,
 	task: ScanTask,
 };
+
+export type FolderScansReplaced = FolderScanState[];
 
 export type FoundLibrary = {
 	series: number,
@@ -1014,7 +1017,7 @@ export type ScanFailure = "folderUnreadable" | "folderNotFound" | "folderAlready
 
 export type ScanStep<Finished> = { kind: "running"; count: ScanCount } | { kind: "finished"; result: Finished } | { kind: "failed"; failure: ScanFailure };
 
-export type ScanTask = { kind: "adding"; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
+export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */
@@ -1205,6 +1208,8 @@ export type SpellingSuggestion = {
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
 };
+
+export type StartedBy = "page" | "app";
 
 /**  Byte counts cross as plain numbers, which hold the size of any disk exactly. */
 export type StorageUse = {

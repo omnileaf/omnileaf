@@ -4,7 +4,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { CountingLook } from "./counting-look";
-  import type { FolderOutcome } from "./folder-adding.svelte";
+  import type { FolderOutcome } from "./followed-add.svelte";
   import type { RescanStatus } from "./rescans.svelte";
   import { scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";

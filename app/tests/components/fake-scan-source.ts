@@ -13,10 +13,14 @@ import {
   type ScanReport,
 } from "#lib/ipc/fake-folder-scans.ts";
 import type { AddFolder } from "#lib/library/add-folder.ts";
-import type { FolderScanSource, ScanId } from "#lib/library/folder-scans.ts";
+import type {
+  FolderScanSource,
+  Heard,
+  ScanId,
+} from "#lib/library/folder-scans.ts";
 import type { RescanFolder } from "#lib/library/rescan-folder.ts";
 
-type Listener = (state: FolderScanState) => void;
+type Listener = (heard: Heard) => void;
 
 function asSent(state: FakeScanState): FolderScanState {
   return state as FolderScanState;
@@ -30,7 +34,7 @@ export class FakeScanSource implements FolderScanSource {
   readonly #listeners = new Set<Listener>();
   readonly scans = new FakeFolderScans((state) => {
     for (const listener of this.#listeners) {
-      listener(asSent(state));
+      listener({ kind: "one", state: asSent(state) });
     }
   });
 
@@ -48,6 +52,13 @@ export class FakeScanSource implements FolderScanSource {
     this.scans.forget(scans);
     return Promise.resolve();
   };
+
+  tellAll(): void {
+    const states = this.scans.list().map(asSent);
+    for (const listener of this.#listeners) {
+      listener({ kind: "all", states });
+    }
+  }
 
   clear(): void {
     this.scans.clear();

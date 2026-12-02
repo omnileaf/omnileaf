@@ -14,8 +14,8 @@ use specta::Type;
 use tokio::task::spawn_blocking;
 
 use crate::{
-    BookId, FileType, FolderScan, Library, LibraryError, ScanProgress,
-    file_in_storage::FileInStorage, library_layout::folder_name,
+    BookId, FileType, FolderScan, Library, LibraryError, file_in_storage::FileInStorage,
+    library_layout::folder_name,
 };
 
 /// A book the reader opened from a file outside the library, which the library doesn't list.
@@ -137,11 +137,7 @@ impl Library {
     }
 
     /// Fails with [`LibraryError::BookNotFound`] for a book with no folder outside the library to add, such as one the library holds or a document handed over by Android.
-    pub async fn add_opened_book_folder(
-        &self,
-        book: BookId,
-        on_progress: impl FnMut(ScanProgress) + Send,
-    ) -> Result<FolderScan, LibraryError> {
+    pub async fn add_opened_book_folder(&self, book: BookId) -> Result<FolderScan, LibraryError> {
         let folder = self
             .opened_files
             .lock()
@@ -149,7 +145,7 @@ impl Library {
             .get(&book.0)
             .and_then(|opened| opened.folder.clone())
             .ok_or(LibraryError::BookNotFound { id: book })?;
-        self.add_folder(folder, on_progress).await
+        self.add_folder(folder, |_| {}).await
     }
 
     pub(crate) async fn opened_file_to_read(&self, book: StoredBookId) -> Option<BookToRead> {

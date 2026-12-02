@@ -133,10 +133,7 @@ impl Running {
     }
 
     async fn wait_for_the_check_under_way(&self) {
-        self.library
-            .rescan_folder(self.linked, |_| {})
-            .await
-            .unwrap();
+        self.library.rescan_folder(self.linked).await.unwrap();
     }
 
     fn outcome_of_linked(&self, rescans: &[FolderRescan]) -> Option<RescanOutcome> {
@@ -269,11 +266,7 @@ async fn keeps_to_the_schedule_when_a_folder_is_rescanned_by_hand() {
     running
         .clock
         .advance(RESCAN_EVERY.saturating_sub(JUST_BEFORE));
-    running
-        .library
-        .rescan_folder(running.linked, |_| {})
-        .await
-        .unwrap();
+    running.library.rescan_folder(running.linked).await.unwrap();
     running.clock.advance(JUST_BEFORE);
 
     let rescans = running.rescan_due().await;

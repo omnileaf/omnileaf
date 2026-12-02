@@ -91,6 +91,16 @@ export class Rescans implements FolderScanFollower {
     this.#show(folder, state.task);
   }
 
+  heardAll(states: readonly FolderScanState[]): void {
+    const { status } = this;
+    if (
+      this.#shown.isRunningMissingFrom(states) &&
+      (status.kind === "finding" || status.kind === "reading")
+    ) {
+      this.status = { kind: "idle" };
+    }
+  }
+
   #leave({ folder, step }: Rescanning): void {
     const isShowingIt =
       this.status.kind !== "idle" && this.status.folder.id === folder;

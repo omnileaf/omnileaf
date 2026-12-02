@@ -84,7 +84,7 @@ impl Shelf {
         let rescan = self
             .scanned
             .library
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
         assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
@@ -367,7 +367,7 @@ async fn tells_of_a_moved_folder_being_read_where_it_went() {
     shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 
@@ -382,7 +382,7 @@ async fn finds_a_moved_folder_where_it_went() {
     let rescan = shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 
@@ -434,7 +434,7 @@ async fn lists_them_as_connected_when_the_folder_is_found_where_it_moved() {
     shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 

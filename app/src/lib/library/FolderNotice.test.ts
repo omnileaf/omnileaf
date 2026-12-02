@@ -21,6 +21,7 @@ import type { AddFolder } from "./add-folder";
 import "../../app.css";
 
 import AddFolderButton from "./AddFolderButton.svelte";
+import AddingToasts from "./AddingToasts.svelte";
 import { FolderAdding } from "./folder-adding.svelte";
 import { followFolderScans } from "./folder-scans";
 import FolderNotice from "./FolderNotice.svelte";
@@ -136,12 +137,16 @@ async function renderWith(
   await render(AddFolderButton, { adding, placement: "empty-state" });
   const notice = await render(FolderNotice, {
     adding,
-    notices,
     usesStandIns,
-    onShow,
     onDismissed: () => {
       dismissals.count += 1;
     },
+  });
+  await render(AddingToasts, {
+    source: scanSource,
+    notices,
+    usesStandIns,
+    showBooks: () => onShow,
   });
   await render(Toasts, { notices, platform: "linux", theme: "light" });
   return {
@@ -427,13 +432,12 @@ test.each(["light", "dark"] as const)(
 );
 
 test("keeps one toast when the page swaps in another notice for the same scan", async () => {
-  const { button, notices, adding } = await renderWith(answering(scanned({})));
+  const { button, adding } = await renderWith(answering(scanned({})));
   await button.click();
   await expect.element(toastSaying("Added 7 books")).toBeVisible();
 
   await render(FolderNotice, {
     adding,
-    notices,
     usesStandIns: false,
     onDismissed: () => undefined,
   });

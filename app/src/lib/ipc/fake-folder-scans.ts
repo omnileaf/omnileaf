@@ -1,4 +1,9 @@
-import type { ResultKept, ScanCount, ScanFailure } from "./bindings.ts";
+import type {
+  ResultKept,
+  ScanCount,
+  ScanFailure,
+  StartedBy,
+} from "./bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 
 type Answered<Name extends keyof FakeBackend> = Awaited<
@@ -75,9 +80,10 @@ export class FakeFolderScans {
   async add(
     kept: ResultKept,
     read: (report: ScanReport) => Promise<FakeAdded | ScanFailure>,
+    startedBy: StartedBy = "page",
   ): Promise<FakeScanEnded> {
     const scan = await this.#start(
-      { kind: "adding", beingAdded: null, step: NOTHING_FOUND_YET },
+      { kind: "adding", startedBy, beingAdded: null, step: NOTHING_FOUND_YET },
       kept,
     );
     const ended = endOf(

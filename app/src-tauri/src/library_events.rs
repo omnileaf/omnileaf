@@ -12,6 +12,16 @@ pub(crate) struct LibraryChanged;
 #[serde(transparent)]
 pub(crate) struct FolderScanChanged(FolderScanState);
 
+#[derive(Clone, Debug, Serialize, Type, Event)]
+#[serde(transparent)]
+pub(crate) struct FolderScansReplaced(Vec<FolderScanState>);
+
+#[derive(Debug, PartialEq, Eq)]
+enum ScansTold {
+    One(FolderScanState),
+    All(Vec<FolderScanState>),
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
 pub(crate) struct ReadingSaved {
     book: BookId,
@@ -68,19 +78,53 @@ async fn forward_saves(
 
 async fn forward_scans(app: AppHandle, scans: FolderScans) {
     let mut told = scans.subscribe();
-    loop {
-        let states = match told.recv().await {
-            Ok(state) => vec![state],
-            Err(RecvError::Lagged(missed)) => {
-                tracing::debug!(missed, "fell behind the folder scans");
-                scans.current()
-            }
-            Err(RecvError::Closed) => return,
+    while let Some(next) = scans_told(told.recv().await, &scans) {
+        let emitted = match next {
+            ScansTold::One(state) => FolderScanChanged(state).emit(&app),
+            ScansTold::All(states) => FolderScansReplaced(states).emit(&app),
         };
-        for state in states {
-            if let Err(error) = FolderScanChanged(state).emit(&app) {
-                tracing::warn!(%error, "tell the interface how a folder's scan is going");
-            }
+        if let Err(error) = emitted {
+            tracing::warn!(%error, "tell the interface how the folders' scans are going");
         }
+    }
+}
+
+fn scans_told(
+    received: Result<FolderScanState, RecvError>,
+    scans: &FolderScans,
+) -> Option<ScansTold> {
+    match received {
+        Ok(state) => Some(ScansTold::One(state)),
+        Err(RecvError::Lagged(missed)) => {
+            tracing::debug!(missed, "fell behind the folder scans");
+            Some(ScansTold::All(scans.current()))
+        }
+        Err(RecvError::Closed) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use omnileaf_engine::FolderScans;
+    use tokio::sync::broadcast::error::RecvError;
+
+    use super::{ScansTold, scans_told};
+
+    #[test]
+    fn tells_every_current_scan_at_once_after_falling_behind() {
+        let scans = FolderScans::default();
+
+        let told = scans_told(Err(RecvError::Lagged(3)), &scans);
+
+        assert_eq!(told, Some(ScansTold::All(Vec::new())));
+    }
+
+    #[test]
+    fn stops_once_the_scans_are_gone() {
+        let scans = FolderScans::default();
+
+        let told = scans_told(Err(RecvError::Closed), &scans);
+
+        assert_eq!(told, None);
     }
 }

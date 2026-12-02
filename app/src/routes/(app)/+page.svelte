@@ -1605,7 +1605,6 @@
           />
           <FolderNotice
             {adding}
-            {notices}
             usesStandIns={screenshotMode.isOn}
             onDismissed={returnFocusFromNotice}
           />
@@ -1670,7 +1669,6 @@
       <FolderNotice
         class="mbs-sm"
         {adding}
-        {notices}
         usesStandIns={screenshotMode.isOn}
         onDismissed={returnFocusFromNotice}
       />

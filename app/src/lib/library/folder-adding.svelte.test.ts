@@ -53,7 +53,7 @@ function stateOf(
   return {
     scan: scanId(scan),
     revision,
-    task: { kind: "adding", beingAdded: null, step },
+    task: { kind: "adding", startedBy: "page", beingAdded: null, step },
   };
 }
 
@@ -125,7 +125,7 @@ test("shows its own scan as under way until the core tells how it ended, when th
   expect(adding.finishedShown).toEqual([5]);
 });
 
-test("never goes back to an older scan heard after a newer one", () => {
+test("never goes back to an older scan heard after a newer one, though it counts it as shown", () => {
   const notices = new Notices();
   const adding = new FolderAdding(countingPicks().addFolder, () => notices);
 
@@ -133,20 +133,39 @@ test("never goes back to an older scan heard after a newer one", () => {
   adding.follow(stateOf(4, 2, ADDED));
 
   expect(adding.outcome).toEqual({ kind: "reading", scanned: 3, total: 7 });
-  expect(adding.finishedShown).toEqual([]);
+  expect(adding.finishedShown).toEqual([4]);
 });
 
-test("shows the failure notice of an add that failed while it was followed", () => {
+test("shows the failure notice of an add it started that failed", async () => {
   const notices = new Notices();
   const shown = vi.spyOn(notices, "show");
-  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+  const adding = new FolderAdding(
+    () =>
+      Promise.resolve({
+        status: "ok",
+        data: { scan: scanId(1), failure: "folderUnreadable" },
+      }),
+    () => notices,
+  );
 
-  adding.follow(stateOf(1, 1, { kind: "failed", failure: "folderUnreadable" }));
+  await adding.add();
 
-  expect(adding.outcome.kind).toBe("idle");
   expect(shown).toHaveBeenCalledWith(
     expect.objectContaining({ title: "Couldn't read that folder" }),
   );
+});
+
+test("takes no add the app started itself, such as a dropped folder", () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+
+  adding.follow({
+    scan: scanId(1),
+    revision: 1,
+    task: { kind: "adding", startedBy: "app", beingAdded: null, step: ADDED },
+  });
+
+  expect([adding.outcome.kind, adding.finishedShown]).toEqual(["idle", []]);
 });
 
 test("shows a scan as being added until its folder is named or counted", () => {
@@ -161,4 +180,14 @@ test("shows a scan as being added until its folder is named or counted", () => {
   );
 
   expect(adding.outcome.kind).toBe("adding");
+});
+
+test("ends an add it showed running once a full list no longer has it", () => {
+  const notices = new Notices();
+  const adding = new FolderAdding(countingPicks().addFolder, () => notices);
+  adding.follow(stateOf(1, 1, reading(2)));
+
+  adding.heardAll([]);
+
+  expect([adding.outcome.kind, adding.isAdding]).toEqual(["idle", false]);
 });

@@ -70,7 +70,7 @@ use crate::{
     file_disposal::{DisposalFailure, FileDisposal, FileFate},
     file_in_storage::FileInStorage,
     file_type::HiddenFileTypes,
-    folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId},
+    folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
     library_changes::CatalogWritten,
     library_folder::{folder_location, root_folder},
@@ -356,7 +356,7 @@ impl Library {
         on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
         let (_, added) = self
-            .add_folder_kept(folder.into(), ResultKept::Never, on_progress)
+            .add_folder_kept(folder.into(), ScanStarter::App, on_progress)
             .await;
         added
     }
@@ -366,17 +366,19 @@ impl Library {
         folder: impl Into<RootLocator>,
         kept: ResultKept,
     ) -> ScanEnded {
-        let (scan, added) = self.add_folder_kept(folder.into(), kept, |_| {}).await;
+        let (scan, added) = self
+            .add_folder_kept(folder.into(), ScanStarter::Page(kept), |_| {})
+            .await;
         ScanEnded::of(scan, &added)
     }
 
     async fn add_folder_kept(
         &self,
         folder: RootLocator,
-        kept: ResultKept,
+        starter: ScanStarter,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> (ScanId, Result<FolderScan, LibraryError>) {
-        let scan = self.folder_scans.start(folder_scans::adding(), kept);
+        let scan = self.folder_scans.start(starter.adding(), starter.kept());
         let id = scan.id();
         let added = self
             .read_added_folder(folder, |progress| {
@@ -2009,7 +2011,6 @@ impl Library {
         &self,
         id: FolderId,
         folder: impl Into<RootLocator>,
-        on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderRescan, LibraryError> {
         let locator = self.folder_to_read(folder.into()).await?;
         let scanning = self.catalog_change_lock.lock().await;
@@ -2022,7 +2023,7 @@ impl Library {
             return Err(LibraryError::FolderAlreadyInLibrary { id });
         }
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED, on_progress)
+        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
             .await
             .1
     }
@@ -2081,13 +2082,9 @@ impl Library {
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
-    pub async fn rescan_folder(
-        &self,
-        id: FolderId,
-        on_progress: impl FnMut(ScanProgress) + Send,
-    ) -> Result<FolderRescan, LibraryError> {
+    pub async fn rescan_folder(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
         let scanning = self.catalog_change_lock.lock().await;
-        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED, on_progress)
+        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
             .await
             .1
     }
@@ -2099,7 +2096,7 @@ impl Library {
             removed_books: RemovedBooks::LeftOut,
             kept,
         };
-        let (scan, rescanned) = self.rescan_while_scanning(id, scanning, how, |_| {}).await;
+        let (scan, rescanned) = self.rescan_while_scanning(id, scanning, how).await;
         ScanEnded::of(scan, &rescanned)
     }
 
@@ -2113,9 +2110,7 @@ impl Library {
             removed_books: RemovedBooks::BringingBackUnder(copied),
             kept: ResultKept::Never,
         };
-        self.rescan_while_scanning(id, scanning, how, |_| {})
-            .await
-            .1
+        self.rescan_while_scanning(id, scanning, how).await.1
     }
 
     #[tracing::instrument(skip_all)]
@@ -2157,7 +2152,7 @@ impl Library {
                 break;
             };
             let (_, rescan) = self
-                .rescan_while_scanning(id, scanning, RescanRequest::UNASKED, |_| {})
+                .rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
                 .await;
             match unless_removed(rescan) {
                 Ok(Some(rescan)) => {
@@ -2220,17 +2215,13 @@ impl Library {
         id: FolderId,
         _scanning: MutexGuard<'_, ()>,
         how: RescanRequest,
-        mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> (ScanId, Result<FolderRescan, LibraryError>) {
         let scan = self
             .folder_scans
             .start(folder_scans::rescanning(id), how.kept);
         let scan_id = scan.id();
         let rescanned = self
-            .rescan_root(id, &how.removed_books, |progress| {
-                scan.step(&progress);
-                on_progress(progress);
-            })
+            .rescan_root(id, &how.removed_books, |progress| scan.step(&progress))
             .await;
         scan.rescanned(&rescanned);
         (scan_id, rescanned)
@@ -2418,7 +2409,7 @@ impl Library {
     pub async fn rescan_folders(&self) -> Result<Vec<FolderRescan>, LibraryError> {
         let mut rescans = Vec::new();
         for id in self.folder_ids().await? {
-            rescans.extend(unless_removed(self.rescan_folder(id, |_| {}).await)?);
+            rescans.extend(unless_removed(self.rescan_folder(id).await)?);
         }
         Ok(rescans)
     }

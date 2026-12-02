@@ -10,16 +10,19 @@ import type { ScanStep } from "./scan-step";
 
 export type ScanId = FolderScanState["scan"];
 
+export type Heard =
+  | { readonly kind: "one"; readonly state: FolderScanState }
+  | { readonly kind: "all"; readonly states: readonly FolderScanState[] };
+
 export interface FolderScanSource {
   readonly read: () => Promise<readonly FolderScanState[]>;
-  readonly listen: (
-    onState: (state: FolderScanState) => void,
-  ) => Promise<() => void>;
+  readonly listen: (onHeard: (heard: Heard) => void) => Promise<() => void>;
   readonly forget: (scans: ScanId[]) => Promise<void>;
 }
 
 export interface FolderScanFollower {
   follow(state: FolderScanState): void;
+  heardAll(states: readonly FolderScanState[]): void;
   readonly finishedShown: readonly ScanId[];
 }
 
@@ -30,10 +33,18 @@ export interface Following {
 
 export const CORE_FOLDER_SCANS: FolderScanSource = {
   read: () => commands.libraryFolderScans(),
-  listen: (onState) =>
-    events.folderScanChanged.listen((event) => {
-      onState(event.payload);
-    }),
+  listen: async (onHeard) => {
+    const stopOne = await events.folderScanChanged.listen((event) => {
+      onHeard({ kind: "one", state: event.payload });
+    });
+    const stopAll = await events.folderScansReplaced.listen((event) => {
+      onHeard({ kind: "all", states: event.payload });
+    });
+    return () => {
+      stopOne();
+      stopAll();
+    };
+  },
   forget: (scans) => commands.forgetFolderScans(scans),
 };
 
@@ -52,7 +63,7 @@ export function stepOf(count: ScanCount): ScanStep {
 }
 
 export class ShownScan {
-  #shown: Pick<FolderScanState, "scan" | "revision"> | undefined;
+  #shown: FolderScanState | undefined;
   readonly #finishedShown: ScanId[] = [];
 
   get finishedShown(): readonly ScanId[] {
@@ -64,19 +75,27 @@ export class ShownScan {
   }
 
   takes(state: FolderScanState): boolean {
+    if (hasEnded(state.task) && !this.#finishedShown.includes(state.scan)) {
+      this.#finishedShown.push(state.scan);
+    }
     const shown = this.#shown;
     const isNewer =
       shown === undefined ||
       state.scan > shown.scan ||
       (state.scan === shown.scan && state.revision > shown.revision);
-    if (!isNewer) {
-      return false;
+    if (isNewer) {
+      this.#shown = state;
     }
-    this.#shown = state;
-    if (hasEnded(state.task)) {
-      this.#finishedShown.push(state.scan);
-    }
-    return true;
+    return isNewer;
+  }
+
+  isRunningMissingFrom(states: readonly FolderScanState[]): boolean {
+    const shown = this.#shown;
+    return (
+      shown !== undefined &&
+      !hasEnded(shown.task) &&
+      !states.some((state) => state.scan === shown.scan)
+    );
   }
 }
 
@@ -95,12 +114,26 @@ export function followFolderScans(
     }
   }
 
-  function followLive(state: FolderScanState): void {
+  function followAll(states: readonly FolderScanState[]): void {
+    states.forEach(follow);
+    for (const follower of followers) {
+      follower.heardAll(states);
+    }
+    if (states.some((state) => hasEnded(state.task))) {
+      onEnded?.();
+    }
+  }
+
+  function followLive(heard: Heard): void {
     if (isStopped()) {
       return;
     }
-    follow(state);
-    if (hasEnded(state.task)) {
+    if (heard.kind === "all") {
+      followAll(heard.states);
+      return;
+    }
+    follow(heard.state);
+    if (hasEnded(heard.state.task)) {
       onEnded?.();
     }
   }
@@ -117,12 +150,8 @@ export function followFolderScans(
     }
     stopListening = stop;
     const states = await source.read();
-    if (isStopped()) {
-      return;
-    }
-    states.forEach(follow);
-    if (states.some((state) => hasEnded(state.task))) {
-      onEnded?.();
+    if (!isStopped()) {
+      followAll(states);
     }
   }
 

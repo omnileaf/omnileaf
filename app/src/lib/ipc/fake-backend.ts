@@ -14,7 +14,6 @@ export interface FakeChannel<Message> {
   send(message: Message): Promise<void>;
 }
 
-/** A value as it crosses IPC: ids as plain strings or numbers and channels as something to send on. */
 type Wire<Value> =
   Value extends Channel<infer Message>
     ? FakeChannel<Message>

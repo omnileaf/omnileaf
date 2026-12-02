@@ -82,7 +82,7 @@ impl SampleLibrary {
             .into_iter()
             .find(|folder| folder.kind == FolderKind::Linked)
             .unwrap();
-        self.library.rescan_folder(linked.id, |_| {}).await.unwrap();
+        self.library.rescan_folder(linked.id).await.unwrap();
     }
 
     async fn books(&self, series: SeriesId) -> Vec<SeriesBook> {

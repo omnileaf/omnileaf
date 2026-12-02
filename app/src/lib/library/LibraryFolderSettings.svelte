@@ -56,7 +56,6 @@
     notices,
     usesStandIns,
     platform,
-    onShowBooks,
   }: {
     listFolders: ListFolders;
     removeFolder: RemoveFolder;
@@ -69,7 +68,6 @@
     notices: Notices;
     usesStandIns: boolean;
     platform: Platform;
-    onShowBooks?: (() => void) | undefined;
   } = $props();
 
   const width = new WindowWidth();
@@ -302,7 +300,6 @@
     {adding}
     {notices}
     {usesStandIns}
-    {onShowBooks}
     rowAction={rescanButton}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}
