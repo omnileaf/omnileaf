@@ -1,5 +1,5 @@
 ---
-type: fix
+type: perf
 area: library
 credit: [kaiserbh]
 ---
