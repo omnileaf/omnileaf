@@ -20,7 +20,7 @@ class WatchingReducedMotion {
     lateinit var channel: Channel
 }
 
-/** The WebView takes `prefers-reduced-motion` from the animator duration scale when it is created, so the page is told each change itself. */
+/** The WebView reads `prefers-reduced-motion` from the animator duration scale only when it is created, so the page is told each change. */
 @TauriPlugin
 class SystemReducedMotionPlugin(
     private val activity: Activity,
