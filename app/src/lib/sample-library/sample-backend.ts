@@ -685,7 +685,6 @@ export function sampleBackend(
   let hasFinishedFirstLaunch = scenario.launch === "returning";
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
-  const readingBeforeMarked = new Map<string, SampleReading>();
   const progress = new SampleReadingProgress();
   const hiddenTypes = new Set<string>();
   const removedBooks = new Map<string, RemovedBook>();
@@ -1067,22 +1066,23 @@ export function sampleBackend(
     library[library.indexOf(series)] = { ...series, books };
   }
 
-  function markBookRead(id: string): void {
+  function readingOf(id: string): SampleReading | undefined {
     const { series, index } = bookWith(id);
-    const before = series.books[index]?.reading;
-    if (before !== undefined && before.state !== "read") {
-      readingBeforeMarked.set(id, before);
+    return series.books[index]?.reading;
+  }
+
+  function markBookRead(id: string): void {
+    const before = readingOf(id);
+    if (before !== undefined) {
+      setReading(id, progress.markedRead(id, before));
     }
-    setReading(id, { state: "read" });
   }
 
   function markBookUnread(id: string): void {
-    setReading(
-      id,
-      readingBeforeMarked.get(id) ??
-        progress.markedUnread(id) ?? { state: "notStarted" },
-    );
-    readingBeforeMarked.delete(id);
+    if (readingOf(id)?.state !== "read") {
+      return;
+    }
+    setReading(id, progress.markedUnread(id) ?? { state: "notStarted" });
   }
 
   function booksOfTarget(target: RemovalTarget): BookOfSeries[] {
@@ -2095,8 +2095,7 @@ export function sampleBackend(
             return [];
           }
           const bookId = bookIdIn(chosen, index);
-          readingBeforeMarked.set(bookId, book.reading);
-          setReading(bookId, { state: "read" });
+          setReading(bookId, progress.markedRead(bookId, book.reading));
           return [bookId];
         });
       });

@@ -18,12 +18,14 @@ type Step =
   | { readonly kind: "show"; readonly page: number }
   | { readonly kind: "turnPastEnd" }
   | { readonly kind: "close" }
+  | { readonly kind: "markRead" }
   | { readonly kind: "markUnread" };
 
 const OPEN: Step = { kind: "open" };
 const PAGE_BACK_INTO: Step = { kind: "pageBackInto" };
 const TURN_PAST_END: Step = { kind: "turnPastEnd" };
 const CLOSE: Step = { kind: "close" };
+const MARK_READ: Step = { kind: "markRead" };
 const MARK_UNREAD: Step = { kind: "markUnread" };
 
 function show(page: number): Step {
@@ -155,9 +157,13 @@ function startPageOf(reading: SampleReading): number {
   return reading.state === "started" ? reading.page - 1 : 0;
 }
 
-function readThrough(pages: number, steps: readonly Step[]): SampleReading {
+function readThrough(
+  pages: number,
+  steps: readonly Step[],
+  from: SampleReading = NOT_STARTED,
+): SampleReading {
   const progress = new SampleReadingProgress();
-  let reading = NOT_STARTED;
+  let reading = from;
   for (const step of steps) {
     const kept = ((): SampleReading | undefined => {
       switch (step.kind) {
@@ -178,8 +184,12 @@ function readThrough(pages: number, steps: readonly Step[]): SampleReading {
         case "close":
           progress.closed(BOOK);
           return undefined;
+        case "markRead":
+          return progress.markedRead(BOOK, reading);
         case "markUnread":
-          return progress.markedUnread(BOOK) ?? NOT_STARTED;
+          return reading.state === "read"
+            ? (progress.markedUnread(BOOK) ?? NOT_STARTED)
+            : undefined;
       }
     })();
     reading = kept ?? reading;
@@ -195,5 +205,45 @@ test("keeps reading as the core keeps it, case by case", () => {
 
   expect(read).toEqual(
     CASES_SHARED_WITH_THE_CORE.map(({ name, reading }) => ({ name, reading })),
+  );
+});
+
+const STARTED_ON_PAGE_ELEVEN = startedOn(11);
+
+const CASES_OF_MARKING: readonly {
+  readonly name: string;
+  readonly steps: readonly Step[];
+  readonly reading: SampleReading;
+}[] = [
+  {
+    name: "marked read, read back to page 3, then marked unread",
+    steps: [MARK_READ, OPEN, show(2), CLOSE, MARK_UNREAD],
+    reading: startedOn(3),
+  },
+  {
+    name: "marked read, read to its last page, then marked unread",
+    steps: [MARK_READ, OPEN, show(PAGED_BACK_LAST_PAGE), CLOSE, MARK_UNREAD],
+    reading: startedOn(PAGED_BACK_BOOK_PAGES),
+  },
+  {
+    name: "marked read, then marked unread",
+    steps: [MARK_READ, MARK_UNREAD],
+    reading: STARTED_ON_PAGE_ELEVEN,
+  },
+  {
+    name: "marked unread while started, never marked read",
+    steps: [MARK_UNREAD],
+    reading: STARTED_ON_PAGE_ELEVEN,
+  },
+];
+
+test("keeps a started book's last place across marks as the core does", () => {
+  const read = CASES_OF_MARKING.map(({ name, steps }) => ({
+    name,
+    reading: readThrough(PAGED_BACK_BOOK_PAGES, steps, STARTED_ON_PAGE_ELEVEN),
+  }));
+
+  expect(read).toEqual(
+    CASES_OF_MARKING.map(({ name, reading }) => ({ name, reading })),
   );
 });

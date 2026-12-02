@@ -2118,6 +2118,20 @@ test("puts a started chapter back on its page when it is marked read, then unrea
   });
 });
 
+test("leaves a started chapter on its page when it is marked unread", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const started = sampleBookId(21, 6);
+
+  await backend.markBooks([started], "unread");
+
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  expect(books.find((book) => book.id === started)?.reading).toEqual({
+    state: "started",
+    page: 11,
+  });
+});
+
 const SHOWING_EVERY_BOOK = {
   shown: "all",
   direction: "ascending",
