@@ -7,18 +7,11 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
-import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 
 private const val DEFAULT_ANIMATOR_DURATION_SCALE = 1f
-
-@InvokeArg
-class WatchingReducedMotion {
-    lateinit var channel: Channel
-}
 
 /** The WebView reads `prefers-reduced-motion` from the animator duration scale only when it is created, so the page is told each change. */
 @TauriPlugin
@@ -30,7 +23,7 @@ class SystemReducedMotionPlugin(
 
     @Command
     fun watch(invoke: Invoke) {
-        val channel = invoke.parseArgs(WatchingReducedMotion::class.java).channel
+        val channel = invoke.parseArgs(WatchingSetting::class.java).channel
         val following = ReducedMotionChanges(::readAnimatorDurationScale) { isRemoved -> channel.sendObject(isRemoved) }
         stopObserving()
         changes = following
