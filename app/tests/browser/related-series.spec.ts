@@ -3,7 +3,9 @@ import type { Locator, Page } from "@playwright/test";
 import type { AdultTreatment } from "../../src/lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { accessibilityViolations, expect, test } from "./fixtures.ts";
+import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -206,6 +208,89 @@ test.describe("a series with nothing like it in the library", () => {
     await expect(section(page)).toHaveCount(0);
   });
 });
+
+async function rowsLeftUnder(list: Locator): Promise<number> {
+  return list.evaluate((shown) => {
+    const frame = shown.parentElement;
+    if (frame === null) {
+      throw new Error("the list has no frame");
+    }
+    return (
+      frame.getBoundingClientRect().bottom -
+      shown.getBoundingClientRect().bottom
+    );
+  });
+}
+
+async function rowsTallerThanTheLast(list: Locator): Promise<number> {
+  return list.evaluate((shown) => {
+    const rows = new Map<number, number>();
+    for (const item of shown.children) {
+      const box = item.getBoundingClientRect();
+      rows.set(box.top, Math.max(rows.get(box.top) ?? 0, box.height));
+    }
+    const heights = [...rows.values()];
+    return Math.max(...heights) - (heights.at(-1) ?? 0);
+  });
+}
+
+test.describe(
+  "the gap above Also in your library on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's series page");
+    });
+
+    test("leaves no row gap under the series' last row of covers", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      const volumes = page.getByRole("list", { name: "Volumes" });
+      await volumes.scrollIntoViewIfNeeded();
+      await expect(volumes.getByRole("listitem")).toHaveCount(8);
+
+      expect(await rowsLeftUnder(volumes)).toBe(
+        await rowsTallerThanTheLast(volumes),
+      );
+    });
+
+    test("puts Also in your library 24px under the series' last row of covers", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      const covers = page
+        .getByRole("list", { name: "Volumes" })
+        .getByRole("link");
+      const heading = page.getByRole("heading", {
+        name: "Also in your library",
+      });
+      await heading.scrollIntoViewIfNeeded();
+      await expect(covers).toHaveCount(8);
+
+      const above = await boxOf(covers.last());
+      const below = await boxOf(heading);
+
+      expect(below.y - (above.y + above.height)).toBe(24);
+    });
+
+    test("keeps the library's covers as they were", async ({ page }) => {
+      await page.goto("/");
+      const series = page.getByRole("list", { name: "Series" });
+      await expect(series.getByRole("listitem").first()).toBeVisible();
+      await series.evaluate((shown) => {
+        shown.parentElement?.scrollIntoView({ block: "end" });
+      });
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollTo({ top: main.scrollHeight });
+      });
+
+      await expect.poll(() => rowsLeftUnder(series)).toBeGreaterThan(0);
+    });
+  },
+);
 
 test.describe(
   "an 18+ series like it under an Android phone's top bar",

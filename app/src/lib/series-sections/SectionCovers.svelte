@@ -40,7 +40,10 @@
   const look = sectionTileLook(platform);
   const width = new WindowWidth();
   const grid = $derived(coversGrid(platform, width.current));
-  const marksPicks = $derived(phoneOf(platform, width.current) !== "android");
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  const marksPicks = $derived(!isAndroidPhone);
   const pickOrder = () => pickKeysOf(tiles);
 
   function shownCover(book: SeriesBook): ShownCover {
@@ -88,4 +91,5 @@
   style={grid.track}
   class={grid.gap}
   itemClass="min-inline-none"
+  trailingGap={isAndroidPhone ? "dropped" : "kept"}
 />

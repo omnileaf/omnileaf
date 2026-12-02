@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    CircleAlert,
-    RefreshCw,
-    TriangleAlert,
-    Unplug,
-  } from "@lucide/svelte";
+  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -66,7 +61,6 @@
   } from "#lib/series/continue-card.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { seriesBookList } from "#lib/series/series-books.svelte.ts";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
@@ -81,6 +75,7 @@
     chaptersOnlyHeading,
     seriesBooksHeading,
   } from "#lib/series/books-heading.ts";
+  import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -312,54 +307,19 @@
     }
   }
 
-  function opposite(read: ReadMark): ReadMark {
-    return read === "read" ? "unread" : "read";
-  }
-
-  function markedTitle(read: ReadMark, count: number): string {
-    return read === "read"
-      ? m.series_marked_read({ count })
-      : m.series_marked_unread({ count });
-  }
-
   async function markAll(read: ReadMark): Promise<void> {
     if (foundId === undefined) {
       return;
     }
-    const all = seriesBookList(foundId, () => EVERY_BOOK_IN_ORDER);
-    await all.start();
-    await all.loadAll();
-    if (all.list.kind !== "loaded") {
-      reportError(new Error(`read the books of series ${foundId} to mark`));
-      return;
-    }
-    const changing = all.list.items
-      .filter((book) => (book.reading.state === "read") !== (read === "read"))
-      .map((book) => book.id);
-    if (changing.length === 0 || !(await markOrSay(changing, read))) {
-      return;
-    }
-    notices.offerUndo({
-      title: markedTitle(read, changing.length),
-      undo: () => {
-        void markOrSay(changing, opposite(read));
+    await markEveryBook(
+      {
+        series: foundId,
+        listing: EVERY_BOOK_IN_ORDER,
+        mark: bookCommands.mark,
+        notices,
       },
-    });
-  }
-
-  async function markOrSay(
-    books: SeriesBook["id"][],
-    read: ReadMark,
-  ): Promise<boolean> {
-    const isMarked = await bookCommands.mark(books, read);
-    if (!isMarked) {
-      notices.show({
-        tone: "warning",
-        icon: TriangleAlert,
-        title: m.series_mark_failed(),
-      });
-    }
-    return isMarked;
+      read,
+    );
   }
 
   $effect(() => {

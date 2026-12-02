@@ -123,15 +123,16 @@ export class RowSwipe {
     return travel === 0 || this.canSwipe(side) ? movedRight : 0;
   }
 
-  released(action: OpenAction = FIXED_ACTION): SwipeOutcome {
+  letGoOutcome(key: string, action: OpenAction = FIXED_ACTION): SwipeOutcome {
     const press = this.#press;
-    this.#press = undefined;
-    if (press === undefined || !this.isDragging) {
+    if (press?.key !== key || !this.isDragging) {
       return { kind: "rest" };
     }
-    this.isDragging = false;
-    this.#isClickSwallowed = true;
-    const outcome = swipeOutcome(
+    return this.#outcomeOf(press, action);
+  }
+
+  #outcomeOf(press: Press, action: OpenAction): SwipeOutcome {
+    return swipeOutcome(
       {
         travel: travelToward(this.#movedRight, press.direction),
         rowWidth: press.width,
@@ -144,6 +145,17 @@ export class RowSwipe {
       },
       this.canSwipe,
     );
+  }
+
+  released(action: OpenAction = FIXED_ACTION): SwipeOutcome {
+    const press = this.#press;
+    this.#press = undefined;
+    if (press === undefined || !this.isDragging) {
+      return { kind: "rest" };
+    }
+    this.isDragging = false;
+    this.#isClickSwallowed = true;
+    const outcome = this.#outcomeOf(press, action);
     this.#revealed =
       outcome.kind === "reveal"
         ? {
