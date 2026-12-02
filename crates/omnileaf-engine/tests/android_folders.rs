@@ -24,6 +24,7 @@ use omnileaf_engine::{
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
 use support::{FixedClock, ScratchFolder};
+use tokio::time::timeout;
 use tree_of_folder::{Opening, TreeOfFolder};
 
 const EMPTIED_SERIES: &str = "Sample Series 01";
@@ -124,7 +125,9 @@ async fn tells_at_once_when_a_scan_ends_before_the_tree_holds_its_first_open() {
     let folder = tree.locator();
     let mut scanning = tokio::spawn(async move { library.add_folder(folder).await });
 
-    held.reached(&mut scanning).await;
+    timeout(GENEROUS_WAIT, held.reached(&mut scanning))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

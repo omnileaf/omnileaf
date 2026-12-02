@@ -19,17 +19,7 @@ pub(crate) fn running_counts<'a>(
 ) -> Vec<ScanCount> {
     states
         .into_iter()
-        .filter_map(|state| match &state.task {
-            ScanTask::Adding {
-                step: ScanStep::Running { count },
-                ..
-            }
-            | ScanTask::Rescanning {
-                step: ScanStep::Running { count },
-                ..
-            } => Some(*count),
-            ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
-        })
+        .filter_map(|state| running_count(&state.task))
         .collect()
 }
 
@@ -50,17 +40,22 @@ pub(crate) fn scans_ended(told: &mut Receiver<FolderScanState>) -> Vec<Ended> {
         .collect()
 }
 
-fn is_running(task: &ScanTask) -> bool {
-    matches!(
-        task,
+fn running_count(task: &ScanTask) -> Option<ScanCount> {
+    match task {
         ScanTask::Adding {
-            step: ScanStep::Running { .. },
-            ..
-        } | ScanTask::Rescanning {
-            step: ScanStep::Running { .. },
+            step: ScanStep::Running { count },
             ..
         }
-    )
+        | ScanTask::Rescanning {
+            step: ScanStep::Running { count },
+            ..
+        } => Some(*count),
+        ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
+    }
+}
+
+fn is_running(task: &ScanTask) -> bool {
+    running_count(task).is_some()
 }
 
 fn ending(task: &ScanTask) -> Ended {
