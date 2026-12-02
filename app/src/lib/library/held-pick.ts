@@ -1,15 +1,17 @@
-const RELEASE_MS = 600;
-let held: { readonly id: unknown; readonly at: number } | undefined;
+let held: { readonly id: unknown } | undefined;
 
-export function noteHeld(id: unknown): void {
-  held = { id, at: performance.now() };
+function endHold(): void {
+  held = undefined;
+  window.removeEventListener("pointerdown", endHold, true);
 }
 
-export function isReleaseOfHold(id: unknown, event: MouseEvent): boolean {
-  const isRelease =
-    held !== undefined &&
-    held.id === id &&
-    event.timeStamp - held.at < RELEASE_MS;
-  held = undefined;
+export function noteHeld(id: unknown): void {
+  held = { id };
+  window.addEventListener("pointerdown", endHold, true);
+}
+
+export function isReleaseOfHold(id: unknown): boolean {
+  const isRelease = held !== undefined && held.id === id;
+  endHold();
   return isRelease;
 }

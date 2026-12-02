@@ -15,6 +15,7 @@ import {
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const HELD_MS = 600;
+const LATE_RELEASE_MS = 1_500;
 const LIBRARY = sampleSeries(6).map((series, index) => ({
   ...series,
   bookCount: 3,
@@ -81,12 +82,16 @@ async function openLibrary(page: Page): Promise<void> {
   );
 }
 
-async function startSelecting(page: Page, index: number): Promise<void> {
+async function startSelecting(
+  page: Page,
+  index: number,
+  releaseAfterMs = 0,
+): Promise<void> {
   const link = cover(page, index).getByRole("link").first();
   if (test.info().project.use.hasTouch === true) {
     const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
     await link.dispatchEvent("pointerdown", touch);
-    await page.waitForTimeout(HELD_MS);
+    await page.waitForTimeout(HELD_MS + releaseAfterMs);
     const picked = choice(page, titleOf(index));
     await picked.dispatchEvent("pointerup", touch);
     await picked.dispatchEvent("click");
@@ -106,6 +111,23 @@ test("starts selecting a series with a long press, or Ctrl-click with a pointer"
   await expect(choice(page, titleOf(1))).toBeChecked();
   await expect(choice(page, titleOf(0))).not.toBeChecked();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("keeps a series selected when the finger lifts long after the long press", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.use.hasTouch !== true,
+    "a touch's release click",
+  );
+  await openLibrary(page);
+
+  await startSelecting(page, 1, LATE_RELEASE_MS);
+
+  await expect(page.getByText("1 selected").first()).toBeVisible();
+  await expect(choice(page, titleOf(1))).toBeChecked();
+  await choice(page, titleOf(1)).click();
+  await expect(choice(page, titleOf(1))).not.toBeChecked();
 });
 
 test("adds and takes off series with a tap while selecting", async ({

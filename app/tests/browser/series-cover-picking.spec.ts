@@ -18,6 +18,7 @@ const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const FINGER_ID = 1;
 const LONGEST_PRESS_MS = 800;
+const LATE_RELEASE_MS = 1_500;
 const MARK_FAILED = "Couldn't mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
@@ -172,6 +173,18 @@ test.describe(
       await expect(
         contextualBar(page).getByRole("heading", { name: "2 selected" }),
       ).toBeVisible();
+    });
+
+    test("keeps the held cover picked when the finger lifts long after the long press", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await selectByLongPress(page, cover(page, 0), LATE_RELEASE_MS);
+
+      await expect(pickBox(page, "Volume 1")).toBeChecked();
+      await pickBox(page, "Volume 1").click();
+      await expect(pickBox(page, "Volume 1")).toHaveCount(0);
     });
 
     test("ends picking from the contextual bar's close", async ({ page }) => {

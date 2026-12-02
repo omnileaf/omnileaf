@@ -87,7 +87,7 @@
   }
 
   function pick(event: MouseEvent): void {
-    if (isReleaseOfHold(id, event)) {
+    if (isReleaseOfHold(id)) {
       return;
     }
     if (event.shiftKey) {
