@@ -105,6 +105,18 @@ test.describe(
       ).toMatchObject({ width: TOUCH_TARGET, height: TOUCH_TARGET });
     });
 
+    test("names the order button by the order alone", async ({ page }) => {
+      const sheet = await openSheet(page);
+
+      await sheet
+        .getByRole("button", { name: "Order: A to Z", exact: true })
+        .click();
+
+      await expect(
+        sheet.getByRole("button", { name: "Order: Z to A", exact: true }),
+      ).toBeVisible();
+    });
+
     test("draws the order button as an unfilled outline round Material's one swap arrow", async ({
       page,
     }) => {
