@@ -58,7 +58,7 @@
   } from "#lib/library/folder-scans.ts";
   import FolderNotice from "#lib/library/FolderNotice.svelte";
   import ContinueRow from "#lib/library/ContinueRow.svelte";
-  import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
+  import { ContinueBooks } from "#lib/library/continue-books.ts";
   import CoverSkeletons from "#lib/library/CoverSkeletons.svelte";
   import {
     actionOffered,
@@ -115,6 +115,7 @@
   } from "#lib/library/library-tabs.ts";
   import { countOf, type TabPage } from "#lib/library/tab-page.svelte.ts";
   import { TabPages } from "#lib/library/tab-pages.svelte.ts";
+  import { PagerPlace, topWithin } from "#lib/library/pager-place.svelte.ts";
   import { UnfilteredCounts } from "#lib/library/unfiltered-counts.svelte.ts";
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
@@ -218,7 +219,6 @@
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
-  let keepContinueRow: (() => KeptHistory | undefined) | undefined;
   const skeleton = new SkeletonDelay();
   if (libraryReturn.wasLeft) {
     skeleton.dueNow();
@@ -231,6 +231,8 @@
       : undefined,
   );
   const keptSections = new KeptSections(returnedTo);
+  const continueReading = new ContinueBooks(keptSections.takeContinueRow());
+  const pagerPlace = new PagerPlace();
   const needsAttention = getNeedsAttention();
   const showsAttentionDot = $derived(
     !isPointer(data.appInfo.platform) && needsAttention.problems.length > 0,
@@ -329,7 +331,7 @@
       key,
       page,
       offset: at - chosenAt,
-      scrolled: pages.scroll.recall(key),
+      landingTop: pages.scroll.landingTop(key, pagerPlace.top),
     }));
   });
   const library = $derived(chosenPage.series);
@@ -715,6 +717,15 @@
       (loaded.series.items.length > 0 ||
         (emptyCause !== undefined && keepsListChrome(emptyCause))),
   );
+  const followsContinueRow = $derived(
+    loaded?.view.showsContinueRow === true && !isEmpty,
+  );
+  $effect(() => {
+    if (!followsContinueRow) {
+      return undefined;
+    }
+    return untrack(() => continueReading.follow());
+  });
   const isLoadingOnPhone = $derived(
     androidPhone.isOn &&
       library.list.kind === "loading" &&
@@ -1005,11 +1016,7 @@
   $effect(() => () => stopHoldingScroll?.());
 
   function coversTopIn(main: HTMLElement): number {
-    return pager === null
-      ? 0
-      : pager.getBoundingClientRect().top -
-          main.getBoundingClientRect().top +
-          main.scrollTop;
+    return pager === null ? 0 : topWithin(main, pager);
   }
 
   $effect(() => {
@@ -1037,10 +1044,9 @@
     );
     tab.choose(chosen);
     void tick().then(() => {
-      const scrolled = pages.scroll.recall(chosen);
       stopHoldingScroll = holdScrollTop(
         main,
-        scrolled === 0 ? 0 : coversTopIn(main) + scrolled,
+        pages.scroll.landingTop(chosen, coversTopIn(main)),
       );
     });
   }
@@ -1214,7 +1220,7 @@
       pages: tabPages,
       unfilteredCounts: unfilteredCounts.kept(),
       groups: groupKeepers.kept(),
-      continueRow: keepContinueRow?.(),
+      continueRow: continueReading.kept(),
       usesStandIns: screenshotMode.isOn,
     };
   }
@@ -1277,7 +1283,7 @@
       offered !== offeredEmptyAction &&
       document.activeElement === document.body
     ) {
-      focusPageHeading();
+      focusPageHeading({ preventScroll: true });
     }
     offeredEmptyAction = offered;
   }
@@ -1323,6 +1329,12 @@
       showsProgress={onCovers.showsReadingProgress}
     />
   {/if}
+{/snippet}
+
+{#snippet continueRow()}
+  <div class={COVERS_GAP}>
+    <ContinueRow usesStandIns={screenshotMode.isOn} reading={continueReading} />
+  </div>
 {/snippet}
 
 {#snippet tabEmptyState(cause: EmptyCause)}
@@ -1713,19 +1725,8 @@
         onDismissed={returnFocusFromNotice}
       />
       {#if loaded !== undefined}
-        {#if loaded.view.showsContinueRow && emptyCause === undefined}
-          <div class={COVERS_GAP}>
-            <ContinueRow
-              usesStandIns={screenshotMode.isOn}
-              kept={keptSections.takeContinueRow()}
-              keeps={(keep: () => KeptHistory | undefined) => {
-                keepContinueRow = keep;
-                return () => {
-                  keepContinueRow = undefined;
-                };
-              }}
-            />
-          </div>
+        {#if loaded.view.showsContinueRow && emptyCause === undefined && !isPaging}
+          {@render continueRow()}
         {/if}
         <div
           class={[
@@ -1739,6 +1740,7 @@
         >
           <div
             bind:this={pager}
+            {@attach pagerPlace.follow}
             class={[
               "relative flex-1",
               (isPaging || emptyCause !== undefined) && "flex flex-col",
@@ -1762,34 +1764,34 @@
                     ? undefined
                     : pagesAlong(slot.offset, PAGE_STRIDE)}
                 >
-                  <div
-                    class={[
-                      "flex flex-1 flex-col",
-                      !isChosen &&
-                        "sticky inset-bs-none overflow-clip block-dvh max-block-full",
-                    ]}
-                  >
+                  <div class="flex flex-1 flex-col">
                     <div
                       class={[
                         PAGE_INSET,
-                        cause === undefined
-                          ? COVERS_GAP
-                          : "flex flex-1 flex-col",
+                        cause !== undefined && "flex flex-1 flex-col",
                       ]}
                       style:translate={isChosen
                         ? undefined
-                        : `0 -${String(slot.scrolled)}px`}
+                        : `0 ${String(pagerPlace.shiftToLanding(slot.landingTop))}px`}
+                      style:min-block-size={isChosen || cause === undefined
+                        ? undefined
+                        : `${String(pagerPlace.room)}px`}
                     >
                       {#if cause !== undefined}
                         {@render tabEmptyState(cause)}
                       {:else}
-                        {#if isChosen}
-                          <FastScroll total={seriesCount.count} {letterAt} />
+                        {#if loaded.view.showsContinueRow}
+                          {@render continueRow()}
                         {/if}
-                        {@render seriesGrid(
-                          slot.page,
-                          isChosen ? covers : looks,
-                        )}
+                        <div class={COVERS_GAP}>
+                          {#if isChosen}
+                            <FastScroll total={seriesCount.count} {letterAt} />
+                          {/if}
+                          {@render seriesGrid(
+                            slot.page,
+                            isChosen ? covers : looks,
+                          )}
+                        </div>
                       {/if}
                     </div>
                   </div>

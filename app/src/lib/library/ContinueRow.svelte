@@ -1,20 +1,14 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, Play } from "@lucide/svelte";
-  import { onMount, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { reportFailure } from "#lib/errors/report-failure.ts";
-  import {
-    historyList,
-    type KeptHistory,
-  } from "#lib/history/history-list.svelte.ts";
   import SessionProgress from "#lib/history/SessionProgress.svelte";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+  import type { ContinueBooks } from "#lib/library/continue-books.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
-  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import ListCover from "#lib/library/ListCover.svelte";
   import {
     realLook,
@@ -31,18 +25,15 @@
 
   let {
     usesStandIns,
-    kept,
-    keeps,
+    reading,
   }: {
     usesStandIns: boolean;
-    kept?: KeptHistory | undefined;
-    keeps?: ((keep: () => KeptHistory | undefined) => () => void) | undefined;
+    reading: ContinueBooks;
   } = $props();
 
-  const keptAtStart = untrack(() => kept);
-  const books = historyList(() => ({ kind: "unfinished" }), keptAtStart);
+  const books = $derived(reading.books);
   const headingId = $props.id();
-  let list: HTMLUListElement | undefined = $state();
+  let list: HTMLUListElement | null = $state(null);
   let isAtStart = $state(true);
   let isAtEnd = $state(true);
 
@@ -79,7 +70,7 @@
   }
 
   function noteEdges(): void {
-    if (list === undefined) {
+    if (list === null) {
       return;
     }
     const scrolled = Math.abs(list.scrollLeft);
@@ -88,7 +79,7 @@
   }
 
   function page(towardsEnd: boolean): void {
-    if (list === undefined) {
+    if (list === null) {
       return;
     }
     const readsRightToLeft = getComputedStyle(list).direction === "rtl";
@@ -100,15 +91,6 @@
     if (entries.length > 0) {
       noteEdges();
     }
-  });
-
-  $effect(() => keeps?.(() => books.pagesThroughShown(0)));
-
-  onMount(() => {
-    void (keptAtStart === undefined ? books.start() : books.load());
-    return listenForLibraryChanges(() => {
-      void books.load();
-    }, reportFailure);
   });
 </script>
 
