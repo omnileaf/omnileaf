@@ -12,6 +12,7 @@ import {
   LARGEST_TEXT_SCALE,
   setTextScale,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
@@ -198,6 +199,34 @@ async function fingerOn(target: Locator): Promise<Finger> {
   };
 }
 
+const TOUCH_ID = 5;
+const HELD_PAST_LONG_PRESS_MS = 800;
+
+async function touchAt(
+  page: Page,
+  at: { readonly x: number; readonly y: number },
+  heldMs = 0,
+): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: TOUCH_ID, ...at }],
+  });
+  if (heldMs > 0) {
+    await page.waitForTimeout(heldMs);
+  }
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await session.detach();
+}
+
+async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
+  const box = await boxOf(target);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 async function swipe(page: Page, index: number, share: number): Promise<void> {
   const link = plateRows(page).nth(index).getByRole("link");
   const across = (await boxOf(link)).width * share;
@@ -330,6 +359,162 @@ test.describe(
       await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 
+    test("draws Android's close as a 40px button with a 24px icon in a 64px bar, the count 8px after it", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's contextual bar");
+      await openSeries(page);
+
+      await startPickingFrom(page, 1);
+
+      const close = await boxOf(
+        pickingBar(page).getByRole("button", { name: "Clear the selection" }),
+      );
+      const icon = await boxOf(
+        pickingBar(page)
+          .getByRole("button", { name: "Clear the selection" })
+          .locator("[data-icon], svg")
+          .first(),
+      );
+      const count = await boxOf(
+        pickingBar(page).getByRole("heading", { level: 2 }),
+      );
+      expect({ width: close.width, height: close.height }).toEqual({
+        width: 40,
+        height: 40,
+      });
+      expect(close.x).toBe(8);
+      expect({ width: icon.width, height: icon.height }).toEqual({
+        width: 24,
+        height: 24,
+      });
+      expect(count.x - (close.x + close.width)).toBe(8);
+      const bar = await boxOf(pickingBar(page));
+      const selectAll = await boxOf(
+        pickingBar(page).getByRole("button", { name: "Select all" }),
+      );
+      expect(bar.y + bar.height - (close.y + close.height / 2)).toBe(32);
+      expect(bar.x + bar.width - (selectAll.x + selectAll.width)).toBe(12);
+      await expect(
+        pickingBar(page).getByRole("button", { name: "Clear the selection" }),
+      ).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-native-on-top-bar"),
+      );
+    });
+
+    test("gives an Android picked row the tonal fill, and its words the colour on it", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picked rows");
+      await openSeries(page);
+
+      await startPickingFrom(page, 0);
+
+      const picked = bookRows(page).nth(0).locator("[data-picked]");
+      const onTonal = await tokenColour(page, "--color-native-on-row-current");
+      await expect(picked).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--color-native-row-current"),
+      );
+      await expect(picked.getByText(shelf.titleOf(0))).toHaveCSS(
+        "color",
+        onTonal,
+      );
+      await expect(picked.getByText(/^Read ·/)).toHaveCSS("color", onTonal);
+    });
+
+    test("holds an Android row's check in a 40px target at its start, with the title at 72px", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picked rows");
+      await openSeries(page);
+
+      await startPickingFrom(page, 1);
+
+      const row = await boxOf(bookRows(page).nth(2));
+      const check = await boxOf(bookCheckbox(page, 2));
+      const holder = await boxOf(bookCheckbox(page, 2).locator("xpath=.."));
+      const title = await boxOf(
+        bookRows(page).nth(2).getByText(shelf.titleOf(2)),
+      );
+      expect({
+        holder: [holder.x - row.x, holder.width, holder.height],
+        checkCentre: check.x + check.width / 2 - row.x,
+        title: title.x - row.x,
+      }).toEqual({ holder: [16, 40, 40], checkCentre: 36, title: 72 });
+    });
+
+    test("draws Android's docked toolbar rounded on top, with its actions as 48px icons and Delete in the error colour", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's docked toolbar");
+      await openSeries(page);
+
+      await startPickingFrom(page, 1);
+
+      const toolbar = selectedBooks(page);
+      await expect(toolbar).toHaveCSS("border-top-left-radius", "28px");
+      await expect(toolbar).toHaveCSS("border-top-right-radius", "28px");
+      await expect(toolbar).toHaveCSS("border-bottom-left-radius", "0px");
+      const actions = toolbar.getByRole("button");
+      await expect(actions).toHaveText(["", "", ""]);
+      for (const action of await actions.all()) {
+        const box = await boxOf(action);
+        expect([box.width, box.height]).toEqual([48, 48]);
+      }
+      await expect(actions.first()).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-native-on-icon-button-plain"),
+      );
+      await expect(toolbar.getByRole("button", { name: "Delete" })).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-native-on-button-destructive"),
+      );
+    });
+
+    test("picks with real touches on an Android phone: a long press starts, a tap picks another, close ends", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await openSeries(page);
+      const title = (index: number) =>
+        bookRows(page).getByText(shelf.titleOf(index), { exact: true });
+
+      await touchAt(page, await centreOf(title(1)), HELD_PAST_LONG_PRESS_MS);
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+      await touchAt(page, await centreOf(title(2)));
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+      await expect(
+        pickingBar(page).getByRole("heading", { name: "2 selected" }),
+      ).toBeVisible();
+      const close = await boxOf(
+        pickingBar(page).getByRole("button", { name: "Clear the selection" }),
+      );
+      await touchAt(page, { x: close.x - 3, y: close.y + close.height / 2 });
+
+      await expect(bookCheckbox(page, 1)).toHaveCount(0);
+    });
+
+    test("ticks an Android row from a touch on its check's 40px target", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await openSeries(page);
+      await startPickingFrom(page, 1);
+      const holder = await boxOf(bookCheckbox(page, 2).locator("xpath=.."));
+
+      await touchAt(page, { x: holder.x + 2, y: holder.y + 2 });
+
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+    });
+
     test("ends picking on Android's back and stays on the series", async ({
       page,
       platform,
@@ -399,9 +584,7 @@ test.describe(
       await expect(actions.first()).toHaveAccessibleName("Mark read");
       await expect(actions.nth(1)).toHaveAccessibleName("Mark unread");
       await expect(actions.last()).toHaveAccessibleName("Delete");
-      await expect(actions.first()).toHaveText(
-        platform === "ios" ? "" : "Mark read",
-      );
+      await expect(actions.first()).toHaveText("");
       const toolbar = await boxOf(selectedBooks(page));
       expect(
         Math.abs(toolbar.y + toolbar.height - (tabBar.y + tabBar.height)),
@@ -831,7 +1014,9 @@ test.describe(
         expect(box.x + box.width).toBeLessThanOrEqual(NARROWEST_WINDOW.width);
         expect(
           await control.evaluate(
-            (element) => element.scrollWidth <= element.clientWidth,
+            (element) =>
+              element.textContent.trim() === "" ||
+              element.scrollWidth <= element.clientWidth,
           ),
         ).toBe(true);
       }

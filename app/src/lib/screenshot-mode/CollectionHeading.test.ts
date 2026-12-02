@@ -109,10 +109,10 @@ test("stacks the count flush under the title, 16px in, on an Android phone's lib
   expect(drawn.countBottomToHeaderEnd).toBe(16);
 });
 
-test("keeps the count where it was on an Android phone without the stacked look", async () => {
+test("starts the count where the title's text starts on an Android phone without the stacked look", async () => {
   const drawn = await drawnWithCount(false);
 
-  expect(drawn.countInset).toBeGreaterThan(0);
+  expect(drawn.countInset - drawn.titleInset).toBe(0);
 });
 
 for (const platform of ["ios", "macos", "windows", "linux"] as const) {

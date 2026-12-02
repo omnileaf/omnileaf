@@ -17,23 +17,63 @@ export function followsHistoryForBack(platform: Platform): boolean {
   return FOLLOWS_HISTORY_FOR_BACK[platform];
 }
 
+const DEPTH_KEY = "omnileafBackDepth";
+
+type StampedState = Record<typeof DEPTH_KEY, unknown>;
+
+function isStamped(state: unknown): state is StampedState {
+  return typeof state === "object" && state !== null && DEPTH_KEY in state;
+}
+
+function depthOf(state: unknown): number {
+  const depth = isStamped(state) ? state[DEPTH_KEY] : 0;
+  return typeof depth === "number" ? depth : 0;
+}
+
+function withDepth(state: unknown, depth: number): object {
+  return typeof state === "object" && state !== null
+    ? { ...state, [DEPTH_KEY]: depth }
+    : { [DEPTH_KEY]: depth };
+}
+
+export function entryStateOf(state: unknown): string {
+  if (!isStamped(state)) {
+    return JSON.stringify(state);
+  }
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(state).filter(([key]) => key !== DEPTH_KEY),
+    ),
+  );
+}
+
+/** A popstate says where history arrived but not how many entries it crossed, so each pushed entry carries its own depth. */
 export class BackDepth {
-  #pushed = 0;
+  #at: number;
+
+  constructor(loadedOn: unknown = null) {
+    this.#at = depthOf(loadedOn);
+  }
 
   get canGoBack(): boolean {
-    return this.#pushed > 0;
+    return this.#at > 0;
   }
 
-  pushed(): void {
-    this.#pushed += 1;
+  push(state: unknown): object {
+    this.#at += 1;
+    return withDepth(state, this.#at);
   }
 
-  popped(): void {
-    this.#pushed = Math.max(0, this.#pushed - 1);
+  replace(state: unknown): object {
+    return withDepth(state, this.#at);
+  }
+
+  arriveAt(state: unknown): void {
+    this.#at = depthOf(state);
   }
 }
 
-export const depth = new BackDepth();
+export const depth = new BackDepth(history.state);
 
 declare global {
   interface Window {
@@ -44,18 +84,25 @@ declare global {
 /** Android's WebView keeps no entry for a `pushState`, so the page counts the entries it pushes itself. */
 function countEntriesPushed(): void {
   const pushState = history.pushState.bind(history);
+  const replaceState = history.replaceState.bind(history);
   history.pushState = (
     data: unknown,
     unused: string,
     url?: string | URL | null,
   ) => {
-    pushState(data, unused, url);
-    depth.pushed();
+    pushState(depth.push(data), unused, url);
     tellAndroidHowFarBack();
+  };
+  history.replaceState = (
+    data: unknown,
+    unused: string,
+    url?: string | URL | null,
+  ) => {
+    replaceState(depth.replace(data), unused, url);
   };
   addEventListener("popstate", () => {
     window.__omnileafLastStepBack = Date.now();
-    depth.popped();
+    depth.arriveAt(history.state);
     tellAndroidHowFarBack();
   });
 }

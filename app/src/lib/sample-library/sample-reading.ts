@@ -57,6 +57,13 @@ export class SampleReadingProgress {
     this.#places.delete(book);
   }
 
+  markedRead(book: string, reading: SampleReading): SampleReading {
+    if (reading.state === "started" && !this.#kept.has(book)) {
+      this.#kept.set(book, reading.page - 1);
+    }
+    return { state: "read" };
+  }
+
   markedUnread(book: string): SampleReading | undefined {
     const page = this.#kept.get(book);
     return page === undefined

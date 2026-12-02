@@ -22,6 +22,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { foldsIntoMore, openSortAndFilter } from "./library-controls.ts";
+import { listenForPageErrors } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const WIDTHS = [
@@ -789,7 +790,10 @@ test.describe("the heading's search on linux", () => {
 
 for (const platform of ["ios", "linux"] as const) {
   test.describe(`the heading resized across its folds on ${platform}`, () => {
-    test.use({ backend: backendFor(platform, "filled") });
+    test.use({
+      backend: backendFor(platform, "filled"),
+      deviceScaleFactor: 1,
+    });
 
     test("refits without a single page or interface error", async ({
       page,
@@ -799,27 +803,13 @@ for (const platform of ["ios", "linux"] as const) {
         "each engine resizes once, from the screen the platform runs on",
       );
       test.slow(true, "resizing the window 82 times takes WebKit a while");
-      const pageErrors: string[] = [];
-      page.on("pageerror", (error) => {
-        pageErrors.push(error.message);
-      });
+      const heard = await listenForPageErrors(page);
       await page.addInitScript(() => {
         localStorage.setItem("omnileaf.language", "en-XA");
         localStorage.setItem(
           "omnileaf.screenshotMode",
           JSON.stringify({ activity: { kind: "on" } }),
         );
-        const heard: string[] = [];
-        Object.assign(window, { heardErrors: heard });
-        window.addEventListener("error", (event) => {
-          heard.push(event.message);
-        });
-        window.addEventListener("unhandledrejection", (event) => {
-          heard.push(String(event.reason));
-        });
-        window.addEventListener("omnileaf:interface-error", (event) => {
-          heard.push(String((event as CustomEvent).detail));
-        });
       });
       await openAt(page, RESIZE_SWEEP[0] ?? 0, "on");
       await expect(countOf(page)).toBeVisible();
@@ -828,11 +818,8 @@ for (const platform of ["ios", "linux"] as const) {
         await page.setViewportSize({ width, height: HEIGHT });
       }
 
-      const heard = await page.evaluate(
-        () => (window as unknown as { heardErrors: string[] }).heardErrors,
-      );
-      expect([...pageErrors, ...heard]).toEqual([]);
-      expect(await sidewaysOverflow(page)).toEqual([]);
+      await expect.poll(() => sidewaysOverflow(page)).toEqual([]);
+      expect(await heard()).toEqual([]);
     });
   });
 }

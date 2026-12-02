@@ -8,6 +8,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { listenForPageErrors } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 test.use({
@@ -98,8 +99,7 @@ test.describe("with a few series", () => {
   test("raises no error when the window narrows from an iPad's width to an iPhone's and back", async ({
     page,
   }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    const heard = await listenForPageErrors(page);
     await page.setViewportSize({ width: EXPANDED_MIN_WIDTH, height: 900 });
     await page.goto("/");
     await expect(
@@ -111,7 +111,7 @@ test.describe("with a few series", () => {
     await page.setViewportSize({ width: EXPANDED_MIN_WIDTH, height: 900 });
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 
-    expect(errors).toEqual([]);
+    expect(await heard()).toEqual([]);
   });
 });
 

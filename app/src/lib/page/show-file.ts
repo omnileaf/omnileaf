@@ -40,17 +40,21 @@ export function openedFromLabel(platform: Platform): string {
   return OPENED_FROM[platform]();
 }
 
+export function sayNotShown(notices: Pick<Notices, "show">): void {
+  notices.show({
+    tone: "warning",
+    icon: CircleAlert,
+    title: m.show_file_failed(),
+  });
+}
+
 function sayIfNotShown(
   shown: Awaited<ReturnType<typeof commands.showBookInFolder>>,
   notices: Pick<Notices, "show">,
 ): void {
   if (shown.status === "error") {
     reportError(shown.error);
-    notices.show({
-      tone: "warning",
-      icon: CircleAlert,
-      title: m.show_file_failed(),
-    });
+    sayNotShown(notices);
   }
 }
 

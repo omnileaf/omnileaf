@@ -1,3 +1,6 @@
+export const ANDROID_PHONE_EMPTY =
+  "-mbe-xl px-sm text-wrap *:data-[slot=empty-description]:max-inline-empty-phone";
+
 export const EMPTY_ACTION_GAP = "mbs-lg android:max-medium:mbs-sm";
 
 export const EMPTY_MAIN_ACTION =

@@ -166,5 +166,5 @@ Measure before optimising. Put benchmark or profile numbers in the pull request.
 - **Semantics:** native elements first (`button` for actions, `a` for navigation). ARIA only when no element fits.
 - **Keyboard and focus:** everything works from the keyboard. Focus moves on route changes, and dialogs trap focus.
 - **Contrast and motion:** WCAG AA contrast, text that scales to 200%, respect for `prefers-reduced-motion`, and touch targets of at least 44 pt on iOS and 48 dp on Android.
-- **Strings:** every user-facing string lives in the translation catalogue, as whole sentences with placeholders, using the plural API for counts.
+- **Strings:** every user-facing string lives in the translation catalogue, as whole sentences with placeholders, using the plural API for counts. The one exception is text shown before the bundle loads, such as the outdated web view page in `app/src/app.html`, which cannot reach the catalogue.
 - **Formatting and layout:** dates and numbers are formatted with `Intl`. Layouts use logical CSS properties, so right-to-left interface languages work, independently of a book's reading direction.
