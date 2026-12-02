@@ -370,7 +370,10 @@ test.describe("the toast of a folder added from the library", () => {
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Settings" })
       .click();
-    await page.locator("main a[href='/settings/library']:visible").first().click();
+    await page
+      .locator("main a[href='/settings/library']:visible")
+      .first()
+      .click();
     await expect(folders(page)).toBeVisible();
 
     await expect(scanToast(page)).toHaveCount(1);
