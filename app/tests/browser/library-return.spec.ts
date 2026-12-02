@@ -49,6 +49,8 @@ const ADDED_TITLE = "Sample Series 00";
 const HELD_FRAMES = 10;
 const GESTURE_CORNER_PX = 32;
 const GESTURE_PROGRESS = 0.6;
+const MOMENT_MS = 100;
+const WHILE_MS = 1000;
 
 type ComeBack = (page: Page, session: CDPSession) => Promise<void>;
 
@@ -887,6 +889,88 @@ test.describe(
           describeFrames(frames),
         ).toEqual([]);
       });
+    });
+  },
+);
+
+test.describe(
+  "opening the Library for the first time while its series are read",
+  { tag: "@native" },
+  () => {
+    const seriesRead = new HeldAnswers();
+
+    test.use({
+      backend: {
+        ...SAMPLE,
+        ...seriesRead.answering({ librarySeries: SAMPLE.librarySeries }),
+      },
+    });
+
+    test.beforeEach(async ({ page }) => {
+      seriesRead.release();
+      await page.setViewportSize(PHONE);
+      await watchLibraryFrames(page);
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + WHILE_MS));
+    });
+
+    async function openWhileSeriesAreRead(page: Page): Promise<LibraryFrame> {
+      seriesRead.hold();
+      await page.goto("/");
+      await expect
+        .poll(async () => (await libraryFrameNow(page)).hasTabs)
+        .toBe(true);
+      await expect.poll(() => seriesRead.waiting).toBeGreaterThan(0);
+      return libraryFrameNow(page);
+    }
+
+    test("draws no skeleton when the series arrive within a moment", async ({
+      page,
+    }) => {
+      const opened = await openWhileSeriesAreRead(page);
+      await page.clock.runFor(MOMENT_MS);
+      const waited = await libraryFrameNow(page);
+
+      seriesRead.release();
+      await expect
+        .poll(async () => (await libraryFrameNow(page)).covers)
+        .toBeGreaterThan(0);
+
+      expect(
+        [opened, waited, await libraryFrameNow(page)].map(
+          (frame) => frame.skeletonTiles,
+        ),
+      ).toEqual([0, 0, 0]);
+    });
+
+    test("shows the skeleton once the delay has passed, and goes from it straight to the covers when the series take a while", async ({
+      page,
+    }) => {
+      const opened = await openWhileSeriesAreRead(page);
+      await page.clock.runFor(SKELETON_DELAY_MS - 1);
+      const beforeTheDelay = await libraryFrameNow(page);
+      await page.clock.runFor(WHILE_MS - SKELETON_DELAY_MS + 1);
+      const waited = await libraryFrameNow(page);
+
+      await page.clock.resume();
+      await startRecordingFrames(page);
+      seriesRead.release();
+      const frames = framesOnceShown(await framesUntilAtRest(page));
+
+      expect(
+        [opened, beforeTheDelay].map((frame) => frame.skeletonTiles),
+      ).toEqual([0, 0]);
+      expect(waited.skeletonTiles).toBeGreaterThan(0);
+      expect(
+        frames.filter(
+          (frame) =>
+            frame.skeletonTiles === 0 &&
+            frame.covers === 0 &&
+            frame.emptyTitle === undefined,
+        ),
+        describeFrames(frames),
+      ).toEqual([]);
+      expect(frames.at(-1)?.covers).toBeGreaterThan(0);
     });
   },
 );
