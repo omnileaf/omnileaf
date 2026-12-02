@@ -101,6 +101,7 @@ test.describe("listening for page errors", () => {
   }) => {
     const heard = await listenForPageErrors(page);
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.evaluate(() => {
       setTimeout(() => {
         throw new Error("a heading failed to refit");
