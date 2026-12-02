@@ -12,6 +12,10 @@ const TITLED_PAGES = [
   { route: "/creator/Author%20A", title: "Author A" },
 ] as const;
 
+const LABELLED_PAGES = TITLED_PAGES.filter(
+  ({ route }) => route === "/browse" || route === "/history",
+);
+
 function titleTextStart(page: Page, title: string): Promise<number> {
   return page
     .getByRole("heading", { level: 1, name: title, exact: true })
@@ -41,6 +45,31 @@ test.describe(
         await expect
           .poll(() => titleTextStart(page, title))
           .toBe(TITLE_TEXT_START);
+      });
+    }
+
+    for (const { route, title } of LABELLED_PAGES) {
+      test(`starts the Screenshot mode label where the title's text starts on ${route}`, async ({
+        page,
+      }) => {
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            "omnileaf.screenshotMode",
+            JSON.stringify({ activity: { kind: "on" } }),
+          );
+        });
+        await page.goto(route);
+        const label = page
+          .locator("main")
+          .getByText("Screenshot mode", { exact: true });
+        await expect(label).toBeVisible();
+
+        const labelStart = await label.evaluate(
+          (pill) => pill.getBoundingClientRect().left,
+        );
+
+        expect(labelStart).toBe(await titleTextStart(page, title));
+        expect(labelStart).toBe(TITLE_TEXT_START);
       });
     }
   },
