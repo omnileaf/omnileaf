@@ -454,7 +454,16 @@
       }
     }
   ],
+  "library_more_filters_named": [
+    {
+      "declarations": ["input count", "local formattedCount = count: number"],
+      "match": {
+        "*": "{formattedCount} more: {filters}. Opens Sort and filter"
+      }
+    }
+  ],
   "library_remove_filter": "Remove {filter}",
+  "library_remove_the_filter": "Remove the {filter} filter",
   "library_filter_with_count": "Filter · {count}",
   "library_sort": "Sort",
   "library_sort_by": "Sort by",

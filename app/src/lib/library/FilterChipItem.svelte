@@ -4,23 +4,22 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { m } from "#lib/paraglide/messages.js";
 
   let {
     label,
+    removeLabel,
     onRemove,
     chipClass,
     removeClass,
     removeSize,
   }: {
     label: string;
+    removeLabel: string;
     onRemove: () => void;
     chipClass: string;
     removeClass: string;
     removeSize: number;
   } = $props();
-
-  const removeLabel = $derived(m.library_remove_filter({ filter: label }));
 </script>
 
 <Badge look="filter" class={chipClass}>

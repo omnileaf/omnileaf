@@ -292,7 +292,31 @@ test.describe(
       const chips = await openLibrary(page);
 
       await expect(
-        chips.getByRole("button", { name: /more filter/ }),
+        chips.getByRole("button", { name: /^\d+ more:/ }),
+      ).toHaveText("+1");
+    });
+
+    test("names a chip's cross for the filter it removes", async ({ page }) => {
+      const chips = await openLibrary(page);
+
+      await expect(
+        chips.getByRole("button", {
+          name: "Remove the Japanese filter",
+          exact: true,
+        }),
+      ).toBeVisible();
+    });
+
+    test("names the +1 chip by its count, the filter it holds and what it opens", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+
+      await expect(
+        chips.getByRole("button", {
+          name: "1 more: Quick reads. Opens Sort and filter",
+          exact: true,
+        }),
       ).toHaveText("+1");
     });
 

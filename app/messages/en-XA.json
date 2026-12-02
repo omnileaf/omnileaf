@@ -454,7 +454,16 @@
       }
     }
   ],
+  "library_more_filters_named": [
+    {
+      "declarations": ["input count", "local formattedCount = count: number"],
+      "match": {
+        "*": "⟦{formattedCount} ɱöŕé: {filters}. Öþéñš Šöŕţ áñð ƒíļţéŕ······················⟧"
+      }
+    }
+  ],
   "library_remove_filter": "⟦Ŕéɱöṽé {filter}······⟧",
+  "library_remove_the_filter": "⟦Ŕéɱöṽé ţĥé {filter} ƒíļţéŕ···········⟧",
   "library_filter_with_count": "⟦Ƒíļţéŕ · {count}·······⟧",
   "library_sort": "⟦Šöŕţ··⟧",
   "library_sort_by": "⟦Šöŕţ ƀý···⟧",
