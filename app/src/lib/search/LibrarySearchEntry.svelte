@@ -27,6 +27,10 @@
 
   const width = new WindowWidth();
   const ios = new IosPhone();
+  const phone = $derived(phoneOf(platform, width.current));
+  const label = $derived(
+    phone === "android" ? m.search_open_library() : m.search_open(),
+  );
 
   function searchTheLibrary(): void {
     void goto(resolve(SEARCH_ROUTE_ID));
@@ -51,12 +55,12 @@
   })}
 />
 
-<Tooltip label={m.search_open()}>
+<Tooltip {label}>
   {#snippet child({ props })}
     <a
       {...props}
       href={resolve(SEARCH_ROUTE_ID)}
-      aria-label={m.search_open()}
+      aria-label={label}
       class={[
         "flex items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed search-field:hidden",
         isPhone(platform, width.current)
@@ -64,7 +68,7 @@
           : "block-touch-target inline-touch-target",
       ]}
     >
-      {#if phoneOf(platform, width.current) === "android"}
+      {#if phone === "android"}
         <Icon name="search" />
       {:else}
         <Search

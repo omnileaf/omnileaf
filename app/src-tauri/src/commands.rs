@@ -8,17 +8,17 @@ use omnileaf_engine::{
     BookSessions, BooksRemoval, CategoryId, CategoryRename, ChapterCursor, ChapterHitPage,
     ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEdits, DropMode,
     DropOutcome, DropSummary, FileFate, FileToRead, FileType, FolderCursor, FolderGroupCursor,
-    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary,
-    HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError,
-    LabelChanges, LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter,
-    LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryView,
-    LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview,
-    ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek, ReleaseNotes,
-    RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter, RootLocator,
-    SavedProblemReport, ScanProgress, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
-    ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor,
-    WriterPage,
+    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan,
+    FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
+    HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory,
+    LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
+    LibraryTag, LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
+    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
+    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
+    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
+    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
+    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset,
+    WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -44,7 +44,7 @@ use crate::{
     home_folder::{self, ChosenHome, ChosenHomeFolder, HomeMoved},
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
-    library_events::{LibraryChanged, ReadingSaved},
+    library_events::{FolderScanChanged, FolderScansReplaced, LibraryChanged, ReadingSaved},
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
     problem_reporting::{self, ShownProblemReport},
@@ -208,6 +208,8 @@ macro_rules! app_commands {
             library_folder_book_count,
             rescan_library_folder,
             rescan_library_folders,
+            library_folder_scans,
+            forget_folder_scans,
             remove_books_of_emptied_folder,
             found_library,
             choose_home_folder,
@@ -258,6 +260,8 @@ pub(crate) fn builder() -> Builder<Wry> {
         .commands(registered_commands())
         .events(collect_events![
             FileOpenRequested,
+            FolderScanChanged,
+            FolderScansReplaced,
             LibraryChanged,
             ReadingSaved,
             TrayItemChosen
@@ -337,15 +341,13 @@ fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
 async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
-    on_progress: Channel<ScanProgress>,
-) -> Result<Option<FolderScan>, IpcError> {
+    kept: ResultKept,
+) -> Result<Option<ScanEnded>, IpcError> {
     let picked = off_the_runtime(move || pick_folder(&window)).await?;
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let added = library
-        .add_folder(folder, reporting_to(on_progress))
-        .await?;
+    let added = library.add_folder_followed(folder, kept).await;
     #[cfg(target_os = "macos")]
     crate::folder_share::remember_shares(&library).await;
     Ok(Some(added))
@@ -356,11 +358,29 @@ async fn add_library_folder(
 async fn link_library_folder(
     library: State<'_, Library>,
     folder: PathBuf,
-    on_progress: Channel<ScanProgress>,
-) -> Result<FolderScan, IpcError> {
-    Ok(library
-        .add_folder(folder, reporting_to(on_progress))
-        .await?)
+    kept: ResultKept,
+) -> Result<ScanEnded, IpcError> {
+    Ok(library.add_folder_followed(folder, kept).await)
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn library_folder_scans(library: State<'_, Library>) -> Vec<FolderScanState> {
+    library.folder_scans().current()
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn forget_folder_scans(library: State<'_, Library>, forgotten: Vec<ScanId>) {
+    library.folder_scans().forget(&forgotten);
 }
 
 #[tauri::command]
@@ -368,11 +388,8 @@ async fn link_library_folder(
 async fn add_opened_book_folder(
     library: State<'_, Library>,
     book: BookId,
-    on_progress: Channel<ScanProgress>,
 ) -> Result<FolderScan, IpcError> {
-    Ok(library
-        .add_opened_book_folder(book, reporting_to(on_progress))
-        .await?)
+    Ok(library.add_opened_book_folder(book).await?)
 }
 
 #[tauri::command]
@@ -385,11 +402,11 @@ async fn rescan_library_folder(
     app: AppHandle,
     library: State<'_, Library>,
     id: FolderId,
-    on_progress: Channel<ScanProgress>,
-) -> Result<FolderRescan, IpcError> {
+    kept: ResultKept,
+) -> Result<ScanEnded, IpcError> {
     #[cfg(target_os = "ios")]
     crate::folder_access::reopen_picked_folders(&app, &library).await?;
-    Ok(library.rescan_folder(id, reporting_to(on_progress)).await?)
+    Ok(library.rescan_folder_followed(id, kept).await)
 }
 
 #[tauri::command]
@@ -398,16 +415,13 @@ async fn relocate_library_folder(
     window: Window,
     library: State<'_, Library>,
     id: FolderId,
-    on_progress: Channel<ScanProgress>,
 ) -> Result<Option<FolderRescan>, IpcError> {
     let lost = library.folder_tree(id).await?;
     let picked = off_the_runtime(move || pick_folder_near(&window, lost.as_ref())).await?;
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let relocated = library
-        .relocate_folder(id, folder, reporting_to(on_progress))
-        .await?;
+    let relocated = library.relocate_folder(id, folder).await?;
     #[cfg(target_os = "macos")]
     crate::folder_share::remember_shares(&library).await;
     Ok(Some(relocated))
@@ -500,14 +514,6 @@ async fn remove_books_of_emptied_folder(
     #[cfg(target_os = "ios")]
     crate::folder_access::reopen_picked_folders(&app, &library).await?;
     Ok(library.remove_books_of_emptied_folder(id).await?)
-}
-
-fn reporting_to(on_progress: Channel<ScanProgress>) -> impl FnMut(ScanProgress) + Send {
-    move |progress| {
-        if let Err(error) = on_progress.send(progress) {
-            tracing::debug!(%error, "the interface stopped listening for scan progress");
-        }
-    }
 }
 
 #[tauri::command]

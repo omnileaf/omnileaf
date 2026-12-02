@@ -1,15 +1,16 @@
-import { Channel } from "@tauri-apps/api/core";
+import { commands, type IpcError, type ScanEnded } from "#lib/ipc/bindings.ts";
 
-import { commands, type ScanProgress } from "#lib/ipc/bindings.ts";
+export type AddFolder = () => Promise<
+  | { status: "ok"; data: ScanEnded | null }
+  | { status: "error"; error: IpcError }
+>;
 
-export type AddFolder = (
-  onProgress: (progress: ScanProgress) => void,
-) => ReturnType<typeof commands.addLibraryFolder>;
+export const addFolderKeepingResult: AddFolder = () =>
+  commands.addLibraryFolder("untilForgotten");
 
-export const addFolderWithProgress: AddFolder = (onProgress) =>
-  commands.addLibraryFolder(new Channel(onProgress));
+export const addFolderOnce: AddFolder = () =>
+  commands.addLibraryFolder("never");
 
-export function linkFolderWithProgress(folder: string): AddFolder {
-  return (onProgress) =>
-    commands.linkLibraryFolder(folder, new Channel(onProgress));
+export function linkFolder(folder: string): AddFolder {
+  return () => commands.linkLibraryFolder(folder, "never");
 }

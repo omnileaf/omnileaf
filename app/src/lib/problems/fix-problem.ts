@@ -6,7 +6,7 @@ import {
   type MissingFolder,
 } from "#lib/ipc/bindings.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
-import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
 
 import type { Problem } from "./needs-attention.svelte";
 
@@ -34,7 +34,7 @@ function fixFolder(
     case "needsSignIn":
       return commands.signInToLibraryFolder(missing.folder.id);
     case "needsMounting":
-      return rescanFolderWithProgress(missing.folder.id, () => undefined);
+      return rescanFolderReportingFailure(missing.folder.id);
     default:
       finder.find(missing);
       return Promise.resolve({ status: "ok" });

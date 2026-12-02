@@ -147,7 +147,7 @@ impl Shelf {
             .last()
             .unwrap()
             .id;
-        self.library.rescan_folder(folder, |_| {}).await.unwrap();
+        self.library.rescan_folder(folder).await.unwrap();
     }
 
     async fn chapters(&self, text: &str) -> ChapterHitPage {
@@ -601,7 +601,7 @@ async fn finds_nothing_in_a_series_whose_folder_went_missing_and_nothing_to_sugg
         .last()
         .unwrap()
         .id;
-    shelf.library.rescan_folder(folder, |_| {}).await.unwrap();
+    shelf.library.rescan_folder(folder).await.unwrap();
 
     let after = shelf.chapters("dawn").await;
     let suggestion_after = suggested(&shelf, "dawm").await;

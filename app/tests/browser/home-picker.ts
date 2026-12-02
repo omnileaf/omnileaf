@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { ChosenHomeFolder } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { expect, onPlatform } from "./fixtures.ts";
+import { expect, onPlatform, rescanning } from "./fixtures.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -122,9 +122,9 @@ export function pickingAHome(): FakeBackend {
       picker.hasMoved = true;
       return { kind: "moved", folder: APP_STORAGE_HOME.id };
     },
-    rescanLibraryFolder: async (id, onProgress) => {
+    rescanLibraryFolder: rescanning(async (id, report) => {
       picker.rescans.push(id);
-      await onProgress.send({ stage: "finding", found: FOUND_WHILE_READING });
+      await report({ stage: "finding", found: FOUND_WHILE_READING });
       await picker.reading;
       if (picker.failsToRescan) {
         throw new CommandFailure({
@@ -146,7 +146,7 @@ export function pickingAHome(): FakeBackend {
           unreadableFolders: 0,
         },
       };
-    },
+    }),
   };
 }
 

@@ -21,8 +21,11 @@ export interface CategorySheetLook {
   readonly newVariant: ButtonVariant | undefined;
 }
 
+export type ChosenTabFollow = "centre" | "into-view";
+
 export interface CategoryTabsLook {
   readonly usesMaterialIcons: boolean;
+  readonly followsChosen: ChosenTabFollow;
   readonly row: string;
   readonly strip: string;
   readonly tab: string;
@@ -51,6 +54,7 @@ const SHARED_SHEET: CategorySheetLook = {
 
 const SHARED_LOOK: CategoryTabsLook = {
   usesMaterialIcons: false,
+  followsChosen: "centre",
   strip: "",
   row: "-ms-gutter -me-page-end flex items-center gap-xs border-be border-border ps-gutter pe-page-end max-medium:-ms-page-start max-medium:ps-page-start desktop:expanded:ps-xl in-toolbar:ps-lg",
   tab: `relative shrink-0 px-md text-small whitespace-nowrap transition-control min-block-touch-target after:absolute after:inset-x-sm after:inset-be-none after:rounded-full after:block-2xs expanded:min-block-pointer-button touch:touch-target-across ${ROW_FOCUS_RING}`,
@@ -86,6 +90,7 @@ export const TAB_ROW_ROOM = `${ANDROID_PHONE_ROW} block-touch-target`;
 
 const ANDROID_PHONE_LOOK: CategoryTabsLook = {
   usesMaterialIcons: true,
+  followsChosen: "into-view",
   strip: "",
   row: ANDROID_PHONE_ROW,
   tab: `relative shrink-0 px-lg text-native-tab-label/native-tab-label font-native-tab-label tracking-native-tab-label whitespace-nowrap transition-control min-inline-native-tab-min min-block-touch-target active:bg-native-row-pressed ${ROW_FOCUS_RING}`,
@@ -116,6 +121,7 @@ const IOS_CAPSULE =
 
 const IOS_PHONE_LOOK: CategoryTabsLook = {
   usesMaterialIcons: false,
+  followsChosen: "centre",
   strip: "gap-sm",
   row: "-ms-page-start -me-page-end flex items-center gap-sm ps-page-start pe-sm pbs-sm pbe-sm",
   tab: `relative shrink-0 rounded-full px-md whitespace-nowrap transition-control block-native-segment touch:touch-target-around ${IOS_CAPSULE} ${ROW_FOCUS_RING}`,

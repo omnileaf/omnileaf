@@ -6,6 +6,7 @@ const CATEGORIES = [
   { id: "manga", name: "Manga" },
 ] as LibraryCategory[];
 const MENU_ICON = 20;
+const MENU_WIDTH = 200;
 
 test.use({
   backend: {
@@ -39,6 +40,20 @@ test.describe(
         expect((await boxOf(icon)).width).toBe(MENU_ICON);
       }
     });
+
+    for (const tab of ["New chapters", "Manga"]) {
+      test(`opens the ${tab} tab's menu 200px wide, as drawn`, async ({
+        page,
+      }) => {
+        await page.goto("/settings/library/tabs");
+
+        await page.getByRole("button", { name: `More for ${tab}` }).click();
+        const menu = page.getByRole("menu");
+        await expect(menu).toBeVisible();
+
+        expect((await boxOf(menu)).width).toBe(MENU_WIDTH);
+      });
+    }
   },
 );
 

@@ -252,7 +252,7 @@ test.describe("the update banner on an Android phone", () => {
 
     const box = await boxOf(banner(page));
     const count = await boxOf(
-      page.getByText(`${String(SERIES.length)} series`),
+      page.locator("main header").getByText(`${String(SERIES.length)} series`),
     );
     const line = await boxOf(banner(page).getByText(HEADLINE));
 

@@ -8,6 +8,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  rescanning,
   settle,
   sidewaysOverflow,
   test,
@@ -126,15 +127,15 @@ test.describe("with a folder whose files changed", () => {
   test.use({
     backend: {
       ...FOLDERS_BACKEND,
-      rescanLibraryFolder: async (id, onProgress) => {
-        await onProgress.send({ stage: "finding", found: 0 });
-        await onProgress.send({ stage: "reading", scanned: 2, total: 2 });
+      rescanLibraryFolder: rescanning(async (id, report) => {
+        await report({ stage: "finding", found: 0 });
+        await report({ stage: "reading", scanned: 2, total: 2 });
         return {
           id,
           name: SAMPLE_COMICS.name,
           outcome: { kind: "rescanned", ...NO_CHANGES, added: 1, moved: 1 },
         };
-      },
+      }),
     },
   });
 
@@ -169,10 +170,10 @@ test.describe("while a folder is being rescanned", () => {
   test.use({
     backend: {
       ...FOLDERS_BACKEND,
-      rescanLibraryFolder: async (_, onProgress) => {
-        await onProgress.send({ stage: "reading", scanned: 3, total: 7 });
+      rescanLibraryFolder: rescanning(async (_, report) => {
+        await report({ stage: "reading", scanned: 3, total: 7 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -242,11 +243,11 @@ test.describe("with a folder that isn't available", () => {
         folders: [HOME, { ...SAMPLE_COMICS, isAvailable: false }],
         next: null,
       }),
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "unreachable" },
-      }),
+      })),
     },
   });
 
@@ -285,11 +286,11 @@ test.describe("with a folder found empty", () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: (id) => {
         calls.removed.push(id);
         return { kind: "removed", books: 3 };
@@ -466,11 +467,11 @@ test.describe("with a folder whose books couldn't be removed", () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: () => {
         throw new CommandFailure({
           code: "internal",
@@ -527,11 +528,11 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: () => ({ kind: "removed", books: 3 }),
     },
   });

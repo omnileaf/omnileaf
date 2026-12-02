@@ -11,10 +11,11 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  fakeAppInfo,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  rescanning,
   settle,
-  fakeAppInfo,
   test,
   testOnlyInItsWebview,
   viewportOf,
@@ -69,14 +70,14 @@ function backendMissing(folder: MissingFolder): FakeBackend {
       missing = [];
       return null;
     },
-    rescanLibraryFolder: (id) => {
+    rescanLibraryFolder: rescanning((id) => {
       asked.push(`rescan ${id}`);
       return {
         id,
         name: folder.folder.name,
         outcome: { kind: "unreachable" },
       };
-    },
+    }),
     removeLibraryFolder: (id) => {
       asked.push(`remove ${id}`);
       missing = [];
@@ -496,8 +497,7 @@ test.describe("with an Android folder on a network share", () => {
     backend: {
       ...backendMissing(folder),
       appInfo: () => fakeAppInfo("android"),
-      relocateLibraryFolder: (id, onProgress) =>
-        relocatedTo(folder, relocated)(id, onProgress),
+      relocateLibraryFolder: (id) => relocatedTo(folder, relocated)(id),
     },
   });
   test.beforeEach(() => {

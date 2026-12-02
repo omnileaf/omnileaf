@@ -90,6 +90,9 @@ function listing(catalog: () => readonly WireSeries[]): { asked: number } {
       if (command === "keeps_detail_edits") {
         return false;
       }
+      if (command === "library_folder_scans") {
+        return [];
+      }
       if (command !== "library_series") {
         throw new Error(`the page called \`${command}\``);
       }
@@ -205,6 +208,9 @@ test("says when the library's series can't be listed", async () => {
       }
       if (command === "library_hidden_series_count") {
         return 0;
+      }
+      if (command === "library_folder_scans") {
+        return [];
       }
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
       throw {
