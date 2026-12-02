@@ -64,7 +64,9 @@ test.each([
 test("says nothing when the call went through", () => {
   const { notices, shown, reported } = shownAndReported();
 
-  expect(noticeIfFailed(notices, { status: "ok" }, "Couldn't.")).toBeUndefined();
+  expect(
+    noticeIfFailed(notices, { status: "ok" }, "Couldn't."),
+  ).toBeUndefined();
   expect([shown, reported]).toEqual([[], []]);
 });
 
