@@ -1,15 +1,15 @@
-import { m } from "#lib/paraglide/messages.js";
 import { booksMatching } from "#lib/series/book-search.ts";
 
 import { bookWords } from "./book-number-words";
 import type { SectionTile } from "./section-tiles";
+import { volumeTileTitle } from "./volume-tile-words";
 
 function tileWords(tile: SectionTile): string | undefined {
   switch (tile.kind) {
     case "book":
       return bookWords(tile.book);
     case "volume":
-      return m.series_volume({ number: tile.volume });
+      return volumeTileTitle(tile.volume);
     case "gap":
       return undefined;
   }
