@@ -2,6 +2,7 @@
   import { Portal } from "bits-ui";
   import type { ComponentProps } from "svelte";
 
+  import { marksPickingBar } from "#lib/page/page-marks.ts";
   import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -27,7 +28,12 @@
 </script>
 
 <Portal to="main">
-  <div bind:this={element} data-picking-bar class={look}>
+  <div
+    bind:this={element}
+    data-picking-bar
+    {@attach marksPickingBar}
+    class={look}
+  >
     <BarControls controls={picking.leading} {...controls} />
     <h2
       bind:this={countElement}

@@ -20,6 +20,7 @@
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { marksPicking, marksPickingBar } from "#lib/page/page-marks.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -502,13 +503,14 @@
 
 <section
   bind:this={section}
-  data-picking={selection.isSelecting || undefined}
+  {@attach selection.isSelecting && marksPicking}
   aria-labelledby={labelledBy}
   class="flex flex-col gap-sm"
 >
   {#if showsOwnHeading}
     <div
       data-picking-bar={isPhonePickingInFlow || undefined}
+      {@attach isPhonePickingInFlow && marksPickingBar}
       class={[
         "flex items-center gap-sm min-block-series-back",
         isPickingInFlow &&

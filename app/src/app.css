@@ -83,7 +83,7 @@
 @custom-variant heading-crowded (&:where([data-crowded] *));
 @custom-variant more-contrast (&:where([data-contrast="more"] *));
 @custom-variant picked (&:where([data-picked] *));
-@custom-variant over-hero (&:where(main:has(header[data-hero-bar]) *));
+@custom-variant over-hero (&:where(main[data-holds-hero-bar] *));
 @custom-variant inactive (&:where([data-window-active="false"] *));
 @custom-variant drop-over (&:where([data-over="true"]));
 @custom-variant narrow-desktop {
@@ -218,8 +218,8 @@
 }
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
-@custom-variant while-picking (&:where(main:has([data-picking]) *));
-@custom-variant while-phone-picks (&:where(:root:has(main [data-picking-bar]) *));
+@custom-variant while-picking (&:where(main[data-holds-picking] *));
+@custom-variant while-phone-picks (&:where(:root[data-holds-picking-bar] *));
 @custom-variant keyboard-shown (&:where(:root[data-keyboard-shown] *));
 
 @theme {
