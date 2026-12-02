@@ -4,7 +4,7 @@ import type {
   FolderProblem,
   MissingFolder,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
@@ -85,9 +85,37 @@ test.describe("a folder that isn't there", () => {
         page,
         "Couldn’t use that folder. Try again.",
         reports,
+        1,
       );
     });
   });
+
+  for (const [code, words] of [
+    ["folderChooserMissing", "Couldn't open a folder chooser"],
+    ["folderUnreadable", "Couldn't read that folder"],
+  ] as const) {
+    test.describe(`when finding it fails with ${code}`, () => {
+      test.use({
+        backend: backendMissing({
+          relocateLibraryFolder: () => {
+            throw new CommandFailure({ code, message: "the folder failed" });
+          },
+        }),
+      });
+
+      test(`says ${words}, in one notice and no error dialog`, async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const gone = notice(page, "Comics isn’t there");
+        await settle(gone);
+
+        await gone.getByRole("button", { name: "Find the folder" }).click();
+
+        await expectOnlyTheFailureNotice(page, words, reports, 1);
+      });
+    });
+  }
 
   test.describe("when showing its series anyway fails", () => {
     test.use({
@@ -107,6 +135,7 @@ test.describe("a folder that isn't there", () => {
         page,
         "Couldn’t show Comics. Try again.",
         reports,
+        1,
       );
     });
   });
@@ -158,6 +187,7 @@ test.describe("a network share the system mounts, when reading it again fails", 
       page,
       "Couldn't rescan Manga. Try again.",
       reports,
+      1,
     );
   });
 });
@@ -185,6 +215,7 @@ test.describe("an Android folder Omnileaf lost access to, when unlinking it fail
       page,
       "Couldn't remove Manga. Try again.",
       reports,
+      1,
     );
   });
 });
@@ -295,3 +326,120 @@ test.describe(
     });
   },
 );
+
+test.describe("in Screenshot mode", () => {
+  const SCREENSHOT_MODE_ON = JSON.stringify({ activity: { kind: "on" } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript((stored) => {
+      window.localStorage.setItem("omnileaf.screenshotMode", stored);
+    }, SCREENSHOT_MODE_ON);
+  });
+
+  async function expectNoRealName(
+    page: Page,
+    failure: RegExp,
+    name: string,
+  ): Promise<void> {
+    const failed = page.getByRole("listitem").filter({ hasText: failure });
+    await expect(failed).toHaveCount(1);
+    await expect(failed).not.toContainText(name);
+    expect(reports.offered).toEqual([]);
+  }
+
+  test.describe("when showing a folder's series anyway fails", () => {
+    test.use({
+      backend: backendMissing({ showMissingLibraryFolder: refused }),
+    });
+
+    test("says the series couldn't be shown without the folder's name", async ({
+      page,
+    }) => {
+      missing = [folderWith({ kind: "missing" }, "Comics")];
+      await page.goto("/");
+
+      await page.getByRole("button", { name: "Show them anyway" }).click();
+
+      await expectNoRealName(page, /Couldn’t show Folder \d+/u, "Comics");
+    });
+  });
+
+  test.describe("when reading a share again fails", () => {
+    test.use({ backend: backendMissing({ rescanLibraryFolder: refused }) });
+
+    test("says the rescan failed without the folder's name", async ({
+      page,
+    }) => {
+      missing = [
+        folderWith({ kind: "needsMounting", share: NAS_MANGA }, "Manga"),
+      ];
+      await page.goto("/");
+
+      await page.getByRole("button", { name: "Try again" }).click();
+
+      await expectNoRealName(page, /Couldn't rescan Folder \d+/u, "Manga");
+    });
+  });
+
+  test.describe("when unlinking a folder fails", () => {
+    test.use({ backend: backendMissing({ removeLibraryFolder: refused }) });
+
+    test("says the folder couldn't be removed without its name", async ({
+      page,
+    }) => {
+      missing = [folderWith({ kind: "lostAccess" }, "Manga")];
+      await page.goto("/");
+      await page.getByRole("button", { name: "Unlink it" }).click();
+      const question = page.getByRole("alertdialog");
+      await settle(question);
+
+      await question.getByRole("button", { name: "Remove folder" }).click();
+
+      await expectNoRealName(page, /Couldn't remove Folder \d+/u, "Manga");
+    });
+  });
+
+  test.describe(
+    "when fixing a problem needing attention on an Android phone fails",
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: backendMissing({
+          signInToLibraryFolder: refused,
+          rescanLibraryFolder: refused,
+        }),
+      });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's Needs attention sheet");
+      });
+
+      for (const [problem, button, failure] of [
+        [
+          { kind: "needsSignIn", share: NAS_MANGA },
+          "Sign in",
+          /Couldn’t sign in to Folder \d+/u,
+        ],
+        [
+          { kind: "needsMounting", share: NAS_MANGA },
+          "Try again",
+          /Couldn't rescan Folder \d+/u,
+        ],
+      ] as const) {
+        test(`says ${button} failed without the folder's name`, async ({
+          page,
+        }) => {
+          missing = [folderWith(problem, "Manga")];
+          await page.goto("/");
+          await page.getByRole("button", { name: /need.*attention/i }).click();
+          const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+          await settle(sheet);
+
+          await sheet.getByRole("button", { name: button }).click();
+
+          await expectNoRealName(page, failure, "Manga");
+        });
+      }
+    },
+  );
+});
