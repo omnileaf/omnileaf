@@ -9,11 +9,15 @@
     height = "fit",
     backdrop = "dimmed",
     onDismiss = () => undefined,
+    onOpenAutoFocus,
+    action,
   }: {
     class?: string | undefined;
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
     onDismiss?: () => void;
+    onOpenAutoFocus?: (event: Event) => void;
+    action?: string;
   } = $props();
 </script>
 
@@ -24,7 +28,11 @@
     class={className}
     {height}
     {backdrop}
+    {onOpenAutoFocus}
   >
     <p>Mark read</p>
+    {#if action !== undefined}
+      <button type="button">{action}</button>
+    {/if}
   </DrawerContent>
 </Dialog.Root>

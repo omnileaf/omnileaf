@@ -20,6 +20,7 @@
     type SheetHeight,
     sheetLook,
   } from "./sheet.ts";
+  import { firstControlIn } from "./first-control.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
 
   let {
@@ -30,6 +31,7 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
+    onOpenAutoFocus,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
@@ -50,6 +52,21 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  let handle = $state<HTMLElement | null>(null);
+  const handleControl = $derived(
+    isAndroidPhone
+      ? {
+          type: "button",
+          "aria-label": m.sheet_close(),
+          onclick: onDismiss,
+          class: cn(
+            HANDLE,
+            look.handle,
+            "native-target focus-visible:focus-ring",
+          ),
+        }
+      : { "aria-hidden": "true", class: cn(HANDLE, look.handle) },
+  );
 
   const drag = new SheetDrag(() => {
     onDismiss();
@@ -64,6 +81,21 @@
       .filter((part) => part !== undefined)
       .join("; ") || undefined,
   );
+
+  function focusFirstControl(event: Event): void {
+    onOpenAutoFocus?.(event);
+    if (!isAndroidPhone || event.defaultPrevented) {
+      return;
+    }
+    event.preventDefault();
+    requestAnimationFrame(() => {
+      const sheet = ref;
+      if (sheet === null || sheet.contains(document.activeElement)) {
+        return;
+      }
+      (firstControlIn(sheet, handle) ?? sheet).focus({ preventScroll: true });
+    });
+  }
 
   function sheetOf(event: PointerEvent): HTMLElement | undefined {
     return event.currentTarget instanceof HTMLElement
@@ -122,24 +154,15 @@
     onpointercancel={() => {
       drag.cancelled();
     }}
+    onOpenAutoFocus={focusFirstControl}
     {...restProps}
   >
-    {#if isAndroidPhone}
-      <button
-        type="button"
-        data-sheet-handle
-        aria-label={m.sheet_close()}
-        class={cn(
-          HANDLE,
-          look.handle,
-          "native-target focus-visible:focus-ring",
-        )}
-        onclick={onDismiss}
-      ></button>
-    {:else}
-      <span aria-hidden="true" data-sheet-handle class={cn(HANDLE, look.handle)}
-      ></span>
-    {/if}
+    <svelte:element
+      this={isAndroidPhone ? "button" : "span"}
+      bind:this={handle}
+      data-sheet-handle
+      {...handleControl}
+    ></svelte:element>
     {@render children()}
   </DialogPrimitive.Content>
 </DialogPrimitive.Portal>
