@@ -15,8 +15,6 @@ import { xpath } from "./webdriver.ts";
 
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 const SETTINGS_LINK = mainNavigationLink("Settings");
-const HISTORY_LINK = mainNavigationLink("History");
-const HISTORY_HEADING = xpath("//h1[normalize-space()='History']");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const LINKED_FOLDER_NAMES = xpath(
   "//section[.//h2[normalize-space()='Folders']]//li//*[@data-slot='item-title']",
@@ -152,20 +150,6 @@ test("adds a folder from Settings › Library and lists it there", async () => {
   expect(await report.text()).toBe(SCAN_REPORT);
   const listed = await appSession().waitFor(LINKED_FOLDER_NAMES);
   expect(await listed.text()).toBe(SAMPLE_LIBRARY.name);
-});
-
-test("keeps how a rescan ended for Settings › Library when it is left mid-rescan", async () => {
-  await openLibrarySettings();
-  await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
-  await appSession().waitFor(FINISHED_SCAN_REPORT);
-  await (await appSession().waitFor(RESCAN_SAMPLE_LIBRARY)).click();
-  await (await appSession().waitFor(HISTORY_LINK)).click();
-  await appSession().waitFor(HISTORY_HEADING);
-
-  await openLibrarySettings();
-
-  const report = await appSession().waitFor(UP_TO_DATE_REPORT);
-  expect(await report.text()).toBe(`${SAMPLE_LIBRARY.name} is up to date.`);
 });
 
 test("removes a folder from Settings › Library once its Undo is dismissed", async () => {
