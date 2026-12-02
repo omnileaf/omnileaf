@@ -57,7 +57,7 @@
             onMark(mark);
           }}
         >
-          <Icon name={glyph} size={picking.actionIconSize} />
+          <Icon name={glyph} size={picking.iconSize} />
           {#if !picking.isIconOnly}
             {label()}
           {/if}
@@ -72,7 +72,7 @@
           class="{picking.action} {picking.deleteAction}"
           onclick={onDelete}
         >
-          <Icon name="trash" size={picking.actionIconSize} />
+          <Icon name="trash" size={picking.iconSize} />
           {#if !picking.isIconOnly}
             {m.library_delete()}
           {/if}

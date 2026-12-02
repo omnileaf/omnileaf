@@ -6,6 +6,8 @@ import {
 import type { PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_TOP_APP_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
+import { ANDROID_FOLDED_BACK_CHIP } from "./series-chip.ts";
+
 export type BarControl = "close" | "done" | "selectAll";
 
 export interface PhonePicking {
@@ -18,7 +20,8 @@ export interface PhonePicking {
   readonly toolbarRow: string;
   readonly action: string;
   readonly deleteAction: string;
-  readonly actionIconSize: number | undefined;
+  readonly iconSize: number | undefined;
+  readonly close: string | undefined;
   readonly isIconOnly: boolean;
   readonly isDocked: boolean;
   readonly overTopBar: string | undefined;
@@ -34,7 +37,8 @@ const IOS_PICKING: PhonePicking = {
   toolbarRow: "flex items-center gap-2xs max-inline-full",
   action: "disabled:text-faint",
   deleteAction: "",
-  actionIconSize: undefined,
+  iconSize: undefined,
+  close: undefined,
   isIconOnly: true,
   isDocked: false,
   overTopBar: undefined,
@@ -51,7 +55,8 @@ export const ANDROID_PICKING = {
   action:
     "rounded-native-selection-action text-native-on-icon-button-plain block-native-toolbar-button inline-native-toolbar-button disabled:text-native-on-control-disabled",
   deleteAction: "text-native-on-button-destructive",
-  actionIconSize: 24,
+  iconSize: 24,
+  close: `flex items-center justify-center rounded-full focus-visible:focus-ring ${ANDROID_FOLDED_BACK_CHIP}`,
   isIconOnly: true,
   isDocked: true,
   overTopBar: `fixed inset-bs-none inset-x-none z-series-bar flex flex-wrap items-center gap-sm ps-series-bar-start pe-[calc(var(--spacing-safe-end)+var(--spacing-md))] ${ANDROID_TOP_APP_BAR} ${NATIVE_TOP_BAR.scrolled}`,

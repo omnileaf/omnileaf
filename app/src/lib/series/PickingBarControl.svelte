@@ -1,7 +1,6 @@
 <script lang="ts">
   import { X } from "@lucide/svelte";
 
-  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
@@ -9,10 +8,9 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { backChip } from "./series-chip.ts";
+  import { PHONE_PICKING } from "./phone-picking.ts";
 
   const ICON_SIZE = 20;
-  const ANDROID_ICON_SIZE = 24;
 
   let {
     control,
@@ -32,9 +30,10 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
-  );
+  const phonePicking = $derived.by(() => {
+    const phone = phoneOf(platform, width.current);
+    return phone === undefined ? undefined : PHONE_PICKING[phone];
+  });
 </script>
 
 {#if control === "close"}
@@ -46,15 +45,9 @@
     onclick={onEnd}
   >
     {#snippet child({ props })}
-      {#if isAndroidPhone}
-        <button
-          {...props}
-          class={cn(
-            "flex items-center justify-center rounded-full focus-visible:focus-ring",
-            backChip(platform, width.current, "folded"),
-          )}
-        >
-          <Icon name="x" size={ANDROID_ICON_SIZE} />
+      {#if phonePicking?.close !== undefined}
+        <button {...props} class={phonePicking.close}>
+          <Icon name="x" size={phonePicking.iconSize} />
         </button>
       {:else}
         <Button {...props} look="header-control" class="shrink-0">
