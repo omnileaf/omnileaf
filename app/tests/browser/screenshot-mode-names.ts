@@ -4,8 +4,10 @@ import {
   LONG_TITLE,
   sampleLibrary,
 } from "../../src/lib/sample-library/sample-library.ts";
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { expect } from "./fixtures.ts";
+import { sampleLibraryOn } from "./screens.ts";
 
 const SAMPLE = sampleLibrary("present");
 const SAMPLE_FOLDER = "Sample Comics";
@@ -221,3 +223,28 @@ export const MISSING_SHARE_FOLDER: WireMissingFolder = {
   hiddenSeries: 3,
   isShownAnyway: false,
 };
+
+export async function openLibrary(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Series \d{2,3}/).first()).toBeVisible();
+}
+
+export async function openTheShareSheet(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Choose it again" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+}
+
+export function backendOn(platform: Platform): FakeBackend {
+  return withSampleCategoryNames(sampleLibraryOn(platform));
+}
+
+export function backendMissingAShare(platform: Platform): FakeBackend {
+  return {
+    ...backendOn(platform),
+    missingLibraryFolders: () => [MISSING_SHARE_FOLDER],
+  };
+}

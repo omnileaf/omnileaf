@@ -2,18 +2,19 @@ import type { Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import type { FakeBackend } from "./fake-backend.ts";
 import { expect, selectByLongPress, test } from "./fixtures.ts";
 import {
+  backendMissingAShare,
+  backendOn,
   expectNothingReal,
-  MISSING_SHARE_FOLDER,
+  openLibrary,
+  openTheShareSheet,
   REAL_NAMES,
   REAL_TAGS,
   SCREENSHOT_MODE_SHORTCUT,
   turnOnScreenshotMode,
-  withSampleCategoryNames,
 } from "./screenshot-mode-names.ts";
-import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { serveSampleArt } from "./screens.ts";
 
 const SERIES_WITH_EVERYTHING = 4;
 const SAMPLE_WRITER = "Author A";
@@ -23,30 +24,11 @@ const REAL_CATEGORY_TAB = /^Sample Category /;
 const EDIT_DETAILS = /^Edit details/;
 const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS];
 
-function backendOn(platform: Platform): FakeBackend {
-  return withSampleCategoryNames(sampleLibraryOn(platform));
-}
-
-function backendMissingAShare(platform: Platform): FakeBackend {
-  return {
-    ...backendOn(platform),
-    missingLibraryFolders: () => [MISSING_SHARE_FOLDER],
-  };
-}
-
 function creatorPage(): string {
   const from = new URLSearchParams({
     from: sampleSeriesId(SERIES_WITH_EVERYTHING),
   });
   return `/creator/${encodeURIComponent(SAMPLE_WRITER)}?${from.toString()}`;
-}
-
-async function openLibrary(page: Page): Promise<void> {
-  await page.goto("/");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Library" }),
-  ).toBeVisible();
-  await expect(page.getByText(/Series \d{2,3}/).first()).toBeVisible();
 }
 
 async function openSeries(page: Page, title: RegExp): Promise<void> {
@@ -89,12 +71,6 @@ async function selectFirstSeries(page: Page): Promise<void> {
     .getByRole("link")
     .first()
     .click({ modifiers: ["ControlOrMeta"] });
-}
-
-async function openTheShareSheet(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Choose it again" }).first().click();
-  await expect(page.getByRole("dialog")).toBeVisible();
 }
 
 function walkOn(platform: Platform): void {

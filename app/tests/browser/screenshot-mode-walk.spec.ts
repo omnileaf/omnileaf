@@ -13,6 +13,7 @@ import { expect, test } from "./fixtures.ts";
 import {
   coverRequestsOf,
   expectNothingReal,
+  openLibrary,
   REAL_NAMES,
   REAL_TAGS,
   SCREENSHOT_MODE_SHORTCUT,
@@ -64,14 +65,6 @@ function backendLettingAnAdultSeriesThrough(platform: Platform): FakeBackend {
       };
     },
   };
-}
-
-async function openLibrary(page: Page): Promise<void> {
-  await page.goto("/");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Library" }),
-  ).toBeVisible();
-  await expect(page.getByText(/Series \d{2,3}/).first()).toBeVisible();
 }
 
 async function openSeries(page: Page, number: number): Promise<void> {
