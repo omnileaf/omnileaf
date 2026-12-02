@@ -112,6 +112,22 @@ async fn refuses_to_add_an_android_folder_it_has_no_way_to_open() {
 }
 
 #[tokio::test]
+#[should_panic(expected = "the scan ended before its first open")]
+async fn tells_at_once_when_a_scan_ends_before_the_tree_holds_its_first_open() {
+    let home = ScratchFolder::new("tree-held-open-never-reached-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-held-open-never-reached-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let library = open_reading(home.path(), &tree).await;
+    let mut held = tree.hold_the_next_open();
+    let folder = tree.locator();
+    let mut scanning = tokio::spawn(async move { library.add_folder(folder).await });
+
+    held.reached(&mut scanning).await;
+}
+
+#[tokio::test]
 async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
     let home = ScratchFolder::new("tree-add-home");
     let tree = TreeOfFolder::new("tree-add-comics");

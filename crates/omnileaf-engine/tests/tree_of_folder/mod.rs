@@ -24,7 +24,7 @@ use omnileaf_testkit::{
     write_generated_library, write_sample_library,
 };
 
-use tokio::sync::oneshot;
+use tokio::{sync::oneshot, task::JoinHandle};
 
 use crate::support::ScratchFolder;
 
@@ -55,8 +55,11 @@ pub(crate) struct OpenHold {
 }
 
 impl OpenHold {
-    pub(crate) async fn reached(&mut self) {
-        (&mut self.reached).await.unwrap();
+    pub(crate) async fn reached<Scanned: fmt::Debug>(&mut self, scan: &mut JoinHandle<Scanned>) {
+        tokio::select! {
+            reached = &mut self.reached => reached.unwrap(),
+            ended = scan => panic!("the scan ended before its first open: {ended:?}"),
+        }
     }
 
     pub(crate) fn release(self) {

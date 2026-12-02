@@ -373,21 +373,15 @@ async fn leaves_the_folders_for_a_later_turn_while_another_scan_runs() {
     write_book(&in_tree.join(SERIES).join("v01.cbz"), 3);
     running.clock.advance(RESCAN_EVERY);
     let mut held = running.tree.hold_the_next_open();
-    let scanning = {
+    let mut scanning = {
         let running = Arc::clone(&running);
-        tokio::spawn(async move {
-            running
-                .library
-                .add_folder(running.tree.locator())
-                .await
-                .unwrap();
-        })
+        tokio::spawn(async move { running.library.add_folder(running.tree.locator()).await })
     };
-    held.reached().await;
+    held.reached(&mut scanning).await;
 
     let while_scanning = running.rescan_due().await;
     held.release();
-    scanning.await.unwrap();
+    scanning.await.unwrap().unwrap();
     let after = running.rescan_due().await;
 
     assert_eq!(while_scanning, []);

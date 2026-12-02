@@ -602,17 +602,17 @@ async fn removing_waits_for_a_running_scan_then_removes_what_it_recorded() {
             .reading_trees_with(tree.opener()),
     );
     let mut held = tree.hold_the_next_open();
-    let scanning = tokio::spawn({
+    let mut scanning = tokio::spawn({
         let library = Arc::clone(&library);
         let folder = tree.locator();
-        async move { library.add_folder(folder).await.unwrap() }
+        async move { library.add_folder(folder).await }
     });
-    held.reached().await;
+    held.reached(&mut scanning).await;
     let mut removal = pin!(library.remove_from_library(&targets, FileFate::keep()));
     let waited = timeout(LONG_ENOUGH_TO_REMOVE, removal.as_mut()).await;
 
     held.release();
-    let scan = scanning.await.unwrap();
+    let scan = scanning.await.unwrap().unwrap();
     let report = removal.await.unwrap();
 
     assert!(waited.is_err());
