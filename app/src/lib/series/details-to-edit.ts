@@ -4,7 +4,10 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import {
+  noticeFailureOf,
+  noticeIfFailed,
+} from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -64,8 +67,8 @@ export async function saveDetails(
     id,
     editsOf(editing.details, editing.draft),
   );
-  if (saved.status !== "ok") {
-    noticeFailure(notices, m.edit_details_save_failed());
+  if (saved.status === "error") {
+    noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
     return false;
   }
   const before = editsBefore(editing.details);
@@ -74,9 +77,7 @@ export async function saveDetails(
     body: m.edit_details_saved_note(),
     undo: () => {
       void commands.editSeriesDetails(id, before).then((undone) => {
-        if (undone.status !== "ok") {
-          reportError(undone.error);
-        }
+        noticeIfFailed(notices, undone, m.undo_failed());
       });
     },
   });

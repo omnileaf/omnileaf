@@ -14,7 +14,7 @@
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -103,13 +103,21 @@
       commands.seriesOverview(id),
       detailsToEdit(id),
     ]);
-    if (overview.status !== "ok" || read.kind === "failed") {
-      noticeFailure(notices, m.edit_details_open_failed());
-      backToSeries();
+    if (overview.status === "error") {
+      failToOpen(overview.error);
+      return;
+    }
+    if (read.kind === "failed") {
+      failToOpen(read.error);
       return;
     }
     series = { id, ...realLook(overview.data) };
     editing = read.editing;
+  }
+
+  function failToOpen(error: unknown): void {
+    noticeFailureOf(notices, error, m.edit_details_open_failed());
+    backToSeries();
   }
 
   function backToSeries(): void {

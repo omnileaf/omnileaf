@@ -14,7 +14,7 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -80,7 +80,7 @@
       return;
     }
     if (read.kind === "failed") {
-      noticeFailure(notices, m.edit_details_open_failed());
+      noticeFailureOf(notices, read.error, m.edit_details_open_failed());
       onClose();
       return;
     }

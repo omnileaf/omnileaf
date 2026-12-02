@@ -275,6 +275,104 @@ test.describe(
   },
 );
 
+test.describe("saved details whose Undo the core refuses", () => {
+  let saves = 0;
+
+  test.use({
+    backend: seriesBackend({
+      editSeriesDetails: () => {
+        saves += 1;
+        return saves > 1 ? refused() : null;
+      },
+    }),
+  });
+
+  test.beforeEach(() => {
+    saves = 0;
+  });
+
+  test("says the Undo failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await askForEditor(page);
+    const shown = editor(page);
+    await shown
+      .getByRole("textbox", { name: "Title" })
+      .fill("The Harbour Gate");
+    await shown.getByRole("button", { name: "Save" }).click();
+
+    await page
+      .getByRole("region", { name: /^Notifications/u })
+      .getByRole("button", { name: "Undo" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't undo. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("a series with no books, when the core can't rescan", () => {
+  test.use({
+    backend: {
+      ...new FakeShelf([]).backend(),
+      rescanLibraryFolders: refused,
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test("says the library couldn't be rescanned, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openSeries(page);
+
+    await page.getByRole("button", { name: "Rescan the folder" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't rescan your library. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe(
+  "a partly connected series on an Android phone, when finding its folder fails",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: seriesBackend({
+        seriesOverview: async (id) => ({
+          ...(await shelf.backend().seriesOverview(id)),
+          connection: { kind: "partlyConnected", booksNotConnected: 2 },
+        }),
+        seriesMissingFolder: () => AWAY,
+        relocateLibraryFolder: refused,
+      }),
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Not connected card");
+    });
+
+    test("says the folder couldn't be used, in one notice and no error dialog", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await page.getByRole("button", { name: "Find the folder" }).click();
+
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t use that folder. Try again.",
+        reports,
+      );
+    });
+  },
+);
+
 test.describe("removing books that the core refuses to remove", () => {
   test.use({
     backend: seriesBackend({
