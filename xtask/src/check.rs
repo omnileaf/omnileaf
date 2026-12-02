@@ -877,7 +877,7 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_group_runs_the_kit_page_tests_beside_the_app_tests() {
+    fn the_browser_group_runs_the_kit_page_tests_after_the_browser_tests() {
         assert_eq!(
             names_in(Group::Browser),
             ["browser tests", "kit page tests"]
