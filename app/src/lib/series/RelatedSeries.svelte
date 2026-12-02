@@ -94,7 +94,10 @@
 </script>
 
 {#if shown.length > 0}
-  <section aria-labelledby={headingId} class="flex flex-col gap-md">
+  <section
+    aria-labelledby={headingId}
+    class="flex flex-col gap-md android:max-medium:mbs-sm"
+  >
     <h2
       id={headingId}
       class={["text-group-title font-semibold", PHONE_HEADING]}

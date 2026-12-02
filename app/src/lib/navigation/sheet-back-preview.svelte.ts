@@ -1,5 +1,4 @@
-import { prefersReducedMotion } from "svelte/motion";
-
+import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
 import { assertNever } from "#lib/assert-never.ts";
 
 import {
@@ -32,9 +31,7 @@ const FOLLOWING_FINGER = "translate, transform, rotate";
 
 export function isSheetMotionOn(): boolean {
   const still = document.documentElement.dataset.still ?? "";
-  return (
-    !prefersReducedMotion.current && !still.split(" ").includes(SHEETS_STILL)
-  );
+  return !reducedMotion.isReduced && !still.split(" ").includes(SHEETS_STILL);
 }
 
 function resettingStyle(): string {

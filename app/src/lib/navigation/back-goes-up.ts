@@ -16,6 +16,7 @@ import {
   navigateTo,
   navigationStartedTo,
 } from "./navigate-to";
+import { entryStateOf } from "./android-back";
 import { giveBackOverlayEntries, mustLeaveOverlays } from "./overlay-back";
 import { isInAppShell } from "./sections";
 import { type HistoryMove, moveTo } from "./up-history";
@@ -63,7 +64,7 @@ const BROWSER: BackGuardEnvironment = {
       removeEventListener("popstate", run);
     };
   },
-  historyState: () => JSON.stringify(history.state),
+  historyState: () => entryStateOf(history.state),
   browserAt: () => new URL(location.href),
   pageAt: () => new URL(page.url.href),
   after: (ms, run) => {

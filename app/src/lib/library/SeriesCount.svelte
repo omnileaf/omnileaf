@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { LibraryGrouping } from "#lib/ipc/bindings.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   const NAMED_GROUPINGS: Partial<
@@ -18,8 +20,11 @@
     groupBy?: LibraryGrouping;
   } = $props();
 
-  const COUNT_LINE =
-    "text-small text-muted max-medium:text-native-collection-count/native-collection-count max-medium:font-native-collection-count max-medium:tracking-native-collection-count in-toolbar:truncate";
+  const width = new WindowWidth();
+  const countLook = $derived([
+    width.current === "compact" ? NATIVE_TOP_BAR.countLine : "text-small",
+    "text-muted in-toolbar:truncate",
+  ]);
 
   function countLine(known: number): string {
     return known === 0
@@ -39,9 +44,9 @@
 </script>
 
 {#if count === undefined}
-  <p aria-hidden="true" data-slot="series-count" class={COUNT_LINE}>&nbsp;</p>
+  <p aria-hidden="true" data-slot="series-count" class={countLook}>&nbsp;</p>
 {:else}
-  <p data-slot="series-count" class={COUNT_LINE}>
+  <p data-slot="series-count" class={countLook}>
     {NAMED_GROUPINGS[groupBy]?.({ series: shown }) ?? shown}
   </p>
 {/if}

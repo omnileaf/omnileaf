@@ -35,6 +35,7 @@ const VOLUME_PAGE = `/series/${SERIES}/volume/2`;
 const SERIES_FOLDER = "Sample Comics";
 const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
+const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -101,6 +102,13 @@ function chapterRows(page: Page): Locator {
   return page.getByRole("list", { name: "Books" }).getByRole("listitem");
 }
 
+async function chooseFromVolumeMenu(page: Page, item: string): Promise<void> {
+  await page
+    .getByRole("button", { name: "More for Volume 2", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test.use({ backend: sampleLibraryOn("android") });
 
 test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
@@ -124,9 +132,36 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(
       about.getByText("Volume · 4 chapters · 112 pages"),
     ).toBeVisible();
-    await expect(
-      about.getByText("Sample Comics › Volume 02", { exact: true }),
-    ).toBeVisible();
+    await expect(about.getByRole("img", { name: "Folder" })).toBeAttached();
+    await expect(about).toContainText(
+      `${SERIES_FOLDER} › ${SERIES_TITLE} › Volume 02`,
+    );
+  });
+
+  test("puts Continue 16px under the volume's name block", async ({ page }) => {
+    await page.goto(VOLUME_PAGE);
+    const about = page.getByRole("region", { name: "About this volume" });
+
+    const cover = await boxOf(
+      about.getByRole("img", { name: "Cover of Volume 2" }),
+    );
+    const card = await boxOf(
+      page.getByRole("region", { name: "Continue", exact: true }),
+    );
+
+    expect(card.y - (cover.y + cover.height)).toBeCloseTo(16, 0);
+  });
+
+  test("draws the link to its series in the accent without an underline", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+
+    const link = page
+      .getByRole("region", { name: "About this volume" })
+      .getByRole("link", { name: SERIES_TITLE });
+
+    await expect(link).toHaveCSS("text-decoration-line", "none");
   });
 
   test("lists the volume's chapters in order under a note that they're in its folder", async ({
@@ -227,6 +262,30 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(chapterRows(page)).toHaveText([/Chapter 7/]);
   });
 
+  test("starts its chapters 16px under the heading row's buttons", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+
+    const sort = await boxOf(
+      page.getByRole("button", { name: "Sort: In order" }),
+    );
+    const list = await boxOf(page.getByRole("list", { name: "Books" }));
+
+    expect(list.y - (sort.y + sort.height)).toBeCloseTo(16, 0);
+  });
+
+  test("draws no progress bars on its chapters while they're being picked", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+    await startPickingFrom(page, CHAPTER_SEVEN);
+    const started = chapterRows(page).filter({ hasText: "Page 11 of 28" });
+
+    await expect(started.getByRole("progressbar")).toHaveCount(0);
+    expect((await boxOf(started)).height).toBeCloseTo(72, 0);
+  });
+
   test.describe("with chapters marked", () => {
     test.use({ backend: sampleLibraryOn("android") });
 
@@ -248,6 +307,223 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
         chapterRows(page).filter({ hasText: CHAPTER_SEVEN }),
       ).toContainText("Read");
       expect(await list.evaluate((shown) => shown.isConnected)).toBe(true);
+    });
+  });
+
+  test.describe("on its own copy of the library", () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test("marks every chapter in the volume read from its menu, and Undo puts them back", async ({
+      page,
+    }) => {
+      await page.goto(VOLUME_PAGE);
+
+      await chooseFromVolumeMenu(page, "Mark every chapter read");
+
+      await expect(chapterRows(page)).toHaveText([
+        /Read ·/,
+        /Read ·/,
+        /Read ·/,
+        /Read ·/,
+      ]);
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: "Marked 3 books read" })
+        .getByRole("button", { name: "Undo" })
+        .click();
+      await expect(chapterRows(page)).toHaveText([
+        /Read ·/,
+        /Page 11 of 28/,
+        /Unread ·/,
+        /Unread ·/,
+      ]);
+    });
+  });
+
+  test.describe("on its own copy of the library", () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test("marks every chapter in the volume unread from its menu, and Undo puts them back", async ({
+      page,
+    }) => {
+      await page.goto(VOLUME_PAGE);
+
+      await chooseFromVolumeMenu(page, "Mark every chapter unread");
+
+      await expect(chapterRows(page).nth(0)).toContainText("Unread ·");
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: "Marked 1 book unread" })
+        .getByRole("button", { name: "Undo" })
+        .click();
+      await expect(chapterRows(page).nth(0)).toContainText("Read ·");
+      await expect(chapterRows(page).nth(1)).toContainText("Page 11 of 28");
+    });
+  });
+
+  test("offers the folder in its menu as the series page does", async ({
+    page,
+  }) => {
+    await page.goto(VOLUME_PAGE);
+
+    await page
+      .getByRole("button", { name: "More for Volume 2", exact: true })
+      .click();
+
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Mark every chapter read",
+      "Mark every chapter unread",
+      "Show the folder",
+    ]);
+    await expect(
+      page.getByRole("menuitem", { name: "Show the folder" }),
+    ).toBeEnabled();
+  });
+
+  test.describe("when its chapters can't be read as the folder is asked for", () => {
+    let refusesReads = false;
+    const shown: string[] = [];
+
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        seriesBooks: (series, listing, after) => {
+          if (refusesReads) {
+            throw new CommandFailure({
+              code: "internal",
+              message: "the catalog is locked",
+            });
+          }
+          return sampleLibraryOn("android").seriesBooks(series, listing, after);
+        },
+        showBookInFolder: (book) => {
+          shown.push(book);
+          return null;
+        },
+      },
+    });
+
+    test("says the folder couldn't be shown and shows none", async ({
+      page,
+    }) => {
+      refusesReads = false;
+      shown.length = 0;
+      await page.goto(VOLUME_PAGE);
+      await expect(chapterRows(page)).toHaveCount(4);
+      refusesReads = true;
+
+      await chooseFromVolumeMenu(page, "Show the folder");
+
+      await expect(
+        page
+          .getByRole("region", { name: /^Notifications/u })
+          .getByText(SHOW_FAILED),
+      ).toBeVisible();
+      expect(shown).toEqual([]);
+    });
+  });
+
+  test.describe("while a read volume's chapters are still loading", () => {
+    const chapterReads: HeldReads = { isHolding: true, waiting: [] };
+    const shown: string[] = [];
+
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        seriesBooks: async (series, listing, after) => {
+          await answerOnceReleased(chapterReads);
+          return sampleLibraryOn("android").seriesBooks(series, listing, after);
+        },
+        showBookInFolder: (book) => {
+          shown.push(book);
+          return null;
+        },
+      },
+    });
+
+    test("still shows the volume's folder from its menu", async ({ page }) => {
+      chapterReads.isHolding = true;
+      shown.length = 0;
+      await page.goto(`/series/${SERIES}/volume/1`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Volume 1" }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "More for Volume 1", exact: true })
+        .click();
+      const showFolder = page.getByRole("menuitem", {
+        name: "Show the folder",
+      });
+      await expect(showFolder).toBeEnabled();
+
+      releaseEvery(chapterReads);
+      await showFolder.click();
+
+      await expect.poll(() => shown).toEqual([sampleBookId(21, 1)]);
+    });
+  });
+
+  test.describe("on its own copy of the library", () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test("agrees with its series page once every chapter in it is marked read", async ({
+      page,
+    }) => {
+      await page.goto(VOLUME_PAGE);
+      await chooseFromVolumeMenu(page, "Mark every chapter read");
+      await expect(chapterRows(page).nth(3)).toContainText("Read ·");
+
+      await page
+        .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
+        .click();
+
+      await expect(volumeTiles(page)).toHaveText([
+        /^\s*Volume 1\s*Read\s*$/,
+        /^\s*Volume 2\s*Read\s*$/,
+      ]);
+      await expect(
+        page
+          .getByRole("region", { name: "About this series" })
+          .getByRole("region", { name: "Up next" }),
+      ).toContainText("2 of 2 volumes read");
+    });
+  });
+
+  test.describe("when marking its chapters fails", () => {
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        markBooks: () => {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the catalog is locked",
+          });
+        },
+      },
+    });
+
+    test("says so in a notice and reports no crash", async ({ page }) => {
+      await page.addInitScript(() => {
+        const seen: unknown[] = [];
+        Object.assign(window, { reportedErrors: seen });
+        window.addEventListener("error", (event) => {
+          seen.push(event.error);
+        });
+      });
+      await page.goto(VOLUME_PAGE);
+
+      await chooseFromVolumeMenu(page, "Mark every chapter read");
+
+      await expect(
+        page.getByText("Couldn't mark those books. Try again."),
+      ).toBeVisible();
+      expect(
+        await page.evaluate((): unknown =>
+          Reflect.get(window, "reportedErrors"),
+        ),
+      ).toEqual([]);
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expect(chapterRows(page).nth(2)).toContainText("Unread ·");
     });
   });
 
@@ -391,6 +667,30 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
   });
 });
 
+test.describe(
+  "A volume's page on screens other than an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("linux") });
+
+    test("keeps its top bar without a menu and its folder line as it was", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === "android", "the Android phone's own look");
+      await page.goto(VOLUME_PAGE);
+      const about = page.getByRole("region", { name: "About this volume" });
+      await expect(about.getByRole("heading", { level: 1 })).toBeVisible();
+
+      await expect(
+        page.getByRole("button", { name: "More for Volume 2", exact: true }),
+      ).toHaveCount(0);
+      await expect(about).toContainText(`${SERIES_FOLDER} › Volume 02`);
+      await expect(about).not.toContainText(SERIES_TITLE + " › ");
+    });
+  },
+);
+
 function volumeTiles(page: Page): Locator {
   return page.getByRole("list", { name: "Volumes" }).getByRole("link");
 }
@@ -431,6 +731,20 @@ test.describe(
       await expect(
         volumeTiles(page).first().locator("[role=progressbar]"),
       ).toHaveCount(0);
+    });
+
+    test("lines up a read volume's title with one in progress", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES}`);
+
+      const [read, started] = await Promise.all(
+        ["Volume 1", "Volume 2"].map((title) =>
+          boxOf(volumeTiles(page).getByText(title, { exact: true })),
+        ),
+      );
+
+      expect(read?.y).toBe(started?.y);
     });
 
     test("opens a volume's page from its tile, and Back comes back to the volumes", async ({

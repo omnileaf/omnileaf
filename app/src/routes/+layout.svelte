@@ -86,8 +86,8 @@
     timeFormatSettingForDocument,
   } from "#lib/general/time-format.svelte.ts";
   import { followSystemClock } from "#lib/general/system-clock.ts";
+  import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
   import {
-    ANIMATIONS_PREFERENCE_KEY,
     animationsSettingForDocument,
     setAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";

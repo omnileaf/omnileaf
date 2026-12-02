@@ -21,7 +21,6 @@
 
   const UNSIZED_RATIO = "1 / 3";
   const SCREEN_SHARE = 0.8;
-  const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
   const PAGES_LEADING = 3;
   const PAGES_TRAILING = 1;
   const ONLY_THE_SCREEN = { ahead: 0, behind: 0 };
@@ -276,8 +275,7 @@
     if (scroller === null || isAtEnd(step, scroller)) {
       return false;
     }
-    const isSmooth =
-      animations.isOn("reader") && !window.matchMedia(REDUCED_MOTION).matches;
+    const isSmooth = animations.moves("reader");
     scroller.scrollBy({
       top: step * scroller.clientHeight * SCREEN_SHARE,
       behavior: isSmooth ? "smooth" : "instant",

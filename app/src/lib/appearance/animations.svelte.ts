@@ -2,14 +2,15 @@ import { createContext } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
 import {
+  type ReducedMotion,
+  reducedMotion,
+} from "#lib/appearance/reduced-motion.svelte.ts";
+import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
+import {
   browserPreferenceStore,
   type PreferenceStore,
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-export const ANIMATIONS_PREFERENCE_KEY = "omnileaf.animationsStill";
 
 export const ANIMATION_GROUPS = [
   "navigation",
@@ -28,8 +29,13 @@ function isGroup(word: string): word is AnimationGroup {
 export class AnimationsSetting {
   readonly #still: SvelteSet<AnimationGroup>;
   readonly #stored: StoredPreference;
+  readonly #motion: ReducedMotion;
 
-  constructor(store: PreferenceStore | undefined) {
+  constructor(
+    store: PreferenceStore | undefined,
+    motion: ReducedMotion = reducedMotion,
+  ) {
+    this.#motion = motion;
     this.#stored = new StoredPreference(store, ANIMATIONS_PREFERENCE_KEY);
     this.#still = new SvelteSet(this.#storedGroups());
   }
@@ -50,7 +56,7 @@ export class AnimationsSetting {
   }
 
   moves(group: AnimationGroup): boolean {
-    return this.isOn(group) && !window.matchMedia(REDUCED_MOTION).matches;
+    return this.isOn(group) && !this.#motion.isReduced;
   }
 
   #storedGroups(): AnimationGroup[] {

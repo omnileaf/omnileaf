@@ -33,6 +33,7 @@ const COMMANDS_THE_LOAD_STARTS = new Set([
   "remember_app_lock_words",
   "watch_system_bold_text",
   "watch_system_contrast",
+  "watch_system_reduced_motion",
 ]);
 
 export function serveAndroidRebuiltOn(

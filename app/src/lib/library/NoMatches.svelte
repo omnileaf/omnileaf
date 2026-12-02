@@ -5,7 +5,10 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFilter } from "#lib/ipc/bindings.ts";
   import EmptyAction from "#lib/page/EmptyAction.svelte";
-  import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
+  import {
+    ANDROID_PHONE_EMPTY,
+    EMPTY_ACTION_GAP,
+  } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -13,8 +16,6 @@
   import { chipsOf } from "./active-filters";
   import { AndroidPhone } from "./android-phone.svelte";
 
-  const ANDROID_STATE =
-    "-mbe-xl px-sm text-wrap *:data-[slot=empty-description]:max-inline-empty-phone";
   const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
   const ANDROID_CLEAR_ICON_SIZE = 20;
 
@@ -42,7 +43,7 @@
   icon={ListFilter}
   title={m.library_no_matches_title()}
   {body}
-  class={android.isOn ? ANDROID_STATE : undefined}
+  class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
 >
   {#if android.isOn}
     <Button

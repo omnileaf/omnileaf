@@ -18,7 +18,7 @@
     isNotConnected = false,
   }: {
     book: SeriesBook;
-    progress: "beside" | "below";
+    progress: "beside" | "below" | "none";
     hasTwoLineTitle: boolean;
     isNotConnected?: boolean;
   } = $props();

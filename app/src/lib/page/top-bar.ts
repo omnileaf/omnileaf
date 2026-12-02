@@ -11,6 +11,8 @@ export const NATIVE_TOP_BAR = {
     "flex items-center text-native-large-title leading-native-large-title font-native-large-title tracking-native-large-title text-native-on-top-bar",
   barTitle:
     "text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title text-native-on-top-bar",
+  countLine:
+    "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
   barButton:
     "shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target",
   barButtonRow:
