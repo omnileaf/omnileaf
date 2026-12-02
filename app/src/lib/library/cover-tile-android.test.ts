@@ -140,6 +140,42 @@ test("fills a chosen Android tile behind its cover and title with the accent, 4p
   ).toBeCloseTo(FRAME_INSET_PX, 0);
 });
 
+function sheetsShownIn(tile: HTMLElement): number {
+  return [...tile.querySelectorAll('[data-slot="cover-sheet"]')].filter(
+    (sheet) => sheet.getClientRects().length > 0,
+  ).length;
+}
+
+test("draws no stack behind a chosen Android tile, nothing outside its frame", async () => {
+  const tile = tileOf(await choosing("grid"), "true");
+  const frame = getComputedStyle(tile, "::before");
+  const tileBox = tile.getBoundingClientRect();
+  const frameBox = new DOMRect(
+    tileBox.left + Number.parseFloat(frame.left),
+    tileBox.top + Number.parseFloat(frame.top),
+    Number.parseFloat(frame.width),
+    Number.parseFloat(frame.height),
+  );
+  const outside = [...tile.querySelectorAll("*")]
+    .flatMap((part) => [...part.getClientRects()])
+    .filter(
+      (box) =>
+        box.top < frameBox.top ||
+        box.left < frameBox.left ||
+        box.right > frameBox.right ||
+        box.bottom > frameBox.bottom,
+    );
+
+  expect(sheetsShownIn(tile)).toBe(0);
+  expect(outside).toEqual([]);
+});
+
+test("keeps the stack behind an unchosen Android tile", async () => {
+  const tile = tileOf(await choosing("grid"), "false");
+
+  expect(sheetsShownIn(tile)).toBe(2);
+});
+
 test("dims a chosen Android cover to 76% over the accent", async () => {
   const cover = coverOf(tileOf(await choosing("grid"), "true"));
 

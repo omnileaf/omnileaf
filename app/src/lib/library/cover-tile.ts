@@ -124,8 +124,12 @@ const PHONE_STACK: CoverStackLook = {
   continueAt: "inset-e-sm inset-bs-phone-stacked-cover-end",
 };
 
+const HIDDEN_WHILE_CHOSEN = "max-medium:in-aria-checked:hidden";
+
 const ANDROID_PHONE_STACK: CoverStackLook = {
   ...PHONE_STACK,
+  farSheet: `${PHONE_STACK.farSheet} ${HIDDEN_WHILE_CHOSEN}`,
+  nearSheet: `${PHONE_STACK.nearSheet} ${HIDDEN_WHILE_CHOSEN}`,
   room: `${PHONE_STACK.room} max-medium:aria-checked:before:inset-bs-[calc(var(--spacing-cover-stack-room-phone)-var(--spacing-xs))]`,
   continueAt: `${PHONE_STACK.continueAt} max-medium:inset-e-xs max-medium:inset-bs-phone-stacked-cover-corner`,
 };
