@@ -96,6 +96,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete document.documentElement.dataset.systemMotion;
   vi.useRealTimers();
 });
 
@@ -181,7 +182,6 @@ test("keeps square corners once the system removes animations", () => {
   swipedTo(preview, 1);
 
   expect(preview.cornerPx).toBe(0);
-  delete document.documentElement.dataset.systemMotion;
 });
 
 test("keeps square corners with reduced motion", () => {
