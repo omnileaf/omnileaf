@@ -302,3 +302,81 @@ test.describe("a folder added from the library", () => {
     ).toBeVisible();
   });
 });
+
+test.describe("the toast of a folder added from the library", () => {
+  const ADDED_BOOKS = {
+    ...NOTHING_FOUND,
+    series: 1,
+    books: 12,
+  };
+
+  test.use({
+    platform: "linux",
+    backend: {
+      ...DEFAULT_BACKEND,
+      addLibraryFolder: adding(async (report) => {
+        await report({
+          stage: "adding",
+          name: SAMPLE_COMICS.name,
+          location: SAMPLE_COMICS.location,
+        });
+        await report(READ_SO_FAR);
+        return finishingWhenTold(ADDED_BOOKS)();
+      }),
+    },
+  });
+
+  function scanToast(page: Page): Locator {
+    return page
+      .getByRole("region", { name: "Notifications F6" })
+      .getByRole("listitem");
+  }
+
+  async function startAdding(page: Page): Promise<void> {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Add a folder" }).click();
+    await expect(scanToast(page)).toContainText("Finding books");
+  }
+
+  test("stays the same toast on another page and ends there", async ({
+    page,
+  }) => {
+    await startAdding(page);
+    const shown = await scanToast(page).elementHandle();
+
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "History" })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Add a folder" }),
+    ).toBeHidden();
+    await finishTheScan();
+
+    await expect(scanToast(page)).toContainText(
+      "Added 12 books from Sample Comics",
+    );
+    expect(await shown.evaluate((toast) => toast.isConnected)).toBe(true);
+    expect(await shown.textContent()).toContain("Added 12 books");
+  });
+
+  test("stays one toast from the library to Settings › Library", async ({
+    page,
+  }) => {
+    await startAdding(page);
+    const shown = await scanToast(page).elementHandle();
+
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click();
+    await page.locator("main a[href='/settings/library']:visible").first().click();
+    await expect(folders(page)).toBeVisible();
+
+    await expect(scanToast(page)).toHaveCount(1);
+    await finishTheScan();
+    await expect(scanToast(page)).toContainText("Added 12 books");
+    await expect(scanToast(page)).toHaveCount(1);
+    expect(await shown.evaluate((toast) => toast.isConnected)).toBe(true);
+  });
+});
