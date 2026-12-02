@@ -17,19 +17,41 @@ export function followsHistoryForBack(platform: Platform): boolean {
   return FOLLOWS_HISTORY_FOR_BACK[platform];
 }
 
+const DEPTH_KEY = "omnileafBackDepth";
+
+function depthOf(state: unknown): number {
+  if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
+    return 0;
+  }
+  const depth = state[DEPTH_KEY];
+  return typeof depth === "number" ? depth : 0;
+}
+
+function withDepth(state: unknown, depth: number): object {
+  return typeof state === "object" && state !== null
+    ? { ...state, [DEPTH_KEY]: depth }
+    : { [DEPTH_KEY]: depth };
+}
+
+/** A popstate says where history arrived but not how many entries it crossed, so each pushed entry carries its own depth. */
 export class BackDepth {
-  #pushed = 0;
+  #at = 0;
 
   get canGoBack(): boolean {
-    return this.#pushed > 0;
+    return this.#at > 0;
   }
 
-  pushed(): void {
-    this.#pushed += 1;
+  push(state: unknown): object {
+    this.#at += 1;
+    return withDepth(state, this.#at);
   }
 
-  popped(): void {
-    this.#pushed = Math.max(0, this.#pushed - 1);
+  replace(state: unknown): object {
+    return withDepth(state, this.#at);
+  }
+
+  arriveAt(state: unknown): void {
+    this.#at = depthOf(state);
   }
 }
 
@@ -44,18 +66,25 @@ declare global {
 /** Android's WebView keeps no entry for a `pushState`, so the page counts the entries it pushes itself. */
 function countEntriesPushed(): void {
   const pushState = history.pushState.bind(history);
+  const replaceState = history.replaceState.bind(history);
   history.pushState = (
     data: unknown,
     unused: string,
     url?: string | URL | null,
   ) => {
-    pushState(data, unused, url);
-    depth.pushed();
+    pushState(depth.push(data), unused, url);
     tellAndroidHowFarBack();
+  };
+  history.replaceState = (
+    data: unknown,
+    unused: string,
+    url?: string | URL | null,
+  ) => {
+    replaceState(depth.replace(data), unused, url);
   };
   addEventListener("popstate", () => {
     window.__omnileafLastStepBack = Date.now();
-    depth.popped();
+    depth.arriveAt(history.state);
     tellAndroidHowFarBack();
   });
 }
