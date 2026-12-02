@@ -1,11 +1,8 @@
-export function watchTitleUnderBar(
+export function watchHeadingUnderBar(
+  heading: Element,
   barBottom: number,
   onChange: (isUnderBar: boolean) => void,
 ): () => void {
-  const title = document.querySelector("main h1");
-  if (title === null) {
-    return () => undefined;
-  }
   const watching = new IntersectionObserver(
     ([seen]) => {
       if (seen !== undefined) {
@@ -17,8 +14,19 @@ export function watchTitleUnderBar(
     },
     { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
   );
-  watching.observe(title);
+  watching.observe(heading);
   return () => {
     watching.disconnect();
   };
+}
+
+export function watchTitleUnderBar(
+  barBottom: number,
+  onChange: (isUnderBar: boolean) => void,
+): () => void {
+  const title = document.querySelector("main h1");
+  if (title === null) {
+    return () => undefined;
+  }
+  return watchHeadingUnderBar(title, barBottom, onChange);
 }
