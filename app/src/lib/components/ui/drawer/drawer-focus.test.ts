@@ -6,6 +6,7 @@ import "../../../../app.css";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import CrowdedChoiceSheetHarness from "./CrowdedChoiceSheetHarness.svelte";
 import DrawerHarness from "./DrawerHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
@@ -47,5 +48,13 @@ test("leaves the focus where the sheet's own opening handler put it", async () =
 
   await expect
     .element(page.getByRole("dialog", { name: "Volume 3" }))
+    .toHaveFocus();
+});
+
+test("opens an Android phone's sheet on a crowded choice's visible fallback, not its hidden segments", async () => {
+  await render(CrowdedChoiceSheetHarness);
+
+  await expect
+    .element(page.getByRole("button", { name: "Choose the order" }))
     .toHaveFocus();
 });

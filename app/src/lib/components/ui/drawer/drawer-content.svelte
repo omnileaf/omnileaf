@@ -5,6 +5,7 @@
     type WithoutChildrenOrChild,
   } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { tabbable } from "tabbable";
 
   import { cn } from "#lib/components/cn.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
@@ -20,7 +21,6 @@
     type SheetHeight,
     sheetLook,
   } from "./sheet.ts";
-  import { firstControlIn } from "./first-control.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
 
   let {
@@ -93,7 +93,9 @@
       if (sheet === null || sheet.contains(document.activeElement)) {
         return;
       }
-      (firstControlIn(sheet, handle) ?? sheet).focus({ preventScroll: true });
+      (tabbable(sheet).find((control) => control !== handle) ?? sheet).focus({
+        preventScroll: true,
+      });
     });
   }
 
