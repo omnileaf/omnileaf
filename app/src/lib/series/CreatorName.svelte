@@ -4,27 +4,27 @@
 
   let {
     name,
+    page,
     seriesCount,
     from,
     linkClass,
-    usesStandIns,
   }: {
     name: string;
+    page: string;
     seriesCount: number;
     from: string;
     linkClass: string;
-    usesStandIns: boolean;
   } = $props();
 
   const href = $derived(
     resolve(
       `/(app)/creator/[name]?${new URLSearchParams({ from }).toString()}`,
-      creatorRoute(name),
+      creatorRoute(page),
     ),
   );
 </script>
 
-{#if seriesCount > 1 && !usesStandIns}
+{#if seriesCount > 1}
   <a {href} class={linkClass}>
     {name}
   </a>

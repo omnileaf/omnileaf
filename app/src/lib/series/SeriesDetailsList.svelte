@@ -12,13 +12,13 @@
 
   let {
     overview,
-    usesStandIns,
+    creatorPages,
     sourced,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
     overview: SeriesOverview;
-    usesStandIns: boolean;
+    creatorPages: readonly string[];
     sourced?: SeriesDetails | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
@@ -97,7 +97,7 @@
             {names}
             creators={overview.creators}
             from={overview.id}
-            {usesStandIns}
+            {creatorPages}
           />
           {#if peopleSource !== undefined}
             {@render source(peopleSource)}

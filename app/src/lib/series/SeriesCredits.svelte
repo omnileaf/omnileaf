@@ -19,12 +19,12 @@
   let {
     creators,
     from,
-    usesStandIns,
+    creatorPages,
     onShowAll,
   }: {
     creators: readonly SeriesCreator[];
     from: string;
-    usesStandIns: boolean;
+    creatorPages: readonly string[];
     onShowAll: () => void;
   } = $props();
 
@@ -66,7 +66,7 @@
             {names}
             {creators}
             {from}
-            {usesStandIns}
+            {creatorPages}
           />{after}
         </span>
         {#if index === lines.length - 1 && credits.more > 0}

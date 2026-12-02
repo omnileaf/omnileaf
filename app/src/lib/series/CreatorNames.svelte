@@ -14,13 +14,13 @@
   let {
     names,
     creators,
+    creatorPages,
     from,
-    usesStandIns,
   }: {
     names: readonly string[];
     creators: readonly SeriesCreator[];
+    creatorPages: readonly string[];
     from: string;
-    usesStandIns: boolean;
   } = $props();
 
   const platform = currentPlatform();
@@ -37,16 +37,23 @@
   function countFor(name: string): number {
     return creators.find((creator) => creator.name === name)?.seriesCount ?? 0;
   }
+
+  function pageOf(name: string): string {
+    return (
+      creatorPages[creators.findIndex((creator) => creator.name === name)] ??
+      name
+    );
+  }
 </script>
 
 {#each parts as part (part.index)}
   {#if part.type === "element"}
     <CreatorName
       name={part.value}
+      page={pageOf(part.value)}
       seriesCount={countFor(part.value)}
       {from}
       {linkClass}
-      {usesStandIns}
     />
   {:else}
     {part.value}

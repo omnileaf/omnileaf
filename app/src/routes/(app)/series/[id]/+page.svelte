@@ -561,7 +561,7 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
-        usesStandIns={screenshotMode.isOn}
+        creatorPages={found.overview.creators.map(({ name }) => name)}
         editing={detailEditing(
           {
             keepsEdits: keepsDetailEdits,

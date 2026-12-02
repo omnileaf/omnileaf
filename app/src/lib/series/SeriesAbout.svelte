@@ -109,7 +109,7 @@
 
   let {
     overview,
-    usesStandIns,
+    creatorPages,
     details: sourced,
     cover,
     coverUrl,
@@ -120,7 +120,7 @@
     heading = $bindable(null),
   }: {
     overview: SeriesOverview;
-    usesStandIns: boolean;
+    creatorPages: readonly string[];
     details?: SeriesDetails | undefined;
     cover: ShownCover;
     coverUrl: CoverUrl;
@@ -185,7 +185,7 @@
       </h1>
       <SeriesCredits
         creators={overview.creators}
-        {usesStandIns}
+        {creatorPages}
         from={overview.id}
         onShowAll={() => {
           void showAllCreators();
@@ -288,7 +288,7 @@
       <CardContent class="px-lg">
         <SeriesDetailsList
           {overview}
-          {usesStandIns}
+          {creatorPages}
           {sourced}
           hasOrderLineAbove={orderLinePlace === "aboveDetails"}
           bind:ref={details}
@@ -339,7 +339,7 @@
         >
           <SeriesDetailsList
             {overview}
-            {usesStandIns}
+            {creatorPages}
             {sourced}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}

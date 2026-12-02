@@ -57,7 +57,7 @@ async function creditsIn(creators: readonly SeriesCreator[]) {
     props: {
       creators,
       from: SERIES,
-      usesStandIns: false,
+      creatorPages: creators.map(({ name }) => name),
       onShowAll: () => undefined,
     },
   });
