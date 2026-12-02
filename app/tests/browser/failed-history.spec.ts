@@ -97,3 +97,67 @@ test("says History couldn't be cleared, keeps it and offers no error dialog", as
   );
   await expect(rows(page)).toHaveCount(BOOKS.length);
 });
+
+test.describe("History when its Undo is refused", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      readingHistory: () => ({ entries: BOOKS, next: null }),
+      restoreToHistory: refused,
+      restoreHistory: refused,
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  async function undo(page: Page): Promise<void> {
+    await page
+      .getByRole("region", { name: /^Notifications/u })
+      .getByRole("button", { name: "Undo" })
+      .click();
+  }
+
+  test("says the Undo of a removed entry failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await rows(page)
+      .filter({ hasText: seriesTitle(7) })
+      .getByRole("button", { name: `More for ${bookTitle(7)}` })
+      .click();
+    const menu = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+    await (
+      isDesktop(page)
+        ? menu.getByRole("menuitem", { name: "Remove from History" })
+        : menu.getByRole("button", { name: "Remove from History" })
+    ).click();
+
+    await undo(page);
+
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn't undo. Try again." }),
+    ).toHaveCount(1);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    expect(reports.offered).toEqual([]);
+  });
+
+  test("says the Undo of clearing History failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Clear History" }).click();
+
+    await undo(page);
+
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn't undo. Try again." }),
+    ).toHaveCount(1);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    expect(reports.offered).toEqual([]);
+  });
+});

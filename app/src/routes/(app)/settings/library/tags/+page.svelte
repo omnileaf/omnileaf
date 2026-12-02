@@ -18,7 +18,10 @@
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import {
+    noticeFailureOf,
+    noticeIfFailed,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -50,6 +53,7 @@
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
+  let isRenaming = false;
   const listId = $props.id();
 
   const shown = $derived(
@@ -70,18 +74,32 @@
   }
 
   async function rename(tag: string, to: string): Promise<void> {
-    renaming = undefined;
-    const renamed = await commands.renameLibraryTag(tag, to);
-    if (renamed.status === "error") {
-      noticeFailure(notices, m.manage_tags_rename_failed({ tag }));
+    if (isRenaming) {
+      return;
     }
+    isRenaming = true;
+    const renamed = await commands.renameLibraryTag(tag, to);
+    isRenaming = false;
+    if (renamed.status === "error") {
+      noticeFailureOf(
+        notices,
+        renamed.error,
+        m.manage_tags_rename_failed({ tag }),
+      );
+      return;
+    }
+    renaming = undefined;
     await loadTags();
   }
 
   async function remove(tag: string): Promise<void> {
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
-      noticeFailure(notices, m.manage_tags_delete_failed({ tag }));
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.manage_tags_delete_failed({ tag }),
+      );
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
@@ -96,7 +114,10 @@
             tagsAdded: [tag],
             tagsRemoved: [],
           })
-          .then(loadTags);
+          .then((restored) => {
+            noticeIfFailed(notices, restored, m.undo_failed());
+            return loadTags();
+          });
       },
     });
   }

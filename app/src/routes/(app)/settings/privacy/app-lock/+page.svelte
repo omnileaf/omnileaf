@@ -9,7 +9,7 @@
   } from "#lib/app-lock/app-lock-setting.svelte.ts";
   import type { LockAfter } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -32,8 +32,8 @@
   const phone = new AndroidPhone();
   const setting = $derived(
     new AppLockSetting(data.appLock, APP_LOCK_CHANGES, {
-      onFailure: () => {
-        noticeFailure(notices, m.app_lock_change_failed());
+      onFailure: (error) => {
+        noticeFailureOf(notices, error, m.app_lock_change_failed());
       },
       onNoScreenLock: () => {
         notices.show({

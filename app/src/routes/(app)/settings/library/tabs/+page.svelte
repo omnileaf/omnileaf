@@ -36,7 +36,7 @@
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
@@ -135,8 +135,11 @@
     const renamed = await commands.renameLibraryCategory(tab.id.id, to);
     isRenaming = false;
     if (renamed.status === "error") {
-      renaming = undefined;
-      noticeFailure(notices, m.library_tabs_rename_failed({ tab: tab.name }));
+      noticeFailureOf(
+        notices,
+        renamed.error,
+        m.library_tabs_rename_failed({ tab: tab.name }),
+      );
       return;
     }
     await loadCategories();
@@ -168,7 +171,11 @@
     deleting = undefined;
     if (removed.status === "error") {
       focusAfterDelete = undefined;
-      noticeFailure(notices, m.library_tabs_delete_failed({ tab: tab.name }));
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.library_tabs_delete_failed({ tab: tab.name }),
+      );
       return;
     }
     opensOn.forget(tab.id.id);
@@ -221,7 +228,7 @@
     const saved = await commands.setLibraryTabs([...keptTabs]);
     if (saved.status === "error") {
       keptTabs = before;
-      noticeFailure(notices, m.library_tabs_arrange_failed());
+      noticeFailureOf(notices, saved.error, m.library_tabs_arrange_failed());
     }
   }
 
@@ -271,7 +278,7 @@
       tagsRemoved: [],
     });
     if (added.status === "error") {
-      noticeFailure(notices, m.library_labels_failed());
+      noticeFailureOf(notices, added.error, m.library_labels_failed());
       return;
     }
     await loadCategories();

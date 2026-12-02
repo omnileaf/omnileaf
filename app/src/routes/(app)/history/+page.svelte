@@ -37,7 +37,10 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import {
+    noticeFailureOf,
+    noticeIfFailed,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
@@ -122,7 +125,7 @@
   async function remove(entry: HistoryEntry): Promise<void> {
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
-      noticeFailure(notices, m.history_remove_failed());
+      noticeFailureOf(notices, removed.error, m.history_remove_failed());
       return;
     }
     await history.load();
@@ -134,7 +137,10 @@
       undo: () => {
         void commands
           .restoreToHistory(entry.book, removed.data)
-          .then(() => history.load());
+          .then((restored) => {
+            noticeIfFailed(notices, restored, m.undo_failed());
+            return history.load();
+          });
       },
     });
   }
@@ -142,7 +148,7 @@
   async function clear(): Promise<void> {
     const cleared = await commands.clearHistory();
     if (cleared.status === "error") {
-      noticeFailure(notices, m.history_clear_failed());
+      noticeFailureOf(notices, cleared.error, m.history_clear_failed());
       return;
     }
     wasCleared = true;
@@ -150,7 +156,10 @@
     notices.offerUndo({
       title: m.history_cleared(),
       undo: () => {
-        void commands.restoreHistory(cleared.data).then(() => history.load());
+        void commands.restoreHistory(cleared.data).then((restored) => {
+          noticeIfFailed(notices, restored, m.undo_failed());
+          return history.load();
+        });
       },
     });
   }

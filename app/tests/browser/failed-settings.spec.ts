@@ -115,6 +115,9 @@ test.describe("library tabs the core refuses to change", () => {
       reports,
     );
     await expect(rowOf(page, "Manga")).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+      "Later",
+    );
   });
 
   test("says a category couldn't be deleted, in one notice and no error dialog", async ({
@@ -204,6 +207,9 @@ test.describe("tags the core refuses to change", () => {
       reports,
     );
     await expect(rowOfTag(page, "Sea")).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Tag" })).toHaveValue(
+      "Ocean",
+    );
   });
 
   test("says a tag couldn't be deleted, in one notice and no error dialog", async ({
@@ -221,6 +227,35 @@ test.describe("tags the core refuses to change", () => {
       reports,
     );
     await expect(rowOfTag(page, "Sea")).toBeVisible();
+  });
+});
+
+test.describe("a deleted tag whose Undo the core refuses", () => {
+  test.use({ backend: settingsBackend({ labelSeries: refused }) });
+
+  test("says the Undo failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library/tags");
+    await page
+      .getByRole("list", { name: "Tags" })
+      .getByRole("listitem")
+      .filter({ hasText: "Sea" })
+      .getByRole("button", { name: "Delete Sea" })
+      .click();
+
+    await page
+      .getByRole("region", { name: /^Notifications/u })
+      .getByRole("button", { name: "Undo" })
+      .click();
+
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn't undo. Try again." }),
+    ).toHaveCount(1);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    expect(reports.offered).toEqual([]);
   });
 });
 
