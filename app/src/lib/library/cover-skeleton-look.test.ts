@@ -120,3 +120,28 @@ test("draws an Android phone's loading covers 8px apart with 4px corners and an 
     ),
   }).toEqual({ gap: 8, corner: "4px", title: 85 });
 });
+
+test("draws an Android phone's loading name and count bars 14 and 12 tall, rounded 7 and 6, 8px apart", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+
+  const screen = await render(CoverSkeletons);
+  const [, title, meta] = screen.container.querySelectorAll(
+    '[data-slot="skeleton"]',
+  );
+  const box = (bar: Element | undefined) =>
+    bar?.getBoundingClientRect() ?? new DOMRect();
+  const drawnCorner = (bar: Element | undefined) =>
+    Math.min(
+      Number.parseFloat(
+        getComputedStyle(bar ?? document.body).borderTopLeftRadius,
+      ),
+      box(bar).height / 2,
+    );
+
+  expect({
+    heights: [box(title).height, box(meta).height],
+    corners: [drawnCorner(title), drawnCorner(meta)],
+    gap: box(meta).top - box(title).bottom,
+  }).toEqual({ heights: [14, 12], corners: [7, 6], gap: 8 });
+});
