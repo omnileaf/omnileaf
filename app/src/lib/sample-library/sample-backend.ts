@@ -1399,6 +1399,7 @@ export function sampleBackend(
     openingPageShown: () => null,
     watchSystemBoldText: () => null,
     watchSystemReducedMotion: () => null,
+    watchSystemFontScale: () => null,
     systemClock: () => "followsLanguage",
     appLock: () => {
       if (scenario.platform !== "android") {

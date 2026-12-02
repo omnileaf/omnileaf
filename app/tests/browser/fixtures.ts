@@ -276,6 +276,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   openingPageShown: () => null,
   watchSystemBoldText: () => null,
   watchSystemReducedMotion: () => null,
+  watchSystemFontScale: () => null,
   systemClock: () => "followsLanguage",
   appLock: () => {
     throw new CommandFailure({
