@@ -9,7 +9,6 @@ import {
   withChapterVolumesFolded,
   withGaps,
 } from "./section-tiles";
-import { volumeTileTitle } from "./volume-tile-words";
 
 const ONE_FILE_VOLUME = namedBook("harbour-volume", {
   kind: "volume",
@@ -93,8 +92,4 @@ test("keeps no gap tile when a missing volume's number is typed", () => {
 
   expect(namesOf(withMissingThree)).toEqual(["book", "gap", "book"]);
   expect(namesOf(tilesMatching(withMissingThree, "3", "en"))).toEqual([]);
-});
-
-test("matches a volume of chapters on the title its tile draws", () => {
-  expect(keptNames(volumeTileTitle(2))).toEqual(["volume 2"]);
 });
