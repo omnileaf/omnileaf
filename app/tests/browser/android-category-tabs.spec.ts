@@ -305,12 +305,13 @@ test.describe(
         );
         await expect(cut).toHaveAttribute("aria-selected", "true");
 
-        await expect
-          .poll(async () => {
-            const shown = await boxOf(cut);
-            return row.x + row.width - (shown.x + shown.width);
-          })
-          .toBeCloseTo(0, 0);
+        const gapAtEnd = async (): Promise<number> => {
+          const shown = await boxOf(cut);
+          return row.x + row.width - (shown.x + shown.width);
+        };
+
+        await expect.poll(gapAtEnd).toBeGreaterThanOrEqual(0);
+        expect(await gapAtEnd()).toBeLessThan(1);
       });
 
       test("rules the row's foot with the separator colour, and mutes the arrow", async ({
