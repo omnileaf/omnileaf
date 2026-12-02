@@ -28,7 +28,7 @@
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
@@ -541,7 +541,7 @@
   async function markRead(): Promise<void> {
     const marked = await commands.markBooks([book.id], "read");
     if (marked.status === "error") {
-      noticeFailure(notices, m.reader_mark_failed());
+      noticeFailureOf(notices, marked.error, m.reader_mark_failed());
       return;
     }
     notices.show({ tone: "plain", icon: Eye, title: m.reader_marked_read() });

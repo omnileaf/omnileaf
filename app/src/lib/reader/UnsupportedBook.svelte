@@ -17,7 +17,7 @@
     FileType,
     Platform,
   } from "#lib/ipc/bindings.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
@@ -103,7 +103,7 @@
     hiding = "asking";
     const hidden = await hideFilesLike(book);
     if (hidden.status === "error") {
-      noticeFailure(notices, m.reader_hide_failed());
+      noticeFailureOf(notices, hidden.error, m.reader_hide_failed());
       hiding = "offered";
       return;
     }
@@ -124,7 +124,7 @@
   async function showAgain(fileType: FileType): Promise<void> {
     const shown = await showFileType(fileType);
     if (shown.status === "error") {
-      reportError(shown.error);
+      noticeFailureOf(notices, shown.error, m.undo_failed());
       return;
     }
     hiding = "offered";

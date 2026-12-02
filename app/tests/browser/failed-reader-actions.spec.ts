@@ -141,7 +141,7 @@ test.describe("a file this version can't open, when the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't hide those files. Try again.",
+      "Couldn't hide that file type. Try again.",
       reports,
     );
     await expect(hide).not.toHaveAttribute("aria-disabled", "true");
@@ -157,6 +157,34 @@ test.describe("a file this version can't open, when the core refuses", () => {
     await expectOnlyTheFailureNotice(
       page,
       "Couldn’t open the folder. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("a file type hidden from a book this version can't open", () => {
+  test.use({
+    backend: {
+      ...UNSUPPORTED,
+      hideFilesLike: () => "cbr",
+      showFileType: refused,
+    },
+  });
+
+  test("says the Undo failed, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await page.goto(`/read/${BOOK_ID}`);
+    await page.getByRole("button", { name: "Hide files like this" }).click();
+
+    await page
+      .getByRole("region", { name: /^Notifications/u })
+      .getByRole("button", { name: "Undo" })
+      .click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't undo. Try again.",
       reports,
     );
   });
