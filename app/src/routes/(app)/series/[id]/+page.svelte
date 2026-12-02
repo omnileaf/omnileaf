@@ -52,7 +52,6 @@
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
   import {
-    noticeFailure,
     noticeFailureOf,
     noticeIfFailed,
   } from "#lib/notices/notice-failure.ts";
