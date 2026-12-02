@@ -1,13 +1,22 @@
+import type {
+  FolderProblem,
+  LibraryCategory,
+  LibraryFolder,
+  MissingFolder,
+} from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-export type StandInKind = "series" | "folder" | "file" | "writer";
+export type StandInKind =
+  "series" | "folder" | "file" | "writer" | "category" | "server";
 
 const STAND_IN_NAMES = {
   series: m.stand_in_series,
   folder: m.stand_in_folder,
   file: m.stand_in_file,
   writer: m.stand_in_writer,
+  category: m.stand_in_category,
+  server: m.stand_in_server,
 } satisfies Record<StandInKind, (inputs: { number: string }) => string>;
 
 const MINIMUM_DIGITS = 2;
@@ -53,4 +62,61 @@ export function fileStandIn(name: string): string {
 
 export function writerStandIn(name: string): string {
   return standInName("writer", standInNumberFor(name));
+}
+
+export function categoryStandIn(id: string): string {
+  return standInName("category", standInNumberFor(id));
+}
+
+export function standInCategory(category: LibraryCategory): LibraryCategory {
+  return { ...category, name: categoryStandIn(category.id) };
+}
+
+export function serverStandIn(name: string): string {
+  return standInName("server", standInNumberFor(name));
+}
+
+const PLACE_SEPARATORS = /( › |[/\\])/;
+
+export function placeStandIn(place: string): string {
+  return place
+    .split(PLACE_SEPARATORS)
+    .map((part, index) =>
+      index % 2 === 1 || part === "" ? part : folderStandIn(part),
+    )
+    .join("");
+}
+
+export function tagStandIn(position: number): string {
+  return m.stand_in_tag({
+    number: new Intl.NumberFormat(getLocale()).format(position + 1),
+  });
+}
+
+function standInProblem(problem: FolderProblem): FolderProblem {
+  return "share" in problem
+    ? {
+        ...problem,
+        share: {
+          server: serverStandIn(problem.share.server),
+          name: placeStandIn(problem.share.name),
+        },
+      }
+    : problem;
+}
+
+export function standInFolder(folder: LibraryFolder): LibraryFolder {
+  return {
+    ...folder,
+    name: folderStandIn(folder.name),
+    location: placeStandIn(folder.location),
+  };
+}
+
+export function standInMissingFolder(missing: MissingFolder): MissingFolder {
+  return {
+    ...missing,
+    folder: standInFolder(missing.folder),
+    problem: standInProblem(missing.problem),
+  };
 }

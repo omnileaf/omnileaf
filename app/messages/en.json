@@ -1514,6 +1514,8 @@
   "stand_in_summary": "A stand-in summary shows here while Screenshot mode is on.",
   "stand_in_folder": "Folder {number}",
   "stand_in_file": "File {number}",
+  "stand_in_category": "Category {number}",
+  "stand_in_server": "Server {number}",
   "notice_dismiss": "Dismiss",
   "notice_region": "Notifications",
   "notice_title_and_body": "{title}. {body}",
