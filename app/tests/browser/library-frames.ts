@@ -191,6 +191,10 @@ export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
   return framesSoFar(page);
 }
 
+export async function shownFramesSoFar(page: Page): Promise<LibraryFrame[]> {
+  return framesOnceShown(await framesSoFar(page));
+}
+
 export async function waitForShownFrames(
   page: Page,
   count: number,

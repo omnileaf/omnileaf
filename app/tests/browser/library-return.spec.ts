@@ -28,6 +28,7 @@ import {
   libraryFrameNow,
   recordLibraryFramesFromTheStart,
   slowTheCpu,
+  shownFramesSoFar,
   startRecordingFrames,
   touch,
   waitForShownFrames,
@@ -753,7 +754,7 @@ test.describe(
         comeBack: swipeBack,
       },
     ]) {
-      test(`draws every frame as it was left while its answers are held, coming back by ${way}`, async ({
+      test(`draws every frame as it was left, coming back by ${way}`, async ({
         page,
       }) => {
         await page.goto("/");
@@ -788,7 +789,7 @@ test.describe(
         ),
       });
 
-      test("shows no Library behind a back gesture once the tab it showed is hidden, since nothing of it is kept", async ({
+      test("shows no Library behind a back gesture once the tab it showed is hidden", async ({
         page,
       }) => {
         await page.goto("/");
@@ -831,7 +832,7 @@ test.describe(
         ),
       });
 
-      test("draws every frame as it was left while its answers are held, coming back from a book opened from it", async ({
+      test("draws every frame as it was left, coming back from a book opened from it", async ({
         page,
       }) => {
         await page.goto("/");
@@ -1110,7 +1111,7 @@ for (const { platform, isPhone } of [
 
 test.describe("coming back to the Library once screenshot mode is on", () => {
   const sample = sampleLibraryOn("linux");
-  let holdsSeries = false;
+  const seriesRead: HeldReads = { isHolding: false, waiting: [] };
 
   test.use({
     backend: {
@@ -1119,55 +1120,71 @@ test.describe("coming back to the Library once screenshot mode is on", () => {
         const listing = await sample.libraryListing();
         return { ...listing, filter: { ...listing.filter, adult: "hide" } };
       },
-      librarySeries: async (...asked) => {
-        if (holdsSeries) {
-          await delay(SERIES_ANSWER_HELD_MS);
-        }
-        return sample.librarySeries(...asked);
-      },
+      ...answeringOnceReleased(seriesRead, {
+        librarySeries: sample.librarySeries,
+      }),
     },
   });
 
   test.beforeEach(async ({ isMobile, page }) => {
     test.skip(isMobile, "the shortcut is on a keyboard");
-    holdsSeries = false;
+    releaseEvery(seriesRead);
     await watchLibraryFrames(page);
   });
 
-  test("draws nothing kept from before it was on, though 18+ series were already hidden", async ({
+  async function turnScreenshotMode(page: Page, turned: "on" | "off") {
+    await page.keyboard.press("Control+Shift+H");
+    await expect(page.getByText(`Screenshot mode is ${turned}`)).toBeAttached();
+  }
+
+  async function framesComingBackWhileSeriesAreRead(
+    page: Page,
+  ): Promise<LibraryFrame[]> {
+    seriesRead.isHolding = true;
+    await startRecordingFrames(page);
+    await navigationLink(page, "Library").click();
+    await waitForShownFrames(page, HELD_FRAMES);
+    const frames = await shownFramesSoFar(page);
+    releaseEvery(seriesRead);
+    await libraryAtRest(page);
+    return frames;
+  }
+
+  function loadingWithNoCovers(frame: LibraryFrame): boolean {
+    return frame.skeletonTiles > 0 && frame.covers === 0;
+  }
+
+  test("shows the Library loading, with none of its covers from before, once screenshot mode is on, though 18+ series were already hidden", async ({
     page,
   }) => {
     await page.goto("/");
     await libraryAtRest(page);
     await leaveFor(page, "History");
-    await page.keyboard.press("Control+Shift+H");
-    await expect(page.getByText("Screenshot mode is on")).toBeAttached();
-    holdsSeries = true;
+    await turnScreenshotMode(page, "on");
 
-    await startRecordingFrames(page);
-    await navigationLink(page, "Library").click();
-    const frames = framesOnceShown(await framesUntilAtRest(page));
+    const frames = await framesComingBackWhileSeriesAreRead(page);
 
-    expect(frames[0]?.covers, describeFrames(frames)).toBe(0);
+    expect(
+      frames.filter((frame) => !loadingWithNoCovers(frame)),
+      describeFrames(frames),
+    ).toEqual([]);
   });
 
-  test("draws nothing kept from before it was on, once it is off again", async ({
+  test("shows the Library loading, with none of its covers from before, once screenshot mode is on and off again", async ({
     page,
   }) => {
     await page.goto("/");
     await libraryAtRest(page);
     await leaveFor(page, "History");
-    await page.keyboard.press("Control+Shift+H");
-    await expect(page.getByText("Screenshot mode is on")).toBeAttached();
-    await page.keyboard.press("Control+Shift+H");
-    await expect(page.getByText("Screenshot mode is off")).toBeAttached();
-    holdsSeries = true;
+    await turnScreenshotMode(page, "on");
+    await turnScreenshotMode(page, "off");
 
-    await startRecordingFrames(page);
-    await navigationLink(page, "Library").click();
-    const frames = framesOnceShown(await framesUntilAtRest(page));
+    const frames = await framesComingBackWhileSeriesAreRead(page);
 
-    expect(frames[0]?.covers, describeFrames(frames)).toBe(0);
+    expect(
+      frames.filter((frame) => !loadingWithNoCovers(frame)),
+      describeFrames(frames),
+    ).toEqual([]);
   });
 });
 
