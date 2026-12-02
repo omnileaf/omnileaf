@@ -32,6 +32,16 @@ function bodyAfterRemoving(names: readonly string[]): string | undefined {
   return show.mock.calls[0]?.[0].body;
 }
 
+test("names the one file left on disk", () => {
+  expect(bodyAfterRemoving(["a.cbz"])).toBe("Still on disk: a.cbz");
+});
+
+test("names all three files left on disk with nothing to count", () => {
+  expect(bodyAfterRemoving(["a.cbz", "b.cbz", "c.cbz"])).toBe(
+    "Still on disk: a.cbz, b.cbz, c.cbz",
+  );
+});
+
 test("names the files left on disk", () => {
   expect(bodyAfterRemoving(["a.cbz", "b.cbz"])).toBe(
     "Still on disk: a.cbz, b.cbz",
