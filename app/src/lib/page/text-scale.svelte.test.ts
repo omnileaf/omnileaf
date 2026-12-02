@@ -1,10 +1,14 @@
 import { flushSync } from "svelte";
 import { afterEach, expect, test } from "vitest";
 
-import { SYSTEM_FONT_SCALE } from "./display-modes.ts";
-import { LARGE_TEXT_SCALE, TextScale } from "./text-scale.svelte.ts";
+import "../../app.css";
 
-const TEXT_SCALE = "--text-scale";
+import { SYSTEM_FONT_SCALE } from "./display-modes.ts";
+import {
+  LARGE_TEXT_SCALE,
+  TEXT_SCALE,
+  TextScale,
+} from "./text-scale.svelte.ts";
 
 const root = document.documentElement;
 

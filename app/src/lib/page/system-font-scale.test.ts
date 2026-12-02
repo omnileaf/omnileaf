@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
+import "../../app.css";
+
 import type { Platform, TextZoomPercent } from "#lib/ipc/bindings.ts";
 
 import type { WatchSetting } from "./android-setting.ts";

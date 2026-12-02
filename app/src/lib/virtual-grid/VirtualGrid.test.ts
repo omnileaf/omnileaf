@@ -833,7 +833,7 @@ const ROWS_BEFORE_RESIZING = 200;
 
 const sizedCell = createRawSnippet((sample: () => Sample) => ({
   render: () =>
-    `<p style="block-size: calc(3.5em * var(--text-scale) * var(--system-font-scale, 1)); box-sizing: content-box; padding-block-end: 5%">${sample().name}</p>`,
+    `<p style="block-size: calc(3.5em * var(--shown-text-scale)); box-sizing: content-box; padding-block-end: 5%">${sample().name}</p>`,
 }));
 
 test.each([
