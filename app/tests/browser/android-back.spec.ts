@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, onPlatform, test, testOnlyInItsWebview } from "./fixtures.ts";
 
 const told: boolean[] = [];
@@ -18,6 +20,12 @@ test.beforeEach(() => {
   told.length = 0;
 });
 
+function tab(page: Page, name: string): Locator {
+  return page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name });
+}
+
 test("tells Android where the page's history stands after each navigation", async ({
   page,
 }) => {
@@ -37,14 +45,14 @@ test("tells Android it has nowhere to go back to once the Library tab steps back
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Settings" }).click();
+  await tab(page, "Settings").click();
   await page.getByRole("link", { name: /^Appearance/ }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Appearance" }),
   ).toBeVisible();
   await expect.poll(() => told.at(-1)).toBe(true);
 
-  await page.getByRole("link", { name: "Library" }).click();
+  await tab(page, "Library").click();
 
   await expect(
     page.getByRole("heading", { level: 1, name: "Library" }),
