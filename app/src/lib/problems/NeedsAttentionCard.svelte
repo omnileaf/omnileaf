@@ -1,10 +1,7 @@
 <script lang="ts">
   import { ChevronRight, TriangleAlert } from "@lucide/svelte";
 
-  import {
-    ANDROID_PHONE_COUNT_BADGE,
-    Badge,
-  } from "#lib/components/ui/badge/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import {
     Item,
     ItemContent,
@@ -68,12 +65,9 @@
           </ItemDescription>
         </ItemContent>
         <Badge
-          look="count"
+          look={phone.isOn ? "android-count" : "count"}
           aria-hidden="true"
-          class={[
-            "shrink-0",
-            phone.isOn ? ANDROID_PHONE_COUNT_BADGE : look.badge,
-          ]}
+          class={["shrink-0", !phone.isOn && look.badge]}
         >
           {numbers.format(count)}
         </Badge>
