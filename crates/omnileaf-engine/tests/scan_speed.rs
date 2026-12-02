@@ -235,6 +235,6 @@ async fn scans_1_000_books_with_5_ms_opens_within_2_5_s() {
         )
         .await;
 
-    eprintln!("{outcome}");
+    eprintln!("{outcome}; {}", tree.open_costs());
     assert!(outcome.is_within_budget(), "{outcome}");
 }
