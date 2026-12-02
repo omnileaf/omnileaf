@@ -163,14 +163,21 @@ function walkOn(platform: Platform): void {
       await expectNothingReal(page, "the creator's page", REAL_NAMES);
     });
 
-    test("a series' page names its creators by their stand-ins and opens no page naming them", async ({
+    test("a creator reached from a series' page keeps their stand-in and lists their series", async ({
       page,
     }) => {
       await openSeries(page, STAND_IN_SERIES);
       await showDetails(page);
+      const writer = page.getByRole("link", { name: STAND_IN_WRITER }).first();
+      const standIn = (await writer.textContent())?.trim() ?? "";
 
-      await expect(page.getByText(STAND_IN_WRITER).first()).toBeVisible();
-      await expect(page.locator("main a[href*='/creator/']")).toHaveCount(0);
+      await writer.click();
+
+      await expect(
+        page.getByRole("heading", { level: 1, name: standIn }),
+      ).toBeVisible();
+      await expect(page.getByText(STAND_IN_SERIES).first()).toBeVisible();
+      await expectNothingReal(page, "the creator's page", REAL_NAMES);
     });
 
     test("a series' page offers no way to edit its details", async ({

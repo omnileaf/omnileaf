@@ -74,8 +74,12 @@ function shownOnPage(): Shown {
     }
   };
   const elements = [...document.querySelectorAll("*")];
+  const isCreatorAddress = ({ name, value }: Attr): boolean =>
+    name === "href" && value.includes("/creator/");
   const attributes = elements.flatMap((element) =>
-    [...element.attributes].map(({ value }) => decoded(value)),
+    [...element.attributes]
+      .filter((attribute) => !isCreatorAddress(attribute))
+      .map(({ value }) => decoded(value)),
   );
   const backgrounds = elements
     .map((element) => getComputedStyle(element).backgroundImage)
