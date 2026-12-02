@@ -64,6 +64,10 @@
   const chosenHere = $derived(
     chosen?.volume === volumeKey ? chosen.change : {},
   );
+  const everyChapter: SeriesBookListing = $derived({
+    ...EVERY_BOOK_IN_ORDER,
+    volume: volumeNumber,
+  });
   const listing: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
     ...chosenHere,
@@ -137,7 +141,7 @@
     return markEveryBook(
       {
         series: seriesId,
-        listing: { ...EVERY_BOOK_IN_ORDER, volume: volumeNumber },
+        listing: everyChapter,
         mark: bookCommands.mark,
         notices,
       },
@@ -146,11 +150,7 @@
   }
 
   async function showChapterFolder(): Promise<void> {
-    const first = await commands.seriesBooks(
-      seriesId,
-      { ...EVERY_BOOK_IN_ORDER, volume: volumeNumber },
-      null,
-    );
+    const first = await commands.seriesBooks(seriesId, everyChapter, null);
     const chapter = first.status === "ok" ? first.data.books[0] : undefined;
     if (chapter === undefined) {
       sayNotShown(notices);
