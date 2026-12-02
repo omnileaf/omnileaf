@@ -451,6 +451,12 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "kit page tests",
+        group: Group::Browser,
+        program: Program::OnPath("pnpm"),
+        args: &["--recursive", "run", "test:kit"],
+    },
+    Step {
         name: "app tests",
         group: Group::App,
         program: Program::OnPath("pnpm"),
@@ -867,6 +873,14 @@ mod tests {
                 "kotlin unit tests",
                 "android tests"
             ]
+        );
+    }
+
+    #[test]
+    fn the_browser_group_runs_the_kit_page_tests_beside_the_app_tests() {
+        assert_eq!(
+            names_in(Group::Browser),
+            ["browser tests", "kit page tests"]
         );
     }
 
