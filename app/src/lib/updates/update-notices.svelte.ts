@@ -1,4 +1,4 @@
-import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import { choiceNotKept } from "#lib/library/choice-failures.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 import {
@@ -39,6 +39,11 @@ export function noticeWords(): UpdateNoticeWords {
   };
 }
 
+export interface UpdateNoticeFailures {
+  readonly report: (error: unknown) => void;
+  readonly notKept: (error: unknown) => void;
+}
+
 export class UpdateNoticeSetting {
   isOn = $state(false);
   access: NotificationAccess | undefined = $state();
@@ -46,8 +51,7 @@ export class UpdateNoticeSetting {
   isAsking = $state(false);
 
   constructor(
-    private readonly onFailure: (error: IpcError) => void,
-    private readonly onNotKept: () => void,
+    private readonly failures: UpdateNoticeFailures,
     private readonly asks: UpdateNoticeAsks,
   ) {}
 
@@ -67,12 +71,12 @@ export class UpdateNoticeSetting {
     try {
       const remembered = await this.asks.rememberWords(words);
       if (remembered.status === "error") {
-        this.#sayNotKept();
+        this.#sayNotKept(remembered.error);
         return;
       }
       const turned = await this.asks.turnOn();
       if (turned.status === "error") {
-        this.#sayNotKept();
+        this.#sayNotKept(turned.error);
         return;
       }
       this.isOn = turned.data === "turnedOn";
@@ -92,36 +96,45 @@ export class UpdateNoticeSetting {
   async turnOff(): Promise<void> {
     const turned = await this.asks.turnOff();
     if (turned.status === "error") {
-      this.#sayNotKept();
+      this.#sayNotKept(turned.error);
       return;
     }
     this.isOn = false;
   }
 
-  #report(error: IpcError): void {
-    const { onFailure } = this;
-    onFailure(error);
+  #report(error: unknown): void {
+    const { report } = this.failures;
+    report(error);
   }
 
-  #sayNotKept(): void {
-    const { onNotKept } = this;
-    onNotKept();
+  #sayNotKept(error: unknown): void {
+    const { notKept } = this.failures;
+    notKept(error);
   }
 }
 
 let appUpdateNotices: UpdateNoticeSetting | undefined;
 
-export function updateNoticesForApp(
+export function startUpdateNotices(
   notices: Pick<Notices, "show">,
 ): UpdateNoticeSetting {
   appUpdateNotices ??= new UpdateNoticeSetting(
-    (error) => {
-      reportError(error);
-    },
-    () => {
-      noticeFailure(notices, m.choice_not_kept());
+    {
+      report: (error) => {
+        reportError(error);
+      },
+      notKept: (error) => {
+        choiceNotKept(notices, error);
+      },
     },
     UPDATE_NOTICE_ASKS,
   );
+  return appUpdateNotices;
+}
+
+export function updateNoticesForApp(): UpdateNoticeSetting {
+  if (appUpdateNotices === undefined) {
+    throw new Error("the update notices start with the app");
+  }
   return appUpdateNotices;
 }

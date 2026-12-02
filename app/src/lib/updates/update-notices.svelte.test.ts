@@ -8,6 +8,7 @@ import type {
 
 import {
   type UpdateNoticeAsks,
+  type UpdateNoticeFailures,
   UpdateNoticeSetting,
 } from "./update-notices.svelte.ts";
 
@@ -22,8 +23,9 @@ const BROKEN: IpcError = {
   message: "something went wrong inside the app",
 };
 const done = () => Promise.resolve({ status: "ok", data: null } as const);
-const failures = () => undefined;
-const notKept = () => undefined;
+function quiet(): UpdateNoticeFailures {
+  return { report: () => undefined, notKept: () => undefined };
+}
 
 function answering(turning: UpdateNoticeTurning): Partial<UpdateNoticeAsks> {
   return { turnOn: () => Promise.resolve({ status: "ok", data: turning }) };
@@ -45,8 +47,7 @@ function asks(overrides: Partial<UpdateNoticeAsks> = {}): UpdateNoticeAsks {
 
 test("reads whether notices are on", async () => {
   const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
+    quiet(),
     asks({
       read: () =>
         Promise.resolve({
@@ -63,8 +64,7 @@ test("reads whether notices are on", async () => {
 
 test("reads notices that are on but that Android won't show as blocked", async () => {
   const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
+    quiet(),
     asks({
       read: () =>
         Promise.resolve({
@@ -82,8 +82,7 @@ test("reads notices that are on but that Android won't show as blocked", async (
 test("hands Android the words, then asks to turn notices on", async () => {
   const asked: string[] = [];
   const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
+    quiet(),
     asks({
       rememberWords: (words) => {
         asked.push(`words ${words.title}`);
@@ -105,11 +104,7 @@ test("hands Android the words, then asks to turn notices on", async () => {
 });
 
 test("stays off after a no, with the banner as the only notice", async () => {
-  const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
-    asks(answering("refused")),
-  );
+  const setting = new UpdateNoticeSetting(quiet(), asks(answering("refused")));
 
   await setting.turnOn(WORDS);
 
@@ -117,11 +112,7 @@ test("stays off after a no, with the banner as the only notice", async () => {
 });
 
 test("stays off and points to Android's settings once Android won't ask", async () => {
-  const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
-    asks(answering("blocked")),
-  );
+  const setting = new UpdateNoticeSetting(quiet(), asks(answering("blocked")));
 
   await setting.turnOn(WORDS);
 
@@ -129,11 +120,7 @@ test("stays off and points to Android's settings once Android won't ask", async 
 });
 
 test("clears the pointer to Android's settings once notices turn on", async () => {
-  const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
-    asks(answering("turnedOn")),
-  );
+  const setting = new UpdateNoticeSetting(quiet(), asks(answering("turnedOn")));
   setting.isBlocked = true;
 
   await setting.turnOn(WORDS);
@@ -142,7 +129,7 @@ test("clears the pointer to Android's settings once notices turn on", async () =
 });
 
 test("turns notices off", async () => {
-  const setting = new UpdateNoticeSetting(failures, notKept, asks());
+  const setting = new UpdateNoticeSetting(quiet(), asks());
   await setting.turnOn(WORDS);
 
   await setting.turnOff();
@@ -153,8 +140,7 @@ test("turns notices off", async () => {
 test("shows the switch as asking until Android answers", async () => {
   let answer: () => void = () => undefined;
   const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
+    quiet(),
     asks({
       turnOn: () =>
         new Promise((resolve) => {
@@ -181,8 +167,7 @@ test("hands on the error of reading, says a change wasn't kept, and keeps the sw
   const refuse = () =>
     Promise.resolve({ status: "error", error: BROKEN } as const);
   const setting = new UpdateNoticeSetting(
-    onFailure,
-    onNotKept,
+    { report: onFailure, notKept: onNotKept },
     asks({
       read: refuse,
       turnOn: refuse,
@@ -206,8 +191,7 @@ test("keeps Android's words for a notice in the app's language", async () => {
   const handed: UpdateNoticeWords[] = [];
   const onFailure = vi.fn();
   const setting = new UpdateNoticeSetting(
-    onFailure,
-    notKept,
+    { ...quiet(), report: onFailure },
     asks({
       rememberWords: (words) => {
         handed.push(words);
@@ -223,8 +207,7 @@ test("keeps Android's words for a notice in the app's language", async () => {
 
 test("reads how Android stands on notifications", async () => {
   const setting = new UpdateNoticeSetting(
-    failures,
-    notKept,
+    quiet(),
     asks({
       read: () =>
         Promise.resolve({

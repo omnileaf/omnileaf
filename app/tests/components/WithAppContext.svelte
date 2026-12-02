@@ -33,6 +33,7 @@
     type ScreenshotMode,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { startUpdateCheck } from "#lib/updates/update-check.svelte.ts";
 
   interface Props {
     readonly screenshotMode: ScreenshotMode;
@@ -43,7 +44,7 @@
   let { screenshotMode, page, pageProps }: Props = $props();
 
   setScreenshotMode(untrack(() => screenshotMode));
-  setNotices(new Notices());
+  startUpdateCheck(setNotices(new Notices()));
   setCrashReporting(
     new CrashReporting(commands, new CrashReportSetting(undefined)),
   );

@@ -15,7 +15,6 @@
   import { Item } from "#lib/components/ui/item/index.ts";
   import { DetailsCopying } from "#lib/copying/details-copying.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import {
@@ -43,7 +42,7 @@
   const opening = new LinkOpening(commands.openProjectLink);
 
   const yourReports = yourReportsForDocument();
-  const updateCheck = updateCheckForApp(getNotices());
+  const updateCheck = updateCheckForApp();
   const built = builtOn(import.meta.env.VITE_BUILD_DATE);
   const versionLine = $derived(
     built === undefined

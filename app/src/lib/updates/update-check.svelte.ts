@@ -7,6 +7,8 @@ import {
   type NewerRelease,
   type UpdateStatus,
 } from "#lib/ipc/bindings.ts";
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
+import { choiceNotKept } from "#lib/library/choice-failures.ts";
 import { noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -23,6 +25,12 @@ export interface UpdateAsks {
   readonly snooze: (version: string) => Promise<Answered<UpdateStatus>>;
   readonly skip: (version: string) => Promise<Answered<UpdateStatus>>;
   readonly openReleasePage: () => Promise<Answered<null>>;
+}
+
+export interface UpdateFailures {
+  readonly report: (error: unknown) => void;
+  readonly notKept: (error: unknown) => void;
+  readonly releasePageNotOpened: () => void;
 }
 
 export type CheckPhase = "resting" | "checking" | "failed";
@@ -79,8 +87,7 @@ export class UpdateCheck {
   hasOpeningFailed = $state(false);
 
   constructor(
-    private readonly onFailure: (error: IpcError) => void,
-    private readonly onNotKept: () => void,
+    private readonly failures: UpdateFailures,
     private readonly asks: UpdateAsks,
   ) {}
 
@@ -127,7 +134,7 @@ export class UpdateCheck {
   async setAutomatic(isOn: boolean): Promise<void> {
     const chosen = await this.asks.setAutomatic(isOn);
     if (chosen.status === "error") {
-      this.#sayNotKept();
+      this.#sayNotKept(chosen.error);
       return;
     }
     this.status = chosen.data;
@@ -153,25 +160,39 @@ export class UpdateCheck {
 
   async openReleasePage(): Promise<void> {
     const opened = await this.asks.openReleasePage();
-    this.hasOpeningFailed = opened.status === "error";
+    if (opened.status === "ok") {
+      this.hasOpeningFailed = false;
+      return;
+    }
+    const code = isCoreFailure(opened.error) ? opened.error.code : undefined;
+    this.hasOpeningFailed = code === "browserUnavailable";
+    switch (code) {
+      case "browserUnavailable":
+        return;
+      case "updateCheckUnavailable":
+        this.failures.releasePageNotOpened();
+        return;
+      default:
+        this.#report(opened.error);
+    }
   }
 
   #follow(chosen: Answered<UpdateStatus>): void {
     if (chosen.status === "error") {
-      this.#sayNotKept();
+      this.#sayNotKept(chosen.error);
       return;
     }
     this.status = chosen.data;
   }
 
-  #report(error: IpcError): void {
-    const { onFailure } = this;
-    onFailure(error);
+  #report(error: unknown): void {
+    const { report } = this.failures;
+    report(error);
   }
 
-  #sayNotKept(): void {
-    const { onNotKept } = this;
-    onNotKept();
+  #sayNotKept(error: unknown): void {
+    const { notKept } = this.failures;
+    notKept(error);
   }
 }
 
@@ -181,15 +202,27 @@ function isFailure(outcome: CheckOutcome | null): boolean {
 
 let appUpdateCheck: UpdateCheck | undefined;
 
-export function updateCheckForApp(notices: Pick<Notices, "show">): UpdateCheck {
+export function startUpdateCheck(notices: Pick<Notices, "show">): UpdateCheck {
   appUpdateCheck ??= new UpdateCheck(
-    (error) => {
-      reportError(error);
-    },
-    () => {
-      noticeFailure(notices, m.choice_not_kept());
+    {
+      report: (error) => {
+        reportError(error);
+      },
+      notKept: (error) => {
+        choiceNotKept(notices, error);
+      },
+      releasePageNotOpened: () => {
+        noticeFailure(notices, m.about_release_page_failed());
+      },
     },
     UPDATE_ASKS,
   );
+  return appUpdateCheck;
+}
+
+export function updateCheckForApp(): UpdateCheck {
+  if (appUpdateCheck === undefined) {
+    throw new Error("the update check starts with the app");
+  }
   return appUpdateCheck;
 }

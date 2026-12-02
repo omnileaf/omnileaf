@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import type { UpdateStatus } from "../../src/lib/ipc/bindings.ts";
+import type { IpcError, UpdateStatus } from "../../src/lib/ipc/bindings.ts";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
@@ -71,16 +71,18 @@ async function openLibrary(page: Page): Promise<void> {
   await expect(banner(page)).toBeVisible();
 }
 
+let releasePageFailure: IpcError = {
+  code: "browserUnavailable",
+  message: "the browser could not be opened",
+};
+
 test.describe("the update banner when the core refuses", () => {
   test.use({
     backend: updatingBackend(NEWER_SHOWN, {
       snoozeUpdate: refused,
       skipUpdate: refused,
       openReleasePage: () => {
-        throw new CommandFailure({
-          code: "internal",
-          message: "the release page could not be opened",
-        });
+        throw new CommandFailure(releasePageFailure);
       },
     }),
   });
@@ -109,9 +111,13 @@ test.describe("the update banner when the core refuses", () => {
     await expectOnlyTheFailureNotice(page, NOT_KEPT, reports);
   });
 
-  test("says the browser couldn't be opened for any failure to open the release page", async ({
+  test("says the browser couldn't be opened when it is the browser that is missing", async ({
     page,
   }) => {
+    releasePageFailure = {
+      code: "browserUnavailable",
+      message: "the browser could not be opened",
+    };
     await openLibrary(page);
 
     await banner(page).getByRole("button", { name: "View release" }).click();
@@ -122,6 +128,45 @@ test.describe("the update banner when the core refuses", () => {
     await framesPassed(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     expect(reports.offered).toEqual([]);
+  });
+
+  test("says the release page couldn't be opened, not the browser, when it never got that far", async ({
+    page,
+  }) => {
+    releasePageFailure = {
+      code: "updateCheckUnavailable",
+      message: "the update status could not be read",
+    };
+    await openLibrary(page);
+
+    await banner(page).getByRole("button", { name: "View release" }).click();
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn't open the release page. Try again.",
+      reports,
+    );
+    await expect(page.getByText("Couldn't open your browser")).toHaveCount(0);
+  });
+
+  test("still reports a failure that should not happen, with no notice", async ({
+    page,
+  }) => {
+    releasePageFailure = {
+      code: "internal",
+      message: "the release has no page",
+    };
+    await openLibrary(page);
+
+    await banner(page).getByRole("button", { name: "View release" }).click();
+
+    await expect.poll(() => reports.offered.length).toBe(1);
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/u })
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn't open" }),
+    ).toHaveCount(0);
   });
 });
 

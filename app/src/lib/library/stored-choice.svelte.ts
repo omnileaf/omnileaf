@@ -13,7 +13,7 @@ export interface ChoiceStorage<Value> {
 
 export interface ChoiceFailures {
   readonly readFailed: (error: IpcError) => void;
-  readonly notKept: () => void;
+  readonly notKept: (error: unknown) => void;
 }
 
 export type ChoiceReading<Value> =
@@ -98,7 +98,7 @@ export class StoredChoice<Value> {
           this.#stored = value;
         } else {
           this.#goBackIfNothingNewer();
-          this.failures.notKept();
+          this.failures.notKept(result.error);
         }
       }
     } finally {

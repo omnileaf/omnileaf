@@ -12,8 +12,8 @@
 
   let { isAutomatic }: { isAutomatic: boolean } = $props();
 
+  const notices = updateNoticesForApp();
   const toasts = getNotices();
-  const notices = updateNoticesForApp(toasts);
 
   onMount(() => {
     void notices.load();
