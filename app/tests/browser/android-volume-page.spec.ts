@@ -35,6 +35,7 @@ const VOLUME_PAGE = `/series/${SERIES}/volume/2`;
 const SERIES_FOLDER = "Sample Comics";
 const CHAPTER_SEVEN = "Volume 2 · Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
+const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -377,6 +378,49 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(
       page.getByRole("menuitem", { name: "Show the folder" }),
     ).toBeEnabled();
+  });
+
+  test.describe("when its chapters can't be read as the folder is asked for", () => {
+    let refusesReads = false;
+    const shown: string[] = [];
+
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        seriesBooks: (series, listing, after) => {
+          if (refusesReads) {
+            throw new CommandFailure({
+              code: "internal",
+              message: "the catalog is locked",
+            });
+          }
+          return sampleLibraryOn("android").seriesBooks(series, listing, after);
+        },
+        showBookInFolder: (book) => {
+          shown.push(book);
+          return null;
+        },
+      },
+    });
+
+    test("says the folder couldn't be shown and shows none", async ({
+      page,
+    }) => {
+      refusesReads = false;
+      shown.length = 0;
+      await page.goto(VOLUME_PAGE);
+      await expect(chapterRows(page)).toHaveCount(4);
+      refusesReads = true;
+
+      await chooseFromVolumeMenu(page, "Show the folder");
+
+      await expect(
+        page
+          .getByRole("region", { name: /^Notifications/u })
+          .getByText(SHOW_FAILED),
+      ).toBeVisible();
+      expect(shown).toEqual([]);
+    });
   });
 
   test.describe("while a read volume's chapters are still loading", () => {
