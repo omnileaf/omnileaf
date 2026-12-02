@@ -146,7 +146,11 @@
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
-  import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
+  import {
+    ANDROID_PINNED_HEAD,
+    foldsBarActionsIntoMore,
+  } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
@@ -208,8 +212,6 @@
   const PAGE_INSET = "pe-page-end max-medium:ps-page-start medium:ps-gutter";
   const PAGE_BLEED = "-me-page-end max-medium:-ms-page-start medium:-ms-gutter";
   const COVERS_GAP = "mbs-lg medium:mbs-xl android:max-medium:mbs-sm";
-  const PINNED_HEAD =
-    "sticky inset-bs-under-top-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end motion-safe:transition-colors motion-safe:duration-fade";
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
@@ -746,19 +748,30 @@
     loaded !== undefined && !loaded.series.isComplete,
   );
   const countsSeries = $derived(showsItemCounts || isCountWanted || isListLong);
+  const countLine = $derived({
+    hidden: hiddenSeries,
+    groupBy: androidPhone.isOn ? groupBy : ("none" as const),
+  });
   const foldedCount = $derived(
     showsItemCounts && seriesCount.count !== undefined
-      ? seriesCountText({
-          count: seriesCount.count,
-          hidden: hiddenSeries,
-          groupBy: androidPhone.isOn ? groupBy : "none",
-        })
+      ? seriesCountText({ count: seriesCount.count, ...countLine })
       : undefined,
   );
   const pinsHead = $derived(
     androidPhone.isOn && (offersTabs || reservesTabRow),
   );
-  let isBarFolded = $state(false);
+  const foldingBar = new FoldingBar();
+
+  $effect(() => {
+    const main = document.querySelector("main");
+    if (main === null || !pinsHead) {
+      return;
+    }
+    main.style.scrollPaddingBlockStart = `${String(foldingBar.height + headHeight)}px`;
+    return () => {
+      main.style.scrollPaddingBlockStart = "";
+    };
+  });
 
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
@@ -1361,12 +1374,21 @@
   })}
 {/snippet}
 
+{#snippet activeFilters()}
+  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
+    <ActiveFilters
+      listing={chosenListing}
+      onChoose={chooseListing}
+      onMore={() => {
+        isCountWanted = true;
+        isFilterOpen = true;
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet shownCount()}
-  <SeriesCount
-    count={seriesCount.count}
-    hidden={hiddenSeries}
-    groupBy={androidPhone.isOn ? groupBy : "none"}
-  />
+  <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
 <svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
@@ -1454,7 +1476,7 @@
     showsLabel={screenshotMode.showsLabel}
     stacksCount
     {foldedCount}
-    bind:isFolded={isBarFolded}
+    folding={foldingBar}
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -1562,10 +1584,13 @@
   class={[
     "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
     pinsHead && [
-      PINNED_HEAD,
-      isBarFolded ? "bg-native-top-bar-scrolled" : "bg-background",
+      ANDROID_PINNED_HEAD.row,
+      foldingBar.isTitleUnder
+        ? ANDROID_PINNED_HEAD.folded
+        : ANDROID_PINNED_HEAD.unfolded,
     ],
   ]}
+  style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
   {#if offersTabs && !isMac}
     <CategoryTabs
@@ -1576,17 +1601,13 @@
   {:else if reservesTabRow}
     <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
-  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
-    <ActiveFilters
-      listing={chosenListing}
-      onChoose={chooseListing}
-      onMore={() => {
-        isCountWanted = true;
-        isFilterOpen = true;
-      }}
-    />
+  {#if !androidPhone.isOn}
+    {@render activeFilters()}
   {/if}
 </div>
+{#if androidPhone.isOn}
+  {@render activeFilters()}
+{/if}
 <div
   class={isGridBesidePanel
     ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"

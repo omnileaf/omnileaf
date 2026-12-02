@@ -1822,10 +1822,8 @@
   inset-block-start: calc(var(--spacing-toolbar) - var(--spacing-title-gap));
 }
 
-@utility inset-bs-under-top-bar {
-  inset-block-start: calc(
-    var(--spacing-native-top-bar) - var(--spacing-title-gap)
-  );
+@utility inset-bs-under-folding-bar {
+  inset-block-start: calc(var(--folding-bar) - var(--spacing-page-top));
 }
 
 @utility inset-bs-docked-top {

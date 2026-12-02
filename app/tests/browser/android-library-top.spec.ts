@@ -1,7 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, expect, framesPassed, setTextScale, test } from "./fixtures.ts";
+import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import {
+  boxOf,
+  expect,
+  framesPassed,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  test,
+} from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const STATUS_BAR = 24;
 const SMALL_BAR_BOTTOM = 88;
@@ -15,7 +24,14 @@ const FINGER_Y = 600;
 const BAR_TEXT_START = 16;
 const BAR_TITLE = { top: 34, height: 28, size: "22px" };
 const BAR_COUNT = { top: 62, height: 16, size: "12px" };
-const MENU_PLACE = { x: 170, y: 76 };
+const LAYOUT_ROUNDING_PX = 0.5;
+const MENU_END = 378;
+const MENU_TOP = 76;
+const FILTERED_SERIES = sampleSeries(30);
+const FILTERED_LISTING = {
+  ...NEW_LIBRARY_LISTING,
+  filter: { ...NEW_LIBRARY_LISTING.filter, formats: ["manga" as const] },
+};
 const FIRST_COVER_WITHOUT_TABS = 168;
 const LARGE_TEXT = 1.3;
 const LARGE_TITLE_TOP = 88;
@@ -229,7 +245,63 @@ test.describe(
           .click();
         const menu = await boxOf(page.getByRole("menu"));
 
-        expect({ x: menu.x, y: menu.y }).toEqual(MENU_PLACE);
+        expect({ end: menu.x + menu.width, y: menu.y }).toEqual({
+          end: MENU_END,
+          y: MENU_TOP,
+        });
+      });
+
+      test("keeps the tab row under the bar's count line at the largest text", async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await openLibrary(page);
+        const count = await page
+          .locator("main header [data-slot=series-count]")
+          .innerText();
+
+        await scrollByWheel(page);
+        const bar = page.locator("[data-title-bar]");
+        const barBox = await boxOf(bar);
+        const line = await boxOf(bar.getByText(count, { exact: true }));
+        const row = await boxOf(tabs(page));
+
+        expect(row.y).toBeGreaterThanOrEqual(
+          barBox.y + barBox.height - LAYOUT_ROUNDING_PX,
+        );
+        expect(line.y + line.height).toBeLessThanOrEqual(
+          row.y + LAYOUT_ROUNDING_PX,
+        );
+      });
+
+      test("brings a cover reached with Shift+Tab into view below the pinned tab row", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        await scrollByWheel(page);
+        const row = await boxOf(tabs(page));
+        const under = row.y + row.height;
+        await page.evaluate((rowBottom) => {
+          const covers = [
+            ...document.querySelectorAll<HTMLElement>(
+              "main a[href^='/series/']",
+            ),
+          ].filter((cover) => cover.closest("[inert]") === null);
+          const firstWhole = covers.findIndex(
+            (cover, at) =>
+              at > 0 &&
+              cover.getBoundingClientRect().top >= rowBottom &&
+              (covers[at - 1]?.getBoundingClientRect().top ?? 0) < rowBottom,
+          );
+          covers[firstWhole]?.focus({ preventScroll: true });
+        }, under);
+
+        await page.keyboard.press("Shift+Tab");
+        const focused = await page.evaluate(
+          () => document.activeElement?.getBoundingClientRect().top ?? 0,
+        );
+
+        expect(focused).toBeGreaterThanOrEqual(under - LAYOUT_ROUNDING_PX);
       });
 
       test("names its search action Search the library", async ({ page }) => {
@@ -262,6 +334,32 @@ test.describe(
           expect(row.y).toBeCloseTo(LARGE_TABS_TOP, 0);
           expect(cover.y - (row.y + row.height)).toBe(COVERS_UNDER_TABS);
         });
+      });
+    });
+
+    test.describe("with a filter on", () => {
+      test.use({
+        backend: {
+          ...sampleLibraryOn("android"),
+          libraryListing: () => FILTERED_LISTING,
+          librarySeries: pagedSeries(() => FILTERED_SERIES),
+          librarySeriesCount: () => FILTERED_SERIES.length,
+        },
+      });
+
+      test("scrolls the filter chips away with the covers while the tab row stays", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        const chips = page.getByRole("list", { name: "Filters in use" });
+        await expect(chips).toBeVisible();
+
+        await scrollByWheel(page);
+        const row = await boxOf(tabs(page));
+        const chipsBox = await boxOf(chips);
+
+        expect(row.y).toBe(SMALL_BAR_BOTTOM);
+        expect(chipsBox.y + chipsBox.height).toBeLessThan(row.y);
       });
     });
 

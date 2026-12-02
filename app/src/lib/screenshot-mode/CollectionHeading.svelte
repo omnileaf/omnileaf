@@ -4,6 +4,7 @@
   import { cn } from "#lib/components/cn.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -26,7 +27,7 @@
     readonly largeTitle?: boolean | undefined;
     readonly stacksCount?: boolean | undefined;
     readonly foldedCount?: string | undefined;
-    isFolded?: boolean;
+    readonly folding?: FoldingBar | undefined;
   }
 
   let {
@@ -40,11 +41,8 @@
     largeTitle,
     stacksCount = false,
     foldedCount,
-    isFolded = $bindable(false),
+    folding = new FoldingBar(),
   }: Props = $props();
-
-  const FOLDED_COUNT =
-    "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle";
 
   const width = new WindowWidth();
   const foldingBar = $derived(foldingBarLook(platform));
@@ -53,17 +51,12 @@
       actions !== undefined,
   );
   let bar = $state<HTMLElement | null>(null);
-  let isTitleUnderBar = $state(false);
   const stacksUnderTitle = $derived(
     stacksCount && platform === "android" && isPhone(platform, width.current),
   );
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
-  const isTitleFoldedIntoBar = $derived(isTitleUnderBar && !hasTabsAtTop);
+  const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
   const foldedSubtitle = $derived(stacksUnderTitle ? foldedCount : undefined);
-
-  $effect(() => {
-    isFolded = isTitleFoldedIntoBar;
-  });
 
   $effect(() => {
     const heading = header?.querySelector("h1");
@@ -74,7 +67,7 @@
     const watching = new IntersectionObserver(
       ([seen]) => {
         if (seen !== undefined) {
-          isTitleUnderBar =
+          folding.isTitleUnder =
             !seen.isIntersecting &&
             seen.boundingClientRect.bottom <= (seen.rootBounds?.top ?? 0);
         }
@@ -151,9 +144,10 @@
 {#if hasLargeTitle && actions !== undefined}
   <div
     bind:this={bar}
+    bind:offsetHeight={folding.height}
     data-title-bar
     class={cn(
-      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
+      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
@@ -174,7 +168,7 @@
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
-        isTitleFoldedIntoBar || (hasTabsAtTop && isTitleUnderBar)
+        isTitleFoldedIntoBar || (hasTabsAtTop && folding.isTitleUnder)
           ? "opacity-100"
           : "opacity-0",
       ]}
@@ -183,7 +177,7 @@
         {title}
       {:else}
         <span class="block truncate">{title}</span>
-        <span class={FOLDED_COUNT}>{foldedSubtitle}</span>
+        <span class={NATIVE_TOP_BAR.barSubtitle}>{foldedSubtitle}</span>
       {/if}
     </span>
     <div
