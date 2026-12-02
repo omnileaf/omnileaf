@@ -136,8 +136,10 @@
       reportFailure,
     ),
   );
-  const folderFinder = noticingFolderFinder(notices, () =>
-    needsAttention.gather(),
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => needsAttention.gather(),
+    () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);
 

@@ -83,7 +83,10 @@
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
-  import { detailEditing } from "#lib/series/detail-editing.ts";
+  import {
+    detailEditing,
+    offersNameEditing,
+  } from "#lib/screenshot-mode/name-editing.ts";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
@@ -144,10 +147,14 @@
   const isNotConnected = $derived(
     marksNotConnected && found?.overview.connection.kind === "notConnected",
   );
-  const folderFinder = noticingFolderFinder(notices, () => {
-    readAgain();
-    return Promise.resolve();
-  });
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => {
+      readAgain();
+      return Promise.resolve();
+    },
+    () => screenshotMode.isOn,
+  );
   let chosen: { id: string; change: ListingChange } | undefined = $state();
   const listingChoices = new ListingChoices(browserPreferenceStore());
   const chosenHere = $derived(
@@ -243,7 +250,7 @@
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
   $effect(() => {
-    if (screenshotMode.isOn) {
+    if (!offersNameEditing(screenshotMode.isOn)) {
       editedSeries = undefined;
     }
   });
@@ -530,7 +537,9 @@
             isLabelling = true;
           }
         : undefined}
-      onEditDetails={keepsDetailEdits && holdsBooks && !screenshotMode.isOn
+      onEditDetails={keepsDetailEdits &&
+      holdsBooks &&
+      offersNameEditing(screenshotMode.isOn)
         ? editDetailsFromMenu
         : undefined}
       showFolder={{

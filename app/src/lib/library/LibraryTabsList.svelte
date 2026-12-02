@@ -490,18 +490,20 @@
                 {/if}
               </DropdownMenuItem>
             {/if}
-            {#if tab.id.kind === "category" && onRename !== undefined && onDelete !== undefined}
+            {#if tab.id.kind === "category" && onDelete !== undefined}
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() => {
-                  onRename(tab);
-                }}
-              >
-                {@render menuIcon(Pencil, "pencil")}
-                {asksFirst
-                  ? m.library_tabs_rename_ask()
-                  : m.library_tabs_rename()}
-              </DropdownMenuItem>
+              {#if onRename !== undefined}
+                <DropdownMenuItem
+                  onSelect={() => {
+                    onRename(tab);
+                  }}
+                >
+                  {@render menuIcon(Pencil, "pencil")}
+                  {asksFirst
+                    ? m.library_tabs_rename_ask()
+                    : m.library_tabs_rename()}
+                </DropdownMenuItem>
+              {/if}
               <DropdownMenuItem
                 tone="danger"
                 onSelect={() => {

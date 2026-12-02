@@ -120,3 +120,19 @@ export function standInMissingFolder(missing: MissingFolder): MissingFolder {
     problem: standInProblem(missing.problem),
   };
 }
+
+export type NameOf = (name: string) => string;
+
+export const OWN_NAME: NameOf = (name) => name;
+
+export function tagStandIns(tags: readonly string[]): NameOf {
+  const positions = new Map<string, number>();
+  for (const tag of tags) {
+    positions.set(tag, positions.get(tag) ?? positions.size);
+  }
+  return (tag) => {
+    const position = positions.get(tag) ?? positions.size;
+    positions.set(tag, position);
+    return tagStandIn(position);
+  };
+}

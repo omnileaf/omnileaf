@@ -12,6 +12,7 @@ import {
   standInName,
   standInNumberFor,
   tagStandIn,
+  tagStandIns,
   writerStandIn,
 } from "./stand-ins";
 
@@ -191,4 +192,28 @@ test("names a missing folder off any share by its stand-in", () => {
   expect(standInMissingFolder(missing).folder.name).toBe(
     folderStandIn("Sample Share Folder"),
   );
+});
+
+test("names each tag in a list by where it sits in that list", () => {
+  const nameOf = tagStandIns(["Sample Tag A", "Sample Tag B"]);
+
+  expect([nameOf("Sample Tag A"), nameOf("Sample Tag B")]).toEqual([
+    "Tag 1",
+    "Tag 2",
+  ]);
+});
+
+test("never names a tag missing from the list by its own name", () => {
+  const nameOf = tagStandIns(["Sample Tag A"]);
+
+  expect(nameOf("Sample Tag C")).toMatch(/^Tag \d+$/);
+});
+
+test("keeps a tag listed twice at its first place", () => {
+  const nameOf = tagStandIns(["Sample Tag A", "Sample Tag B", "Sample Tag A"]);
+
+  expect([nameOf("Sample Tag A"), nameOf("Sample Tag B")]).toEqual([
+    "Tag 1",
+    "Tag 2",
+  ]);
 });

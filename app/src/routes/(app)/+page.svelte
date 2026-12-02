@@ -167,11 +167,14 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
   import {
     folderStandIn,
+    OWN_NAME,
     standInCategory,
+    tagStandIns,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -386,7 +389,7 @@
         stillFailing = [...stillFailing, missing.folder.id];
       },
       onShareBack: (missing) => {
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
       },
       onSettled: loadMissingFolders,
@@ -401,7 +404,7 @@
     }
     switch (signedIn.data) {
       case "signedIn":
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         readAgain(missing);
         return;
       case "cancelled":
@@ -471,7 +474,7 @@
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
   let editedSeries = $state<EditedSeries | undefined>();
   $effect(() => {
-    if (screenshotMode.isOn) {
+    if (!offersNameEditing(screenshotMode.isOn)) {
       editedSeries = undefined;
     }
   });
@@ -576,6 +579,14 @@
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
   );
+  const tagName = $derived(
+    screenshotMode.isOn
+      ? tagStandIns([
+          ...filterChoices.tags,
+          ...(chosenListing?.filter.tags ?? []),
+        ])
+      : OWN_NAME,
+  );
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
   const listedTabKey = $derived(
@@ -677,7 +688,8 @@
     },
     menu: {
       canLabel: keepsLabels,
-      canEditDetails: keepsDetailEdits && !screenshotMode.isOn,
+      canEditDetails:
+        keepsDetailEdits && offersNameEditing(screenshotMode.isOn),
       onEditDetails: editDetails,
       onMarkRead: (one: LibrarySeries) => {
         void markRead([one.id]);
@@ -1324,6 +1336,7 @@
   {:else if cause.kind === "filters" && chosenListing !== undefined}
     <NoMatches
       filter={chosenListing.filter}
+      {tagName}
       onClear={() => {
         chooseListing(withoutFilters(chosenListing));
       }}
@@ -1490,6 +1503,7 @@
           docks={docksFilter}
           panelId={FILTER_PANEL_ID}
           choices={filterChoices}
+          {tagName}
           listing={chosenListing}
           matching={seriesCount.count}
           onChoose={chooseListing}
@@ -1568,6 +1582,7 @@
   {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
     <ActiveFilters
       listing={chosenListing}
+      {tagName}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1833,6 +1848,7 @@
     <FilterPanel
       id={FILTER_PANEL_ID}
       choices={filterChoices}
+      {tagName}
       listing={chosenListing}
       matching={seriesCount.count}
       {headHeight}

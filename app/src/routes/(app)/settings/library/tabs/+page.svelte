@@ -44,6 +44,7 @@
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { standInCategory } from "#lib/screenshot-mode/stand-ins.ts";
 
   const android = androidListLook();
@@ -59,6 +60,11 @@
   let keepsLabels = $state(false);
   let isNaming = $state(false);
   let renaming = $state<CategoryTab | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      renaming = undefined;
+    }
+  });
   let isRenaming = $state(false);
   let refused = $state<RefusedName | undefined>();
   let deleting = $state<CategoryTab | undefined>();
@@ -315,7 +321,7 @@
             isNaming = true;
           }
         : undefined}
-      onRename={keepsLabels
+      onRename={keepsLabels && offersNameEditing(screenshotMode.isOn)
         ? (tab: ArrangedTab) => {
             refused = undefined;
             renaming = asCategory(tab);

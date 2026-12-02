@@ -54,7 +54,7 @@
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
-  import type { DetailEditing } from "./detail-editing.ts";
+  import type { DetailEditing } from "#lib/screenshot-mode/name-editing.ts";
   import SeriesCredits from "./SeriesCredits.svelte";
   import SeriesDetailsList from "./SeriesDetailsList.svelte";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { detailEditing } from "./detail-editing";
+import { detailEditing, offersNameEditing } from "./name-editing";
 
 const EDIT = () => undefined;
 
@@ -21,4 +21,11 @@ test("hides editing in Screenshot mode, whether or not edits are kept", () => {
     detailEditing({ keepsEdits: true, usesStandIns: true }, EDIT),
     detailEditing({ keepsEdits: false, usesStandIns: true }, EDIT),
   ]).toEqual([{ kind: "hidden" }, { kind: "hidden" }]);
+});
+
+test("offers editing a name only while names show", () => {
+  expect([offersNameEditing(false), offersNameEditing(true)]).toEqual([
+    true,
+    false,
+  ]);
 });

@@ -1,5 +1,6 @@
 import type {
   BookPlace,
+  ChapterHit,
   HistoryEntry,
   OpenedBook,
   SeriesBook,
@@ -110,6 +111,15 @@ export function standInHistoryEntry(entry: HistoryEntry): HistoryEntry {
     seriesTitle: standInLook(series).title,
     bookTitle: standInBookTitles(series)(entry.position),
     cover: null,
+  };
+}
+
+export function standInChapterHit(hit: ChapterHit): ChapterHit {
+  const series = { id: hit.series, title: hit.seriesTitle, cover: null };
+  return {
+    ...hit,
+    title: standInBookTitles(series)(hit.position),
+    seriesTitle: standInLook(series).title,
   };
 }
 

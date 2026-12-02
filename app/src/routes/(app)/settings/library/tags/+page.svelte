@@ -24,6 +24,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   const ICON_SIZE = 16;
@@ -52,6 +53,12 @@
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
+  const offersRenaming = $derived(offersNameEditing(screenshotMode.isOn));
+  $effect(() => {
+    if (!offersRenaming) {
+      renaming = undefined;
+    }
+  });
   const listId = $props.id();
 
   const labelled = $derived(shownTags(tags, screenshotMode.isOn));
@@ -176,15 +183,19 @@
                 {swipe}
                 key={tag.name}
                 actions={[
-                  {
-                    name: "rename",
-                    label: m.manage_tags_rename({ tag: tag.label }),
-                    words: m.manage_tags_rename_action(),
-                    isDestructive: false,
-                    act: () => {
-                      renaming = tag.name;
-                    },
-                  },
+                  ...(offersRenaming
+                    ? [
+                        {
+                          name: "rename",
+                          label: m.manage_tags_rename({ tag: tag.label }),
+                          words: m.manage_tags_rename_action(),
+                          isDestructive: false,
+                          act: () => {
+                            renaming = tag.name;
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     name: "delete",
                     label: m.manage_tags_delete({ tag: tag.label }),
@@ -244,25 +255,27 @@
                   {m.library_series_count({ count: tag.seriesCount })}
                 </span>
               </span>
-              <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    look="icon"
-                    class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
-                    aria-label={m.manage_tags_rename({ tag: tag.label })}
-                    onclick={() => {
-                      renaming = tag.name;
-                    }}
-                  >
-                    {#if phone.isOn}
-                      <Icon name="pencil" size={PHONE_ICON_SIZE} />
-                    {:else}
-                      <Pencil size={ICON_SIZE} aria-hidden="true" />
-                    {/if}
-                  </Button>
-                {/snippet}
-              </Tooltip>
+              {#if offersRenaming}
+                <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      look="icon"
+                      class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                      aria-label={m.manage_tags_rename({ tag: tag.label })}
+                      onclick={() => {
+                        renaming = tag.name;
+                      }}
+                    >
+                      {#if phone.isOn}
+                        <Icon name="pencil" size={PHONE_ICON_SIZE} />
+                      {:else}
+                        <Pencil size={ICON_SIZE} aria-hidden="true" />
+                      {/if}
+                    </Button>
+                  {/snippet}
+                </Tooltip>
+              {/if}
               <Tooltip label={m.manage_tags_delete({ tag: tag.label })}>
                 {#snippet child({ props })}
                   <Button
