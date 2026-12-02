@@ -920,7 +920,7 @@ test.describe(
       seriesRead.hold();
       await page.goto("/");
       await expect
-        .poll(async () => (await libraryFrameNow(page)).hasTabs)
+        .poll(async () => (await libraryFrameNow(page)).isLibraryShown)
         .toBe(true);
       await expect.poll(() => seriesRead.waiting).toBeGreaterThan(0);
       return libraryFrameNow(page);
