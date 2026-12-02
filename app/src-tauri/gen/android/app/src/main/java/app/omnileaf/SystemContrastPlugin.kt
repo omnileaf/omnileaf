@@ -19,7 +19,7 @@ class SystemContrastPlugin(
 
     @Command
     fun watch(invoke: Invoke) {
-        val channel = invoke.parseArgs(WatchingSetting::class.java).channel
+        val channel = invoke.parseArgs(Watching::class.java).channel
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             follow(channel)
         } else {
