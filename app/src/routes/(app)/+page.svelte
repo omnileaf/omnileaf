@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Channel } from "@tauri-apps/api/core";
   import {
     CircleAlert,
     FolderOpen,
@@ -34,7 +33,7 @@
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
@@ -53,6 +52,10 @@
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import FolderNotice from "#lib/library/FolderNotice.svelte";
   import ContinueRow from "#lib/library/ContinueRow.svelte";
   import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
@@ -90,7 +93,7 @@
   import RemoveFolderDialog from "#lib/library/RemoveFolderDialog.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { noteRemoval, seriesTargets } from "#lib/library/removal-notice.ts";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
     filtersOn,
     withoutFilters,
@@ -369,7 +372,7 @@
   );
 
   const folderFinder = new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id, new Channel()),
+    ({ folder }) => commands.relocateLibraryFolder(folder.id),
     {
       onError: (error) => {
         reportError(error);
@@ -409,7 +412,7 @@
   }
 
   function readAgain({ folder }: MissingFolder): void {
-    void rescanFolderWithProgress(folder.id, () => undefined)
+    void rescanFolderReportingFailure(folder.id)
       .then(reportingErrors)
       .then(loadMissingFolders);
   }
@@ -479,7 +482,8 @@
     labelsFrom = from;
     isLabelling = true;
   }
-  const adding = new FolderAdding(addFolderWithProgress, () => notices);
+  const adding = new FolderAdding(addFolderKeepingResult, () => notices);
+  onMount(() => followFolderScans(CORE_FOLDER_SCANS, [adding]));
 
   let isCountWanted = $state(false);
   const isExpanded = new MediaQuery(EXPANDED_QUERY);
@@ -1601,7 +1605,6 @@
           />
           <FolderNotice
             {adding}
-            {notices}
             usesStandIns={screenshotMode.isOn}
             onDismissed={returnFocusFromNotice}
           />
@@ -1666,7 +1669,6 @@
       <FolderNotice
         class="mbs-sm"
         {adding}
-        {notices}
         usesStandIns={screenshotMode.isOn}
         onDismissed={returnFocusFromNotice}
       />

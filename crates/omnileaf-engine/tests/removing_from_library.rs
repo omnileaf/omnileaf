@@ -166,11 +166,7 @@ impl Removing {
     async fn rescan(&self) -> RescanOutcome {
         let library = &self.scanned.library;
         let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
-        library
-            .rescan_folder(linked.id, |_| {})
-            .await
-            .unwrap()
-            .outcome
+        library.rescan_folder(linked.id).await.unwrap().outcome
     }
 
     fn writer(&self) -> Connection {
@@ -557,7 +553,7 @@ async fn a_rescan_of_another_folder_does_not_clear_markers_of_books_it_does_not_
         .mark_removed(linked.books("Sample Series 03").await[0])
         .await;
 
-    library.rescan_folder(other_id, |_| {}).await.unwrap();
+    library.rescan_folder(other_id).await.unwrap();
 
     assert_eq!(linked.markers(), 2);
 }

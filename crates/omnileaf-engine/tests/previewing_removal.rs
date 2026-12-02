@@ -171,7 +171,7 @@ async fn counts_two_copies_in_one_folder_as_two_files_in_one_folder() {
     write_book(&previewing.path("Sample Series 02/copy/v01.cbz"), 3);
     let library = previewing.library();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
-    library.rescan_folder(linked.id, |_| {}).await.unwrap();
+    library.rescan_folder(linked.id).await.unwrap();
     let book = previewing.books(SERIES_02).await[0];
 
     let previewed = previewing

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  adding,
   DEFAULT_BACKEND,
   expect,
   onPlatform,
@@ -46,14 +47,14 @@ function screenshotModeLabel(page: Page) {
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    addLibraryFolder: () => ({
+    addLibraryFolder: adding(() => ({
       name: REAL_FOLDER_NAME,
       series: 1,
       books: 4,
       unreadableBooks: 0,
       unsupportedBooks: 0,
       unreadableFolders: 0,
-    }),
+    })),
   },
 });
 

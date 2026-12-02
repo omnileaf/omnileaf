@@ -93,11 +93,7 @@ async fn first_book(library: &Library) -> BookId {
 
 async fn rescan_linked(library: &Library) -> RescanOutcome {
     let folder = linked_folder(library).await;
-    library
-        .rescan_folder(folder.id, |_| {})
-        .await
-        .unwrap()
-        .outcome
+    library.rescan_folder(folder.id).await.unwrap().outcome
 }
 
 #[tokio::test]

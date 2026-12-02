@@ -280,7 +280,7 @@ impl FolderWatch<'_> {
     }
 
     async fn rescan(&self, id: FolderId) {
-        match self.library.rescan_folder(id, |_| {}).await {
+        match self.library.rescan_folder(id).await {
             Ok(_) | Err(LibraryError::FolderNotFound { .. }) => {}
             Err(error) => {
                 tracing::warn!(folder = %id, error = %describe_error(&error), "rescan a folder whose files changed");

@@ -1,5 +1,3 @@
-import { Channel } from "@tauri-apps/api/core";
-
 import { commands } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 
@@ -14,7 +12,7 @@ export function noticingFolderFinder(
   onSettled: () => Promise<void>,
 ): FolderFinder {
   return new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id, new Channel()),
+    ({ folder }) => commands.relocateLibraryFolder(folder.id),
     {
       onError: (error) => {
         reportError(error);
