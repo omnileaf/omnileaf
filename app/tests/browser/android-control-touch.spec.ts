@@ -21,7 +21,8 @@ const SEGMENT_END = "20px";
 const PRESSED = "8px";
 const LARGE_PRESSED = "12px";
 const KIT_SPRING_SECONDS = "0.383s";
-const SAMPLED_FRAMES = 60;
+const MORPH_START_FRAMES = 60;
+const SETTLED_TAIL_FRAMES = 60;
 const CLOSE = 0.05;
 const ACCENT_CONTAINER = "rgb(180, 240, 203)";
 const STILL_EVERY_GROUP = "navigation sheets reader loading";
@@ -139,17 +140,24 @@ interface Frame {
   readonly progress: number | null;
 }
 
+interface Sampling {
+  morphs?: WeakMap<Element, Promise<Frame[]>>;
+}
+
+type Trigger = "pointerdown" | "pointerup";
+
 async function startSampling(
   control: Locator,
   measure: Measure,
+  trigger: Trigger,
 ): Promise<void> {
   await control.evaluate(
-    (element, { measured, frames }) => {
+    (element, { measured, trigger, startFrames, tailFrames }) => {
       const TRANSITIONED = {
         borderStartStartRadius: ["border-top-left-radius"],
         borderStartEndRadius: ["border-top-right-radius"],
-        thumbSize: ["width", "inline-size"],
-        thumbOffset: ["width", "inline-size"],
+        thumbSize: ["width"],
+        thumbOffset: ["width", "margin-left", "margin-right"],
       } as const;
       const isThumb = measured === "thumbSize" || measured === "thumbOffset";
       const target = isThumb
@@ -170,39 +178,83 @@ async function startSampling(
         const drawn = Number.parseFloat(getComputedStyle(target)[measured]);
         return Math.min(drawn, box.height / 2, box.width / 2);
       };
-      const progressOf = (): number | null => {
-        const properties: readonly string[] = TRANSITIONED[measured];
-        const running = target
+      const properties: readonly string[] = TRANSITIONED[measured];
+      const runningMorph = (): CSSTransition[] =>
+        target
           .getAnimations()
-          .find(
-            (animation) =>
+          .filter(
+            (animation): animation is CSSTransition =>
               animation instanceof CSSTransition &&
+              animation.playState !== "finished" &&
               properties.includes(animation.transitionProperty),
           );
-        return running?.effect?.getComputedTiming().progress ?? null;
-      };
       const sampled: Frame[] = [];
-      const sample = (): void => {
-        sampled.push({ value: valueOf(), progress: progressOf() });
-        element.setAttribute("data-frames", JSON.stringify(sampled));
-        if (sampled.length < frames) {
-          requestAnimationFrame(sample);
-        }
+      const sampleIsMorphing = (): boolean => {
+        const running = runningMorph();
+        sampled.push({
+          value: valueOf(),
+          progress: running[0]?.effect?.getComputedTiming().progress ?? null,
+        });
+        return running.length > 0;
       };
-      requestAnimationFrame(sample);
+      sampleIsMorphing();
+      const morph = new Promise<Frame[]>((settled, neverBegan) => {
+        let isTriggered = false;
+        addEventListener(
+          trigger,
+          () => {
+            isTriggered = true;
+          },
+          { capture: true, once: true },
+        );
+        let framesBeforeMorph = 0;
+        let framesAfterMorph = 0;
+        let hasMorphed = false;
+        const sampleUntilSettled = (): void => {
+          const isMorphing = sampleIsMorphing();
+          hasMorphed ||= isMorphing;
+          if (!hasMorphed && isTriggered) {
+            framesBeforeMorph += 1;
+            if (framesBeforeMorph >= startFrames) {
+              neverBegan(
+                new Error(
+                  `no transition of ${properties.join(", ")} began on the ${measured} target within ${String(startFrames)} frames of ${trigger}`,
+                ),
+              );
+              return;
+            }
+          } else if (hasMorphed && !isMorphing) {
+            framesAfterMorph += 1;
+            if (framesAfterMorph >= tailFrames) {
+              settled(sampled);
+              return;
+            }
+          }
+          requestAnimationFrame(sampleUntilSettled);
+        };
+        requestAnimationFrame(sampleUntilSettled);
+      });
+      const sampling = window as Window & Sampling;
+      sampling.morphs ??= new WeakMap<Element, Promise<Frame[]>>();
+      sampling.morphs.set(element, morph);
     },
-    { measured: measure, frames: SAMPLED_FRAMES },
+    {
+      measured: measure,
+      trigger,
+      startFrames: MORPH_START_FRAMES,
+      tailFrames: SETTLED_TAIL_FRAMES,
+    },
   );
 }
 
-async function sampledFrames(control: Locator): Promise<Frame[]> {
-  const read = (): Promise<Frame[]> =>
-    control.evaluate(
-      (element) =>
-        JSON.parse(element.getAttribute("data-frames") ?? "[]") as Frame[],
-    );
-  await expect.poll(async () => (await read()).length).toBe(SAMPLED_FRAMES);
-  return read();
+function sampledFrames(control: Locator): Promise<Frame[]> {
+  return control.evaluate((element) => {
+    const morph = (window as Window & Sampling).morphs?.get(element);
+    if (morph === undefined) {
+      throw new Error("nothing is sampling this control");
+    }
+    return morph;
+  });
 }
 
 function offTheCurve(
@@ -303,10 +355,10 @@ async function sampleHeldAndReleased(
   control: Locator,
   measure: Measure,
 ): Promise<{ pressing: Frame[]; releasing: Frame[] }> {
-  await startSampling(control, measure);
+  await startSampling(control, measure, "pointerdown");
   await holdPointerOn(page, control);
   const pressing = await sampledFrames(control);
-  await startSampling(control, measure);
+  await startSampling(control, measure, "pointerup");
   await page.mouse.up();
   const releasing = await sampledFrames(control);
   return { pressing, releasing };

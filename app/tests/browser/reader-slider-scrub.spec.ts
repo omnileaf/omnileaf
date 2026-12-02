@@ -17,6 +17,7 @@ import {
   markStripSeen,
   NEXT_BOOK,
   NOT_STARTED,
+  pauseTheClock,
   readerBook,
   tallStripBook,
 } from "./reader-book.ts";
@@ -25,7 +26,6 @@ const LONG_BOOK_PAGES = 200;
 const STEPS_PER_SWEEP = 40;
 const SCRUB_STEPS_PER_SWEEP = 20;
 const SCRUB_SWEEPS_BACK_AND_FORTH = 2;
-const PAUSE_AHEAD_MS = 1000;
 const MOST_PAGES_ASKED = 12;
 const MOST_THUMBNAILS_ASKED = 24;
 const INSIDE_THE_TRACK_PX = 1;
@@ -84,15 +84,8 @@ async function letThePageClockRun(page: Page): Promise<void> {
   await framesPassed(page);
 }
 
-async function holdThePageClock(page: Page): Promise<void> {
-  await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
-  );
-}
-
 async function scrubWithMouse(page: Page, track: Track): Promise<void> {
-  await holdThePageClock(page);
+  await pauseTheClock(page);
   await page.mouse.move(track.grip.x, track.grip.y);
   await page.mouse.down();
   for (const to of sweepsOf(track, SCRUB_SWEEPS_BACK_AND_FORTH)) {
@@ -117,7 +110,7 @@ async function scrubWithFinger(
   session: CDPSession,
   track: Track,
 ): Promise<void> {
-  await holdThePageClock(page);
+  await pauseTheClock(page);
   await touchAt(session, "touchStart", track.grip);
   let from = track.grip;
   for (const to of sweepsOf(track, SCRUB_SWEEPS_BACK_AND_FORTH)) {
