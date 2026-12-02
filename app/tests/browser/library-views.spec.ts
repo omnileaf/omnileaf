@@ -15,7 +15,6 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  framesPassed,
   MEDIUM_MIN_WIDTH,
   screenSizeOf,
   LARGEST_TEXT_SCALE,
@@ -25,6 +24,7 @@ import {
   transitionsOf,
   viewportOf,
   watchTransitions,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
@@ -188,16 +188,6 @@ function viewWith(
       [size]: columns ?? CHOSEN_VIEW.coversPerRow[size],
     },
   };
-}
-
-/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
-async function zoomTextLikeAndroid(page: Page, scale: number): Promise<void> {
-  await page.evaluate((systemScale) => {
-    const root = document.documentElement.style;
-    root.setProperty("--system-font-scale", String(systemScale));
-    root.fontSize = `${String(systemScale * 100)}%`;
-  }, scale);
-  await framesPassed(page);
 }
 
 async function openWith(page: Page, view: LibraryView): Promise<void> {

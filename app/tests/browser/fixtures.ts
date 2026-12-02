@@ -400,6 +400,19 @@ export async function setTextScale(page: Page, scale: number): Promise<void> {
   );
 }
 
+/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
+export async function zoomTextLikeAndroid(
+  page: Page,
+  scale: number,
+): Promise<void> {
+  await page.evaluate((systemScale) => {
+    const root = document.documentElement.style;
+    root.setProperty("--system-font-scale", String(systemScale));
+    root.fontSize = `${String(systemScale * 100)}%`;
+  }, scale);
+  await framesPassed(page);
+}
+
 type BrowserName = PlaywrightWorkerOptions["browserName"];
 
 type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
