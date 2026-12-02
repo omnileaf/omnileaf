@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import { defaultLibraryView } from "../../src/lib/library/library-view.ts";
 import {
   boxOf,
   expect,
@@ -25,6 +26,7 @@ const BAR_TEXT_START = 16;
 const BAR_TITLE = { top: 34, height: 28, size: "22px" };
 const BAR_COUNT = { top: 62, height: 16, size: "12px" };
 const LAYOUT_ROUNDING_PX = 0.5;
+const MOST_SHIFT_TABS = 80;
 const MENU_END = 378;
 const MENU_TOP = 76;
 const FILTERED_SERIES = sampleSeries(30);
@@ -132,6 +134,57 @@ async function scrollByTouch(page: Page): Promise<void> {
     touchPoints: [],
   });
   await finger.detach();
+}
+
+async function bottomOf(locator: Locator): Promise<number> {
+  const box = await boxOf(locator);
+  return box.y + box.height;
+}
+
+async function focusFirstWholeCover(
+  page: Page,
+  rowBottom: number,
+): Promise<void> {
+  await page.evaluate((under) => {
+    const covers = [
+      ...document.querySelectorAll<HTMLElement>("main a[href^='/series/']"),
+    ].filter((cover) => cover.closest("[inert]") === null);
+    const firstWhole = covers.findIndex(
+      (cover, at) =>
+        at > 0 &&
+        cover.getBoundingClientRect().top >= under &&
+        (covers[at - 1]?.getBoundingClientRect().top ?? 0) < under,
+    );
+    covers[firstWhole]?.focus({ preventScroll: true });
+  }, rowBottom);
+}
+
+async function focusedTop(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.activeElement?.getBoundingClientRect().top ?? 0,
+  );
+}
+
+async function scrolledBy(page: Page): Promise<number> {
+  return page.getByRole("main").evaluate((main) => main.scrollTop);
+}
+
+async function shiftTabIntoHead(
+  page: Page,
+): Promise<readonly [number, number]> {
+  const isInHead = (): Promise<boolean> =>
+    page.evaluate(
+      () => document.activeElement?.closest("[data-library-head]") != null,
+    );
+  for (let step = 0; step < MOST_SHIFT_TABS; step += 1) {
+    const before = await scrolledBy(page);
+    await page.keyboard.press("Shift+Tab");
+    if (await isInHead()) {
+      await framesPassed(page);
+      return [before, await scrolledBy(page)];
+    }
+  }
+  throw new Error("Shift+Tab never reached the tab row");
 }
 
 async function lineOf(text: Locator): Promise<{
@@ -279,29 +332,42 @@ test.describe(
       }) => {
         await openLibrary(page);
         await scrollByWheel(page);
-        const row = await boxOf(tabs(page));
-        const under = row.y + row.height;
-        await page.evaluate((rowBottom) => {
-          const covers = [
-            ...document.querySelectorAll<HTMLElement>(
-              "main a[href^='/series/']",
-            ),
-          ].filter((cover) => cover.closest("[inert]") === null);
-          const firstWhole = covers.findIndex(
-            (cover, at) =>
-              at > 0 &&
-              cover.getBoundingClientRect().top >= rowBottom &&
-              (covers[at - 1]?.getBoundingClientRect().top ?? 0) < rowBottom,
-          );
-          covers[firstWhole]?.focus({ preventScroll: true });
-        }, under);
+        const under = await bottomOf(tabs(page));
+        await focusFirstWholeCover(page, under);
 
         await page.keyboard.press("Shift+Tab");
-        const focused = await page.evaluate(
-          () => document.activeElement?.getBoundingClientRect().top ?? 0,
-        );
 
-        expect(focused).toBeGreaterThanOrEqual(under - LAYOUT_ROUNDING_PX);
+        expect(await focusedTop(page)).toBeGreaterThanOrEqual(
+          under - LAYOUT_ROUNDING_PX,
+        );
+      });
+
+      test("leaves the covers where they are when Shift+Tab reaches the pinned tab row", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        await scrollByWheel(page);
+        await focusFirstWholeCover(page, await bottomOf(tabs(page)));
+
+        const [before, after] = await shiftTabIntoHead(page);
+
+        expect(after).toBe(before);
+      });
+
+      test("leaves the covers where they are when Sort and filter closes", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        await scrollByWheel(page);
+        const before = await scrolledBy(page);
+
+        await page.getByRole("button", { name: "Sort and filter" }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toBeHidden();
+        await framesPassed(page);
+
+        expect(await scrolledBy(page)).toBe(before);
       });
 
       test("names its search action Search the library", async ({ page }) => {
@@ -334,6 +400,33 @@ test.describe(
           expect(row.y).toBeCloseTo(LARGE_TABS_TOP, 0);
           expect(cover.y - (row.y + row.height)).toBe(COVERS_UNDER_TABS);
         });
+      });
+    });
+
+    test.describe("in the list display", () => {
+      test.use({
+        backend: {
+          ...sampleLibraryOn("android"),
+          libraryView: () => ({
+            ...defaultLibraryView("android"),
+            display: "list" as const,
+          }),
+        },
+      });
+
+      test("brings a row reached with Shift+Tab into view below the pinned tab row", async ({
+        page,
+      }) => {
+        await openLibrary(page);
+        await scrollByWheel(page);
+        const under = await bottomOf(tabs(page));
+        await focusFirstWholeCover(page, under);
+
+        await page.keyboard.press("Shift+Tab");
+
+        expect(await focusedTop(page)).toBeGreaterThanOrEqual(
+          under - LAYOUT_ROUNDING_PX,
+        );
       });
     });
 

@@ -32,6 +32,7 @@ export const ANDROID_PINNED_HEAD = {
   row: "sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end motion-safe:transition-colors motion-safe:duration-fade",
   folded: "bg-native-top-bar-scrolled",
   unfolded: "bg-background",
+  clearedBelow: "**:scroll-mbs-(--pinned-head-bottom)",
 };
 
 const BACK_ICON = {

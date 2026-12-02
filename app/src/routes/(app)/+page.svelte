@@ -762,17 +762,6 @@
   );
   const foldingBar = new FoldingBar();
 
-  $effect(() => {
-    const main = document.querySelector("main");
-    if (main === null || !pinsHead) {
-      return;
-    }
-    main.style.scrollPaddingBlockStart = `${String(foldingBar.height + headHeight)}px`;
-    return () => {
-      main.style.scrollPaddingBlockStart = "";
-    };
-  });
-
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
     if (loaded === undefined || total === undefined || total === 0) {
@@ -1609,9 +1598,15 @@
   {@render activeFilters()}
 {/if}
 <div
-  class={isGridBesidePanel
-    ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
-    : "flex flex-1 flex-col"}
+  class={[
+    isGridBesidePanel
+      ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
+      : "flex flex-1 flex-col",
+    pinsHead && ANDROID_PINNED_HEAD.clearedBelow,
+  ]}
+  style:--pinned-head-bottom={pinsHead
+    ? `${String(foldingBar.height + headHeight)}px`
+    : undefined}
 >
   <div
     {@attach offersTabs &&
