@@ -1,4 +1,5 @@
 import type { SeriesPerson } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -47,9 +48,7 @@ export function fileValuesWording(values: readonly string[]): string {
 }
 
 export function changedWording(fields: readonly ChangedField[]): string {
-  const named = new Intl.ListFormat(getLocale(), {
-    type: "conjunction",
-  }).format(fields.map((field) => CHANGED_NAMES[field]()));
+  const named = joinedList(fields.map((field) => CHANGED_NAMES[field]()));
   const first = named.at(0)?.toLocaleUpperCase(getLocale()) ?? "";
   return m.edit_details_changed({ fields: `${first}${named.slice(1)}` });
 }
