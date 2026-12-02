@@ -68,7 +68,7 @@
     readonly columns: number;
     readonly rowStride: number;
     readonly headingStride: number;
-    readonly rowGap: number;
+    readonly droppedRowGap: number;
   }
 
   interface Sizing {
@@ -129,8 +129,7 @@
       return stackWindow(heights, seen, EXTRA_ROWS);
     }
     const rows = rowWindow({ count, ...measure }, seen, EXTRA_ROWS);
-    const gapUnderLastRow =
-      trailingGap === "dropped" && rows.rows > 0 ? measure.rowGap : 0;
+    const gapUnderLastRow = rows.rows > 0 ? measure.droppedRowGap : 0;
     return {
       start: rows.start,
       end: rows.end,
@@ -174,7 +173,7 @@
     }
     return {
       ...rows,
-      rowGap: rowGapOf(grid),
+      droppedRowGap: trailingGap === "dropped" ? rowGapOf(grid) : 0,
       headingStride:
         measuredHeadingStride(grid, scale) ??
         measure?.headingStride ??
@@ -366,7 +365,7 @@
       other !== undefined &&
       one.columns === other.columns &&
       one.headingStride === other.headingStride &&
-      one.rowGap === other.rowGap &&
+      one.droppedRowGap === other.droppedRowGap &&
       (one.rowStride === other.rowStride || isPlacedByRowSizes(one))
     );
   }
