@@ -31,7 +31,7 @@ pub struct ZipBook {
 impl ZipBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
         let file = Arc::new(file);
-        let mut archive = archive_from(Arc::clone(&file), path, limits)?;
+        let archive = archive_from(Arc::clone(&file), path, limits)?;
         let mut found = Vec::new();
         let mut total: u64 = 0;
         for index in 0..archive.len() {
