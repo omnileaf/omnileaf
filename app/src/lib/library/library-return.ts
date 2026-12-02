@@ -71,6 +71,12 @@ export class LibraryReturn {
     }
   }
 
+  forgetUnlessDrawnWith(usesStandIns: boolean): void {
+    if (this.#screen?.usesStandIns === !usesStandIns) {
+      this.forget();
+    }
+  }
+
   screenFor(usesStandIns: boolean): LibraryScreen | undefined {
     return this.#screen?.usesStandIns === usesStandIns
       ? this.#screen

@@ -92,6 +92,25 @@ test("gives back nothing kept without stand-ins once they are on, though the lis
   expect(library.screenFor(true)).toBeUndefined();
 });
 
+test("keeps the Library while stand-ins stay as they were", () => {
+  const library = new LibraryReturn();
+  library.keep(screenDrawn(true));
+
+  library.forgetUnlessDrawnWith(true);
+
+  expect(library.screenFor(true)).toBeDefined();
+});
+
+test("forgets the Library once stand-ins are turned on, and gives nothing back once they are off again", () => {
+  const library = new LibraryReturn();
+  library.keep(screenDrawn(false));
+
+  library.forgetUnlessDrawnWith(true);
+  library.forgetUnlessDrawnWith(false);
+
+  expect(library.screenFor(false)).toBeUndefined();
+});
+
 test("knows the Library was left once it has been, even with nothing kept", () => {
   const library = new LibraryReturn();
   const before = library.wasLeft;

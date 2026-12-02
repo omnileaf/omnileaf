@@ -17,10 +17,7 @@
   import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
-  import {
-    LibraryReturn,
-    setLibraryReturn,
-  } from "#lib/library/library-return.ts";
+  import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     setTapOpenTabSetting,
     tapOpenTabSettingForDocument,
@@ -101,7 +98,7 @@
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
   const backGoesUp = setBackGoesUp(makeBackGoUp());
-  const libraryReturn = setLibraryReturn(new LibraryReturn());
+  const libraryReturn = getLibraryReturn();
   const quickOpen = new QuickOpenState();
   const sidebar = setSidebarSetting(sidebarSettingForDocument());
   const tapOpenTab = setTapOpenTabSetting(tapOpenTabSettingForDocument());

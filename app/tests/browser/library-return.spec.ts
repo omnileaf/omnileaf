@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
 import {
+  type BackSwipe,
   DEFAULT_LIBRARY_VIEW,
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
@@ -11,6 +12,7 @@ import {
   commandsAsked,
   emitFakeEvent,
   type FakeBackend,
+  type FakeChannel,
 } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -19,11 +21,13 @@ import {
   type LibraryFrame,
   framesOnceShown,
   framesUntilAtRest,
+  HeldAnswers,
   libraryFrameNow,
   recordLibraryFramesFromTheStart,
   slowTheCpu,
   startRecordingFrames,
   touch,
+  waitForShownFrames,
   watchLibraryFrames,
 } from "./library-frames.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
@@ -42,6 +46,9 @@ const SERIES_ANSWER_HELD_MS = 600;
 const LONG_LIBRARY = 300;
 const LATER = { id: "later", name: "Later" } as const;
 const ADDED_TITLE = "Sample Series 00";
+const HELD_FRAMES = 10;
+const GESTURE_CORNER_PX = 32;
+const GESTURE_PROGRESS = 0.6;
 
 type ComeBack = (page: Page, session: CDPSession) => Promise<void>;
 
@@ -572,6 +579,189 @@ test.describe(
   },
 );
 
+const heldAnswers = new HeldAnswers();
+let gestures: FakeChannel<BackSwipe> | undefined;
+
+async function gesture(step: BackSwipe): Promise<void> {
+  await expect.poll(() => gestures).toBeDefined();
+  await gestures?.send(step);
+}
+
+async function swipeBack(page: Page): Promise<void> {
+  const fromTheLeft = {
+    edge: "left",
+    touchY: 0.5,
+    corner: GESTURE_CORNER_PX,
+  } as const;
+  await gesture({ kind: "started", progress: 0, ...fromTheLeft });
+  await gesture({ kind: "moved", progress: GESTURE_PROGRESS, ...fromTheLeft });
+  await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
+    "Library",
+  );
+  await page.goBack();
+}
+
+async function touchSession(page: Page): Promise<CDPSession> {
+  return page.context().newCDPSession(page);
+}
+
+test.describe(
+  "coming back to the Library before it has read itself again, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: heldAnswers.answering({
+        ...SAMPLE,
+        watchBackSwipes: (channel) => {
+          gestures = channel;
+          return null;
+        },
+      }),
+    });
+
+    test.beforeEach(async ({ browserName, page }) => {
+      test.skip(browserName !== "chromium", "touches through DevTools");
+      heldAnswers.release();
+      gestures = undefined;
+      await page.setViewportSize(PHONE);
+      await watchLibraryFrames(page);
+    });
+
+    for (const { way, leave, comeBack } of [
+      {
+        way: "the Library tab from History",
+        leave: (page: Page) => leaveFor(page, "History"),
+        comeBack: async (page: Page) => {
+          await tapLibrary(page, await touchSession(page));
+        },
+      },
+      {
+        way: "the Back button from a series",
+        leave: openSeriesInView,
+        comeBack: async (page: Page) => {
+          await tapBack(page, await touchSession(page));
+        },
+      },
+      {
+        way: "a back gesture from a series",
+        leave: openSeriesInView,
+        comeBack: swipeBack,
+      },
+    ]) {
+      test(`draws every frame as it was left while its answers are held, coming back by ${way}`, async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await libraryAtRest(page);
+        await scrollLibraryDown(page);
+        await libraryAtRest(page);
+        const left = await libraryFrameNow(page);
+        await leave(page);
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        heldAnswers.hold();
+        await startRecordingFrames(page);
+        await comeBack(page);
+        await waitForShownFrames(page, HELD_FRAMES);
+        heldAnswers.release();
+        const frames = framesOnceShown(await framesUntilAtRest(page));
+
+        expectEveryFrameAsLeft(frames, left);
+      });
+    }
+
+    test.describe("with a category tab", () => {
+      test.use({
+        backend: heldAnswers.answering(
+          withEmptyCategory({
+            ...SAMPLE,
+            watchBackSwipes: (channel) => {
+              gestures = channel;
+              return null;
+            },
+          }),
+        ),
+      });
+
+      test("shows no Library behind a back gesture once the tab it showed is hidden, since nothing of it is kept", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await libraryAtRest(page);
+        await leaveFor(page, "Settings");
+        await main(page)
+          .getByRole("link", { name: /^Library/ })
+          .click();
+        await main(page)
+          .getByRole("link", { name: /^Library tabs/ })
+          .click();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await page
+          .getByRole("button", { name: `More for ${LATER.name}` })
+          .click();
+        await page.getByRole("menuitem", { name: "Hide this tab" }).click();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await goBackInHistory(page);
+        await goBackInHistory(page);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeVisible();
+
+        await gesture({
+          kind: "started",
+          progress: 0,
+          edge: "left",
+          touchY: 0.5,
+          corner: GESTURE_CORNER_PX,
+        });
+        await gesture({ kind: "moved", progress: GESTURE_PROGRESS });
+
+        await expect(page.locator("[data-previous-screen]")).toBeVisible();
+        await expect(page.locator("[data-previous-screen] h1")).toHaveCount(0);
+      });
+    });
+
+    test.describe("with the Continue reading row", () => {
+      test.use({
+        backend: heldAnswers.answering(
+          withView(SAMPLE, { showsContinueRow: true }),
+        ),
+      });
+
+      test("draws every frame as it was left while its answers are held, coming back from a book opened from it", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await libraryAtRest(page);
+        const left = await libraryFrameNow(page);
+        await main(page)
+          .getByRole("link", { name: /^Continue / })
+          .first()
+          .click();
+        await expect(page).toHaveURL(/\/read\//);
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        heldAnswers.hold();
+        await startRecordingFrames(page);
+        await goBackInHistory(page);
+        await waitForShownFrames(page, HELD_FRAMES);
+        heldAnswers.release();
+        const frames = framesOnceShown(await framesUntilAtRest(page));
+
+        expectEveryFrameAsLeft(frames, left);
+      });
+    });
+  },
+);
+
 let seriesPagesAsked: (string | null)[] = [];
 
 test.describe(
@@ -771,6 +961,25 @@ test.describe("coming back to the Library once screenshot mode is on", () => {
     await leaveFor(page, "History");
     await page.keyboard.press("Control+Shift+H");
     await expect(page.getByText("Screenshot mode is on")).toBeAttached();
+    holdsSeries = true;
+
+    await startRecordingFrames(page);
+    await navigationLink(page, "Library").click();
+    const frames = framesOnceShown(await framesUntilAtRest(page));
+
+    expect(frames[0]?.covers, describeFrames(frames)).toBe(0);
+  });
+
+  test("draws nothing kept from before it was on, once it is off again", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await libraryAtRest(page);
+    await leaveFor(page, "History");
+    await page.keyboard.press("Control+Shift+H");
+    await expect(page.getByText("Screenshot mode is on")).toBeAttached();
+    await page.keyboard.press("Control+Shift+H");
+    await expect(page.getByText("Screenshot mode is off")).toBeAttached();
     holdsSeries = true;
 
     await startRecordingFrames(page);
