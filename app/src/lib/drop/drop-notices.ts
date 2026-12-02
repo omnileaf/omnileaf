@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "@lucide/svelte";
 
 import type { DropOutcome, FolderScan } from "#lib/ipc/bindings.ts";
-import { failureNotice } from "#lib/notices/notice-failure.ts";
+import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -70,8 +70,17 @@ export function unreadableFileNotice(error: unknown): Notice | undefined {
   }
 }
 
-export function droppedFailureNotice(error: unknown): Notice {
-  return unreadableFileNotice(error) ?? failureNotice(m.drop_failed());
+export function noticeDroppedFailure(
+  notices: Pick<Notices, "show">,
+  error: unknown,
+  files: number,
+): void {
+  const explained = unreadableFileNotice(error);
+  if (explained === undefined) {
+    noticeFailureOf(notices, error, m.drop_failed({ count: files }));
+  } else {
+    notices.show(explained);
+  }
 }
 
 export function reportFileFailure(

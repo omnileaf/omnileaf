@@ -9,7 +9,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { droppedFailureNotice, droppedNotices } from "./drop-notices.ts";
+  import { droppedNotices, noticeDroppedFailure } from "./drop-notices.ts";
   import { dropTargetAt } from "./drop-target-at.ts";
   import { FileDrop } from "./file-drop.svelte.ts";
   import FileDropOverlay from "./FileDropOverlay.svelte";
@@ -53,8 +53,8 @@
         notices.show(notice);
       }
     },
-    onFailed: (error) => {
-      notices.show(droppedFailureNotice(error));
+    onFailed: (error, files) => {
+      noticeDroppedFailure(notices, error, files);
     },
   });
 
