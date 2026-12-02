@@ -72,17 +72,17 @@
         </span>
       {/if}
     </span>
-    {#if progress !== undefined}
-      <span aria-hidden="true" class="contents">
+    <span aria-hidden="true" class={look.progressRow}>
+      {#if progress !== undefined}
         <Progress
           aria-label={meta}
           max={progress.total}
           value={progress.read}
           class={cn(ROW_PROGRESS, "inline-full")}
         />
-      </span>
-    {/if}
-    <span class="flex flex-col min-inline-none">
+      {/if}
+    </span>
+    <span class={look.caption}>
       <span class={look.title}>{title}</span>
       {#if meta !== undefined}
         <span class={look.meta}>{meta}</span>

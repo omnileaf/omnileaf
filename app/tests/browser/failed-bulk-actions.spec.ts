@@ -211,3 +211,60 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "Mark every book when the series' books can't be read, on a phone",
+  { tag: "@native" },
+  () => {
+    const unread = { state: "notStarted" } as const;
+    let refusesReads = false;
+    let everyBook = new FakeShelf([]);
+
+    test.use({
+      backend: {
+        ...refusingWrites(),
+        seriesOverview: (id) => everyBook.backend().seriesOverview(id),
+        seriesBooks: (id, listing, after) => {
+          if (refusesReads) {
+            refused();
+          }
+          return everyBook.backend().seriesBooks(id, listing, after);
+        },
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === undefined, "the phone's series menu");
+      everyBook = new FakeShelf([unread, unread, unread]);
+      refusesReads = false;
+    });
+
+    test("says marking failed, in a notice and with no error dialog", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES_ID}`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+      ).toBeVisible();
+      await expect(page.getByText(everyBook.titleOf(2))).toBeVisible();
+      refusesReads = true;
+
+      await page
+        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .first()
+        .click();
+      await page
+        .getByRole("menuitem", { name: "Mark every book read" })
+        .click();
+
+      await expect(
+        notices(page).filter({
+          hasText: "Couldn't mark those books. Try again.",
+        }),
+      ).toBeVisible();
+      await framesPassed(page);
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+      expect(reports.offered).toEqual([]);
+    });
+  },
+);

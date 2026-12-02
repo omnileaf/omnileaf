@@ -7,13 +7,13 @@
   import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import DragBox from "#lib/library/DragBox.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { sayMarkFailed } from "#lib/series/mark-failed-notice.ts";
   import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
   import PickingToolbar from "#lib/series/PickingToolbar.svelte";
   import PickingTopBar from "#lib/series/PickingTopBar.svelte";
@@ -186,20 +186,20 @@
     }
     const picked = pickedBooks;
     if (!(await onMark(picked, read))) {
-      sayMarkFailed();
+      failMarking();
       return;
     }
     outcome = { kind: "marked", mark: read, count: picked.length };
     await end();
   }
 
-  function sayMarkFailed(): void {
+  function failMarking(): void {
     if (!isAndroidPhonePicking) {
       outcome = { kind: "failed" };
       return;
     }
     outcome = { kind: "none" };
-    noticeFailure(notices, m.series_mark_failed());
+    sayMarkFailed(notices);
   }
 
   function announced(shown: Outcome): string {

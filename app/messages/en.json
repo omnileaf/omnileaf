@@ -2505,6 +2505,8 @@
   "series_mark_series_unread": "Mark {title} unread",
   "series_mark_every_read": "Mark every book read",
   "series_mark_every_unread": "Mark every book unread",
+  "series_mark_every_chapter_read": "Mark every chapter read",
+  "series_mark_every_chapter_unread": "Mark every chapter unread",
   "series_mark_failed": "Couldn't mark those books. Try again.",
   "series_marked_read": [
     {

@@ -66,7 +66,6 @@
   } from "#lib/series/continue-card.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { seriesBookList } from "#lib/series/series-books.svelte.ts";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
@@ -81,6 +80,7 @@
     chaptersOnlyHeading,
     seriesBooksHeading,
   } from "#lib/series/books-heading.ts";
+  import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
@@ -91,7 +91,7 @@
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
-  import { watchTitleUnderBar } from "#lib/page/title-under-bar.ts";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import SeriesTitleBar from "#lib/series/SeriesTitleBar.svelte";
   import {
     standInBook,
@@ -250,6 +250,7 @@
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
   let isTitleUnderBar = $state(false);
+  let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
     const rescanned = await rescanEveryFolder();
@@ -312,54 +313,19 @@
     }
   }
 
-  function opposite(read: ReadMark): ReadMark {
-    return read === "read" ? "unread" : "read";
-  }
-
-  function markedTitle(read: ReadMark, count: number): string {
-    return read === "read"
-      ? m.series_marked_read({ count })
-      : m.series_marked_unread({ count });
-  }
-
   async function markAll(read: ReadMark): Promise<void> {
     if (foundId === undefined) {
       return;
     }
-    const all = seriesBookList(foundId, () => EVERY_BOOK_IN_ORDER);
-    await all.start();
-    await all.loadAll();
-    if (all.list.kind !== "loaded") {
-      sayMarkFailed();
-      return;
-    }
-    const changing = all.list.items
-      .filter((book) => (book.reading.state === "read") !== (read === "read"))
-      .map((book) => book.id);
-    if (changing.length === 0 || !(await markOrSay(changing, read))) {
-      return;
-    }
-    notices.offerUndo({
-      title: markedTitle(read, changing.length),
-      undo: () => {
-        void markOrSay(changing, opposite(read));
+    await markEveryBook(
+      {
+        series: foundId,
+        listing: EVERY_BOOK_IN_ORDER,
+        mark: bookCommands.mark,
+        notices,
       },
-    });
-  }
-
-  async function markOrSay(
-    books: SeriesBook["id"][],
-    read: ReadMark,
-  ): Promise<boolean> {
-    const isMarked = await bookCommands.mark(books, read);
-    if (!isMarked) {
-      sayMarkFailed();
-    }
-    return isMarked;
-  }
-
-  function sayMarkFailed(): void {
-    noticeFailure(notices, m.series_mark_failed());
+      read,
+    );
   }
 
   function sayLabelsFailed(error: unknown): void {
@@ -400,8 +366,8 @@
   });
 
   $effect(() => {
-    if (overview !== undefined && barHeight > 0 && !hasToolbar) {
-      return watchTitleUnderBar(barHeight, (isUnder) => {
+    if (heading !== null && barHeight > 0 && !hasToolbar) {
+      return watchHeadingUnderBar(heading, barHeight, (isUnder) => {
         isTitleUnderBar = isUnder;
       });
     }
@@ -592,6 +558,7 @@
         />
       {/snippet}
       <SeriesAbout
+        bind:heading
         {overview}
         details={sourcedDetails}
         {cover}

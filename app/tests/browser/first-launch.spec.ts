@@ -428,6 +428,38 @@ test.describe("buttons on android", () => {
   });
 });
 
+test.describe("back on android", () => {
+  const toldAndroid: boolean[] = [];
+
+  testOnlyInItsWebview("android");
+  test.use({
+    backend: {
+      ...FIRST_LAUNCH_BACKEND,
+      appInfo: onPlatform("android").backend.appInfo,
+      followBackHistory: (canGoBack) => {
+        toldAndroid.push(canGoBack);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    toldAndroid.length = 0;
+  });
+
+  test("tells Android it has nowhere to go back to on the library it finished on", async ({
+    page,
+  }) => {
+    await goTo(page, EMPTY_READY_HEADING, "android");
+    await expect.poll(() => toldAndroid.at(-1)).toBe(true);
+
+    await page.getByRole("button", { name: "Open my library" }).click();
+
+    await expect(heading(page, "Library")).toBeVisible();
+    await expect.poll(() => toldAndroid.at(-1)).toBe(false);
+  });
+});
+
 test.describe("buttons on ios", () => {
   testOnlyInItsWebview("ios");
   test.use({

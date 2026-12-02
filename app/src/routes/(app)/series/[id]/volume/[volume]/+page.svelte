@@ -6,6 +6,7 @@
   import { resolve } from "$app/paths";
   import {
     commands,
+    type ReadMark,
     type SeriesBook,
     type SeriesBookListing,
   } from "#lib/ipc/bindings.ts";
@@ -17,8 +18,13 @@
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
-  import { showFolderLabel } from "#lib/page/show-file.ts";
+  import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import { phoneOf } from "#lib/page/platform.ts";
+  import {
+    sayNotShown,
+    showBookFile,
+    showFolderLabel,
+  } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
@@ -29,6 +35,8 @@
   } from "#lib/series/continue-card.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
+  import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
+  import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
@@ -56,6 +64,10 @@
   const chosenHere = $derived(
     chosen?.volume === volumeKey ? chosen.change : {},
   );
+  const everyChapter: SeriesBookListing = $derived({
+    ...EVERY_BOOK_IN_ORDER,
+    volume: volumeNumber,
+  });
   const listing: SeriesBookListing = $derived({
     ...EVERY_BOOK_IN_ORDER,
     ...chosenHere,
@@ -74,6 +86,10 @@
   );
   const progress: ContinueProgress = $derived({ ...volume, secondsLeft: null });
   const isWide = new MediaQuery(EXPANDED_QUERY);
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(data.appInfo.platform, width.current) === "android",
+  );
   const cover = $derived(
     (screenshotMode.isOn ? standInLook : realLook)({
       ...data.overview,
@@ -121,6 +137,28 @@
     });
   }
 
+  function markAll(read: ReadMark): Promise<void> {
+    return markEveryBook(
+      {
+        series: seriesId,
+        listing: everyChapter,
+        mark: bookCommands.mark,
+        notices,
+      },
+      read,
+    );
+  }
+
+  async function showChapterFolder(): Promise<void> {
+    const first = await commands.seriesBooks(seriesId, everyChapter, null);
+    const chapter = first.status === "ok" ? first.data.books[0] : undefined;
+    if (chapter === undefined) {
+      sayNotShown(notices);
+      return;
+    }
+    showBookFile(chapter.id, notices);
+  }
+
   function choose(change: ListingChange): void {
     chosen = { volume: volumeKey, change: { ...chosenHere, ...change } };
     listedBooks.startAgain();
@@ -150,26 +188,42 @@
     title={m.series_volume({ number: volumeNumber })}
     {isTitleUnderBar}
     bind:height={barHeight}
-    onMarkAll={undefined}
+    onMarkAll={isAndroidPhone ? markAll : undefined}
     onLabel={undefined}
     onEditDetails={undefined}
     showFolder={{
       label: showFolderLabel(data.appInfo.platform),
-      onShow: undefined,
+      onShow: isAndroidPhone
+        ? () => {
+            void showChapterFolder();
+          }
+        : undefined,
     }}
     backToSeries={overview}
     restingPlacement="folded"
+    markWords={VOLUME_MARK_ALL_WORDS}
   />
   <div class="flex flex-col gap-xl max-expanded:mbs-sm">
-    <VolumeAbout series={overview} {volume} {cover} {coverUrl} />
-    <ContinueCard
-      {progress}
-      words={VOLUME_CONTINUE_WORDS}
+    {#snippet continueReading()}
+      <ContinueCard
+        {progress}
+        words={VOLUME_CONTINUE_WORDS}
+        {cover}
+        {coverUrl}
+        isWide={isWide.current}
+        onFind={findBookFolder}
+      />
+    {/snippet}
+    <VolumeAbout
+      series={overview}
+      {volume}
       {cover}
       {coverUrl}
-      isWide={isWide.current}
-      onFind={findBookFolder}
+      underHead={isAndroidPhone ? continueReading : undefined}
     />
+    {#if !isAndroidPhone}
+      {@render continueReading()}
+    {/if}
     {#if books?.list.kind === "failed"}
       <p class="text-body text-muted">{m.series_books_failed()}</p>
     {:else if books?.list.kind === "loaded"}

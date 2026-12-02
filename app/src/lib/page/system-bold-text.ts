@@ -3,33 +3,17 @@ import { Channel } from "@tauri-apps/api/core";
 import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
-type WatchBoldText = (
-  onChange: (isBold: boolean) => void,
-) => ReturnType<typeof commands.watchSystemBoldText>;
+import { followAndroidSetting, type WatchSetting } from "./android-setting.ts";
 
-const FOLLOWS_SYSTEM_BOLD_TEXT = {
-  android: true,
-  ios: false,
-  linux: false,
-  macos: false,
-  windows: false,
-} satisfies Record<Platform, boolean>;
-
-const watchWithCommand: WatchBoldText = (onChange) =>
+const watchWithCommand: WatchSetting<boolean> = (onChange) =>
   commands.watchSystemBoldText(new Channel(onChange));
 
-export async function followSystemBoldText(
+export function followSystemBoldText(
   platform: Platform,
-  watch: WatchBoldText = watchWithCommand,
+  watch: WatchSetting<boolean> = watchWithCommand,
   choice = boldTextChoice,
 ): Promise<void> {
-  if (!FOLLOWS_SYSTEM_BOLD_TEXT[platform]) {
-    return;
-  }
-  const watched = await watch((isBold) => {
+  return followAndroidSetting(platform, watch, (isBold) => {
     choice.followSystem(isBold);
   });
-  if (watched.status === "error") {
-    reportError(watched.error);
-  }
 }

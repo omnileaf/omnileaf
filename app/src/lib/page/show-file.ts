@@ -1,6 +1,6 @@
 import { type BookPlace, commands, type Platform } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
-import { noticeIfFailed } from "#lib/notices/notice-failure.ts";
+import { noticeFailure, noticeIfFailed } from "#lib/notices/notice-failure.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 const SHOW_FILE = {
@@ -37,6 +37,10 @@ export function showFolderLabel(platform: Platform): string {
 
 export function openedFromLabel(platform: Platform): string {
   return OPENED_FROM[platform]();
+}
+
+export function sayNotShown(notices: Pick<Notices, "show">): void {
+  noticeFailure(notices, m.show_file_failed());
 }
 
 function sayIfNotShown(

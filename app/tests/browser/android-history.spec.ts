@@ -23,7 +23,7 @@ const FIRST_BOOK_PAGE = 14;
 const FIRST_BOOK_PAGES = 192;
 const TOP_BAR_HEIGHT = 64;
 const STATUS_BAR_HEIGHT = 24;
-const BAR_START = 12;
+const TITLE_START = 16;
 const BAR_END_INSET = 8;
 const MENU_REACH = 80;
 const MENU_ICON = 20;
@@ -142,7 +142,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     test.skip(platform !== "android", "Android's top app bar");
   });
 
-  test("draws a single 64px row with the title 12px from the start and the actions 8px from the end", async ({
+  test("draws a single 64px row with the title 16px from the start and the actions 8px from the end", async ({
     page,
   }) => {
     await openHistory(page);
@@ -152,7 +152,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const clearBox = await clear.boundingBox();
 
     expect(titleBox?.height).toBe(TOP_BAR_HEIGHT);
-    expect(titleBox?.x).toBe(BAR_START);
+    expect(titleBox?.x).toBe(TITLE_START);
     expect(PHONE.width - ((clearBox?.x ?? 0) + (clearBox?.width ?? 0))).toBe(
       BAR_END_INSET,
     );
