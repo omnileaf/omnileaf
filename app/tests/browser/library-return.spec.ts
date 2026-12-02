@@ -351,17 +351,23 @@ test.describe(
     });
 
     test.describe("with the sample library", () => {
+      const sample = freshSampleLibraryOn("android");
+
       test.use({
         backend: answeringLikeAPhone(
           withCategoriesChangedOnceAsked(
             withEmptyCategory(
               withSeriesChangedOnceAsked({
-                ...SAMPLE,
+                ...sample.backend,
                 watchBackSwipes: backSwipes.watch,
               }),
             ),
           ),
         ),
+      });
+
+      test.beforeEach(() => {
+        sample.startAfresh();
       });
 
       for (const section of ["History", "Settings"]) {
