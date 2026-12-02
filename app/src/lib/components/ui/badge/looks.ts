@@ -18,3 +18,6 @@ export const BADGE_LOOKS = {
 } satisfies Record<string, string>;
 
 export type BadgeLook = keyof typeof BADGE_LOOKS;
+
+export const ANDROID_PHONE_COUNT_BADGE =
+  "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-native-count-badge/native-count-badge font-medium tracking-native-count-badge text-on-danger tabular-nums block-lg min-inline-lg";

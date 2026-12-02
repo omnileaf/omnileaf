@@ -1,7 +1,10 @@
 <script lang="ts">
   import { ChevronRight, TriangleAlert } from "@lucide/svelte";
 
-  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import {
+    ANDROID_PHONE_COUNT_BADGE,
+    Badge,
+  } from "#lib/components/ui/badge/index.ts";
   import {
     Item,
     ItemContent,
@@ -15,7 +18,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  import { ANDROID_PHONE_BADGE, attentionLook } from "./attention-look.ts";
+  import { attentionLook } from "./attention-look.ts";
 
   const ICON_SIZE = 18;
   const ANDROID_PHONE_ICON_SIZE = 24;
@@ -67,7 +70,10 @@
         <Badge
           look="count"
           aria-hidden="true"
-          class={["shrink-0", phone.isOn ? ANDROID_PHONE_BADGE : look.badge]}
+          class={[
+            "shrink-0",
+            phone.isOn ? ANDROID_PHONE_COUNT_BADGE : look.badge,
+          ]}
         >
           {numbers.format(count)}
         </Badge>
