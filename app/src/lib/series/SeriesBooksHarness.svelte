@@ -42,7 +42,7 @@
     onBookmark={() => Promise.resolve({ newlyBookmarked: 0, failed: false })}
     onRemoveBookmarks={() => Promise.resolve([])}
     onRestoreBookmarks={() => Promise.resolve(true)}
-    onBookmarkFirstPage={() => Promise.resolve(true)}
+    onBookmarkFirstPages={() => Promise.resolve(true)}
     onRemove={() => Promise.resolve(undefined)}
     onShowInFolder={() => undefined}
     onNotConnected={() => undefined}

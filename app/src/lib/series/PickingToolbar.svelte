@@ -17,16 +17,23 @@
     { mark: "unread", glyph: "eye-off", label: m.series_mark_unread },
   ] as const;
 
+  interface BookmarkAction {
+    readonly isBookmarking: boolean;
+    readonly onBookmark: () => void;
+  }
+
   let {
     picking,
     count,
     onMark,
+    bookmark,
     onDelete,
     element = $bindable(),
   }: {
     picking: PhonePicking;
     count: number;
     onMark: (mark: ReadMark) => void;
+    bookmark?: BookmarkAction | undefined;
     onDelete?: (() => void) | undefined;
     element?: HTMLElement | undefined;
   } = $props();
@@ -34,6 +41,11 @@
   let toolbarHeight = $state(0);
   const iconOnly = (label: string) =>
     picking.isIconOnly ? { iconOnly: true as const, label } : {};
+  const bookmarkLabel = $derived(
+    bookmark?.isBookmarking === false
+      ? m.series_remove_bookmark()
+      : m.series_bookmark(),
+  );
 </script>
 
 <Portal>
@@ -63,6 +75,24 @@
           {/if}
         </Button>
       {/each}
+      {#if bookmark !== undefined}
+        <Button
+          type="button"
+          variant="plain"
+          {...iconOnly(bookmarkLabel)}
+          disabled={count === 0}
+          class={picking.action}
+          onclick={bookmark.onBookmark}
+        >
+          <Icon
+            name={bookmark.isBookmarking ? "bookmark" : "bookmark-filled"}
+            size={picking.iconSize}
+          />
+          {#if !picking.isIconOnly}
+            {bookmarkLabel}
+          {/if}
+        </Button>
+      {/if}
       {#if onDelete !== undefined}
         <Button
           type="button"

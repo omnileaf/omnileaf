@@ -51,7 +51,7 @@ export const ANDROID_PICKING = {
   hasDeselectAll: false,
   title: "",
   toolbar: `fixed inset-x-none inset-be-none z-tab-bar rounded-ss-native-sheet rounded-se-native-sheet ps-safe-start pbe-safe-bottom ${DOCKED_BAR}`,
-  toolbarRow: `flex items-center justify-evenly px-lg ${DOCKED_ROW}`,
+  toolbarRow: `flex items-center justify-evenly px-lg ${DOCKED_ROW} max-medium:px-md`,
   action:
     "rounded-native-selection-action text-native-on-icon-button-plain block-native-toolbar-button inline-native-toolbar-button disabled:text-native-on-control-disabled",
   deleteAction: "text-native-on-button-destructive",

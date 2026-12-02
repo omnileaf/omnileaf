@@ -31,8 +31,8 @@ export interface SeriesBookCommands {
   readonly restoreBookmarks: (
     cleared: readonly ClearedBookmarks[],
   ) => Promise<boolean>;
-  readonly bookmarkFirstPage: (
-    book: BookId,
+  readonly bookmarkFirstPages: (
+    books: readonly BookId[],
     isBookmarked: boolean,
   ) => Promise<boolean>;
   readonly remove: (
@@ -124,16 +124,21 @@ export function seriesBookCommands({
     return isKept;
   }
 
-  async function bookmarkFirstPage(
-    book: BookId,
+  async function bookmarkFirstPages(
+    books: readonly BookId[],
     isBookmarked: boolean,
   ): Promise<boolean> {
-    const kept = await commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked);
-    if (kept.status === "error") {
+    const results = await Promise.all(
+      books.map((book) =>
+        commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked),
+      ),
+    );
+    const isKept = results.every((result) => result.status === "ok");
+    if (!isKept) {
       sayBookmarkFailed();
     }
     readAgain();
-    return kept.status === "ok";
+    return isKept;
   }
 
   async function remove(
@@ -154,7 +159,7 @@ export function seriesBookCommands({
     bookmark,
     removeBookmarks,
     restoreBookmarks,
-    bookmarkFirstPage,
+    bookmarkFirstPages,
     remove,
     showFile: (book) => {
       showBookFile(book, notices);

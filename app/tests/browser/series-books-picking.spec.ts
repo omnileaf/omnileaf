@@ -31,6 +31,7 @@ const NUDGED_ON_PX = [11, 16] as const;
 const DRAGGED_TOWARD_START_PX = [-30, -60] as const;
 const STATUS_BAR_INSET = 48;
 const PICKING_SCROLLS = [200, 500, 1200] as const;
+const DOCKED_ACTION_XS = [47, 130, 212, 295] as const;
 
 let swipes: FakeChannel<BackSwipe> | undefined;
 
@@ -59,6 +60,8 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    bookmarkPages: (book, pages, isBookmarked) =>
+      shelf.backend().bookmarkPages(book, pages, isBookmarked),
     watchBackSwipes: (channel) => {
       swipes = channel;
       return null;
@@ -449,11 +452,11 @@ test.describe(
       await expect(toolbar).toHaveCSS("border-top-right-radius", "28px");
       await expect(toolbar).toHaveCSS("border-bottom-left-radius", "0px");
       const actions = toolbar.getByRole("button");
-      await expect(actions).toHaveText(["", "", ""]);
-      for (const action of await actions.all()) {
-        const box = await boxOf(action);
-        expect([box.width, box.height]).toEqual([48, 48]);
-      }
+      await expect(actions).toHaveText(["", "", "", ""]);
+      const boxes = await Promise.all((await actions.all()).map(boxOf));
+      expect(
+        boxes.map((box) => [Math.round(box.x), box.width, box.height]),
+      ).toEqual(DOCKED_ACTION_XS.map((x) => [x, 48, 48]));
       await expect(actions.first()).toHaveCSS(
         "color",
         await tokenColour(page, "--color-native-on-icon-button-plain"),
@@ -567,9 +570,10 @@ test.describe(
 
       await expect(navigation(page)).toBeHidden();
       const actions = selectedBooks(page).getByRole("button");
-      await expect(actions).toHaveCount(3);
+      await expect(actions).toHaveCount(4);
       await expect(actions.first()).toHaveAccessibleName("Mark read");
       await expect(actions.nth(1)).toHaveAccessibleName("Mark unread");
+      await expect(actions.nth(2)).toHaveAccessibleName("Bookmark");
       await expect(actions.last()).toHaveAccessibleName("Delete");
       await expect(actions.first()).toHaveText("");
       const toolbar = await boxOf(selectedBooks(page));
@@ -975,6 +979,48 @@ test.describe(
           ),
         ).toBe(true);
       }
+    });
+
+    test("bookmarks the picked books not yet bookmarked from the picking bar, then ends picking", async ({
+      page,
+    }) => {
+      shelf.bookmark(2);
+      await openSeries(page);
+      await startPickingFrom(page, 2);
+      await bookCheckbox(page, 3).click();
+
+      await selectedBooks(page)
+        .getByRole("button", { name: "Bookmark", exact: true })
+        .click();
+
+      await expect
+        .poll(() => [shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)])
+        .toEqual([[0], [0]]);
+      expect(shelf.bookmarked).toEqual([
+        { book: shelf.idOf(3), pages: [0], isBookmarked: true },
+      ]);
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+    });
+
+    test("removes the bookmarks from the picking bar once every picked book is bookmarked", async ({
+      page,
+    }) => {
+      shelf.bookmark(2);
+      shelf.bookmark(3);
+      await openSeries(page);
+      await startPickingFrom(page, 2);
+      await bookCheckbox(page, 3).click();
+      const toolbar = selectedBooks(page);
+      await expect(
+        toolbar.getByRole("button", { name: "Bookmark", exact: true }),
+      ).toHaveCount(0);
+
+      await toolbar.getByRole("button", { name: "Remove bookmark" }).click();
+
+      await expect
+        .poll(() => [shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)])
+        .toEqual([[], []]);
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
     });
 
     test("keeps an iPhone's toolbar with its actions unavailable once the last book is unticked", async ({

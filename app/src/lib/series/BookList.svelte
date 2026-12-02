@@ -35,6 +35,7 @@
   import PhoneBookRowText from "./PhoneBookRowText.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import BookSheet from "./BookSheet.svelte";
+  import { bookmarkToggleOf } from "./bookmark-toggle";
   import { ACT_PAST_OPEN_PX, REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
   import type { SwipeOutcome } from "./swipe";
   import {
@@ -190,9 +191,9 @@
 
   function bookmarkingDeed(book: SeriesBook): SwipeDeed {
     const act = () => onSwipeBookmark?.(book);
-    return book.isFirstPageBookmarked
-      ? { icon: BookmarkMinus, label: m.series_remove_bookmark(), act }
-      : { icon: Bookmark, label: m.series_bookmark(), act };
+    return bookmarkToggleOf([book]).isBookmarking
+      ? { icon: Bookmark, label: m.series_bookmark(), act }
+      : { icon: BookmarkMinus, label: m.series_remove_bookmark(), act };
   }
 
   function swipeDeedOf(

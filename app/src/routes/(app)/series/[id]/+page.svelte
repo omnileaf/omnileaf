@@ -616,7 +616,7 @@
                     onBookmark={bookCommands.bookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
                     onRestoreBookmarks={bookCommands.restoreBookmarks}
-                    onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
+                    onBookmarkFirstPages={bookCommands.bookmarkFirstPages}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}
                     onNotConnected={sayBookNotConnected}

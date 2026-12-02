@@ -2537,6 +2537,20 @@
       }
     }
   ],
+  "series_removed_bookmarks_books": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ɓööķɱáŕķ ŕéɱöṽéð ƒŕöɱ {formattedCount} ƀööķ··················⟧",
+        "countPlural=other": "⟦Ɓööķɱáŕķš ŕéɱöṽéð ƒŕöɱ {formattedCount} ƀööķš··················⟧"
+      }
+    }
+  ],
   "series_bookmark_failed": "⟦Çöûļðñ'ţ ķééþ ţĥé ƀööķɱáŕķ···········⟧",
   "series_bookmark_failed_body": "⟦Ţŕý áĝáíñ íñ á ɱöɱéñţ.·········⟧",
   "reader_back": "⟦Ɓáçķ··⟧",

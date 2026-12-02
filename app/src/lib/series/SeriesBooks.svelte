@@ -35,6 +35,7 @@
   import { hasRowDelete } from "./book-actions";
   import type { BookRows, SearchPlace } from "./book-listing";
   import { booksMatching } from "./book-search";
+  import { type BookmarkToggle, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
   import type { BooksHeading } from "./books-heading";
   import type { SeriesBookCommands } from "./series-book-commands";
@@ -80,7 +81,7 @@
     onBookmark,
     onRemoveBookmarks,
     onRestoreBookmarks,
-    onBookmarkFirstPage,
+    onBookmarkFirstPages,
     onRemove,
     onShowInFolder,
     onNotConnected,
@@ -103,7 +104,7 @@
     onBookmark: SeriesBookCommands["bookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
     onRestoreBookmarks: SeriesBookCommands["restoreBookmarks"];
-    onBookmarkFirstPage: SeriesBookCommands["bookmarkFirstPage"];
+    onBookmarkFirstPages: SeriesBookCommands["bookmarkFirstPages"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
     onNotConnected: (book: SeriesBook) => void;
@@ -122,6 +123,7 @@
         readonly count: number;
       }
     | { readonly kind: "bookmarked"; readonly count: number }
+    | { readonly kind: "unbookmarked"; readonly count: number }
     | { readonly kind: "failed"; readonly action: "mark" | "bookmark" }
     | { readonly kind: "pickedAll"; readonly count: number };
 
@@ -313,17 +315,26 @@
     }
   }
 
+  async function toggleBookmarks(
+    toggled: readonly SeriesBook[],
+  ): Promise<BookmarkToggle | undefined> {
+    const toggle = bookmarkToggleOf(toggled);
+    return (await onBookmarkFirstPages(toggle.books, toggle.isBookmarking))
+      ? toggle
+      : undefined;
+  }
+
   async function swipeBookmark(book: SeriesBook): Promise<void> {
-    const isBookmarking = !book.isFirstPageBookmarked;
-    if (!(await onBookmarkFirstPage(book.id, isBookmarking))) {
+    const toggle = await toggleBookmarks([book]);
+    if (toggle === undefined) {
       return;
     }
     notices.offerUndo({
-      title: isBookmarking
+      title: toggle.isBookmarking
         ? m.series_bookmarked_book({ title: book.title })
         : m.series_removed_book_bookmark({ title: book.title }),
       undo: () => {
-        void onBookmarkFirstPage(book.id, !isBookmarking);
+        void onBookmarkFirstPages(toggle.books, !toggle.isBookmarking);
       },
     });
   }
@@ -384,6 +395,23 @@
     }
   }
 
+  const pickedBooks = $derived(books.filter((book) => selection.has(book.id)));
+  const pickedBookmarking = $derived(
+    bookmarkToggleOf(pickedBooks).isBookmarking,
+  );
+
+  async function toggleBookmarksPicked(): Promise<void> {
+    const toggle = await toggleBookmarks(pickedBooks);
+    if (toggle === undefined) {
+      return;
+    }
+    outcome = {
+      kind: toggle.isBookmarking ? "bookmarked" : "unbookmarked",
+      count: toggle.books.length,
+    };
+    await end();
+  }
+
   function isFromDialog(event: Event): boolean {
     return (
       event.target instanceof Element &&
@@ -430,6 +458,8 @@
           : m.series_marked_unread({ count: shown.count });
       case "bookmarked":
         return m.series_bookmarked_books({ count: shown.count });
+      case "unbookmarked":
+        return m.series_removed_bookmarks_books({ count: shown.count });
       case "failed":
         return shown.action === "mark"
           ? m.series_mark_failed()
@@ -752,6 +782,12 @@
         count={selection.count}
         onMark={(read: ReadMark) => {
           void mark(read);
+        }}
+        bookmark={{
+          isBookmarking: pickedBookmarking,
+          onBookmark: () => {
+            void toggleBookmarksPicked();
+          },
         }}
         onDelete={askToRemove}
       />
