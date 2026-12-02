@@ -21,8 +21,8 @@
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
-  import { noticeFailure } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import {
     type FilterCondition,
     NEW_LIBRARY_LISTING,
@@ -80,6 +80,7 @@
 
   const marksAway = $derived(marksBooksNotConnected(platform));
   const notices = getNotices();
+  let failedSearch: Notice | undefined;
 
   let text = $state("");
   let answered = $state("");
@@ -284,11 +285,16 @@
     if (search !== latestSearch) {
       return;
     }
-    if (page.status === "error") {
-      noticeFailure(notices, m.search_failed());
+    if (failedSearch !== undefined) {
+      notices.withdraw(failedSearch);
+      failedSearch = undefined;
     }
-    series =
-      page.status === "ok" ? page.data.series.slice(0, SERIES_SHOWN) : [];
+    if (page.status === "error") {
+      failedSearch = noticeFailureOf(notices, page.error, m.search_failed());
+      series = [];
+      return;
+    }
+    series = page.data.series.slice(0, SERIES_SHOWN);
     answered = typed;
     selectFirstChoice();
   }
