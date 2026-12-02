@@ -62,7 +62,7 @@ impl Linked {
     async fn rescan(&self) -> RescanOutcome {
         self.scanned
             .library
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap()
             .outcome

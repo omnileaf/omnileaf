@@ -345,7 +345,7 @@ async fn tells_of_a_rescan_that_found_a_book_gone() {
     fs::remove_dir_all(comics.path().join("Sample Series 001")).unwrap();
     let mut changes = library.changes();
 
-    library.rescan_folder(linked.id, |_| {}).await.unwrap();
+    library.rescan_folder(linked.id).await.unwrap();
 
     assert!(tells_of_a_change(&mut changes).await);
 }
@@ -364,7 +364,7 @@ async fn tells_of_a_rescan_that_found_a_book_added() {
     write_books(comics.path(), 2);
     let mut changes = library.changes();
 
-    library.rescan_folder(linked.id, |_| {}).await.unwrap();
+    library.rescan_folder(linked.id).await.unwrap();
 
     assert!(tells_of_a_change(&mut changes).await);
 }
@@ -382,7 +382,7 @@ async fn tells_of_nothing_after_a_rescan_that_found_nothing_changed() {
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
     let mut changes = library.changes();
 
-    library.rescan_folder(linked.id, |_| {}).await.unwrap();
+    library.rescan_folder(linked.id).await.unwrap();
 
     assert!(tells_of_no_change(&mut changes).await);
 }
@@ -436,11 +436,11 @@ async fn tells_of_a_folder_found_where_it_moved() {
         .id;
     let moved = shelf.path().join("Comics, moved");
     fs::rename(&comics, &moved).unwrap();
-    library.rescan_folder(id, |_| {}).await.unwrap();
+    library.rescan_folder(id).await.unwrap();
     let mut changes = library.changes();
     caught_up(&mut changes).await;
 
-    library.relocate_folder(id, moved, |_| {}).await.unwrap();
+    library.relocate_folder(id, moved).await.unwrap();
 
     assert!(tells_of_a_change(&mut changes).await);
 }

@@ -11,6 +11,7 @@ mod stepped_clock;
     reason = "these tests move a clock of their own rather than read the fixed one"
 )]
 mod support;
+mod told_scans;
 
 use std::{
     fs,
@@ -36,6 +37,7 @@ use tokio::{
     sync::{mpsc::unbounded_channel, oneshot},
     time::timeout,
 };
+use told_scans::{Ended, scans_ended};
 
 const SERIES: &str = "Sample Series 01";
 const JUST_BEFORE: Duration = Duration::from_millis(1);
@@ -131,10 +133,7 @@ impl Running {
     }
 
     async fn wait_for_the_check_under_way(&self) {
-        self.library
-            .rescan_folder(self.linked, |_| {})
-            .await
-            .unwrap();
+        self.library.rescan_folder(self.linked).await.unwrap();
     }
 
     fn outcome_of_linked(&self, rescans: &[FolderRescan]) -> Option<RescanOutcome> {
@@ -173,6 +172,22 @@ async fn rescans_every_folder_once_its_turn_comes_and_finds_the_books_added_mean
             ..FileChanges::default()
         }))
     );
+}
+
+#[tokio::test]
+async fn tells_of_each_folder_a_scheduled_rescan_reads_and_keeps_nothing() {
+    let running = Running::new("schedule-told").await;
+    running.clock.advance(RESCAN_EVERY);
+    let mut told = running.library.folder_scans().subscribe();
+
+    let rescans = running.rescan_due().await;
+
+    let ended: Vec<Ended> = rescans
+        .iter()
+        .map(|rescan| Ended::Rescanned(rescan.id))
+        .collect();
+    assert_eq!(scans_ended(&mut told), ended);
+    assert_eq!(running.library.folder_scans().current(), []);
 }
 
 #[tokio::test]
@@ -251,11 +266,7 @@ async fn keeps_to_the_schedule_when_a_folder_is_rescanned_by_hand() {
     running
         .clock
         .advance(RESCAN_EVERY.saturating_sub(JUST_BEFORE));
-    running
-        .library
-        .rescan_folder(running.linked, |_| {})
-        .await
-        .unwrap();
+    running.library.rescan_folder(running.linked).await.unwrap();
     running.clock.advance(JUST_BEFORE);
 
     let rescans = running.rescan_due().await;

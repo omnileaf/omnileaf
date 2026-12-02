@@ -11,6 +11,7 @@ mod books;
 )]
 mod scanned;
 mod support;
+mod told_scans;
 
 use std::{
     fs,
@@ -25,6 +26,7 @@ use omnileaf_engine::{
 };
 use scanned::Scanned;
 use support::ScratchFolder;
+use told_scans::{Ended, scans_ended};
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
@@ -82,7 +84,7 @@ impl Shelf {
         let rescan = self
             .scanned
             .library
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
         assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
@@ -357,6 +359,22 @@ async fn shows_the_series_of_a_missing_folder_once_asked() {
 }
 
 #[tokio::test]
+async fn tells_of_a_moved_folder_being_read_where_it_went() {
+    let shelf = Shelf::new("missing-found-told").await;
+    let moved = shelf.move_away().await;
+    let mut told = shelf.scanned.library.folder_scans().subscribe();
+
+    shelf
+        .scanned
+        .library
+        .relocate_folder(shelf.scanned.id, moved)
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Rescanned(shelf.scanned.id)]);
+}
+
+#[tokio::test]
 async fn finds_a_moved_folder_where_it_went() {
     let shelf = Shelf::new("missing-found").await;
     let moved = shelf.move_away().await;
@@ -364,7 +382,7 @@ async fn finds_a_moved_folder_where_it_went() {
     let rescan = shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 
@@ -416,7 +434,7 @@ async fn lists_them_as_connected_when_the_folder_is_found_where_it_moved() {
     shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 

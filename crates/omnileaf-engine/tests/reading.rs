@@ -990,11 +990,7 @@ async fn tells_of_the_series_a_book_is_in_when_its_page_saves_after_a_rescan_mov
         .folders
         .pop()
         .unwrap();
-    shelf
-        .library
-        .rescan_folder(folder.id, |_| {})
-        .await
-        .unwrap();
+    shelf.library.rescan_folder(folder.id).await.unwrap();
     let mut saved = shelf.library.reading_saved();
     shelf.show(&opened, 2).await;
 

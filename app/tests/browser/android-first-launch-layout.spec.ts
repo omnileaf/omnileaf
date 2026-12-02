@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { FoundLibrary } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -87,18 +88,26 @@ test.use({
     foundLibrary: () => foundLibrary,
     libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 38),
     folderSeriesCount: (id) => (id === MANGA.id ? 32 : 3),
-    addLibraryFolder: async (onProgress) => {
-      await onProgress.send({
+    addLibraryFolder: adding(async (report) => {
+      const ended = new Promise<void>((resolve) => {
+        endScan = resolve;
+      });
+      await report({
         stage: "adding",
         name: COMICS.name,
         location: COMICS.location,
       });
-      await onProgress.send({ stage: "finding", found: 120 });
-      await new Promise<void>((resolve) => {
-        endScan = resolve;
-      });
-      return null;
-    },
+      await report({ stage: "finding", found: 120 });
+      await ended;
+      return {
+        name: COMICS.name,
+        series: 0,
+        books: 0,
+        unreadableBooks: 0,
+        unsupportedBooks: 0,
+        unreadableFolders: 0,
+      };
+    }),
   },
 });
 

@@ -3,6 +3,7 @@ import type { Locator } from "@playwright/test";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -51,7 +52,7 @@ const library = new SampleLibrary();
 const LIBRARY_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   libraryFolders: () => ({ folders: [...library.folders], next: null }),
-  addLibraryFolder: () => {
+  addLibraryFolder: adding(() => {
     library.folders.push(SAMPLE_LIBRARY);
     return {
       name: SAMPLE_LIBRARY.name,
@@ -61,7 +62,7 @@ const LIBRARY_BACKEND: FakeBackend = {
       unsupportedBooks: 0,
       unreadableFolders: 0,
     };
-  },
+  }),
   removeLibraryFolder: (id) => {
     library.folders = library.folders.filter((folder) => folder.id !== id);
     return null;

@@ -9,6 +9,7 @@
 )]
 mod books;
 mod support;
+mod told_scans;
 
 use std::{fs, path::PathBuf};
 
@@ -19,6 +20,7 @@ use omnileaf_engine::{
     RefusedDrop, RemovalTarget,
 };
 use support::{FixedClock, ScratchFolder};
+use told_scans::{Ended, scans_ended};
 
 struct Dropping {
     library: Library,
@@ -242,6 +244,38 @@ async fn adds_the_folder_of_each_file_dropped_once() {
         "{:?}",
         dropping.series_titles().await
     );
+}
+
+#[tokio::test]
+async fn tells_of_the_folder_a_drop_adds_being_scanned() {
+    let dropping = Dropping::new("drop-add-told").await;
+    let file = dropping.comic("Loose Comics", "One.cbz", 1);
+    let mut told = dropping.library.folder_scans().subscribe();
+
+    dropping
+        .library
+        .drop_files(vec![file], DropMode::Add)
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Added]);
+    assert_eq!(dropping.library.folder_scans().current(), []);
+}
+
+#[tokio::test]
+async fn tells_of_the_home_folder_being_read_once_a_drop_is_copied_into_it() {
+    let dropping = Dropping::new("drop-copy-told").await;
+    let file = dropping.comic("Loose", "One.cbz", 1);
+    let home = dropping.library.folders(None).await.unwrap().folders[0].id;
+    let mut told = dropping.library.folder_scans().subscribe();
+
+    dropping
+        .library
+        .drop_files(vec![file], DropMode::Copy)
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Rescanned(home)]);
 }
 
 #[tokio::test]

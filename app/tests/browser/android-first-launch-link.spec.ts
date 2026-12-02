@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -71,16 +72,17 @@ test.use({
     firstLaunchFinished: () => false,
     libraryFolders: () => ({ folders: [...linked], next: null }),
     libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 0),
-    addLibraryFolder: async (onProgress) => {
-      await onProgress.send({
+    addLibraryFolder: adding(async (report) => {
+      const ended = new Promise<void>((resolve) => {
+        endScan = resolve;
+      });
+      await report({
         stage: "adding",
         name: COMICS.name,
         location: COMICS.location,
       });
-      await onProgress.send({ stage: "finding", found: 38 });
-      await new Promise<void>((resolve) => {
-        endScan = resolve;
-      });
+      await report({ stage: "finding", found: 38 });
+      await ended;
       linked = [...linked, COMICS];
       return {
         name: COMICS.name,
@@ -90,7 +92,7 @@ test.use({
         unsupportedBooks: 0,
         unreadableFolders: 0,
       };
-    },
+    }),
   },
 });
 

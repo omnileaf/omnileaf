@@ -3,11 +3,13 @@ import type { Locator, Page } from "@playwright/test";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  rescanning,
   settle,
   test,
   testOnlyInItsWebview,
@@ -32,11 +34,11 @@ const FOLDER_FOUND_EMPTY: FakeBackend = {
   ...DEFAULT_BACKEND,
   libraryFolders: () => ({ folders: [SAMPLE_COMICS], next: null }),
   libraryFolderBookCount: () => 3,
-  rescanLibraryFolder: (id) => ({
+  rescanLibraryFolder: rescanning((id) => ({
     id,
     name: SAMPLE_COMICS.name,
     outcome: { kind: "foundEmpty" },
-  }),
+  })),
 };
 
 interface Place {
@@ -64,14 +66,14 @@ const PLACES: readonly Place[] = [
     name: "no books found",
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: () => ({
+      addLibraryFolder: adding(() => ({
         name: "Sample Library",
         series: 0,
         books: 0,
         unreadableBooks: 2,
         unsupportedBooks: 0,
         unreadableFolders: 0,
-      }),
+      })),
     },
     title: "Found no books in Sample Library.",
     hasDescription: true,

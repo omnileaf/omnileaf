@@ -1,0 +1,184 @@
+import type {
+  ResultKept,
+  ScanCount,
+  ScanFailure,
+  StartedBy,
+} from "./bindings.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+
+type Answered<Name extends keyof FakeBackend> = Awaited<
+  ReturnType<FakeBackend[Name]>
+>;
+
+export type FakeScanState = Answered<"libraryFolderScans">[number];
+export type FakeScanEnded = Answered<"linkLibraryFolder">;
+
+type Task = FakeScanState["task"];
+type Adding = Extract<Task, { kind: "adding" }>;
+type Rescanning = Extract<Task, { kind: "rescanning" }>;
+type Ended<Step> = Exclude<Step, { kind: "running" }>;
+export type FakeAdded = Extract<Adding["step"], { kind: "finished" }>["result"];
+export type FakeRescanned = Extract<
+  Rescanning["step"],
+  { kind: "finished" }
+>["result"];
+
+export type ScanProgress =
+  | {
+      readonly stage: "adding";
+      readonly name: string;
+      readonly location: string;
+    }
+  | ScanCount;
+
+export type ScanReport = (progress: ScanProgress) => Promise<void>;
+
+interface Entry {
+  state: FakeScanState;
+  readonly kept: ResultKept;
+}
+
+const NOTHING_FOUND_YET = {
+  kind: "running",
+  count: { stage: "finding", found: 0 },
+} as const;
+
+function endOf<Result extends object>(
+  read: Result | ScanFailure,
+):
+  | { kind: "finished"; result: Result }
+  | { kind: "failed"; failure: ScanFailure } {
+  return typeof read === "string"
+    ? { kind: "failed", failure: read }
+    : { kind: "finished", result: read };
+}
+
+export class FakeFolderScans {
+  #entries: Entry[] = [];
+  #lastScan = 0;
+  #lastRevision = 0;
+
+  constructor(
+    private readonly tell: (state: FakeScanState) => void | Promise<void>,
+  ) {}
+
+  readonly list = (): FakeScanState[] =>
+    this.#entries.map((entry) => entry.state);
+
+  readonly forget = (scans: readonly number[]): undefined => {
+    this.#entries = this.#entries.filter(
+      ({ state }) =>
+        state.task.step.kind === "running" || !scans.includes(state.scan),
+    );
+    return undefined;
+  };
+
+  clear(): void {
+    this.#entries = [];
+  }
+
+  async add(
+    kept: ResultKept,
+    read: (report: ScanReport) => Promise<FakeAdded | ScanFailure>,
+    startedBy: StartedBy = "page",
+  ): Promise<FakeScanEnded> {
+    const scan = await this.#start(
+      { kind: "adding", startedBy, beingAdded: null, step: NOTHING_FOUND_YET },
+      kept,
+    );
+    const ended = endOf(
+      await read(async (progress) => {
+        await this.#change(scan, (task) =>
+          task.kind === "adding" ? addingWith(task, progress) : task,
+        );
+      }),
+    );
+    await this.#change(scan, (task) =>
+      task.kind === "adding" ? { ...task, step: ended } : task,
+    );
+    return endedAs(scan, ended);
+  }
+
+  async rescan(
+    folder: string,
+    kept: ResultKept,
+    read: (report: ScanReport) => Promise<FakeRescanned | ScanFailure>,
+  ): Promise<FakeScanEnded> {
+    const scan = await this.#start(
+      { kind: "rescanning", folder, step: NOTHING_FOUND_YET },
+      kept,
+    );
+    const ended = endOf(
+      await read(async (progress) => {
+        if (progress.stage !== "adding") {
+          await this.#change(scan, (task) => ({
+            ...task,
+            step: { kind: "running", count: progress },
+          }));
+        }
+      }),
+    );
+    await this.#change(scan, (task) =>
+      task.kind === "rescanning" ? { ...task, step: ended } : task,
+    );
+    return endedAs(scan, ended);
+  }
+
+  async #start(task: Task, kept: ResultKept): Promise<number> {
+    this.#entries = this.#entries.filter(
+      ({ state }) =>
+        state.task.step.kind === "running" || !isSameWork(state.task, task),
+    );
+    this.#lastScan += 1;
+    const entry: Entry = {
+      state: { scan: this.#lastScan, revision: 0, task },
+      kept,
+    };
+    this.#entries.push(entry);
+    await this.#change(this.#lastScan, (started) => started);
+    return this.#lastScan;
+  }
+
+  async #change(scan: number, change: (task: Task) => Task): Promise<void> {
+    const entry = this.#entries.find(
+      (kept) =>
+        kept.state.scan === scan && kept.state.task.step.kind === "running",
+    );
+    if (entry === undefined) {
+      return;
+    }
+    this.#lastRevision += 1;
+    entry.state = {
+      ...entry.state,
+      revision: this.#lastRevision,
+      task: change(entry.state.task),
+    };
+    const told = entry.state;
+    if (told.task.step.kind !== "running" && entry.kept === "never") {
+      this.#entries = this.#entries.filter((kept) => kept !== entry);
+    }
+    await this.tell(told);
+  }
+}
+
+function addingWith(task: Adding, progress: ScanProgress): Adding {
+  return progress.stage === "adding"
+    ? {
+        ...task,
+        beingAdded: { name: progress.name, location: progress.location },
+      }
+    : { ...task, step: { kind: "running", count: progress } };
+}
+
+function isSameWork(kept: Task, started: Task): boolean {
+  return kept.kind === "rescanning" && started.kind === "rescanning"
+    ? kept.folder === started.folder
+    : kept.kind === started.kind;
+}
+
+function endedAs(scan: number, ended: Ended<Task["step"]>): FakeScanEnded {
+  return {
+    scan,
+    failure: ended.kind === "failed" ? ended.failure : null,
+  };
+}

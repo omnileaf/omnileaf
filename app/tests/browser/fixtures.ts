@@ -28,8 +28,15 @@ import {
   installFakeBackend,
 } from "./fake-backend.ts";
 import { CROP_SUFFIXES } from "./reader-book.ts";
+import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
+export {
+  adding,
+  folderScans,
+  linking,
+  rescanning,
+} from "./fake-folder-scans.ts";
 
 export const FAKE_APP_VERSION = "1.2.3";
 export const FAKE_SOURCE_CODE = "repo.example.org/omnileaf";
@@ -247,13 +254,10 @@ export const DEFAULT_BACKEND: FakeBackend = {
   previewRemoval: () => ({ books: 0, files: 0, folders: 0 }),
   removeFromLibrary: () => ({ removedSeries: 0, removedBooks: 0, files: [] }),
   libraryFolderBookCount: () => 0,
-  rescanLibraryFolder: () => {
-    throw new CommandFailure({
-      code: "folderNotFound",
-      message: "that folder isn't in the library",
-    });
-  },
+  rescanLibraryFolder: rescanning(() => "folderNotFound"),
   rescanLibraryFolders: () => [],
+  libraryFolderScans: folderScans.list,
+  forgetFolderScans: folderScans.forget,
   removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
   foundLibrary: () => null,
   chooseHomeFolder: () => null,
@@ -836,6 +840,7 @@ export async function openFakeApp(
   const page = await context.newPage();
   drawAfterEachResize(page);
   await markReaderGuideSeen(page);
+  tellScansTo(page);
   await installFakeBackend(page, backend);
   return page;
 }
@@ -853,6 +858,7 @@ export const test = base.extend<{
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
     }
+    tellScansTo(page);
     await installFakeBackend(
       page,
       platform === undefined

@@ -5,7 +5,9 @@ import { commands, type LibraryFolder } from "#lib/ipc/bindings.ts";
 
 import { LibraryFolders } from "./library-folders.svelte";
 import { readMovedHome } from "./read-moved-home";
-import { type RescanFolder, rescanFolderWithProgress } from "./rescan-folder";
+import { FakeScanSource } from "../../../tests/components/fake-scan-source";
+import { followFolderScans } from "./folder-scans";
+import type { RescanFolder } from "./rescan-folder";
 import { Rescans } from "./rescans.svelte";
 
 type WireFolder = Omit<LibraryFolder, "id"> & { readonly id: string };
@@ -39,9 +41,12 @@ const RESCANNED = {
     unsupportedBooks: 0,
     unreadableFolders: 0,
   },
-};
+} as const;
+
+let stopFollowing: () => void = () => undefined;
 
 afterEach(() => {
+  stopFollowing();
   clearMocks();
 });
 
@@ -52,7 +57,8 @@ const failingRescan: RescanFolder = () =>
   });
 
 class Library {
-  readonly rescanned: unknown[] = [];
+  readonly rescanned: string[] = [];
+  readonly #scans = new FakeScanSource();
   readonly folders = new LibraryFolders(
     commands.libraryFolders,
     commands.removeLibraryFolder,
@@ -65,17 +71,20 @@ class Library {
     { rescanFails = false }: { rescanFails?: boolean } = {},
   ) {
     this.rescans = new Rescans(
-      rescanFails ? failingRescan : rescanFolderWithProgress,
+      rescanFails
+        ? failingRescan
+        : this.#scans.rescanning((id) => {
+            this.rescanned.push(id);
+            return Promise.resolve({ ...RESCANNED, id });
+          }),
       commands.removeBooksOfEmptiedFolder,
+      (id) => this.folders.withId(id),
     );
-    mockIPC((command, payload) => {
+    stopFollowing = followFolderScans(this.#scans, [this.rescans]);
+    mockIPC((command) => {
       if (command === "library_folders") {
         const folders = lists.length > 1 ? lists.shift() : lists[0];
         return { folders, next: null };
-      }
-      if (command === "rescan_library_folder") {
-        this.rescanned.push(payload);
-        return RESCANNED;
       }
       throw new Error(`unexpected command ${command}`);
     });
@@ -91,7 +100,7 @@ test("rescans the folder the library moved to", async () => {
 
   await readMovedHome(library.folders, library.rescans, movedTo(MOVED_HOME));
 
-  expect(library.rescanned).toMatchObject([{ id: MOVED_HOME.id }]);
+  expect(library.rescanned).toEqual([MOVED_HOME.id]);
 });
 
 test("shows the moved folder as the home folder once read", async () => {
