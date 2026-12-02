@@ -1398,6 +1398,7 @@ export function sampleBackend(
     savedRoute: () => null,
     openingPageShown: () => null,
     watchSystemBoldText: () => null,
+    watchSystemReducedMotion: () => null,
     systemClock: () => "followsLanguage",
     appLock: () => {
       if (scenario.platform !== "android") {
