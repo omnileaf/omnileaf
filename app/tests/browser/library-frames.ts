@@ -57,49 +57,6 @@ export function answeringLikeAPhone(backend: FakeBackend): FakeBackend {
   ) as unknown as FakeBackend;
 }
 
-export class HeldAnswers {
-  #isHolding = false;
-  #waiting: PromiseWithResolvers<undefined>[] = [];
-
-  get waiting(): number {
-    return this.#waiting.length;
-  }
-
-  hold(): void {
-    this.#isHolding = true;
-  }
-
-  release(): void {
-    this.#isHolding = false;
-    for (const answer of this.#waiting.splice(0)) {
-      answer.resolve(undefined);
-    }
-  }
-
-  answering<Answers extends Partial<FakeBackend>>(backend: Answers): Answers {
-    return Object.fromEntries(
-      Object.entries(backend).map(([name, answer]) => [
-        name,
-        typeof answer === "function"
-          ? async (...asked: unknown[]) => {
-              await this.#turn();
-              return Reflect.apply(answer, undefined, asked) as unknown;
-            }
-          : answer,
-      ]),
-    ) as unknown as Answers;
-  }
-
-  async #turn(): Promise<void> {
-    if (!this.#isHolding) {
-      return;
-    }
-    const answer = Promise.withResolvers<undefined>();
-    this.#waiting.push(answer);
-    await answer.promise;
-  }
-}
-
 function installFrameRecorder(startsAtOnce: boolean): void {
   const SERIES_COUNT = /^(\d[\d,]* series|No series)/;
   const libraryFrame = (): LibraryFrame => {

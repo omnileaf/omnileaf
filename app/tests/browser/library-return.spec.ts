@@ -3,7 +3,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
 import {
-  type BackSwipe,
   DEFAULT_LIBRARY_VIEW,
   type LibraryView,
 } from "../../src/lib/ipc/bindings.ts";
@@ -12,8 +11,13 @@ import {
   commandsAsked,
   emitFakeEvent,
   type FakeBackend,
-  type FakeChannel,
 } from "./fake-backend.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
+import {
+  answeringOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   answeringLikeAPhone,
@@ -21,7 +25,6 @@ import {
   type LibraryFrame,
   framesOnceShown,
   framesUntilAtRest,
-  HeldAnswers,
   libraryFrameNow,
   recordLibraryFramesFromTheStart,
   slowTheCpu,
@@ -47,7 +50,6 @@ const LONG_LIBRARY = 300;
 const LATER = { id: "later", name: "Later" } as const;
 const ADDED_TITLE = "Sample Series 00";
 const HELD_FRAMES = 10;
-const GESTURE_CORNER_PX = 32;
 const GESTURE_PROGRESS = 0.6;
 const MOMENT_MS = 100;
 const WHILE_MS = 1000;
@@ -581,23 +583,12 @@ test.describe(
   },
 );
 
-const heldAnswers = new HeldAnswers();
+const heldAnswers: HeldReads = { isHolding: false, waiting: [] };
 const heldLibrary = freshSampleLibraryOn("android");
-let gestures: FakeChannel<BackSwipe> | undefined;
-
-async function gesture(step: BackSwipe): Promise<void> {
-  await expect.poll(() => gestures).toBeDefined();
-  await gestures?.send(step);
-}
+const backSwipes = new BackSwipes();
 
 async function swipeBack(page: Page): Promise<void> {
-  const fromTheLeft = {
-    edge: "left",
-    touchY: 0.5,
-    corner: GESTURE_CORNER_PX,
-  } as const;
-  await gesture({ kind: "started", progress: 0, ...fromTheLeft });
-  await gesture({ kind: "moved", progress: GESTURE_PROGRESS, ...fromTheLeft });
+  await backSwipes.send(started(), moved(GESTURE_PROGRESS));
   await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
     "Library",
   );
@@ -613,20 +604,17 @@ test.describe(
   { tag: "@native" },
   () => {
     test.use({
-      backend: heldAnswers.answering({
+      backend: answeringOnceReleased(heldAnswers, {
         ...heldLibrary.backend,
-        watchBackSwipes: (channel) => {
-          gestures = channel;
-          return null;
-        },
+        watchBackSwipes: backSwipes.watch,
       }),
     });
 
     test.beforeEach(async ({ browserName, page }) => {
       test.skip(browserName !== "chromium", "touches through DevTools");
-      heldAnswers.release();
+      releaseEvery(heldAnswers);
       heldLibrary.startAfresh();
-      gestures = undefined;
+      backSwipes.forget();
       await page.setViewportSize(PHONE);
       await watchLibraryFrames(page);
     });
@@ -665,11 +653,11 @@ test.describe(
           .poll(async () => (await commandsAsked(page)).unanswered)
           .toBe(0);
 
-        heldAnswers.hold();
+        heldAnswers.isHolding = true;
         await startRecordingFrames(page);
         await comeBack(page);
         await waitForShownFrames(page, HELD_FRAMES);
-        heldAnswers.release();
+        releaseEvery(heldAnswers);
         const frames = framesOnceShown(await framesUntilAtRest(page));
 
         expectEveryFrameAsLeft(frames, left);
@@ -678,13 +666,11 @@ test.describe(
 
     test.describe("with a category tab", () => {
       test.use({
-        backend: heldAnswers.answering(
+        backend: answeringOnceReleased(
+          heldAnswers,
           withEmptyCategory({
             ...heldLibrary.backend,
-            watchBackSwipes: (channel) => {
-              gestures = channel;
-              return null;
-            },
+            watchBackSwipes: backSwipes.watch,
           }),
         ),
       });
@@ -717,14 +703,7 @@ test.describe(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
 
-        await gesture({
-          kind: "started",
-          progress: 0,
-          edge: "left",
-          touchY: 0.5,
-          corner: GESTURE_CORNER_PX,
-        });
-        await gesture({ kind: "moved", progress: GESTURE_PROGRESS });
+        await backSwipes.send(started(), moved(GESTURE_PROGRESS));
 
         await expect(page.locator("[data-previous-screen]")).toBeVisible();
         await expect(page.locator("[data-previous-screen] h1")).toHaveCount(0);
@@ -733,7 +712,8 @@ test.describe(
 
     test.describe("with the Continue reading row", () => {
       test.use({
-        backend: heldAnswers.answering(
+        backend: answeringOnceReleased(
+          heldAnswers,
           withView(heldLibrary.backend, { showsContinueRow: true }),
         ),
       });
@@ -753,11 +733,11 @@ test.describe(
           .poll(async () => (await commandsAsked(page)).unanswered)
           .toBe(0);
 
-        heldAnswers.hold();
+        heldAnswers.isHolding = true;
         await startRecordingFrames(page);
         await goBackInHistory(page);
         await waitForShownFrames(page, HELD_FRAMES);
-        heldAnswers.release();
+        releaseEvery(heldAnswers);
         const frames = framesOnceShown(await framesUntilAtRest(page));
 
         expectEveryFrameAsLeft(frames, left);
@@ -899,17 +879,19 @@ test.describe(
   "opening the Library for the first time while its series are read",
   { tag: "@native" },
   () => {
-    const seriesRead = new HeldAnswers();
+    const seriesRead: HeldReads = { isHolding: false, waiting: [] };
 
     test.use({
       backend: {
         ...SAMPLE,
-        ...seriesRead.answering({ librarySeries: SAMPLE.librarySeries }),
+        ...answeringOnceReleased(seriesRead, {
+          librarySeries: SAMPLE.librarySeries,
+        }),
       },
     });
 
     test.beforeEach(async ({ page }) => {
-      seriesRead.release();
+      releaseEvery(seriesRead);
       await page.setViewportSize(PHONE);
       await watchLibraryFrames(page);
       await page.clock.install();
@@ -917,12 +899,12 @@ test.describe(
     });
 
     async function openWhileSeriesAreRead(page: Page): Promise<LibraryFrame> {
-      seriesRead.hold();
+      seriesRead.isHolding = true;
       await page.goto("/");
       await expect
         .poll(async () => (await libraryFrameNow(page)).isLibraryShown)
         .toBe(true);
-      await expect.poll(() => seriesRead.waiting).toBeGreaterThan(0);
+      await expect.poll(() => seriesRead.waiting.length).toBeGreaterThan(0);
       return libraryFrameNow(page);
     }
 
@@ -933,7 +915,7 @@ test.describe(
       await page.clock.runFor(MOMENT_MS);
       const waited = await libraryFrameNow(page);
 
-      seriesRead.release();
+      releaseEvery(seriesRead);
       await expect
         .poll(async () => (await libraryFrameNow(page)).covers)
         .toBeGreaterThan(0);
@@ -956,7 +938,7 @@ test.describe(
 
       await page.clock.resume();
       await startRecordingFrames(page);
-      seriesRead.release();
+      releaseEvery(seriesRead);
       const frames = framesOnceShown(await framesUntilAtRest(page));
 
       expect(
