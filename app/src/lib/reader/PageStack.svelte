@@ -14,8 +14,13 @@
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
   import {
     cellsAround,
+    drawnAfter,
     type EdgePage,
     edgesAround,
+    isKeepingAPage,
+    isSameSpread,
+    type PageCell,
+    spreadToHold,
   } from "#lib/reader/page-cells.ts";
   import {
     type SlideStart,
@@ -137,6 +142,7 @@
   let heldPoint: HeldPoint | undefined;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
+  let drawn: Spread | undefined = $state.raw();
   const onScreen = $derived(
     turnsOnScreen(
       flight === undefined
@@ -153,11 +159,10 @@
     reach: flight?.kind === "cut" ? 0 : NEIGHBOUR_TURNS,
   });
   const cells = $derived(
-    cellsAround(
-      spreads,
-      inView,
-      pagesAround(shown, pages.length, keptAround(heading)),
-    ),
+    cellsAround(spreads, inView, [
+      ...pagesAround(shown, pages.length, keptAround(heading)),
+      ...(drawn ?? []),
+    ]),
   );
   const wanted = $derived(pagesWanted());
   const isTargetReady = $derived(
@@ -233,10 +238,24 @@
   const loadingInSpread = $derived(spread.find((index) => !isReady(index)));
   const failedInSpread = $derived(spread.find((index) => failed.has(index)));
   const isAtRest = $derived(flight === undefined && slide === 0);
+  const held = $derived(
+    spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
+  );
+  const isKeeping = $derived(
+    isKeepingAPage(cells, drawn, { isReady, isDrawn }),
+  );
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
+
+  function isHeld(cell: PageCell): boolean {
+    return held !== undefined && isSameSpread(cell.spread, held);
+  }
+
+  function isHiddenUnderHeld(cell: PageCell): boolean {
+    return held !== undefined && cell.offset === 0;
+  }
 
   function pagesWanted(): readonly number[] {
     if (!isSliderHeld) {
@@ -295,7 +314,11 @@
   }
 
   function isReady(index: number): boolean {
-    return isBlank || decodedInView.has(index) || failed.has(index);
+    return isDrawn(index) || failed.has(index);
+  }
+
+  function isDrawn(index: number): boolean {
+    return isBlank || decodedInView.has(index);
   }
 
   function isLoadingSaidAtRest(index: number): boolean {
@@ -346,6 +369,7 @@
       const shift = flight === undefined ? lastSlide : shiftInFlight();
       const start = flight?.isFlying === true ? "inMotion" : "fromRest";
       stopFlying();
+      drawn = undefined;
       const from = shift + restOf(turned);
       flight = {
         from,
@@ -358,6 +382,9 @@
       stopFlying();
       flight = undefined;
     }
+    if (turned !== 0 && !settles && drawn === undefined && !isSpreadSettled) {
+      isSlow = true;
+    }
     lastPosition = at;
     lastSlide = across;
   }
@@ -365,6 +392,7 @@
   function cutTo(at: number, across: number): void {
     lastPosition = at;
     lastSlide = across;
+    drawn = undefined;
     if (flight === undefined) {
       return;
     }
@@ -650,6 +678,28 @@
   });
 
   $effect(() => {
+    const next = drawnAfter(
+      cells,
+      untrack(() => drawn),
+      { isReady, isDrawn },
+    );
+    drawn = next;
+  });
+
+  $effect(() => {
+    if (!isKeeping) {
+      return;
+    }
+    const waiting = setTimeout(() => {
+      drawn = undefined;
+      isSlow = true;
+    }, LONGEST_DECODE_WAIT_MS);
+    return () => {
+      clearTimeout(waiting);
+    };
+  });
+
+  $effect(() => {
     if (isShownReady) {
       untrack(onShownReady);
     }
@@ -684,7 +734,8 @@
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
       {@const isOnScreen = isPainted(cell.offset)}
-      {@const isInView = isOnScreen || !isNeighbour}
+      {@const isHeldUp = isHeld(cell)}
+      {@const isInView = isOnScreen || !isNeighbour || isHeldUp}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
@@ -693,10 +744,11 @@
           isNeighbour
             ? "fixed inset-s-none inset-bs-none overflow-hidden"
             : "col-start-1 row-start-1",
-          !isOnScreen && "invisible",
+          ((!isOnScreen && !isHeldUp) || isHiddenUnderHeld(cell)) &&
+            "invisible",
           isReversed && "flex-row-reverse",
         ]}
-        style:translate={placeOf(cell.offset)}
+        style:translate={placeOf(isHeldUp ? 0 : cell.offset)}
         style:min-width="{spaceWidth}px"
         style:min-height="{spaceHeight}px"
         style:width={isNeighbour ? `${String(spaceWidth)}px` : "max-content"}
@@ -800,7 +852,9 @@
       {@render overlay()}
       <PageProblem
         failedPage={failedInSpread}
-        slowPage={isSlow && isAtRest && isOnAPage ? loadingInSpread : undefined}
+        slowPage={isSlow && isAtRest && isOnAPage && held === undefined
+          ? loadingInSpread
+          : undefined}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
