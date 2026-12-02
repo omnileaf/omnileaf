@@ -148,7 +148,7 @@ test("stacks a row's label over its control in the Layout group on an iPhone", a
   expect(control.top).toBeGreaterThanOrEqual(label.bottom);
 });
 
-test("draws the Android phone's sheet with no Done or Close button, left by its handle or scrim", async () => {
+test("draws the Android phone's sheet with no Done button and no Close but its handle, left by its handle or scrim", async () => {
   await openOn("android");
 
   await expect
@@ -156,7 +156,7 @@ test("draws the Android phone's sheet with no Done or Close button, left by its 
     .not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Close" }))
-    .not.toBeInTheDocument();
+    .toHaveAttribute("data-sheet-handle");
   expect(
     page.getByRole("dialog").element().getAttribute("data-ground"),
   ).toBeNull();

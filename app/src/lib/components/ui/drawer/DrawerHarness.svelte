@@ -8,16 +8,18 @@
     class: className,
     height = "fit",
     backdrop = "dimmed",
+    onDismiss = () => undefined,
   }: {
     class?: string | undefined;
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
+    onDismiss?: () => void;
   } = $props();
 </script>
 
 <Dialog.Root open>
   <DrawerContent
-    onDismiss={() => undefined}
+    {onDismiss}
     aria-label="Volume 3"
     class={className}
     {height}

@@ -10,7 +10,9 @@
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { m } from "#lib/paraglide/messages.js";
 
   import {
     type SheetBackdrop,
@@ -39,7 +41,15 @@
     children: Snippet;
   } = $props();
 
-  const look = sheetLook(currentPlatform());
+  const HANDLE =
+    "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
+
+  const platform = currentPlatform();
+  const look = sheetLook(platform);
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
 
   const drag = new SheetDrag(() => {
     onDismiss();
@@ -114,14 +124,22 @@
     }}
     {...restProps}
   >
-    <span
-      aria-hidden="true"
-      data-sheet-handle
-      class={cn(
-        "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle",
-        look.handle,
-      )}
-    ></span>
+    {#if isAndroidPhone}
+      <button
+        type="button"
+        data-sheet-handle
+        aria-label={m.sheet_close()}
+        class={cn(
+          HANDLE,
+          look.handle,
+          "native-target focus-visible:focus-ring",
+        )}
+        onclick={onDismiss}
+      ></button>
+    {:else}
+      <span aria-hidden="true" data-sheet-handle class={cn(HANDLE, look.handle)}
+      ></span>
+    {/if}
     {@render children()}
   </DialogPrimitive.Content>
 </DialogPrimitive.Portal>

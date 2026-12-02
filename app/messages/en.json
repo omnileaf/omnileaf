@@ -3331,5 +3331,6 @@
     }
   ],
   "remove_failed_body": "Still on disk: {names}",
-  "remove_failed": "Couldn't remove them. Try again."
+  "remove_failed": "Couldn't remove them. Try again.",
+  "sheet_close": "Close"
 }

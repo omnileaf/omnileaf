@@ -105,6 +105,17 @@ test.describe(
       ).toMatchObject({ width: TOUCH_TARGET, height: TOUCH_TARGET });
     });
 
+    test("closes the sheet with its handle, named Close", async ({ page }) => {
+      const sheet = await openSheet(page);
+
+      await sheet
+        .locator("[data-sheet-handle]")
+        .and(sheet.getByRole("button", { name: "Close", exact: true }))
+        .click();
+
+      await expect(sheet).toBeHidden();
+    });
+
     test("names the order button by the order alone", async ({ page }) => {
       const sheet = await openSheet(page);
 
