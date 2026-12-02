@@ -31,9 +31,18 @@
   const IOS_BAR_ICON_SIZE = 22;
   const ITEM_ICON_SIZE = 16;
   const ANDROID_ITEM_ICON_SIZE = 20;
+  const ANDROID_PHONE_OPENER_GAP = 0;
+  const ANDROID_PHONE_END_INSET = 4;
+  const UNDER_THE_BUTTON = {
+    sideOffset: ANDROID_PHONE_OPENER_GAP,
+    alignOffset: ANDROID_PHONE_END_INSET,
+  };
   const platform = currentPlatform();
   const width = new WindowWidth();
   const ios = new IosPhone();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
 
   interface FoldedChoices {
     readonly filtersCount: number;
@@ -69,7 +78,7 @@
             aria-label={m.library_more()}
             class="block-native-target inline-native-target hover:tint-hover active:tint-pressed medium:block-touch-target medium:inline-touch-target large:block-touch-target ios:medium:block-native-target ios:medium:inline-native-target android:max-medium:aria-expanded:rounded-native-segment android:max-medium:aria-expanded:bg-native-row-pressed desktop-shell:hidden"
           >
-            {#if phoneOf(platform, width.current) === "android"}
+            {#if isAndroidPhone}
               <Icon name="ellipsis" />
             {:else}
               <Ellipsis
@@ -85,6 +94,7 @@
   <DropdownMenuContent
     to="main"
     align="end"
+    {...isAndroidPhone ? UNDER_THE_BUTTON : {}}
     class="android:max-medium:min-inline-native-library-menu"
   >
     {#if folded !== undefined}

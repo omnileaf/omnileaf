@@ -1643,6 +1643,7 @@
   "crash_test_quit_cancel": "Cancel",
   "search_title": "Search",
   "search_open": "Search",
+  "search_open_library": "Search the library",
   "search_library_field": "Search the library",
   "search_library_placeholder": "Search the library",
   "search_field": "Search the library",

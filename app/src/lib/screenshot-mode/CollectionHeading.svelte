@@ -4,6 +4,7 @@
   import { cn } from "#lib/components/cn.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
@@ -26,6 +27,8 @@
     readonly platform: Platform;
     readonly largeTitle?: boolean | undefined;
     readonly stacksCount?: boolean | undefined;
+    readonly foldedCount?: string | undefined;
+    readonly folding?: FoldingBar | undefined;
   }
 
   let {
@@ -38,6 +41,8 @@
     platform,
     largeTitle,
     stacksCount = false,
+    foldedCount,
+    folding = new FoldingBar(),
   }: Props = $props();
 
   const width = new WindowWidth();
@@ -47,12 +52,12 @@
       actions !== undefined,
   );
   let bar = $state<HTMLElement | null>(null);
-  let isTitleUnderBar = $state(false);
   const stacksUnderTitle = $derived(
     stacksCount && platform === "android" && isPhone(platform, width.current),
   );
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
-  const isTitleFoldedIntoBar = $derived(isTitleUnderBar && !hasTabsAtTop);
+  const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
+  const foldedSubtitle = $derived(stacksUnderTitle ? foldedCount : undefined);
 
   $effect(() => {
     const heading = header?.querySelector("h1");
@@ -63,7 +68,7 @@
       heading,
       bar.getBoundingClientRect().bottom,
       (isUnder) => {
-        isTitleUnderBar = isUnder;
+        folding.isTitleUnder = isUnder;
       },
     );
   });
@@ -134,9 +139,10 @@
 {#if hasLargeTitle && actions !== undefined}
   <div
     bind:this={bar}
+    bind:offsetHeight={folding.height}
     data-title-bar
     class={cn(
-      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
+      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
@@ -157,12 +163,17 @@
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
-        isTitleFoldedIntoBar || (hasTabsAtTop && isTitleUnderBar)
+        isTitleFoldedIntoBar || (hasTabsAtTop && folding.isTitleUnder)
           ? "opacity-100"
           : "opacity-0",
       ]}
     >
-      {title}
+      {#if foldedSubtitle === undefined}
+        {title}
+      {:else}
+        <span class="block truncate">{title}</span>
+        <span class={NATIVE_TOP_BAR.barSubtitle}>{foldedSubtitle}</span>
+      {/if}
     </span>
     <div
       class={[
