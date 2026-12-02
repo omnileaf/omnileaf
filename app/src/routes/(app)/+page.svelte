@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    CircleAlert,
-    FolderOpen,
-    RefreshCw,
-    TriangleAlert,
-  } from "@lucide/svelte";
+  import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
