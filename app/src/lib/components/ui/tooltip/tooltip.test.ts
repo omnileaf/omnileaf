@@ -165,7 +165,7 @@ test("shows nothing for an action left without a label", async () => {
   await expect.element(shownLabel()).not.toBeInTheDocument();
 });
 
-test("runs the action when the keyboard activates it after a long press that never got its release click", async () => {
+test("runs the action when an assistive click activates it after a long press that never got its release click", async () => {
   const onclick = vi.fn();
   const { action } = await showAction(onclick);
   const element = action.element() as HTMLElement;
