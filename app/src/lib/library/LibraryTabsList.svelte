@@ -455,7 +455,10 @@
               </Tooltip>
             {/snippet}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            class="android:max-medium:min-inline-native-tab-row-menu"
+          >
             <DropdownMenuItem
               disabled={at === 0}
               onSelect={() => {

@@ -119,6 +119,7 @@
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
   import SeriesCount from "#lib/library/SeriesCount.svelte";
+  import { seriesCountText } from "#lib/library/series-count-text.ts";
   import SeriesCovers from "#lib/library/SeriesCovers.svelte";
   import SeriesGroup from "#lib/library/SeriesGroup.svelte";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
@@ -148,7 +149,11 @@
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
-  import { foldsBarActionsIntoMore } from "#lib/page/top-bar.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
+  import {
+    ANDROID_PINNED_HEAD,
+    foldsBarActionsIntoMore,
+  } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
@@ -768,6 +773,19 @@
     loaded !== undefined && !loaded.series.isComplete,
   );
   const countsSeries = $derived(showsItemCounts || isCountWanted || isListLong);
+  const countLine = $derived({
+    hidden: hiddenSeries,
+    groupBy: androidPhone.isOn ? groupBy : ("none" as const),
+  });
+  const foldedCount = $derived(
+    showsItemCounts && seriesCount.count !== undefined
+      ? seriesCountText({ count: seriesCount.count, ...countLine })
+      : undefined,
+  );
+  const pinsHead = $derived(
+    androidPhone.isOn && (offersTabs || reservesTabRow),
+  );
+  const foldingBar = new FoldingBar();
 
   function letterAt(fraction: number): string | undefined {
     const total = seriesCount.count;
@@ -1371,12 +1389,22 @@
   })}
 {/snippet}
 
+{#snippet activeFilters()}
+  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
+    <ActiveFilters
+      listing={chosenListing}
+      {tagName}
+      onChoose={chooseListing}
+      onMore={() => {
+        isCountWanted = true;
+        isFilterOpen = true;
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet shownCount()}
-  <SeriesCount
-    count={seriesCount.count}
-    hidden={hiddenSeries}
-    groupBy={androidPhone.isOn ? groupBy : "none"}
-  />
+  <SeriesCount count={seriesCount.count} {...countLine} />
 {/snippet}
 
 <svelte:window onkeydown={keyWhileSelecting} onclick={clearOnEmptySpace} />
@@ -1463,6 +1491,8 @@
     title={m.library_title()}
     showsLabel={screenshotMode.showsLabel}
     stacksCount
+    {foldedCount}
+    folding={foldingBar}
     attention={showsAttentionDot && !showsAttentionInBar
       ? attentionDot
       : undefined}
@@ -1568,7 +1598,16 @@
 <div
   bind:offsetHeight={headHeight}
   data-library-head
-  class="desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end"
+  class={[
+    "desktop-shell:sticky desktop-shell:inset-bs-under-toolbar desktop-shell:z-series-bar desktop-shell:-ms-gutter desktop-shell:-me-page-end desktop-shell:bg-background desktop-shell:ps-gutter desktop-shell:pe-page-end",
+    pinsHead && [
+      ANDROID_PINNED_HEAD.row,
+      foldingBar.isTitleUnder
+        ? ANDROID_PINNED_HEAD.folded
+        : ANDROID_PINNED_HEAD.unfolded,
+    ],
+  ]}
+  style:--folding-bar={pinsHead ? `${String(foldingBar.height)}px` : undefined}
 >
   {#if offersTabs && !isMac}
     <CategoryTabs
@@ -1579,22 +1618,23 @@
   {:else if reservesTabRow}
     <div aria-hidden="true" class={TAB_ROW_ROOM}></div>
   {/if}
-  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
-    <ActiveFilters
-      listing={chosenListing}
-      {tagName}
-      onChoose={chooseListing}
-      onMore={() => {
-        isCountWanted = true;
-        isFilterOpen = true;
-      }}
-    />
+  {#if !androidPhone.isOn}
+    {@render activeFilters()}
   {/if}
 </div>
+{#if androidPhone.isOn}
+  {@render activeFilters()}
+{/if}
 <div
-  class={isGridBesidePanel
-    ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
-    : "flex flex-1 flex-col"}
+  class={[
+    isGridBesidePanel
+      ? "-me-page-end -mbe-page-bottom grid grid-cols-docked-panel"
+      : "flex flex-1 flex-col",
+    pinsHead && ANDROID_PINNED_HEAD.clearedBelow,
+  ]}
+  style:--pinned-head-bottom={pinsHead
+    ? `${String(foldingBar.height + headHeight)}px`
+    : undefined}
 >
   <div
     {@attach offersTabs &&
