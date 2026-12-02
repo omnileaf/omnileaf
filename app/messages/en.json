@@ -550,10 +550,9 @@
   "library_cancel": "Cancel",
   "library_mark_read": "Mark as read",
   "library_marked_read": "{count} series marked as read",
-  "library_mark_read_failed": "Couldn't mark the series as read",
-  "library_labels_failed": "Couldn't change the categories and tags",
-  "library_remove_failed": "Couldn't remove the series",
-  "library_action_failed_body": "Nothing in your library has changed. Try again in a moment.",
+  "library_mark_read_failed": "Couldn't mark the series as read. Try again.",
+  "library_labels_failed": "Couldn't change the categories and tags. Try again.",
+  "library_remove_failed": "Couldn't remove the series. Try again.",
   "choice_not_kept": "Couldn't keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
   "library_selection_more": "More",
@@ -957,6 +956,7 @@
   "about_report_problem_hint": "Nothing is sent until you choose where.",
   "about_opens_in_browser": "Opens in your browser",
   "about_browser_unavailable": "Couldn't open your browser. Try again.",
+  "about_release_page_failed": "Couldn't open the release page. Try again.",
   "about_check_for_updates": "Check for updates",
   "about_update_checking": "Checking…",
   "about_up_to_date": "Up to date",
@@ -1220,6 +1220,7 @@
   ],
   "library_rescan_unreachable": "{name} isn't available. Its books stay in your library until it's back.",
   "library_rescan_failed": "Couldn't rescan {name}. Try again.",
+  "library_rescan_all_failed": "Couldn't rescan your library. Try again.",
   "library_remove_books": "Remove its books",
   "library_books_removed": [
     {
@@ -3035,7 +3036,7 @@
   "reader_opens_folders": "Folders of images",
   "reader_not_yet": "Not yet: CBR and RAR files.",
   "reader_hide_files_like": "Hide files like this",
-  "reader_hide_failed": "Couldn't hide those files. Try again.",
+  "reader_hide_failed": "Couldn't hide that file type. Try again.",
   "reader_hide_caption": "Hiding keeps {type} files out of your library from now on.",
   "reader_hide_caption_unnamed": "Hiding keeps files like this one out of your library from now on.",
   "file_type_hidden": "{type} files hidden",
@@ -3183,7 +3184,16 @@
     }
   ],
   "drop_what_it_reads": "It reads CBZ, CB7 and folders of images.",
-  "drop_failed": "Couldn't use those files. Try again.",
+  "drop_failed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Couldn't use that file. Try again.",
+        "countPlural=other": "Couldn't use those files. Try again."
+      }
+    }
+  ],
   "drop_copied": [
     {
       "declarations": [
@@ -3328,5 +3338,15 @@
     }
   ],
   "remove_failed_body": "Still on disk: {names}",
-  "remove_failed": "Couldn't remove them. Try again."
+  "remove_failed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Couldn't remove it. Try again.",
+        "countPlural=other": "Couldn't remove them. Try again."
+      }
+    }
+  ],
+  "undo_failed": "Couldn't undo. Try again."
 }
