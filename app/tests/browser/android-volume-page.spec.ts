@@ -330,10 +330,12 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
         .filter({ hasText: "Marked 3 books read" })
         .getByRole("button", { name: "Undo" })
         .click();
-      await expect(chapterRows(page).nth(0)).toContainText("Read ·");
-      for (const unread of [1, 2, 3]) {
-        await expect(chapterRows(page).nth(unread)).not.toContainText("Read ·");
-      }
+      await expect(chapterRows(page)).toHaveText([
+        /Read ·/,
+        /Page 11 of 28/,
+        /Unread ·/,
+        /Unread ·/,
+      ]);
     });
   });
 
@@ -375,6 +377,46 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
     await expect(
       page.getByRole("menuitem", { name: "Show the folder" }),
     ).toBeEnabled();
+  });
+
+  test.describe("while a read volume's chapters are still loading", () => {
+    const chapterReads: HeldReads = { isHolding: true, waiting: [] };
+    const shown: string[] = [];
+
+    test.use({
+      backend: {
+        ...sampleLibraryOn("android"),
+        seriesBooks: async (series, listing, after) => {
+          await answerOnceReleased(chapterReads);
+          return sampleLibraryOn("android").seriesBooks(series, listing, after);
+        },
+        showBookInFolder: (book) => {
+          shown.push(book);
+          return null;
+        },
+      },
+    });
+
+    test("still shows the volume's folder from its menu", async ({ page }) => {
+      chapterReads.isHolding = true;
+      shown.length = 0;
+      await page.goto(`/series/${SERIES}/volume/1`);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Volume 1" }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "More for Volume 1", exact: true })
+        .click();
+      const showFolder = page.getByRole("menuitem", {
+        name: "Show the folder",
+      });
+      await expect(showFolder).toBeEnabled();
+
+      releaseEvery(chapterReads);
+      await showFolder.click();
+
+      await expect.poll(() => shown).toEqual([sampleBookId(21, 1)]);
+    });
   });
 
   test.describe("on its own copy of the library", () => {

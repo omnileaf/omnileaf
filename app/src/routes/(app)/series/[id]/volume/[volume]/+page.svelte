@@ -20,7 +20,11 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
-  import { showBookFile, showFolderLabel } from "#lib/page/show-file.ts";
+  import {
+    sayNotShown,
+    showBookFile,
+    showFolderLabel,
+  } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
@@ -82,10 +86,6 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
-  const chapterInFolder = $derived(
-    (books?.list.kind === "loaded" ? books.list.items[0] : undefined) ??
-      data.volume.upNext,
-  );
   const cover = $derived(
     (screenshotMode.isOn ? standInLook : realLook)({
       ...data.overview,
@@ -145,13 +145,19 @@
     );
   }
 
-  const showChapterFolder = $derived(
-    isAndroidPhone && chapterInFolder !== null
-      ? () => {
-          showBookFile(chapterInFolder.id, notices);
-        }
-      : undefined,
-  );
+  async function showChapterFolder(): Promise<void> {
+    const first = await commands.seriesBooks(
+      seriesId,
+      { ...EVERY_BOOK_IN_ORDER, volume: volumeNumber },
+      null,
+    );
+    const chapter = first.status === "ok" ? first.data.books[0] : undefined;
+    if (chapter === undefined) {
+      sayNotShown(notices);
+      return;
+    }
+    showBookFile(chapter.id, notices);
+  }
 
   function choose(change: ListingChange): void {
     chosen = { volume: volumeKey, change: { ...chosenHere, ...change } };
@@ -187,7 +193,11 @@
     onEditDetails={undefined}
     showFolder={{
       label: showFolderLabel(data.appInfo.platform),
-      onShow: showChapterFolder,
+      onShow: isAndroidPhone
+        ? () => {
+            void showChapterFolder();
+          }
+        : undefined,
     }}
     backToSeries={overview}
     restingPlacement="folded"
