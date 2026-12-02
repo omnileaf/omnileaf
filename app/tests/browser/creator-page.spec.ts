@@ -859,6 +859,7 @@ async function openTheWriter(page: Page): Promise<void> {
     .getByRole("link", { name: /^Writer / })
     .first()
     .click();
+  await page.waitForURL("**/creator/**");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
