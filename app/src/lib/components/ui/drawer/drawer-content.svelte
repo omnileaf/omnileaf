@@ -65,7 +65,7 @@
             "native-target focus-visible:focus-ring",
           ),
         }
-      : { "aria-hidden": "true", class: cn(HANDLE, look.handle) },
+      : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
   );
 
   const drag = new SheetDrag(() => {

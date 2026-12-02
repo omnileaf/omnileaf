@@ -9,7 +9,7 @@
     height = "fit",
     backdrop = "dimmed",
     onDismiss = () => undefined,
-    onOpenAutoFocus,
+    onOpenAutoFocus = () => undefined,
     action,
   }: {
     class?: string | undefined;
