@@ -187,6 +187,23 @@ test.describe(
       await expect(pickBox(page, "Volume 1")).toHaveCount(0);
     });
 
+    test("lets a keyboard toggle through after a long press whose release click never came", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await page.clock.install();
+      const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
+      await coverLink(page, 0).dispatchEvent("pointerdown", touch);
+      await page.clock.runFor(LONGEST_PRESS_MS);
+      await pickBox(page, "Volume 1").dispatchEvent("pointercancel", touch);
+      await expect(pickBox(page, "Volume 1")).toBeChecked();
+
+      await pickBox(page, "Volume 1").focus();
+      await page.keyboard.press("Space");
+
+      await expect(pickBox(page, "Volume 1")).toHaveCount(0);
+    });
+
     test("ends picking from the contextual bar's close", async ({ page }) => {
       await holdFirstCover(page);
 
