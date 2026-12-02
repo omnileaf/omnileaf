@@ -5,6 +5,9 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
 
+  import { WindowWidth } from "./breakpoints";
+  import { currentPlatform, isPhone } from "./platform";
+  import { watchScrolled } from "./scrolled";
   import { watchTitleUnderBar } from "./title-under-bar";
   import { ANDROID_PINNED_BAR, NATIVE_TOP_BAR } from "./top-bar";
 
@@ -12,22 +15,31 @@
     title,
     back,
     subtitle,
+    size = "medium",
   }: {
     title: string;
     back: { href: ResolvedPathname; label: string };
     subtitle?: string | undefined;
+    size?: "small" | "medium" | undefined;
   } = $props();
 
   const ARROW_SIZE = 24;
-  const SUBTITLE =
-    "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count text-muted";
 
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const isTitleInBar = $derived(size === "small");
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);
 
   $effect(() => {
     if (barHeight === 0) {
       return;
+    }
+    const main = document.querySelector("main");
+    if (isTitleInBar && main !== null) {
+      return watchScrolled(main, (isScrolled) => {
+        isTitleUnderBar = isScrolled;
+      });
     }
     return watchTitleUnderBar(barHeight, (isUnder) => {
       isTitleUnderBar = isUnder;
@@ -58,24 +70,42 @@
       </a>
     {/snippet}
   </Tooltip>
-  <span
-    aria-hidden="true"
+  {#if isTitleInBar}
+    <h1
+      tabindex="-1"
+      class={[
+        "flex-1 truncate ps-xs pe-sm min-inline-none",
+        NATIVE_TOP_BAR.barTitle,
+      ]}
+    >
+      {title}
+    </h1>
+  {:else}
+    <span
+      aria-hidden="true"
+      class={[
+        "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none motion-safe:transition-opacity motion-safe:duration-fade",
+        NATIVE_TOP_BAR.barTitle,
+        isTitleUnderBar ? "opacity-100" : "opacity-0",
+      ]}
+    >
+      {title}
+    </span>
+  {/if}
+</header>
+{#if !isTitleInBar}
+  <h1
+    tabindex="-1"
     class={[
-      "pointer-events-none flex-1 truncate ps-xs pe-sm min-inline-none motion-safe:transition-opacity motion-safe:duration-fade",
-      NATIVE_TOP_BAR.barTitle,
-      isTitleUnderBar ? "opacity-100" : "opacity-0",
+      "wrap-anywhere",
+      NATIVE_TOP_BAR.largeTitle,
+      isPhone(platform, width.current) && "mbs-xs",
+      subtitle === undefined && "pbe-md",
     ]}
   >
     {title}
-  </span>
-</header>
-<div
-  class={["mbs-xs flex flex-col", subtitle === undefined ? "pbe-md" : "pbe-lg"]}
->
-  <h1 tabindex="-1" class={[NATIVE_TOP_BAR.largeTitle, "wrap-anywhere"]}>
-    {title}
   </h1>
   {#if subtitle !== undefined}
-    <p class={SUBTITLE}>{subtitle}</p>
+    <p class={[NATIVE_TOP_BAR.countLine, "mbe-lg text-muted"]}>{subtitle}</p>
   {/if}
-</div>
+{/if}

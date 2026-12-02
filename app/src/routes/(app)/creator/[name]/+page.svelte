@@ -31,7 +31,7 @@
     type ActionGroupLook,
     actionGroupLook,
   } from "#lib/page/action-group.ts";
-  import AndroidMediumTopBar from "#lib/page/AndroidMediumTopBar.svelte";
+  import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     ANDROID_PHONE_EMPTY,
@@ -170,7 +170,7 @@
     </Breadcrumb>
   </PageToolbar>
 {:else if isAndroidPhone && data.series.kind === "read"}
-  <AndroidMediumTopBar
+  <AndroidTopAppBar
     title={data.name}
     back={{ href: back.href, label: back.label }}
     subtitle={countLine(data.series.series)}

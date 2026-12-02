@@ -4,7 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
-import AndroidMediumTopBarHarness from "./AndroidMediumTopBarHarness.svelte";
+import AndroidTopAppBarHarness from "./AndroidTopAppBarHarness.svelte";
 import { followCorePlatform } from "./platform";
 
 const PHONE = { width: 390, height: 844 };
@@ -14,6 +14,7 @@ const BOARD = {
   back: { x: 8, y: 36, width: 40, height: 40 },
   title: { x: 16, y: 92, height: 32 },
   subtitle: { x: 16, y: 124, height: 20 },
+  smallTitle: { x: 52 },
   endWithSubtitle: 160,
   endWithTitleAlone: 136,
   onSurface: "rgb(44, 53, 46)",
@@ -72,7 +73,7 @@ function contentTop(): number {
 }
 
 test("rests as a 64 tall row under the status bar, clear of any fill", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
 
   const box = bar().getBoundingClientRect();
 
@@ -82,7 +83,7 @@ test("rests as a 64 tall row under the status bar, clear of any fill", async () 
 });
 
 test("holds a bare 40 back arrow in the on-surface colour at the bar's start", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
 
   const box = backLink().getBoundingClientRect();
   const style = getComputedStyle(backLink());
@@ -99,7 +100,7 @@ test("holds a bare 40 back arrow in the on-surface colour at the bar's start", a
 });
 
 test("sets the title as headline small under the bar, at the page's start", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
 
   const box = heading().getBoundingClientRect();
   const style = getComputedStyle(heading());
@@ -114,7 +115,7 @@ test("sets the title as headline small under the bar, at the page's start", asyn
 });
 
 test("puts the subtitle in muted label large right under the title", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
 
   const box = subtitle().getBoundingClientRect();
   const style = getComputedStyle(subtitle());
@@ -129,19 +130,19 @@ test("puts the subtitle in muted label large right under the title", async () =>
 });
 
 test("ends 16 under the subtitle", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
 
   expect(contentTop()).toBeCloseTo(BOARD.endWithSubtitle, 0);
 });
 
 test("ends 12 under a title with no subtitle", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME });
+  await render(AndroidTopAppBarHarness, { title: NAME });
 
   expect(contentTop()).toBeCloseTo(BOARD.endWithTitleAlone, 0);
 });
 
 test("folds the title into the filled bar once it scrolls under it", async () => {
-  await render(AndroidMediumTopBarHarness, { title: NAME, subtitle: COUNT });
+  await render(AndroidTopAppBarHarness, { title: NAME, subtitle: COUNT });
   const folded = asElement(
     bar().querySelector("[aria-hidden=true]:not([data-icon])"),
   );
@@ -154,4 +155,28 @@ test("folds the title into the filled bar once it scrolls under it", async () =>
   await expect.poll(() => getComputedStyle(folded).opacity).toBe("1");
   expect(folded.textContent.trim()).toBe(NAME);
   expect(getComputedStyle(folded).fontSize).toBe("22px");
+});
+
+test("sets a small bar's title in the bar as title large, beside the back arrow", async () => {
+  await render(AndroidTopAppBarHarness, { title: NAME, size: "small" });
+
+  const box = heading().getBoundingClientRect();
+  const style = getComputedStyle(heading());
+
+  expect(heading().closest("[data-title-bar]")).toBe(bar());
+  expect(box.x).toBeCloseTo(BOARD.smallTitle.x, 0);
+  expect(style.fontSize).toBe("22px");
+  expect(style.lineHeight).toBe("28px");
+  expect(bar().getBoundingClientRect().height).toBeCloseTo(BOARD.bar.height, 0);
+  expect(contentTop()).toBeCloseTo(BOARD.bar.height, 0);
+});
+
+test("fills a small bar as soon as the page scrolls", async () => {
+  await render(AndroidTopAppBarHarness, { title: NAME, size: "small" });
+
+  asElement(document.querySelector("main")).scrollTo({ top: 1 });
+
+  await expect
+    .poll(() => getComputedStyle(bar()).backgroundColor)
+    .toBe(BOARD.scrolledFill);
 });
