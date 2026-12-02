@@ -217,7 +217,7 @@ test("keeps Hide on offer, without reporting, when hiding fails", async () => {
   await hide.click();
 
   await expect
-    .element(toastSaying("Couldn't hide those files. Try again."))
+    .element(toastSaying("Couldn't hide that file type. Try again."))
     .toBeVisible();
   await expect.element(hide).not.toHaveAttribute("aria-disabled", "true");
   expect(reported).not.toHaveBeenCalled();
