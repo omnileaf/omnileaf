@@ -19,7 +19,7 @@ class SystemBoldTextPlugin(
         val channel = invoke.parseArgs(WatchingSetting::class.java).channel
         val following = BoldTextChanges { isBold -> channel.sendObject(isBold) }
         changes = following
-        follow(activity.resources.configuration)
+        follow(activity.applicationContext.resources.configuration)
         invoke.resolve()
     }
 

@@ -19,7 +19,7 @@ class SystemFontScalePlugin(
         val channel = invoke.parseArgs(WatchingSetting::class.java).channel
         val following = FontScaleChanges { textZoom -> channel.sendObject(textZoom) }
         changes = following
-        follow(activity.resources.configuration)
+        follow(activity.applicationContext.resources.configuration)
         invoke.resolve()
     }
 
