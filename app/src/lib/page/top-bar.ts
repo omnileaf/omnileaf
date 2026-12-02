@@ -13,6 +13,8 @@ export const NATIVE_TOP_BAR = {
     "text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title text-native-on-top-bar",
   barSubtitle:
     "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle",
+  countLine:
+    "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
   barButton:
     "shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target",
   barButtonRow:

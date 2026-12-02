@@ -78,6 +78,16 @@ const LISTED_SERIES = {
   continuesFrom: null,
 };
 
+const RELATED_SERIES = {
+  id: "0190a3e4-0000-8000-8000-0000000000a1",
+  title: "Sample Series 01",
+  cover: null,
+  bookCount: 12,
+  readCount: 0,
+  reason: { kind: "sameWriter" },
+  isAdult: false,
+} as const;
+
 const SHELF_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: [LISTED_SERIES], next: null }),
@@ -1519,6 +1529,56 @@ for (const { platform, statusBar, target, tapped } of [
       await openSeriesAtTop(page);
 
       await expect(barTitle(page)).toHaveCSS("transition-duration", "0s");
+    });
+
+    test.describe("beside a related series", () => {
+      test.use({
+        backend: {
+          ...SHELF_BACKEND,
+          appInfo: onPlatform(platform).backend.appInfo,
+          seriesOverview: async (id) => {
+            const shown = await shelf.backend().seriesOverview(SERIES_ID);
+            return id === RELATED_SERIES.id
+              ? { ...shown, id: RELATED_SERIES.id, title: RELATED_SERIES.title }
+              : {
+                  ...shown,
+                  related: [
+                    {
+                      ...RELATED_SERIES,
+                      reason: { ...RELATED_SERIES.reason },
+                    },
+                  ],
+                };
+          },
+          seriesBooks: (_id, listing, after) =>
+            shelf.backend().seriesBooks(SERIES_ID, listing, after),
+        },
+      });
+
+      test("shows the related series' title in the bar once its page's title scrolls under it", async ({
+        page,
+      }) => {
+        await openSeriesAtTop(page);
+        await page
+          .getByRole("link", { name: new RegExp(RELATED_SERIES.title) })
+          .click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: RELATED_SERIES.title }),
+        ).toBeVisible();
+        const relatedBarTitle = page
+          .getByRole("main")
+          .locator("header")
+          .getByText(RELATED_SERIES.title);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "0");
+
+        const scrolledTo = await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: 600 });
+          return main.scrollTop;
+        });
+
+        expect(scrolledTo).toBe(600);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "1");
+      });
     });
   });
 }

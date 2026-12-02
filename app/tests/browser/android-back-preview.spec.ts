@@ -54,6 +54,7 @@ const SERIES_DETAILS = {
   isRatedAdult: false,
 } satisfies SeriesDetails;
 let gestures: FakeChannel<BackSwipe> | undefined;
+let systemReducedMotions: FakeChannel<boolean> | undefined;
 
 test.use({
   platform: "android",
@@ -64,12 +65,22 @@ test.use({
       gestures = channel;
       return null;
     },
+    watchSystemReducedMotion: (channel) => {
+      systemReducedMotions = channel;
+      return null;
+    },
   },
 });
 
 test.beforeEach(() => {
   gestures = undefined;
+  systemReducedMotions = undefined;
 });
+
+async function reportSystemReducedMotion(isReduced: boolean): Promise<void> {
+  await expect.poll(() => systemReducedMotions).toBeDefined();
+  await systemReducedMotions?.send(isReduced);
+}
 
 async function gesture(step: BackSwipe): Promise<void> {
   await expect.poll(() => gestures).toBeDefined();
@@ -294,6 +305,41 @@ test("neither shrinks nor moves the page when reduced motion is on", async ({
   await expect(page.getByRole("main")).toHaveCSS(
     "border-top-left-radius",
     "0px",
+  );
+});
+
+test("neither shrinks nor moves the page once the phone removes animations with the app open", async ({
+  page,
+}) => {
+  await openPrivacyFromSettings(page);
+  await reportSystemReducedMotion(true);
+  await gesture(start());
+
+  await gesture(swipe(1, { touchY: 0.9 }));
+
+  await expect(page.getByRole("main")).toHaveCSS(
+    "transform",
+    "matrix(1, 0, 0, 1, 0, 0)",
+  );
+  await expect(page.getByRole("main")).toHaveCSS(
+    "border-top-left-radius",
+    "0px",
+  );
+});
+
+test("shrinks the page again once the phone gives animations back, though the app opened with reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPrivacyFromSettings(page);
+  await reportSystemReducedMotion(false);
+  await gesture(start());
+
+  await gesture(swipe(1, { touchY: 0.9 }));
+
+  await expect(page.getByRole("main")).not.toHaveCSS(
+    "transform",
+    "matrix(1, 0, 0, 1, 0, 0)",
   );
 });
 

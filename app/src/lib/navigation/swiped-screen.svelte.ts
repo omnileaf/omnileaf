@@ -1,6 +1,6 @@
 import type { ClassValue } from "svelte/elements";
-import { prefersReducedMotion } from "svelte/motion";
 
+import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
@@ -64,7 +64,7 @@ export class SwipedScreen {
     this.#way = way;
     this.#screens = new BackSwipeScreens(
       () => this.#goBack(),
-      () => prefersReducedMotion.current,
+      () => reducedMotion.isReduced,
     );
 
     $effect(() => {

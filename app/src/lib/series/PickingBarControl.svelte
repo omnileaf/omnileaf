@@ -2,8 +2,13 @@
   import { X } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+
+  import { PHONE_PICKING } from "./phone-picking.ts";
 
   const ICON_SIZE = 20;
 
@@ -22,6 +27,13 @@
     onPickAll: () => void;
     onPickNone: () => void;
   } = $props();
+
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const phonePicking = $derived.by(() => {
+    const phone = phoneOf(platform, width.current);
+    return phone === undefined ? undefined : PHONE_PICKING[phone];
+  });
 </script>
 
 {#if control === "close"}
@@ -33,9 +45,15 @@
     onclick={onEnd}
   >
     {#snippet child({ props })}
-      <Button {...props} look="header-control" class="shrink-0">
-        <X size={ICON_SIZE} aria-hidden="true" />
-      </Button>
+      {#if phonePicking?.close !== undefined}
+        <button {...props} class={phonePicking.close}>
+          <Icon name="x" size={phonePicking.iconSize} />
+        </button>
+      {:else}
+        <Button {...props} look="header-control" class="shrink-0">
+          <X size={ICON_SIZE} aria-hidden="true" />
+        </Button>
+      {/if}
     {/snippet}
   </Tooltip>
 {:else if control === "done"}

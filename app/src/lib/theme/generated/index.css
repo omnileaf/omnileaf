@@ -654,10 +654,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root,
-  :root[data-platform],
-  [data-theme],
-  :root[data-platform] [data-theme] {
+  :root:not([data-system-motion="kept"]),
+  :root:not([data-system-motion="kept"])[data-platform],
+  :root:not([data-system-motion="kept"]) [data-theme],
+  :root:not([data-system-motion="kept"])[data-platform] [data-theme] {
+    --native-duration-fade: 0ms;
     --native-duration-move: 0ms;
     --native-duration-slide: 0ms;
     --native-duration-morph: 0ms;
@@ -667,4 +668,19 @@
     --native-duration-flyout: 0ms;
     --native-duration-pane: 0ms;
   }
+}
+
+:root[data-system-motion="removed"],
+:root[data-system-motion="removed"][data-platform],
+:root[data-system-motion="removed"] [data-theme],
+:root[data-system-motion="removed"][data-platform] [data-theme] {
+  --native-duration-fade: 0ms;
+  --native-duration-move: 0ms;
+  --native-duration-slide: 0ms;
+  --native-duration-morph: 0ms;
+  --native-duration-sheet-in: 0ms;
+  --native-duration-sheet-out: 0ms;
+  --native-duration-tooltip: 0ms;
+  --native-duration-flyout: 0ms;
+  --native-duration-pane: 0ms;
 }

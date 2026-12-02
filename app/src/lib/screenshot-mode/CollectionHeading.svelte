@@ -8,6 +8,7 @@
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import {
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
@@ -63,23 +64,17 @@
     if (!hasLargeTitle || bar === null || heading == null) {
       return;
     }
-    const barBottom = bar.getBoundingClientRect().bottom;
-    const watching = new IntersectionObserver(
-      ([seen]) => {
-        if (seen !== undefined) {
-          folding.isTitleUnder =
-            !seen.isIntersecting &&
-            seen.boundingClientRect.bottom <= (seen.rootBounds?.top ?? 0);
-        }
+    return watchHeadingUnderBar(
+      heading,
+      bar.getBoundingClientRect().bottom,
+      (isUnder) => {
+        folding.isTitleUnder = isUnder;
       },
-      { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
     );
-    watching.observe(heading);
-    return () => {
-      watching.disconnect();
-    };
   });
 
+  const TWO_ROW_START_INSET =
+    "heading-two-rows:ios:ps-xs android:medium:heading-two-rows:ps-xs";
   const FITS = ["roomy", "crowded", "stacked"] as const;
 
   let header: HTMLElement | undefined = $state();
@@ -232,7 +227,7 @@
         <div
           class={[
             "heading-two-rows:order-4 heading-crowded:basis-full in-toolbar:min-inline-none",
-            !stacksUnderTitle && "heading-two-rows:touch:ps-xs",
+            !stacksUnderTitle && TWO_ROW_START_INSET,
           ]}
         >
           {@render count()}
@@ -247,7 +242,7 @@
       <div
         class={[
           "flex justify-self-start text-nowrap heading-one-row:col-span-full heading-one-row:row-start-2 heading-one-row:mbs-md heading-two-rows:order-5 heading-label-inline:col-start-2 heading-label-inline:row-start-1 heading-label-inline:ms-title-count heading-label-inline:ps-xs heading-label-below:col-span-full heading-label-below:row-start-2 heading-label-below:mbs-md heading-crowded:col-span-full heading-crowded:col-start-1 heading-crowded:row-start-2 heading-crowded:ms-none heading-crowded:mbs-md heading-crowded:ps-none in-toolbar:shrink-0",
-          count === undefined && "heading-two-rows:touch:ps-xs",
+          count === undefined && TWO_ROW_START_INSET,
           stacksUnderTitle && "heading-two-rows:mbs-xs",
         ]}
       >

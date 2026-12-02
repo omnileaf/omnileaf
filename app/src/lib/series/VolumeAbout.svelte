@@ -1,14 +1,19 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import { resolve } from "$app/paths";
   import type { SeriesOverview, SeriesVolume } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import AboutCover from "./AboutCover.svelte";
   import {
     ABOUT_COLUMN,
     ABOUT_HEAD,
+    ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
     ABOUT_TITLE,
@@ -16,19 +21,27 @@
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
 
   const SERIES_LINK =
-    "rounded-link underline underline-offset-3 text-native-on-button-plain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
+    "rounded-link underline underline-offset-3 text-native-on-button-plain android:max-medium:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent touch:touch-target-around";
 
   let {
     series,
     volume,
     cover,
     coverUrl,
+    underHead,
   }: {
     series: SeriesOverview;
     volume: SeriesVolume;
     cover: ShownCover;
     coverUrl: CoverUrl;
+    underHead?: Snippet | undefined;
   } = $props();
+
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
 
   const title = $derived(m.series_volume({ number: volume.volume }));
   const chapters = $derived(
@@ -42,17 +55,28 @@
           pages: m.series_page_count({ count: volume.pageCount }),
         }),
   );
-  const folder = $derived(
-    series.folder === null || volume.folder === null
-      ? series.folder
-      : m.series_volume_folder({
-          series: series.folder,
-          volume: volume.folder,
-        }),
+  const folderLine: readonly [string, ...string[]] | undefined = $derived.by(
+    () => {
+      if (series.folder === null) {
+        return undefined;
+      }
+      const volumeFolder = volume.folder === null ? [] : [volume.folder];
+      if (isAndroidPhone) {
+        return [series.folder, ...series.folderPath, ...volumeFolder];
+      }
+      return volume.folder === null
+        ? [series.folder]
+        : [
+            m.series_volume_folder({
+              series: series.folder,
+              volume: volume.folder,
+            }),
+          ];
+    },
   );
 </script>
 
-<section aria-label={m.series_volume_about()} class={ABOUT_COLUMN}>
+{#snippet head()}
   <div class={ABOUT_HEAD}>
     <AboutCover {title} {cover} {coverUrl} />
     <div class={ABOUT_LINES}>
@@ -66,9 +90,20 @@
         </a>
       </p>
       <p class={ABOUT_META}>{counts}</p>
-      {#if folder !== null}
-        <SeriesFolderLine folders={[folder]} />
+      {#if folderLine !== undefined}
+        <SeriesFolderLine folders={folderLine} />
       {/if}
     </div>
   </div>
+{/snippet}
+
+<section aria-label={m.series_volume_about()} class={ABOUT_COLUMN}>
+  {#if underHead === undefined}
+    {@render head()}
+  {:else}
+    <div class={ABOUT_HEAD_AND_CONTINUE}>
+      {@render head()}
+      {@render underHead()}
+    </div>
+  {/if}
 </section>

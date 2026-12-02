@@ -26,7 +26,7 @@ function settingsCommand(...args: readonly string[]): Promise<string> {
 }
 
 export function androidSetting(
-  namespace: "system" | "secure",
+  namespace: "system" | "secure" | "global",
   name: string,
 ): AndroidSetting {
   const put = async (value: string): Promise<void> => {

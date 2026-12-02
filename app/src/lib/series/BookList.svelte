@@ -38,6 +38,13 @@
   import { ACT_PAST_OPEN_PX, REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
   import type { SwipeOutcome } from "./swipe";
   import {
+    ANDROID_SWIPE_LOOKS,
+    PLAIN_SWIPE_LOOKS,
+    type SwipeActionLook,
+    type SwipeLooks,
+    swipeStageOf,
+  } from "./swipe-action-look";
+  import {
     getSwipeActionsSetting,
     type SwipeAction,
     swipeChoicesOn,
@@ -52,7 +59,6 @@
     readonly act: (how: SwipeHow) => void;
   }
 
-  const SWIPE_ICON_SIZE = 20;
   const CAPSULE_GAP_PX = 8;
   const CAPSULE_WIDEST_REVEAL_PX = 156;
   const RUN_HEADING = `ps-native-row-start pbs-lg pbe-sm ${ANDROID_SUBHEADING}`;
@@ -61,9 +67,13 @@
     readonly plate: string;
     readonly surface: string;
     readonly progress: "beside" | "below";
+    readonly pickingProgress: "beside" | "none";
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
     readonly isSwipeCapsule: boolean;
+    readonly pickedRow: string;
+    readonly checkTarget: string;
+    readonly swipeLooks: SwipeLooks;
   }
 
   const PHONE_LISTS: Readonly<Record<PhonePlatform, PhoneList>> = {
@@ -71,17 +81,27 @@
       plate: "overflow-hidden rounded-native-group bg-native-group",
       surface: "bg-native-group",
       progress: "beside",
+      pickingProgress: "beside",
       more: "menu",
       longPress: "menu",
       isSwipeCapsule: true,
+      pickedRow: "",
+      checkTarget: "contents",
+      swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
-      plate: "-ms-page-start -me-page-end",
+      plate: "-ms-page-start -me-page-end mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",
+      pickingProgress: "none",
       more: "sheet",
       longPress: "pick",
       isSwipeCapsule: false,
+      pickedRow:
+        "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
+      checkTarget:
+        "flex shrink-0 items-center justify-center block-native-button inline-native-button",
+      swipeLooks: ANDROID_SWIPE_LOOKS,
     },
   };
 
@@ -191,6 +211,13 @@
     }
   }
 
+  function swipeLookOf(book: SeriesBook): SwipeActionLook {
+    const looks = phone?.swipeLooks ?? PLAIN_SWIPE_LOOKS;
+    return looks[
+      swipeStageOf(swipe.isRevealed(book.id), swipe.letGoOutcome(book.id))
+    ];
+  }
+
   function tapRevealed(deed: SwipeDeed): void {
     swipe.close();
     deed.act("tapped");
@@ -248,25 +275,31 @@
 {#snippet row(book: SeriesBook)}
   {@const isPicked = selection.has(book.id)}
   {#if selection.isSelecting && phone !== undefined}
-    <Item look="row" data-picked={isPicked || undefined} class="cursor-pointer">
+    <Item
+      look="row"
+      data-picked={isPicked || undefined}
+      class={["cursor-pointer", phone.pickedRow]}
+    >
       {#snippet child({ props })}
         <label {...props}>
-          <Checkbox
-            bind:checked={
-              () => isPicked,
-              () => {
-                selection.toggle(book.id);
-                if (selection.count === 0) {
-                  onPickedNone();
+          <span class={phone.checkTarget}>
+            <Checkbox
+              bind:checked={
+                () => isPicked,
+                () => {
+                  selection.toggle(book.id);
+                  if (selection.count === 0) {
+                    onPickedNone();
+                  }
                 }
               }
-            }
-            aria-label={m.series_select_book({ title: book.title })}
-            class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
-          />
+              aria-label={m.series_select_book({ title: book.title })}
+              class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
+            />
+          </span>
           <PhoneBookRowText
             {book}
-            progress={phone.progress}
+            progress={phone.pickingProgress}
             hasTwoLineTitle={hasTwoLineTitles}
           />
         </label>
@@ -309,6 +342,7 @@
         : swipeActions.actionFor(side, swipeChoices)}
     {@const deed = swipeDeedOf(book, action)}
     {@const isCapsule = phone?.isSwipeCapsule === true && action === "markRead"}
+    {@const swipeLook = swipeLookOf(book)}
     {@const whyAway =
       marksNotConnected && book.file.kind === "notConnected"
         ? onNotConnected
@@ -318,9 +352,7 @@
         <div
           class={[
             "absolute inset-none flex items-center",
-            isCapsule
-              ? "bg-native-grouped-ground p-2xs"
-              : "bg-accent px-sm text-on-accent",
+            isCapsule ? "bg-native-grouped-ground p-2xs" : swipeLook.panel,
             side === "towardEnd" ? "justify-start" : "justify-end",
           ]}
         >
@@ -335,7 +367,7 @@
               : undefined}
             class={isCapsule
               ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
-              : "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target"}
+              : swipeLook.action}
             onclick={() => {
               tapRevealed(deed);
             }}
@@ -343,14 +375,16 @@
             <span
               class={[
                 "flex items-center",
-                isCapsule ? "gap-xs" : "flex-col gap-2xs",
+                isCapsule ? "gap-xs" : swipeLook.content,
                 isCapsule && swipe.isRevealed(book.id)
                   ? "text-center whitespace-normal min-inline-none"
                   : "shrink-0",
               ]}
             >
-              <deed.icon size={SWIPE_ICON_SIZE} aria-hidden="true" />
-              {deed.label}
+              <deed.icon size={swipeLook.iconSize} aria-hidden="true" />
+              {#if swipeLook.showsLabel}
+                {deed.label}
+              {/if}
             </span>
           </Button>
         </div>

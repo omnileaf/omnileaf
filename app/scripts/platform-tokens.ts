@@ -30,8 +30,20 @@ const SCOPES: readonly Scope[] = ["every", "light", "dark"];
 
 const DEFAULT_SELECTOR = ":root,\n[data-theme]";
 
-const REDUCED_MOTION_SELECTOR =
-  "  :root,\n  :root[data-platform],\n  [data-theme],\n  :root[data-platform] [data-theme]";
+const UNLESS_SYSTEM_KEEPS_MOTION = ':root:not([data-system-motion="kept"])';
+
+const SYSTEM_REMOVED_MOTION = ':root[data-system-motion="removed"]';
+
+function everyThemedPartUnder(root: string, indent: string): string {
+  return [
+    root,
+    `${root}[data-platform]`,
+    `${root} [data-theme]`,
+    `${root}[data-platform] [data-theme]`,
+  ]
+    .map((selector) => `${indent}${selector}`)
+    .join(",\n");
+}
 
 function nativeName(token: Token): string {
   return `--native-${token.kind}-${token.name}`;
@@ -138,16 +150,22 @@ function indexFile(
         : [`  --${tailwindName}-${token.name}: var(${nativeName(token)});`];
     }),
   );
-  const stilled = tokens.flatMap((token) =>
-    token.reducedMotion === undefined
-      ? []
-      : [declaration(token, token.reducedMotion, "    ")],
-  );
+  const stilledAt = (indent: string) =>
+    tokens.flatMap((token) =>
+      token.reducedMotion === undefined
+        ? []
+        : [declaration(token, token.reducedMotion, indent)],
+    );
+  const stilled = stilledAt("    ");
   const reducedMotion =
     stilled.length === 0
       ? []
       : [
-          `@media (prefers-reduced-motion: reduce) {\n${REDUCED_MOTION_SELECTOR} {\n${stilled.join("\n")}\n  }\n}\n`,
+          `@media (prefers-reduced-motion: reduce) {\n${everyThemedPartUnder(UNLESS_SYSTEM_KEEPS_MOTION, "  ")} {\n${stilled.join("\n")}\n  }\n}\n`,
+          block(
+            everyThemedPartUnder(SYSTEM_REMOVED_MOTION, ""),
+            stilledAt("  "),
+          ),
         ];
   return [`${imports}\n`, theme, ...reducedMotion].join("\n");
 }

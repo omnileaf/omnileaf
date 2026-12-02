@@ -685,7 +685,6 @@ export function sampleBackend(
   let hasFinishedFirstLaunch = scenario.launch === "returning";
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
-  const readingBeforeMarked = new Map<string, SampleReading>();
   const progress = new SampleReadingProgress();
   const hiddenTypes = new Set<string>();
   const removedBooks = new Map<string, RemovedBook>();
@@ -1067,6 +1066,25 @@ export function sampleBackend(
     library[library.indexOf(series)] = { ...series, books };
   }
 
+  function readingOf(id: string): SampleReading | undefined {
+    const { series, index } = bookWith(id);
+    return series.books[index]?.reading;
+  }
+
+  function markBookRead(id: string): void {
+    const before = readingOf(id);
+    if (before !== undefined) {
+      setReading(id, progress.markedRead(id, before));
+    }
+  }
+
+  function markBookUnread(id: string): void {
+    if (readingOf(id)?.state !== "read") {
+      return;
+    }
+    setReading(id, progress.markedUnread(id) ?? { state: "notStarted" });
+  }
+
   function booksOfTarget(target: RemovalTarget): BookOfSeries[] {
     if (target.kind === "book") {
       const found = locateBook(target.id);
@@ -1380,6 +1398,7 @@ export function sampleBackend(
     savedRoute: () => null,
     openingPageShown: () => null,
     watchSystemBoldText: () => null,
+    watchSystemReducedMotion: () => null,
     systemClock: () => "followsLanguage",
     appLock: () => {
       if (scenario.platform !== "android") {
@@ -2060,14 +2079,11 @@ export function sampleBackend(
           : { kind: "copied", files: 1 },
     markBooks: (books, mark) => {
       for (const id of books) {
-        setReading(
-          id,
-          mark === "read"
-            ? { state: "read" }
-            : (readingBeforeMarked.get(id) ??
-                progress.markedUnread(id) ?? { state: "notStarted" }),
-        );
-        readingBeforeMarked.delete(id);
+        if (mark === "read") {
+          markBookRead(id);
+        } else {
+          markBookUnread(id);
+        }
       }
       events.emit("library-changed", null);
       return null;
@@ -2080,8 +2096,7 @@ export function sampleBackend(
             return [];
           }
           const bookId = bookIdIn(chosen, index);
-          readingBeforeMarked.set(bookId, book.reading);
-          setReading(bookId, { state: "read" });
+          setReading(bookId, progress.markedRead(bookId, book.reading));
           return [bookId];
         });
       });

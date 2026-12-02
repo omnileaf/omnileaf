@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 
-import { BackDepth, followHistoryForBack } from "./android-back";
+import { BackDepth, entryStateOf, followHistoryForBack } from "./android-back";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
 
@@ -27,21 +27,94 @@ test("has nowhere to go back to on the screen the app opened on", () => {
 test("has somewhere to go back to once the page pushes an entry", () => {
   const depth = new BackDepth();
 
-  depth.pushed();
+  depth.push(null);
 
   expect(depth.canGoBack).toBe(true);
 });
 
-test("has nowhere to go back to once every entry pushed is stepped back over", () => {
+test("has nowhere to go back to once one step goes back over every entry pushed", () => {
   const depth = new BackDepth();
+  depth.push(null);
+  depth.push(null);
+  depth.push(null);
 
-  depth.pushed();
-  depth.pushed();
-  depth.popped();
-  depth.popped();
-  depth.popped();
+  depth.arriveAt(null);
 
   expect(depth.canGoBack).toBe(false);
+});
+
+test("still has somewhere to go back to after stepping back to an entry the page pushed", () => {
+  const depth = new BackDepth();
+  depth.push(null);
+  const second = depth.push({ step: "second" });
+  depth.push(null);
+
+  depth.arriveAt(second);
+
+  expect(depth.canGoBack).toBe(true);
+});
+
+test("has somewhere to go back to again once it steps forward to an entry it pushed", () => {
+  const depth = new BackDepth();
+  depth.push(null);
+  const second = depth.push(null);
+  depth.arriveAt(null);
+
+  depth.arriveAt(second);
+
+  expect(depth.canGoBack).toBe(true);
+});
+
+test("starts from the depth of the entry the page loads on", () => {
+  const before = new BackDepth();
+  before.push(null);
+  before.push(null);
+  const third = before.push(null);
+
+  const reloaded = new BackDepth(third);
+
+  expect(reloaded.canGoBack).toBe(true);
+});
+
+test("starts with nowhere to go back to on an entry it never pushed", () => {
+  expect(new BackDepth({ step: "loaded" }).canGoBack).toBe(false);
+});
+
+test("keeps the entry's place when the page replaces it", () => {
+  const depth = new BackDepth();
+  depth.push(null);
+
+  const replaced = depth.replace({ step: "replaced" });
+  depth.push(null);
+  depth.arriveAt(replaced);
+
+  expect(depth.canGoBack).toBe(true);
+});
+
+test("keeps the state the page gives each entry", () => {
+  const depth = new BackDepth();
+
+  const pushed = depth.push({ step: "kept" });
+
+  expect(pushed).toMatchObject({ step: "kept" });
+});
+
+test("reads two entries an overlay stacks on one page as the same entry", () => {
+  const depth = new BackDepth();
+  const page = depth.push({ step: "page" });
+
+  const overlay = depth.push(page);
+
+  expect(entryStateOf(overlay)).toBe(entryStateOf(page));
+});
+
+test("reads entries the page gave different states as different entries", () => {
+  const depth = new BackDepth();
+
+  const first = depth.push({ step: "first" });
+  const second = depth.push({ step: "second" });
+
+  expect(entryStateOf(second)).not.toBe(entryStateOf(first));
 });
 
 test("tells Android after every navigation, so its back gesture follows the page's history", () => {
