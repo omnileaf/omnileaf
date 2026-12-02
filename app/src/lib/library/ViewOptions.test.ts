@@ -9,10 +9,7 @@ import {
   type LibraryView,
   type Platform,
 } from "#lib/ipc/bindings.ts";
-import {
-  followSystemFontScale,
-  SYSTEM_FONT_SCALE,
-} from "#lib/page/display-modes.ts";
+import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { LARGE_TEXT_SCALE } from "#lib/page/text-scale.svelte.ts";
 
@@ -495,11 +492,11 @@ test("moves Display and Covers per row under their names and back as Android's f
   ];
   await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
 
-  followSystemFontScale(LARGE_TEXT_SCALE);
+  followFontScale(LARGE_TEXT_SCALE);
   await expect
     .poll(() => Math.min(...gapsUnderNames()))
     .toBeGreaterThanOrEqual(0);
-  followSystemFontScale(1);
+  followFontScale(1);
 
   await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
   await expect.element(page.getByRole("dialog")).toBeVisible();

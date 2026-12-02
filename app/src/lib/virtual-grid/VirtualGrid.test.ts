@@ -4,10 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
-import {
-  followSystemFontScale,
-  SYSTEM_FONT_SCALE,
-} from "#lib/page/display-modes.ts";
+import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 
 import type { Reveal } from "./grid-keys";
 import { drawnAt, scaledDown } from "./scaled-down";
@@ -861,7 +858,7 @@ test.each([
   {
     change: "the system's font scale grows",
     resize: () => {
-      followSystemFontScale(1.5);
+      followFontScale(1.5);
       onTestFinished(() => {
         document.documentElement.style.removeProperty(SYSTEM_FONT_SCALE);
       });

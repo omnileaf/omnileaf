@@ -7,18 +7,18 @@ import {
 } from "#lib/ipc/bindings.ts";
 
 import { followAndroidSetting, type WatchSetting } from "./android-setting.ts";
-import { followSystemFontScale } from "./display-modes.ts";
+import { followFontScale } from "./display-modes.ts";
 
 const PERCENT = 100;
 
 const watchWithCommand: WatchSetting<TextZoomPercent> = (onChange) =>
   commands.watchSystemFontScale(new Channel(onChange));
 
-export function followAndroidFontScale(
+export function followSystemFontScale(
   platform: Platform,
   watch: WatchSetting<TextZoomPercent> = watchWithCommand,
 ): Promise<void> {
   return followAndroidSetting(platform, watch, (textZoom) => {
-    followSystemFontScale(textZoom / PERCENT);
+    followFontScale(textZoom / PERCENT);
   });
 }

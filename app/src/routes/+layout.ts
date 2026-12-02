@@ -21,7 +21,7 @@ import { savedRoute } from "#lib/navigation/restored-route.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { followSystemBoldText } from "#lib/page/system-bold-text.ts";
 import { followSystemContrast } from "#lib/page/system-contrast.ts";
-import { followAndroidFontScale } from "#lib/page/system-font-scale.ts";
+import { followSystemFontScale } from "#lib/page/system-font-scale.ts";
 import { followSystemReducedMotion } from "#lib/page/system-reduced-motion.ts";
 import { followSystemTextSize } from "#lib/page/system-text-size.ts";
 
@@ -57,7 +57,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   boldTextChoice.markDocument();
   void followSystemBoldText(appInfo.platform);
   void followSystemReducedMotion(appInfo.platform);
-  void followAndroidFontScale(appInfo.platform);
+  void followSystemFontScale(appInfo.platform);
   touchChoices.markDocument();
   void rememberLockWords();
   if (libraryProblem !== null) {

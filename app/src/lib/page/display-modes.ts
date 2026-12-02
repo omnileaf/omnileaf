@@ -38,7 +38,7 @@ export function followSystemMotion(motion: SystemMotion): void {
 
 export const SYSTEM_FONT_SCALE = "--system-font-scale";
 
-export function followSystemFontScale(scale: number): void {
+export function followFontScale(scale: number): void {
   document.documentElement.style.setProperty(SYSTEM_FONT_SCALE, String(scale));
 }
 

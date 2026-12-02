@@ -6,7 +6,7 @@ import type { Platform, TextZoomPercent } from "#lib/ipc/bindings.ts";
 
 import type { WatchSetting } from "./android-setting.ts";
 import { SYSTEM_FONT_SCALE } from "./display-modes.ts";
-import { followAndroidFontScale } from "./system-font-scale.ts";
+import { followSystemFontScale } from "./system-font-scale.ts";
 import { shownTextScaleIn } from "./text-scale.svelte.ts";
 
 const ELSEWHERE: readonly Platform[] = ["ios", "linux", "macos", "windows"];
@@ -34,13 +34,13 @@ afterEach(() => {
 });
 
 test("scales the page's text by the font size Android reports", async () => {
-  await followAndroidFontScale("android", reportingEach([130]));
+  await followSystemFontScale("android", reportingEach([130]));
 
   expect(shownTextScale()).toBeCloseTo(1.3, 5);
 });
 
 test("follows each change of Android's font size while the app is open", async () => {
-  await followAndroidFontScale("android", reportingEach([130, 85]));
+  await followSystemFontScale("android", reportingEach([130, 85]));
 
   expect(shownTextScale()).toBeCloseTo(0.85, 5);
 });
@@ -50,7 +50,7 @@ test.each(ELSEWHERE)(
   async (platform) => {
     const watch = vi.fn(reportingEach([130]));
 
-    await followAndroidFontScale(platform, watch);
+    await followSystemFontScale(platform, watch);
 
     expect(watch).not.toHaveBeenCalled();
     expect(shownTextScale()).toBe(1);
@@ -64,7 +64,7 @@ test("reports a failed watch and leaves the font scale at 1", async () => {
     message: "something went wrong inside the app",
   } as const;
 
-  await followAndroidFontScale("android", () =>
+  await followSystemFontScale("android", () =>
     Promise.resolve({ status: "error", error }),
   );
 
