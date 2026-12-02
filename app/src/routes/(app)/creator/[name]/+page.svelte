@@ -122,14 +122,23 @@
           label: m.series_back_label(),
           short: m.series_back(),
         }
-      : {
-          href: resolve("/(app)/series/[id]", { id: data.from.id }),
-          label: screenshotMode.isOn
-            ? m.reader_back_to_the_series()
-            : m.creator_back_to({ title: data.from.title }),
-          short: data.from.title,
-        },
+      : backToSeries(data.from),
   );
+
+  function backToSeries(from: { id: string; title: string }) {
+    const href = resolve("/(app)/series/[id]", { id: from.id });
+    return screenshotMode.isOn
+      ? {
+          href,
+          label: m.reader_back_to_the_series(),
+          short: m.library_series_list(),
+        }
+      : {
+          href,
+          label: m.creator_back_to({ title: from.title }),
+          short: from.title,
+        };
+  }
 
   function countLine(found: readonly unknown[]): string {
     return found.length > 0

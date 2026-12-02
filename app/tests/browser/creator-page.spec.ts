@@ -852,6 +852,16 @@ function everythingOnThePage(): string {
   ].join("\n");
 }
 
+async function openTheWriter(page: Page): Promise<void> {
+  await page.goto(`/series/${SERIES_ID}`);
+  await page
+    .getByRole("region", { name: "About this series" })
+    .getByRole("link", { name: /^Writer / })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
 test.describe(
   "a creator opened in Screenshot mode on an Android phone",
   { tag: "@native" },
@@ -864,16 +874,6 @@ test.describe(
         window.localStorage.setItem("omnileaf.screenshotMode", stored);
       }, SCREENSHOT_MODE_ON);
     });
-
-    async function openTheWriter(page: Page): Promise<void> {
-      await page.goto(`/series/${SERIES_ID}`);
-      await page
-        .getByRole("region", { name: "About this series" })
-        .getByRole("link", { name: /^Writer / })
-        .first()
-        .click();
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    }
 
     test("names the way back plainly, in its tooltip too", async ({ page }) => {
       await openTheWriter(page);
@@ -893,6 +893,46 @@ test.describe(
       const shown = await page.evaluate(everythingOnThePage);
 
       expect(shown).not.toContain(SERIES_TITLE);
+    });
+  },
+);
+
+test.describe(
+  "a creator opened in Screenshot mode on an iPad",
+  { tag: "@native" },
+  () => {
+    test.skip(({ platform }) => platform !== "ios", "the iPad's back chip");
+    test.use({ backend: backendWith(THEIR_SERIES) });
+
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize(TABLET);
+      await page.addInitScript((stored) => {
+        window.localStorage.setItem("omnileaf.screenshotMode", stored);
+      }, SCREENSHOT_MODE_ON);
+    });
+
+    function backChip(page: Page): Locator {
+      return page.locator("header [data-back-link]");
+    }
+
+    test("holds the series it was opened from nowhere on the page", async ({
+      page,
+    }) => {
+      await openTheWriter(page);
+
+      const shown = await page.evaluate(everythingOnThePage);
+
+      expect(shown).not.toContain(SERIES_TITLE);
+    });
+
+    test("names the back chip with the words it shows", async ({ page }) => {
+      await openTheWriter(page);
+
+      const shown = (await backChip(page).innerText()).trim();
+      const name = (await backChip(page).getAttribute("aria-label")) ?? "";
+
+      expect(shown).not.toBe("");
+      expect(name.toLowerCase()).toContain(shown.toLowerCase());
     });
   },
 );
