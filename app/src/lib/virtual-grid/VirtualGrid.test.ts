@@ -4,6 +4,11 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import {
+  followSystemFontScale,
+  SYSTEM_FONT_SCALE,
+} from "#lib/page/display-modes.ts";
+
 import type { Reveal } from "./grid-keys";
 import { drawnAt, scaledDown } from "./scaled-down";
 import VirtualGrid from "./VirtualGrid.svelte";
@@ -828,7 +833,7 @@ const ROWS_BEFORE_RESIZING = 200;
 
 const sizedCell = createRawSnippet((sample: () => Sample) => ({
   render: () =>
-    `<p style="block-size: calc(3.5em * var(--text-scale)); box-sizing: content-box; padding-block-end: 5%">${sample().name}</p>`,
+    `<p style="block-size: calc(3.5em * var(--text-scale) * var(--system-font-scale, 1)); box-sizing: content-box; padding-block-end: 5%">${sample().name}</p>`,
 }));
 
 test.each([
@@ -850,6 +855,15 @@ test.each([
       document.documentElement.style.setProperty("--text-scale", "1.5");
       onTestFinished(() => {
         document.documentElement.style.removeProperty("--text-scale");
+      });
+    },
+  },
+  {
+    change: "the system's font scale grows",
+    resize: () => {
+      followSystemFontScale(1.5);
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty(SYSTEM_FONT_SCALE);
       });
     },
   },
