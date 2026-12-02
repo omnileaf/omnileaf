@@ -7,6 +7,7 @@ const CATEGORIES = [
 ] as LibraryCategory[];
 const MENU_ICON = 20;
 const MENU_WIDTH = 200;
+const SHORT_SCREEN_HEIGHT = 560;
 
 test.use({
   backend: {
@@ -54,6 +55,27 @@ test.describe(
         expect((await boxOf(menu)).width).toBe(MENU_WIDTH);
       });
     }
+
+    test.describe("on a short screen", () => {
+      test.use({ viewport: { width: 390, height: SHORT_SCREEN_HEIGHT } });
+
+      test("opens a low row's menu above the row", async ({ page }) => {
+        await page.goto("/settings/library/tabs");
+        const more = page.getByRole("button", { name: "More for Manga" });
+        const button = await boxOf(more);
+
+        await more.click();
+        const menu = page.getByRole("menu");
+        await expect(menu).toBeVisible();
+
+        const opened = await boxOf(menu);
+        expect(button.y + button.height).toBeGreaterThan(
+          SHORT_SCREEN_HEIGHT / 2,
+        );
+        expect(opened.y + opened.height).toBeLessThanOrEqual(button.y);
+        expect(opened.y).toBeGreaterThanOrEqual(0);
+      });
+    });
   },
 );
 
