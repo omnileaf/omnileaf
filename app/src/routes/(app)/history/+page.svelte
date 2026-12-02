@@ -314,7 +314,7 @@
     />
   </div>
 {:else}
-  <div class="android:max-medium:-ms-xs android:max-medium:-me-md">
+  <div class="android:max-medium:-me-md">
     <CollectionHeading
       {platform}
       title={m.history_title()}
