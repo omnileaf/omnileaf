@@ -757,7 +757,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     function seriesFinished(page: Page): Locator {
       return page.getByRole("heading", {
         level: 2,
-        name: "You've read every book in this series",
+        name: "You’ve read every book in this series",
       });
     }
 
@@ -1024,7 +1024,7 @@ test.describe("the last book of a series", () => {
     await turnPastTheEnd(page);
     await expect(page.getByText("Up next")).toBeHidden();
     await expect(
-      page.getByText("You've read every book in this series"),
+      page.getByText("You’ve read every book in this series"),
     ).toBeVisible();
     await expect(
       page.getByRole("main").getByRole("link", { name: "Back to the library" }),
@@ -1046,7 +1046,7 @@ test.describe("the last book of a series", () => {
 
     const row = await boxOf(stats(page));
     const card = await boxOf(
-      page.getByText("You've read every book in this series"),
+      page.getByText("You’ve read every book in this series"),
     );
 
     expect(card.y).toBeGreaterThan(row.y + row.height);

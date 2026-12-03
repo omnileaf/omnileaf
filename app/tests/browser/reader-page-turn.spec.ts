@@ -1125,7 +1125,7 @@ test("shows a page that never decodes as one that couldn't be shown, covering it
   await framesPassed(page);
   await page.keyboard.press("ArrowLeft");
   await expectOnPage(page, 12);
-  await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 
   const bare = await stopRecordingBarePages(page);
