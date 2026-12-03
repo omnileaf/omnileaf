@@ -57,7 +57,7 @@ async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() 
     let opened = shelf.tree.observe_the_next_open();
     shelf.ready(next).await;
     let mut file = opened.await.unwrap();
-    let before = file.seek(SeekFrom::End(0)).unwrap();
+    let before = file.seek(SeekFrom::End(1)).unwrap();
 
     let first = shelf.first_page(next).await;
 
