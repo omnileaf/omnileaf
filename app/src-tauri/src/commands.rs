@@ -14,11 +14,11 @@ use omnileaf_engine::{
     LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
     LibraryTag, LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
     ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
-    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
-    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
-    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset,
-    WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
+    ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
+    StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -163,6 +163,8 @@ macro_rules! app_commands {
             mark_books,
             mark_series_read,
             open_book,
+            ready_book,
+            drop_ready_book,
             file_to_open,
             queue_document_to_open,
             watch_open_with,
@@ -1199,6 +1201,45 @@ async fn open_book(
     undecodable: Vec<ProbedFormat>,
 ) -> Result<OpenedBook, IpcError> {
     Ok(router.open_book(&library, id, undecodable).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn ready_book(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    id: BookId,
+    crop: PageCrop,
+    generation: String,
+) -> Result<(), IpcError> {
+    let generation = generation
+        .parse()
+        .map_err(|error| IpcError::internal(&error))?;
+    router
+        .ready_book(
+            &library,
+            ReadyBookRequest {
+                book: id,
+                crop,
+                generation,
+            },
+        )
+        .await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn drop_ready_book(router: State<'_, ResourceRouter>, generation: String) {
+    if let Ok(generation) = generation.parse().inspect_err(|error| {
+        tracing::debug!(%error, "drop a ready book without a valid generation");
+    }) {
+        router.drop_ready_book(generation);
+    }
 }
 
 #[tauri::command]

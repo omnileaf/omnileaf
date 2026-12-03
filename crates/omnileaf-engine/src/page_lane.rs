@@ -144,8 +144,8 @@ impl PageLane {
     }
 
     /// Queues the reading of page sizes behind everything else, never replaced by later reading ahead.
-    pub(crate) fn read_sizes(&self, job: Job) {
-        self.0.queue(|queue| queue.size_reads.push_back(job));
+    pub(crate) fn read_sizes(&self, jobs: Vec<Job>) {
+        self.0.queue(|queue| queue.size_reads.extend(jobs));
     }
 
     /// Replaces the reading ahead still waiting with `jobs`, so it always follows the page read last.
