@@ -10,7 +10,7 @@ import {
   SCREENSHOT_MODE_SHORTCUT,
   turnOnScreenshotMode,
 } from "./screenshot-mode-names.ts";
-import { serveSampleArt } from "./screens.ts";
+import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
 
 const RENAME = /^Rename/;
 const SAMPLE_TAG = "Letters";
@@ -74,6 +74,40 @@ function walkOn(platform: Platform): void {
     });
   });
 
+  test.describe("with a tag deletion still pending", () => {
+    const reached = Promise.withResolvers<string>();
+    const deleted = Promise.withResolvers<[]>();
+    test.use({
+      backend: {
+        ...backendOn(platform),
+        removeLibraryTag: (tag) => {
+          reached.resolve(tag);
+          return deleted.promise;
+        },
+      },
+    });
+
+    test("offers Undo under a stand-in if the deletion finishes in Screenshot mode", async ({
+      page,
+    }) => {
+      await openTags(page);
+      await page
+        .getByRole("button", { name: `Delete ${SAMPLE_TAG}`, exact: true })
+        .first()
+        .click();
+      expect(await reached.promise).toBe(SAMPLE_TAG);
+
+      await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      deleted.resolve([]);
+      await settleOnceAnswered(page);
+
+      await expect(page.getByText(/^Tag \d+ deleted$/)).toBeVisible();
+      await expect(
+        page.getByText(`${SAMPLE_TAG} deleted`, { exact: true }),
+      ).toHaveCount(0);
+    });
+  });
+
   test("renaming a tag closes as it's turned on", async ({ page }) => {
     await openTags(page);
     await page
@@ -86,6 +120,37 @@ function walkOn(platform: Platform): void {
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectNothingReal(page, "the tags once turned on", NAMES_AND_TAGS);
+  });
+
+  test("a retained reorder announcement switches to a stand-in", async ({
+    page,
+  }) => {
+    await openTabs(page);
+    await categoryMenu(page, SAMPLE_CATEGORY).click();
+    await page.getByRole("menuitem", { name: "Move up", exact: true }).click();
+    const announcement = page
+      .getByRole("status")
+      .filter({ hasText: /moved up/ });
+    await expect(announcement).toContainText(SAMPLE_CATEGORY);
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(announcement).toContainText(/Category \d+ moved up/);
+  });
+
+  test("an open delete dialog switches its category to a stand-in", async ({
+    page,
+  }) => {
+    await openTabs(page);
+    await categoryMenu(page, SAMPLE_CATEGORY).click();
+    await page.getByRole("menuitem", { name: /^Delete/ }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(SAMPLE_CATEGORY);
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(dialog).toContainText(/Category \d+/);
+    await expectNothingReal(page, "the delete dialog", REAL_NAMES);
   });
 
   test("renaming a category closes as it's turned on", async ({ page }) => {

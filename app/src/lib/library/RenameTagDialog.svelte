@@ -12,10 +12,12 @@
 
   let {
     tag,
+    usesStandIns = false,
     onRename,
     onClose,
   }: {
     tag: Pick<ShownTag, "name" | "label"> | undefined;
+    usesStandIns?: boolean;
     onRename: (tag: string, to: string) => void;
     onClose: () => void;
   } = $props();
@@ -35,7 +37,7 @@
 
 <Dialog.Root
   bind:open={
-    () => tag !== undefined,
+    () => !usesStandIns && tag !== undefined,
     (isOpen: boolean) => {
       if (!isOpen) {
         onClose();
@@ -49,57 +51,59 @@
     onDismiss={onClose}
   >
     {#snippet children(view)}
-      <div
-        class={[
-          "flex flex-col gap-md",
-          view === "wide" ? "" : "px-sheet-inline pbs-md pbe-sheet-bottom",
-        ]}
-      >
-        <DialogTitle class="text-title font-bold">
-          {m.manage_tags_rename({ tag: tag?.label ?? "" })}
-        </DialogTitle>
-        <label for={fieldId} class="text-detail font-medium">
-          {m.manage_tags_tag()}
-        </label>
-        <Input
-          id={fieldId}
-          value={typed}
-          oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-            typed = event.currentTarget.value;
-          }}
-          onkeydown={(event: KeyboardEvent) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              rename();
-            }
-          }}
-          class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
-        />
-        <div class="flex gap-sm">
-          <DialogActionPair>
-            {#snippet cancel()}
-              <Button
-                type="button"
-                look="dialog-secondary"
-                class="flex-1"
-                onclick={onClose}
-              >
-                {m.library_cancel()}
-              </Button>
-            {/snippet}
-            {#snippet confirm()}
-              <Button
-                type="button"
-                look="dialog-primary"
-                class="flex-1"
-                onclick={rename}
-              >
-                {m.manage_tags_rename_action()}
-              </Button>
-            {/snippet}
-          </DialogActionPair>
+      {#if !usesStandIns}
+        <div
+          class={[
+            "flex flex-col gap-md",
+            view === "wide" ? "" : "px-sheet-inline pbs-md pbe-sheet-bottom",
+          ]}
+        >
+          <DialogTitle class="text-title font-bold">
+            {m.manage_tags_rename({ tag: tag?.label ?? "" })}
+          </DialogTitle>
+          <label for={fieldId} class="text-detail font-medium">
+            {m.manage_tags_tag()}
+          </label>
+          <Input
+            id={fieldId}
+            value={typed}
+            oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+              typed = event.currentTarget.value;
+            }}
+            onkeydown={(event: KeyboardEvent) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                rename();
+              }
+            }}
+            class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
+          />
+          <div class="flex gap-sm">
+            <DialogActionPair>
+              {#snippet cancel()}
+                <Button
+                  type="button"
+                  look="dialog-secondary"
+                  class="flex-1"
+                  onclick={onClose}
+                >
+                  {m.library_cancel()}
+                </Button>
+              {/snippet}
+              {#snippet confirm()}
+                <Button
+                  type="button"
+                  look="dialog-primary"
+                  class="flex-1"
+                  onclick={rename}
+                >
+                  {m.manage_tags_rename_action()}
+                </Button>
+              {/snippet}
+            </DialogActionPair>
+          </div>
         </div>
-      </div>
+      {/if}
     {/snippet}
   </ModalContent>
 </Dialog.Root>

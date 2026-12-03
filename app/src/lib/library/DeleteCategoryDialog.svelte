@@ -1,5 +1,6 @@
 <script lang="ts" module>
   export interface DeletedCategory {
+    readonly id: string;
     readonly name: string;
     readonly seriesCount: number | undefined;
   }
@@ -12,14 +13,18 @@
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { categoryStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+
   let {
     category,
+    usesStandIns = false,
     isBusy,
     onDelete,
     onCancel,
     onCloseAutoFocus,
   }: {
     category: DeletedCategory | undefined;
+    usesStandIns?: boolean;
     isBusy: boolean;
     onDelete: () => void;
     onCancel: () => void;
@@ -27,7 +32,13 @@
   } = $props();
 
   const shown = lastShown(() => category);
-  const name = $derived(shown.current?.name ?? "");
+  const name = $derived.by(() => {
+    const category = shown.current;
+    if (category === undefined) {
+      return "";
+    }
+    return usesStandIns ? categoryStandIn(category.id) : category.name;
+  });
   const seriesCount = $derived(shown.current?.seriesCount);
 </script>
 

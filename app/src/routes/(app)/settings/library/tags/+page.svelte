@@ -24,6 +24,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { tagStandIns } from "#lib/screenshot-mode/stand-ins.ts";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
@@ -89,7 +90,8 @@
     await loadTags();
   }
 
-  async function remove({ name: tag, label }: ShownTag): Promise<void> {
+  async function remove({ name: tag }: ShownTag): Promise<void> {
+    const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
       reportError(removed.error);
@@ -97,7 +99,9 @@
     }
     tags = tags.filter((one) => one.name !== tag);
     notices.offerUndo({
-      title: m.manage_tags_deleted({ tag: label }),
+      title: m.manage_tags_deleted({
+        tag: screenshotMode.isOn ? standIn : tag,
+      }),
       undo: () => {
         void commands
           .labelSeries(removed.data, {
@@ -302,6 +306,7 @@
     {/if}
   </div>
   <RenameTagDialog
+    usesStandIns={screenshotMode.isOn}
     tag={renamed}
     onRename={(tag: string, to: string) => {
       void rename(tag, to);
