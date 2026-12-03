@@ -162,6 +162,7 @@
   const longPress = new LongPress();
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
+  let fittedIconOnlyFor: BookId | undefined = $state();
   const listedRows: readonly ChapterRow[] = $derived(
     rows === "chapterRuns"
       ? chapterRuns(books)
@@ -284,26 +285,31 @@
     return Math.min(Math.max(measured, REVEALED_PX), CAPSULE_WIDEST_REVEAL_PX);
   }
 
-  function fittedRevealPx(row: HTMLElement): number | undefined {
-    const action = swipeActionOf(row);
-    const panel = action?.parentElement;
-    if (action === undefined || panel == null) {
-      return undefined;
-    }
-    const fitted = unwrappedWidthOf(action) + inlinePaddingOf(panel);
-    return Math.min(fitted, row.offsetWidth * FITTED_WIDEST_SHARE);
-  }
-
   async function fitRevealToAction(
     book: SeriesBook,
     side: SwipeSide,
     row: HTMLElement,
   ): Promise<void> {
+    fittedIconOnlyFor = undefined;
     await tick();
-    const revealPx = fittedRevealPx(row);
-    if (revealPx !== undefined && swipe.isRevealed(book.id)) {
-      swipe.reveal(book.id, side, row, fixedAction(revealPx));
+    const action = swipeActionOf(row);
+    const panel = action?.parentElement;
+    if (action === undefined || panel == null || !swipe.isRevealed(book.id)) {
+      return;
     }
+
+    const fitted = unwrappedWidthOf(action) + inlinePaddingOf(panel);
+    const revealPx = Math.min(fitted, row.offsetWidth * FITTED_WIDEST_SHARE);
+    const { inlineSize } = panel.style;
+    panel.style.inlineSize = `${String(revealPx)}px`;
+    if (
+      action.offsetHeight > row.offsetHeight ||
+      action.scrollWidth > action.clientWidth
+    ) {
+      fittedIconOnlyFor = book.id;
+    }
+    panel.style.inlineSize = inlineSize;
+    swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
   function releasePress(): void {
@@ -392,6 +398,7 @@
     {@const isCapsule = swipeOpening === "capsule" && action === "markRead"}
     {@const restsFitted =
       swipeOpening === "fitted" && swipe.isRevealed(book.id)}
+    {@const isFittedIconOnly = restsFitted && fittedIconOnlyFor === book.id}
     {@const swipeLook = swipeLookOf(book)}
     {@const whyAway =
       marksNotConnected && book.file.kind === "notConnected"
@@ -420,13 +427,17 @@
             look="icon"
             tabindex={swipe.isRevealed(book.id) ? 0 : -1}
             aria-hidden={!swipe.isRevealed(book.id)}
+            aria-label={isFittedIconOnly ? deed.label : undefined}
             data-swipe-action
             style={isCapsule
               ? `inline-size: ${String(Math.max(Math.abs(swipe.offsetOf(book.id)) - CAPSULE_GAP_PX, 0))}px`
               : undefined}
-            class={isCapsule
-              ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
-              : swipeLook.action}
+            class={[
+              isCapsule
+                ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
+                : swipeLook.action,
+              isFittedIconOnly && "flex-1",
+            ]}
             onclick={() => {
               tapRevealed(deed);
             }}
@@ -449,7 +460,7 @@
                 aria-hidden="true"
                 class="shrink-0"
               />
-              {#if swipeLook.showsLabel}
+              {#if swipeLook.showsLabel && !isFittedIconOnly}
                 {deed.label}
               {/if}
             </span>

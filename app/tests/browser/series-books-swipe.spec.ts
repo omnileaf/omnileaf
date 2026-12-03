@@ -24,6 +24,7 @@ const OTHER_PAGES = [37, 120] as const;
 const RESTING_INSET_PX = 24;
 const READ_BOOK = 2;
 const RAISED_TEXT_SCALE = 1.5;
+const NARROW_SHORT_SWIPE = 0.4;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
@@ -171,27 +172,29 @@ async function restingInsetsOf(
   return { icon: isBoardInset(insets.icon), words: isBoardInset(insets.words) };
 }
 
-async function wordsOutsideStrip(
+async function restingContentOutsideStrip(
   page: Page,
   index: number,
   label: string,
 ): Promise<number> {
   const row = bookRow(page, index);
   const action = row.getByRole("button", { name: label, exact: true });
-  const words = await action.evaluate((shown) => {
+  const content = await action.evaluate((button) => {
     const range = document.createRange();
-    range.selectNodeContents(shown);
-    const { left, right } = range.getBoundingClientRect();
-    return { left, right };
+    range.selectNodeContents(button);
+    const { left, right, top, bottom } = range.getBoundingClientRect();
+    return { left, right, top, bottom };
   });
   const swiped = await boxOf(row.locator("[data-swiped]"));
   const holder = await boxOf(row);
-  return swiped.x > holder.x
-    ? Math.max(holder.x - words.left, words.right - swiped.x)
-    : Math.max(
-        swiped.x + swiped.width - words.left,
-        words.right - (holder.x + holder.width),
-      );
+  const stripStart = swiped.x > holder.x ? holder.x : swiped.x + swiped.width;
+  const stripEnd = swiped.x > holder.x ? swiped.x : holder.x + holder.width;
+  return Math.max(
+    stripStart - content.left,
+    content.right - stripEnd,
+    holder.y - content.top,
+    content.bottom - (holder.y + holder.height),
+  );
 }
 
 async function swipeLeft(page: Page, index: number): Promise<void> {
@@ -526,11 +529,45 @@ test.describe(
 
         await lift(await drag(page, book, share));
 
+        if (scale === 1) {
+          await expect(
+            bookRow(page, book).getByRole("button", {
+              name: label,
+              exact: true,
+            }),
+          ).toHaveText(label);
+        }
         await expect
-          .poll(() => wordsOutsideStrip(page, book, label))
+          .poll(() => restingContentOutsideStrip(page, book, label))
           .toBeLessThanOrEqual(0);
       });
     }
+
+    test("fits the accessible Remove bookmark action in a narrow row at raised text size", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 200, height: 844 });
+      await setTextScale(page, RAISED_TEXT_SCALE);
+      await openSeries(page);
+
+      await lift(await drag(page, BOOKMARKED_BOOK, -NARROW_SHORT_SWIPE));
+      const action = bookRow(page, BOOKMARKED_BOOK).getByRole("button", {
+        name: "Remove bookmark",
+        exact: true,
+      });
+      await expect(action.locator("svg")).toBeVisible();
+
+      await expect
+        .poll(() =>
+          restingContentOutsideStrip(page, BOOKMARKED_BOOK, "Remove bookmark"),
+        )
+        .toBeLessThanOrEqual(0);
+
+      await action.tap();
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+    });
 
     test("keeps Remove bookmark inside the strip a short swipe rests open on, right to left", async ({
       page,
@@ -543,7 +580,9 @@ test.describe(
       await lift(await drag(page, BOOKMARKED_BOOK, SHORT_SWIPE));
 
       await expect
-        .poll(() => wordsOutsideStrip(page, BOOKMARKED_BOOK, "Remove bookmark"))
+        .poll(() =>
+          restingContentOutsideStrip(page, BOOKMARKED_BOOK, "Remove bookmark"),
+        )
         .toBeLessThanOrEqual(0);
     });
 
