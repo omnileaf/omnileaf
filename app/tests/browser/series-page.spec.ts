@@ -361,7 +361,7 @@ test("opens no book with the long press that starts picking", async ({
     isPrimary: true,
   });
 
-  await row.dispatchEvent("click");
+  await row.dispatchEvent("click", { detail: 1 });
 
   await expect(
     page.getByRole("heading", { level: 2, name: "1 selected" }),
@@ -1191,7 +1191,7 @@ test("starts picking books with a long press on a touch screen", async ({
     pointerType: "touch",
     isPrimary: true,
   });
-  await row.dispatchEvent("click");
+  await row.dispatchEvent("click", { detail: 1 });
 
   await expect(
     page.getByRole("checkbox", { name: `Select ${shelf.titleOf(6)}` }),

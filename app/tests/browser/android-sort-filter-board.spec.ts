@@ -105,6 +105,29 @@ test.describe(
       ).toMatchObject({ width: TOUCH_TARGET, height: TOUCH_TARGET });
     });
 
+    test("closes the sheet with its handle, named Close", async ({ page }) => {
+      const sheet = await openSheet(page);
+
+      await sheet
+        .locator("[data-sheet-handle]")
+        .and(sheet.getByRole("button", { name: "Close", exact: true }))
+        .click();
+
+      await expect(sheet).toBeHidden();
+    });
+
+    test("names the order button by the order alone", async ({ page }) => {
+      const sheet = await openSheet(page);
+
+      await sheet
+        .getByRole("button", { name: "Order: A to Z", exact: true })
+        .click();
+
+      await expect(
+        sheet.getByRole("button", { name: "Order: Z to A", exact: true }),
+      ).toBeVisible();
+    });
+
     test("draws the order button as an unfilled outline round Material's one swap arrow", async ({
       page,
     }) => {
@@ -197,6 +220,11 @@ const FILTERED = {
 };
 const CLEAR_ALL_HEIGHT = 40;
 const CLEAR_ALL_FROM_EDGE = 4;
+const BADGE = 16;
+const BADGE_FROM_END = 4;
+const BADGE_FROM_TOP = 6;
+const BADGE_TYPE = "11px";
+const BADGE_WEIGHT = "500";
 const ACTION_HEIGHT = 40;
 const ACTION_TYPE = "14px";
 const ACTION_ICON = 20;
@@ -275,8 +303,59 @@ test.describe(
       const chips = await openLibrary(page);
 
       await expect(
-        chips.getByRole("button", { name: /more filter/ }),
+        chips.getByRole("button", { name: /^\d+ more:/ }),
       ).toHaveText("+1");
+    });
+
+    test("names a chip's cross for the filter it removes", async ({ page }) => {
+      const chips = await openLibrary(page);
+
+      await expect(
+        chips.getByRole("button", {
+          name: "Remove the Japanese filter",
+          exact: true,
+        }),
+      ).toBeVisible();
+    });
+
+    test("names the +1 chip by its count, the filter it holds and what it opens", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+
+      await expect(
+        chips.getByRole("button", {
+          name: "1 more: Quick reads. Opens Sort and filter",
+          exact: true,
+        }),
+      ).toHaveText("+1");
+    });
+
+    test("counts the filters on in Material's 16px error badge, 4px in from the button's end and 6px down from its top", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const button = page.getByRole("button", {
+        name: "Sort and filter, 3 filters on",
+      });
+      const badge = button.getByText("3", { exact: true });
+
+      const [buttonBox, badgeBox, fill, text] = await Promise.all([
+        boxOf(button),
+        boxOf(badge),
+        tokenColour(page, "--native-color-bar-badge"),
+        tokenColour(page, "--native-color-on-bar-badge"),
+      ]);
+
+      expect([badgeBox.width, badgeBox.height]).toEqual([BADGE, BADGE]);
+      expect(
+        buttonBox.x + buttonBox.width - (badgeBox.x + badgeBox.width),
+      ).toBeCloseTo(BADGE_FROM_END, 0);
+      expect(badgeBox.y - buttonBox.y).toBeCloseTo(BADGE_FROM_TOP, 0);
+      await expect(badge).toHaveCSS("background-color", fill);
+      await expect(badge).toHaveCSS("color", text);
+      await expect(badge).toHaveCSS("font-size", BADGE_TYPE);
+      await expect(badge).toHaveCSS("font-weight", BADGE_WEIGHT);
     });
   },
 );

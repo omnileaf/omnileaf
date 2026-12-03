@@ -1,6 +1,6 @@
 import type { NumberRange, SeriesBook } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 import {
   bookWords,
   missingVolumeNumbers,
@@ -38,9 +38,7 @@ function whereAway(away: readonly SeriesBook[], awayCount: number): string {
       volumes: missingVolumeNumbers(volumes),
     });
   }
-  const names = new Intl.ListFormat(getLocale(), {
-    type: "conjunction",
-  }).format(away.map(bookWords));
+  const names = joinedList(away.map(bookWords));
   return m.series_away_named({ count: awayCount, names });
 }
 

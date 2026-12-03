@@ -122,7 +122,7 @@ test("lists every missing run", () => {
       { first: 5, last: 6 },
       { first: 9, last: 12 },
     ]),
-  ).toBe("2, 5, 6, and 9–12");
+  ).toBe("2, 5, 6 and 9–12");
 });
 
 test("names a run of chapters by its first and last chapter", () => {

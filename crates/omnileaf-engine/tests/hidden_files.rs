@@ -88,7 +88,7 @@ impl Hiding {
 
     async fn add_later(&self, folder: &ScratchFolder) -> FolderScan {
         self.library()
-            .add_folder(folder.path().to_path_buf(), |_| {})
+            .add_folder(folder.path().to_path_buf())
             .await
             .unwrap()
     }

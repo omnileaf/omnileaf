@@ -34,8 +34,9 @@ export class LongPress {
   }
 
   clicked(event: MouseEvent): void {
-    if (this.#wasHeld) {
-      this.#wasHeld = false;
+    const endsHold = this.#wasHeld && event.detail > 0;
+    this.#wasHeld = false;
+    if (endsHold) {
       event.preventDefault();
       event.stopPropagation();
     }

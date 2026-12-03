@@ -3,6 +3,8 @@ const HEADER =
 
 export const BADGE_LOOKS = {
   count: "rounded-label-badge bg-accent font-medium text-on-accent",
+  "android-count":
+    "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-native-count-badge/native-count-badge font-medium tracking-native-count-badge text-on-danger tabular-nums block-lg min-inline-lg",
   condition:
     "inline-flex shrink-0 items-center gap-xs rounded-full bg-accent-soft text-detail font-semibold",
   filter:

@@ -201,7 +201,7 @@ impl Library {
         let mut scans = Vec::with_capacity(folders.len());
         let mut first_failure = None;
         for folder in folders {
-            match self.add_folder(folder, |_| {}).await {
+            match self.add_folder(folder).await {
                 Ok(scan) => scans.push(scan),
                 Err(error) => {
                     first_failure.get_or_insert(error);

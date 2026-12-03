@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { volumeProgressOf, volumeTileMeta } from "./volume-tile-words.ts";
+import {
+  volumeProgressOf,
+  volumeTileMeta,
+  volumeTileTitle,
+} from "./volume-tile-words.ts";
 
 test("calls a volume read once every chapter in it is", () => {
   const meta = volumeTileMeta({ bookCount: 8, readCount: 8, startedCount: 8 });
@@ -40,4 +44,8 @@ test("draws no progress for a volume not started or already read", () => {
   ];
 
   expect(drawn).toEqual([undefined, undefined]);
+});
+
+test("titles a volume tile by its number", () => {
+  expect(volumeTileTitle(12)).toBe("Volume 12");
 });

@@ -93,7 +93,7 @@ async fn names_the_library_s_series_and_folders_by_their_stand_ins() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 

@@ -65,7 +65,7 @@ async fn tells_of_a_page_bookmarked() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let series = library
@@ -97,7 +97,7 @@ async fn tells_of_a_series_whose_details_were_edited() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let series = library
@@ -134,7 +134,7 @@ async fn tells_of_a_series_labelled() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let series = library
@@ -170,7 +170,7 @@ async fn tells_of_a_folder_added() {
     let mut changes = library.changes();
 
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -189,7 +189,7 @@ async fn tells_of_a_bookmarked_folder_that_moved() {
         path: before.clone(),
         bookmark: AppleBookmark::new(b"bookmark picked in Files".to_vec()),
     };
-    library.add_folder(picked, |_| {}).await.unwrap();
+    library.add_folder(picked).await.unwrap();
     fs::rename(&before, &after).unwrap();
     let mut changes = library.changes();
     caught_up(&mut changes).await;
@@ -216,7 +216,7 @@ async fn tells_of_a_bookmarked_folder_it_can_no_longer_reach() {
         path: comics.path().to_path_buf(),
         bookmark: AppleBookmark::new(b"bookmark picked in Files".to_vec()),
     };
-    library.add_folder(picked, |_| {}).await.unwrap();
+    library.add_folder(picked).await.unwrap();
     let mut changes = library.changes();
     caught_up(&mut changes).await;
 
@@ -239,7 +239,7 @@ async fn tells_of_nothing_when_only_a_bookmark_was_made_again() {
         path: comics.path().to_path_buf(),
         bookmark: AppleBookmark::new(b"bookmark picked in Files".to_vec()),
     };
-    library.add_folder(picked, |_| {}).await.unwrap();
+    library.add_folder(picked).await.unwrap();
     let mut changes = library.changes();
     caught_up(&mut changes).await;
     let same_place = comics.path().to_path_buf();
@@ -265,7 +265,7 @@ async fn tells_of_every_change_close_together_once() {
     let library = open(home.path()).await;
     let mut changes = library.changes();
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     library.set_language("sv".parse().unwrap()).await.unwrap();
@@ -320,7 +320,7 @@ async fn tells_of_a_folder_removed() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
@@ -338,7 +338,7 @@ async fn tells_of_a_rescan_that_found_a_book_gone() {
     write_books(comics.path(), 2);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
@@ -357,7 +357,7 @@ async fn tells_of_a_rescan_that_found_a_book_added() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
@@ -376,7 +376,7 @@ async fn tells_of_nothing_after_a_rescan_that_found_nothing_changed() {
     write_books(comics.path(), 1);
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
@@ -398,7 +398,7 @@ async fn tells_of_a_change_made_after_the_last_one_told() {
     caught_up(&mut changes).await;
 
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -425,7 +425,7 @@ async fn tells_of_a_folder_found_where_it_moved() {
     let comics = shelf.path().join("Comics");
     write_books(&comics, 1);
     let library = open(home.path()).await;
-    library.add_folder(comics.clone(), |_| {}).await.unwrap();
+    library.add_folder(comics.clone()).await.unwrap();
     let id = library
         .folders(None)
         .await

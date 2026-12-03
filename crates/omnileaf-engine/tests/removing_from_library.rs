@@ -11,13 +11,14 @@ mod books;
 )]
 mod scanned;
 mod support;
+mod tree_of_folder;
 
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     pin::pin,
-    sync::{Arc, mpsc},
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
@@ -25,16 +26,18 @@ use books::write_book;
 use omnileaf_db::{Config, Database, catalog::removed_among, rusqlite::Connection, store::Store};
 use omnileaf_engine::{
     BookId, BookReading, DetailEdits, FileChanges, FileFate, LIBRARY_CHANGES_GATHERED_FOR, Library,
-    LibraryChanges, LibraryListing, RemovalReport, RemovalTarget, RescanOutcome, ScanProgress,
-    SeriesBookListing, SeriesId,
+    LibraryChanges, LibraryListing, RemovalReport, RemovalTarget, RescanOutcome, SeriesBookListing,
+    SeriesId,
 };
 use omnileaf_sync_proto::ProfileId;
 use scanned::{Scanned, owned};
 use support::{FixedClock, ScratchFolder};
-use tokio::{sync::oneshot, time::timeout};
+use tokio::time::timeout;
+use tree_of_folder::TreeOfFolder;
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
+const TREE_FOLDER: &str = "Comics";
 const DATABASE_FILE: &str = "library.sqlite";
 const LONG_ENOUGH_TO_REMOVE: Duration = Duration::from_millis(300);
 const CHANGED_AT: Duration = Duration::from_secs(1_800_000_001);
@@ -121,7 +124,7 @@ impl Removing {
     async fn add_folder_again(&self) {
         self.scanned
             .library
-            .add_folder(self.comics.path().to_path_buf(), |_| {})
+            .add_folder(self.comics.path().to_path_buf())
             .await
             .unwrap();
     }
@@ -538,7 +541,7 @@ async fn a_rescan_of_another_folder_does_not_clear_markers_of_books_it_does_not_
     write_book(&other.path().join("Sample Series 03").join("v01.cbz"), 7);
     let library = &linked.scanned.library;
     library
-        .add_folder(other.path().to_path_buf(), |_| {})
+        .add_folder(other.path().to_path_buf())
         .await
         .unwrap();
     let other_id = library
@@ -570,7 +573,7 @@ async fn adding_a_folder_clears_only_the_markers_of_the_books_it_holds() {
     linked.mark_removed(held).await;
 
     library
-        .add_folder(other.comics.path().to_path_buf(), |_| {})
+        .add_folder(other.comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -587,37 +590,29 @@ async fn removing_waits_for_a_running_scan_then_removes_what_it_recorded() {
         }
     }
     let home = ScratchFolder::new("remove-waits-home");
+    let tree = TreeOfFolder::over(ScratchFolder::new("remove-waits-tree"), TREE_FOLDER);
+    let in_tree = tree.scratch.path().join(TREE_FOLDER);
+    write_book(&in_tree.join(SERIES_01).join("v01.cbz"), 1);
+    write_book(&in_tree.join(SERIES_01).join("v02.cbz"), 2);
+    write_book(&in_tree.join(SERIES_02).join("v01.cbz"), 3);
     let library = Arc::new(
         Library::open(home.path().to_path_buf(), FixedClock)
             .await
-            .unwrap(),
+            .unwrap()
+            .reading_trees_with(tree.opener()),
     );
-    let (started, scan_started) = oneshot::channel();
-    let (release, released) = mpsc::channel::<()>();
-    let comics = reference.comics.path().to_path_buf();
-    let scanning = tokio::spawn({
+    let mut held = tree.hold_the_next_open();
+    let mut scanning = tokio::spawn({
         let library = Arc::clone(&library);
-        async move {
-            let mut pause = Some((started, released));
-            library
-                .add_folder(comics, move |step| {
-                    if let (ScanProgress::Adding { .. }, Some((started, released))) =
-                        (&step, pause.take())
-                    {
-                        started.send(()).unwrap();
-                        released.recv().unwrap();
-                    }
-                })
-                .await
-                .unwrap()
-        }
+        let folder = tree.locator();
+        async move { library.add_folder(folder).await }
     });
-    scan_started.await.unwrap();
+    held.reached(&mut scanning).await;
     let mut removal = pin!(library.remove_from_library(&targets, FileFate::keep()));
     let waited = timeout(LONG_ENOUGH_TO_REMOVE, removal.as_mut()).await;
 
-    release.send(()).unwrap();
-    let scan = scanning.await.unwrap();
+    held.release();
+    let scan = scanning.await.unwrap().unwrap();
     let report = removal.await.unwrap();
 
     assert!(waited.is_err());
