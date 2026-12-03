@@ -69,13 +69,15 @@ test.describe(
     test("lists Bookmark between Mark and Select", async ({ page }) => {
       const sheet = await openSheetOf(page, PLAIN_BOOK);
 
-      await expect(sheet.getByRole("button")).toHaveText([
-        /^\s*Mark read$/,
-        /^\s*Bookmark$/,
-        /^\s*Select$/,
-        /^\s*Show the file$/,
-        /^\s*Delete$/,
-      ]);
+      await expect(sheet.locator("button:not([data-sheet-handle])")).toHaveText(
+        [
+          /^\s*Mark read$/,
+          /^\s*Bookmark$/,
+          /^\s*Select$/,
+          /^\s*Show the file$/,
+          /^\s*Delete$/,
+        ],
+      );
     });
 
     test("bookmarks that book and closes the sheet", async ({ page }) => {

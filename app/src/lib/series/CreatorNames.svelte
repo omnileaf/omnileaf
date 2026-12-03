@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { SeriesCreator } from "#lib/ipc/bindings.ts";
+  import { unitList } from "#lib/language/unit-list.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
-  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import CreatorName from "./CreatorName.svelte";
 
@@ -27,7 +27,7 @@
     isPhone(platform, width.current) ? PHONE_LINK : TODAYS_LINK,
   );
   const parts = $derived(
-    new Intl.ListFormat(getLocale(), { type: "unit", style: "short" })
+    unitList()
       .formatToParts(names)
       .map((part, index) => ({ ...part, index })),
   );

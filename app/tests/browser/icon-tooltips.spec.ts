@@ -376,7 +376,7 @@ async function liftFingerFrom(action: Locator): Promise<void> {
     pointerType: "touch",
     isPrimary: true,
   });
-  await action.dispatchEvent("click");
+  await action.dispatchEvent("click", { detail: 1 });
 }
 
 for (const { screen, backend, reach, label, isShownOn } of ICON_ACTIONS) {

@@ -28,7 +28,7 @@ impl Labelled {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
             .await
             .unwrap();
         let series = library

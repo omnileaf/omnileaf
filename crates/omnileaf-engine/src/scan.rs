@@ -22,9 +22,8 @@ use crate::{
     unreadable_book::UnreadableBook,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(tag = "stage", rename_all = "camelCase")]
-pub enum ScanProgress {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ScanProgress {
     Adding { name: String, location: String },
     Finding { found: u32 },
     Reading { scanned: u32, total: u32 },

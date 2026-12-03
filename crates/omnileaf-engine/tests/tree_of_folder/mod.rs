@@ -11,21 +11,26 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, Instant, SystemTime},
 };
 
-use omnileaf_engine::OpenTree;
+use omnileaf_engine::{AndroidTree, OpenTree, RootLocator, TreeUri};
 use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
 use omnileaf_testkit::{
     Deadline, GENERATED_LIBRARY_NAME, GeneratedLibrary, InFlight, SAMPLE_LIBRARY_NAME,
     write_generated_library, write_sample_library,
 };
 
+use tokio::{sync::oneshot, task::JoinHandle};
+
 use crate::support::ScratchFolder;
 
 const ARCHIVE_EXTENSION: &str = "cbz";
+const TREE_URI: &str = "content://documents.test/tree/primary%3ADocuments%2FComics";
+const TREE_LOCATION: &str = "Internal storage › Documents";
 const A_PAIR: u64 = 2;
 
 pub(crate) struct TreeOfFolder {
@@ -36,6 +41,30 @@ pub(crate) struct TreeOfFolder {
     open: InFlight,
     open_costs: OpenCosts,
     is_lost: AtomicBool,
+    held_open: Mutex<Option<HeldOpen>>,
+}
+
+struct HeldOpen {
+    reached: oneshot::Sender<()>,
+    released: mpsc::Receiver<()>,
+}
+
+pub(crate) struct OpenHold {
+    reached: oneshot::Receiver<()>,
+    release: mpsc::Sender<()>,
+}
+
+impl OpenHold {
+    pub(crate) async fn reached<Scanned: fmt::Debug>(&mut self, scan: &mut JoinHandle<Scanned>) {
+        tokio::select! {
+            reached = &mut self.reached => reached.unwrap(),
+            ended = scan => panic!("the scan ended before its first open: {ended:?}"),
+        }
+    }
+
+    pub(crate) fn release(self) {
+        drop(self.release);
+    }
 }
 
 #[derive(Default)]
@@ -159,7 +188,37 @@ impl TreeOfFolder {
             open: InFlight::new(),
             open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
+            held_open: Mutex::new(None),
         })
+    }
+
+    pub(crate) fn over(scratch: ScratchFolder, name: &'static str) -> Arc<Self> {
+        let library = WrittenLibrary {
+            name,
+            files: Vec::new(),
+        };
+        Self::holding(scratch, library, Opening::Immediately)
+    }
+
+    pub(crate) fn locator(&self) -> RootLocator {
+        RootLocator::AndroidTree(
+            AndroidTree::new(
+                TreeUri::parse(TREE_URI.to_owned()).unwrap(),
+                self.library.name.to_owned(),
+                TREE_LOCATION.to_owned(),
+            )
+            .unwrap(),
+        )
+    }
+
+    pub(crate) fn hold_the_next_open(&self) -> OpenHold {
+        let (reached, has_reached) = oneshot::channel();
+        let (release, released) = mpsc::channel();
+        *self.held_open.lock().unwrap() = Some(HeldOpen { reached, released });
+        OpenHold {
+            reached: has_reached,
+            release,
+        }
     }
 
     pub(crate) fn lose_access(&self) {
@@ -214,6 +273,11 @@ impl TreeOfFolder {
     }
 
     fn wait_to_open(&self) -> io::Result<()> {
+        let held = self.held_open.lock().unwrap().take();
+        if let Some(held) = held {
+            held.reached.send(()).unwrap();
+            let _ = held.released.recv();
+        }
         match self.pacing {
             Pacing::Immediately => Ok(()),
             Pacing::After(latency) => {

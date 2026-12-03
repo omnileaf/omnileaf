@@ -92,7 +92,7 @@ async fn makes_a_cold_cover_thumbnail_from_a_typical_colour_scan_within_30_ms_at
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(FOLDER), |_| {})
+        .add_folder(comics.path().join(FOLDER))
         .await
         .unwrap();
     let covers = cover_paths(&library).await;

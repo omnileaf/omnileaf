@@ -260,7 +260,7 @@ async fn chooses_a_tree_already_linked_by_making_it_the_home_folder() {
     let trees = TreeOfFolder::new("tree-home-linked-comics");
     let library = open_reading(app_storage.path(), &trees).await;
     library
-        .add_folder(RootLocator::AndroidTree(tree(COMICS_TREE)), |_| {})
+        .add_folder(RootLocator::AndroidTree(tree(COMICS_TREE)))
         .await
         .unwrap();
     let linked = folder_of(&library, FolderKind::Linked).await.unwrap();

@@ -1,8 +1,9 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 
+import { TEXT_SCALE } from "./text-scale.svelte.ts";
+
 const DEFAULT_SYSTEM_BODY = 17;
 const LARGEST_TEXT_SCALE = 2;
-const TEXT_SCALE = "--text-scale";
 const PROBE = "[data-system-text-size]";
 /** Reads as the default size where WebKit ignores the system font keyword, and stays painted since WebKit reports no resize of hidden content. */
 const PROBE_STYLE = `font-size: ${String(DEFAULT_SYSTEM_BODY)}px; font: -apple-system-body; position: fixed; inset-block-start: 0; color: transparent; pointer-events: none;`;

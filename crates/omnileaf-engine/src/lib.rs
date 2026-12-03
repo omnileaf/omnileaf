@@ -200,7 +200,8 @@ pub use rescan_conditions::{
 pub use resource::Resource;
 pub use resource_router::{ResourceRouter, ResourceRouterError};
 pub use saved_report::{SavedPlace, SavedProblemReport, folder_shown};
-pub use scan::{FolderScan, ScanProgress};
+pub use scan::FolderScan;
+pub(crate) use scan::ScanProgress;
 pub use series_details::{
     DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
     SourcedLanguage, SourcedYear,

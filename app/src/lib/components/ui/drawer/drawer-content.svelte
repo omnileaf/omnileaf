@@ -5,12 +5,15 @@
     type WithoutChildrenOrChild,
   } from "bits-ui";
   import type { Snippet } from "svelte";
+  import { tabbable } from "tabbable";
 
   import { cn } from "#lib/components/cn.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { m } from "#lib/paraglide/messages.js";
 
   import {
     type SheetBackdrop,
@@ -28,6 +31,7 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
+    onOpenAutoFocus,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
@@ -39,7 +43,30 @@
     children: Snippet;
   } = $props();
 
-  const look = sheetLook(currentPlatform());
+  const HANDLE =
+    "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
+
+  const platform = currentPlatform();
+  const look = sheetLook(platform);
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  let handle = $state<HTMLElement | null>(null);
+  const handleControl = $derived(
+    isAndroidPhone
+      ? {
+          type: "button",
+          "aria-label": m.sheet_close(),
+          onclick: onDismiss,
+          class: cn(
+            HANDLE,
+            look.handle,
+            "native-target focus-visible:focus-ring",
+          ),
+        }
+      : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
+  );
 
   const drag = new SheetDrag(() => {
     onDismiss();
@@ -54,6 +81,23 @@
       .filter((part) => part !== undefined)
       .join("; ") || undefined,
   );
+
+  function focusFirstControl(event: Event): void {
+    onOpenAutoFocus?.(event);
+    if (!isAndroidPhone || event.defaultPrevented) {
+      return;
+    }
+    event.preventDefault();
+    requestAnimationFrame(() => {
+      const sheet = ref;
+      if (sheet === null || sheet.contains(document.activeElement)) {
+        return;
+      }
+      (tabbable(sheet).find((control) => control !== handle) ?? sheet).focus({
+        preventScroll: true,
+      });
+    });
+  }
 
   function sheetOf(event: PointerEvent): HTMLElement | undefined {
     return event.currentTarget instanceof HTMLElement
@@ -112,16 +156,15 @@
     onpointercancel={() => {
       drag.cancelled();
     }}
+    onOpenAutoFocus={focusFirstControl}
     {...restProps}
   >
-    <span
-      aria-hidden="true"
+    <svelte:element
+      this={isAndroidPhone ? "button" : "span"}
+      bind:this={handle}
       data-sheet-handle
-      class={cn(
-        "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle",
-        look.handle,
-      )}
-    ></span>
+      {...handleControl}
+    ></svelte:element>
     {@render children()}
   </DialogPrimitive.Content>
 </DialogPrimitive.Portal>

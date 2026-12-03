@@ -282,6 +282,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   openingPageShown: () => null,
   watchSystemBoldText: () => null,
   watchSystemReducedMotion: () => null,
+  watchSystemFontScale: () => null,
   systemClock: () => "followsLanguage",
   appLock: () => {
     throw new CommandFailure({
@@ -403,6 +404,19 @@ export async function setTextScale(page: Page, scale: number): Promise<void> {
     },
     `:root { --text-scale: ${String(scale)} !important; }`,
   );
+}
+
+/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
+export async function zoomTextLikeAndroid(
+  page: Page,
+  scale: number,
+): Promise<void> {
+  await page.evaluate((systemScale) => {
+    const root = document.documentElement.style;
+    root.setProperty("--system-font-scale", String(systemScale));
+    root.fontSize = `${String(systemScale * 100)}%`;
+  }, scale);
+  await framesPassed(page);
 }
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
@@ -540,16 +554,17 @@ export async function boxOf(locator: Locator): Promise<Box> {
 export async function selectByLongPress(
   page: Page,
   card: Locator,
+  releaseAfterMs = 0,
 ): Promise<void> {
   await page.clock.install();
   await card
     .getByRole("link")
     .first()
     .dispatchEvent("pointerdown", LONG_PRESS_TOUCH);
-  await page.clock.runFor(LONGEST_PRESS_MS);
+  await page.clock.runFor(LONGEST_PRESS_MS + releaseAfterMs);
   const picked = card.getByRole("checkbox");
   await picked.dispatchEvent("pointerup", LONG_PRESS_TOUCH);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
 }
 
 export async function lengthOf(

@@ -7,6 +7,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { ReadMark, SeriesOverview } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { marksHeroBar } from "#lib/page/page-marks.ts";
   import {
     currentPlatform,
     hasTopTabBar,
@@ -87,7 +88,7 @@
 
 <header
   bind:clientHeight={height}
-  data-hero-bar
+  {@attach marksHeroBar}
   class={[
     "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end motion-safe:transition-colors motion-safe:duration-fade while-picking:invisible",
     barBlock,
