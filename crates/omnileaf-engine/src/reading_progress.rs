@@ -493,7 +493,6 @@ impl Keeper {
     }
 
     async fn restore_undo(&mut self, write: UndoWrite) -> Result<RestoredChange, Error> {
-        // Applying earlier page reports first keeps Undo independent of autosave timing.
         let pending = self.pending();
         let has_pending = !pending.reached.is_empty();
         let outcome = write.run(&self.store, |writer| pending.write(writer)).await;
