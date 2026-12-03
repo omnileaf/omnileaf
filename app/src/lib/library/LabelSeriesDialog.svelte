@@ -22,7 +22,10 @@
   import { m } from "#lib/paraglide/messages.js";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+
   import { AndroidPhone } from "./android-phone.svelte";
+  import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import { focusFieldWhenNothingToPick } from "./label-focus";
   import type { LabelsFrom } from "./series-selection";
   import {
@@ -63,6 +66,10 @@
   let sheet = $state<HTMLElement | null>(null);
 
   const android = new AndroidPhone();
+  const screenshotMode = getScreenshotMode();
+  const names = $derived(
+    screenshotMode.isOn ? standInLabelNames(labels) : REAL_LABEL_NAMES,
+  );
   const suggestedLabelId = $props.id();
   const actionOrder = alertLook(currentPlatform()).actionOrder;
   const count = $derived(series.length);
@@ -259,12 +266,12 @@
                   }
                   indeterminate={choice === "some"}
                   aria-label={choice === "some"
-                    ? `${category.name} ${m.library_in_some({ holding, count })}`
-                    : category.name}
+                    ? `${names.category(category)} ${m.library_in_some({ holding, count })}`
+                    : names.category(category)}
                 />
                 <span class="flex flex-1 flex-col">
                   <span class={titleClass(view === "wide")}>
-                    {category.name}
+                    {names.category(category)}
                   </span>
                   {#if choice === "some"}
                     <span
@@ -374,7 +381,7 @@
                   ]}
                 >
                   <span class="flex gap-xs min-inline-none">
-                    <span class="truncate">{tag}</span>
+                    <span class="truncate">{names.tag(tag)}</span>
                     {#if holding < count}
                       <span class="shrink-0">
                         {m.library_tag_holding({ holding, count })}
@@ -384,7 +391,7 @@
                   <Button
                     type="button"
                     look="icon"
-                    aria-label={m.library_remove_tag({ tag })}
+                    aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
                       removeTag(tag);
@@ -426,7 +433,9 @@
                   <Button
                     type="button"
                     look="outline"
-                    aria-label={m.library_add_named_tag({ tag })}
+                    aria-label={m.library_add_named_tag({
+                      tag: names.tag(tag),
+                    })}
                     class={isAndroidSheet
                       ? ANDROID_SUGGESTION_CHIP.chip
                       : "flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip max-inline-full touch:touch-target-around"}
@@ -443,7 +452,7 @@
                         ? ANDROID_SUGGESTION_CHIP.plus
                         : "shrink-0"}
                     />
-                    <span class="truncate">{tag}</span>
+                    <span class="truncate">{names.tag(tag)}</span>
                   </Button>
                 {/each}
               </div>

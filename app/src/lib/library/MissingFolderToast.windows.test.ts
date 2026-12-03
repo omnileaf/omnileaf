@@ -9,7 +9,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
-import MissingFolderToast from "./MissingFolderToast.svelte";
+import MissingFolderToastHarness from "./MissingFolderToastHarness.svelte";
 
 const MISSING = {
   folder: {
@@ -34,7 +34,7 @@ async function toastOnWindows() {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("windows");
   await page.viewport(1280, 800);
-  await render(MissingFolderToast, {
+  await render(MissingFolderToastHarness, {
     props: {
       missing: MISSING,
       isStillFailing: false,

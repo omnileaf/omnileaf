@@ -122,10 +122,14 @@
     readAgain,
   });
 
-  const folderFinder = noticingFolderFinder(notices, () => {
-    readAgain();
-    return Promise.resolve();
-  });
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => {
+      readAgain();
+      return Promise.resolve();
+    },
+    () => screenshotMode.isOn,
+  );
 
   function findBookFolder(book: SeriesBook): void {
     void folderFinder.findFrom(commands.bookMissingFolder(book.id));
@@ -252,6 +256,7 @@
         onNotConnected={sayBookNotConnected}
         onFindFolder={findBookFolder}
         platform={data.appInfo.platform}
+        usesStandIns={screenshotMode.isOn}
       />
     {/if}
   </div>

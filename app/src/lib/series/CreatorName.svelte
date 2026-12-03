@@ -4,11 +4,13 @@
 
   let {
     name,
+    page,
     seriesCount,
     from,
     linkClass,
   }: {
     name: string;
+    page: string;
     seriesCount: number;
     from: string;
     linkClass: string;
@@ -17,7 +19,7 @@
   const href = $derived(
     resolve(
       `/(app)/creator/[name]?${new URLSearchParams({ from }).toString()}`,
-      creatorRoute(name),
+      creatorRoute(page),
     ),
   );
 </script>

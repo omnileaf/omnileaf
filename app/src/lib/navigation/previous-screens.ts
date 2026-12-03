@@ -32,7 +32,11 @@ export class PreviousScreens {
   readonly #madeWithStandIns = new WeakMap<ScreenCopy, boolean>();
   #landingOn: string | undefined;
 
-  constructor(private readonly usesStandIns: () => boolean) {}
+  constructor(
+    private readonly usesStandIns: () => boolean,
+    private readonly comesBackAsCopied: (pathname: string) => boolean = () =>
+      true,
+  ) {}
 
   keep(pathname: string, screen: HTMLElement): void {
     const copy = copyOf(screen);
@@ -46,7 +50,11 @@ export class PreviousScreens {
 
   of(pathname: string): ScreenCopy | undefined {
     const copy = this.#copies.get(pathname);
-    return copy !== undefined && this.isCurrent(copy) ? copy : undefined;
+    return copy !== undefined &&
+      this.isCurrent(copy) &&
+      this.comesBackAsCopied(pathname)
+      ? copy
+      : undefined;
   }
 
   landOn(pathname: string): void {

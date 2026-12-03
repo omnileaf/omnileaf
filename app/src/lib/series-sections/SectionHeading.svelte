@@ -65,7 +65,10 @@
     aria-haspopup="dialog"
     aria-expanded={isSorting}
     class={ICON_BUTTON}
-    onclick={onSortAndFilter}
+    onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+      event.currentTarget.focus({ preventScroll: true });
+      onSortAndFilter();
+    }}
   >
     <Icon name="list-filter" />
   </Button>

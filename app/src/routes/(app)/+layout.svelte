@@ -17,10 +17,7 @@
   import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
-  import {
-    LibraryReturn,
-    setLibraryReturn,
-  } from "#lib/library/library-return.ts";
+  import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     setTapOpenTabSetting,
     tapOpenTabSettingForDocument,
@@ -59,7 +56,6 @@
   import NeedsAttentionSheet from "#lib/problems/NeedsAttentionSheet.svelte";
   import NeedsAttentionSidebarItem from "#lib/problems/NeedsAttentionSidebarItem.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import ScreenshotModeNotice from "#lib/screenshot-mode/ScreenshotModeNotice.svelte";
   import QuickOpen from "#lib/search/QuickOpen.svelte";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import {
@@ -101,7 +97,7 @@
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
   const backGoesUp = setBackGoesUp(makeBackGoUp());
-  const libraryReturn = setLibraryReturn(new LibraryReturn());
+  const libraryReturn = getLibraryReturn();
   const quickOpen = new QuickOpenState();
   const sidebar = setSidebarSetting(sidebarSettingForDocument());
   const tapOpenTab = setTapOpenTabSetting(tapOpenTabSettingForDocument());
@@ -137,8 +133,10 @@
       reportFailure,
     ),
   );
-  const folderFinder = noticingFolderFinder(notices, () =>
-    needsAttention.gather(),
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => needsAttention.gather(),
+    () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);
 
@@ -211,15 +209,14 @@
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {
     const folders = new LibraryFolders(
       commands.libraryFolders,
-      libraryReturn.forgetting(commands.removeLibraryFolder),
+      libraryReturn.forgettingOnFolderRemoval(commands.removeLibraryFolder),
       commands.libraryFolderBookCount,
     );
     await folders.load();
-    const notice = homeArrivalNotice(
-      arrival,
-      folders.list,
-      data.appInfo.platform,
-    );
+    const notice = homeArrivalNotice(arrival, folders.list, {
+      platform: data.appInfo.platform,
+      usesStandIns: screenshotMode.isOn,
+    });
     if (notice !== undefined) {
       notices.show(notice);
     }
@@ -343,6 +340,7 @@
     {#key language.resolved}
       <Toasts
         {notices}
+        reservesSnackbarRoom={page.route.id === EDIT_DETAILS_ROUTE}
         platform={data.appInfo.platform}
         theme={theme.resolved}
       />
@@ -357,7 +355,6 @@
   />
 {/key}
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<ScreenshotModeNotice platform={data.appInfo.platform} />
 <LowSpaceNotice {storage} device={wordingContext.device} />
 <AddingToasts
   source={CORE_FOLDER_SCANS}
@@ -388,7 +385,7 @@
       problem.kind === "missingFolder" ? [problem.missing] : [],
     )}
     onListingChosen={() => {
-      libraryReturn.forget();
+      libraryReturn.forgetForChosenListing();
     }}
   />
 {/key}

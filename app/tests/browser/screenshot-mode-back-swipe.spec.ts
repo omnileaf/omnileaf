@@ -1,10 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type {
-  BackSwipe,
-  IconAction,
-  Platform,
-} from "../../src/lib/ipc/bindings.ts";
+import type { IconAction, Platform } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { expect, fakeAppInfo, test } from "./fixtures.ts";
 import {
@@ -21,9 +18,8 @@ const PHONE = { width: 412, height: 700 };
 const REAL_NAME = /Sample Series/;
 const STAND_IN = /(?<!Sample )Series \d{2,3}/;
 const HALFWAY = 0.5;
-const SCREEN_CORNER_PX = 32;
 
-let swipes: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 let iconActions: FakeChannel<IconAction> | undefined;
 let seriesGate: Promise<void> | undefined;
 let openSeriesGate: () => void = () => undefined;
@@ -53,10 +49,7 @@ function backendOn(platform: Platform) {
       return sample.librarySeries(...asked);
     },
     appInfo: () => fakeAppInfo(platform),
-    watchBackSwipes: (channel: FakeChannel<BackSwipe>) => {
-      swipes = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     allowBackSwipe: () => null,
     watchIconActions: (channel: FakeChannel<IconAction>) => {
       iconActions = channel;
@@ -97,7 +90,7 @@ async function expectNothingReal(behind: Locator): Promise<void> {
 }
 
 test.beforeEach(() => {
-  swipes = undefined;
+  backSwipes.forget();
   iconActions = undefined;
   openSeriesGate();
   seriesGate = undefined;
@@ -109,8 +102,7 @@ test.describe("on an iPhone", () => {
   test.use({ backend: backendOn("ios") });
 
   async function swipeHalfway(): Promise<void> {
-    await expect.poll(() => swipes).toBeDefined();
-    await swipes?.send({ kind: "moved", progress: HALFWAY });
+    await backSwipes.send({ kind: "moved", progress: HALFWAY });
   }
 
   test("shows no real covers or names behind a back swipe once the icon turned screenshot mode on", async ({
@@ -196,21 +188,7 @@ test.describe("on an Android phone", () => {
   test.use({ backend: backendOn("android") });
 
   async function followBackGesture(): Promise<void> {
-    await expect.poll(() => swipes).toBeDefined();
-    await swipes?.send({
-      kind: "started",
-      progress: 0,
-      edge: "left",
-      touchY: 0.5,
-      corner: SCREEN_CORNER_PX,
-    });
-    await swipes?.send({
-      kind: "moved",
-      progress: HALFWAY,
-      edge: "left",
-      touchY: 0.5,
-      corner: SCREEN_CORNER_PX,
-    });
+    await backSwipes.send(started(), moved(HALFWAY));
   }
 
   test("shows no real covers or names behind a back gesture once the icon turned screenshot mode on", async ({

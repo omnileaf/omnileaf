@@ -28,8 +28,8 @@
   const content = new StoredChoice<AdultContent>(
     {
       read: () => commands.libraryAdultContent(),
-      store: libraryReturn.forgetting((chosen: AdultContent) =>
-        commands.setLibraryAdultContent(chosen),
+      store: libraryReturn.forgettingOnAdultContentChange(
+        (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       ),
       fallback: NEW_ADULT_CONTENT,
     },

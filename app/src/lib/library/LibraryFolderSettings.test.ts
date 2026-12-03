@@ -242,6 +242,7 @@ async function renderSettings({
   });
   await render(Toasts, { notices, platform: "linux", theme: "light" });
   return {
+    screen,
     notices,
     toasts: page.getByRole("region", { name: "Notifications F6" }),
     home: screen.getByRole("region", { name: "Home folder" }),
@@ -262,6 +263,129 @@ test("shows the home folder apart from the linked folders", async () => {
   await expect
     .element(folders.getByRole("listitem"))
     .toHaveTextContent("Sample Comics /media/Sample Comics");
+});
+
+test("masks loaded folders while a new folder listing is still pending", async () => {
+  const listing = { folders: [HOME, COMICS], next: null };
+  const pending = Promise.withResolvers<typeof listing>();
+  let isFirst = true;
+  mockIPC((command) => {
+    if (command !== "library_folders") {
+      throw new Error(`the test serves no command \`${command}\``);
+    }
+    if (isFirst) {
+      isFirst = false;
+      return listing;
+    }
+    return pending.promise;
+  });
+  const { screen, folders } = await renderSettings();
+  await expect
+    .element(folders.getByText(COMICS.name, { exact: true }))
+    .toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(folders.getByText(COMICS.name, { exact: true }).query()).toBeNull();
+  expect(
+    folders.getByText(COMICS.location, { exact: true }).query(),
+  ).toBeNull();
+  await expect.element(folders.getByText(/^Folder \d+$/)).toBeVisible();
+  pending.resolve(listing);
+});
+
+test("masks the path in the confirmation for a found home folder", async () => {
+  serveFolders([HOME, COMICS]);
+  const asked = new HomeCommandsAsked(FOUND_CHOICE);
+  const { screen, home, dialog } = await renderSettings({
+    homeCommands: asked.commands,
+  });
+  await home.getByRole("button", { name: "Change", exact: true }).click();
+  await expect.element(dialog.getByText(CHOSEN_HOME)).toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(dialog.getByText(CHOSEN_HOME).query()).toBeNull();
+  await expect.element(dialog.getByText(/Folder \d+/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Use this library" }).click();
+  expect(asked.uses).toBe(1);
+});
+
+test("masks a remove-books dialog and a notice from a removal already in progress", async () => {
+  serveFolders([HOME, COMICS]);
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<RemoveFolderBooks>>>();
+  const { screen, folders, dialog, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+    removeFolderBooks: () => pending.promise,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  await folders.getByRole("button", { name: "Remove its books" }).click();
+  await expect
+    .element(dialog.getByText(COMICS.location, { exact: false }))
+    .toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(
+    dialog.getByText(COMICS.location, { exact: false }).query(),
+  ).toBeNull();
+  await dialog.getByRole("button", { name: "Remove 342 books" }).click();
+  pending.resolve({ status: "ok", data: { kind: "removed", books: 3 } });
+  await expect
+    .element(toasts.getByText(/^Removed 3 books of Folder \d+$/))
+    .toBeVisible();
+});
+
+test("masks a rescan already in progress and its report", async () => {
+  serveFolders([HOME, COMICS]);
+  const pending = new PendingRescan();
+  const { screen, folders } = await renderSettings({
+    rescanFolder: pending.rescanFolder,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  await pending.report({ stage: "reading", scanned: 3, total: 7 });
+  await expect
+    .element(rescanReport(folders))
+    .toHaveTextContent("Checking Sample Comics for changes");
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(folders.getByText(/Checking Sample Comics/).query()).toBeNull();
+  await expect
+    .element(folders.getByText(/^Checking Folder \d+ for changes$/))
+    .toBeVisible();
+  pending.finish({ kind: "rescanned", ...NO_CHANGES });
+  await expect
+    .element(folders.getByText(/^Folder \d+ is up to date/))
+    .toBeVisible();
+});
+
+test("masks an unlink failure that arrives after the mode is enabled", async () => {
+  serveFolders([HOME, COMICS]);
+  const asked = Promise.withResolvers<FolderId>();
+  const pending = Promise.withResolvers<Awaited<ReturnType<RemoveFolder>>>();
+  const { screen, folders, toasts } = await renderSettings({
+    removeFolder: (id) => {
+      asked.resolve(id);
+      return pending.promise;
+    },
+  });
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  await screen.rerender({ usesStandIns: true });
+  await toasts.getByRole("button", { name: "Dismiss", exact: true }).click();
+  expect(await asked.promise).toBe(COMICS.id);
+  pending.resolve({
+    status: "error",
+    error: { code: "internal", message: "Unlink failed" },
+  });
+
+  await expect
+    .element(
+      folders.getByRole("alert").getByText(/^Couldn't remove Folder \d+/),
+    )
+    .toBeVisible();
 });
 
 test("says on iOS that the library stays inside the app, and where Files shows it", async () => {

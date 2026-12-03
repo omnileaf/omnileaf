@@ -53,6 +53,7 @@
   import { choiceNotKept } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { PageProps } from "./$types";
@@ -62,6 +63,7 @@
   let { data }: PageProps = $props();
 
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
@@ -154,11 +156,10 @@
   }
 
   function showHomeArrival(): void {
-    const notice = homeArrivalNotice(
-      homeArrival,
-      folders.list,
-      data.appInfo.platform,
-    );
+    const notice = homeArrivalNotice(homeArrival, folders.list, {
+      platform: data.appInfo.platform,
+      usesStandIns: screenshotMode.isOn,
+    });
     if (notice !== undefined) {
       notices.show(notice);
     }
@@ -318,6 +319,7 @@
         <WelcomeStep {device} onNext={next} />
       {:else if step === "home" && foundLibrary !== null}
         <FoundLibraryStep
+          usesStandIns={screenshotMode.isOn}
           platform={data.appInfo.platform}
           folders={folders.list}
           found={foundLibrary}
@@ -332,6 +334,7 @@
         />
       {:else if step === "home"}
         <HomeStep
+          usesStandIns={screenshotMode.isOn}
           platform={data.appInfo.platform}
           folders={folders.list}
           scan={rescans.status}

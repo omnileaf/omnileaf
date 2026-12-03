@@ -39,7 +39,12 @@
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { IosPhone } from "./ios-phone.svelte.ts";
-  import { type ArrangedTab, tabKey } from "./library-tabs.ts";
+  import {
+    type ArrangedTab,
+    type TabAnnouncement,
+    tabKey,
+    tabNameShown,
+  } from "./library-tabs.ts";
   import { RowDrag, type Slot } from "./row-drag.ts";
   import { poseOf, settleRow } from "./settle-row.ts";
   import { moved, shownAs } from "./tab-order.ts";
@@ -72,6 +77,7 @@
     onRename,
     onDelete,
     said,
+    usesStandIns = false,
   }: {
     tabs: readonly ArrangedTab[];
     detailOf: (tab: ArrangedTab) => string;
@@ -79,7 +85,8 @@
     onNewCategory?: (() => void) | undefined;
     onRename?: ((tab: ArrangedTab) => void) | undefined;
     onDelete?: ((tab: ArrangedTab) => void) | undefined;
-    said?: { readonly text: string } | undefined;
+    said?: { readonly text: TabAnnouncement } | undefined;
+    usesStandIns?: boolean;
   } = $props();
 
   const android = androidListLook();
@@ -111,14 +118,14 @@
   let list = $state<HTMLElement | null>(null);
   let drag = $state<Drag | undefined>();
   let settling = $state<Settling | undefined>();
-  let announcement = $state("");
+  let announcement = $state<TabAnnouncement>();
   let quiet: ReturnType<typeof setTimeout> | undefined;
 
-  function announce(text: string): void {
+  function announce(text: TabAnnouncement): void {
     announcement = text;
     clearTimeout(quiet);
     quiet = setTimeout(() => {
-      announcement = "";
+      announcement = undefined;
     }, NOTICE_WINDOW_MS);
   }
 
@@ -129,12 +136,14 @@
   });
 
   function announceMove(tab: ArrangedTab, from: number, to: number): void {
-    const place = { tab: tab.name, position: to + 1, count: tabs.length };
-    announce(
-      to < from
+    const position = to + 1;
+    const count = tabs.length;
+    announce((usesStandIns) => {
+      const place = { tab: tabNameShown(tab, usesStandIns), position, count };
+      return to < from
         ? m.library_tabs_moved_up(place)
-        : m.library_tabs_moved_down(place),
-    );
+        : m.library_tabs_moved_down(place);
+    });
   }
 
   function handleOf(key: string): HTMLElement | null {
@@ -361,7 +370,9 @@
         <button
           type="button"
           data-tab-handle={key}
-          aria-label={m.library_tabs_move({ tab: tab.name })}
+          aria-label={m.library_tabs_move({
+            tab: tabNameShown(tab, usesStandIns),
+          })}
           class={[
             "flex shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted focus-visible:outline-2 focus-visible:outline-accent",
             leadingSlotLook,
@@ -392,7 +403,7 @@
             android.isOn ? "ps-xs" : "gap-2xs",
           ]}
         >
-          <span class={nameLook}>{tab.name}</span>
+          <span class={nameLook}>{tabNameShown(tab, usesStandIns)}</span>
           <span
             class={[
               "text-muted",
@@ -427,7 +438,9 @@
           <DropdownMenuTrigger>
             {#snippet child({ props: menuProps })}
               <Tooltip
-                label={m.library_tabs_more({ tab: tab.name })}
+                label={m.library_tabs_more({
+                  tab: tabNameShown(tab, usesStandIns),
+                })}
                 {...menuProps}
               >
                 {#snippet child({ props })}
@@ -440,7 +453,9 @@
                         "native-target block-native-button inline-native-button",
                       ios.isOn && "block-native-button inline-native-button",
                     ]}
-                    aria-label={m.library_tabs_more({ tab: tab.name })}
+                    aria-label={m.library_tabs_more({
+                      tab: tabNameShown(tab, usesStandIns),
+                    })}
                   >
                     {#if android.isOn}
                       <Icon name="ellipsis" />
@@ -493,18 +508,20 @@
                 {/if}
               </DropdownMenuItem>
             {/if}
-            {#if tab.id.kind === "category" && onRename !== undefined && onDelete !== undefined}
+            {#if tab.id.kind === "category" && onDelete !== undefined}
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() => {
-                  onRename(tab);
-                }}
-              >
-                {@render menuIcon(Pencil, "pencil")}
-                {asksFirst
-                  ? m.library_tabs_rename_ask()
-                  : m.library_tabs_rename()}
-              </DropdownMenuItem>
+              {#if onRename !== undefined}
+                <DropdownMenuItem
+                  onSelect={() => {
+                    onRename(tab);
+                  }}
+                >
+                  {@render menuIcon(Pencil, "pencil")}
+                  {asksFirst
+                    ? m.library_tabs_rename_ask()
+                    : m.library_tabs_rename()}
+                </DropdownMenuItem>
+              {/if}
               <DropdownMenuItem
                 tone="danger"
                 onSelect={() => {
@@ -558,4 +575,4 @@
     </button>
   {/if}
 </div>
-<p role="status" class="sr-only">{announcement}</p>
+<p role="status" class="sr-only">{announcement?.(usesStandIns) ?? ""}</p>

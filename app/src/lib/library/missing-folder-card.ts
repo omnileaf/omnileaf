@@ -20,6 +20,7 @@ export interface MissingFolderCardContent {
 
 interface CardAsk {
   readonly missing: MissingFolder;
+  readonly shown: MissingFolder;
   readonly isStillFailing: boolean;
   readonly handlers: MissingFolderActions;
   readonly onHide: (missing: MissingFolder) => void;
@@ -27,12 +28,13 @@ interface CardAsk {
 
 export function missingFolderCardOf({
   missing,
+  shown,
   isStillFailing,
   handlers,
   onHide,
 }: CardAsk): MissingFolderCardContent {
   const remedy = remedyOf(missing);
-  const wording = wordingOf(missing, isStillFailing);
+  const wording = wordingOf(shown, isStillFailing);
   const find = {
     label: m.missing_find_folder(),
     run: () => {

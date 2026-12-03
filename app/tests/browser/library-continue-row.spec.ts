@@ -5,7 +5,8 @@ import {
   type LibraryView,
   type Platform,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { filtersOn } from "../../src/lib/library/library-listing.ts";
+import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   DEFAULT_BACKEND,
@@ -15,6 +16,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
+import { noMatches, UNREAD_ONLY } from "./library-empty.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { choose, openViewOptions } from "./view-options.ts";
 
@@ -23,6 +25,7 @@ type WireEntry = Awaited<
 >["entries"][number];
 
 const STARTED = 5;
+const LIBRARY = sampleSeries(12);
 const LONG_NAME =
   "Attack on Titan v01-v30 (Digital) (LostNerevarine+Hexer+danke-Empire) ".repeat(
     2,
@@ -71,7 +74,7 @@ const askedFor: string[] = [];
 
 const BACKEND = {
   ...DEFAULT_BACKEND,
-  librarySeries: pagedSeries(() => sampleSeries(12)),
+  librarySeries: pagedSeries(() => LIBRARY),
   libraryView: () => storedView,
   setLibraryView: (view) => {
     storedView = view;
@@ -146,6 +149,33 @@ test.describe("on Android, where no tray asks for the book to continue", () => {
       page.getByRole("heading", { level: 1, name: "Library" }),
     ).toBeVisible();
 
+    await expect(continueRow(page)).toHaveCount(0);
+    expect(askedFor).not.toContain("unfinished");
+  });
+});
+
+test.describe("with every series filtered out", () => {
+  test.use({
+    backend: {
+      ...BACKEND,
+      appInfo: () => fakeAppInfo("android"),
+      libraryListing: () => UNREAD_ONLY,
+      librarySeries: () => ({ series: [], next: null }),
+      librarySeriesCount: (filter) =>
+        filtersOn(filter) === 0 ? LIBRARY.length : 0,
+    },
+  });
+
+  test("asks for no unfinished books while an empty state takes the row's place", async ({
+    page,
+  }) => {
+    storedView = { ...DEFAULT_LIBRARY_VIEW, showsContinueRow: true };
+    await page.goto("/");
+
+    await expect(noMatches(page)).toBeVisible();
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
     await expect(continueRow(page)).toHaveCount(0);
     expect(askedFor).not.toContain("unfinished");
   });

@@ -44,7 +44,7 @@ const DIALOGS = [
     show: () =>
       render(RenameTagDialog, {
         props: {
-          tag: "Harbour",
+          tag: { name: "Harbour", label: "Harbour" },
           onRename: () => undefined,
           onClose: () => undefined,
         },

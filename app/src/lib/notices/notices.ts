@@ -9,6 +9,9 @@ import type { Glyph } from "#lib/page/glyph.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 
 import NoticeToast from "./NoticeToast.svelte";
+import { ToastBatch } from "./toast-batch.svelte";
+import ToastContents from "./ToastContents.svelte";
+import { SnackbarRoom } from "./toast-room";
 import { NEW_UNDO_RULES, type UndoRules } from "./undo-setting.svelte";
 import UndoToast from "./UndoToast.svelte";
 
@@ -75,6 +78,7 @@ interface Shown {
 let toastsMade = 0;
 
 export class Notices {
+  readonly snackbarRoom = new SnackbarRoom();
   #isHeld = false;
   readonly #undoRules: () => UndoRules;
   readonly #surface: NoticeSurface;
@@ -84,6 +88,8 @@ export class Notices {
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
+  readonly #afterClear = new Set<() => void>();
+  #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
   #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
 
@@ -136,9 +142,11 @@ export class Notices {
       return;
     }
     this.#undoShown?.toast.dismiss();
+    const batch = this.#toastBatch;
     const shown = this.#present(
       UndoToast,
       (toast) => ({
+        batch,
         offer: {
           ...offer,
           undo: () => {
@@ -179,6 +187,29 @@ export class Notices {
       this.#waiting.splice(waitingAt, 1);
     }
     this.#noticesShown.get(notice)?.toast.dismiss();
+  }
+
+  onCleared(listener: () => void): () => void {
+    this.#afterClear.add(listener);
+    return () => {
+      this.#afterClear.delete(listener);
+    };
+  }
+
+  clearForScreenshotMode(): void {
+    const kept = this.#undoShown?.id;
+    this.#waiting.length = 0;
+    this.#toastBatch.clear(kept);
+    this.#toastBatch = new ToastBatch();
+    for (const id of this.#shown.keys()) {
+      if (id !== kept) {
+        this.#forget(id);
+        this.#takeAway(id);
+      }
+    }
+    for (const listener of this.#afterClear) {
+      listener();
+    }
   }
 
   hold(): void {
@@ -248,10 +279,10 @@ export class Notices {
       },
     });
     if (this.#surface === "toasts") {
-      toast.custom(content, {
+      toast.custom(ToastContents<Props>, {
         id,
         duration: Number.POSITIVE_INFINITY,
-        componentProps: props,
+        componentProps: { id, content, props, batch: this.#toastBatch },
         important: politeness === "assertive",
         onDismiss: () => {
           this.#forget(id);
@@ -276,7 +307,9 @@ export class Notices {
   }
 
   #forget(id: string): void {
-    this.#shown.delete(id);
+    if (!this.#shown.delete(id)) {
+      return;
+    }
     const next = this.#waiting.shift();
     if (next !== undefined) {
       this.show(next);

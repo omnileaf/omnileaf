@@ -52,7 +52,7 @@
   } from "#lib/library/folder-scans.ts";
   import FolderNotice from "#lib/library/FolderNotice.svelte";
   import ContinueRow from "#lib/library/ContinueRow.svelte";
-  import type { KeptHistory } from "#lib/history/history-list.svelte.ts";
+  import { ContinueBooks } from "#lib/library/continue-books.ts";
   import CoverSkeletons from "#lib/library/CoverSkeletons.svelte";
   import {
     actionOffered,
@@ -109,6 +109,7 @@
   } from "#lib/library/library-tabs.ts";
   import { countOf, type TabPage } from "#lib/library/tab-page.svelte.ts";
   import { TabPages } from "#lib/library/tab-pages.svelte.ts";
+  import { PagerPlace } from "#lib/library/pager-place.svelte.ts";
   import { UnfilteredCounts } from "#lib/library/unfiltered-counts.svelte.ts";
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
@@ -176,10 +177,14 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
   import {
     folderStandIn,
+    OWN_NAME,
+    standInCategory,
+    tagStandIns,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -222,19 +227,22 @@
 
   const libraryReturn = getLibraryReturn();
   const groupKeepers = new GroupKeepers();
-  let keepContinueRow: (() => KeptHistory | undefined) | undefined;
   const skeleton = new SkeletonDelay();
   if (libraryReturn.wasLeft) {
     skeleton.dueNow();
   }
   const animations = getAnimationsSetting();
   const screenshotMode = getScreenshotMode();
-  const returnedTo = untrack(() =>
-    page.state.libraryTag === undefined
-      ? libraryReturn.screenFor(screenshotMode.isOn)
-      : undefined,
-  );
+  const returnedTo = untrack(() => {
+    const screen = libraryReturn.screen;
+    return page.state.libraryTag === undefined &&
+      screen?.usesStandIns === screenshotMode.isOn
+      ? screen
+      : undefined;
+  });
   const keptSections = new KeptSections(returnedTo);
+  const continueReading = new ContinueBooks(keptSections.takeContinueRow());
+  const pagerPlace = new PagerPlace();
   const needsAttention = getNeedsAttention();
   const showsAttentionDot = $derived(
     !isPointer(data.appInfo.platform) && needsAttention.problems.length > 0,
@@ -283,8 +291,11 @@
   );
   const knownTabs = new KnownLibraryTabs();
   const areTabsExpected = knownTabs.areExpected;
+  const shownCategories = $derived(
+    screenshotMode.isOn ? categories.map(standInCategory) : categories,
+  );
   const shownTabs = $derived(
-    arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
+    arrangedTabs(keptTabs, shownCategories).filter(({ isHidden }) => !isHidden),
   );
   let filterChoices = $state<LibraryFilterChoices>(
     returnedTo?.filterChoices ?? NO_FILTER_CHOICES,
@@ -327,7 +338,6 @@
       key,
       page,
       offset: at - chosenAt,
-      scrolled: pages.scroll.recall(key),
     }));
   });
   const library = $derived(chosenPage.series);
@@ -393,7 +403,7 @@
         stillFailing = [...stillFailing, missing.folder.id];
       },
       onShareBack: (missing) => {
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
       },
       onSettled: loadMissingFolders,
@@ -409,7 +419,7 @@
     const outcome = signedIn.status === "error" ? "failed" : signedIn.data;
     switch (outcome) {
       case "signedIn":
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         readAgain(missing);
         return;
       case "cancelled":
@@ -502,6 +512,11 @@
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      editedSeries = undefined;
+    }
+  });
 
   function editDetails(series: LibrarySeries): void {
     editedSeries = {
@@ -594,6 +609,14 @@
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
   );
+  const tagName = $derived(
+    screenshotMode.isOn
+      ? tagStandIns([
+          ...filterChoices.tags,
+          ...(chosenListing?.filter.tags ?? []),
+        ])
+      : OWN_NAME,
+  );
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
   const listedTabKey = $derived(
@@ -672,6 +695,10 @@
       }),
     ),
   );
+  function emptyCauseOn(key: string): EmptyCause | undefined {
+    return key === chosenTabKey ? emptyCause : besideCauses.get(key);
+  }
+
   const isEmpty = $derived(emptyCause?.kind === "library");
   const libraryView = $derived(
     view.reading.kind === "read" ? view.reading.value : undefined,
@@ -695,7 +722,8 @@
     },
     menu: {
       canLabel: keepsLabels,
-      canEditDetails: keepsDetailEdits,
+      canEditDetails:
+        keepsDetailEdits && offersNameEditing(screenshotMode.isOn),
       onEditDetails: editDetails,
       onMarkRead: (one: LibrarySeries) => {
         void markRead([one.id]);
@@ -737,10 +765,38 @@
       (loaded.series.items.length > 0 ||
         (emptyCause !== undefined && keepsListChrome(emptyCause))),
   );
+  const tabsWithContinue = $derived.by(() => {
+    if (loaded?.view.showsContinueRow !== true || isEmpty) {
+      return [];
+    }
+    const drawn = isPaging
+      ? pagerSlots
+      : [{ key: chosenTabKey, page: chosenPage }];
+    return drawn
+      .filter(
+        ({ key, page }) =>
+          page.series.list.kind === "loaded" && emptyCauseOn(key) === undefined,
+      )
+      .map(({ key }) => key);
+  });
+  const followsContinueRow = $derived(tabsWithContinue.length > 0);
+  $effect(() => {
+    if (!followsContinueRow) {
+      return undefined;
+    }
+    return untrack(() => continueReading.follow());
+  });
+  let previewedLoading = $state.raw<TabPage | undefined>();
+  const keepsLoadingPager = $derived(
+    isPaging &&
+      chosenPage === previewedLoading &&
+      library.list.kind === "loading",
+  );
   const isLoadingOnPhone = $derived(
-    androidPhone.isOn &&
-      library.list.kind === "loading" &&
-      seriesCount.count !== 0,
+    keepsLoadingPager ||
+      (androidPhone.isOn &&
+        library.list.kind === "loading" &&
+        seriesCount.count !== 0),
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
   const coversGap = $derived(
@@ -904,9 +960,9 @@
             commands.folderSeriesCount(folder.id, listedBy().filter),
         }));
       case "category":
-        return categories.length === 0
+        return shownCategories.length === 0
           ? []
-          : [...categories.map(categoryGroup), CATEGORYLESS_GROUP];
+          : [...shownCategories.map(categoryGroup), CATEGORYLESS_GROUP];
       case "creator":
         return [...writers.map(writerGroup), WRITERLESS_GROUP];
       default:
@@ -1025,17 +1081,8 @@
     }
   }
 
-  let pager = $state<HTMLElement | null>(null);
   let stopHoldingScroll: (() => void) | undefined;
   $effect(() => () => stopHoldingScroll?.());
-
-  function coversTopIn(main: HTMLElement): number {
-    return pager === null
-      ? 0
-      : pager.getBoundingClientRect().top -
-          main.getBoundingClientRect().top +
-          main.scrollTop;
-  }
 
   $effect(() => {
     if (isMac && tabsShown) {
@@ -1056,17 +1103,39 @@
       main?.scrollTo({ top: 0 });
       return;
     }
-    pages.scroll.remember(
-      chosenTabKey,
-      Math.max(0, main.scrollTop - coversTopIn(main)),
-    );
+    if (pagerPlace.track !== null) {
+      pages.scroll.remember(
+        chosenTabKey,
+        Math.max(0, main.scrollTop - pagerPlace.topNow()),
+      );
+      previewedLoading = pages.held.find(
+        ({ key, page }) =>
+          key === chosen && page.series.list.kind === "loading",
+      )?.page;
+    }
+    const isSameTab = chosenTabKey === chosen;
+    const leavingList = library.list;
     tab.choose(chosen);
     void tick().then(() => {
-      const scrolled = pages.scroll.recall(chosen);
-      stopHoldingScroll = holdScrollTop(
-        main,
-        scrolled === 0 ? 0 : coversTopIn(main) + scrolled,
-      );
+      if (chosenTabKey === chosen) {
+        stopHoldingScroll = holdScrollTop(main, () => {
+          const current = library.list;
+          const hasArrived =
+            current.kind === "loaded" && (isSameTab || current !== leavingList);
+          const landing = pages.scroll.landing(chosen, {
+            top: pagerPlace.topNow(),
+            room: pagerPlace.room,
+            pageHeight: hasArrived ? pagerPlace.heightNow(chosen) : undefined,
+            isEmpty: emptyCause !== undefined || current.kind === "failed",
+          });
+          return {
+            top: landing.top,
+            isFinal:
+              current.kind === "failed" ||
+              (hasArrived && (current.isComplete || landing.reachesSavedPlace)),
+          };
+        });
+      }
     });
   }
 
@@ -1131,7 +1200,7 @@
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data);
+    noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     if (countsSeries) {
       void seriesCount.refresh();
@@ -1239,7 +1308,7 @@
       pages: tabPages,
       unfilteredCounts: unfilteredCounts.kept(),
       groups: groupKeepers.kept(),
-      continueRow: keepContinueRow?.(),
+      continueRow: continueReading.kept(),
       usesStandIns: screenshotMode.isOn,
     };
   }
@@ -1263,6 +1332,9 @@
     void loadLabelSupport();
     void loadDetailEditSupport();
     void loadMissingFolders();
+    const stopRestoringFolderNotices = notices.onCleared(() => {
+      folderNotices.reshow(missingFolders);
+    });
     const stopListening = listenForLibraryChanges(() => {
       libraryChanges += 1;
       void loadMissingFolders();
@@ -1281,6 +1353,7 @@
     }, reportFailure);
     return () => {
       stopListening();
+      stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };
   });
@@ -1302,7 +1375,7 @@
       offered !== offeredEmptyAction &&
       document.activeElement === document.body
     ) {
-      focusPageHeading();
+      focusPageHeading({ preventScroll: true });
     }
     offeredEmptyAction = offered;
   }
@@ -1350,6 +1423,12 @@
   {/if}
 {/snippet}
 
+{#snippet continueRow()}
+  <div class={COVERS_GAP}>
+    <ContinueRow usesStandIns={screenshotMode.isOn} reading={continueReading} />
+  </div>
+{/snippet}
+
 {#snippet tabEmptyState(cause: EmptyCause)}
   {#if cause.kind === "counting"}
     {@render loadingCovers()}
@@ -1358,6 +1437,7 @@
   {:else if cause.kind === "filters" && chosenListing !== undefined}
     <NoMatches
       filter={chosenListing.filter}
+      {tagName}
       onClear={() => {
         chooseListing(withoutFilters(chosenListing));
       }}
@@ -1396,6 +1476,7 @@
   {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
     <ActiveFilters
       listing={chosenListing}
+      {tagName}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1424,6 +1505,7 @@
 
 <RemoveFolderDialog
   folder={unlinking}
+  usesStandIns={screenshotMode.isOn}
   books={unlinkingBooks}
   onConfirm={(folder: LibraryFolder) => {
     void unlink(folder);
@@ -1461,6 +1543,7 @@
 
 <EditDetailsDialog
   series={editedSeries}
+  usesStandIns={screenshotMode.isOn}
   platform={data.appInfo.platform}
   {coverUrl}
   onClose={() => {
@@ -1532,6 +1615,7 @@
           docks={docksFilter}
           panelId={FILTER_PANEL_ID}
           choices={filterChoices}
+          {tagName}
           listing={chosenListing}
           matching={seriesCount.count}
           onChoose={chooseListing}
@@ -1641,7 +1725,7 @@
         canStep: (step) => tabBeside(step) !== undefined,
         settlesSmoothly: () =>
           pagesBesideChosen > 0 && animations.moves("navigation"),
-        track: () => pager,
+        track: () => pagerPlace.track,
         stride: PAGE_STRIDE,
       })}
     class={[
@@ -1672,7 +1756,7 @@
           />
         </div>
       </EmptyState>
-    {:else if library.list.kind === "loading"}
+    {:else if library.list.kind === "loading" && !keepsLoadingPager}
       <div class={COVERS_GAP}>
         {@render loadingCovers()}
       </div>
@@ -1742,20 +1826,9 @@
         usesStandIns={screenshotMode.isOn}
         onDismissed={returnFocusFromNotice}
       />
-      {#if loaded !== undefined}
-        {#if loaded.view.showsContinueRow && emptyCause === undefined}
-          <div class={COVERS_GAP}>
-            <ContinueRow
-              usesStandIns={screenshotMode.isOn}
-              kept={keptSections.takeContinueRow()}
-              keeps={(keep: () => KeptHistory | undefined) => {
-                keepContinueRow = keep;
-                return () => {
-                  keepContinueRow = undefined;
-                };
-              }}
-            />
-          </div>
+      {#if loaded !== undefined || keepsLoadingPager}
+        {#if !isPaging && tabsWithContinue.includes(chosenTabKey)}
+          {@render continueRow()}
         {/if}
         <div
           class={[
@@ -1768,7 +1841,8 @@
           ]}
         >
           <div
-            bind:this={pager}
+            bind:this={pagerPlace.track}
+            {@attach isPaging && pagerPlace.follow}
             class={[
               "relative flex-1",
               (isPaging || emptyCause !== undefined) && "flex flex-col",
@@ -1777,9 +1851,15 @@
             {#if isPaging}
               {#each pagerSlots as slot (slot.key)}
                 {@const isChosen = slot.offset === 0}
-                {@const cause = isChosen
-                  ? emptyCause
-                  : besideCauses.get(slot.key)}
+                {@const cause = emptyCauseOn(slot.key)}
+                {@const landingTop = isChosen
+                  ? 0
+                  : pages.scroll.landing(slot.key, {
+                      top: pagerPlace.top,
+                      room: pagerPlace.room,
+                      pageHeight: pagerPlace.heightOf(slot.key),
+                      isEmpty: cause !== undefined,
+                    }).top}
                 <div
                   inert={!isChosen}
                   aria-hidden={isChosen ? undefined : "true"}
@@ -1792,34 +1872,35 @@
                     ? undefined
                     : pagesAlong(slot.offset, PAGE_STRIDE)}
                 >
-                  <div
-                    class={[
-                      "flex flex-1 flex-col",
-                      !isChosen &&
-                        "sticky inset-bs-none overflow-clip block-dvh max-block-full",
-                    ]}
-                  >
+                  <div class="flex flex-1 flex-col">
                     <div
+                      {@attach pagerPlace.followPage(slot.key)}
                       class={[
                         PAGE_INSET,
-                        cause === undefined
-                          ? coversGap
-                          : "flex flex-1 flex-col",
+                        cause !== undefined && "flex flex-1 flex-col",
                       ]}
                       style:translate={isChosen
                         ? undefined
-                        : `0 -${String(slot.scrolled)}px`}
+                        : `0 ${String(pagerPlace.shiftToLanding(landingTop))}px`}
+                      style:min-block-size={isChosen || cause === undefined
+                        ? undefined
+                        : `${String(pagerPlace.room)}px`}
                     >
                       {#if cause !== undefined}
                         {@render tabEmptyState(cause)}
                       {:else}
-                        {#if isChosen}
-                          <FastScroll total={seriesCount.count} {letterAt} />
+                        {#if tabsWithContinue.includes(slot.key)}
+                          {@render continueRow()}
                         {/if}
-                        {@render seriesGrid(
-                          slot.page,
-                          isChosen ? covers : looks,
-                        )}
+                        <div class={coversGap}>
+                          {#if isChosen && slot.page.series.list.kind === "loaded"}
+                            <FastScroll total={seriesCount.count} {letterAt} />
+                          {/if}
+                          {@render seriesGrid(
+                            slot.page,
+                            isChosen ? covers : looks,
+                          )}
+                        </div>
                       {/if}
                     </div>
                   </div>
@@ -1894,6 +1975,7 @@
     <FilterPanel
       id={FILTER_PANEL_ID}
       choices={filterChoices}
+      {tagName}
       listing={chosenListing}
       matching={seriesCount.count}
       {headHeight}

@@ -1,13 +1,19 @@
 <script lang="ts">
   import type { FolderKind } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { folderTitle } from "./folder-title";
   import { rescanReport } from "./rescan-report";
   import type { RescanStatus } from "./rescans.svelte";
   import ScanProgressBar from "./ScanProgressBar.svelte";
 
-  let { status, kind }: { status: RescanStatus; kind: FolderKind } = $props();
+  let {
+    status,
+    kind,
+    usesStandIns,
+  }: { status: RescanStatus; kind: FolderKind; usesStandIns: boolean } =
+    $props();
 
   const progressTitleId = $props.id();
 
@@ -15,7 +21,16 @@
     status.kind !== "idle" && status.folder.kind === kind ? status : undefined,
   );
 
+  const folder = $derived(
+    shown === undefined
+      ? undefined
+      : libraryFolderShown(shown.folder, usesStandIns),
+  );
+
   const lines = $derived.by((): readonly string[] => {
+    if (folder === undefined) {
+      return [];
+    }
     switch (shown?.kind) {
       case undefined:
       case "finding":
@@ -23,9 +38,9 @@
       case "removingBooks":
         return [];
       case "failed":
-        return [m.library_rescan_failed({ name: folderTitle(shown.folder) })];
+        return [m.library_rescan_failed({ name: folderTitle(folder) })];
       case "finished":
-        return rescanReport(shown.folder, shown.outcome, shown.skippedTypes);
+        return rescanReport(folder, shown.outcome, shown.skippedTypes);
     }
   });
 </script>
@@ -34,9 +49,9 @@
   class="mbs-sm flex flex-wrap items-baseline justify-between gap-x-sm px-xs android:max-medium:mbs-none android:max-medium:status-worded:mbs-sm"
 >
   <div role="status" class="flex-1">
-    {#if shown?.kind === "finding" || shown?.kind === "reading"}
+    {#if folder !== undefined && (shown?.kind === "finding" || shown?.kind === "reading")}
       <p id={progressTitleId} class="font-semibold">
-        {m.library_rescan_checking({ name: folderTitle(shown.folder) })}
+        {m.library_rescan_checking({ name: folderTitle(folder) })}
       </p>
     {/if}
     {#each lines as line (line)}

@@ -25,6 +25,8 @@
     type ArrangedTab,
     arrangedTabs,
     type CategoryTab,
+    type TabAnnouncement,
+    tabNameShown,
     NEW_LIBRARY_TABS,
     tabKey,
   } from "#lib/library/library-tabs.ts";
@@ -45,12 +47,15 @@
     FLUSH_NOTE,
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
 
   const android = androidListLook();
   const ios = new IosPhone();
 
   const libraryReturn = getLibraryReturn();
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   let keptTabs = $state<readonly LibraryTab[]>(NEW_LIBRARY_TABS);
   let categories = $state<readonly LibraryCategory[]>([]);
   let hasReadTabs = $state(false);
@@ -59,12 +64,17 @@
   let keepsLabels = $state(false);
   let isNaming = $state(false);
   let renaming = $state<CategoryTab | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      renaming = undefined;
+    }
+  });
   let isRenaming = $state(false);
   let refused = $state<RefusedName | undefined>();
   let deleting = $state<CategoryTab | undefined>();
   let isDeleting = $state(false);
   let focusAfterDelete: string | undefined;
-  let said = $state<{ readonly text: string } | undefined>();
+  let said = $state<{ readonly text: TabAnnouncement } | undefined>();
   const namesBesideRenamed = $derived(
     categories
       .filter(({ id }) => id !== renaming?.id.id)
@@ -93,7 +103,10 @@
   const openable = $derived(
     arranged
       .filter(({ isHidden }) => !isHidden)
-      .map((tab) => ({ key: tabKey(tab.id), name: tab.name })),
+      .map((tab) => ({
+        key: tabKey(tab.id),
+        name: tabNameShown(tab, screenshotMode.isOn),
+      })),
   );
   const shownOpensOn = $derived(
     opensOn.choice === OPENS_ON_LAST_TAB ||
@@ -107,7 +120,7 @@
     ...openable.map(({ key, name }) => ({ value: key, label: name })),
   ]);
 
-  function announce(text: string): void {
+  function announce(text: TabAnnouncement): void {
     said = { text };
   }
 
@@ -138,7 +151,9 @@
       noticeFailureOf(
         notices,
         renamed.error,
-        m.library_tabs_rename_failed({ tab: tab.name }),
+        m.library_tabs_rename_failed({
+          tab: tabNameShown(tab, screenshotMode.isOn),
+        }),
       );
       return;
     }
@@ -146,7 +161,12 @@
     switch (renamed.data.kind) {
       case "renamed":
         renaming = undefined;
-        announce(m.library_tabs_renamed({ tab: tab.name, name: to }));
+        announce((usesStandIns) =>
+          m.library_tabs_renamed({
+            tab: tabNameShown(tab, usesStandIns),
+            name: tabNameShown({ ...tab, name: to }, usesStandIns),
+          }),
+        );
         return;
       case "gone":
         renaming = undefined;
@@ -174,13 +194,17 @@
       noticeFailureOf(
         notices,
         removed.error,
-        m.library_tabs_delete_failed({ tab: tab.name }),
+        m.library_tabs_delete_failed({
+          tab: tabNameShown(tab, screenshotMode.isOn),
+        }),
       );
       return;
     }
     opensOn.forget(tab.id.id);
     forgetTabUsedLast(tab.id.id);
-    announce(m.library_tabs_deleted({ tab: tab.name }));
+    announce((usesStandIns) =>
+      m.library_tabs_deleted({ tab: tabNameShown(tab, usesStandIns) }),
+    );
   }
 
   async function focusBesideDeleted(event: Event): Promise<void> {
@@ -312,6 +336,7 @@
     </p>
     <LibraryTabsList
       tabs={arranged}
+      usesStandIns={screenshotMode.isOn}
       {detailOf}
       onArrange={(next: readonly ArrangedTab[]) => {
         void arrange(next);
@@ -321,7 +346,7 @@
             isNaming = true;
           }
         : undefined}
-      onRename={keepsLabels
+      onRename={keepsLabels && offersNameEditing(screenshotMode.isOn)
         ? (tab: ArrangedTab) => {
             refused = undefined;
             renaming = asCategory(tab);
@@ -395,6 +420,7 @@
     }}
   />
   <RenameCategoryDialog
+    usesStandIns={screenshotMode.isOn}
     name={renaming?.name}
     otherNames={namesBesideRenamed}
     {refused}
@@ -409,9 +435,11 @@
     }}
   />
   <DeleteCategoryDialog
+    usesStandIns={screenshotMode.isOn}
     category={deleting === undefined
       ? undefined
       : {
+          id: deleting.id.id,
           name: deleting.name,
           seriesCount: seriesCounts.get(deleting.id.id),
         }}

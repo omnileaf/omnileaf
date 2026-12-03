@@ -172,7 +172,7 @@ for (const { path, region } of FOLDER_PLACES) {
   });
 }
 
-test("a folder name already on screen is replaced when it's turned on", async ({
+test("a notice already on screen is dismissed when it's turned on", async ({
   page,
 }) => {
   await open(page, "/");
@@ -180,9 +180,7 @@ test("a folder name already on screen is replaced when it's turned on", async ({
 
   await turnOnScreenshotMode(page);
 
-  await expect(
-    page.getByText("Added 4 books from Folder 848", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/^Added 4 books from /)).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
 });
 

@@ -10,6 +10,7 @@ import type {
   Platform,
 } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
 
 import FilterAndSort from "./FilterAndSort.svelte";
 import { NEW_LIBRARY_LISTING } from "./library-listing";
@@ -54,6 +55,7 @@ async function openSheetOn(
   await render(FilterAndSort, {
     listing,
     choices,
+    tagName: OWN_NAME,
     matching: 24,
     docks: false,
     panelId: "filters",
@@ -97,6 +99,7 @@ async function openFromMoreOn(
   await render(FilterAndSort, {
     listing: NEW_LIBRARY_LISTING,
     choices,
+    tagName: OWN_NAME,
     matching: 24,
     docks: false,
     panelId: "filters",

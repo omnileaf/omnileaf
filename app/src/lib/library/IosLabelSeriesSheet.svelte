@@ -10,11 +10,13 @@
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import { LabelDraft } from "./label-draft.svelte";
   import { focusFieldWhenNothingToPick } from "./label-focus";
+  import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import type { LabelsFrom } from "./series-selection";
 
   const ICON_SIZE = 20;
@@ -36,6 +38,10 @@
 
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const screenshotMode = getScreenshotMode();
+  const names = $derived(
+    screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
+  );
   let newCategory = $state("");
   let newTag = $state("");
   let tagField = $state<HTMLInputElement | null>(null);
@@ -136,12 +142,12 @@
                 }
                 indeterminate={choice === "some"}
                 aria-label={choice === "some"
-                  ? `${held.category.name} ${m.library_in_some({ holding: held.holding, count })}`
-                  : held.category.name}
+                  ? `${names.category(held.category)} ${m.library_in_some({ holding: held.holding, count })}`
+                  : names.category(held.category)}
               />
               <span class="flex flex-col">
                 <span class="text-native-row-title/native-row-title">
-                  {held.category.name}
+                  {names.category(held.category)}
                 </span>
                 {#if choice === "some"}
                   <span
@@ -224,12 +230,16 @@
                   class="flex items-center gap-2xs rounded-full bg-chip ps-md pe-xs text-small font-medium block-search-chip"
                 >
                   {holding >= count
-                    ? tag
-                    : m.library_tag_on_some({ tag, holding, count })}
+                    ? names.tag(tag)
+                    : m.library_tag_on_some({
+                        tag: names.tag(tag),
+                        holding,
+                        count,
+                      })}
                   <Button
                     type="button"
                     look="icon"
-                    aria-label={m.library_remove_tag({ tag })}
+                    aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
                       draft.removeTag(tag);
@@ -256,14 +266,16 @@
                 {#each draft.suggested as tag (tag)}
                   <Button
                     type="button"
-                    aria-label={m.library_add_named_tag({ tag })}
+                    aria-label={m.library_add_named_tag({
+                      tag: names.tag(tag),
+                    })}
                     class="flex items-center gap-xs rounded-full bg-chip px-md text-small font-medium text-foreground block-search-chip touch:touch-target-around"
                     onclick={() => {
                       draft.addTag(tag);
                     }}
                   >
                     <Plus size={REMOVE_ICON_SIZE} aria-hidden="true" />
-                    {tag}
+                    {names.tag(tag)}
                   </Button>
                 {/each}
               </div>
