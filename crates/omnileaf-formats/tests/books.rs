@@ -62,7 +62,10 @@ fn without_local_header(archive: &mut [u8], entry: usize) {
         .nth(entry)
         .unwrap()
         .0;
-    archive[at..at + LOCAL_HEADER_SIGNATURE.len()].fill(0);
+    archive
+        .get_mut(at..at + LOCAL_HEADER_SIGNATURE.len())
+        .unwrap()
+        .fill(0);
 }
 
 #[test]
