@@ -25,6 +25,7 @@ export interface BookmarkOutcome {
 export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
+  readonly undoBookmark: (book: BookId) => Promise<void>;
   readonly removeBookmarks: (
     picked: BookId[],
   ) => Promise<ClearedBookmarks[] | undefined>;
@@ -92,6 +93,14 @@ export function seriesBookCommands({
     return { newlyBookmarked: bookmarked.length, failed };
   }
 
+  async function undoBookmark(book: BookId): Promise<void> {
+    const result = await commands.bookmarkPages(book, [FIRST_PAGE], false);
+    readAgain();
+    if (result.status === "error") {
+      sayBookmarkFailed();
+    }
+  }
+
   async function removeBookmarks(
     picked: BookId[],
   ): Promise<ClearedBookmarks[] | undefined> {
@@ -136,6 +145,7 @@ export function seriesBookCommands({
   return {
     mark,
     bookmark,
+    undoBookmark,
     removeBookmarks,
     restoreBookmarks,
     remove,

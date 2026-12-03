@@ -271,6 +271,36 @@ test.describe(
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
     });
 
+    test("keeps later bookmarks when undoing a swipe that bookmarked the first page", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+      shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
+
+      await undo(page).click();
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
+        .toEqual([...OTHER_PAGES]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+    });
+
+    test("warns when undoing the first-page bookmark fails", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      failsBookmarks = true;
+
+      await undo(page).click();
+
+      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+    });
+
     test("puts the bookmark back with Undo after taking it off", async ({
       page,
     }) => {

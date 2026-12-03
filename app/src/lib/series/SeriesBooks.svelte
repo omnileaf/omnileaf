@@ -43,14 +43,13 @@
   import { hasRowDelete } from "./book-actions";
   import type { BookRows, SearchPlace } from "./book-listing";
   import { booksMatching } from "./book-search";
-  import {
-    type BookmarkAction,
-    type BookmarkToggle,
-    bookmarkToggleOf,
-  } from "./bookmark-toggle";
+  import { type BookmarkAction, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
   import type { BooksHeading } from "./books-heading";
-  import type { SeriesBookCommands } from "./series-book-commands";
+  import type {
+    BookmarkOutcome,
+    SeriesBookCommands,
+  } from "./series-book-commands";
   import BookTable from "./BookTable.svelte";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -91,6 +90,7 @@
     onLoadAll,
     onMark,
     onBookmark,
+    onUndoBookmark,
     onRemoveBookmarks,
     onRestoreBookmarks,
     onRemove,
@@ -113,6 +113,7 @@
     onLoadAll: () => Promise<void>;
     onMark: SeriesBookCommands["mark"];
     onBookmark: SeriesBookCommands["bookmark"];
+    onUndoBookmark: SeriesBookCommands["undoBookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
     onRestoreBookmarks: SeriesBookCommands["restoreBookmarks"];
     onRemove: SeriesBookCommands["remove"];
@@ -294,16 +295,14 @@
     return isMarked;
   }
 
-  async function bookmarkSelected(picked: BookId[]): Promise<boolean> {
-    const { newlyBookmarked, failed } = await onBookmark(picked);
-    if (failed) {
+  async function bookmarkSelected(picked: BookId[]): Promise<BookmarkOutcome> {
+    const result = await onBookmark(picked);
+    if (result.failed) {
       outcome = { kind: "failed", action: "bookmark" };
-      return false;
+    } else if (result.newlyBookmarked > 0) {
+      outcome = { kind: "bookmarked", count: result.newlyBookmarked };
     }
-    if (newlyBookmarked > 0) {
-      outcome = { kind: "bookmarked", count: newlyBookmarked };
-    }
-    return true;
+    return result;
   }
 
   async function markSwiped(
@@ -350,25 +349,20 @@
     return true;
   }
 
-  async function toggleBookmarks(
-    toggled: readonly SeriesBook[],
-  ): Promise<BookmarkToggle | undefined> {
-    const toggle = bookmarkToggleOf(toggled);
-    const isDone = toggle.isBookmarking
-      ? await bookmarkSelected([...toggle.books])
-      : await removeBookmarks(toggled);
-    return isDone ? toggle : undefined;
-  }
-
   async function swipeBookmark(book: SeriesBook): Promise<void> {
-    const toggle = await toggleBookmarks([book]);
-    if (toggle?.isBookmarking !== true) {
+    const toggle = bookmarkToggleOf([book]);
+    if (!toggle.isBookmarking) {
+      await removeBookmarks([book]);
+      return;
+    }
+    const { newlyBookmarked } = await bookmarkSelected([...toggle.books]);
+    if (newlyBookmarked === 0) {
       return;
     }
     notices.offerUndo({
       title: m.series_bookmarked_book({ title: book.title }),
       undo: () => {
-        void onRemoveBookmarks([book.id]);
+        void onUndoBookmark(book.id);
       },
     });
   }
@@ -411,7 +405,11 @@
   );
 
   async function toggleBookmarksPicked(): Promise<void> {
-    if ((await toggleBookmarks(pickedBooks)) !== undefined) {
+    const toggle = bookmarkToggleOf(pickedBooks);
+    const isDone = toggle.isBookmarking
+      ? !(await bookmarkSelected([...toggle.books])).failed
+      : await removeBookmarks(pickedBooks);
+    if (isDone) {
       await end();
     }
   }

@@ -40,6 +40,7 @@
     onLoadAll={() => Promise.resolve()}
     onMark={() => Promise.resolve(true)}
     onBookmark={() => Promise.resolve({ newlyBookmarked: 0, failed: false })}
+    onUndoBookmark={() => Promise.resolve()}
     onRemoveBookmarks={() => Promise.resolve([])}
     onRestoreBookmarks={() => Promise.resolve(true)}
     onRemove={() => Promise.resolve(undefined)}
