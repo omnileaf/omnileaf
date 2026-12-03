@@ -132,9 +132,15 @@ async function chipsOn(
   return chipsIn("100%", chips);
 }
 
+function removeNameOf(label: string): string {
+  return document.documentElement.dataset.platform === "android"
+    ? `Remove the ${label} filter`
+    : `Remove ${label}`;
+}
+
 function removableChip(label: string): HTMLElement {
   const chip = page
-    .getByRole("button", { name: `Remove ${label}` })
+    .getByRole("button", { name: removeNameOf(label) })
     .element()
     .closest("li");
   if (chip === null) {
@@ -226,7 +232,9 @@ test("gives an Android phone chip's cross a 24 point button 4 from the chip's en
   await chipsOn("android", PHONE, FEW);
 
   const chip = removableChip("Unread").getBoundingClientRect();
-  const remove = page.getByRole("button", { name: "Remove Unread" }).element();
+  const remove = page
+    .getByRole("button", { name: "Remove the Unread filter" })
+    .element();
   const button = remove.getBoundingClientRect();
   const cross = remove.querySelector("svg")?.getBoundingClientRect();
 
@@ -237,7 +245,7 @@ test("gives an Android phone chip's cross a 24 point button 4 from the chip's en
 
 function removeTargetOf(label: string): DOMRect {
   const remove = page
-    .getByRole("button", { name: `Remove ${label}` })
+    .getByRole("button", { name: removeNameOf(label) })
     .element();
   const drawn = remove.getBoundingClientRect();
   const reach = getComputedStyle(remove, "::before");

@@ -182,7 +182,7 @@ test("keeps the sort and filter sheet as it was on an Android phone", async () =
 
   await expect
     .element(page.getByRole("button", { name: "Close" }))
-    .not.toBeInTheDocument();
+    .toHaveAttribute("data-sheet-handle");
   await expect
     .element(page.getByRole("button", { name: "Reset" }))
     .toBeInTheDocument();

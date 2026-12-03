@@ -14,11 +14,11 @@
     FLUSH_HEADING,
     FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
-  import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     folderStandIn,
     placeStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
+  import { joinedList } from "#lib/language/joined-list.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
 
   import AddFolderButton from "./AddFolderButton.svelte";
@@ -143,9 +143,7 @@
         body: m.library_folder_removed_files_stay(),
       };
     }
-    const names = new Intl.ListFormat(getLocale(), {
-      type: "conjunction",
-    }).format(removed.map(folderTitle));
+    const names = joinedList(removed.map(folderTitle));
     return {
       title: m.library_folders_removed({ count: removed.length }),
       body: m.library_folders_removed_files_stay({ names }),

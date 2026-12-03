@@ -72,6 +72,7 @@
       {#each chips.slice(0, shown) as chip (chip.id)}
         <FilterChipItem
           label={chip.label}
+          removeLabel={look.removeName(chip.label)}
           chipClass={look.chip}
           removeClass={look.remove}
           removeSize={look.removeSize}
@@ -85,7 +86,9 @@
           <Button
             type="button"
             look="quiet"
-            aria-label={m.library_more_filters({ count: folded })}
+            aria-label={look.moreName(
+              chips.slice(shown).map(({ label }) => label),
+            )}
             class={look.more}
             onclick={onMore}
           >
@@ -103,6 +106,7 @@
         {#each chips as chip (chip.id)}
           <FilterChipItem
             label={chip.label}
+            removeLabel={look.removeName(chip.label)}
             chipClass={look.chip}
             removeClass={look.remove}
             removeSize={look.removeSize}

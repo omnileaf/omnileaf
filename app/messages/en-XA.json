@@ -454,7 +454,16 @@
       }
     }
   ],
+  "library_more_filters_named": [
+    {
+      "declarations": ["input count", "local formattedCount = count: number"],
+      "match": {
+        "*": "⟦{formattedCount} ɱöŕé: {filters}. Öþéñš Šöŕţ áñð ƒíļţéŕ······················⟧"
+      }
+    }
+  ],
   "library_remove_filter": "⟦Ŕéɱöṽé {filter}······⟧",
+  "library_remove_filter_named": "⟦Ŕéɱöṽé ţĥé {filter} ƒíļţéŕ···········⟧",
   "library_filter_with_count": "⟦Ƒíļţéŕ · {count}·······⟧",
   "library_sort": "⟦Šöŕţ··⟧",
   "library_sort_by": "⟦Šöŕţ ƀý···⟧",
@@ -475,16 +484,24 @@
   "library_sort_oldest_first": "⟦Öļðéšţ ƒíŕšţ·····⟧",
   "library_sort_a_to_z_change": "⟦Öŕðéŕ: Á ţö Ž. Çĥáñĝé ţö Ž ţö Á·············⟧",
   "library_sort_z_to_a_change": "⟦Öŕðéŕ: Ž ţö Á. Çĥáñĝé ţö Á ţö Ž·············⟧",
+  "library_sort_a_to_z_order": "⟦Öŕðéŕ: Á ţö Ž······⟧",
+  "library_sort_z_to_a_order": "⟦Öŕðéŕ: Ž ţö Á······⟧",
   "library_sort_newest_first_change": "⟦Öŕðéŕ: ñéŵéšţ ƒíŕšţ. Çĥáñĝé ţö öļðéšţ ƒíŕšţ··················⟧",
   "library_sort_oldest_first_change": "⟦Öŕðéŕ: öļðéšţ ƒíŕšţ. Çĥáñĝé ţö ñéŵéšţ ƒíŕšţ··················⟧",
+  "library_sort_newest_first_order": "⟦Öŕðéŕ: ñéŵéšţ ƒíŕšţ········⟧",
+  "library_sort_oldest_first_order": "⟦Öŕðéŕ: öļðéšţ ƒíŕšţ········⟧",
   "library_sort_most_unread_first": "⟦Ṁöšţ ûñŕéáð ƒíŕšţ·······⟧",
   "library_sort_fewest_unread_first": "⟦Ƒéŵéšţ ûñŕéáð ƒíŕšţ········⟧",
   "library_sort_most_unread_first_change": "⟦Öŕðéŕ: ɱöšţ ûñŕéáð ƒíŕšţ. Çĥáñĝé ţö ƒéŵéšţ ûñŕéáð ƒíŕšţ······················⟧",
   "library_sort_fewest_unread_first_change": "⟦Öŕðéŕ: ƒéŵéšţ ûñŕéáð ƒíŕšţ. Çĥáñĝé ţö ɱöšţ ûñŕéáð ƒíŕšţ······················⟧",
+  "library_sort_most_unread_first_order": "⟦Öŕðéŕ: ɱöšţ ûñŕéáð ƒíŕšţ··········⟧",
+  "library_sort_fewest_unread_first_order": "⟦Öŕðéŕ: ƒéŵéšţ ûñŕéáð ƒíŕšţ···········⟧",
   "library_sort_shortest_first": "⟦Šĥöŕţéšţ ƒíŕšţ······⟧",
   "library_sort_longest_first": "⟦Ļöñĝéšţ ƒíŕšţ······⟧",
   "library_sort_shortest_first_change": "⟦Öŕðéŕ: šĥöŕţéšţ ƒíŕšţ. Çĥáñĝé ţö ļöñĝéšţ ƒíŕšţ···················⟧",
   "library_sort_longest_first_change": "⟦Öŕðéŕ: ļöñĝéšţ ƒíŕšţ. Çĥáñĝé ţö šĥöŕţéšţ ƒíŕšţ···················⟧",
+  "library_sort_shortest_first_order": "⟦Öŕðéŕ: šĥöŕţéšţ ƒíŕšţ·········⟧",
+  "library_sort_longest_first_order": "⟦Öŕðéŕ: ļöñĝéšţ ƒíŕšţ········⟧",
   "library_filter_unread": "⟦Ûñŕéáð···⟧",
   "library_filter_unread_hint": "⟦Ĥáš ƀööķš ýöû ĥáṽéñ'ţ ŕéáð···········⟧",
   "library_filter_started": "⟦Šţáŕţéð···⟧",
@@ -3315,5 +3332,6 @@
     }
   ],
   "remove_failed_body": "⟦Šţíļļ öñ ðíšķ: {names}·········⟧",
-  "remove_failed": "⟦Çöûļðñ'ţ ŕéɱöṽé ţĥéɱ. Ţŕý áĝáíñ.·············⟧"
+  "remove_failed": "⟦Çöûļðñ'ţ ŕéɱöṽé ţĥéɱ. Ţŕý áĝáíñ.·············⟧",
+  "sheet_close": "⟦Çļöšé··⟧"
 }

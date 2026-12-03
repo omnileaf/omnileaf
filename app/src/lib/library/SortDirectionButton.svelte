@@ -45,7 +45,7 @@
   <Button
     type="button"
     look="outline"
-    aria-label={wording.change()}
+    aria-label={look === "material" ? wording.order() : wording.change()}
     class={["flex shrink-0 items-center gap-xs", LOOKS[look]]}
     onclick={onReverse}
   >

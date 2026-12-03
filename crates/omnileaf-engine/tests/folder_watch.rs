@@ -217,7 +217,7 @@ async fn watches_a_folder_added_while_watching() {
     let watching = async {
         scanned
             .library
-            .add_folder(added.path().to_path_buf(), |_| {})
+            .add_folder(added.path().to_path_buf())
             .await
             .unwrap();
         write_book(&added.path().join(SERIES_03).join("v01.cbz"), 3);

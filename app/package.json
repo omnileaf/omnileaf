@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --output-structure locale-modules --strategy custom-chosen preferredLanguage baseLocale && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "lint": "eslint . && prettier --check . && node scripts/check-starting-style.ts",
+    "lint": "eslint . && prettier --check . && node scripts/check-starting-style.ts && node scripts/check-page-wide-has.ts",
     "format": "prettier --write .",
     "test": "vitest run --project components --project scripts --project harness",
     "test:e2e": "playwright test",
@@ -65,6 +65,7 @@
     "bits-ui": "2.22.0",
     "cn": "0.5.2",
     "runed": "0.38.0",
-    "svelte-sonner": "1.2.3"
+    "svelte-sonner": "1.2.3",
+    "tabbable": "6.5.1"
   }
 }

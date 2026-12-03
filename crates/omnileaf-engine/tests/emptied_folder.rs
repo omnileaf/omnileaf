@@ -203,7 +203,7 @@ async fn keeps_a_book_another_folder_also_holds() {
     linked
         .scanned
         .library
-        .add_folder(other.path().to_path_buf(), |_| {})
+        .add_folder(other.path().to_path_buf())
         .await
         .unwrap();
     linked.empty().await;

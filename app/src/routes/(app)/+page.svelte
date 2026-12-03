@@ -742,6 +742,9 @@
       seriesCount.count !== 0,
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
+  const coversGap = $derived(
+    androidPhone.isOn && selection.isSelecting ? undefined : COVERS_GAP,
+  );
   const offersTabs = $derived(
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) &&
       tabsShown &&
@@ -1757,7 +1760,7 @@
             !isPaging &&
               emptyCause === undefined &&
               !opensOnPaddedGroupHead &&
-              COVERS_GAP,
+              coversGap,
             "flex flex-1 flex-col overflow-x-clip",
           ]}
         >
@@ -1797,7 +1800,7 @@
                       class={[
                         PAGE_INSET,
                         cause === undefined
-                          ? COVERS_GAP
+                          ? coversGap
                           : "flex flex-1 flex-col",
                       ]}
                       style:translate={isChosen

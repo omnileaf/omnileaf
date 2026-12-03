@@ -39,6 +39,6 @@ test("says what changed in one line", () => {
   ]).toEqual([
     "Title changed",
     "Title and tags changed",
-    "People, summary, and the 18+ mark changed",
+    "People, summary and the 18+ mark changed",
   ]);
 });

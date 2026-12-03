@@ -67,7 +67,7 @@ async function pickTwo(page: Page): Promise<void> {
     await page.waitForTimeout(600);
     const first = seriesList(page).getByRole("checkbox").nth(0);
     await first.dispatchEvent("pointerup", touch);
-    await first.dispatchEvent("click");
+    await first.dispatchEvent("click", { detail: 1 });
   } else {
     await links.nth(0).click({ modifiers: ["ControlOrMeta"] });
   }

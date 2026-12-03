@@ -9,12 +9,15 @@
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
-  import { m } from "#lib/paraglide/messages.js";
   import { ROW_PROGRESS } from "#lib/series/row-progress.ts";
 
   import type { SectionTileLook } from "./section-tile";
   import { type PickKey, type SectionTile, volumeKey } from "./section-tiles";
-  import { volumeProgressOf, volumeTileMeta } from "./volume-tile-words";
+  import {
+    volumeProgressOf,
+    volumeTileMeta,
+    volumeTileTitle,
+  } from "./volume-tile-words";
 
   let {
     tile,
@@ -35,7 +38,7 @@
   } = $props();
 
   const key = $derived(volumeKey(tile.volume));
-  const title = $derived(m.series_volume({ number: tile.volume }));
+  const title = $derived(volumeTileTitle(tile.volume));
   const meta = $derived(
     tile.counts === undefined ? undefined : volumeTileMeta(tile.counts),
   );
