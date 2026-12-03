@@ -187,6 +187,7 @@ pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
 pub use reading_progress::{ReadingArrival, ReadingSaved};
 pub use reading_session::READING_SAVE_DELAY;
+pub use ready_book::ReadyBookRequest;
 pub use recent_log::RecentLog;
 pub use release_notes::{
     ChangeEntry, ChangeKind, LastSeen, ReleaseNotes, ReleaseNotesError, VersionNotes, WhatsNew,

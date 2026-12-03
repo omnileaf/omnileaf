@@ -14,11 +14,11 @@ use omnileaf_engine::{
     LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
     LibraryTag, LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
     ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
-    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
-    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
-    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset,
-    WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
+    ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
+    StorageUse, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -1210,8 +1210,21 @@ async fn ready_book(
     router: State<'_, ResourceRouter>,
     id: BookId,
     crop: PageCrop,
+    generation: String,
 ) -> Result<(), IpcError> {
-    router.ready_book(&library, id, crop).await;
+    let generation = generation
+        .parse()
+        .map_err(|error| IpcError::internal(&error))?;
+    router
+        .ready_book(
+            &library,
+            ReadyBookRequest {
+                book: id,
+                crop,
+                generation,
+            },
+        )
+        .await;
     Ok(())
 }
 
@@ -1221,8 +1234,12 @@ async fn ready_book(
     clippy::needless_pass_by_value,
     reason = "Tauri hands command arguments over by value"
 )]
-fn drop_ready_book(router: State<'_, ResourceRouter>, id: BookId) {
-    router.drop_ready_book(id);
+fn drop_ready_book(router: State<'_, ResourceRouter>, generation: String) {
+    if let Ok(generation) = generation.parse().inspect_err(|error| {
+        tracing::debug!(%error, "drop a ready book without a valid generation");
+    }) {
+        router.drop_ready_book(generation);
+    }
 }
 
 #[tauri::command]

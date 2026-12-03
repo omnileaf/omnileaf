@@ -11,7 +11,7 @@ use omnileaf_formats::Details;
 use tokio::sync::watch;
 
 use crate::{
-    BookId, PagePath, ReadingDirection,
+    BookId, PageCrop, PagePath, ReadingDirection,
     lane::{Job, JobQueue},
     open_books::OpenBook,
     page_sizes::PageSizes,
@@ -41,7 +41,7 @@ pub(crate) struct PreparedBook {
 enum Readiness {
     Queued,
     Reading,
-    Ready(PreparedBook),
+    Ready(Box<PreparedBook>),
     Unready,
 }
 
@@ -73,8 +73,21 @@ impl Drop for Preparation<'_> {
 
 struct UnrunJob(Readying);
 
+#[derive(Clone, Copy)]
+pub struct ReadyBookRequest {
+    pub book: BookId,
+    pub crop: PageCrop,
+    pub generation: u64,
+}
+
 #[derive(Default)]
-pub(crate) struct ReadyBook(Mutex<Option<Readying>>);
+pub(crate) struct ReadyBook(Mutex<Requests>);
+
+#[derive(Default)]
+struct Requests {
+    generation: Option<u64>,
+    current: Option<Readying>,
+}
 
 impl Readying {
     fn new(book: BookId) -> Self {
@@ -120,7 +133,8 @@ impl Readying {
         self.readiness.send_if_modified(|readiness| {
             let settles = matches!(readiness, Readiness::Reading) && !self.is_dropped();
             if settles {
-                *readiness = prepared.map_or(Readiness::Unready, Readiness::Ready);
+                *readiness =
+                    prepared.map_or(Readiness::Unready, |book| Readiness::Ready(Box::new(book)));
             }
             settles
         });
@@ -144,7 +158,7 @@ impl Readying {
     fn take_prepared(&self) -> Option<PreparedBook> {
         self.is_dropped.store(true, Ordering::Release);
         match self.readiness.send_replace(Readiness::Unready) {
-            Readiness::Ready(prepared) => Some(prepared),
+            Readiness::Ready(prepared) => Some(*prepared),
             Readiness::Queued | Readiness::Reading | Readiness::Unready => None,
         }
     }
@@ -165,32 +179,40 @@ impl Drop for UnrunJob {
 }
 
 impl ReadyBook {
-    pub(crate) fn begin(&self, book: BookId) -> Preparation<'_> {
-        let readied = Readying::new(book);
-        if let Some(replaced) = self.slot().replace(readied.clone()) {
+    pub(crate) fn begin(&self, request: ReadyBookRequest) -> Option<Preparation<'_>> {
+        let mut requests = self.requests();
+        if requests
+            .generation
+            .is_some_and(|last| last >= request.generation)
+        {
+            return None;
+        }
+        requests.generation = Some(request.generation);
+        let readied = Readying::new(request.book);
+        if let Some(replaced) = requests.current.replace(readied.clone()) {
             replaced.abandon();
         }
-        Preparation {
+        Some(Preparation {
             slot: self,
             readied,
-        }
+        })
     }
 
     pub(crate) fn take(&self, book: BookId) -> Option<PreparedBook> {
-        let readied = self.slot().take()?;
+        let readied = self.requests().current.take()?;
         let prepared = readied.take_prepared();
         prepared.filter(|_| readied.book == book)
     }
 
     pub(crate) fn cancel_all(&self) {
-        if let Some(readied) = self.slot().take() {
+        if let Some(readied) = self.requests().current.take() {
             readied.abandon();
         }
     }
 
     fn cancel_unsettled(&self, readied: &Readying) {
-        let mut slot = self.slot();
-        let cancelled = slot.take_if(|current| {
+        let mut requests = self.requests();
+        let cancelled = requests.current.take_if(|current| {
             Arc::ptr_eq(&current.readiness, &readied.readiness)
                 && !current.readiness.borrow().is_settled()
         });
@@ -199,17 +221,18 @@ impl ReadyBook {
         }
     }
 
-    pub(crate) fn drop_if_readying(&self, book: BookId) -> bool {
-        let mut slot = self.slot();
-        let Some(dropped) = slot.take_if(|readying| readying.book == book) else {
-            return false;
-        };
-        drop(slot);
-        dropped.abandon();
-        true
+    pub(crate) fn drop_generation(&self, generation: u64) {
+        let mut requests = self.requests();
+        if requests.generation.is_some_and(|last| last > generation) {
+            return;
+        }
+        requests.generation = Some(generation);
+        if let Some(dropped) = requests.current.take() {
+            dropped.abandon();
+        }
     }
 
-    fn slot(&self) -> MutexGuard<'_, Option<Readying>> {
+    fn requests(&self) -> MutexGuard<'_, Requests> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

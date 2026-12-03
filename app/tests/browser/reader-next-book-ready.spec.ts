@@ -17,18 +17,23 @@ const FINISHED = `${BOOK_TITLE} finished`;
 const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
 const BOOK_LOADING = "[data-book-loading]";
+const PAGE_LOADING = "[data-page-loading]";
+const NEXT_PAGE_WIDTH = 760;
+const NEXT_PAGE_HEIGHT = 1130;
+const NEXT_PAGE_PATH = new RegExp(`/page/v1/${NEXT_BOOK.id}/1/0(?:\\?|$)`);
 
 interface CoreAsked {
   readied: [string, string][];
+  generations: string[];
   dropped: string[];
 }
 
-let asked: CoreAsked = { readied: [], dropped: [] };
+let asked: CoreAsked = { readied: [], generations: [], dropped: [] };
 let readiesTheNextBook = true;
 let releaseTheNextBook = (): void => undefined;
 
 test.beforeEach(() => {
-  asked = { readied: [], dropped: [] };
+  asked = { readied: [], generations: [], dropped: [] };
   readiesTheNextBook = true;
   releaseTheNextBook = () => undefined;
 });
@@ -36,12 +41,13 @@ test.beforeEach(() => {
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    readyBook: (id, crop) => {
+    readyBook: (id, crop, generation) => {
       asked.readied.push([id, crop]);
+      asked.generations.push(generation);
       return null;
     },
-    dropReadyBook: (id) => {
-      asked.dropped.push(id);
+    dropReadyBook: (generation) => {
+      asked.dropped.push(generation);
     },
     openBook: async (id) => {
       const isUnreadyNextBook =
@@ -52,7 +58,23 @@ test.use({
           releaseTheNextBook = released;
         });
       }
-      return { ...readerBook(NOT_STARTED), id };
+      const original = readerBook(NOT_STARTED);
+      if (id !== NEXT_BOOK.id) {
+        return { ...original, id };
+      }
+      return {
+        ...original,
+        id,
+        title: NEXT_BOOK.title,
+        pages: [
+          {
+            path: `page/v1/${id}/1/0`,
+            thumbnail: `page-thumb/v1/${id}/1/0`,
+            size: { width: NEXT_PAGE_WIDTH, height: NEXT_PAGE_HEIGHT },
+          },
+        ],
+        next: null,
+      };
     },
   },
 });
@@ -90,10 +112,35 @@ function shownPage(page: Page, number: number) {
   return page.getByRole("img", { name: `Page ${String(number)}`, exact: true });
 }
 
-async function openTheBook(page: Page): Promise<void> {
+async function openTheBook(
+  page: Page,
+  beforeNextPage: () => Promise<void> = async () => {},
+): Promise<void> {
   await servePages(page);
+  await page.route(NEXT_PAGE_PATH, async (route) => {
+    await beforeNextPage();
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(NEXT_PAGE_WIDTH)}" height="${String(NEXT_PAGE_HEIGHT)}"><rect width="100%" height="100%" fill="#a70f30"/></svg>`,
+    });
+  });
   await page.goto(`/read/${BOOK_ID}`);
   await expect(shownPage(page, 1)).toBeVisible();
+}
+
+async function expectNextFirstPage(page: Page): Promise<void> {
+  const first = shownPage(page, 1);
+  await expect(first).toHaveAttribute("data-decoded", "");
+  await expect(first).toHaveAttribute("src", NEXT_PAGE_PATH);
+  await expect
+    .poll(() =>
+      first.evaluate((element) =>
+        element instanceof HTMLImageElement
+          ? [element.naturalWidth, element.naturalHeight]
+          : [],
+      ),
+    )
+    .toEqual([NEXT_PAGE_WIDTH, NEXT_PAGE_HEIGHT]);
 }
 
 async function turnToUpNext(page: Page): Promise<void> {
@@ -134,7 +181,38 @@ test.describe("readying the next book", { tag: "@native" }, () => {
       .click();
 
     await expect(page).toHaveURL(SERIES_PAGE);
-    await expect.poll(() => asked.dropped).toEqual([NEXT_BOOK.id]);
+    expect(asked.generations).toHaveLength(1);
+    await expect.poll(() => asked.dropped).toEqual(asked.generations);
+  });
+
+  test("requests the new crop when it changes while the next book is near", async ({
+    page,
+  }) => {
+    await openTheBook(page);
+    await page.keyboard.press("End");
+    await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
+    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+
+    await page
+      .getByRole("button", { name: "Show the controls", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await page
+      .getByRole("switch", { name: "Crop white borders", exact: true })
+      .click();
+
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([
+        [NEXT_BOOK.id, "whole"],
+        [NEXT_BOOK.id, "borders"],
+      ]);
+    expect(new Set(asked.generations).size).toBe(2);
+    await expect
+      .poll(() => asked.dropped)
+      .toEqual(asked.generations.slice(0, 1));
   });
 
   test("opens the next book with no loading notice for it when the core had it ready", async ({
@@ -147,8 +225,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await page.keyboard.press("ArrowRight");
 
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
-    await expect(shownPage(page, 1)).toBeVisible();
+    await expectNextFirstPage(page);
     expect(await loadingNoticesSeen(page)).toEqual([]);
+    expect(await page.locator(PAGE_LOADING).count()).toBe(0);
   });
 
   test("says the next book is loading when the core could not ready it", async ({
@@ -165,6 +244,27 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     ).toBeVisible();
     releaseTheNextBook();
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
-    await expect(shownPage(page, 1)).toBeVisible();
+    await expectNextFirstPage(page);
+  });
+
+  test("shows the first page cell's loading indicator when the next book opens before its image is available", async ({
+    page,
+  }) => {
+    const image = Promise.withResolvers<void>();
+    await openTheBook(page, () => image.promise);
+    await turnToUpNext(page);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(
+      page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
+    ).toBeAttached();
+    await expect(page.locator(PAGE_LOADING)).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading page 1" }),
+    ).toBeVisible();
+    image.resolve();
+    await expectNextFirstPage(page);
   });
 });

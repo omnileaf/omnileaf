@@ -32,7 +32,7 @@ use crate::{
     page_sizes::{
         PageSizes, SizeFill, SizeFills, one_size_read_per_page, opening_window, probe_window,
     },
-    ready_book::{NextBookJob, PreparedBook, ReadyBook, Readying},
+    ready_book::{NextBookJob, PreparedBook, ReadyBook, ReadyBookRequest, Readying},
     side_borders::{BookLeft, Measuring, book_side_borders},
 };
 
@@ -354,12 +354,14 @@ impl Pages {
             .await?
     }
 
-    pub(crate) async fn ready_book(&self, library: &Library, id: BookId, _crop: PageCrop) {
-        let preparation = self.shared.ready.begin(id);
+    pub(crate) async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
+        let Some(preparation) = self.shared.ready.begin(request) else {
+            return;
+        };
         let readying = &preparation.readied;
         let job = tokio::select! {
             () = readying.settling().settled() => return,
-            job = self.ready_job(library, id, readying) => job,
+            job = self.ready_job(library, request.book, readying) => job,
         };
         if let Some(job) = job {
             let discarded = self.speculation.queue(|queue| {
@@ -404,8 +406,8 @@ impl Pages {
         }))
     }
 
-    pub(crate) fn drop_ready_book(&self, id: BookId) {
-        self.shared.ready.drop_if_readying(id);
+    pub(crate) fn drop_ready_book(&self, generation: u64) {
+        self.shared.ready.drop_generation(generation);
     }
 
     fn fill_sizes_later(
@@ -592,7 +594,11 @@ impl Shared {
         if limit == 0 {
             return None;
         }
-        let mut bytes = opened.lock().read_page_start(index, limit + 1).inspect_err(|error| {
+        let mut book = opened.lock();
+        if book.pages().get(index)?.size > limit {
+            return None;
+        }
+        let mut bytes = book.read_page_start(index, limit + 1).inspect_err(|error| {
             tracing::debug!(error = %describe_error(error), "leave a book unready whose first page can't be read");
         }).ok()?;
         if u64::try_from(bytes.len()).ok()? > limit {
@@ -1110,6 +1116,7 @@ mod tests {
     #[derive(Debug)]
     struct HeldFolder {
         opened: Mutex<Vec<String>>,
+        held_file: &'static str,
         reached: Mutex<Option<mpsc::Sender<()>>>,
         release: Mutex<mpsc::Receiver<()>>,
     }
@@ -1129,7 +1136,7 @@ mod tests {
                 .map(OsStr::to_string_lossy)
                 .unwrap_or_default()
                 .into_owned();
-            let is_held = name == HELD_PAGE;
+            let is_held = name == self.held_file;
             self.opened.lock().unwrap().push(name);
             if is_held && let Some(reached) = self.reached.lock().unwrap().take() {
                 reached.send(()).unwrap();
@@ -1156,6 +1163,7 @@ mod tests {
         let (release, released) = mpsc::channel();
         let storage = Arc::new(HeldFolder {
             opened: Mutex::default(),
+            held_file: HELD_PAGE,
             reached: Mutex::new(Some(reached)),
             release: Mutex::new(released),
         });
@@ -1233,6 +1241,57 @@ mod tests {
                 stored_as: BookFileId::UNSTORED,
             },
         )
+    }
+
+    #[tokio::test]
+    async fn reads_a_demanded_page_on_the_only_page_worker_while_the_next_book_is_busy() {
+        let folder = ScratchFolder::new("ready-book-single-worker");
+        let (mut stored, ready) = ready_fixture(&folder);
+        let (reached, has_reached) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        stored.storage = Arc::new(HeldFolder {
+            opened: Mutex::default(),
+            held_file: "book.cbz",
+            reached: Mutex::new(Some(reached)),
+            release: Mutex::new(released),
+        });
+        let pages = Pages::with_workers(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+            NonZeroUsize::MIN,
+        )
+        .unwrap();
+        let demanded = pages
+            .shared
+            .books
+            .open(
+                ready.file,
+                &FileInStorage {
+                    storage: Arc::new(LocalStorage),
+                    path: folder_book(&folder),
+                },
+            )
+            .unwrap();
+        let page = demanded.page(0).unwrap();
+        let shared = Arc::clone(&pages.shared);
+        pages.speculation.queue(|queue| {
+            queue.0 = Some(Box::new(move || {
+                let _prepared = shared.prepare(&stored, ready, &|| false);
+            }));
+        });
+        has_reached.recv_timeout(WAIT).unwrap();
+
+        let shared = Arc::clone(&pages.shared);
+        let demand = tokio::time::timeout(
+            WAIT,
+            pages
+                .lane
+                .read_page(page.path, move || shared.serve(&demanded, page)),
+        )
+        .await;
+        drop(release);
+
+        assert_eq!(demand.unwrap().unwrap().unwrap().content_type, "image/png");
     }
 
     #[test]

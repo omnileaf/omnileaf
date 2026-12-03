@@ -6,13 +6,16 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, Library, LibraryListing, PageCrop, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, TreeUri,
+    AndroidTree, BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, Resource,
+    ResourceRouter, RootLocator, SeriesBookListing, TreeUri,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, FixtureError, GENERATED_LIBRARY_NAME, cbz};
 
@@ -31,6 +34,7 @@ pub(crate) struct Shelf {
     pub(crate) library: Library,
     pub(crate) router: ResourceRouter,
     pub(crate) books: Vec<BookId>,
+    generation: AtomicU64,
     _home: ScratchFolder,
     _cache: ScratchFolder,
 }
@@ -120,6 +124,7 @@ impl Shelf {
             library,
             router,
             books,
+            generation: AtomicU64::default(),
             _home: home,
             _cache: cache,
         }
@@ -134,10 +139,18 @@ impl Shelf {
             .join(volume_name(volume))
     }
 
-    pub(crate) async fn ready(&self, book: BookId) {
-        self.router
-            .ready_book(&self.library, book, PageCrop::Whole)
-            .await;
+    pub(crate) fn request(&self, book: BookId) -> ReadyBookRequest {
+        ReadyBookRequest {
+            book,
+            crop: PageCrop::Whole,
+            generation: self.generation.fetch_add(1, Ordering::Relaxed) + 1,
+        }
+    }
+
+    pub(crate) async fn ready(&self, book: BookId) -> u64 {
+        let request = self.request(book);
+        self.router.ready_book(&self.library, request).await;
+        request.generation
     }
 
     pub(crate) async fn first_page(&self, book: BookId) -> FirstPage {

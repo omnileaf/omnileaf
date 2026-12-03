@@ -7,11 +7,17 @@ mod next_books;
 mod support;
 mod tree_of_folder;
 
-use std::{fs, sync::Arc, time::Duration};
+use std::{
+    fs,
+    sync::Arc,
+    time::Duration,
+};
 
 use next_books::Shelf;
 use omnileaf_engine::{ReadingArrival, UtcOffset};
-use omnileaf_testkit::{ArchiveEntry, Compression, FixtureError, PageShape, cbz, page_jpeg};
+use omnileaf_testkit::{
+    ArchiveEntry, Compression, FixtureError, PageShape, cbz, page_jpeg,
+};
 
 const VOLUMES: u64 = 3;
 const PAGES: u32 = 6;
@@ -55,9 +61,9 @@ async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() 
 async fn opens_the_book_afresh_once_the_ready_book_is_dropped() {
     let shelf = shelf("ready-book-dropped").await;
     let next = shelf.books[1];
-    shelf.ready(next).await;
+    let generation = shelf.ready(next).await;
 
-    shelf.router.drop_ready_book(next);
+    shelf.router.drop_ready_book(generation);
 
     assert_eq!(shelf.first_page(next).await.opens, 1);
 }
@@ -68,9 +74,10 @@ async fn keeps_the_ready_book_when_asked_to_drop_another() {
     let [first, next, _] = shelf.books[..] else {
         panic!("the shelf holds {} books", shelf.books.len());
     };
+    let older = shelf.request(first);
     shelf.ready(next).await;
 
-    shelf.router.drop_ready_book(first);
+    shelf.router.drop_ready_book(older.generation);
 
     assert_eq!(shelf.first_page(next).await.opens, 0);
 }
@@ -80,8 +87,9 @@ async fn keeps_nothing_of_a_book_dropped_while_it_was_made_ready() {
     let shelf = shelf("ready-book-dropped-early").await;
     let next = shelf.books[1];
 
-    tokio::join!(shelf.ready(next), async {
-        shelf.router.drop_ready_book(next);
+    let request = shelf.request(next);
+    tokio::join!(shelf.router.ready_book(&shelf.library, request), async {
+        shelf.router.drop_ready_book(request.generation);
     });
 
     assert_eq!(shelf.first_page(next).await.opens, 1);
@@ -185,7 +193,10 @@ async fn readying_a_book_does_not_flush_the_current_books_progress() {
         .await
         .unwrap();
 
-    shelf.ready(next).await;
+    tokio::select! {
+        () = async { shelf.ready(next).await; } => {}
+        () = async { loop { tokio::task::yield_now().await; } } => unreachable!(),
+    }
 
     assert!(matches!(
         saved.try_recv(),
@@ -207,4 +218,48 @@ async fn opening_the_same_book_does_not_wait_for_its_unfinished_preparation() {
     preparation.await.unwrap();
 
     assert_eq!(demand.unwrap().bytes, page(1, 0).unwrap());
+}
+
+#[tokio::test]
+async fn an_old_drop_cannot_discard_a_newer_preparation_of_the_same_book() {
+    let shelf = shelf("ready-book-old-drop").await;
+    let next = shelf.books[1];
+    let old_generation = shelf.ready(next).await;
+    shelf.ready(next).await;
+
+    shelf.router.drop_ready_book(old_generation);
+
+    assert_eq!(shelf.first_page(next).await.opens, 0);
+}
+
+#[tokio::test]
+async fn a_drop_before_the_request_arrives_prevents_that_generation_from_preparing() {
+    let shelf = shelf("ready-book-late-request").await;
+    let next = shelf.books[1];
+    let request = shelf.request(next);
+
+    shelf.router.drop_ready_book(request.generation);
+    shelf.router.ready_book(&shelf.library, request).await;
+
+    assert_eq!(shelf.first_page(next).await.opens, 1);
+}
+
+#[tokio::test]
+async fn retries_the_same_book_after_its_previous_lookup_was_aborted() {
+    let shelf = shelf("ready-book-aborted-lookup").await;
+    let next = shelf.books[1];
+    let request = shelf.request(next);
+    {
+        let mut lookup = std::pin::pin!(shelf.router.ready_book(&shelf.library, request));
+        let waiting =
+            std::future::poll_fn(|context| std::task::Poll::Ready(lookup.as_mut().poll(context)))
+                .await;
+        assert!(waiting.is_pending());
+    }
+
+    tokio::time::timeout(Duration::from_secs(2), shelf.ready(next))
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.first_page(next).await.opens, 0);
 }

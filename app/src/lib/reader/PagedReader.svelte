@@ -43,6 +43,7 @@
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
+  import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
@@ -70,7 +71,7 @@
     readerShortcuts,
   } from "#lib/reader/reader-keys.ts";
   import { ReaderControls } from "#lib/reader/reader-controls.svelte.ts";
-  import { type BookId, librarySeriesKey } from "#lib/reader/opened-book.ts";
+  import { librarySeriesKey } from "#lib/reader/opened-book.ts";
   import LightQuickSetting from "#lib/reader/LightQuickSetting.svelte";
   import {
     type PageFit,
@@ -428,17 +429,24 @@
   const isUpNextNear = $derived(
     turner.isPastEnd || spreadIndex >= spreads.length - TURNS_BEFORE_UP_NEXT,
   );
-  let readiedNext: BookId | undefined;
+  const nextBookId = $derived(book.next?.id);
+  let hasApproachedUpNext = $state(false);
 
   $effect(() => {
-    if (book.next === null || !isUpNextNear || readiedNext !== undefined) {
+    if (isUpNextNear) {
+      hasApproachedUpNext = true;
+    }
+  });
+
+  $effect(() => {
+    if (!hasApproachedUpNext || nextBookId === undefined) {
       return;
     }
-    readiedNext = book.next.id;
-    void commands.readyBook(
-      readiedNext,
-      untrack(() => crop),
-    );
+    const generation = nextBookGeneration();
+    void commands.readyBook(nextBookId, crop, generation);
+    return () => {
+      void commands.dropReadyBook(generation);
+    };
   });
   const previousHref = $derived(
     book.previous === null
@@ -1430,9 +1438,6 @@
     return () => {
       controls.stop();
       dropWaitingTap();
-      if (readiedNext !== undefined) {
-        void commands.dropReadyBook(readiedNext);
-      }
     };
   });
 
