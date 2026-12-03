@@ -11,6 +11,7 @@ export function retryableUndo(
     Outcome | { readonly status: "refused" | "unavailable" }
   >,
   onRestored?: () => void | Promise<void>,
+  showRetry?: (run: () => void) => void,
 ): () => void {
   let canRun = true;
 
@@ -33,10 +34,14 @@ export function retryableUndo(
           return;
         }
         canRun = true;
-        notices.show({
-          ...failureNotice(m.undo_failed()),
-          action: { label: m.undo_action(), run },
-        });
+        if (showRetry !== undefined) {
+          showRetry(run);
+        } else {
+          notices.show({
+            ...failureNotice(m.undo_failed()),
+            action: { label: m.undo_action(), run },
+          });
+        }
       })
       .catch(reportFailure);
   }

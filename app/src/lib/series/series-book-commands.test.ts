@@ -11,7 +11,7 @@ test("names the list it couldn't bookmark from before its books are read", async
   const commands = seriesBookCommands({
     listName: () => "volume 2 of series 21",
     listed: () => ({ kind: "loading" }),
-    notices: { show: vi.fn(), offerUndo: vi.fn() },
+    notices: { show: vi.fn(), offerUndo: vi.fn(), showUndoRetry: vi.fn() },
     readAgain: () => undefined,
   });
 

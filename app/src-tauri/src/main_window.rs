@@ -1,11 +1,35 @@
-use omnileaf_engine::WindowBackdrop;
-use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder, Wry};
+use omnileaf_engine::{Library, WindowBackdrop};
+use tauri::{
+    App, Builder, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
+    webview::PageLoadEvent,
+};
 
 use crate::window_backdrop;
 
 const MAIN_WINDOW: &str = "main";
 
 type MainWindowBuilder<'a> = WebviewWindowBuilder<'a, Wry, App>;
+
+pub(crate) fn with_undo_lifetime(app: Builder<Wry>) -> Builder<Wry> {
+    app.on_page_load(|webview, payload| {
+        if webview.label() == MAIN_WINDOW
+            && matches!(payload.event(), PageLoadEvent::Started)
+            && let Some(library) = webview.try_state::<Library>()
+        {
+            library.end_undo_session();
+        }
+        #[cfg(target_os = "linux")]
+        crate::omni_protocol::show_to_every_page(webview, payload);
+    })
+    .on_window_event(|window, event| {
+        if window.label() == MAIN_WINDOW
+            && matches!(event, WindowEvent::Destroyed)
+            && let Some(library) = window.try_state::<Library>()
+        {
+            library.end_undo_session();
+        }
+    })
+}
 
 pub(crate) fn open(app: &App, backdrop: WindowBackdrop) -> tauri::Result<WindowBackdrop> {
     let config = app

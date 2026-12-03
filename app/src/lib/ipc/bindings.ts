@@ -125,7 +125,7 @@ export const commands = {
 	fileType: FileType | null,
 } | null, IpcError>(__TAURI_INVOKE("book_file", { book })),
 	markBooks: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<null, IpcError>(__TAURI_INVOKE("mark_books", { books, mark })),
-	markBooksUndoable: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<number & { readonly __brand: "LibraryUndoId" }, IpcError>(__TAURI_INVOKE("mark_books_undoable", { books, mark })),
+	markBooksUndoable: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("mark_books_undoable", { books, mark })),
 	undoLibraryChange: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<LibraryUndoOutcome, IpcError>(__TAURI_INVOKE("undo_library_change", { id })),
 	dismissLibraryUndo: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_library_undo", { id })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),

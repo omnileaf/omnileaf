@@ -5,22 +5,67 @@ import { commands } from "#lib/ipc/bindings.ts";
 import type { Notices } from "./notices.ts";
 import { retryableUndo } from "./retryable-undo.ts";
 
+type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
+
+const REPLY_WINDOW_MS = 5_000;
+const DISMISS_ATTEMPTS = 3;
+
+async function replyWithinWindow<T>(
+  request: () => Promise<T>,
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const missing = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(undefined);
+    }, REPLY_WINDOW_MS);
+  });
+  try {
+    return await Promise.race([request(), missing]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function dismiss(id: LibraryUndoId): Promise<void> {
+  for (let attempt = 0; attempt < DISMISS_ATTEMPTS; attempt += 1) {
+    try {
+      const reply = await replyWithinWindow(() =>
+        commands.dismissLibraryUndo(id),
+      );
+      if (reply?.status === "ok") {
+        return;
+      }
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+}
+
 export function offerLibraryUndo(
-  notices: Pick<Notices, "offerUndo" | "show">,
+  notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry">,
   title: string,
-  id: Parameters<typeof commands.undoLibraryChange>[0],
+  id: LibraryUndoId,
   onRestored?: () => void | Promise<void>,
 ): void {
+  const expire = (): void => {
+    void dismiss(id);
+  };
   notices.offerUndo({
     title,
     undo: retryableUndo(
       notices,
       async () => {
         try {
-          const restored = await commands.undoLibraryChange(id);
+          const restored = await replyWithinWindow(() =>
+            commands.undoLibraryChange(id),
+          );
+          if (restored === undefined) {
+            return { status: "refused" };
+          }
           if (restored.status === "ok") {
             switch (restored.data) {
               case "restored":
+                expire();
                 return { status: "ok" };
               case "nameTaken":
                 return { status: "refused" };
@@ -38,9 +83,10 @@ export function offerLibraryUndo(
         return { status: "refused" };
       },
       onRestored,
+      (run) => {
+        notices.showUndoRetry(run, expire);
+      },
     ),
-    commit: () => {
-      void commands.dismissLibraryUndo(id).catch(reportFailure);
-    },
+    commit: expire,
   });
 }

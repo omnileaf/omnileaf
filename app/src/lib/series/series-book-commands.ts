@@ -56,7 +56,7 @@ export function seriesBookCommands({
 }: {
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
-  notices: Pick<Notices, "show" | "offerUndo">;
+  notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
   readAgain: () => void;
 }): SeriesBookCommands {
   function sayBookmarkFailed(): void {
@@ -87,14 +87,16 @@ export function seriesBookCommands({
       if (marked.status === "error") {
         return false;
       }
-      const count = picked.length;
-      const message =
-        title?.() ??
-        (read === "read"
-          ? m.series_marked_read({ count })
-          : m.series_marked_unread({ count }));
-      offerLibraryUndo(notices, message, marked.data, readAgain);
-      readAgain();
+      if (marked.data !== null) {
+        const count = picked.length;
+        const message =
+          title?.() ??
+          (read === "read"
+            ? m.series_marked_read({ count })
+            : m.series_marked_unread({ count }));
+        offerLibraryUndo(notices, message, marked.data, readAgain);
+        readAgain();
+      }
       return true;
     } catch (error) {
       reportFailure(error);

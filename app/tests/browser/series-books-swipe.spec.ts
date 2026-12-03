@@ -12,6 +12,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 
 const NOT_STARTED = { state: "notStarted" } as const;
 const PLAIN_BOOK = 0;
@@ -28,11 +29,13 @@ const NARROW_SHORT_SWIPE = 0.4;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
+let markDelivered: Promise<void>;
 
 test.beforeEach(() => {
   shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, NOT_STARTED]);
   shelf.bookmark(BOOKMARKED_BOOK);
   failsBookmarks = false;
+  markDelivered = Promise.resolve();
 });
 
 test.use({
@@ -42,8 +45,11 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
-    markBooksUndoable: (books, mark) =>
-      shelf.backend().markBooksUndoable(books, mark),
+    markBooksUndoable: async (books, mark) => {
+      const marked = await shelf.backend().markBooksUndoable(books, mark);
+      await markDelivered;
+      return marked;
+    },
     undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
     bookmarkPages: (book, pages, isBookmarked) => {
       if (failsBookmarks) {
@@ -631,6 +637,38 @@ test.describe(
       await expect
         .poll(() => shelf.books[PLAIN_BOOK]?.reading)
         .toEqual(NOT_STARTED);
+    });
+
+    test("uses a stand-in for a delayed mark after leaving the series in Screenshot mode", async ({
+      page,
+    }) => {
+      const delivery = Promise.withResolvers<undefined>();
+      markDelivered = delivery.promise;
+      await openSeries(page);
+      await lift(await drag(page, PLAIN_BOOK, SHORT_SWIPE));
+      await expect
+        .poll(() => restingInsetsOf(page, PLAIN_BOOK, "Mark read"))
+        .toEqual({ icon: true, words: true });
+      await bookRow(page, PLAIN_BOOK)
+        .getByRole("button", { name: "Mark read", exact: true })
+        .tap();
+      await expect.poll(() => shelf.marked.length).toBe(1);
+      await page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" })
+        .click();
+      await expect(page).toHaveURL(/\/$/u);
+      await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      await expect(
+        page.getByText("Screenshot mode is on", { exact: true }),
+      ).toBeAttached();
+
+      delivery.resolve(undefined);
+
+      await expect(notice(page, "Marked Book 1 read")).toBeVisible();
+      await expect(
+        page.getByText(shelf.titleOf(PLAIN_BOOK), { exact: false }),
+      ).toHaveCount(0);
     });
 
     test("does nothing once Nothing is chosen for it", async ({ page }) => {

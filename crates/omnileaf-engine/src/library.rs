@@ -1357,7 +1357,8 @@ impl Library {
         &self,
         books: Vec<BookId>,
         mark: ReadMark,
-    ) -> Result<crate::LibraryUndoId, LibraryError> {
+    ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
         self.reading.save_now().await?;
         let books: Vec<_> = books.into_iter().map(|book| book.0).collect();
         let is_read = matches!(mark, ReadMark::Read);
@@ -1365,7 +1366,10 @@ impl Library {
             .store
             .write(move |writer| writer.mark_books_undoable(&books, is_read))
             .await?;
-        Ok(self.recent_undo.keep(change).await)
+        if change.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.recent_undo.keep(change, session).await))
     }
 
     #[tracing::instrument(skip_all)]
@@ -1373,9 +1377,11 @@ impl Library {
         &self,
         id: crate::LibraryUndoId,
     ) -> Result<crate::LibraryUndoOutcome, LibraryError> {
-        self.recent_undo
-            .restore(&self.store, &self.reading, id)
-            .await
+        self.recent_undo.restore(&self.store, id).await
+    }
+
+    pub fn end_undo_session(&self) {
+        self.recent_undo.end_session();
     }
 
     pub async fn dismiss_library_undo(&self, id: crate::LibraryUndoId) {

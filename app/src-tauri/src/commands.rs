@@ -1215,7 +1215,7 @@ async fn mark_books_undoable(
     library: State<'_, Library>,
     books: Vec<BookId>,
     mark: ReadMark,
-) -> Result<LibraryUndoId, IpcError> {
+) -> Result<Option<LibraryUndoId>, IpcError> {
     Ok(library.mark_books_undoable(books, mark).await?)
 }
 

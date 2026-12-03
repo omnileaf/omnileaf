@@ -165,6 +165,7 @@ impl Library {
         category: CategoryId,
         to: String,
     ) -> Result<UndoableCategoryRename, LibraryError> {
+        let session = self.recent_undo.session();
         let Some(to) = named(&to).map(str::to_owned) else {
             return Ok(UndoableCategoryRename::NameEmpty);
         };
@@ -185,7 +186,7 @@ impl Library {
         Ok(match renamed {
             Err(refused) => refused,
             Ok(change) => UndoableCategoryRename::Renamed {
-                undo: self.recent_undo.keep(change).await,
+                undo: self.recent_undo.keep(change, session).await,
             },
         })
     }
@@ -229,6 +230,7 @@ impl Library {
         tag: String,
         to: String,
     ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
         let (Some(tag), Some(to)) = (named(&tag), named(&to)) else {
             return Ok(None);
         };
@@ -245,7 +247,7 @@ impl Library {
         let Some(change) = renamed else {
             return Ok(None);
         };
-        Ok(Some(self.recent_undo.keep(change).await))
+        Ok(Some(self.recent_undo.keep(change, session).await))
     }
 
     #[tracing::instrument(skip_all)]

@@ -539,7 +539,9 @@
       noticeFailureOf(notices, marked.error, m.reader_mark_failed());
       return;
     }
-    offerLibraryUndo(notices, m.reader_marked_read(), marked.data);
+    if (marked.data !== null) {
+      offerLibraryUndo(notices, m.reader_marked_read(), marked.data);
+    }
   }
 
   function openJump(isOpen: boolean): void {

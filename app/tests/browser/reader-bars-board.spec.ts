@@ -284,6 +284,41 @@ test(
   },
 );
 
+test.describe("repeating the same reader mark", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      markBooksUndoable: (books, mark) => {
+        const isAlreadyMarked = marked.length > 0;
+        marked.push({ books, mark });
+        return isAlreadyMarked ? null : 1;
+      },
+      undoLibraryChange: (id) => {
+        restored.push(id);
+        return "restored";
+      },
+    },
+  });
+
+  test("keeps the first Undo when the book is already read", async ({
+    page,
+  }) => {
+    await openBook(page);
+    for (let activation = 0; activation < 2; activation += 1) {
+      const more = await openMore(page);
+      await more
+        .getByRole("menuitem", { name: "Mark read" })
+        .or(more.getByRole("button", { name: "Mark read" }))
+        .click();
+    }
+    await expect.poll(() => marked.length).toBe(2);
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+    await expect.poll(() => restored).toEqual([1]);
+  });
+});
+
 test("shows the mark notice alone when Undo is off", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(

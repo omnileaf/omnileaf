@@ -692,6 +692,52 @@ mod tests {
         state.and_then(|state| state.position_page)
     }
 
+    #[tokio::test]
+    async fn retry_joins_the_undo_started_by_a_caller_that_stopped_waiting() {
+        use crate::library_undo::{LibraryUndoOutcome, RecentUndo};
+        use std::{
+            future::{Future, poll_fn},
+            pin::pin,
+            sync::mpsc::channel,
+            task::Poll,
+        };
+
+        let folder = ScratchFolder::new("undo-dropped-reply");
+        let keeper = keeper(&folder);
+        let store = &keeper.store;
+        let change = store
+            .write(|writer| {
+                let tag = writer.create_tag("Weather")?;
+                writer.rename_tag_undoable(tag, "Storms")
+            })
+            .await
+            .unwrap();
+        let undo = RecentUndo::default();
+        let id = undo.keep(change, undo.session()).await;
+        let (release, held) = channel();
+        let blocker = store.database().write(move |_| {
+            assert!(held.recv().is_ok());
+            Ok(())
+        });
+
+        {
+            let mut attempt = pin!(undo.restore(store, id));
+            poll_fn(|cx| {
+                assert!(attempt.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+        }
+        release.send(()).unwrap();
+        blocker.await.unwrap();
+        store.database().write(|_| Ok(())).await.unwrap();
+
+        assert_eq!(
+            undo.restore(store, id).await.unwrap(),
+            LibraryUndoOutcome::Restored
+        );
+    }
+
     #[tokio::test(start_paused = true)]
     async fn keeps_the_page_reached_in_a_book_left_for_another_while_saves_fail_and_saves_it_later()
     {

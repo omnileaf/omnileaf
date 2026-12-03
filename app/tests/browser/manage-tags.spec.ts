@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { LibraryTag } from "../../src/lib/ipc/bindings.ts";
 import { ErrorReports, notices, refused } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
+import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -143,12 +144,12 @@ test.describe("when Undo succeeds but its response is lost", () => {
   test.use({
     backend: {
       ...TAGS_BACKEND,
-      undoLibraryChange: async (id) => {
+      undoLibraryChange: (id) => {
         attempts += 1;
         if (tagRenamed !== undefined) {
           writes += 1;
         }
-        const restored = await TAGS_BACKEND.undoLibraryChange(id);
+        const restored = TAGS_BACKEND.undoLibraryChange(id);
         return attempts === 1 ? refused() : restored;
       },
     },
@@ -180,6 +181,126 @@ test.describe("when Undo succeeds but its response is lost", () => {
     ).toBeVisible();
     expect(attempts).toBe(2);
     expect(writes).toBe(1);
+  });
+});
+
+test.describe("recovering a tag rename's Undo", () => {
+  let attempts: number;
+  let writes: number;
+  let interrupted: "pending" | "refused";
+  let late: PromiseWithResolvers<"restored">;
+
+  test.use({
+    backend: {
+      ...TAGS_BACKEND,
+      undoLibraryChange: (id) => {
+        attempts += 1;
+        if (tagRenamed !== undefined) {
+          writes += 1;
+        }
+        const restored = TAGS_BACKEND.undoLibraryChange(id);
+        if (attempts !== 1) {
+          return restored;
+        }
+        return interrupted === "pending" ? late.promise : refused();
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    attempts = 0;
+    writes = 0;
+    late = Promise.withResolvers();
+  });
+
+  async function renameSea(page: Page): Promise<void> {
+    await page.goto("/settings/library/tags");
+    await rowOf(page, "Sea")
+      .getByRole("button", { name: "Rename Sea" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expect(rowOf(page, "Ocean")).toBeVisible();
+  }
+
+  test("offers Retry while the first Undo response is missing and ignores a late reply", async ({
+    page,
+  }) => {
+    interrupted = "pending";
+    await renameSea(page);
+    await page.clock.install();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => attempts).toBe(1);
+
+    await page.clock.fastForward(6_000);
+    const failed = notices(page).filter({
+      hasText: "Couldn't undo. Try again.",
+    });
+    await failed.getByRole("button", { name: "Undo" }).click();
+    await expect(rowOf(page, "Sea")).toBeVisible();
+    late.resolve("restored");
+
+    expect(attempts).toBe(2);
+    expect(writes).toBe(1);
+  });
+
+  test("keeps the retry under a private-safe notice in Screenshot mode", async ({
+    page,
+  }) => {
+    interrupted = "refused";
+    await renameSea(page);
+    await page.getByRole("button", { name: "Undo" }).click();
+    const failed = notices(page).filter({
+      hasText: "Couldn't undo. Try again.",
+    });
+    await expect(failed).toBeVisible();
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+    await expect(
+      page.getByText("Screenshot mode is on", { exact: true }),
+    ).toBeAttached();
+    await failed.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => attempts).toBe(2);
+    expect(writes).toBe(1);
+  });
+});
+
+test.describe("when dismissal of an Undo offer loses its response", () => {
+  let dismissed: number[];
+  const neverFinished = new Promise<null>(() => undefined);
+  test.use({
+    backend: {
+      ...TAGS_BACKEND,
+      dismissLibraryUndo: (id) => {
+        dismissed.push(id);
+        return dismissed.length === 1 ? neverFinished : null;
+      },
+    },
+  });
+
+  test("repeats dismissal with the same receipt and keeps the notice dismissed", async ({
+    page,
+  }) => {
+    dismissed = [];
+    await page.goto("/settings/library/tags");
+    await rowOf(page, "Sea")
+      .getByRole("button", { name: "Rename Sea" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expect(rowOf(page, "Ocean")).toBeVisible();
+    await page.clock.install();
+
+    const offer = notices(page).filter({ hasText: "Renamed Sea" });
+    await offer.getByRole("button", { name: "Dismiss" }).click();
+    await expect.poll(() => dismissed).toEqual([1]);
+    await page.clock.fastForward(6_000);
+
+    await expect.poll(() => dismissed).toEqual([1, 1]);
+    await expect(offer).toHaveCount(0);
   });
 });
 
