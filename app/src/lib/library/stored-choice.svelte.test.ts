@@ -347,3 +347,57 @@ test("keeps a view chosen over the kept one while the stored one was being read"
 
   expect(setting.reading).toEqual({ kind: "read", value: GRID });
 });
+
+test("goes back to the displayed fallback when a view cannot be read or stored", async () => {
+  const failures = quiet();
+  const setting = new StoredChoice<LibraryView>(
+    {
+      read: reading({ status: "error", error: FAILURE }),
+      store: () => Promise.resolve({ status: "error", error: FAILURE }),
+      fallback: DEFAULT_LIBRARY_VIEW,
+    },
+    failures,
+  );
+  await setting.load();
+
+  setting.choose(COMPACT);
+
+  await vi.waitFor(() => {
+    expect(failures.notKept).toHaveBeenCalledOnce();
+  });
+  expect(setting.reading).toEqual({
+    kind: "read",
+    value: DEFAULT_LIBRARY_VIEW,
+  });
+});
+
+test("goes back to the last saved view after a delayed load returns an older view", async () => {
+  const delayed = Promise.withResolvers<ReadResult>();
+  const failures = quiet();
+  const setting = new StoredChoice<LibraryView>(
+    {
+      read: () => delayed.promise,
+      store: (view) =>
+        Promise.resolve(
+          view.display === "list"
+            ? STORED_OK
+            : { status: "error", error: FAILURE },
+        ),
+      fallback: DEFAULT_LIBRARY_VIEW,
+    },
+    failures,
+    GRID,
+  );
+  const loading = setting.load();
+  setting.choose(STORED);
+  await Promise.resolve();
+  delayed.resolve({ status: "ok", data: GRID });
+  await loading;
+
+  setting.choose(COMPACT);
+
+  await vi.waitFor(() => {
+    expect(failures.notKept).toHaveBeenCalledOnce();
+  });
+  expect(setting.reading).toEqual({ kind: "read", value: STORED });
+});

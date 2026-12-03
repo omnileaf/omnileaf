@@ -25,7 +25,8 @@ export class StoredChoice<Value> {
   reading: ChoiceReading<Value> = $state({ kind: "reading" });
 
   #kept: Value | undefined;
-  #stored: Value | undefined;
+  #stored: Value;
+  #successfulStores = 0;
   #unstored: Value | undefined;
   #isStoring = false;
 
@@ -34,18 +35,21 @@ export class StoredChoice<Value> {
     private readonly failures: ChoiceFailures,
     kept?: Value,
   ) {
+    this.#stored = kept === undefined ? storage.fallback : kept;
     if (kept !== undefined) {
       this.#kept = kept;
-      this.#stored = kept;
       this.reading = { kind: "read", value: kept };
     }
   }
 
   /** Falls back when the stored choice can't be read, unless one was chosen or kept from before. */
   async load(): Promise<void> {
+    const successfulStores = this.#successfulStores;
     const result = await this.storage.read();
     if (result.status === "error") {
       this.failures.readFailed(result.error);
+    } else if (successfulStores !== this.#successfulStores) {
+      return;
     } else {
       this.#stored = result.data;
     }
@@ -78,9 +82,8 @@ export class StoredChoice<Value> {
   }
 
   #goBackIfNothingNewer(): void {
-    const stored = this.#stored;
-    if (this.#unstored === undefined && stored !== undefined) {
-      this.reading = { kind: "read", value: stored };
+    if (this.#unstored === undefined) {
+      this.reading = { kind: "read", value: this.#stored };
     }
   }
 
@@ -96,6 +99,7 @@ export class StoredChoice<Value> {
         const result = await this.storage.store(value);
         if (result.status === "ok") {
           this.#stored = value;
+          this.#successfulStores += 1;
         } else {
           this.#goBackIfNothingNewer();
           this.failures.notKept(result.error);
