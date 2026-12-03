@@ -688,7 +688,6 @@ export function sampleBackend(
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
-  const explicitlyRead = new Set<string>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
   const undo = new Map<number, () => UndoOutcome | Promise<UndoOutcome>>();
   let undoId = 0;
@@ -707,6 +706,7 @@ export function sampleBackend(
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
     [];
   const categoriesRenamed = new Map<string, string>();
+  const categoryNameVersions = new Map<string, number>();
   const categoriesDeleted = new Set<string>();
   const categoryChanges = new Map<
     string,
@@ -802,6 +802,39 @@ export function sampleBackend(
     ]
       .filter(({ id }) => !categoriesDeleted.has(id))
       .map(({ id, name }) => ({ id, name: categoriesRenamed.get(id) ?? name }));
+  }
+
+  function changeCategoryName(category: string): void {
+    categoryNameVersions.set(
+      category,
+      (categoryNameVersions.get(category) ?? 0) + 1,
+    );
+  }
+
+  function renameCategory(
+    category: string,
+    to: string,
+  ): Awaited<ReturnType<FakeBackend["renameLibraryCategory"]>> {
+    const kept = everyCategory();
+    const others = kept
+      .filter(({ id }) => id !== category)
+      .map(({ name }) => name);
+    const problem = categoryNameProblem(to, others);
+    if (problem === "empty") {
+      return { kind: "nameEmpty" };
+    }
+    if (!kept.some(({ id }) => id === category)) {
+      return { kind: "gone" };
+    }
+    switch (problem) {
+      case "taken":
+        return { kind: "nameTaken" };
+      case undefined:
+        categoriesRenamed.set(category, to.trim());
+        changeCategoryName(category);
+        events.emit("library-changed", null);
+        return { kind: "renamed" };
+    }
   }
 
   function inNoCategory(): (series: SampleSeries) => boolean {
@@ -1110,12 +1143,10 @@ export function sampleBackend(
     if (reading === undefined) {
       return;
     }
-    if (reading.state === "read") {
+    if (reading.state === "read" || readingOf(id)?.state === "read") {
       markVersion(id);
     }
-    if (!explicitlyRead.has(id) || reading.state === "read") {
-      setReading(id, reading);
-    }
+    setReading(id, reading);
     events.emit("reading-saved", {
       book: id,
       series: sampleSeriesId(bookWith(id).series.number),
@@ -1144,7 +1175,6 @@ export function sampleBackend(
     const before = readingOf(id);
     if (before !== undefined) {
       markVersion(id);
-      explicitlyRead.add(id);
       setReading(id, progress.markedRead(id, before));
     }
   }
@@ -1154,7 +1184,6 @@ export function sampleBackend(
       return;
     }
     markVersion(id);
-    explicitlyRead.delete(id);
     if (readingOf(id)?.state !== "read") {
       return;
     }
@@ -1728,25 +1757,7 @@ export function sampleBackend(
     },
     renameLibraryCategory: async (category, to) => {
       await libraryReady();
-      const kept = everyCategory();
-      const others = kept
-        .filter(({ id }) => id !== category)
-        .map(({ name }) => name);
-      const problem = categoryNameProblem(to, others);
-      if (problem === "empty") {
-        return { kind: "nameEmpty" };
-      }
-      if (!kept.some(({ id }) => id === category)) {
-        return { kind: "gone" };
-      }
-      switch (problem) {
-        case "taken":
-          return { kind: "nameTaken" };
-        case undefined:
-          categoriesRenamed.set(category, to.trim());
-          events.emit("library-changed", null);
-          return { kind: "renamed" };
-      }
+      return renameCategory(category, to);
     },
     renameLibraryCategoryUndoable: async (category, to) => {
       await libraryReady();
@@ -1754,19 +1765,16 @@ export function sampleBackend(
       if (before === undefined) {
         return { kind: "gone" };
       }
-      const renamed = await backend.renameLibraryCategory(category, to);
+      const renamed = renameCategory(category, to);
+      const version = categoryNameVersions.get(category);
       return renamed.kind === "renamed"
         ? {
             kind: "renamed",
-            undo: keepUndo(async () => {
-              const now = everyCategory().find(({ id }) => id === category);
-              if (now?.name !== to.trim()) {
+            undo: keepUndo(() => {
+              if (categoryNameVersions.get(category) !== version) {
                 return "unavailable";
               }
-              const restored = await backend.renameLibraryCategory(
-                category,
-                before.name,
-              );
+              const restored = renameCategory(category, before.name);
               return restored.kind === "renamed" ? "restored" : "nameTaken";
             }),
           }
@@ -1774,6 +1782,7 @@ export function sampleBackend(
     },
     removeLibraryCategory: async (category) => {
       await libraryReady();
+      changeCategoryName(category);
       categoriesDeleted.add(category);
       categoryChanges.delete(category);
       events.emit("library-changed", null);
@@ -1820,6 +1829,7 @@ export function sampleBackend(
         });
       }
 
+      changeTagName(tag);
       const targetVersion = tagNameVersions.get(to);
       const merged = carrying.map((series) => ({
         number: series.number,
@@ -1845,6 +1855,7 @@ export function sampleBackend(
         if (holdersOf(tag).length > 0) {
           return "nameTaken";
         }
+        changeTagName(tag);
         for (const { number, added } of merged) {
           setTag(number, tag, true);
           if (added !== undefined) {
