@@ -1323,7 +1323,7 @@ mod tests {
     const SOLID_SEED: u64 = 3;
     const SOLID_FILE: &str = "library/Sample Series/Sample Series v01.cb7";
 
-    type ResumeCheck = Arc<Mutex<Option<(PagePath, oneshot::Sender<bool>)>>>;
+    type ResumeCheck = Arc<Mutex<Option<(PagePath, oneshot::Sender<(usize, bool)>)>>>;
 
     struct HeldSizeReader {
         library: Library,
@@ -1414,14 +1414,14 @@ mod tests {
                     visited.push(index);
                     visited.len()
                 };
-                if let Some(started) = started.lock().unwrap().take() {
-                    let _ = started.send(index);
-                }
                 if let Some((wanted, resumed)) = resume_check.lock().unwrap().take() {
                     let served = shared
                         .upgrade()
                         .is_some_and(|shared| shared.memory().contains(&wanted));
-                    let _ = resumed.send(served);
+                    let _ = resumed.send((index, served));
+                }
+                if let Some(started) = started.lock().unwrap().take() {
+                    let _ = started.send(index);
                 }
                 if count <= pause_count {
                     let _ = reported_pause.send(index);
@@ -1822,6 +1822,8 @@ mod tests {
             .unwrap();
         let held_page = tokio::time::timeout(WAIT, reached).await.unwrap().unwrap();
         let page = opened.pages[LAST_SOLID_PAGE].path;
+        assert!(!foreground.is_wanted());
+        assert!(!shared.memory().contains(&page));
         let (resumed, served_before_resume) = oneshot::channel();
         *resume_check.lock().unwrap() = Some((page, resumed));
 
@@ -1829,22 +1831,29 @@ mod tests {
         let wanted = router.respond(&library, &request);
         let release_when_asked = async {
             foreground.until_wanted().await;
+            assert!(!shared.memory().contains(&page));
             release.send(()).unwrap();
         };
         let (response, ()) =
             tokio::time::timeout(WAIT, async { tokio::join!(wanted, release_when_asked) })
                 .await
                 .unwrap();
+        let expected = solid_page(u32::try_from(LAST_SOLID_PAGE).unwrap());
+        assert!(matches!(response, crate::Resource::Immutable { body, .. } if body == expected));
+        let (resumed_page, requested_page_cached) =
+            tokio::time::timeout(WAIT, served_before_resume)
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(
+            (resumed_page, requested_page_cached),
+            (held_page + 1, true),
+            "the first probe after the hold must follow the requested page's cache insertion"
+        );
         let completed = router
             .open_book(&library, books[0], Vec::new())
             .await
             .unwrap();
-
-        assert!(matches!(response, crate::Resource::Immutable { .. }));
-        assert!(
-            served_before_resume.await.unwrap(),
-            "the scan probed another page before serving the request"
-        );
         assert!(completed.pages.iter().all(|page| page.size.is_some()));
         assert_eq!(
             *visited.lock().unwrap(),
