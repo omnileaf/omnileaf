@@ -557,14 +557,22 @@
         onpointermove={(event) => {
           movePress(event);
           if (ownsSwipe(event) && swipe.moved(event)) {
-            longPress.dragged(event);
+            longPress.cancelForGesture(event);
           }
         }}
         onpointerupcapture={(event) => {
+          const isRevealed = swipe.isRevealed(book.id);
           const isRowGesture =
             swipe.isDragging ||
-            swipe.isRevealed(book.id) ||
+            isRevealed ||
             (isContextMenu && menuFor === book.id);
+          if (
+            isRevealed &&
+            ownsSwipe(event) &&
+            longPress.cancelForGesture(event)
+          ) {
+            swipe.close();
+          }
           longPress.released(event);
           if (isRowGesture) {
             event.stopPropagation();
@@ -591,9 +599,7 @@
         onpointercancel={cancelPress}
         onpointerleave={cancelPress}
         onclickcapture={(event) => {
-          if (phone === undefined || event.detail > 0) {
-            swipe.clicked(event, book.id);
-          }
+          swipe.clicked(event, book.id);
         }}
         oncontextmenu={(event) => {
           event.preventDefault();
@@ -666,6 +672,10 @@
               () => menuFor === book.id,
               (isOpen: boolean) => {
                 if (isOpen) {
+                  if (swipe.isRevealed(book.id)) {
+                    swipe.close();
+                    return;
+                  }
                   menuFor = book.id;
                 } else if (menuFor === book.id) {
                   menuFor = undefined;

@@ -16,6 +16,7 @@ import {
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { fitPhoneToShowRow } from "./show-row-fit.ts";
+import { tapWithVerticalExcursion } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
@@ -33,6 +34,7 @@ const ANDROID_SEARCH_BAR = 56;
 const PAGE_SIDE = 16;
 const WRAPPED_GAP = 4;
 const SHORT_SWIPE = 0.25;
+const PAST_ROW_SLOP_PX = 11;
 const COLOR_SCHEMES = ["light", "dark"] as const;
 
 let shelf = new FakeShelf([]);
@@ -115,13 +117,6 @@ async function swipeFrom(target: Locator, across: number): Promise<void> {
     await target.dispatchEvent("pointermove", at(moved));
   }
   await target.dispatchEvent("pointerup", at(across));
-}
-
-async function tapByTouch(target: Locator): Promise<void> {
-  const touch = { pointerType: "touch", pointerId: 7, isPrimary: true };
-  await target.dispatchEvent("pointerdown", touch);
-  await target.dispatchEvent("pointerup", touch);
-  await target.dispatchEvent("click");
 }
 
 async function swipeLeftMarksRead(page: Page): Promise<void> {
@@ -739,7 +734,42 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 
-  test("closes an open row without its menu when its More is tapped on an iPhone", async ({
+  for (const input of [
+    { action: "tapped", activate: (more: Locator) => more.tap() },
+    {
+      action: "activated with Enter",
+      activate: (more: Locator) => more.press("Enter"),
+    },
+    {
+      action: "activated by an assistive click",
+      activate: (more: Locator) => more.dispatchEvent("click"),
+    },
+  ]) {
+    test(`closes an open row without its menu when its More is ${input.action} on an iPhone`, async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "ios") {
+        test.skip();
+        return;
+      }
+      await swipeLeftMarksRead(page);
+      await openSeries(page);
+      const link = bookRows(page).nth(2).getByRole("link");
+      const more = bookMore(page, 2);
+      await swipeFrom(link, -(await boxOf(link)).width * SHORT_SWIPE);
+      await expect(swipeAction(page, 2)).toBeVisible();
+
+      await input.activate(more);
+
+      await expect(swipeAction(page, 2)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await input.activate(more);
+      await expect(page.getByRole("menu")).toBeVisible();
+    });
+  }
+
+  test("keeps an iPhone book row open when a drag from More returns to its starting point", async ({
     page,
     platform,
   }) => {
@@ -749,13 +779,14 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     }
     await swipeLeftMarksRead(page);
     await openSeries(page);
-    const link = bookRows(page).nth(2).getByRole("link");
-    await swipeFrom(link, -(await boxOf(link)).width * SHORT_SWIPE);
+    const row = await boxOf(bookRows(page).nth(2));
+    const more = bookMore(page, 2);
+    await swipeFrom(more, -row.width * SHORT_SWIPE);
     await expect(swipeAction(page, 2)).toBeVisible();
 
-    await tapByTouch(bookMore(page, 2));
+    await tapWithVerticalExcursion(more, PAST_ROW_SLOP_PX);
 
-    await expect(swipeAction(page, 2)).toHaveCount(0);
+    await expect(swipeAction(page, 2)).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 

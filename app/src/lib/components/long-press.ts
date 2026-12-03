@@ -14,7 +14,10 @@ interface Hold extends PointerOnTarget {
 
 type SuppressedClick =
   | (Omit<PointerOnTarget, "target"> & { readonly kind: "held" })
-  | (PointerOnTarget & { readonly kind: "dragged"; readonly lifted: boolean });
+  | (PointerOnTarget & {
+      readonly kind: "cancelled";
+      readonly lifted: boolean;
+    });
 
 function coalescedMoves(event: {
   getCoalescedEvents?(): PointerEvent[];
@@ -55,7 +58,7 @@ export class LongPress {
         this.released();
       }
       if (
-        this.#suppressedClick?.kind === "dragged" &&
+        this.#suppressedClick?.kind === "cancelled" &&
         this.#suppressedClick.target === target
       ) {
         this.#suppressedClick = { ...this.#suppressedClick, lifted: true };
@@ -67,7 +70,7 @@ export class LongPress {
     const suppressed = this.#suppressedClick;
     const active =
       this.#holding ??
-      (suppressed?.kind === "dragged" && !suppressed.lifted
+      (suppressed?.kind === "cancelled" && !suppressed.lifted
         ? suppressed
         : undefined);
     return (
@@ -131,23 +134,24 @@ export class LongPress {
         ),
       );
     if (isPastSlop(event) || coalescedMoves(event).some(isPastSlop)) {
-      this.dragged(event);
+      this.cancelForGesture(event);
     }
   }
 
-  dragged(event: PointerEvent): void {
+  cancelForGesture(event: PointerEvent): boolean {
     const hold = this.#holding;
     if (hold?.pointerId !== event.pointerId) {
-      return;
+      return false;
     }
     this.released();
     this.#suppressedClick = {
-      kind: "dragged",
+      kind: "cancelled",
       pointerId: hold.pointerId,
       pointerType: hold.pointerType,
       target: hold.target,
       lifted: false,
     };
+    return true;
   }
 
   released(event?: PointerEvent): void {
@@ -157,7 +161,7 @@ export class LongPress {
     }
     const suppressed = this.#suppressedClick;
     if (
-      suppressed?.kind === "dragged" &&
+      suppressed?.kind === "cancelled" &&
       (event === undefined || suppressed.pointerId === event.pointerId)
     ) {
       this.#suppressedClick = { ...suppressed, lifted: true };
