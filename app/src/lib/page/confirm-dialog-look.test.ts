@@ -78,7 +78,11 @@ async function openAlertOn(
   await render(ConfirmDialogHarness, { phoneLook: "dialog" });
   const dialog = page.getByRole("alertdialog", { name: "Delete downloads?" });
   await expect.element(dialog).toBeVisible();
-  return dialog.element() as HTMLElement;
+  const element = dialog.element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the alert did not render an HTML element");
+  }
+  return element;
 }
 
 function overlay(): Element {
@@ -185,7 +189,11 @@ async function openWindowsDialog(
   await render(ConfirmDialogHarness, props);
   const dialog = page.getByRole("alertdialog", { name: "Delete downloads?" });
   await expect.element(dialog).toBeVisible();
-  return dialog.element() as HTMLElement;
+  const element = dialog.element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the alert did not render an HTML element");
+  }
+  return element;
 }
 
 function bandOf(dialog: HTMLElement): HTMLElement {
@@ -454,9 +462,10 @@ for (const androidPhoneLook of [undefined, "iconDialog"] as const) {
     await expect.element(page.getByRole("alertdialog")).toBeVisible();
 
     for (const name of ["Cancel", "Delete"]) {
-      const button = page
-        .getByRole("button", { name })
-        .element() as HTMLElement;
+      const button = page.getByRole("button", { name }).element();
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("the dialog action is not a button");
+      }
       const style = getComputedStyle(button);
       const touch = getComputedStyle(button, "::before");
 
@@ -478,9 +487,13 @@ test("leaves 24px between an Android phone dialog's text and its actions", async
 
   const text = page
     .getByText("This removes 1.2 GB. Your library and progress stay.")
-    .element() as HTMLElement;
-  const actions = page.getByRole("button", { name: "Delete" }).element()
-    .parentElement as HTMLElement;
+    .element();
+  const actions = page
+    .getByRole("button", { name: "Delete" })
+    .element().parentElement;
+  if (!(text instanceof HTMLElement) || actions === null) {
+    throw new Error("the dialog did not render its text and actions");
+  }
 
   expect(actions.offsetTop - (text.offsetTop + text.offsetHeight)).toBe(24);
 });

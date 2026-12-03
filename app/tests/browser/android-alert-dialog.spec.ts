@@ -1,12 +1,16 @@
+import type { Page } from "@playwright/test";
+
+import english from "../../messages/en.json" with { type: "json" };
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
-  DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
   settle,
   targetOf,
-  test,
+  test as base,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
@@ -23,18 +27,21 @@ const DETAILS = {
   isRatedAdult: false,
 } satisfies SeriesDetails;
 
-const shelf = new FakeShelf([{ state: "notStarted" }]);
+const NARROW_SCREEN = { width: 320, height: 844 };
+const DIALOG_MARGIN = 24;
 
-const BACKEND: FakeBackend = {
-  ...DEFAULT_BACKEND,
-  seriesOverview: (id) => shelf.backend().seriesOverview(id),
-  seriesBooks: (id, listing, after) =>
-    shelf.backend().seriesBooks(id, listing, after),
-  keepsDetailEdits: () => true,
-  seriesDetails: () => DETAILS,
-};
-
-test.use({ backend: BACKEND });
+const test = base.extend({
+  backend: async ({ backend }, use) => {
+    const shelf = new FakeShelf([{ state: "notStarted" }]).backend();
+    await use({
+      ...backend,
+      seriesOverview: shelf.seriesOverview,
+      seriesBooks: shelf.seriesBooks,
+      keepsDetailEdits: () => true,
+      seriesDetails: () => DETAILS,
+    });
+  },
+});
 
 test.describe(
   "a confirmation dialog on an Android phone",
@@ -44,18 +51,27 @@ test.describe(
       test.skip(platform !== "android", "Android's Material dialog");
     });
 
-    async function openDiscard(page: import("@playwright/test").Page) {
+    async function openDiscard(page: Page, words = english) {
       await page.goto(`/series/${SERIES_ID}`);
       await page
-        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .getByRole("button", {
+          name: words.series_book_more.replace("{title}", SERIES_TITLE),
+          exact: true,
+        })
         .click();
-      await page.getByRole("menuitem", { name: "Edit details…" }).click();
       await page
-        .getByRole("textbox", { name: "Title" })
+        .getByRole("menuitem", {
+          name: words.edit_details_menu,
+        })
+        .click();
+      await page
+        .getByRole("textbox", { name: words.edit_details_title })
         .fill("A different title");
-      await page.getByRole("button", { name: "Close" }).click();
+      await page
+        .getByRole("button", { name: words.edit_details_close })
+        .click();
       const dialog = page.getByRole("alertdialog", {
-        name: "Discard your changes?",
+        name: words.edit_details_discard_title,
       });
       await expect(dialog).toBeVisible();
       return dialog;
@@ -121,6 +137,50 @@ test.describe(
 
       expect(box.x).toBeCloseTo(24, 0);
       expect(viewportOf(page).width - (box.x + box.width)).toBeCloseTo(24, 0);
+    });
+
+    test("keeps 24px margins on a 320px phone", async ({ page }) => {
+      await page.setViewportSize(NARROW_SCREEN);
+      const dialog = await openDiscard(page);
+      await settle(dialog);
+
+      const box = await boxOf(dialog);
+      expect(box.x).toBe(DIALOG_MARGIN);
+      expect(NARROW_SCREEN.width - box.x - box.width).toBe(DIALOG_MARGIN);
+    });
+
+    test("wraps localized actions within the dialog at 200% text", async ({
+      page,
+    }) => {
+      await page.setViewportSize(NARROW_SCREEN);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.language", "en-XA");
+      });
+      const dialog = await openDiscard(page, pseudo);
+      await settle(dialog);
+      const keep = dialog.getByRole("button", {
+        name: pseudo.edit_details_keep_editing,
+      });
+      const discard = dialog.getByRole("button", {
+        name: pseudo.edit_details_discard,
+        exact: true,
+      });
+
+      const panel = await boxOf(dialog);
+      const first = await boxOf(keep);
+      const second = await boxOf(discard);
+      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+      for (const button of [first, second]) {
+        expect(button.x).toBeGreaterThanOrEqual(panel.x + DIALOG_MARGIN);
+        expect(button.x + button.width).toBeLessThanOrEqual(
+          panel.x + panel.width - DIALOG_MARGIN,
+        );
+      }
+      for (const action of [keep, discard]) {
+        await action.scrollIntoViewIfNeeded();
+        await expect(action).toBeInViewport({ ratio: 1 });
+      }
     });
 
     test("sets the note at 14px on a 20px line in muted", async ({ page }) => {

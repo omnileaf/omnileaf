@@ -1,10 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type {
-  LibraryCategory,
-  LibraryTab,
-} from "../../src/lib/ipc/bindings.ts";
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import type { LibraryTab } from "../../src/lib/ipc/bindings.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
 import {
   heldAnimations,
   holdScriptedAnimations,
@@ -14,7 +19,7 @@ import {
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
   { id: "manga", name: "Manga" },
-] as LibraryCategory[];
+] satisfies Awaited<ReturnType<FakeBackend["libraryCategories"]>>;
 const DRAG_STEPS = 8;
 const PART_OF_A_ROW = 20;
 const INSIDE_THE_ROW = 2;
@@ -267,23 +272,91 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     ]);
   });
 
-  test("renames in a Material dialog with an outlined Name field", async ({
-    page,
-  }) => {
+  async function openRename(page: Page): Promise<Locator> {
     await page.goto("/settings/library/tabs");
     await rowOf(page, "Manga")
       .getByRole("button", { name: "More for Manga" })
       .click();
-
-    await page.getByRole("menuitem", { name: "Rename" }).click();
-
+    await page.getByRole("menuitem", { name: /^Rename/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rename category" });
+    await settle(dialog);
+    return dialog;
+  }
+
+  test("renames in a Material dialog with an outlined Name field", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+
     await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
     await expect(
       dialog.locator("[data-slot=outlined-field]").getByRole("textbox", {
         name: "Name",
       }),
     ).toHaveValue("Manga");
+  });
+
+  test("keeps the focused outline and label in danger when a category name clashes", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+    const input = dialog.getByRole("textbox", { name: "Name" });
+    const field = dialog.locator("[data-slot=outlined-field]");
+    const danger = await tokenColour(page, "--color-danger");
+
+    await input.fill("Reading");
+
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription(
+      "Reading is already a category.",
+    );
+    await expect(field).toHaveCSS("border-top-color", danger);
+    expect(
+      await field.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(`${danger} 0px 0px 0px 1px inset`);
+    await expect(field.locator("label")).toHaveCSS("color", danger);
+  });
+
+  test("fits the Rename field between the dialog's insets on a 320px phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const dialog = await openRename(page);
+
+    const panel = await boxOf(dialog);
+    const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
+    expect(field.x).toBe(panel.x + 24);
+    expect(field.x + field.width).toBe(panel.x + panel.width - 24);
+  });
+
+  test("keeps the earlier outlined field and dialog look on an Android tablet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const dialog = await openRename(page);
+    const field = dialog.locator("[data-slot=outlined-field]");
+    const label = field.locator("label");
+    const input = dialog.getByRole("textbox", { name: "Name" });
+
+    await input.focus();
+
+    await expect(field).toHaveCSS(
+      "border-top-color",
+      await tokenColour(page, "--color-accent"),
+    );
+    await expect(field).toHaveCSS("box-shadow", "none");
+    await expect(field).toHaveCSS("min-width", "auto");
+    await expect(label).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+    await expect(input).toHaveCSS("letter-spacing", "normal");
+    await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
+    await expect(dialog.getByRole("button", { name: "Rename" })).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-accent"),
+    );
   });
 
   test("asks before deleting in the icon dialog, the bin above a centred title", async ({

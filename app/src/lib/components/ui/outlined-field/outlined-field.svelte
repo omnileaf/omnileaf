@@ -4,11 +4,7 @@
 
   import { cn } from "#lib/components/cn.ts";
 
-  import {
-    OUTLINED_FIELD_BOX,
-    OUTLINED_FIELD_FOCUSED_LABEL,
-    OUTLINED_FIELD_LABEL,
-  } from "./looks.ts";
+  import { OUTLINED_FIELD_BOX, OUTLINED_FIELD_LABEL } from "./looks.ts";
 
   let {
     label,
@@ -31,12 +27,20 @@
   data-slot="outlined-field"
   class={cn(
     OUTLINED_FIELD_BOX,
-    isInvalid && "border-danger focus-within:border-danger",
+    isInvalid
+      ? "border-danger focus-within:border-danger android:max-medium:focus-within:inset-ring-danger"
+      : "android:max-medium:focus-within:inset-ring-accent",
   )}
 >
   <label
     for={labelFor}
-    class={cn(OUTLINED_FIELD_LABEL, OUTLINED_FIELD_FOCUSED_LABEL, labelClass)}
+    class={cn(
+      OUTLINED_FIELD_LABEL,
+      isInvalid
+        ? "android:max-medium:group-focus-within/outlined-field:text-danger"
+        : "android:max-medium:group-focus-within/outlined-field:text-accent",
+      labelClass,
+    )}
   >
     {label}
   </label>
