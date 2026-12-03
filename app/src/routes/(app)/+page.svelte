@@ -1469,6 +1469,7 @@
 
 <EditDetailsDialog
   series={editedSeries}
+  usesStandIns={screenshotMode.isOn}
   platform={data.appInfo.platform}
   {coverUrl}
   onClose={() => {

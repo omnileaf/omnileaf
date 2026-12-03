@@ -40,6 +40,7 @@
 
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
+  const offersEditing = $derived(offersNameEditing(screenshotMode.isOn));
   const width = new WindowWidth();
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
@@ -63,7 +64,7 @@
   $effect(() => guardLeaving(() => changed.length > 0));
 
   $effect(() => {
-    if (!offersNameEditing(screenshotMode.isOn)) {
+    if (!offersEditing) {
       untrack(() => {
         isLeavingForGood = true;
         backToSeries();
@@ -101,7 +102,7 @@
   });
 
   $effect(() => {
-    const id = seriesIdIn(data.id);
+    const id = offersEditing ? seriesIdIn(data.id) : undefined;
     untrack(() => {
       if (id !== undefined) {
         void load(id);
@@ -114,6 +115,9 @@
       commands.seriesOverview(id),
       detailsToEdit(id),
     ]);
+    if (!offersEditing) {
+      return;
+    }
     if (overview.status !== "ok" || read.kind === "failed") {
       reportError(overview.status === "ok" ? read : overview.error);
       return;
@@ -142,105 +146,109 @@
   }
 </script>
 
-<div
-  data-ground={isIosPhone ? "grouped" : undefined}
-  class={[
-    "flex flex-1 flex-col min-block-none",
-    isIosPhone ? "bg-native-grouped-ground" : "bg-background",
-  ]}
->
-  <header
-    class="flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top"
+{#if offersEditing}
+  <div
+    data-ground={isIosPhone ? "grouped" : undefined}
+    class={[
+      "flex flex-1 flex-col min-block-none",
+      isIosPhone ? "bg-native-grouped-ground" : "bg-background",
+    ]}
   >
-    <div
-      class={[
-        "flex flex-1 items-center gap-xs p-sm min-block-row",
-        isIosPhone && "gap-sm px-lg py-md",
-      ]}
+    <header
+      class="flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top"
     >
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "icon"}
-        iconOnly
-        label={m.edit_details_close()}
-        class={isIosPhone
-          ? "ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
-            : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
-        onclick={backToSeries}
-      >
-        {#if isAndroidPhone}
-          <Icon name="x" />
-        {:else}
-          <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
-        {/if}
-      </Button>
-      <h1
+      <div
         class={[
-          "flex-1 text-bar-title",
-          isIosPhone &&
-            "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          "flex flex-1 items-center gap-xs p-sm min-block-row",
+          isIosPhone && "gap-sm px-lg py-md",
         ]}
-        tabindex="-1"
       >
-        {m.series_edit_details()}
-      </h1>
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "filled"}
-        disabled={editing === undefined}
-        class={isIosPhone
-          ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
-            : "rounded-full px-lg font-semibold min-block-touch-target"}
-        onclick={() => {
-          void save();
-        }}
-      >
-        {m.edit_details_save()}
-      </Button>
-    </div>
-  </header>
-  <div class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom">
-    <div class="px-lg pbe-xl">
-      <div class="flex flex-col gap-md">
-        <p class="text-label text-muted">{m.edit_details_intro()}</p>
-        {#if editing !== undefined}
-          <EditDetailsFields
-            details={editing.details}
-            countsAgeRatings={editing.countsAgeRatings}
-            draft={editing.draft}
-            isGrouped={isIosPhone}
-            isAndroid={isAndroidPhone}
-            onDraft={(draft: DetailDraft) => {
-              if (editing !== undefined) {
-                editing.draft = draft;
-              }
-            }}
-            offerUndo={(offer: UndoOffer) => {
-              notices.offerUndo(offer);
-            }}
-          />
-        {/if}
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "icon"}
+          iconOnly
+          label={m.edit_details_close()}
+          class={isIosPhone
+            ? "ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
+              : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
+          onclick={backToSeries}
+        >
+          {#if isAndroidPhone}
+            <Icon name="x" />
+          {:else}
+            <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
+          {/if}
+        </Button>
+        <h1
+          class={[
+            "flex-1 text-bar-title",
+            isIosPhone &&
+              "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          ]}
+          tabindex="-1"
+        >
+          {m.series_edit_details()}
+        </h1>
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "filled"}
+          disabled={editing === undefined}
+          class={isIosPhone
+            ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
+              : "rounded-full px-lg font-semibold min-block-touch-target"}
+          onclick={() => {
+            void save();
+          }}
+        >
+          {m.edit_details_save()}
+        </Button>
+      </div>
+    </header>
+    <div
+      class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
+    >
+      <div class="px-lg pbe-xl">
+        <div class="flex flex-col gap-md">
+          <p class="text-label text-muted">{m.edit_details_intro()}</p>
+          {#if editing !== undefined}
+            <EditDetailsFields
+              details={editing.details}
+              countsAgeRatings={editing.countsAgeRatings}
+              draft={editing.draft}
+              isGrouped={isIosPhone}
+              isAndroid={isAndroidPhone}
+              onDraft={(draft: DetailDraft) => {
+                if (editing !== undefined) {
+                  editing.draft = draft;
+                }
+              }}
+              offerUndo={(offer: UndoOffer) => {
+                notices.offerUndo(offer);
+              }}
+            />
+          {/if}
+        </div>
       </div>
     </div>
   </div>
-</div>
-{#if series !== undefined}
-  <DiscardDetailsDialog
-    isOpen={isAsking}
-    {series}
-    {changed}
-    {coverUrl}
-    onDiscard={() => {
-      isAsking = false;
-      isLeavingForGood = true;
-      leaveAgain?.();
-    }}
-    onKeepEditing={() => {
-      isAsking = false;
-    }}
-  />
+  {#if series !== undefined}
+    <DiscardDetailsDialog
+      isOpen={isAsking}
+      {series}
+      {changed}
+      {coverUrl}
+      onDiscard={() => {
+        isAsking = false;
+        isLeavingForGood = true;
+        leaveAgain?.();
+      }}
+      onKeepEditing={() => {
+        isAsking = false;
+      }}
+    />
+  {/if}
 {/if}

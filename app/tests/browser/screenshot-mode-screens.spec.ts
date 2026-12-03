@@ -293,6 +293,11 @@ function walkOn(platform: Platform): void {
 
     await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
 
+    await expectNothingReal(
+      page,
+      "the Edit details dialog while closing",
+      NAMES_AND_TAGS,
+    );
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectNothingReal(page, "the series once turned on", NAMES_AND_TAGS);
   });
