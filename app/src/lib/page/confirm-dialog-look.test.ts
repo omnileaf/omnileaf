@@ -473,6 +473,18 @@ for (const androidPhoneLook of [undefined, "iconDialog"] as const) {
   });
 }
 
+test("leaves 24px between an Android phone dialog's text and its actions", async () => {
+  await openAlertOn("android", PHONE);
+
+  const text = page
+    .getByText("This removes 1.2 GB. Your library and progress stay.")
+    .element() as HTMLElement;
+  const actions = page.getByRole("button", { name: "Delete" }).element()
+    .parentElement as HTMLElement;
+
+  expect(actions.offsetTop - (text.offsetTop + text.offsetHeight)).toBe(24);
+});
+
 test("keeps the icon off an Android dialog that does not ask for it", async () => {
   const alert = await openAlertOn("android", PHONE);
 

@@ -142,7 +142,8 @@ const ANDROID_LOOK: AlertLook = {
   body: "max-medium:gap-xl",
   description:
     "max-medium:text-muted max-medium:text-native-row-subtitle/native-row-subtitle",
-  actions: "max-medium:flex max-medium:justify-end max-medium:gap-sm",
+  actions:
+    "max-medium:mbs-none max-medium:flex max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
   actionOrder: CANCEL_FIRST,
