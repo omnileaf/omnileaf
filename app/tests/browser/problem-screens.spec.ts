@@ -30,7 +30,7 @@ const SHAPES = {
 function problemTitle(page: Page): Locator {
   return page.getByRole("heading", {
     level: 1,
-    name: "This page doesn't exist",
+    name: "This page doesn’t exist",
   });
 }
 
@@ -57,7 +57,7 @@ test("explains that an address leads nowhere and shows it", async ({
   await page.goto(MISSING_ADDRESS);
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+    page.getByRole("heading", { level: 1, name: "This page doesn’t exist" }),
   ).toBeVisible();
   await expect(page.getByText(MISSING_ADDRESS)).toBeVisible();
   await expect(
@@ -94,7 +94,7 @@ test("moves focus to the problem as it opens", async ({ page }) => {
   await page.goto(MISSING_ADDRESS);
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+    page.getByRole("heading", { level: 1, name: "This page doesn’t exist" }),
   ).toBeFocused();
 });
 

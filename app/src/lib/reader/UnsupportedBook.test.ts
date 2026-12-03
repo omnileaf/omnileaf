@@ -108,14 +108,14 @@ test("names the file and the type this version can't open", async () => {
     .element(
       screen.getByRole("heading", {
         level: 1,
-        name: "Omnileaf can't open this file",
+        name: "Omnileaf can’t open this file",
       }),
     )
     .toBeVisible();
   await expect
     .element(
       screen.getByText(
-        "Volume 6.cbr is a CBR file, which this version can't open yet. The file stays where it is.",
+        "Volume 6.cbr is a CBR file, which this version can’t open yet. The file stays where it is.",
       ),
     )
     .toBeVisible();
@@ -127,7 +127,7 @@ test("says the file stays where it is even when it can't name the file", async (
   await expect
     .element(
       screen.getByText(
-        "This version can't open files like this one yet. The file stays where it is.",
+        "This version can’t open files like this one yet. The file stays where it is.",
       ),
     )
     .toBeVisible();
@@ -217,7 +217,7 @@ test("keeps Hide on offer, without reporting, when hiding fails", async () => {
   await hide.click();
 
   await expect
-    .element(toastSaying("Couldn't hide that file type. Try again."))
+    .element(toastSaying("Couldn’t hide that file type. Try again."))
     .toBeVisible();
   await expect.element(hide).not.toHaveAttribute("aria-disabled", "true");
   expect(reported).not.toHaveBeenCalled();

@@ -204,7 +204,7 @@ test("undoes a category rename using the same category identity after a retry", 
 
   await page.getByRole("button", { name: "Undo" }).click();
 
-  const failed = notices(page).filter({ hasText: "Couldn't undo. Try again." });
+  const failed = notices(page).filter({ hasText: "Couldn’t undo. Try again." });
   await expect(failed).toBeVisible();
   expect(renames).toEqual([["manga", "Later"]]);
   categories = categories.filter(({ id }) => id !== "other");

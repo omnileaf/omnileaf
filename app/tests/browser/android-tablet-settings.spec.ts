@@ -157,7 +157,7 @@ test.describe(
       ]);
       await expect(page.getByRole("slider")).toHaveCount(1);
       await expect(
-        page.getByText(/^In a series' list on a phone\./),
+        page.getByText(/^In a series’ list on a phone\./),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: /^Swipe left/ }),

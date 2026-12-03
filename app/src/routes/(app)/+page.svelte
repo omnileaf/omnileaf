@@ -206,6 +206,7 @@
     readonly view: LibraryView;
     readonly usesStandIns: boolean;
     readonly adultTreatment: AdultTreatment;
+    readonly isInactive?: boolean;
     readonly onColumns?: (columns: number) => void;
     readonly onMostThatFit?: (most: number) => void;
     readonly menu?: SeriesMenuActions;
@@ -712,6 +713,7 @@
         ? adultContent.reading.value.treatment
         : "show",
   });
+  const besideCovers = $derived<CoversLook>({ ...looks, isInactive: true });
   const covers = $derived<CoversLook>({
     ...looks,
     onColumns: (columns: number) => {
@@ -1898,7 +1900,7 @@
                           {/if}
                           {@render seriesGrid(
                             slot.page,
-                            isChosen ? covers : looks,
+                            isChosen ? covers : besideCovers,
                           )}
                         </div>
                       {/if}

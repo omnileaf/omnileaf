@@ -422,7 +422,7 @@ async function recordUncoveredFrames(
             ...document.querySelectorAll('main [role="status"]'),
           ].some(
             (status) =>
-              /^(Loading page|This page couldn't be shown)/.test(
+              /^(Loading page|This page couldn’t be shown)/.test(
                 status.textContent.trim(),
               ) && status.checkVisibility({ visibilityProperty: true }),
           );

@@ -224,7 +224,7 @@ test("says when the library's series can't be listed", async () => {
   const screen = await renderPage("off");
 
   await expect
-    .element(screen.getByText("Couldn't load your library. Try again later."))
+    .element(screen.getByText("Couldn’t load your library. Try again later."))
     .toBeVisible();
   expect(
     screen.getByRole("region", { name: EMPTY_LIBRARY }).elements(),

@@ -286,7 +286,7 @@ test.describe("when the labels can't be saved", () => {
     await dialog.getByRole("button", { name: "Done" }).click();
 
     await expect(
-      page.getByText("Couldn't change the categories and tags"),
+      page.getByText("Couldn’t change the categories and tags"),
     ).toBeVisible();
     await expect(dialog).toBeVisible();
     await expect(selectionBar(page)).toBeVisible();

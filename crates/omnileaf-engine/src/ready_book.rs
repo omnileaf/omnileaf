@@ -1,5 +1,4 @@
 use std::{
-    ops::Range,
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -15,7 +14,7 @@ use crate::{
     BookId, PageCrop, PagePath, ReadingDirection,
     lane::{Job, JobQueue},
     open_books::OpenBook,
-    page_sizes::PageSizes,
+    page_sizes::{PageSizes, SizeWindow},
     pages::PreparedPage,
 };
 
@@ -34,7 +33,7 @@ pub(crate) struct PreparedBook {
     pub(crate) version: FileVersion,
     pub(crate) opened: OpenBook,
     pub(crate) sizes: PageSizes,
-    pub(crate) probed: Option<Range<usize>>,
+    pub(crate) probed: Option<SizeWindow>,
     pub(crate) direction: Option<ReadingDirection>,
     pub(crate) first_page: PagePath,
     pub(crate) first_served: Option<PreparedPage>,

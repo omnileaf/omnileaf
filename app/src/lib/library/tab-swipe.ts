@@ -2,12 +2,17 @@ import type { TextDirection } from "#lib/navigation/back-swipe.ts";
 
 const COMMITTING_SHARE = 0.25;
 const FLICK_PX_PER_MS = 0.5;
-const STARTING_PX = 8;
+const TAB_SWIPE_SLOP_PX = 8;
 const SIDEWAYS_RATIO = 2;
+
+export function crossesTabSwipeSlop(travel: number): boolean {
+  return travel >= TAB_SWIPE_SLOP_PX;
+}
 
 export function isAcross({ x, y }: { x: number; y: number }): boolean {
   return (
-    Math.abs(x) >= STARTING_PX && Math.abs(x) >= SIDEWAYS_RATIO * Math.abs(y)
+    crossesTabSwipeSlop(Math.abs(x)) &&
+    Math.abs(x) >= SIDEWAYS_RATIO * Math.abs(y)
   );
 }
 

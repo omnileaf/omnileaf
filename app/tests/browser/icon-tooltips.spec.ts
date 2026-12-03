@@ -332,9 +332,9 @@ const ICON_ACTIONS: readonly IconAction[] = [
       await page.goto("/");
       return page
         .getByRole("alertdialog")
-        .getByRole("button", { name: "Don't send" });
+        .getByRole("button", { name: "Don’t send" });
     },
-    label: "Don't send",
+    label: "Don’t send",
     isShownOn: isPhoneScreen,
   },
   {

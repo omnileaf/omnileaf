@@ -78,7 +78,7 @@ test("explains a file that could not be read", () => {
 
   expect(notice).toMatchObject({
     tone: "warning",
-    title: "This book couldn't be opened",
+    title: "This book couldn’t be opened",
     body: "Its file may have moved, or be damaged.",
   });
 });
@@ -91,7 +91,7 @@ test("explains a file of a type this version cannot read", () => {
 
   expect(notice).toMatchObject({
     tone: "warning",
-    title: "Omnileaf can't open this file",
+    title: "Omnileaf can’t open this file",
     body: "Omnileaf opens CBZ and CB7 files. The file stays where it is.",
   });
 });
@@ -114,7 +114,7 @@ test("shows the explanation for an unreadable file and reports nothing", () => {
   );
 
   expect(shown.map((notice) => notice.title)).toEqual([
-    "This book couldn't be opened",
+    "This book couldn’t be opened",
   ]);
   expect(reported).toEqual([]);
 });
@@ -140,7 +140,7 @@ test("says dropped files couldn't be used when the failure has no explanation of
   noticeDroppedFailure(notices, { code: "internal", message: "broken" }, 3);
 
   expect(shown.map((notice) => notice.title)).toEqual([
-    "Couldn't use those files. Try again.",
+    "Couldn’t use those files. Try again.",
   ]);
 });
 
@@ -150,7 +150,7 @@ test("says a single dropped file couldn't be used, in the singular", () => {
   noticeDroppedFailure(notices, { code: "internal", message: "broken" }, 1);
 
   expect(shown.map((notice) => notice.title)).toEqual([
-    "Couldn't use that file. Try again.",
+    "Couldn’t use that file. Try again.",
   ]);
 });
 
@@ -160,7 +160,7 @@ test("keeps the explanation of an unreadable dropped file", () => {
   noticeDroppedFailure(notices, { code: "bookUnreadable", message: "x" }, 2);
 
   expect(shown.map((notice) => notice.title)).toEqual([
-    "This book couldn't be opened",
+    "This book couldn’t be opened",
   ]);
 });
 

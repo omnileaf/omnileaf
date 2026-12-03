@@ -303,7 +303,7 @@ test("centres the end of the series in its column, its title 16px over its words
     .element();
   const title = boxOf(
     screen
-      .getByRole("heading", { name: "You've read every book in this series" })
+      .getByRole("heading", { name: "You’ve read every book in this series" })
       .element(),
   );
   const body = boxOf(

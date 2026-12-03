@@ -19,6 +19,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  framesPassed,
   lengthOf,
   MEDIUM_MIN_WIDTH,
   skipUnlessPhone,
@@ -44,9 +45,12 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
   dispatchedFinger,
   type Finger,
+  fingerOn,
   type Point,
   POINTER_TOUCH,
   type TouchTarget,
+  tapWithVerticalExcursion,
+  watchTrustedTouchEndings,
 } from "./touch-finger.ts";
 
 const EVERY_SERIES = sampleSeries(12);
@@ -63,6 +67,12 @@ const SWIPE_PX = 200;
 const SHORT_DRAG_PX = 40;
 const DRAG_STEPS = 6;
 const HELD_MS = 400;
+const PAUSE_AHEAD_MS = 60_000;
+const BEFORE_HOLD_MS = 200;
+const PAST_HOLD_MS = 600;
+const LONG_HOLD_MS = 900;
+const COVER_JITTER_PX = 7;
+const PAST_PAGER_SLOP_PX = 8;
 const SCROLLED_ALL_PX = 1500;
 const SCROLLED_MANGA_PX = 600;
 const SCROLLED_FAR_PX = 3000;
@@ -512,6 +522,244 @@ for (const platform of PLATFORMS) {
     });
   });
 }
+
+test.describe("touching a Library cover on a phone", { tag: "@native" }, () => {
+  test.use({ backend: backendWith(SMALL, "android") });
+
+  test.beforeEach(({ page }, testInfo) => {
+    skipUnlessPhone(page, testInfo.project.use.hasTouch);
+  });
+
+  async function openLibraryWithClockPaused(page: Page): Promise<void> {
+    await page.clock.install();
+    await openLibrary(page);
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + PAUSE_AHEAD_MS);
+  }
+
+  function coverLink(page: Page): Locator {
+    return seriesList(page)
+      .getByRole("listitem")
+      .nth(1)
+      .getByRole("link")
+      .first();
+  }
+
+  test("pages from a cover with a slow swipe and selects no series", async ({
+    page,
+    browserName,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    await expectChosen(page, "All");
+    const { at } = await spotInside(page, coverLink(page));
+    const drag = await fingerOn(page, browserName, at, { steps: DRAG_STEPS });
+
+    await page.clock.runFor(BEFORE_HOLD_MS);
+    await drag.to(-SHORT_DRAG_PX);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await drag.to(-SWIPE_PX);
+    await drag.release();
+    await page.clock.runFor(PAST_HOLD_MS);
+    await expectChosen(page, "Manga");
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+  });
+
+  test("keeps a vertical drag that returns to the cover in the Library", async ({
+    page,
+    browserName,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    const library = page.url();
+    const link = coverLink(page);
+    const { at } = await spotInside(page, link);
+    const touchEndings =
+      browserName === "chromium"
+        ? await watchTrustedTouchEndings(page)
+        : undefined;
+    const drag = await fingerOn(page, browserName, at, { steps: 1 });
+
+    await drag.to(0, PAST_PAGER_SLOP_PX);
+    await drag.to(0, 0);
+    await page.clock.runFor(PAST_HOLD_MS);
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await drag.release();
+    if (browserName !== "chromium") {
+      await link.dispatchEvent("click", { detail: 1 });
+    }
+    await page.clock.resume();
+    await framesPassed(page);
+    if (touchEndings !== undefined) {
+      expect(await touchEndings()).toEqual(["click"]);
+    }
+
+    await expectChosen(page, "All");
+    await expect(page).toHaveURL(library);
+    await link.tap();
+    await expect(page).toHaveURL(/\/series\//);
+  });
+
+  test("keeps the Library when WebKit ends a cover drag with a compatibility click", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "webkit", "WebKit's touch click");
+    await openLibraryWithClockPaused(page);
+    const library = page.url();
+    const link = coverLink(page);
+
+    await tapWithVerticalExcursion(link, PAST_PAGER_SLOP_PX);
+    await page.clock.resume();
+    await framesPassed(page);
+
+    await expectChosen(page, "All");
+    await expect(page).toHaveURL(library);
+    await link.tap();
+    await expect(page).toHaveURL(/\/series\//);
+  });
+
+  test("does not resume a cover hold when the keyboard leaves and returns to its tab", async ({
+    page,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    const target = await coverLink(page).elementHandle();
+    await beginDrag(page, coverLink(page));
+
+    await chosenTab(page, "Manga").focus();
+    await page.keyboard.press("Enter");
+    await expectChosen(page, "Manga");
+    expect(
+      await target.evaluate(
+        (cover) => cover.isConnected && cover.closest("[inert]") !== null,
+      ),
+    ).toBe(true);
+    await chosenTab(page, "All").focus();
+    await page.keyboard.press("Enter");
+    await expectChosen(page, "All");
+    expect(
+      await target.evaluate(
+        (cover) => cover.isConnected && cover.closest("[inert]") === null,
+      ),
+    ).toBe(true);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+  });
+
+  test("leaves a second cover unchecked after a vertical drag during selection", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "trusted touch movement");
+    await openLibraryWithClockPaused(page);
+    await coverLink(page).focus();
+    await page.keyboard.press("Space");
+    const choices = seriesList(page).getByRole("checkbox");
+    const unchecked = choices.nth(2);
+    const touchEndings = await watchTrustedTouchEndings(page);
+    const drag = await fingerOn(
+      page,
+      browserName,
+      (await spotInside(page, unchecked)).at,
+      { steps: 1 },
+    );
+
+    await drag.to(0, PAST_PAGER_SLOP_PX);
+    await drag.to(0, 0);
+    await drag.release();
+    await page.clock.resume();
+    await framesPassed(page);
+
+    expect(await touchEndings()).toEqual(["click"]);
+    await expect(unchecked).not.toBeChecked();
+    await unchecked.tap();
+    await expect(unchecked).toBeChecked();
+    await unchecked.focus();
+    await page.keyboard.press("Space");
+    await expect(unchecked).not.toBeChecked();
+  });
+
+  for (const destination of [
+    { name: "Manga", keepsOldCover: true },
+    { name: "Comics", keepsOldCover: false },
+  ]) {
+    test(`does not select an old cover when the keyboard switches to ${destination.name} during the hold`, async ({
+      page,
+    }) => {
+      await openLibraryWithClockPaused(page);
+      const link = coverLink(page);
+      const target = await link.elementHandle();
+
+      await beginDrag(page, link);
+      await chosenTab(page, destination.name).focus();
+      await page.keyboard.press("Enter");
+      await expectChosen(page, destination.name);
+      await expect
+        .poll(() => target.evaluate((cover) => cover.isConnected))
+        .toBe(destination.keepsOldCover);
+      await page.clock.runFor(PAST_HOLD_MS);
+
+      await expect(page.getByText("1 selected", { exact: true })).toHaveCount(
+        0,
+      );
+      await expectChosen(page, destination.name);
+    });
+  }
+
+  test("lets the original finger complete a hold after a second finger is cancelled", async ({
+    page,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    const link = coverLink(page);
+    const otherFinger = { ...POINTER_TOUCH, pointerId: 8, isPrimary: false };
+
+    await beginDrag(page, link);
+    await link.dispatchEvent("pointerdown", otherFinger);
+    await link.dispatchEvent("pointercancel", otherFinger);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(
+      seriesList(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(1);
+  });
+
+  test("selects a cover that moves within the slop for the chosen hold duration", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.longPress", "long");
+    });
+    await openLibraryWithClockPaused(page);
+    const link = coverLink(page);
+    const drag = await beginDrag(page, link);
+
+    await drag.to(COVER_JITTER_PX, COVER_JITTER_PX);
+    await page.clock.runFor(PAST_HOLD_MS);
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await page.clock.runFor(LONG_HOLD_MS - PAST_HOLD_MS);
+
+    const picked = seriesList(page).getByRole("checkbox", { checked: true });
+    await expect(picked).toHaveCount(1);
+    await picked.dispatchEvent("pointerup", POINTER_TOUCH);
+    await picked.dispatchEvent("click", { detail: 1 });
+    await expect(picked).toHaveCount(1);
+  });
+
+  test("selects no cover after a pointer is cancelled before the hold", async ({
+    page,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    const link = coverLink(page);
+
+    await beginDrag(page, link);
+    await link.dispatchEvent("pointercancel", POINTER_TOUCH);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await expect(link).toBeVisible();
+  });
+});
 
 test.describe("loading the categories beside the chosen one", () => {
   const listed: string[] = [];

@@ -25,7 +25,7 @@ const DARK_SURFACE_FIELD = "rgb(31, 40, 34)";
 const NOTE = /^Asks for your fingerprint, face or screen lock/;
 const ONLY_WHEN_ON = "Available when app lock is on.";
 
-const NOT_CHANGED = "Couldn't change the app lock. Try again.";
+const NOT_CHANGED = "Couldn’t change the app lock. Try again.";
 
 const TIMES = [
   "Immediately",
@@ -394,7 +394,7 @@ test.describe("App lock on an Android phone", { tag: "@native" }, () => {
 
     await page.goto("/settings/privacy/app-lock");
 
-    await expect(page.getByText("This page couldn't be opened")).toBeVisible();
+    await expect(page.getByText("This page couldn’t be opened")).toBeVisible();
     await expect(lockSwitch(page)).toHaveCount(0);
   });
 
@@ -405,7 +405,7 @@ test.describe("App lock on an Android phone", { tag: "@native" }, () => {
 
     await expect(page.getByText("App lock")).toHaveCount(0);
     await page.goto("/settings/privacy/app-lock");
-    await expect(page.getByText("This page doesn't exist")).toBeVisible();
+    await expect(page.getByText("This page doesn’t exist")).toBeVisible();
   });
 
   test("turns the lock off without asking", async ({ page }) => {
@@ -475,6 +475,6 @@ test.describe("Privacy and security elsewhere", () => {
   test("has no App lock page", async ({ page }) => {
     await page.goto("/settings/privacy/app-lock");
 
-    await expect(page.getByText("This page doesn't exist")).toBeVisible();
+    await expect(page.getByText("This page doesn’t exist")).toBeVisible();
   });
 });

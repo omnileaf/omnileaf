@@ -50,7 +50,7 @@ test("says the 18+ treatment chosen was not kept, in one notice and no error dia
 
   await hide.click();
 
-  await expectOnlyTheFailureNotice(page, "Couldn't keep that choice", reports);
+  await expectOnlyTheFailureNotice(page, "Couldn’t keep that choice", reports);
   await expect(hide).not.toBeChecked();
 });
 
@@ -65,7 +65,7 @@ test("says the library view chosen was not kept, in one notice and no error dial
 
   await choose(options, "List");
 
-  await expectOnlyTheFailureNotice(page, "Couldn't keep that choice", reports);
+  await expectOnlyTheFailureNotice(page, "Couldn’t keep that choice", reports);
   await expect(
     options.getByRole("radio", { name: "List", exact: true }),
   ).not.toBeChecked();
@@ -91,7 +91,7 @@ test("says the sort chosen was not kept, in one notice and no error dialog, and 
 
   await sort.selectOption("Recently read");
 
-  await expectOnlyTheFailureNotice(page, "Couldn't keep that choice", reports);
+  await expectOnlyTheFailureNotice(page, "Couldn’t keep that choice", reports);
   await expect(sort).toHaveValue("title");
 });
 
@@ -121,7 +121,7 @@ test.describe("a call the core never saw", () => {
 
     await expect.poll(() => reports.offered.length).toBe(1);
     await expect(
-      notices(page).filter({ hasText: "Couldn't keep that choice" }),
+      notices(page).filter({ hasText: "Couldn’t keep that choice" }),
     ).toHaveCount(0);
   });
 });
@@ -142,7 +142,7 @@ test.describe("when the Library view could not be read", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Don't send" }).click();
+    await page.getByRole("button", { name: "Don’t send" }).click();
     const options = await openViewOptions(page);
     const grid = options.getByRole("radio", { name: "Grid", exact: true });
     await expect(grid).toBeChecked();
@@ -150,7 +150,7 @@ test.describe("when the Library view could not be read", () => {
     await choose(options, "List");
 
     await expect(
-      notices(page).filter({ hasText: "Couldn't keep that choice" }),
+      notices(page).filter({ hasText: "Couldn’t keep that choice" }),
     ).toHaveCount(1);
     await framesPassed(page);
     await expect(grid).toBeChecked();
@@ -216,7 +216,7 @@ test.describe("when the Library view read is delayed on return", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't keep that choice",
+      "Couldn’t keep that choice",
       reports,
     );
     await expect(list).toBeChecked();

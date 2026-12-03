@@ -16,9 +16,9 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 
-const UNREADABLE_TITLE = "Couldn't read that folder";
+const UNREADABLE_TITLE = "Couldn’t read that folder";
 const UNREADABLE =
-  "Couldn't read that folder Omnileaf may not be allowed to open it, or it may have moved. Your library hasn't changed. Choose another folder";
+  "Couldn’t read that folder Omnileaf may not be allowed to open it, or it may have moved. Your library hasn’t changed. Choose another folder";
 
 const CORNER_INSET = 24;
 const PHONE_INSET = 12;

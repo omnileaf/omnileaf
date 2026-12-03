@@ -670,7 +670,7 @@ test.describe("when Quick open cannot search", () => {
     await field(page).fill("zzz");
     const summary = quickOpen(page).getByRole("status");
     const failed = notices(page).filter({
-      hasText: "Couldn't search your library",
+      hasText: "Couldn’t search your library",
     });
     await expect(summary).toHaveText("Nothing called “zzz”");
 
@@ -711,7 +711,7 @@ test.describe("when Quick open cannot search", () => {
 
     await expect(selected(page)).toContainText("Sample Series 0001");
     await expect(
-      notices(page).filter({ hasText: "Couldn't search your library" }),
+      notices(page).filter({ hasText: "Couldn’t search your library" }),
     ).toHaveCount(0);
   });
 });

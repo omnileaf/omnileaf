@@ -27,7 +27,7 @@ test("says the sign-in failed when the share needed one", () => {
 test("says the rescan failed when the share needed mounting", () => {
   expect(
     notFixedWords(missing({ kind: "needsMounting", share: SHARE }), false),
-  ).toBe("Couldn't rescan Private Comics. Try again.");
+  ).toBe("Couldn’t rescan Private Comics. Try again.");
 });
 
 test("names the folder by its stand-in in Screenshot mode, never by its own name", () => {

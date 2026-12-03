@@ -225,11 +225,11 @@ test.describe("with files the library cannot use dragged over the window", () =>
 
     await expect(page.getByText("Nothing added")).toBeVisible();
     await expect(
-      page.getByText("notes.pdf isn't a comic or book Omnileaf reads."),
+      page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."),
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Volume 6.cbr is a comic type this version can't read yet.",
+        "Volume 6.cbr is a comic type this version can’t read yet.",
       ),
     ).toBeVisible();
     await expect(page.getByText("Read now")).toBeHidden();
@@ -262,9 +262,9 @@ test.describe("with some files the library cannot use dragged over the window", 
   }) => {
     await dragOver(page, PATHS, page.getByText("Read now"));
 
-    await expect(page.getByText("1 file can't be read here")).toBeVisible();
+    await expect(page.getByText("1 file can’t be read here")).toBeVisible();
     await expect(
-      page.getByText("notes.pdf isn't a comic or book Omnileaf reads."),
+      page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."),
     ).toBeVisible();
     await expect(page.getByText("Add to your library")).toBeVisible();
   });
@@ -296,7 +296,7 @@ test.describe("with files the core refuses to use", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't use those files. Try again.",
+      "Couldn’t use those files. Try again.",
       reports,
     );
   });
@@ -376,7 +376,7 @@ test.describe("with the library open while a dropped folder is added", () => {
       await dropToAdd(page);
       await expect.poll(() => folderScans.list()).toEqual([]);
 
-      await expect(page.getByText("Couldn't read that folder")).toHaveCount(0);
+      await expect(page.getByText("Couldn’t read that folder")).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Choose another folder" }),
       ).toHaveCount(0);

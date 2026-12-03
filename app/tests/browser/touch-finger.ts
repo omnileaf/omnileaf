@@ -1,4 +1,4 @@
-import type { ElementHandle, Page } from "@playwright/test";
+import type { ElementHandle, Locator, Page } from "@playwright/test";
 
 export interface Point {
   readonly x: number;
@@ -115,4 +115,57 @@ export async function fingerOn(
     throw new Error("nothing is drawn under the finger");
   }
   return dispatchedFinger(target, start, moves);
+}
+
+export async function watchTrustedTouchEndings(
+  page: Page,
+): Promise<() => Promise<string[]>> {
+  const endings = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    const remember = (event: Event) => {
+      if (event.isTrusted) {
+        seen.push(event.type);
+      }
+    };
+    window.addEventListener("pointercancel", remember, { capture: true });
+    window.addEventListener("click", remember, { capture: true });
+    return seen;
+  });
+  return () => endings.jsonValue();
+}
+
+export async function tapWithVerticalExcursion(
+  target: Locator,
+  travel: number,
+): Promise<void> {
+  await target.evaluate((node, distance) => {
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        const spot = event.target;
+        if (
+          !(event instanceof PointerEvent) ||
+          event.pointerType !== "touch" ||
+          !(spot instanceof Element) ||
+          !node.contains(spot)
+        ) {
+          return;
+        }
+        for (const offset of [distance, 0]) {
+          spot.dispatchEvent(
+            new PointerEvent("pointermove", {
+              bubbles: true,
+              pointerId: event.pointerId,
+              pointerType: event.pointerType,
+              isPrimary: true,
+              clientX: event.clientX,
+              clientY: event.clientY + offset,
+            }),
+          );
+        }
+      },
+      { once: true },
+    );
+  }, travel);
+  await target.tap();
 }

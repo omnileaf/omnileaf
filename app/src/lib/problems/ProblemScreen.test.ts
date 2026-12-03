@@ -11,7 +11,7 @@ const NEXT_STEP = createRawSnippet(() => ({
 
 const PROBLEM = {
   icon: FileQuestionMark,
-  title: "This page doesn't exist",
+  title: "This page doesn’t exist",
   body: "Nothing in your library has changed.",
   actions: NEXT_STEP,
 };
@@ -21,7 +21,7 @@ test("names the problem as the page's heading, ready to take focus", async () =>
 
   const heading = screen.getByRole("heading", {
     level: 1,
-    name: "This page doesn't exist",
+    name: "This page doesn’t exist",
   });
 
   await expect.element(heading).toBeVisible();

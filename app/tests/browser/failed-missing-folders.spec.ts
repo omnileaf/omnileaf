@@ -98,8 +98,8 @@ test.describe("a folder that isn't there", () => {
   });
 
   for (const [code, words] of [
-    ["folderChooserMissing", "Couldn't open a folder chooser"],
-    ["folderUnreadable", "Couldn't read that folder"],
+    ["folderChooserMissing", "Couldn’t open a folder chooser"],
+    ["folderUnreadable", "Couldn’t read that folder"],
   ] as const) {
     test.describe(`when finding it fails with ${code}`, () => {
       test.use({
@@ -192,7 +192,7 @@ test.describe("a network share the system mounts, when reading it again fails", 
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't rescan Manga. Try again.",
+      "Couldn’t rescan Manga. Try again.",
       reports,
       1,
     );
@@ -220,7 +220,7 @@ test.describe("an Android folder Omnileaf lost access to, when unlinking it fail
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't remove Manga. Try again.",
+      "Couldn’t remove Manga. Try again.",
       reports,
       1,
     );
@@ -380,10 +380,10 @@ test.describe(
       letGo();
 
       await expect(
-        notices(page).filter({ hasText: /Couldn't rescan Folder \d+/u }),
+        notices(page).filter({ hasText: /Couldn’t rescan Folder \d+/u }),
       ).toHaveCount(1);
       await expect(
-        notices(page).filter({ hasText: "Couldn't rescan Manga" }),
+        notices(page).filter({ hasText: "Couldn’t rescan Manga" }),
       ).toHaveCount(0);
       expect(reports.offered).toEqual([]);
     });
@@ -513,7 +513,7 @@ test.describe("in Screenshot mode", () => {
 
       await page.getByRole("button", { name: "Try again" }).click();
 
-      await expectNoRealName(page, /Couldn't rescan Folder \d+/u, "Manga");
+      await expectNoRealName(page, /Couldn’t rescan Folder \d+/u, "Manga");
     });
   });
 
@@ -531,7 +531,7 @@ test.describe("in Screenshot mode", () => {
 
       await question.getByRole("button", { name: "Remove folder" }).click();
 
-      await expectNoRealName(page, /Couldn't remove Folder \d+/u, "Manga");
+      await expectNoRealName(page, /Couldn’t remove Folder \d+/u, "Manga");
     });
   });
 
@@ -559,7 +559,7 @@ test.describe("in Screenshot mode", () => {
         [
           { kind: "needsMounting", share: NAS_MANGA },
           "Try again",
-          /Couldn't rescan Folder \d+/u,
+          /Couldn’t rescan Folder \d+/u,
         ],
       ] as const) {
         test(`says ${button} failed without the folder's name`, async ({

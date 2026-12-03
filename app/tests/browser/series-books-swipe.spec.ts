@@ -7,12 +7,14 @@ import {
   EXPANDED_MIN_WIDTH,
   expect,
   setTextScale,
+  settle,
   test,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
+import { POINTER_TOUCH } from "./touch-finger.ts";
 
 const NOT_STARTED = { state: "notStarted" } as const;
 const PLAIN_BOOK = 0;
@@ -309,7 +311,7 @@ test.describe(
 
       await undo(page).click();
 
-      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 
@@ -335,7 +337,7 @@ test.describe(
 
       await swipeLeft(page, PLAIN_BOOK);
 
-      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
       await expect(undo(page)).toHaveCount(0);
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
@@ -576,6 +578,129 @@ test.describe(
       await expect
         .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
         .toEqual([]);
+      expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(BOOKMARKED_BOOK)]]);
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    });
+
+    test("removes a bookmark when Android delivers the touch release without a click", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, BOOKMARKED_BOOK, -SHORT_SWIPE));
+      const row = bookRow(page, BOOKMARKED_BOOK);
+      const action = row.getByRole("button", { name: "Remove bookmark" });
+      await expect(action).toBeVisible();
+      await settle(row);
+      await action.evaluate((button) => {
+        button.addEventListener(
+          "click",
+          (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          },
+          { capture: true },
+        );
+      });
+
+      await action.tap();
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+      expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(BOOKMARKED_BOOK)]]);
+    });
+
+    test("removes a bookmark once when a swipe action gets both a touch release and a click", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, BOOKMARKED_BOOK, -SHORT_SWIPE));
+      const action = bookRow(page, BOOKMARKED_BOOK).getByRole("button", {
+        name: "Remove bookmark",
+      });
+      await expect(action).toBeVisible();
+
+      await action.evaluate((button, touch) => {
+        for (const type of ["pointerdown", "pointerup", "click"]) {
+          button.dispatchEvent(
+            new PointerEvent(type, {
+              ...touch,
+              bubbles: true,
+              cancelable: true,
+              detail: type === "click" ? 1 : 0,
+            }),
+          );
+        }
+      }, POINTER_TOUCH);
+
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+      expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(BOOKMARKED_BOOK)]]);
+    });
+
+    for (const input of [
+      { name: "Space", activate: (action: Locator) => action.press("Space") },
+      {
+        name: "an assistive click",
+        activate: (action: Locator) => action.dispatchEvent("click"),
+      },
+    ]) {
+      test(`removes a bookmark once when the swipe action receives ${input.name}`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await lift(await drag(page, BOOKMARKED_BOOK, -SHORT_SWIPE));
+        const action = bookRow(page, BOOKMARKED_BOOK).getByRole("button", {
+          name: "Remove bookmark",
+        });
+        await expect(action).toBeVisible();
+
+        await input.activate(action);
+
+        await expect
+          .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+          .toEqual([]);
+        expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(BOOKMARKED_BOOK)]]);
+      });
+    }
+
+    test("keeps the bookmark when a swipe action's touch drags away, is cancelled, or is secondary", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, BOOKMARKED_BOOK, -SHORT_SWIPE));
+      const action = bookRow(page, BOOKMARKED_BOOK).getByRole("button", {
+        name: "Remove bookmark",
+      });
+      await expect(action).toBeVisible();
+      const secondary = { ...POINTER_TOUCH, pointerId: 8, isPrimary: false };
+
+      await action.dispatchEvent("pointerdown", POINTER_TOUCH);
+      await action.dispatchEvent("pointermove", {
+        ...POINTER_TOUCH,
+        clientY: 20,
+      });
+      await action.dispatchEvent("pointerup", POINTER_TOUCH);
+      await action.dispatchEvent("pointerdown", POINTER_TOUCH);
+      await action.dispatchEvent("pointercancel", POINTER_TOUCH);
+      await action.dispatchEvent("pointerup", POINTER_TOUCH);
+      await action.dispatchEvent("pointerdown", secondary);
+      await action.dispatchEvent("pointerup", secondary);
+      await action.evaluate((button, touch) => {
+        button.dispatchEvent(
+          new PointerEvent("click", {
+            ...touch,
+            bubbles: true,
+            cancelable: true,
+            detail: 1,
+          }),
+        );
+      }, secondary);
+
+      await expect(action).toBeVisible();
+      expect(shelf.bookmarksCleared).toEqual([]);
+      expect(shelf.bookmarkedPagesOf(BOOKMARKED_BOOK)).toEqual([0]);
     });
 
     test("keeps Remove bookmark inside the strip a short swipe rests open on, right to left", async ({

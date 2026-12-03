@@ -148,14 +148,17 @@ export class RowSwipe {
     );
   }
 
-  released(action: OpenAction = FIXED_ACTION): SwipeOutcome {
+  released(
+    action: OpenAction = FIXED_ACTION,
+    releaseClick: "swallow" | "handledByCaller" = "swallow",
+  ): SwipeOutcome {
     const press = this.#press;
     this.#press = undefined;
     if (press === undefined || !this.isDragging) {
       return { kind: "rest" };
     }
     this.isDragging = false;
-    this.#isClickSwallowed = true;
+    this.#isClickSwallowed = releaseClick === "swallow";
     const outcome = this.#outcomeOf(press, action);
     this.#revealed =
       outcome.kind === "reveal"

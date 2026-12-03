@@ -79,7 +79,7 @@ test("says an entry couldn't be removed from History, keeps it and offers no err
 
   await expectOnlyTheFailureNotice(
     page,
-    "Couldn't remove it from History. Try again.",
+    "Couldn’t remove it from History. Try again.",
     reports,
   );
   await expect(rows(page)).toHaveCount(BOOKS.length);
@@ -94,7 +94,7 @@ test("says History couldn't be cleared, keeps it and offers no error dialog", as
 
   await expectOnlyTheFailureNotice(
     page,
-    "Couldn't clear History. Try again.",
+    "Couldn’t clear History. Try again.",
     reports,
   );
   await expect(rows(page)).toHaveCount(BOOKS.length);
@@ -140,7 +140,7 @@ test.describe("History when its Undo is refused", () => {
     await expect(
       page
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't undo. Try again." }),
+        .filter({ hasText: "Couldn’t undo. Try again." }),
     ).toHaveCount(1);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     expect(reports.offered).toEqual([]);
@@ -157,7 +157,7 @@ test.describe("History when its Undo is refused", () => {
     await expect(
       page
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't undo. Try again." }),
+        .filter({ hasText: "Couldn’t undo. Try again." }),
     ).toHaveCount(1);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     expect(reports.offered).toEqual([]);
@@ -202,7 +202,7 @@ test.describe("retrying an Undo that failed in History", () => {
     await expect(rows(page)).toHaveCount(0);
     await notices(page).getByRole("button", { name: "Undo" }).click();
     const failed = notices(page).filter({
-      hasText: "Couldn't undo. Try again.",
+      hasText: "Couldn’t undo. Try again.",
     });
     await expect(failed).toHaveCount(1);
 

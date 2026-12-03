@@ -305,7 +305,7 @@ test.describe(
       await tap(sheet(page).getByRole("button", { name: "Done", exact: true }));
 
       await expect(
-        page.getByText("Couldn't change the categories and tags"),
+        page.getByText("Couldn’t change the categories and tags"),
       ).toBeVisible();
       await expect(sheet(page)).toBeVisible();
       await expect(page.getByText("3 selected").first()).toBeVisible();

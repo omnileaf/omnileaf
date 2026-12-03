@@ -52,11 +52,11 @@ async function stackTwoWarnings(page: Page) {
     .getByRole("button", { name: "Add a folder" });
   await addFolder.focus();
   await page.keyboard.press("Enter");
-  await expect(toastSaying(page, "Couldn't read that folder")).toBeVisible();
+  await expect(toastSaying(page, "Couldn’t read that folder")).toBeVisible();
   await addFolder.focus();
   await page.keyboard.press("Enter");
-  const newer = toastSaying(page, "Couldn't add the folder");
-  const older = toastSaying(page, "Couldn't read that folder");
+  const newer = toastSaying(page, "Couldn’t add the folder");
+  const older = toastSaying(page, "Couldn’t read that folder");
   await expect(newer).toHaveAttribute("data-front", "true");
   await settle(newer);
   return { newer, older };
@@ -125,7 +125,7 @@ test("spreads the stack 8px apart once it's tapped", async ({
   test.skip(!hasTouch, "touch screens only");
   const { newer, older } = await stackTwoWarnings(page);
 
-  await newer.getByText("Couldn't add the folder").tap();
+  await newer.getByText("Couldn’t add the folder").tap();
 
   await expectSpread(older, newer);
 });
@@ -145,7 +145,7 @@ test("swipes a toast away, down on a phone and towards the end on a desktop", as
 }) => {
   const { newer } = await stackTwoWarnings(page);
   const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
-  const box = await boxOf(newer.getByText("Couldn't add the folder"));
+  const box = await boxOf(newer.getByText("Couldn’t add the folder"));
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
   await page.mouse.move(start.x, start.y);
@@ -158,7 +158,7 @@ test("swipes a toast away, down on a phone and towards the end on a desktop", as
   await page.mouse.up();
 
   await expect(newer).toHaveCount(0);
-  await expect(toastSaying(page, "Couldn't read that folder")).toBeVisible();
+  await expect(toastSaying(page, "Couldn’t read that folder")).toBeVisible();
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

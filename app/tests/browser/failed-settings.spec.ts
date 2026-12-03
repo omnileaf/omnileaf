@@ -111,7 +111,7 @@ test.describe("library tabs the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't rename Manga. Try again.",
+      "Couldn’t rename Manga. Try again.",
       reports,
     );
     await expect(rowOf(page, "Manga")).toBeVisible();
@@ -133,7 +133,7 @@ test.describe("library tabs the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't delete Manga. Try again.",
+      "Couldn’t delete Manga. Try again.",
       reports,
     );
     await expect(rowOf(page, "Manga")).toBeVisible();
@@ -150,7 +150,7 @@ test.describe("library tabs the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't change the tabs. Try again.",
+      "Couldn’t change the tabs. Try again.",
       reports,
     );
     await expect.poll(() => rowNames(page)).toEqual(before);
@@ -168,7 +168,7 @@ test.describe("library tabs the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't change the categories and tags",
+      "Couldn’t change the categories and tags",
       reports,
     );
   });
@@ -203,7 +203,7 @@ test.describe("tags the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't rename Sea. Try again.",
+      "Couldn’t rename Sea. Try again.",
       reports,
     );
     await expect(rowOfTag(page, "Sea")).toBeVisible();
@@ -223,7 +223,7 @@ test.describe("tags the core refuses to change", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't delete Sea. Try again.",
+      "Couldn’t delete Sea. Try again.",
       reports,
     );
     await expect(rowOfTag(page, "Sea")).toBeVisible();
@@ -252,7 +252,7 @@ test.describe("a deleted tag whose Undo the core refuses", () => {
     await expect(
       page
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't undo. Try again." }),
+        .filter({ hasText: "Couldn’t undo. Try again." }),
     ).toHaveCount(1);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     expect(reports.offered).toEqual([]);
@@ -285,7 +285,7 @@ test.describe(
 
       await expectOnlyTheFailureNotice(
         page,
-        "Couldn't change the app lock. Try again.",
+        "Couldn’t change the app lock. Try again.",
         reports,
       );
       await expect(lock).toBeChecked();

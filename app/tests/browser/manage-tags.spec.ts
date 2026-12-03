@@ -171,7 +171,7 @@ test.describe("when Undo succeeds but its response is lost", () => {
 
     await page.getByRole("button", { name: "Undo" }).click();
     const failure = notices(page).filter({
-      hasText: "Couldn't undo. Try again.",
+      hasText: "Couldn’t undo. Try again.",
     });
     await expect(failure).toBeVisible();
     await failure.getByRole("button", { name: "Undo" }).click();
@@ -235,7 +235,7 @@ test.describe("recovering a tag rename's Undo", () => {
 
     await page.clock.fastForward(6_000);
     const failed = notices(page).filter({
-      hasText: "Couldn't undo. Try again.",
+      hasText: "Couldn’t undo. Try again.",
     });
     await failed.getByRole("button", { name: "Undo" }).click();
     await expect(rowOf(page, "Sea")).toBeVisible();
@@ -252,7 +252,7 @@ test.describe("recovering a tag rename's Undo", () => {
     await renameSea(page);
     await page.getByRole("button", { name: "Undo" }).click();
     const failed = notices(page).filter({
-      hasText: "Couldn't undo. Try again.",
+      hasText: "Couldn’t undo. Try again.",
     });
     await expect(failed).toBeVisible();
 
@@ -336,9 +336,9 @@ test.describe("when the first tag rename rejects", () => {
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await rename.click();
     await expect.poll(() => reports.offered.length).toBe(1);
-    await page.getByRole("button", { name: "Don't send" }).click();
+    await page.getByRole("button", { name: "Don’t send" }).click();
     await expect(
-      notices(page).filter({ hasText: "Couldn't rename" }),
+      notices(page).filter({ hasText: "Couldn’t rename" }),
     ).toHaveCount(0);
 
     await rename.click();

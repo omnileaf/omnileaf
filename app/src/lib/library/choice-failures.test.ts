@@ -27,7 +27,7 @@ test("says a choice wasn't kept in one notice", () => {
 
   choiceNotKept(notices, CORE_FAILURE);
 
-  expect(titles).toEqual(["Couldn't keep that choice. Try again."]);
+  expect(titles).toEqual(["Couldn’t keep that choice. Try again."]);
 });
 
 test("reports a choice the core never saw instead of saying it wasn't kept", () => {
@@ -56,5 +56,5 @@ test("says a choice that couldn't be stored wasn't kept", () => {
 
   choiceFailures(notices).notKept(CORE_FAILURE);
 
-  expect(titles).toEqual(["Couldn't keep that choice. Try again."]);
+  expect(titles).toEqual(["Couldn’t keep that choice. Try again."]);
 });

@@ -16,6 +16,14 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import {
+  devToolsFinger,
+  dispatchedFinger,
+  fingerOn as touchFingerOn,
+  POINTER_TOUCH,
+  tapWithVerticalExcursion,
+  watchTrustedTouchEndings,
+} from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const SIDEWAYS_IPHONE_MINI = { width: 812, height: 375 };
@@ -23,6 +31,11 @@ const NARROWEST_WINDOW = { width: 200, height: 568 };
 const IPHONE_SE = { width: 320, height: 568 };
 const BOOK_PAGES = 192;
 const LONG_PRESS_MS = 600;
+const PAUSE_AHEAD_MS = 60_000;
+const BEFORE_HOLD_MS = 200;
+const PAST_ROW_SLOP_PX = 11;
+const ROW_JITTER_PX = 10;
+const HELD_DRAG_STEPS = 4;
 const LATE_RELEASE_MS = 1_500;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
@@ -91,6 +104,13 @@ test.use({
 async function openSeries(page: Page): Promise<void> {
   await page.goto(`/series/${SERIES_ID}`);
   await revealRows(page);
+}
+
+async function openSeriesWithClockPaused(page: Page): Promise<void> {
+  await page.clock.install();
+  await openSeries(page);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSE_AHEAD_MS);
 }
 
 async function revealRows(page: Page): Promise<void> {
@@ -763,7 +783,7 @@ test.describe(
           .getByRole("button", { name: "Mark read" })
           .click();
 
-        const failure = page.getByText("Couldn't mark those books. Try again.");
+        const failure = page.getByText("Couldn’t mark those books. Try again.");
         await expect(failure).toBeVisible();
         await expect(async () => {
           await page.getByRole("main").evaluate((main) => {
@@ -827,6 +847,213 @@ test.describe(
       await hold(page, bookMore(page, 1));
 
       await expect(bookMore(page, 1)).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("reveals a book action with a slow Android swipe and picks no book", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await openSeriesWithClockPaused(page);
+      const row = plateRows(page).nth(2);
+      const link = row.getByRole("link");
+      const across = (await boxOf(link)).width * SHORT_SWIPE;
+      const drag = await devToolsFinger(page, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+
+      await page.clock.runFor(BEFORE_HOLD_MS);
+      await drag.to(across / 2);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await drag.to(across);
+      await drag.release();
+      await expect(
+        row.getByRole("button", { name: "Mark read" }),
+      ).toBeVisible();
+      expect(shelf.marked).toEqual([]);
+    });
+
+    test("keeps a vertical drag that returns to the book on the series page", async ({
+      page,
+      browserName,
+    }) => {
+      await openSeriesWithClockPaused(page);
+      const series = page.url();
+      const link = plateRows(page).nth(2).getByRole("link");
+      const touchEndings =
+        browserName === "chromium"
+          ? await watchTrustedTouchEndings(page)
+          : undefined;
+      const drag = await touchFingerOn(
+        page,
+        browserName,
+        await centreOf(link),
+        {
+          steps: 1,
+        },
+      );
+
+      await drag.to(0, PAST_ROW_SLOP_PX);
+      await drag.to(0, 0);
+      await page.clock.runFor(LONG_PRESS_MS);
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await drag.release();
+      if (browserName !== "chromium") {
+        await link.dispatchEvent("click", { detail: 1 });
+      }
+      await page.clock.resume();
+      await framesPassed(page);
+      if (touchEndings !== undefined) {
+        expect(await touchEndings()).toEqual(["click"]);
+      }
+
+      await expect(page).toHaveURL(series);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/read\//);
+    });
+
+    test("keeps the series when WebKit ends a book drag with a compatibility click", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "WebKit's touch click");
+      await openSeriesWithClockPaused(page);
+      const series = page.url();
+      const link = plateRows(page).nth(2).getByRole("link");
+
+      await tapWithVerticalExcursion(link, PAST_ROW_SLOP_PX);
+      await page.clock.resume();
+      await framesPassed(page);
+
+      await expect(link).toBeVisible();
+      await expect(page).toHaveURL(series);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/read\//);
+    });
+
+    test("leaves a second book unchecked after a vertical drag during selection", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "trusted touch movement");
+      await openSeriesWithClockPaused(page);
+      await hold(page, bookRows(page).getByText(shelf.titleOf(1)));
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+      const unchecked = bookCheckbox(page, 2);
+      const touchEndings = await watchTrustedTouchEndings(page);
+      const drag = await devToolsFinger(page, await centreOf(unchecked), {
+        steps: 1,
+      });
+
+      await drag.to(0, PAST_ROW_SLOP_PX);
+      await drag.to(0, 0);
+      await drag.release();
+      await page.clock.resume();
+      await framesPassed(page);
+
+      expect(await touchEndings()).toEqual(["click"]);
+      await expect(unchecked).not.toBeChecked();
+      await unchecked.tap();
+      await expect(unchecked).toBeChecked();
+      await unchecked.focus();
+      await expect(unchecked).toBeFocused();
+      await unchecked.press("Space");
+      await expect(unchecked).not.toBeChecked();
+      await unchecked.dispatchEvent("click", { detail: 0 });
+      await expect(unchecked).toBeChecked();
+    });
+
+    test("opens the next book on the first mouse click after an abandoned row swipe", async ({
+      page,
+      platform,
+      browserName,
+    }) => {
+      await openSeriesWithClockPaused(page);
+      const first = plateRows(page).nth(2).getByRole("link");
+      const next = plateRows(page).nth(3).getByRole("link");
+      const drag = await touchFingerOn(
+        page,
+        browserName,
+        await centreOf(first),
+        { steps: 1 },
+      );
+
+      await drag.to(PAST_ROW_SLOP_PX);
+      await drag.to(0);
+      await drag.release();
+      if (platform === "ios") {
+        await first.dispatchEvent("click", { detail: 1 });
+      }
+      await page.clock.resume();
+      await next.click();
+
+      await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(3)}$`));
+    });
+
+    test("does not apply a pending hold when a list filter removes its book row", async ({
+      page,
+    }) => {
+      await openSeriesWithClockPaused(page);
+      const link = plateRows(page).first().getByRole("link");
+      const target = await link.elementHandle();
+      const unread = page.getByRole("radio", { name: "Unread" });
+
+      await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+      await unread.focus();
+      await page.keyboard.press("Space");
+      await expect(unread).toBeChecked();
+      await expect
+        .poll(() => target.evaluate((book) => book.isConnected))
+        .toBe(false);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(pickingBar(page)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    });
+
+    test("selects a book that moves within the row's slop and keeps it picked after release", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await openSeriesWithClockPaused(page);
+      const row = bookRows(page).nth(2);
+      const link = row.getByRole("link");
+      const drag = await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+
+      await drag.to(ROW_JITTER_PX, ROW_JITTER_PX);
+      await page.clock.runFor(LONG_PRESS_MS);
+      await row.dispatchEvent("pointerup", POINTER_TOUCH);
+      await row.getByRole("checkbox").dispatchEvent("click", { detail: 1 });
+
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+    });
+
+    test("picks no book after a pointer is cancelled before the hold", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await openSeriesWithClockPaused(page);
+      const link = plateRows(page).nth(2).getByRole("link");
+
+      await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+      await link.dispatchEvent("pointercancel", POINTER_TOUCH);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await expect(link).toBeVisible();
     });
 
     test("starts picking with Android's long press", async ({
@@ -1160,7 +1387,7 @@ test.describe(
       await barBookmark(page, "Remove bookmark").click();
 
       await expect(
-        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+        notices(page).filter({ hasText: "Couldn’t keep the bookmark" }),
       ).toBeVisible();
       expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
         [0],
@@ -1182,7 +1409,7 @@ test.describe(
       await barBookmark(page, "Bookmark").click();
 
       await expect(
-        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+        notices(page).filter({ hasText: "Couldn’t keep the bookmark" }),
       ).toBeVisible();
       expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
         [],

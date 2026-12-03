@@ -727,7 +727,7 @@ test.describe("changing the home folder on a desktop", () => {
     await changeIn(page).click();
 
     await expect(
-      page.getByText("Couldn't move your library there", { exact: true }),
+      page.getByText("Couldn’t move your library there", { exact: true }),
     ).toBeVisible();
     await expect(heading(page, HOME_HEADING)).toBeVisible();
     expect(homeChanges.moves).toBe(0);
@@ -770,7 +770,7 @@ test.describe("changing the home folder on a desktop", () => {
       page.getByText("Your library moved", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(`It's in ${HOME_FOLDER.location} now.`),
+      page.getByText(`It’s in ${HOME_FOLDER.location} now.`),
     ).toBeVisible();
   });
 
@@ -795,7 +795,7 @@ test.describe("changing the home folder on a desktop", () => {
 
     await expect(heading(page, "Welcome to Omnileaf")).toBeVisible();
     await expect(
-      page.getByText("Couldn't move your library", { exact: true }),
+      page.getByText("Couldn’t move your library", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText(
@@ -849,7 +849,7 @@ test.describe("changing the home folder on a desktop", () => {
       await goTo(page, HOME_HEADING);
       await changeIn(page).click();
       await expect(
-        page.getByText("Couldn't move your library there", { exact: true }),
+        page.getByText("Couldn’t move your library there", { exact: true }),
       ).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -1546,7 +1546,7 @@ test.describe("when the 18+ covers choice can't be kept", () => {
       page
         .getByRole("region", { name: /^Notifications/u })
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't keep that choice. Try again." }),
+        .filter({ hasText: "Couldn’t keep that choice. Try again." }),
     ).toHaveCount(1);
     await expect(heading(page, "A few choices")).toBeVisible();
     await expect(heading(page, EMPTY_READY_HEADING)).toHaveCount(0);

@@ -230,7 +230,7 @@ test.describe(
         await expect(prompt).toBeVisible();
         await expect(whatsNew(page)).toHaveCount(0);
 
-        await prompt.getByRole("button", { name: "Don't send" }).click();
+        await prompt.getByRole("button", { name: "Don’t send" }).click();
 
         await expect(whatsNew(page)).toBeVisible();
       });
