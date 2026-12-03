@@ -226,9 +226,7 @@
   const animations = getAnimationsSetting();
   const screenshotMode = getScreenshotMode();
   const returnedTo = untrack(() =>
-    page.state.libraryTag === undefined
-      ? libraryReturn.screenFor(screenshotMode.isOn)
-      : undefined,
+    page.state.libraryTag === undefined ? libraryReturn.screen : undefined,
   );
   const keptSections = new KeptSections(returnedTo);
   const needsAttention = getNeedsAttention();

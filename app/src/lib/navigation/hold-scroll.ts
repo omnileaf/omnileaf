@@ -188,12 +188,19 @@ export function holdScrollPlace(
     );
   }
 
-  const clampWatcher = new MutationObserver((changes) => {
-    if (isClampedByRemovedContent(changes, screen, placedAt)) {
+  function isStillPlaced(): boolean {
+    return Math.abs(screen.scrollTop - placedAt) <= SCROLL_SLACK_PX;
+  }
+
+  const contentWatcher = new MutationObserver((changes) => {
+    if (
+      isStillPlaced() ||
+      isClampedByRemovedContent(changes, screen, placedAt)
+    ) {
       reachPlace();
     }
   });
-  clampWatcher.observe(screen, { childList: true, subtree: true });
+  contentWatcher.observe(screen, { childList: true, subtree: true });
   const stopWatching = on(screen, "scroll", () => {
     if (isClampedBelowPlace()) {
       return;
@@ -203,7 +210,7 @@ export function holdScrollPlace(
     }
   });
   const stop = holdWhileContentResizes(screen, reachPlace, () => {
-    clampWatcher.disconnect();
+    contentWatcher.disconnect();
     stopWatching();
     screen.style.overflowAnchor = anchoring;
   });

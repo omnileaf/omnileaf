@@ -1,8 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { BackSwipe, Platform } from "../../src/lib/ipc/bindings.ts";
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
-import type { FakeChannel } from "./fake-backend.ts";
+import { BackSwipes } from "./back-swipe.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
   boxOf,
@@ -33,7 +33,7 @@ const DRAGGED_TOWARD_START_PX = [-30, -60] as const;
 const STATUS_BAR_INSET = 48;
 const PICKING_SCROLLS = [200, 500, 1200] as const;
 
-let swipes: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 
 type PhonePlatform = Extract<Platform, "ios" | "android">;
 
@@ -50,7 +50,7 @@ test.beforeEach(() => {
     {},
     BOOK_PAGES,
   );
-  swipes = undefined;
+  backSwipes.forget();
 });
 
 test.use({
@@ -60,10 +60,7 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
-    watchBackSwipes: (channel) => {
-      swipes = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     allowBackSwipe: () => null,
   },
 });
@@ -262,13 +259,10 @@ async function endPicking(
       return;
     case "Back":
       if (platform === "ios") {
-        await expect.poll(() => swipes).toBeDefined();
-        await swipes?.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
-        await swipes?.send({
-          kind: "released",
-          progress: SWIPED_PAST_HALFWAY,
-          velocity: 0,
-        });
+        await backSwipes.send(
+          { kind: "moved", progress: SWIPED_PAST_HALFWAY },
+          { kind: "released", progress: SWIPED_PAST_HALFWAY, velocity: 0 },
+        );
         return;
       }
       await page.goBack();

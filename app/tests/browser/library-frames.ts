@@ -2,7 +2,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
+import {
+  answeringAfter,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import { boxOf, expect } from "./fixtures.ts";
 
 export interface LibraryFrame {
@@ -44,17 +48,7 @@ function answerDelayOf(command: string): number {
 }
 
 export function answeringLikeAPhone(backend: FakeBackend): FakeBackend {
-  return Object.fromEntries(
-    Object.entries(backend).map(([name, answer]) => [
-      name,
-      typeof answer === "function"
-        ? async (...asked: unknown[]) => {
-            await delay(answerDelayOf(name));
-            return Reflect.apply(answer, undefined, asked) as unknown;
-          }
-        : answer,
-    ]),
-  ) as unknown as FakeBackend;
+  return answeringAfter(backend, (command) => delay(answerDelayOf(command)));
 }
 
 function installFrameRecorder(startsAtOnce: boolean): void {
@@ -189,6 +183,21 @@ export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
     window.__omnileafStopFrames?.();
   });
   return framesSoFar(page);
+}
+
+export async function shownFramesSoFar(page: Page): Promise<LibraryFrame[]> {
+  return framesOnceShown(await framesSoFar(page));
+}
+
+export async function waitForShownFrames(
+  page: Page,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(async () => framesOnceShown(await framesSoFar(page)).length, {
+      timeout: LONGEST_SETTLE_MS,
+    })
+    .toBeGreaterThanOrEqual(count);
 }
 
 export function framesOnceShown(

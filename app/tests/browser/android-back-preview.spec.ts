@@ -1,8 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { BackSwipe, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
+import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { BackSwipes, moved, SCREEN_CORNER_PX, started } from "./back-swipe.ts";
 import { emitFakeEvent, type FakeChannel } from "./fake-backend.ts";
+import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -15,7 +21,6 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 
-const SCREEN_CORNER_PX = 32;
 const SMALLEST_SCALE = 0.9;
 const EDGE_MARGIN_PX = 8;
 const PRIVACY = "/settings/privacy";
@@ -53,7 +58,7 @@ const SERIES_DETAILS = {
   isMarkedAdult: false,
   isRatedAdult: false,
 } satisfies SeriesDetails;
-let gestures: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 let systemReducedMotions: FakeChannel<boolean> | undefined;
 
 test.use({
@@ -61,10 +66,7 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("android"),
-    watchBackSwipes: (channel) => {
-      gestures = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     watchSystemReducedMotion: (channel) => {
       systemReducedMotions = channel;
       return null;
@@ -73,45 +75,13 @@ test.use({
 });
 
 test.beforeEach(() => {
-  gestures = undefined;
+  backSwipes.forget();
   systemReducedMotions = undefined;
 });
 
 async function reportSystemReducedMotion(isReduced: boolean): Promise<void> {
   await expect.poll(() => systemReducedMotions).toBeDefined();
   await systemReducedMotions?.send(isReduced);
-}
-
-async function gesture(step: BackSwipe): Promise<void> {
-  await expect.poll(() => gestures).toBeDefined();
-  await gestures?.send(step);
-}
-
-function swipe(
-  progress: number,
-  change: Partial<Extract<BackSwipe, { kind: "moved" }>> = {},
-): BackSwipe {
-  return {
-    kind: "moved",
-    progress,
-    edge: "left",
-    touchY: 0.5,
-    corner: SCREEN_CORNER_PX,
-    ...change,
-  };
-}
-
-function start(
-  change: Partial<Extract<BackSwipe, { kind: "started" }>> = {},
-): BackSwipe {
-  return {
-    kind: "started",
-    progress: 0,
-    edge: "left",
-    touchY: 0.5,
-    corner: SCREEN_CORNER_PX,
-    ...change,
-  };
 }
 
 async function expectNoPreviewLeft(page: Page): Promise<void> {
@@ -185,9 +155,9 @@ test("shrinks a page swiped from the left to 90% and moves it to 8 px from the r
 }) => {
   await openPrivacyFromSettings(page);
   const width = await widthOf(page);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(1));
+  await backSwipes.send(moved(1));
 
   const shift = (width - width * SMALLEST_SCALE) / 2 - EDGE_MARGIN_PX;
   await expect.poll(async () => (await placementOf(page)).x).toBeCloseTo(shift);
@@ -200,9 +170,9 @@ test("shrinks a page swiped from the left to 90% and moves it to 8 px from the r
 
 test("shrinks a page swiped from the right in the middle", async ({ page }) => {
   await openPrivacyFromSettings(page);
-  await gesture(start({ edge: "right" }));
+  await backSwipes.send(started({ edge: "right" }));
 
-  await gesture(swipe(1, { edge: "right" }));
+  await backSwipes.send(moved(1, { edge: "right" }));
 
   await expect(page.getByRole("main")).toHaveCSS(
     "transform",
@@ -212,9 +182,9 @@ test("shrinks a page swiped from the right in the middle", async ({ page }) => {
 
 test("follows the finger down the screen", async ({ page }) => {
   await openPrivacyFromSettings(page);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(1, { touchY: 0.9 }));
+  await backSwipes.send(moved(1, { touchY: 0.9 }));
 
   await expect.poll(async () => (await placementOf(page)).y).toBeGreaterThan(0);
 });
@@ -223,9 +193,9 @@ test("shows the page it goes back to behind the shrinking page, dimmed", async (
   page,
 }) => {
   await openPrivacyFromSettings(page);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(0.5));
+  await backSwipes.send(moved(0.5));
 
   const behind = page.locator("[data-previous-screen]");
   await expect(behind.locator("h1")).toHaveText(SETTINGS_TITLE);
@@ -241,10 +211,10 @@ test("springs the page back and takes the page behind away when the gesture is c
 }) => {
   await openPrivacyFromSettings(page);
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture(swipe(1));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(1));
 
-  await gesture({ kind: "cancelled" });
+  await backSwipes.send({ kind: "cancelled" });
   await page.clock.runFor(SPRING_BACK_SETTLED_MS);
 
   await expect(page.getByRole("main")).toHaveCSS("transform", "none");
@@ -256,8 +226,8 @@ test("lets the page leave and settles the page behind in its place once back goe
 }) => {
   await openPrivacyFromSettings(page);
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture(swipe(1));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(1));
 
   await page.goBack();
 
@@ -275,14 +245,14 @@ test("shows the page before the one gone back to behind a second gesture that st
   await openPrivacyFromSettings(page);
   await openInApp(page, PERMISSIONS);
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture(swipe(1));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(1));
   await page.goBack();
   await expect(page).toHaveURL(PRIVACY);
   await expect(page.locator("[data-leaving-screen]")).toBeAttached();
 
-  await gesture(start());
-  await gesture(swipe(0.5));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(0.5));
 
   await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
     SETTINGS_TITLE,
@@ -294,9 +264,9 @@ test("neither shrinks nor moves the page when reduced motion is on", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openPrivacyFromSettings(page);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(1, { touchY: 0.9 }));
+  await backSwipes.send(moved(1, { touchY: 0.9 }));
 
   await expect(page.getByRole("main")).toHaveCSS(
     "transform",
@@ -313,9 +283,9 @@ test("neither shrinks nor moves the page once the phone removes animations with 
 }) => {
   await openPrivacyFromSettings(page);
   await reportSystemReducedMotion(true);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(1, { touchY: 0.9 }));
+  await backSwipes.send(moved(1, { touchY: 0.9 }));
 
   await expect(page.getByRole("main")).toHaveCSS(
     "transform",
@@ -333,9 +303,9 @@ test("shrinks the page again once the phone gives animations back, though the ap
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openPrivacyFromSettings(page);
   await reportSystemReducedMotion(false);
-  await gesture(start());
+  await backSwipes.send(started());
 
-  await gesture(swipe(1, { touchY: 0.9 }));
+  await backSwipes.send(moved(1, { touchY: 0.9 }));
 
   await expect(page.getByRole("main")).not.toHaveCSS(
     "transform",
@@ -352,8 +322,8 @@ test("puts the screen back when a finished back gesture closes something on the 
     history.pushState(history.state, "", location.href);
   });
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture({ kind: "moved", progress: 0.3 });
+  await backSwipes.send(started());
+  await backSwipes.send({ kind: "moved", progress: 0.3 });
   await expect(screen).not.toHaveCSS("transform", "none");
 
   await page.goBack();
@@ -369,11 +339,11 @@ test("leaves no preview once back goes through, even when the gesture's last mov
 }) => {
   await openPrivacyFromSettings(page);
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture(swipe(0.6));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(0.6));
 
   await page.goBack();
-  await gesture(swipe(0.6));
+  await backSwipes.send(moved(0.6));
   await expectArrivedAt(page, SETTINGS, SETTINGS_TITLE);
   await page.clock.runFor(COMMIT_PLAYED_MS);
 
@@ -385,11 +355,11 @@ test("leaves no preview once the gesture is cancelled, even when moves arrive af
 }) => {
   await openPrivacyFromSettings(page);
   await pauseTheClock(page);
-  await gesture(start());
-  await gesture(swipe(0.6));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(0.6));
 
-  await gesture({ kind: "cancelled" });
-  await gesture(swipe(0.3));
+  await backSwipes.send({ kind: "cancelled" });
+  await backSwipes.send(moved(0.3));
   await page.clock.runFor(SPRING_BACK_SETTLED_MS);
 
   await expectNoPreviewLeft(page);
@@ -408,10 +378,7 @@ test.describe("a back gesture the page keeps for itself", () => {
       keepsDetailEdits: () => true,
       seriesDetails: () => SERIES_DETAILS,
       editSeriesDetails: () => null,
-      watchBackSwipes: (channel) => {
-        gestures = channel;
-        return null;
-      },
+      watchBackSwipes: backSwipes.watch,
     },
   });
 
@@ -429,8 +396,8 @@ test.describe("a back gesture the page keeps for itself", () => {
       page.getByRole("main").getByRole("heading", { level: 1 }),
     ).toHaveText(SERIES_TITLE);
 
-    await gesture(start());
-    await gesture(swipe(0.5));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.5));
 
     await expect(page.locator("[data-previous-screen]")).toBeVisible();
     await expect(page.locator("[data-previous-screen] h1")).toHaveCount(0);
@@ -453,8 +420,8 @@ test.describe("a back gesture the page keeps for itself", () => {
       .getByRole("textbox", { name: "Title" })
       .fill(EDITED_TITLE);
     await pauseTheClock(page);
-    await gesture(start());
-    await gesture(swipe(0.6));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.6));
 
     await page.goBack();
     await page.clock.runFor(SPRING_BACK_SETTLED_MS);
@@ -470,10 +437,7 @@ test.describe("going back to a list scrolled down", () => {
   test.use({
     backend: {
       ...sampleLibraryOn("android"),
-      watchBackSwipes: (channel) => {
-        gestures = channel;
-        return null;
-      },
+      watchBackSwipes: backSwipes.watch,
     },
   });
 
@@ -615,8 +579,8 @@ test.describe("going back to a list scrolled down", () => {
     await headingOf(page);
 
     await emitFakeEvent(page, "library-changed");
-    await gesture(start());
-    await gesture(swipe(0.5));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.5));
 
     await expect(page.locator("[data-previous-screen]")).toBeVisible();
     await expect(page.locator("[data-previous-screen] h1")).toHaveCount(0);
@@ -655,8 +619,8 @@ test.describe("going back to a list scrolled down", () => {
       await way.open(page);
       await expect(page).not.toHaveURL(LIBRARY);
       await pauseTheClock(page);
-      await gesture(start());
-      await gesture(swipe(0.6));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(0.6));
       await expect(
         page.locator("[data-previous-screen] h1").first(),
       ).toHaveText(heading);
@@ -684,10 +648,7 @@ test.describe("going back to a list scrolled down", () => {
         ...sampleLibraryOn("android"),
         librarySeries: pagedSeries(() => LONG_LIBRARY),
         librarySeriesCount: () => LONG_LIBRARY.length,
-        watchBackSwipes: (channel) => {
-          gestures = channel;
-          return null;
-        },
+        watchBackSwipes: backSwipes.watch,
       },
     });
 
@@ -703,8 +664,8 @@ test.describe("going back to a list scrolled down", () => {
       const leftAt = await handle.boundingBox();
       await openInApp(page, "/history");
       await pauseTheClock(page);
-      await gesture(start());
-      await gesture(swipe(0.6));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(0.6));
 
       await page.goBack();
 
@@ -726,44 +687,22 @@ test.describe("going back to a list scrolled down", () => {
 });
 
 test.describe("going back to a page that takes a while to load", () => {
-  const reads = {
-    isHolding: false,
-    waiting: [] as PromiseWithResolvers<undefined>[],
-  };
-
-  async function answerOnceReleased(): Promise<void> {
-    if (!reads.isHolding) {
-      return;
-    }
-    const answer = Promise.withResolvers<undefined>();
-    reads.waiting.push(answer);
-    await answer.promise;
-  }
-
-  function releaseReads(): void {
-    reads.isHolding = false;
-    for (const answer of reads.waiting.splice(0)) {
-      answer.resolve(undefined);
-    }
-  }
+  const reads: HeldReads = { isHolding: false, waiting: [] };
 
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
       appInfo: () => fakeAppInfo("android"),
       libraryFolders: async () => {
-        await answerOnceReleased();
+        await answerOnceReleased(reads);
         return { folders: [], next: null };
       },
-      watchBackSwipes: (channel) => {
-        gestures = channel;
-        return null;
-      },
+      watchBackSwipes: backSwipes.watch,
     },
   });
 
   test.beforeEach(() => {
-    releaseReads();
+    releaseEvery(reads);
   });
 
   test("keeps the page and the page behind as the gesture left them until the page behind arrives, then plays the whole leave", async ({
@@ -772,8 +711,8 @@ test.describe("going back to a page that takes a while to load", () => {
     await openPrivacyFromSettings(page);
     await openInApp(page, PERMISSIONS);
     await pauseTheClock(page);
-    await gesture(start());
-    await gesture(swipe(0.6));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.6));
     const leftByTheGesture = await placementOf(page);
     reads.isHolding = true;
 
@@ -785,7 +724,7 @@ test.describe("going back to a page that takes a while to load", () => {
     await expect(page.locator("[data-previous-screen]")).toBeVisible();
     await expect(page.locator("[data-leaving-screen]")).toHaveCount(0);
 
-    releaseReads();
+    releaseEvery(reads);
     await expectArrivedAt(page, PRIVACY, PRIVACY_TITLE);
     await expect(page.locator("[data-leaving-screen]")).toBeAttached();
     await page.clock.runFor(BEFORE_THE_COMMIT_ENDS_MS);
@@ -800,14 +739,14 @@ test.describe("going back to a page that takes a while to load", () => {
     await openPrivacyFromSettings(page);
     await openInApp(page, PERMISSIONS);
     await pauseTheClock(page);
-    await gesture(start());
-    await gesture(swipe(0.6));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.6));
     reads.isHolding = true;
     await page.goBack();
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(0);
 
-    await gesture(start());
-    await gesture(swipe(0.3));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.3));
 
     await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
       SETTINGS_TITLE,
@@ -820,16 +759,16 @@ test.describe("going back to a page that takes a while to load", () => {
     await openPrivacyFromSettings(page);
     await openInApp(page, PERMISSIONS);
     await pauseTheClock(page);
-    await gesture(start());
-    await gesture(swipe(0.6));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.6));
     reads.isHolding = true;
     await page.goBack();
     await expect.poll(() => reads.waiting.length).toBeGreaterThan(0);
-    await gesture(start());
-    await gesture(swipe(0.3));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(0.3));
     const placedBySecond = await placementOf(page);
 
-    releaseReads();
+    releaseEvery(reads);
 
     await expect(
       page.getByRole("main").getByRole("heading", { level: 1 }),
