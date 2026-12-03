@@ -685,7 +685,7 @@ const ANDROID_BOARD = {
   count: { y: 124, size: "14px", weight: "500" },
   barEnd: 160,
   firstCover: 168,
-  emptyColumn: { x: 24, width: 342 },
+  emptySideMargin: 24,
   emptyNote: { x: 35, width: 320 },
   buttonGlyph: 20,
   onSurface: "rgb(44, 53, 46)",
@@ -779,15 +779,38 @@ test.describe(
           .last();
       }
 
-      test("gives the heading the screen's width less 24 on each side", async ({
+      test("centres the empty heading inside the side margins", async ({
         page,
       }) => {
         await openUnderStatusBar(page);
 
         const heading = await boxOf(emptyHeading(page));
+        const rightMargin = viewportOf(page).width - heading.x - heading.width;
 
-        expect(heading.x).toBeCloseTo(ANDROID_BOARD.emptyColumn.x, 0);
-        expect(heading.width).toBeCloseTo(ANDROID_BOARD.emptyColumn.width, 0);
+        expect(heading.x).toBeGreaterThanOrEqual(ANDROID_BOARD.emptySideMargin);
+        expect(rightMargin).toBeCloseTo(heading.x, 0);
+      });
+
+      test("lets a short line fit its text and a wrapped heading use the full column", async ({
+        page,
+      }) => {
+        const { height } = viewportOf(page);
+        await page.setViewportSize({ width: 480, height });
+        await openUnderStatusBar(page);
+        const title = emptyHeading(page);
+        const singleLine = await boxOf(title);
+        expect(singleLine.x).toBeGreaterThan(ANDROID_BOARD.emptySideMargin);
+
+        await page.setViewportSize({ width: 320, height });
+        await expect
+          .poll(async () => (await boxOf(title)).height)
+          .toBeGreaterThan(singleLine.height);
+        const wrapped = await boxOf(title);
+        expect(wrapped.x).toBeCloseTo(ANDROID_BOARD.emptySideMargin, 0);
+        expect(wrapped.width).toBeCloseTo(
+          viewportOf(page).width - 2 * ANDROID_BOARD.emptySideMargin,
+          0,
+        );
       });
 
       test("keeps the note to 320 wide, centred", async ({ page }) => {
