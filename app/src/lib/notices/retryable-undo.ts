@@ -1,0 +1,39 @@
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
+import { reportFailure } from "#lib/errors/report-failure.ts";
+import { m } from "#lib/paraglide/messages.js";
+
+import { failureNotice, type Outcome } from "./notice-failure.ts";
+import type { Notices } from "./notices.ts";
+
+export function retryableUndo(
+  notices: Pick<Notices, "show">,
+  restore: () => Promise<Outcome>,
+  onRestored?: () => void | Promise<void>,
+): () => void {
+  let canRun = true;
+
+  function run(): void {
+    if (!canRun) {
+      return;
+    }
+    canRun = false;
+    void restore()
+      .then((restored) => {
+        if (restored.status === "ok") {
+          return onRestored?.();
+        }
+        if (!isCoreFailure(restored.error)) {
+          reportFailure(restored.error);
+          return;
+        }
+        canRun = true;
+        notices.show({
+          ...failureNotice(m.undo_failed()),
+          action: { label: m.undo_action(), run },
+        });
+      })
+      .catch(reportFailure);
+  }
+
+  return run;
+}

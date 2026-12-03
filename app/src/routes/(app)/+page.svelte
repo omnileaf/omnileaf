@@ -149,6 +149,7 @@
     noticeIfFailed,
   } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import {
@@ -1134,11 +1135,9 @@
     selection.end();
     notices.offerUndo({
       title: m.library_marked_read({ count: series.length }),
-      undo: () => {
-        void commands.markBooks(marked.data, "unread").then((undone) => {
-          noticeIfFailed(notices, undone, m.undo_failed());
-        });
-      },
+      undo: retryableUndo(notices, () =>
+        commands.markBooks(marked.data, "unread"),
+      ),
     });
   }
 

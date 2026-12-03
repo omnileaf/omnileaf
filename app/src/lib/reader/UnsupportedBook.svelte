@@ -19,6 +19,7 @@
   } from "#lib/ipc/bindings.ts";
   import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     bookProblemLook,
@@ -115,19 +116,14 @@
     notices.offerUndo({
       title: m.file_type_hidden({ type: fileTypeLabel(fileType) }),
       body: m.file_type_hidden_note(),
-      undo: () => {
-        void showAgain(fileType);
-      },
+      undo: retryableUndo(
+        notices,
+        () => showFileType(fileType),
+        () => {
+          hiding = "offered";
+        },
+      ),
     });
-  }
-
-  async function showAgain(fileType: FileType): Promise<void> {
-    const shown = await showFileType(fileType);
-    if (shown.status === "error") {
-      noticeFailureOf(notices, shown.error, m.undo_failed());
-      return;
-    }
-    hiding = "offered";
   }
 </script>
 

@@ -18,11 +18,9 @@
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
-  import {
-    noticeFailureOf,
-    noticeIfFailed,
-  } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
@@ -105,20 +103,18 @@
     tags = tags.filter((one) => one.name !== tag);
     notices.offerUndo({
       title: m.manage_tags_deleted({ tag }),
-      undo: () => {
-        void commands
-          .labelSeries(removed.data, {
+      undo: retryableUndo(
+        notices,
+        () =>
+          commands.labelSeries(removed.data, {
             categoriesAdded: [],
             categoriesRemoved: [],
             categoriesCreated: [],
             tagsAdded: [tag],
             tagsRemoved: [],
-          })
-          .then((restored) => {
-            noticeIfFailed(notices, restored, m.undo_failed());
-            return loadTags();
-          });
-      },
+          }),
+        loadTags,
+      ),
     });
   }
 

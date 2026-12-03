@@ -37,11 +37,9 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
-  import {
-    noticeFailureOf,
-    noticeIfFailed,
-  } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -134,14 +132,11 @@
       ...(android.isOn && !undo.rules.isOffered
         ? { body: m.history_undo_off() }
         : {}),
-      undo: () => {
-        void commands
-          .restoreToHistory(entry.book, removed.data)
-          .then((restored) => {
-            noticeIfFailed(notices, restored, m.undo_failed());
-            return history.load();
-          });
-      },
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreToHistory(entry.book, removed.data),
+        () => history.load(),
+      ),
     });
   }
 
@@ -155,12 +150,11 @@
     await history.load();
     notices.offerUndo({
       title: m.history_cleared(),
-      undo: () => {
-        void commands.restoreHistory(cleared.data).then((restored) => {
-          noticeIfFailed(notices, restored, m.undo_failed());
-          return history.load();
-        });
-      },
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreHistory(cleared.data),
+        () => history.load(),
+      ),
     });
   }
 

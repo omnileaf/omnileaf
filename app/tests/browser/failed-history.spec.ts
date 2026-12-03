@@ -3,11 +3,13 @@ import type { Locator, Page } from "@playwright/test";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  notices,
   refused,
 } from "./failed-actions.ts";
 import {
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGE_MIN_WIDTH,
   test,
   viewportOf,
@@ -158,6 +160,60 @@ test.describe("History when its Undo is refused", () => {
         .filter({ hasText: "Couldn't undo. Try again." }),
     ).toHaveCount(1);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    expect(reports.offered).toEqual([]);
+  });
+});
+
+test.describe("retrying an Undo that failed in History", () => {
+  let entries = BOOKS;
+  const marker = 17;
+  let restored: (number | null)[];
+
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      readingHistory: () => ({ entries, next: null }),
+      clearHistory: () => {
+        entries = [];
+        return marker;
+      },
+      restoreHistory: (mark) => {
+        restored.push(mark);
+        if (restored.length === 1) {
+          return refused();
+        }
+        entries = BOOKS;
+        return null;
+      },
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test.beforeEach(() => {
+    entries = BOOKS;
+    restored = [];
+  });
+
+  test("retries the same Clear History restore once and brings back its entries", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Clear History" }).click();
+    await expect(rows(page)).toHaveCount(0);
+    await notices(page).getByRole("button", { name: "Undo" }).click();
+    const failed = notices(page).filter({
+      hasText: "Couldn't undo. Try again.",
+    });
+    await expect(failed).toHaveCount(1);
+
+    const retry = failed.getByRole("button", { name: "Undo" });
+    await expect(retry).toBeVisible();
+    await retry.click();
+
+    await expect(rows(page)).toHaveCount(BOOKS.length);
+    await framesPassed(page);
+    await expect(failed).toHaveCount(0);
+    expect(restored).toEqual([marker, marker]);
     expect(reports.offered).toEqual([]);
   });
 });
