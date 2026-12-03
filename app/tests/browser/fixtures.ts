@@ -538,16 +538,17 @@ export async function boxOf(locator: Locator): Promise<Box> {
 export async function selectByLongPress(
   page: Page,
   card: Locator,
+  releaseAfterMs = 0,
 ): Promise<void> {
   await page.clock.install();
   await card
     .getByRole("link")
     .first()
     .dispatchEvent("pointerdown", LONG_PRESS_TOUCH);
-  await page.clock.runFor(LONGEST_PRESS_MS);
+  await page.clock.runFor(LONGEST_PRESS_MS + releaseAfterMs);
   const picked = card.getByRole("checkbox");
   await picked.dispatchEvent("pointerup", LONG_PRESS_TOUCH);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
 }
 
 export async function lengthOf(

@@ -99,7 +99,7 @@ async function openLabels(page: Page, seriesPicked = 1): Promise<Locator> {
   await page.waitForTimeout(HELD_MS);
   const picked = list.getByRole("checkbox", { name: LIBRARY[1]?.title ?? "" });
   await picked.dispatchEvent("pointerup", touch);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
   for (const { title } of LIBRARY.slice(2, seriesPicked + 1)) {
     const next = list.getByRole("checkbox", { name: title });
     await next.dispatchEvent("pointerdown", touch);
