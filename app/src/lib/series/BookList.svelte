@@ -164,6 +164,7 @@
     phonePlatform === undefined ? undefined : PHONE_LISTS[phonePlatform],
   );
   const longPress = new LongPress();
+  const swipeActionPress = new LongPress();
   let swipePress:
     { readonly pointerId: number; readonly row: HTMLElement } | undefined;
   let menuFor: BookId | undefined = $state();
@@ -237,6 +238,33 @@
   function tapRevealed(deed: SwipeDeed): void {
     swipe.close();
     deed.act("tapped");
+  }
+
+  function pressSwipeAction(event: PointerEvent, book: BookId): void {
+    swipeActionPress.pointerWentDown(event);
+    if (
+      phonePlatform === "android" &&
+      event.pointerType === "touch" &&
+      event.isPrimary &&
+      swipe.isRevealed(book)
+    ) {
+      swipeActionPress.pressed(event);
+    }
+  }
+
+  /** Chromium can deliver both touch pointer events on a revealed action without dispatching a click. */
+  function releaseSwipeAction(
+    event: PointerEvent,
+    book: BookId,
+    deed: SwipeDeed,
+  ): void {
+    swipeActionPress.moved(event, crossesRowSwipeSlop);
+    const isTap =
+      swipe.isRevealed(book) && swipeActionPress.cancelForGesture(event);
+    swipeActionPress.released(event);
+    if (isTap) {
+      tapRevealed(deed);
+    }
   }
 
   function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
@@ -490,6 +518,7 @@
             : undefined}
         >
           <Button
+            {@attach swipeActionPress.watchTarget}
             type="button"
             look="icon"
             tabindex={swipe.isRevealed(book.id) ? 0 : -1}
@@ -505,8 +534,35 @@
                 : swipeLook.action,
               isFittedIconOnly && "flex-1",
             ]}
-            onclick={() => {
-              tapRevealed(deed);
+            onpointerdown={(event: PointerEvent) => {
+              pressSwipeAction(event, book.id);
+            }}
+            onpointermove={(event: PointerEvent) => {
+              swipeActionPress.moved(event, crossesRowSwipeSlop);
+            }}
+            onpointerup={(event: PointerEvent) => {
+              releaseSwipeAction(event, book.id, deed);
+            }}
+            onpointercancel={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onpointerleave={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onclick={(event: MouseEvent) => {
+              swipeActionPress.clicked(event);
+              const isSecondaryAndroidTouch =
+                phonePlatform === "android" &&
+                event instanceof PointerEvent &&
+                event.pointerType === "touch" &&
+                !event.isPrimary;
+              if (
+                !event.defaultPrevented &&
+                !isSecondaryAndroidTouch &&
+                swipe.isRevealed(book.id)
+              ) {
+                tapRevealed(deed);
+              }
             }}
           >
             <span
