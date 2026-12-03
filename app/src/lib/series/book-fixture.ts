@@ -29,3 +29,16 @@ export function chapter(
 ): SeriesBook {
   return { ...book(position), kind: "chapter", numbers, section: "chapters" };
 }
+
+export function namedBook(
+  name: string,
+  shape: Partial<SeriesBook>,
+): SeriesBook {
+  return {
+    ...book(1),
+    id: name as SeriesBook["id"],
+    title: name,
+    pageCount: null,
+    ...shape,
+  };
+}
