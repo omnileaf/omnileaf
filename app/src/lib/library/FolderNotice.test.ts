@@ -226,7 +226,7 @@ test("mentions the books and folders inside it that couldn't be read", async () 
   await expect
     .element(
       toastSaying("Added 7 books").getByText(
-        "Couldn't read 1 book in it. Couldn't read 2 folders inside it.",
+        "Couldn’t read 1 book in it. Couldn’t read 2 folders inside it.",
       ),
     )
     .toBeVisible();
@@ -242,7 +242,7 @@ test("says how many files are RAR archives, which this version can't open yet", 
   await expect
     .element(
       toastSaying("Added 7 books").getByText(
-        "Couldn't read 1 book in it. 16 files are RAR archives, which this version can't open yet.",
+        "Couldn’t read 1 book in it. 16 files are RAR archives, which this version can’t open yet.",
       ),
     )
     .toBeVisible();
@@ -258,7 +258,7 @@ test("says so when one file is a RAR archive", async () => {
   await expect
     .element(
       toastSaying("Added 7 books").getByText(
-        "1 file is a RAR archive, which this version can't open yet.",
+        "1 file is a RAR archive, which this version can’t open yet.",
       ),
     )
     .toBeVisible();
@@ -279,7 +279,7 @@ test("names each type of file the scan skipped", async () => {
   await expect
     .element(
       toastSaying("Added 7 books").getByText(
-        "3 CBR files can't be opened yet. 1 RAR file can't be opened yet.",
+        "3 CBR files can’t be opened yet. 1 RAR file can’t be opened yet.",
       ),
     )
     .toBeVisible();
@@ -302,7 +302,7 @@ test("names the types of file it skipped in a folder it found no books in", asyn
   await expect
     .element(status)
     .toHaveTextContent(
-      "Found no books in Sample Library. 3 CBR files can't be opened yet. 1 RAR file can't be opened yet.",
+      "Found no books in Sample Library. 3 CBR files can’t be opened yet. 1 RAR file can’t be opened yet.",
     );
 });
 
@@ -399,7 +399,7 @@ test("shows no finding toast on Android and still reports the result", async () 
   await expect
     .element(
       added.getByText(
-        "Added 7 books from Sample Library. Couldn't read 2 books in it.",
+        "Added 7 books from Sample Library. Couldn’t read 2 books in it.",
         { exact: true },
       ),
     )
@@ -475,33 +475,33 @@ test("closes the result by itself after a few seconds", async () => {
 test.each<[IpcErrorCode, string, string]>([
   [
     "folderUnreadable",
-    "Couldn't read that folder",
-    "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn't changed.",
+    "Couldn’t read that folder",
+    "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn’t changed.",
   ],
   [
     "folderPickerUnavailable",
-    "Adding folders isn't available on this device yet",
-    "It's coming in a later version of Omnileaf.",
+    "Adding folders isn’t available on this device yet",
+    "It’s coming in a later version of Omnileaf.",
   ],
   [
     "folderChooserMissing",
-    "Couldn't open a folder chooser",
-    "Omnileaf opens folders through xdg-desktop-portal. Install it and the portal for your desktop, such as xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk. Your library hasn't changed.",
+    "Couldn’t open a folder chooser",
+    "Omnileaf opens folders through xdg-desktop-portal. Install it and the portal for your desktop, such as xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk. Your library hasn’t changed.",
   ],
   [
     "internal",
-    "Couldn't add the folder",
-    "Something went wrong inside Omnileaf. Your library hasn't changed.",
+    "Couldn’t add the folder",
+    "Something went wrong inside Omnileaf. Your library hasn’t changed.",
   ],
   [
     "folderNotFound",
-    "Couldn't add the folder",
-    "Something went wrong inside Omnileaf. Your library hasn't changed.",
+    "Couldn’t add the folder",
+    "Something went wrong inside Omnileaf. Your library hasn’t changed.",
   ],
   [
     "homeFolderKept",
-    "Couldn't add the folder",
-    "Something went wrong inside Omnileaf. Your library hasn't changed.",
+    "Couldn’t add the folder",
+    "Something went wrong inside Omnileaf. Your library hasn’t changed.",
   ],
 ])("warns when adding fails with %s", async (code, title, body) => {
   const { button } = await renderWith(answering(failed(code)));
@@ -536,7 +536,7 @@ test("offers no retry when the device has no folder picker", async () => {
 
   await button.click();
 
-  const warning = toastSaying("Adding folders isn't available");
+  const warning = toastSaying("Adding folders isn’t available");
   await expect.element(warning).toBeVisible();
   expect(warning.getByRole("button").elements()).toHaveLength(1);
   await expect
@@ -549,7 +549,7 @@ test("puts a failure warning away once a folder is added", async () => {
     answering(failed("folderUnreadable"), scanned({})),
   );
   await button.click();
-  const warning = toastSaying("Couldn't read that folder");
+  const warning = toastSaying("Couldn’t read that folder");
   await expect.element(warning).toBeVisible();
 
   await button.click();
@@ -570,7 +570,7 @@ test("swaps the finding toast for the warning when the scan fails", async () => 
 
   scan.finish(failed("internal"));
 
-  await expect.element(toastSaying("Couldn't add the folder")).toBeVisible();
+  await expect.element(toastSaying("Couldn’t add the folder")).toBeVisible();
   await expect.element(finding).not.toBeInTheDocument();
 });
 
@@ -684,7 +684,7 @@ test("withdraws its warning once it's gone from the page", async () => {
     answering(failed("folderUnreadable")),
   );
   await button.click();
-  const warning = toastSaying("Couldn't read that folder");
+  const warning = toastSaying("Couldn’t read that folder");
   await expect.element(warning).toBeVisible();
 
   await unmount();

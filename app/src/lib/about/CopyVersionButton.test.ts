@@ -99,7 +99,7 @@ test("says the version details could not be copied", async () => {
   await press(button);
 
   expect(alert).toHaveTextContent(
-    "Couldn't copy the version details. Try again.",
+    "Couldn’t copy the version details. Try again.",
   );
   expect(button).toHaveTextContent("Copy version details");
 });

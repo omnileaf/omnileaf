@@ -60,7 +60,7 @@ test("says the library couldn't be opened and offers to report it", async () => 
     .element(
       screen.getByRole("heading", {
         level: 1,
-        name: "Your library couldn't be opened",
+        name: "Your library couldn’t be opened",
       }),
     )
     .toBeVisible();
@@ -78,5 +78,5 @@ test("says when the browser couldn't be opened", async () => {
 
   await expect
     .element(screen.getByRole("alert"))
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 });

@@ -94,7 +94,7 @@ test("says a check is running over what was known", () => {
 });
 
 test("asks to try again after a check that failed", () => {
-  expect(checkHint("failed", UP_TO_DATE)).toBe("Couldn't check. Try again.");
+  expect(checkHint("failed", UP_TO_DATE)).toBe("Couldn’t check. Try again.");
 });
 
 test("offers the check only in an Android build that has it", () => {
