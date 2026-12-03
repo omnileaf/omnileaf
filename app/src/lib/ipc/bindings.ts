@@ -124,6 +124,8 @@ export const commands = {
 	markBooks: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<null, IpcError>(__TAURI_INVOKE("mark_books", { books, mark })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
+	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop })),
+	dropReadyBook: () => __TAURI_INVOKE<void>("drop_ready_book"),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
 	isInLibrary: boolean,

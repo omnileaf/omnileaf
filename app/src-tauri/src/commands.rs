@@ -161,6 +161,8 @@ macro_rules! app_commands {
             mark_books,
             mark_series_read,
             open_book,
+            ready_book,
+            drop_ready_book,
             file_to_open,
             queue_document_to_open,
             watch_open_with,
@@ -1188,6 +1190,28 @@ async fn open_book(
     undecodable: Vec<ProbedFormat>,
 ) -> Result<OpenedBook, IpcError> {
     Ok(router.open_book(&library, id, undecodable).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn ready_book(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    id: BookId,
+    crop: PageCrop,
+) -> Result<(), IpcError> {
+    router.ready_book(&library, id, crop).await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn drop_ready_book(router: State<'_, ResourceRouter>) {
+    router.drop_ready_book();
 }
 
 #[tauri::command]

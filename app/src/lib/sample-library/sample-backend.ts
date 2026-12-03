@@ -2116,6 +2116,8 @@ export function sampleBackend(
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;
     },
+    readyBook: () => null,
+    dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);
       if (!isConnected(series)) {
