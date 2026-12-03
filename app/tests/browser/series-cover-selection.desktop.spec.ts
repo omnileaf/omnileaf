@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { notices } from "./failed-actions.ts";
 import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
 import {
   chapters,
@@ -244,7 +245,11 @@ test.describe("marking the picked covers", () => {
 
     await toolbar(page).getByRole("button", { name: "Mark read" }).click();
 
-    await expect(page.getByRole("status")).toHaveText("Marked 2 books read");
+    await expect(
+      notices(page)
+        .filter({ hasText: "Marked 2 books read" })
+        .getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
     for (const name of ["Volume 1", "Volume 3"]) {
       await expect(volumeCovers(page).getByRole("link", { name })).toHaveText(
         /Read$/,
@@ -258,7 +263,11 @@ test.describe("marking the picked covers", () => {
 
     await toolbar(page).getByRole("button", { name: "Mark unread" }).click();
 
-    await expect(page.getByRole("status")).toHaveText("Marked 1 book unread");
+    await expect(
+      notices(page)
+        .filter({ hasText: "Marked 1 book unread" })
+        .getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
     await expect(
       volumeCovers(page).getByRole("link", { name: "Volume 2" }),
     ).toHaveText(/Unread$/);
