@@ -4,12 +4,12 @@ use std::{
     num::NonZeroUsize,
     ops::Range,
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
+    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, Weak},
 };
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
 use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead};
-use omnileaf_formats::{Book, Details, FormatError, Storage};
+use omnileaf_formats::{Book, Details, FormatError, Limits, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
     page_size, shrink_page, transcode,
@@ -63,7 +63,7 @@ pub(crate) struct Pages {
 }
 
 struct Shared {
-    memory: Mutex<MemoryCache<PagePath, ServedPage>>,
+    memory: Arc<Mutex<PageMemory>>,
     in_flight: PagesInFlight,
     books: OpenBooks,
     ready: ReadyBook,
@@ -182,7 +182,7 @@ impl Pages {
             lane: PageLane::start(WORKER_NAME, workers)?,
             speculation: Lane::start(NEXT_BOOK_WORKER, NonZeroUsize::MIN)?,
             shared: Arc::new(Shared {
-                memory: Mutex::new(MemoryCache::new(MEMORY_BUDGET_BYTES)),
+                memory: Arc::new(Mutex::new(PageMemory::new(MEMORY_BUDGET_BYTES))),
                 in_flight: PagesInFlight::default(),
                 books: OpenBooks::default(),
                 ready: ReadyBook::default(),
@@ -503,7 +503,7 @@ impl Pages {
 }
 
 impl Shared {
-    fn memory(&self) -> MutexGuard<'_, MemoryCache<PagePath, ServedPage>> {
+    fn memory(&self) -> MutexGuard<'_, PageMemory> {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -541,8 +541,7 @@ impl Shared {
     }
 
     fn keep_in_memory(&self, path: PagePath, page: Arc<ServedPage>) {
-        let weight = u64::try_from(page.bytes.len()).unwrap_or(u64::MAX);
-        self.memory().insert(path, page, weight);
+        self.memory().insert(path, page);
     }
 
     fn prepare(
@@ -561,20 +560,18 @@ impl Shared {
             return None;
         }
         let first = opened.page(start_page(ready.reading, opened.page_count))?;
-        let first_served = self.read_ready_page(&opened, first.index)?;
-        if is_dropped() {
-            return None;
-        }
         let Opening {
             opened,
             sizes,
             probed,
             direction,
         } = Opening::unless_cancelled(opened, ready.known, ready.reading, is_dropped)?;
+        let first_served = self.read_ready_page(&opened, first.index)?;
         opened.lock().release_cursor();
         if is_dropped() || file_details(located) != Some(details) {
             return None;
         }
+        let first_served = PreparedPage::keep(&self.memory, first_served)?;
         Some(PreparedBook {
             file: ready.stored_as,
             details,
@@ -583,14 +580,25 @@ impl Shared {
             probed,
             direction,
             first_page: first.path,
-            first_served: Arc::new(first_served),
+            first_served,
         })
     }
 
     fn read_ready_page(&self, opened: &OpenBook, index: usize) -> Option<ServedPage> {
-        let bytes = opened.lock().read_page(index).inspect_err(|error| {
+        let limit = self
+            .memory()
+            .remaining_bytes()
+            .min(Limits::default().max_page_bytes.saturating_sub(1));
+        if limit == 0 {
+            return None;
+        }
+        let mut bytes = opened.lock().read_page_start(index, limit + 1).inspect_err(|error| {
             tracing::debug!(error = %describe_error(error), "leave a book unready whose first page can't be read");
         }).ok()?;
+        if u64::try_from(bytes.len()).ok()? > limit {
+            return None;
+        }
+        bytes.shrink_to_fit();
         let format = PageFormat::sniff(&bytes)?;
         if self.needs_transcoding(format)
             || page_size(&bytes).is_ok_and(|size| size.pixels() > PAGE_PIXEL_BUDGET)
@@ -605,7 +613,7 @@ impl Shared {
 
     fn keep_prepared(&self, prepared: PreparedBook, filled: Option<PageSizes>) -> Opening {
         self.books.keep(prepared.opened.clone());
-        self.keep_in_memory(prepared.first_page, prepared.first_served);
+        prepared.first_served.promote(prepared.first_page);
         let (sizes, probed) = match filled {
             Some(sizes) if sizes.len() == prepared.opened.page_count => (sizes, None),
             Some(_) | None => (prepared.sizes, prepared.probed),
@@ -759,6 +767,103 @@ impl Shared {
                 },
             )
             .as_ref()
+    }
+}
+
+struct PageMemory {
+    budget_bytes: u64,
+    asked: MemoryCache<PagePath, ServedPage>,
+    ready: Option<ReadyInMemory>,
+}
+
+struct ReadyInMemory {
+    owner: Arc<()>,
+    page: Arc<ServedPage>,
+}
+
+pub(crate) struct PreparedPage {
+    owner: Arc<()>,
+    memory: Weak<Mutex<PageMemory>>,
+}
+
+fn encoded_bytes(page: &ServedPage) -> u64 {
+    u64::try_from(page.bytes.capacity()).unwrap_or(u64::MAX)
+}
+
+impl PageMemory {
+    fn new(budget_bytes: u64) -> Self {
+        Self {
+            budget_bytes,
+            asked: MemoryCache::new(budget_bytes),
+            ready: None,
+        }
+    }
+
+    fn get(&mut self, path: &PagePath) -> Option<Arc<ServedPage>> {
+        self.asked.get(path)
+    }
+
+    fn contains(&self, path: &PagePath) -> bool {
+        self.asked.contains(path)
+    }
+
+    fn remaining_bytes(&self) -> u64 {
+        self.budget_bytes.saturating_sub(self.asked.stored_bytes())
+    }
+
+    fn insert(&mut self, path: PagePath, page: Arc<ServedPage>) {
+        let weight = encoded_bytes(&page);
+        self.asked.insert(path, page, weight);
+        if self
+            .ready
+            .as_ref()
+            .is_some_and(|ready| encoded_bytes(&ready.page) > self.remaining_bytes())
+        {
+            self.ready = None;
+        }
+    }
+
+    fn take_ready(&mut self, owner: &Arc<()>) -> Option<ReadyInMemory> {
+        self.ready.take_if(|ready| Arc::ptr_eq(&ready.owner, owner))
+    }
+}
+
+impl PreparedPage {
+    fn keep(memory: &Arc<Mutex<PageMemory>>, page: ServedPage) -> Option<Self> {
+        let mut cache = memory.lock().unwrap_or_else(PoisonError::into_inner);
+        if encoded_bytes(&page) > cache.remaining_bytes() {
+            return None;
+        }
+        let owner = Arc::new(());
+        cache.ready = Some(ReadyInMemory {
+            owner: Arc::clone(&owner),
+            page: Arc::new(page),
+        });
+        Some(Self {
+            owner,
+            memory: Arc::downgrade(memory),
+        })
+    }
+
+    fn promote(&self, path: PagePath) {
+        let Some(memory) = self.memory.upgrade() else {
+            return;
+        };
+        let mut cache = memory.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(ready) = cache.take_ready(&self.owner) {
+            cache.insert(path, ready.page);
+        }
+    }
+}
+
+impl Drop for PreparedPage {
+    fn drop(&mut self) {
+        if let Some(memory) = self.memory.upgrade() {
+            memory
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take_ready(&self.owner);
+        }
     }
 }
 
@@ -1109,6 +1214,73 @@ mod tests {
             storage: Arc::new(LocalStorage),
             path: folder.write("book.cbz", &cbz(&entries, Compression::Stored).unwrap()),
         }
+    }
+
+    fn ready_fixture(folder: &ScratchFolder) -> (FileInStorage, Ready) {
+        let stored = webp_book(folder);
+        let file = BookFileAt {
+            book: omnileaf_sync_proto::BookId::local(
+                &Fingerprint::pmf1([ImageEntry { crc32: 7, size: 1 }]).unwrap(),
+            ),
+            rev: 1,
+        };
+        (
+            stored,
+            Ready {
+                file,
+                known: None,
+                reading: StoredReading::NotStarted,
+                stored_as: BookFileId::UNSTORED,
+            },
+        )
+    }
+
+    #[test]
+    fn declines_preparing_an_encoded_page_larger_than_the_memory_budget() {
+        let folder = ScratchFolder::new("ready-page-over-budget");
+        let (stored, ready) = ready_fixture(&folder);
+        let pages = Pages::open(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+        )
+        .unwrap();
+        *pages.shared.memory() = PageMemory::new(1);
+
+        let prepared = pages.shared.prepare(&stored, ready, &|| false);
+
+        assert!(prepared.is_none());
+        assert_eq!(pages.shared.memory().asked.stored_bytes(), 0);
+    }
+
+    #[test]
+    fn evicts_the_ready_page_for_a_demanded_page_before_promotion() {
+        let folder = ScratchFolder::new("ready-page-evicted");
+        let (stored, ready) = ready_fixture(&folder);
+        let pages = Pages::open(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+        )
+        .unwrap();
+        let ready_size = page_webp(7, 0, PageShape::Spread).unwrap().len();
+        *pages.shared.memory() = PageMemory::new(u64::try_from(ready_size).unwrap());
+        let prepared = pages.shared.prepare(&stored, ready, &|| false).unwrap();
+        let ready_path = prepared.first_page;
+        let demanded_path = PagePath {
+            index: 1,
+            ..ready_path
+        };
+        pages.shared.keep_in_memory(
+            demanded_path,
+            Arc::new(ServedPage {
+                content_type: "image/webp",
+                bytes: vec![0; ready_size],
+            }),
+        );
+
+        pages.shared.keep_prepared(prepared, None);
+
+        assert!(pages.shared.memory().contains(&demanded_path));
+        assert!(!pages.shared.memory().contains(&ready_path));
     }
 
     #[test]

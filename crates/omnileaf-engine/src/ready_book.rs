@@ -15,7 +15,7 @@ use crate::{
     lane::{Job, JobQueue},
     open_books::OpenBook,
     page_sizes::PageSizes,
-    pages::ServedPage,
+    pages::PreparedPage,
 };
 
 #[derive(Default)]
@@ -35,7 +35,7 @@ pub(crate) struct PreparedBook {
     pub(crate) probed: Option<Range<usize>>,
     pub(crate) direction: Option<ReadingDirection>,
     pub(crate) first_page: PagePath,
-    pub(crate) first_served: Arc<ServedPage>,
+    pub(crate) first_served: PreparedPage,
 }
 
 enum Readiness {

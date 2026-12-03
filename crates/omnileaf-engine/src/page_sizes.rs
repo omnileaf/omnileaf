@@ -56,7 +56,12 @@ pub(crate) fn probe_window_unless_cancelled(
         if cancelled() {
             return None;
         }
-        *size = probe_size(book, index);
+        let bytes = book.read_page_start(index, SIZE_PROBE_BYTES).ok()?;
+        let dimensions = page_size(&bytes).ok()?;
+        *size = Some(PageDimensions {
+            width: dimensions.width,
+            height: dimensions.height,
+        });
     }
     Some(sizes)
 }
