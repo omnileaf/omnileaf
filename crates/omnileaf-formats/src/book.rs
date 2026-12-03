@@ -92,6 +92,14 @@ impl Book {
         }
     }
 
+    /// Releases the decoder dictionary before a speculatively opened archive is kept idle.
+    pub fn release_cursor(&mut self) {
+        #[cfg(feature = "rar")]
+        if let Self::Rar(book) = self {
+            book.release_cursor();
+        }
+    }
+
     pub fn read_every_page(
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,

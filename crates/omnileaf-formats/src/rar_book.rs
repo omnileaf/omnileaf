@@ -109,6 +109,10 @@ impl RarBook {
             })
     }
 
+    pub(crate) fn release_cursor(&mut self) {
+        self.cursor = None;
+    }
+
     pub(crate) fn read_page(&mut self, index: usize) -> Result<Vec<u8>, FormatError> {
         let ordinal = self.ordinal_of(index)?;
         let limit = self.limits.max_page_bytes;

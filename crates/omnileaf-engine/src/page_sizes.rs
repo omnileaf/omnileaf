@@ -41,6 +41,26 @@ pub(crate) fn probe_window(book: &mut Book, window: &Range<usize>) -> PageSizes 
         .collect()
 }
 
+pub(crate) fn probe_window_unless_cancelled(
+    book: &mut Book,
+    window: &Range<usize>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<PageSizes> {
+    let mut sizes = vec![None; book.pages().len()];
+    for (index, size) in sizes
+        .iter_mut()
+        .enumerate()
+        .take(window.end)
+        .skip(window.start)
+    {
+        if cancelled() {
+            return None;
+        }
+        *size = probe_size(book, index);
+    }
+    Some(sizes)
+}
+
 struct SizesBeingRead {
     sizes: PageSizes,
     unread: usize,

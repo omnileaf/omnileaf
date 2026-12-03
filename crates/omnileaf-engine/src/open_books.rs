@@ -111,10 +111,6 @@ impl OpenBooks {
         Some(book)
     }
 
-    pub(crate) fn peek(&self, file: BookFileAt) -> Option<OpenBook> {
-        self.opened().iter().find(|book| book.file == file).cloned()
-    }
-
     pub(crate) fn open(
         &self,
         file: BookFileAt,

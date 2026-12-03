@@ -8,7 +8,7 @@ use std::{
 };
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
-use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading};
+use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead};
 use omnileaf_formats::{Book, Details, FormatError, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
@@ -24,7 +24,7 @@ use crate::{
     device_class::{IS_MOBILE, MEBIBYTE},
     file_in_storage::FileInStorage,
     file_type::FileType,
-    lane::{Job, LaneStopped},
+    lane::{Job, Lane, LaneStopped},
     library::BookToOpen,
     library_folder::root_folder,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
@@ -32,7 +32,7 @@ use crate::{
     page_sizes::{
         PageSizes, SizeFill, SizeFills, one_size_read_per_page, opening_window, probe_window,
     },
-    ready_book::{PreparedBook, ReadyBook, Readying},
+    ready_book::{NextBookJob, PreparedBook, ReadyBook, Readying},
     side_borders::{BookLeft, Measuring, book_side_borders},
 };
 
@@ -49,6 +49,7 @@ pub(crate) const WORKERS: NonZeroUsize = if IS_MOBILE {
     NonZeroUsize::MIN.saturating_add(1)
 };
 const WORKER_NAME: &str = "omnileaf-pages";
+const NEXT_BOOK_WORKER: &str = "omnileaf-next-book";
 
 pub(crate) struct ServedPage {
     pub(crate) content_type: &'static str,
@@ -57,6 +58,7 @@ pub(crate) struct ServedPage {
 
 pub(crate) struct Pages {
     lane: PageLane,
+    speculation: Lane<NextBookJob>,
     shared: Arc<Shared>,
 }
 
@@ -160,6 +162,12 @@ impl PageError {
     }
 }
 
+impl Drop for Pages {
+    fn drop(&mut self) {
+        self.shared.ready.cancel_all();
+    }
+}
+
 impl Pages {
     pub(crate) fn open(transcode_folder: PathBuf, decodes: Arc<DecodePermits>) -> io::Result<Self> {
         Self::with_workers(transcode_folder, decodes, WORKERS)
@@ -172,6 +180,7 @@ impl Pages {
     ) -> io::Result<Self> {
         Ok(Self {
             lane: PageLane::start(WORKER_NAME, workers)?,
+            speculation: Lane::start(NEXT_BOOK_WORKER, NonZeroUsize::MIN)?,
             shared: Arc::new(Shared {
                 memory: Mutex::new(MemoryCache::new(MEMORY_BUDGET_BYTES)),
                 in_flight: PagesInFlight::default(),
@@ -222,7 +231,7 @@ impl Pages {
             .undecodable
             .write()
             .unwrap_or_else(PoisonError::into_inner) = undecodable.into_iter().collect();
-        let made_ready = self.shared.ready.take_dropping_others(id);
+        let prepared = self.shared.ready.take(id);
         let to_open = connected_book_to_open(library, id).await?;
         let found = &to_open.found;
         let file = BookFileAt {
@@ -231,10 +240,6 @@ impl Pages {
         };
         self.lane.supersede_other_books(file);
         self.shared.last_opened.record(file);
-        let prepared = match made_ready {
-            Some(made_ready) => made_ready.prepared_unless_still_queued(file).await,
-            None => None,
-        };
         let filled = match self.shared.size_fills.take(file) {
             Some(pending) => pending.sizes.await.ok(),
             None => None,
@@ -245,10 +250,9 @@ impl Pages {
             sizes,
             probed,
             direction,
-        } = if let Some(prepared) = prepared {
-            self.shared.keep_prepared(prepared, filled)
-        } else {
-            self.open_afresh(library, &to_open, filled).await?
+        } = match self.try_prepared(found, library, prepared).await? {
+            Some(prepared) => self.shared.keep_prepared(prepared, filled),
+            None => self.open_afresh(library, &to_open, filled).await?,
         };
         match probed {
             Some(window) if window.len() < opened.page_count => {
@@ -292,6 +296,28 @@ impl Pages {
         })
     }
 
+    async fn try_prepared(
+        &self,
+        found: &BookToRead,
+        library: &Library,
+        prepared: Option<PreparedBook>,
+    ) -> Result<Option<PreparedBook>, LaneStopped> {
+        let Some(prepared) = prepared.filter(|prepared| {
+            prepared.file == found.file
+                && prepared.opened.file.rev == found.rev
+                && prepared.first_page.index
+                    == start_page(found.reading, prepared.opened.page_count)
+        }) else {
+            return Ok(None);
+        };
+        let Some(located) = library.book_file(found) else {
+            return Ok(None);
+        };
+        self.lane
+            .run(move || (file_details(&located) == Some(prepared.details)).then_some(prepared))
+            .await
+    }
+
     async fn open_afresh(
         &self,
         library: &Library,
@@ -328,37 +354,32 @@ impl Pages {
             .await?
     }
 
-    pub(crate) async fn ready_book(&self, library: &Library, id: BookId, crop: PageCrop) {
-        if let Some(settling) = self.shared.ready.is_readying(id) {
-            settling.settled().await;
-            return;
-        }
-        let readying = Readying::new(id);
-        let settling = readying.settling();
-        self.shared.ready.replace(readying.clone());
-        if let Some(job) = self.ready_job(library, id, crop, &readying).await {
-            self.lane
-                .ready_unless_dropped(job, || readying.is_dropped());
+    pub(crate) async fn ready_book(&self, library: &Library, id: BookId, _crop: PageCrop) {
+        let preparation = self.shared.ready.begin(id);
+        let readying = &preparation.readied;
+        let job = tokio::select! {
+            () = readying.settling().settled() => return,
+            job = self.ready_job(library, id, readying) => job,
+        };
+        if let Some(job) = job {
+            let discarded = self.speculation.queue(|queue| {
+                if readying.is_dropped() {
+                    Some(job)
+                } else {
+                    queue.0.replace(job)
+                }
+            });
+            drop(discarded);
         } else {
             readying.give_up();
         }
-        settling.settled().await;
+        readying.settling().settled().await;
     }
 
-    async fn ready_job(
-        &self,
-        library: &Library,
-        id: BookId,
-        crop: PageCrop,
-        readying: &Readying,
-    ) -> Option<Job> {
-        let to_open = connected_book_to_open(library, id)
-            .await
-            .inspect_err(|error| {
-                tracing::debug!(error = %describe_error(error), "leave a book unready that can't be opened");
-            })
-            .ok()?;
-        let found = &to_open.found;
+    async fn ready_job(&self, library: &Library, id: BookId, readying: &Readying) -> Option<Job> {
+        let found = library.book_to_read(id).await.inspect_err(|error| {
+            tracing::debug!(error = %describe_error(error), "leave a book unready that can't be found");
+        }).ok()??;
         let file = BookFileAt {
             book: found.id,
             rev: found.rev,
@@ -370,12 +391,12 @@ impl Pages {
                 tracing::debug!(error = %describe_error(&error), "make a book ready without the page sizes kept for it");
                 None
             });
-        let located = library.book_file(found)?;
+        let located = library.book_file(&found)?;
         let ready = Ready {
             file,
             known,
             reading: found.reading,
-            crop,
+            stored_as: found.file,
         };
         let shared = Arc::clone(&self.shared);
         Some(readying.settling_job(move |readying| {
@@ -384,9 +405,7 @@ impl Pages {
     }
 
     pub(crate) fn drop_ready_book(&self, id: BookId) {
-        if self.shared.ready.drop_if_readying(id) {
-            self.lane.drop_ready();
-        }
+        self.shared.ready.drop_if_readying(id);
     }
 
     fn fill_sizes_later(
@@ -507,8 +526,17 @@ impl Shared {
         PageAt { path, index }: PageAt,
         is_left: &dyn Fn() -> bool,
     ) -> Result<ServedPage, PageError> {
-        let bytes = opened.lock().read_page(index)?;
-        let whole = self.prepared(path.cropped(PageCrop::Whole), bytes)?;
+        let whole_path = path.cropped(PageCrop::Whole);
+        let kept_whole = (path != whole_path)
+            .then(|| self.memory().get(&whole_path))
+            .flatten();
+        let whole = match kept_whole {
+            Some(kept) => ServedPage {
+                content_type: kept.content_type,
+                bytes: kept.bytes.clone(),
+            },
+            None => self.prepared(whole_path, opened.lock().read_page(index)?)?,
+        };
         Ok(self.cropped_as_asked(opened, path, whole, is_left)?)
     }
 
@@ -523,14 +551,17 @@ impl Shared {
         ready: Ready,
         is_dropped: &dyn Fn() -> bool,
     ) -> Option<PreparedBook> {
-        let opened = match self.books.peek(ready.file) {
-            Some(opened) => opened,
-            None => OpenBook::open(ready.file, located)
-                .inspect_err(|error| {
-                    tracing::debug!(error = %describe_error(error), "leave a book unready whose file can't be opened");
-                })
-                .ok()?,
-        };
+        let details = file_details(located)?;
+        let opened = OpenBook::open(ready.file, located)
+            .inspect_err(|error| {
+                tracing::debug!(error = %describe_error(error), "leave a book unready whose file can't be opened");
+            })
+            .ok()?;
+        if is_dropped() {
+            return None;
+        }
+        let first = opened.page(start_page(ready.reading, opened.page_count))?;
+        let first_served = self.read_ready_page(&opened, first.index)?;
         if is_dropped() {
             return None;
         }
@@ -539,32 +570,36 @@ impl Shared {
             sizes,
             probed,
             direction,
-        } = Opening::of(opened, ready.known, ready.reading);
-        let start = opened.page(start_page(ready.reading, opened.page_count))?;
-        let first_page = start.path.cropped(ready.crop);
-        if is_dropped() {
+        } = Opening::unless_cancelled(opened, ready.known, ready.reading, is_dropped)?;
+        opened.lock().release_cursor();
+        if is_dropped() || file_details(located) != Some(details) {
             return None;
         }
-        let first_served = self
-            .read(
-                &opened,
-                PageAt {
-                    path: first_page,
-                    index: start.index,
-                },
-                is_dropped,
-            )
-            .inspect_err(|error| {
-                tracing::debug!(error = %describe_error(error), "leave a book unready whose first page can't be read");
-            })
-            .ok()?;
         Some(PreparedBook {
+            file: ready.stored_as,
+            details,
             opened,
             sizes,
             probed,
             direction,
-            first_page,
+            first_page: first.path,
             first_served: Arc::new(first_served),
+        })
+    }
+
+    fn read_ready_page(&self, opened: &OpenBook, index: usize) -> Option<ServedPage> {
+        let bytes = opened.lock().read_page(index).inspect_err(|error| {
+            tracing::debug!(error = %describe_error(error), "leave a book unready whose first page can't be read");
+        }).ok()?;
+        let format = PageFormat::sniff(&bytes)?;
+        if self.needs_transcoding(format)
+            || page_size(&bytes).is_ok_and(|size| size.pixels() > PAGE_PIXEL_BUDGET)
+        {
+            return None;
+        }
+        Some(ServedPage {
+            content_type: format.content_type(),
+            bytes,
         })
     }
 
@@ -760,13 +795,63 @@ impl Opening {
             }
         }
     }
+
+    fn unless_cancelled(
+        opened: OpenBook,
+        known: Option<PageSizes>,
+        reading: StoredReading,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let direction = written_direction(&mut opened.lock());
+        if cancelled() {
+            return None;
+        }
+        let (sizes, probed) = match known {
+            Some(sizes) if sizes.len() == opened.page_count => (sizes, None),
+            _ => {
+                let window = opening_window(
+                    start_index(reading, opened.page_count),
+                    PAGES_READ_AHEAD,
+                    opened.page_count,
+                );
+                let sizes = crate::page_sizes::probe_window_unless_cancelled(
+                    &mut opened.lock(),
+                    &window,
+                    cancelled,
+                )?;
+                (sizes, Some(window))
+            }
+        };
+        Some(Self {
+            opened,
+            sizes,
+            probed,
+            direction,
+        })
+    }
 }
 
 struct Ready {
     file: BookFileAt,
     known: Option<PageSizes>,
     reading: StoredReading,
-    crop: PageCrop,
+    stored_as: BookFileId,
+}
+
+fn file_details(located: &FileInStorage) -> Option<Details> {
+    let details = located
+        .storage
+        .details(&located.path)
+        .inspect_err(|error| {
+            tracing::debug!(%error, "check the file of the next book");
+        })
+        .ok()?;
+    match details {
+        Details::File {
+            modified: Some(_), ..
+        } => Some(details),
+        Details::File { modified: None, .. } | Details::Folder { .. } => None,
+    }
 }
 
 /// The pages a job is reading, so a second job for one waits for the first rather than reading and transcoding it again.

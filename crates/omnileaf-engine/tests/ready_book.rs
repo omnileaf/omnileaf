@@ -7,10 +7,11 @@ mod next_books;
 mod support;
 mod tree_of_folder;
 
-use std::fs::OpenOptions;
+use std::{fs, sync::Arc, time::Duration};
 
 use next_books::Shelf;
-use omnileaf_testkit::{FixtureError, PageShape, page_jpeg};
+use omnileaf_engine::{ReadingArrival, UtcOffset};
+use omnileaf_testkit::{ArchiveEntry, Compression, FixtureError, PageShape, cbz, page_jpeg};
 
 const VOLUMES: u64 = 3;
 const PAGES: u32 = 6;
@@ -44,16 +45,10 @@ async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() 
     let shelf = shelf("ready-book-no-reads").await;
     let next = shelf.books[1];
     shelf.ready(next).await;
-    OpenOptions::new()
-        .write(true)
-        .open(shelf.file_of(1))
-        .unwrap()
-        .set_len(0)
-        .unwrap();
 
     let first = shelf.first_page(next).await;
 
-    assert_eq!(first.bytes, page(1, 0).unwrap());
+    assert_eq!((first.opens, first.bytes), (0, page(1, 0).unwrap()));
 }
 
 #[tokio::test]
@@ -132,4 +127,84 @@ async fn keeps_nothing_ready_when_the_book_could_not_be_read() {
     let first = shelf.first_page(next).await;
 
     assert_eq!((first.opens, first.bytes), (1, page(1, 0).unwrap()));
+}
+
+#[tokio::test]
+async fn opening_uses_the_replacement_at_the_same_path_even_before_a_rescan() {
+    let shelf = shelf("ready-book-replaced-on-disk").await;
+    let next = shelf.books[1];
+    shelf.ready(next).await;
+    let replacement = page(42, 0).unwrap();
+    fs::write(
+        shelf.file_of(1),
+        cbz(
+            &[ArchiveEntry {
+                name: "000.jpg".to_owned(),
+                bytes: replacement.clone(),
+            }],
+            Compression::Stored,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+
+    let first = shelf.first_page(next).await;
+
+    assert_eq!(first.bytes, replacement);
+}
+
+#[tokio::test]
+async fn opening_returns_an_error_if_the_ready_file_was_deleted() {
+    let shelf = shelf("ready-book-deleted-on-disk").await;
+    let next = shelf.books[1];
+    shelf.ready(next).await;
+    fs::remove_file(shelf.file_of(1)).unwrap();
+
+    let result = shelf
+        .router
+        .open_book(&shelf.library, next, Vec::new())
+        .await;
+
+    assert!(result.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn readying_a_book_does_not_flush_the_current_books_progress() {
+    let shelf = shelf("ready-book-progress").await;
+    let (first, next) = (shelf.books[0], shelf.books[1]);
+    shelf.first_page(first).await;
+    shelf
+        .library
+        .reading_restored(first, 0, UtcOffset::UTC, ReadingArrival::Opened)
+        .await
+        .unwrap();
+    let mut saved = shelf.library.reading_saved();
+    shelf
+        .library
+        .page_shown(first, 1, UtcOffset::UTC)
+        .await
+        .unwrap();
+
+    shelf.ready(next).await;
+
+    assert!(matches!(
+        saved.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+}
+
+#[tokio::test]
+async fn opening_the_same_book_does_not_wait_for_its_unfinished_preparation() {
+    let shelf = Arc::new(shelf("ready-book-interactive").await);
+    let next = shelf.books[1];
+    let mut hold = shelf.tree.hold_the_next_open();
+    let preparing_shelf = Arc::clone(&shelf);
+    let mut preparation = tokio::spawn(async move { preparing_shelf.ready(next).await });
+    hold.reached(&mut preparation).await;
+
+    let demand = tokio::time::timeout(Duration::from_secs(2), shelf.first_page(next)).await;
+    hold.release();
+    preparation.await.unwrap();
+
+    assert_eq!(demand.unwrap().bytes, page(1, 0).unwrap());
 }

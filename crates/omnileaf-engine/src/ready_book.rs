@@ -6,17 +6,30 @@ use std::{
     },
 };
 
+use omnileaf_db::catalog::BookFileId;
+use omnileaf_formats::Details;
 use tokio::sync::watch;
 
 use crate::{
     BookId, PagePath, ReadingDirection,
-    lane::Job,
-    open_books::{BookFileAt, OpenBook},
+    lane::{Job, JobQueue},
+    open_books::OpenBook,
     page_sizes::PageSizes,
     pages::ServedPage,
 };
 
+#[derive(Default)]
+pub(crate) struct NextBookJob(pub(crate) Option<Job>);
+
+impl JobQueue for NextBookJob {
+    fn next(&mut self) -> Option<Job> {
+        self.0.take()
+    }
+}
+
 pub(crate) struct PreparedBook {
+    pub(crate) file: BookFileId,
+    pub(crate) details: Details,
     pub(crate) opened: OpenBook,
     pub(crate) sizes: PageSizes,
     pub(crate) probed: Option<Range<usize>>,
@@ -47,13 +60,24 @@ pub(crate) struct Readying {
 
 pub(crate) struct Settling(watch::Receiver<Readiness>);
 
+pub(crate) struct Preparation<'a> {
+    slot: &'a ReadyBook,
+    pub(crate) readied: Readying,
+}
+
+impl Drop for Preparation<'_> {
+    fn drop(&mut self) {
+        self.slot.cancel_unsettled(&self.readied);
+    }
+}
+
 struct UnrunJob(Readying);
 
 #[derive(Default)]
 pub(crate) struct ReadyBook(Mutex<Option<Readying>>);
 
 impl Readying {
-    pub(crate) fn new(book: BookId) -> Self {
+    fn new(book: BookId) -> Self {
         Self {
             book,
             is_dropped: Arc::default(),
@@ -117,28 +141,12 @@ impl Readying {
         self.readiness.send_replace(Readiness::Unready);
     }
 
-    pub(crate) async fn prepared_unless_still_queued(
-        self,
-        file: BookFileAt,
-    ) -> Option<PreparedBook> {
-        self.give_up_if_queued();
-        self.settling().settled().await;
+    fn take_prepared(&self) -> Option<PreparedBook> {
+        self.is_dropped.store(true, Ordering::Release);
         match self.readiness.send_replace(Readiness::Unready) {
-            Readiness::Ready(prepared) if prepared.opened.file == file => Some(prepared),
-            Readiness::Ready(_) | Readiness::Queued | Readiness::Reading | Readiness::Unready => {
-                None
-            }
+            Readiness::Ready(prepared) => Some(prepared),
+            Readiness::Queued | Readiness::Reading | Readiness::Unready => None,
         }
-    }
-
-    fn give_up_if_queued(&self) {
-        self.readiness.send_if_modified(|readiness| {
-            let is_queued = matches!(readiness, Readiness::Queued);
-            if is_queued {
-                *readiness = Readiness::Unready;
-            }
-            is_queued
-        });
     }
 }
 
@@ -157,26 +165,38 @@ impl Drop for UnrunJob {
 }
 
 impl ReadyBook {
-    pub(crate) fn replace(&self, readying: Readying) {
-        if let Some(replaced) = self.slot().replace(readying) {
+    pub(crate) fn begin(&self, book: BookId) -> Preparation<'_> {
+        let readied = Readying::new(book);
+        if let Some(replaced) = self.slot().replace(readied.clone()) {
             replaced.abandon();
         }
-    }
-
-    pub(crate) fn is_readying(&self, book: BookId) -> Option<Settling> {
-        self.slot()
-            .as_ref()
-            .filter(|readying| readying.book == book)
-            .map(Readying::settling)
-    }
-
-    pub(crate) fn take_dropping_others(&self, book: BookId) -> Option<Readying> {
-        let readying = self.slot().take()?;
-        if readying.book == book {
-            return Some(readying);
+        Preparation {
+            slot: self,
+            readied,
         }
-        readying.abandon();
-        None
+    }
+
+    pub(crate) fn take(&self, book: BookId) -> Option<PreparedBook> {
+        let readied = self.slot().take()?;
+        let prepared = readied.take_prepared();
+        prepared.filter(|_| readied.book == book)
+    }
+
+    pub(crate) fn cancel_all(&self) {
+        if let Some(readied) = self.slot().take() {
+            readied.abandon();
+        }
+    }
+
+    fn cancel_unsettled(&self, readied: &Readying) {
+        let mut slot = self.slot();
+        let cancelled = slot.take_if(|current| {
+            Arc::ptr_eq(&current.readiness, &readied.readiness)
+                && !current.readiness.borrow().is_settled()
+        });
+        if let Some(readied) = cancelled {
+            readied.abandon();
+        }
     }
 
     pub(crate) fn drop_if_readying(&self, book: BookId) -> bool {
