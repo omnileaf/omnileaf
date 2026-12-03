@@ -24,6 +24,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { settleOnceAnswered } from "./screens.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const NARROW_DESKTOP_WINDOW = { width: 360, height: 800 };
@@ -1250,6 +1251,43 @@ test.describe("on an iPhone", () => {
   }
 });
 
+test.describe("with a delayed spelling suggestion", () => {
+  const chapter = { text: "harbour gate", chapterOf: "Sample Series 04" };
+  const asked = Promise.withResolvers<undefined>();
+  const first = Promise.withResolvers<typeof chapter>();
+  let calls = 0;
+  test.use({
+    backend: {
+      ...SEARCHING_BACKEND,
+      librarySpellingSuggestion: () => {
+        calls += 1;
+        if (calls > 1) {
+          return chapter;
+        }
+        asked.resolve(undefined);
+        return first.promise;
+      },
+    },
+  });
+
+  test("hides a spelling suggestion that arrives in Screenshot mode", async ({
+    page,
+  }) => {
+    await page.goto("/search");
+    await searchField(page).fill("harbor gat");
+    await asked.promise;
+    const suggestion = page.getByText("Did you mean harbour gate?");
+
+    await page.keyboard.press("Control+Shift+H");
+    first.resolve(chapter);
+    await settleOnceAnswered(page);
+
+    await expect(suggestion).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+H");
+    await expect(suggestion).toBeVisible();
+  });
+});
+
 test.describe("with a likely spelling for a search that finds nothing", () => {
   test.use({
     backend: {
@@ -1274,6 +1312,21 @@ test.describe("with a likely spelling for a search that finds nothing", () => {
     await expect(
       page.getByText("It’s a chapter title in Sample Series 04."),
     ).toBeVisible();
+  });
+
+  test("hides a cached spelling suggestion in Screenshot mode", async ({
+    page,
+  }) => {
+    await page.goto("/search");
+    await searchField(page).fill("harbor gat");
+    const suggestion = page.getByText("Did you mean harbour gate?");
+    await expect(suggestion).toBeVisible();
+
+    await page.keyboard.press("Control+Shift+H");
+
+    await expect(suggestion).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+H");
+    await expect(suggestion).toBeVisible();
   });
 
   test("searches for the words likely meant on asking", async ({ page }) => {

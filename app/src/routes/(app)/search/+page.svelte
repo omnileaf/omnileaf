@@ -184,11 +184,14 @@
     readonly found: SpellingSuggestion | null;
   }>();
   const shownSuggestion = $derived(
-    suggestion?.key === searchKey ? suggestion.found : null,
+    !screenshotMode.isOn && suggestion?.key === searchKey
+      ? suggestion.found
+      : null,
   );
   $effect(() => {
     const text = query.search.text;
     if (
+      screenshotMode.isOn ||
       !isAnswered ||
       text === "" ||
       results.list.kind !== "loaded" ||
@@ -197,9 +200,18 @@
       return;
     }
     const key = searchKey;
+    let isCurrent = true;
     void commands.librarySpellingSuggestion(text).then((likely) => {
-      suggestion = { key, found: likely.status === "ok" ? likely.data : null };
+      if (isCurrent) {
+        suggestion = {
+          key,
+          found: likely.status === "ok" ? likely.data : null,
+        };
+      }
     });
+    return () => {
+      isCurrent = false;
+    };
   });
   const announcement = $derived.by(() => {
     if (!isLookingFor) {
