@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import { holdScrollPlace, placeOf } from "./hold-scroll";
+import { holdScrollPlace, holdScrollTop, placeOf } from "./hold-scroll";
 
 const SERIES = "/series/x";
 const SCREEN_HEIGHT_PX = 300;
@@ -188,4 +188,16 @@ test("brings back the link left, not the same link in an inert part of the scree
   stops.push(holdScrollPlace(screen, { ...left, top: left.top + GAP_PX / 4 }));
 
   expect(linkTopWithin(screen, lower)).toBe(left.anchor?.offset);
+});
+
+test("reaches the current target when content becomes tall enough to scroll again", async () => {
+  const { screen, upperGap } = screenShowingSeriesTwice();
+  let target = { top: 0, isFinal: false };
+  upperGap.style.height = "0px";
+  stops.push(holdScrollTop(screen, () => target));
+
+  target = { top: SCROLLED_ELSEWHERE_TO, isFinal: true };
+  upperGap.style.height = `${String(GAP_PX)}px`;
+
+  await expect.poll(() => screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);
 });

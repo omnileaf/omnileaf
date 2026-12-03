@@ -155,30 +155,42 @@ function framesSoFar(page: Page): Promise<LibraryFrame[]> {
   return page.evaluate(() => window.__omnileafLibraryFrames ?? []);
 }
 
-function isAtRest(frames: readonly LibraryFrame[]): boolean {
+export type SameFrame<Frame> = (frame: Frame, first: Frame) => boolean;
+
+function hasSettled<Frame>(
+  frames: readonly Frame[],
+  isSame: SameFrame<Frame>,
+): boolean {
   const last = frames.slice(-QUIET_FRAMES);
   const [first] = last;
   return (
     last.length === QUIET_FRAMES &&
     first !== undefined &&
-    last.every(
-      (frame) =>
-        frame.isLibraryShown &&
-        JSON.stringify({ ...frame, at: 0 }) ===
-          JSON.stringify({ ...first, at: 0 }),
-    )
+    last.every((frame) => isSame(frame, first))
   );
 }
 
-export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
+export async function untilSettled<Frame>(
+  page: Page,
+  framesNow: () => Promise<readonly Frame[]>,
+  isSame: SameFrame<Frame>,
+): Promise<void> {
   await expect
     .poll(
       async () =>
         (await commandsAsked(page)).unanswered === 0 &&
-        isAtRest(await framesSoFar(page)),
+        hasSettled(await framesNow(), isSame),
       { timeout: LONGEST_SETTLE_MS },
     )
     .toBe(true);
+}
+
+const isSameLibraryFrame: SameFrame<LibraryFrame> = (frame, first) =>
+  frame.isLibraryShown &&
+  JSON.stringify({ ...frame, at: 0 }) === JSON.stringify({ ...first, at: 0 });
+
+export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
+  await untilSettled(page, () => framesSoFar(page), isSameLibraryFrame);
   await page.evaluate(() => {
     window.__omnileafStopFrames?.();
   });
