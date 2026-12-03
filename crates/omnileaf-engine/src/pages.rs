@@ -1129,6 +1129,10 @@ mod tests {
             LocalStorage.details(path)
         }
 
+        fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+            LocalStorage.file_version(path)
+        }
+
         fn open(&self, file: &Path) -> io::Result<File> {
             let name = file
                 .file_name()

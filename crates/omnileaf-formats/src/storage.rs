@@ -12,8 +12,9 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>>;
     /// Whether `path` is a folder or a file, following links.
     fn details(&self, path: &Path) -> io::Result<Details>;
-    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
-        Ok(FileVersion::from_details(self.details(path)?))
+    /// Returns a version when the storage can verify the identity of the current regular file.
+    fn file_version(&self, _path: &Path) -> io::Result<Option<FileVersion>> {
+        Ok(None)
     }
     fn open(&self, file: &Path) -> io::Result<File>;
     fn remove(&self, _file: &Path) -> io::Result<()> {
@@ -50,7 +51,7 @@ pub enum Details {
 pub struct FileVersion {
     size: u64,
     modified: SystemTime,
-    identity: Option<FileIdentity>,
+    identity: FileIdentity,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,31 +64,22 @@ enum FileIdentity {
     },
     #[cfg(not(unix))]
     Created(SystemTime),
-    Document(String),
 }
 
 impl FileVersion {
-    fn from_details(details: Details) -> Option<Self> {
-        match details {
-            Details::File {
-                size,
-                modified: Some(modified),
-            } => Some(Self {
-                size,
-                modified,
-                identity: None,
-            }),
-            Details::File { modified: None, .. } | Details::Folder { .. } => None,
-        }
+    pub fn from_open_file(file: &File) -> io::Result<Option<Self>> {
+        Ok(Self::of(&file.metadata()?))
     }
 
-    #[must_use]
-    pub fn document(id: String, size: u64, modified: SystemTime) -> Self {
-        Self {
-            size,
-            modified,
-            identity: Some(FileIdentity::Document(id)),
+    fn of(metadata: &fs::Metadata) -> Option<Self> {
+        if !metadata.is_file() {
+            return None;
         }
+        Some(Self {
+            size: metadata.len(),
+            modified: metadata.modified().ok()?,
+            identity: local_identity(metadata)?,
+        })
     }
 }
 
@@ -95,9 +87,10 @@ impl FileVersion {
 fn local_identity(metadata: &fs::Metadata) -> Option<FileIdentity> {
     use std::os::unix::fs::MetadataExt;
 
-    metadata.is_file().then(|| FileIdentity::Unix {
+    let inode = metadata.ino();
+    (inode != 0).then(|| FileIdentity::Unix {
         device: metadata.dev(),
-        inode: metadata.ino(),
+        inode,
         changed: (metadata.ctime(), metadata.ctime_nsec()),
     })
 }
@@ -137,15 +130,7 @@ impl Storage for LocalStorage {
     }
 
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
-        let metadata = fs::metadata(path)?;
-        Ok(Some(FileVersion {
-            size: metadata.len(),
-            modified: match metadata.modified() {
-                Ok(modified) if metadata.is_file() => modified,
-                Ok(_) | Err(_) => return Ok(None),
-            },
-            identity: local_identity(&metadata),
-        }))
+        Ok(FileVersion::of(&fs::metadata(path)?))
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {

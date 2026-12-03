@@ -188,6 +188,22 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
+    fn current_file(&self, path: &Path) -> io::Result<Document> {
+        let mut current: Option<Document> = None;
+        for component in self.inside(path)?.components() {
+            let parent = match current.as_ref() {
+                Some(folder) if folder.is_folder => Some(&folder.id),
+                Some(_) => return Err(io::ErrorKind::NotADirectory.into()),
+                None => None,
+            };
+            let documents = self.documents.children(&self.tree, parent)?;
+            current = Some(named(&documents, component.as_os_str())?);
+        }
+        current
+            .filter(|document| !document.is_folder)
+            .ok_or_else(|| io::ErrorKind::IsADirectory.into())
+    }
+
     fn open_document(&self, document: &Document) -> io::Result<File> {
         let file = self.documents.open(&self.tree, &document.id)?;
         self.copies.seekable(file)
@@ -236,11 +252,9 @@ impl<D: Documents> Storage for DocumentTree<D> {
     }
 
     fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
-        let document = self.file(path)?;
-        Ok(document
-            .size
-            .zip(document.modified())
-            .map(|(size, modified)| FileVersion::document(document.id.0, size, modified)))
+        let document = self.current_file(path)?;
+        let file = self.documents.open(&self.tree, &document.id)?;
+        FileVersion::from_open_file(&file)
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {
@@ -586,6 +600,43 @@ mod tests {
             }
         );
         assert_eq!(fixture.opens(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn versions_the_regular_file_instead_of_the_cached_provider_listing() {
+        let fixture = Fixture::new();
+        let file = fixture.write("a.cbz", BOOK);
+        let replacement = fixture.write("b.cbz", b"next");
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        File::options()
+            .write(true)
+            .open(&replacement)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let book = in_tree("a.cbz");
+        let original = fixture.tree.file_version(&book).unwrap().unwrap();
+        assert_eq!(
+            fixture.tree.file_version(&book).unwrap(),
+            Some(original.clone())
+        );
+
+        fs::rename(replacement, file).unwrap();
+
+        assert_ne!(fixture.tree.file_version(&book).unwrap(), Some(original));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_provider_stream_has_no_reusable_file_version() {
+        let fixture = Fixture::new();
+        fixture.write("a.cbz", BOOK);
+        fixture.documents.is_streaming.store(true, Ordering::SeqCst);
+
+        let version = fixture.tree.file_version(&in_tree("a.cbz")).unwrap();
+
+        assert_eq!(version, None);
     }
 
     #[test]
