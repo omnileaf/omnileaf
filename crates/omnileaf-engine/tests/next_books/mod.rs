@@ -14,8 +14,8 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, Resource,
-    ResourceRouter, RootLocator, SeriesBookListing, TreeUri,
+    AndroidTree, BookId, Library, LibraryListing, PageCrop, ReadingArrival, ReadyBookRequest,
+    Resource, ResourceRouter, RootLocator, SeriesBookListing, TreeUri, UtcOffset,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, FixtureError, GENERATED_LIBRARY_NAME, cbz};
 
@@ -151,6 +151,30 @@ impl Shelf {
         let request = self.request(book);
         self.router.ready_book(&self.library, request).await;
         request.generation
+    }
+
+    pub(crate) async fn read_through(&self, book: BookId) {
+        let opened = self
+            .router
+            .open_book(&self.library, book, Vec::new())
+            .await
+            .unwrap();
+        self.library
+            .reading_restored(book, 0, UtcOffset::UTC, ReadingArrival::Opened)
+            .await
+            .unwrap();
+        for (index, page) in opened.pages.iter().enumerate() {
+            let served = self
+                .router
+                .respond(&self.library, &format!("/{}", page.path))
+                .await;
+            assert!(matches!(served, Resource::Immutable { .. }));
+            self.library
+                .page_shown(book, u32::try_from(index).unwrap(), UtcOffset::UTC)
+                .await
+                .unwrap();
+        }
+        self.library.turned_past_end(book).await.unwrap();
     }
 
     pub(crate) async fn first_page(&self, book: BookId) -> FirstPage {

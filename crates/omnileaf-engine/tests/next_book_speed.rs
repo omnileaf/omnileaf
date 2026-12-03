@@ -47,7 +47,7 @@ fn sampling() -> Sampling {
 #[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
 async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms_at_p95() {
     let trial = SpeedTrial {
-        measured: "the first page of the next book, made ready while Up next showed, a book of 1800x2700 4:2:0 JPEG scans never opened before whose every open takes 5 ms",
+        measured: "the first page of the next book, made ready after reading through the previous volume, a book of 1800x2700 4:2:0 JPEG scans never opened before whose every open takes 5 ms",
         sampling: sampling(),
         budget: TimingBudget::from_env(BUDGET),
     };
@@ -56,6 +56,7 @@ async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms
         .run_isolated(
             async |pass| (scanned_shelf(&format!("next-book-speed-{pass}")).await, 1),
             async |(shelf, next)| {
+                shelf.read_through(shelf.books[*next - 1]).await;
                 let book = shelf.books[*next];
                 *next += 1;
                 shelf.ready(book).await;
@@ -79,7 +80,7 @@ async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms
 #[ignore = "a timing budget means something only in an optimised build"]
 async fn opens_the_next_book_within_the_cold_open_budget_when_preparation_is_held() {
     let trial = SpeedTrial {
-        measured: "the first page of the next book of 1800x2700 JPEG scans, with its speculative file open still held",
+        measured: "the first page of the next book of 1800x2700 JPEG scans, after reading through the previous volume, with its speculative file open still held",
         sampling: sampling(),
         budget: TimingBudget::from_env(COLD_BUDGET),
     };
@@ -93,6 +94,7 @@ async fn opens_the_next_book_within_the_cold_open_budget_when_preparation_is_hel
                 )
             },
             async |(shelf, next)| {
+                shelf.read_through(shelf.books[*next - 1]).await;
                 let book = shelf.books[*next];
                 *next += 1;
                 let mut hold = shelf.tree.hold_the_next_open();

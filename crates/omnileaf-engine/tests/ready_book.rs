@@ -313,3 +313,16 @@ async fn detects_a_replacement_with_the_same_size_and_modification_time() {
         "page bytes came from a replaced file"
     );
 }
+
+#[tokio::test]
+async fn opens_the_next_volume_after_reading_every_page_of_the_previous_one() {
+    let shelf = shelf("ready-next-from-end-of-volume").await;
+    let (first, next) = (shelf.books[0], shelf.books[1]);
+    shelf.read_through(first).await;
+    shelf.ready(next).await;
+
+    let opened = shelf.first_page(next).await;
+
+    assert_eq!(opened.opens, 0);
+    assert_eq!(opened.bytes, page(1, 0).unwrap());
+}
