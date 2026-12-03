@@ -95,7 +95,7 @@ impl Shelf {
             .await
             .unwrap()
             .reading_trees_with(tree.opener());
-        library.add_folder(generated_tree(), |_| {}).await.unwrap();
+        library.add_folder(generated_tree()).await.unwrap();
         let series = library
             .series(LibraryListing::default(), None)
             .await
