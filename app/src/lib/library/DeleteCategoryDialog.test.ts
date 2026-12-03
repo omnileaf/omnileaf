@@ -17,7 +17,7 @@ async function askAbout(seriesCount: number | undefined): Promise<HTMLElement> {
   followCorePlatform("linux");
   await render(DeleteCategoryDialog, {
     props: {
-      category: { name: "Plan to read", seriesCount },
+      category: { id: "plan-to-read", name: "Plan to read", seriesCount },
       isBusy: false,
       onDelete: () => undefined,
       onCancel: () => undefined,

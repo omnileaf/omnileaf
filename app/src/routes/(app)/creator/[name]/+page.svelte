@@ -48,6 +48,7 @@
   import ProblemHeading from "#lib/reader/ProblemHeading.svelte";
   import { PROBLEM_TEXT, problemLayout } from "#lib/reader/problem-heading.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { CREATOR_SERIES } from "#lib/series/creator-series.ts";
   import { roleName } from "#lib/series/creator-role.ts";
   import { SERIES_CHIP } from "#lib/series/series-chip.ts";
@@ -84,6 +85,9 @@
   );
   const hasToolbar = $derived(DESKTOPS.includes(platform) && isWide.current);
   const look = $derived(screenshotMode.isOn ? standInLook : realLook);
+  const shownName = $derived(
+    screenshotMode.isOn ? writerStandIn(data.name) : data.name,
+  );
   const layout = $derived(problemLayout(platform, width.current));
   let isReadingAgain = $state(false);
   let attempts = $state(0);
@@ -176,13 +180,13 @@
       {/if}
       <BreadcrumbSeparator />
       <BreadcrumbItem>
-        <BreadcrumbPage class="text-foreground">{data.name}</BreadcrumbPage>
+        <BreadcrumbPage class="text-foreground">{shownName}</BreadcrumbPage>
       </BreadcrumbItem>
     </Breadcrumb>
   </PageToolbar>
 {:else if isAndroidPhone && data.series.kind === "read"}
   <AndroidTopAppBar
-    title={data.name}
+    title={shownName}
     back={{ href: back.href, label: back.label }}
     subtitle={countLine(data.series.series)}
   />
@@ -232,13 +236,13 @@
     {#if !isAndroidPhone}
       <div class="flex flex-col gap-2xs">
         {#if isOnPhone}
-          <PageHeading title={data.name} size="large" />
+          <PageHeading title={shownName} size="large" />
         {:else}
           <h1
             tabindex="-1"
             class="text-page-title font-bold tracking-tight expanded:text-series-title"
           >
-            {data.name}
+            {shownName}
           </h1>
         {/if}
         {#if found.length > 0}
@@ -248,7 +252,7 @@
     {/if}
     {#if found.length > 0}
       <ul
-        aria-label={m.creator_series_list({ name: data.name })}
+        aria-label={m.creator_series_list({ name: shownName })}
         class={[
           "grid grid-cols-3 gap-x-md gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
           isAndroidPhone && "pbs-sm",
@@ -287,7 +291,7 @@
       <EmptyState
         icon={FolderSearch}
         iconName="folder-search"
-        title={m.creator_empty({ name: data.name })}
+        title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
         class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}
       >
@@ -321,7 +325,7 @@
           {platform}
           look={problemLook(platform)}
         >
-          {m.creator_failed({ name: data.name })}
+          {m.creator_failed({ name: shownName })}
         </ProblemHeading>
         <p class={["text-body expanded:text-small", PROBLEM_TEXT[layout]]}>
           {m.library_unchanged()}

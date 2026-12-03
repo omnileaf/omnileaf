@@ -19,6 +19,7 @@
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
@@ -35,6 +36,7 @@
   let {
     listing,
     choices,
+    tagName,
     matching,
     docks,
     panelId,
@@ -47,6 +49,7 @@
   }: {
     listing: LibraryListing;
     choices: LibraryFilterChoices;
+    tagName: NameOf;
     matching: number | undefined;
     docks: boolean;
     panelId: string;
@@ -222,7 +225,13 @@
         {m.library_reset()}
       </Button>
     {/snippet}
-    <FilterChoices {listing} {choices} {onChoose} groups={panel.groups} />
+    <FilterChoices
+      {listing}
+      {choices}
+      {tagName}
+      {onChoose}
+      groups={panel.groups}
+    />
     <p role="status" class="sr-only">
       {#if matching !== undefined}
         {m.library_series_match({ count: matching })}
@@ -284,7 +293,7 @@
           <div
             class="flex flex-1 flex-col gap-filter-panel-gap overflow-y-auto px-filter-panel-inline pbs-xs pbe-md min-block-none"
           >
-            <FilterChoices {listing} {choices} {onChoose} />
+            <FilterChoices {listing} {choices} {tagName} {onChoose} />
           </div>
           <div
             class="flex items-center border-bs border-border px-filter-panel-inline pbs-md pbe-lg"
@@ -347,6 +356,7 @@
             <FilterChoices
               {listing}
               {choices}
+              {tagName}
               {onChoose}
               groups={isIos ? GROUPED_GROUP_LOOK : undefined}
             />

@@ -173,10 +173,14 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { shownListing } from "#lib/screenshot-mode/shown-listing.ts";
   import {
     folderStandIn,
+    OWN_NAME,
+    standInCategory,
+    tagStandIns,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -225,9 +229,13 @@
   }
   const animations = getAnimationsSetting();
   const screenshotMode = getScreenshotMode();
-  const returnedTo = untrack(() =>
-    page.state.libraryTag === undefined ? libraryReturn.screen : undefined,
-  );
+  const returnedTo = untrack(() => {
+    const screen = libraryReturn.screen;
+    return page.state.libraryTag === undefined &&
+      screen?.usesStandIns === screenshotMode.isOn
+      ? screen
+      : undefined;
+  });
   const keptSections = new KeptSections(returnedTo);
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
@@ -285,8 +293,11 @@
   );
   const knownTabs = new KnownLibraryTabs();
   const areTabsExpected = knownTabs.areExpected;
+  const shownCategories = $derived(
+    screenshotMode.isOn ? categories.map(standInCategory) : categories,
+  );
   const shownTabs = $derived(
-    arrangedTabs(keptTabs, categories).filter(({ isHidden }) => !isHidden),
+    arrangedTabs(keptTabs, shownCategories).filter(({ isHidden }) => !isHidden),
   );
   let filterChoices = $state<LibraryFilterChoices>(
     returnedTo?.filterChoices ?? NO_FILTER_CHOICES,
@@ -386,7 +397,7 @@
         stillFailing = [...stillFailing, missing.folder.id];
       },
       onShareBack: (missing) => {
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
       },
       onSettled: loadMissingFolders,
@@ -401,7 +412,7 @@
     }
     switch (signedIn.data) {
       case "signedIn":
-        folderNotices.back(missing);
+        folderNotices.back(missing, screenshotMode.isOn);
         readAgain(missing);
         return;
       case "cancelled":
@@ -470,6 +481,11 @@
   let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      editedSeries = undefined;
+    }
+  });
 
   function editDetails(series: LibrarySeries): void {
     editedSeries = {
@@ -570,6 +586,14 @@
 
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
+  );
+  const tagName = $derived(
+    screenshotMode.isOn
+      ? tagStandIns([
+          ...filterChoices.tags,
+          ...(chosenListing?.filter.tags ?? []),
+        ])
+      : OWN_NAME,
   );
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
@@ -676,7 +700,8 @@
     },
     menu: {
       canLabel: keepsLabels,
-      canEditDetails: keepsDetailEdits,
+      canEditDetails:
+        keepsDetailEdits && offersNameEditing(screenshotMode.isOn),
       onEditDetails: editDetails,
       onMarkRead: (one: LibrarySeries) => {
         void markRead([one.id]);
@@ -913,9 +938,9 @@
             commands.folderSeriesCount(folder.id, listedBy().filter),
         }));
       case "category":
-        return categories.length === 0
+        return shownCategories.length === 0
           ? []
-          : [...categories.map(categoryGroup), CATEGORYLESS_GROUP];
+          : [...shownCategories.map(categoryGroup), CATEGORYLESS_GROUP];
       case "creator":
         return [...writers.map(writerGroup), WRITERLESS_GROUP];
       default:
@@ -1153,7 +1178,7 @@
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data);
+    noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     if (countsSeries) {
       void seriesCount.refresh();
@@ -1285,6 +1310,9 @@
     void loadLabelSupport();
     void loadDetailEditSupport();
     void loadMissingFolders();
+    const stopRestoringFolderNotices = notices.onCleared(() => {
+      folderNotices.reshow(missingFolders);
+    });
     const stopListening = listenForLibraryChanges(() => {
       libraryChanges += 1;
       void loadMissingFolders();
@@ -1303,6 +1331,7 @@
     }, reportFailure);
     return () => {
       stopListening();
+      stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };
   });
@@ -1386,6 +1415,7 @@
   {:else if cause.kind === "filters" && chosenListing !== undefined}
     <NoMatches
       filter={chosenListing.filter}
+      {tagName}
       onClear={() => {
         chooseListing(withoutFilters(chosenListing));
       }}
@@ -1424,6 +1454,7 @@
   {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
     <ActiveFilters
       listing={chosenListing}
+      {tagName}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1452,6 +1483,7 @@
 
 <RemoveFolderDialog
   folder={unlinking}
+  usesStandIns={screenshotMode.isOn}
   books={unlinkingBooks}
   onConfirm={(folder: LibraryFolder) => {
     void unlink(folder);
@@ -1491,6 +1523,7 @@
 
 <EditDetailsDialog
   series={editedSeries}
+  usesStandIns={screenshotMode.isOn}
   platform={data.appInfo.platform}
   {coverUrl}
   onClose={() => {
@@ -1563,6 +1596,7 @@
           docks={docksFilter}
           panelId={FILTER_PANEL_ID}
           choices={filterChoices}
+          {tagName}
           listing={chosenListing}
           matching={seriesCount.count}
           onChoose={chooseListing}
@@ -1914,6 +1948,7 @@
     <FilterPanel
       id={FILTER_PANEL_ID}
       choices={filterChoices}
+      {tagName}
       listing={chosenListing}
       matching={seriesCount.count}
       {headHeight}

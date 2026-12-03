@@ -38,6 +38,7 @@
     otherNames,
     refused,
     isBusy = false,
+    usesStandIns = false,
     onRename,
     onClose,
   }: {
@@ -45,6 +46,7 @@
     otherNames: readonly string[];
     refused?: RefusedName | undefined;
     isBusy?: boolean;
+    usesStandIns?: boolean;
     onRename: (to: string) => void;
     onClose: () => void;
   } = $props();
@@ -105,7 +107,7 @@
 
 <Dialog.Root
   bind:open={
-    () => name !== undefined,
+    () => !usesStandIns && name !== undefined,
     (isOpen: boolean) => {
       if (!isOpen) {
         onClose();
@@ -121,33 +123,51 @@
     wideOverlayClass={look.scrim}
     onDismiss={onClose}
   >
-    <div class={cn("flex items-center gap-md", look.header)}>
-      {#if !look.showsAppIcon}
-        <HeaderBadge icon={Pencil} look="header-accent" class={look.badge} />
-      {/if}
-      <DialogTitle
+    {#if !usesStandIns}
+      <div class={cn("flex items-center gap-md", look.header)}>
+        {#if !look.showsAppIcon}
+          <HeaderBadge icon={Pencil} look="header-accent" class={look.badge} />
+        {/if}
+        <DialogTitle
+          class={cn(
+            "text-dialog-title font-bold max-medium:text-sheet-title",
+            look.title,
+          )}
+        >
+          {m.library_tabs_rename_title()}
+        </DialogTitle>
+      </div>
+      <div
         class={cn(
-          "text-dialog-title font-bold max-medium:text-sheet-title",
-          look.title,
+          "-m-sm flex flex-col gap-lg p-sm min-block-none android:max-medium:overflow-auto",
+          look.body,
         )}
       >
-        {m.library_tabs_rename_title()}
-      </DialogTitle>
-    </div>
-    <div
-      class={cn(
-        "-m-sm flex flex-col gap-lg p-sm min-block-none android:max-medium:overflow-auto",
-        look.body,
-      )}
-    >
-      <div class="flex flex-col gap-sm">
-        {#if isOutlined}
-          <OutlinedField
-            label={m.library_tabs_category_name()}
-            labelFor={fieldId}
-            labelClass="bg-dialog"
-            isInvalid={problem !== undefined}
-          >
+        <div class="flex flex-col gap-sm">
+          {#if isOutlined}
+            <OutlinedField
+              label={m.library_tabs_category_name()}
+              labelFor={fieldId}
+              labelClass="bg-dialog"
+              isInvalid={problem !== undefined}
+            >
+              <Input
+                id={fieldId}
+                value={typed}
+                aria-invalid={problem !== undefined}
+                aria-describedby={reason === undefined ? undefined : reasonId}
+                oninput={typeName}
+                onkeydown={renameOnEnter}
+                class={OUTLINED_FIELD_CONTROL}
+              />
+            </OutlinedField>
+          {:else}
+            <label
+              for={fieldId}
+              class="text-detail font-medium ios:max-medium:sr-only"
+            >
+              {m.library_tabs_category_name()}
+            </label>
             <Input
               id={fieldId}
               value={typed}
@@ -155,63 +175,47 @@
               aria-describedby={reason === undefined ? undefined : reasonId}
               oninput={typeName}
               onkeydown={renameOnEnter}
-              class={OUTLINED_FIELD_CONTROL}
+              class={FIELD}
             />
-          </OutlinedField>
-        {:else}
-          <label
-            for={fieldId}
-            class="text-detail font-medium ios:max-medium:sr-only"
+          {/if}
+          <p
+            id={reasonId}
+            aria-live="polite"
+            class="flex items-center gap-xs text-footnote text-danger empty:hidden"
           >
-            {m.library_tabs_category_name()}
-          </label>
-          <Input
-            id={fieldId}
-            value={typed}
-            aria-invalid={problem !== undefined}
-            aria-describedby={reason === undefined ? undefined : reasonId}
-            oninput={typeName}
-            onkeydown={renameOnEnter}
-            class={FIELD}
-          />
-        {/if}
-        <p
-          id={reasonId}
-          aria-live="polite"
-          class="flex items-center gap-xs text-footnote text-danger empty:hidden"
-        >
-          {#if reason !== undefined}
-            {#if showsReasonIcon}
-              <CircleAlert size={REASON_ICON_SIZE} aria-hidden="true" />
+            {#if reason !== undefined}
+              {#if showsReasonIcon}
+                <CircleAlert size={REASON_ICON_SIZE} aria-hidden="true" />
+              {/if}
+              <span>{reason}</span>
             {/if}
-            <span>{reason}</span>
-          {/if}
-        </p>
+          </p>
+        </div>
+        <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>
+          {#each look.actionOrder as action (action)}
+            {#if action === "cancel"}
+              <Button
+                type="button"
+                {...look.buttons.cancel}
+                class={look.cancel}
+                onclick={onClose}
+              >
+                {m.library_cancel()}
+              </Button>
+            {:else}
+              <Button
+                type="button"
+                {...look.buttons.confirm}
+                class={cn(ACCENT_CONFIRM_FILL, look.confirm, CONFIRM_LOOK)}
+                aria-disabled={problem !== undefined || isBusy || undefined}
+                onclick={rename}
+              >
+                {m.library_tabs_rename()}
+              </Button>
+            {/if}
+          {/each}
+        </div>
       </div>
-      <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>
-        {#each look.actionOrder as action (action)}
-          {#if action === "cancel"}
-            <Button
-              type="button"
-              {...look.buttons.cancel}
-              class={look.cancel}
-              onclick={onClose}
-            >
-              {m.library_cancel()}
-            </Button>
-          {:else}
-            <Button
-              type="button"
-              {...look.buttons.confirm}
-              class={cn(ACCENT_CONFIRM_FILL, look.confirm, CONFIRM_LOOK)}
-              aria-disabled={problem !== undefined || isBusy || undefined}
-              onclick={rename}
-            >
-              {m.library_tabs_rename()}
-            </Button>
-          {/if}
-        {/each}
-      </div>
-    </div>
+    {/if}
   </ModalContent>
 </Dialog.Root>

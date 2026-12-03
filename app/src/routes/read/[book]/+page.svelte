@@ -41,7 +41,11 @@
   );
   const named = $derived(screenshotMode.isOn ? standInShown(shown) : shown);
   const isFound = $derived(shown.kind === "found");
-  const folderFinder = noticingFolderFinder(notices, refreshAll);
+  const folderFinder = noticingFolderFinder(
+    notices,
+    refreshAll,
+    () => screenshotMode.isOn,
+  );
 
   function findFolder(): void {
     if (shown.kind !== "found" && shown.place !== null) {

@@ -1,9 +1,9 @@
 import type {
   BookPlace,
+  ChapterHit,
   HistoryEntry,
   OpenedBook,
   SeriesBook,
-  SeriesCreator,
   SeriesNeighbour,
   SeriesOverview,
   SeriesVolume,
@@ -13,6 +13,7 @@ import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 import {
   folderStandIn,
+  tagStandIn,
   writerStandIn,
 } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -38,35 +39,17 @@ export function standInBook(book: SeriesBook): SeriesBook {
   };
 }
 
-function counted(
-  name: (inputs: { number: string }) => string,
-): (_: unknown, index: number) => string {
-  const places = new Intl.NumberFormat(getLocale());
-  return (_, index) => name({ number: places.format(index + 1) });
-}
-
-function creatorStandIns(): (
-  creator: SeriesCreator,
-  index: number,
-) => SeriesCreator {
-  const artist = counted(m.stand_in_artist);
-  return (creator, index) => ({
-    ...creator,
-    name:
-      creator.role === "art"
-        ? artist(creator, index)
-        : writerStandIn(creator.name),
-  });
-}
-
 /** Leaves the cover's path behind, so no picture of it is ever asked for. */
 export function standInOverview(overview: SeriesOverview): SeriesOverview {
   return {
     ...overview,
     title: standInLook(overview).title,
-    creators: overview.creators.map(creatorStandIns()),
+    creators: overview.creators.map((creator) => ({
+      ...creator,
+      name: writerStandIn(creator.name),
+    })),
     summary: overview.summary === null ? null : m.stand_in_summary(),
-    tags: overview.tags.map(counted(m.stand_in_tag)),
+    tags: overview.tags.map((_, index) => tagStandIn(index)),
     cover: null,
     folder: overview.folder === null ? null : folderStandIn(overview.folder),
     folderPath: overview.folderPath.map((folder) => folderStandIn(folder)),
@@ -109,6 +92,15 @@ export function standInHistoryEntry(entry: HistoryEntry): HistoryEntry {
     seriesTitle: standInLook(series).title,
     bookTitle: standInBookTitles(series)(entry.position),
     cover: null,
+  };
+}
+
+export function standInChapterHit(hit: ChapterHit): ChapterHit {
+  const series = { id: hit.series, title: hit.seriesTitle, cover: null };
+  return {
+    ...hit,
+    title: standInBookTitles(series)(hit.position),
+    seriesTitle: standInLook(series).title,
   };
 }
 

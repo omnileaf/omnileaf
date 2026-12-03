@@ -5,6 +5,10 @@
   import { folderLocation } from "#lib/library/folder-location.ts";
   import type { FolderList } from "#lib/library/library-folders.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
+  import {
+    libraryFolderShown,
+    placeStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -20,6 +24,7 @@
   let {
     platform,
     folders,
+    usesStandIns,
     found,
     chosenLocation,
     isBusy,
@@ -30,6 +35,7 @@
   }: {
     platform: Platform;
     folders: FolderList;
+    usesStandIns: boolean;
     found: FoundLibrary;
     chosenLocation: string | undefined;
     isBusy: boolean;
@@ -42,10 +48,10 @@
   const canChange = $derived(isPointer(platform));
   const location = $derived.by(() => {
     if (chosenLocation !== undefined) {
-      return chosenLocation;
+      return usesStandIns ? placeStandIn(chosenLocation) : chosenLocation;
     }
     return folders.kind === "loaded" && folders.home !== undefined
-      ? folderLocation(folders.home, platform)
+      ? folderLocation(libraryFolderShown(folders.home, usesStandIns), platform)
       : undefined;
   });
 

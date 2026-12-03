@@ -10,6 +10,7 @@ import {
 export function noticingFolderFinder(
   notices: Notices,
   onSettled: () => Promise<void>,
+  usesStandIns: () => boolean,
 ): FolderFinder {
   return new FolderFinder(
     ({ folder }) => commands.relocateLibraryFolder(folder.id),
@@ -18,10 +19,10 @@ export function noticingFolderFinder(
         reportError(error);
       },
       onShareStillUnreachable: (missing) => {
-        noticeFolderStillMissing(notices, missing);
+        noticeFolderStillMissing(notices, missing, usesStandIns());
       },
       onShareBack: (missing) => {
-        noticeFolderBack(notices, missing);
+        noticeFolderBack(notices, missing, usesStandIns());
       },
       onSettled,
     },

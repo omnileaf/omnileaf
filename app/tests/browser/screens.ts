@@ -292,7 +292,7 @@ async function isBackendQuiet(page: Page): Promise<boolean> {
   );
 }
 
-async function settleOnceAnswered(page: Page): Promise<void> {
+export async function settleOnceAnswered(page: Page): Promise<void> {
   await expect
     .poll(() => isBackendQuiet(page), {
       message: "the fake backend answers every command the screen asks",

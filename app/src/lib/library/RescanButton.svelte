@@ -4,6 +4,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { FOLDER_ACTION } from "./folder-action-look";
@@ -12,7 +13,11 @@
   import type { Rescans } from "./rescans.svelte";
   import RowActionButton from "./RowActionButton.svelte";
 
-  let { folder, rescans }: { folder: LibraryFolder; rescans: Rescans } =
+  let {
+    folder,
+    rescans,
+    usesStandIns,
+  }: { folder: LibraryFolder; rescans: Rescans; usesStandIns: boolean } =
     $props();
 
   const android = androidListLook();
@@ -20,7 +25,9 @@
 </script>
 
 <RowActionButton
-  label={m.library_rescan_folder_label({ name: folderTitle(folder) })}
+  label={m.library_rescan_folder_label({
+    name: folderTitle(libraryFolderShown(folder, usesStandIns)),
+  })}
   tooltip={m.library_rescan_folder()}
   disabled={rescans.isBusy}
   class={["ios:max-medium:text-accent", FOLDER_ACTION]}

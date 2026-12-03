@@ -19,15 +19,22 @@ function stuckFile(name: string): FileRemoval {
   };
 }
 
-function bodyAfterRemoving(names: readonly string[]): string | undefined {
+function bodyAfterRemoving(
+  names: readonly string[],
+  usesStandIns = false,
+): string | undefined {
   const notices = new Notices();
   const show = vi.spyOn(notices, "show");
 
-  noteRemoval(notices, {
-    removedSeries: 0,
-    removedBooks: 0,
-    files: names.map(stuckFile),
-  });
+  noteRemoval(
+    notices,
+    {
+      removedSeries: 0,
+      removedBooks: 0,
+      files: names.map(stuckFile),
+    },
+    usesStandIns,
+  );
 
   return show.mock.calls[0]?.[0].body;
 }
@@ -52,4 +59,14 @@ test("names the first three files left on disk and counts the rest", () => {
   expect(bodyAfterRemoving(["a.cbz", "b.cbz", "c.cbz", "d.cbz", "e.cbz"])).toBe(
     "Still on disk: a.cbz, b.cbz, c.cbz +2",
   );
+});
+
+test("names the files left on disk by their stand-ins while names are hidden", () => {
+  const body = bodyAfterRemoving(
+    ["Sample Book 01.cbz", "Sample Book 02.cbz"],
+    true,
+  );
+
+  expect(body).toMatch(/^Still on disk: File \d+\.cbz, File \d+\.cbz$/);
+  expect(body).not.toContain("Sample Book");
 });

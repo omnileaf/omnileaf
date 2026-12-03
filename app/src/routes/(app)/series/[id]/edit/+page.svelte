@@ -17,6 +17,8 @@
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     changesBetween,
     type DetailDraft,
@@ -40,6 +42,8 @@
   let { data }: PageProps = $props();
 
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
+  const offersEditing = $derived(offersNameEditing(screenshotMode.isOn));
   const width = new WindowWidth();
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
@@ -51,7 +55,7 @@
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
-  let scroller = $state<HTMLElement | undefined>();
+  let scroller = $state<HTMLElement | null>(null);
   let isScrolled = $state(false);
   const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
@@ -67,7 +71,16 @@
   $effect(() => guardLeaving(() => changed.length > 0));
 
   $effect(() => {
-    if (scroller === undefined || !isAndroidPhone) {
+    if (!offersEditing) {
+      untrack(() => {
+        isLeavingForGood = true;
+        backToSeries();
+      });
+    }
+  });
+
+  $effect(() => {
+    if (scroller === null || !isAndroidPhone) {
       return;
     }
     return watchScrolled(scroller, (isNowScrolled) => {
@@ -105,7 +118,7 @@
   });
 
   $effect(() => {
-    const id = seriesIdIn(data.id);
+    const id = offersEditing ? seriesIdIn(data.id) : undefined;
     untrack(() => {
       if (id !== undefined) {
         void load(id);
@@ -118,6 +131,9 @@
       commands.seriesOverview(id),
       detailsToEdit(id),
     ]);
+    if (!offersEditing) {
+      return;
+    }
     if (overview.status !== "ok" || read.kind === "failed") {
       reportError(overview.status === "ok" ? read : overview.error);
       return;
@@ -146,118 +162,120 @@
   }
 </script>
 
-<div
-  data-ground={isIosPhone ? "grouped" : undefined}
-  class={[
-    "flex flex-1 flex-col min-block-none",
-    isIosPhone ? "bg-native-grouped-ground" : "bg-background",
-  ]}
->
-  <header
+{#if offersEditing}
+  <div
+    data-ground={isIosPhone ? "grouped" : undefined}
     class={[
-      "flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top",
-      isAndroidPhone && ANDROID_BAR,
-      isAndroidPhone && isScrolled && "bg-native-top-bar-scrolled",
+      "flex flex-1 flex-col min-block-none",
+      isIosPhone ? "bg-native-grouped-ground" : "bg-background",
     ]}
   >
-    <div
+    <header
       class={[
-        "flex flex-1 items-center gap-xs",
-        isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
-        isIosPhone && "gap-sm px-lg py-md",
+        "flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top",
+        isAndroidPhone && ANDROID_BAR,
+        isAndroidPhone && isScrolled && "bg-native-top-bar-scrolled",
       ]}
     >
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "icon"}
-        iconOnly
-        label={m.edit_details_close()}
-        class={isIosPhone
-          ? "ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
-            : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
-        onclick={backToSeries}
-      >
-        {#if isAndroidPhone}
-          <Icon name="x" />
-        {:else}
-          <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
-        {/if}
-      </Button>
-      <h1
+      <div
         class={[
-          "flex-1 text-bar-title",
-          isIosPhone &&
-            "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          "flex flex-1 items-center gap-xs",
+          isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
+          isIosPhone && "gap-sm px-lg py-md",
         ]}
-        tabindex="-1"
       >
-        {m.series_edit_details()}
-      </h1>
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "filled"}
-        disabled={editing === undefined}
-        class={isIosPhone
-          ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
-            : "rounded-full px-lg font-semibold min-block-touch-target"}
-        onclick={() => {
-          void save();
-        }}
-      >
-        {m.edit_details_save()}
-      </Button>
-    </div>
-  </header>
-  <div
-    bind:this={scroller}
-    class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
-  >
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "icon"}
+          iconOnly
+          label={m.edit_details_close()}
+          class={isIosPhone
+            ? "ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
+              : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
+          onclick={backToSeries}
+        >
+          {#if isAndroidPhone}
+            <Icon name="x" />
+          {:else}
+            <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
+          {/if}
+        </Button>
+        <h1
+          class={[
+            "flex-1 text-bar-title",
+            isIosPhone &&
+              "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          ]}
+          tabindex="-1"
+        >
+          {m.series_edit_details()}
+        </h1>
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "filled"}
+          disabled={editing === undefined}
+          class={isIosPhone
+            ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
+              : "rounded-full px-lg font-semibold min-block-touch-target"}
+          onclick={() => {
+            void save();
+          }}
+        >
+          {m.edit_details_save()}
+        </Button>
+      </div>
+    </header>
     <div
-      class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
-      style:padding-block-end={isAndroidPhone && snackbarRoom > 0
-        ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
-        : undefined}
+      bind:this={scroller}
+      class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
     >
-      <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
-        <p class="text-label text-muted">{m.edit_details_intro()}</p>
-        {#if editing !== undefined}
-          <EditDetailsFields
-            details={editing.details}
-            countsAgeRatings={editing.countsAgeRatings}
-            draft={editing.draft}
-            isGrouped={isIosPhone}
-            isAndroid={isAndroidPhone}
-            onDraft={(draft: DetailDraft) => {
-              if (editing !== undefined) {
-                editing.draft = draft;
-              }
-            }}
-            offerUndo={(offer: UndoOffer) => {
-              notices.offerUndo(offer);
-            }}
-          />
-        {/if}
+      <div
+        class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
+        style:padding-block-end={isAndroidPhone && snackbarRoom > 0
+          ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
+          : undefined}
+      >
+        <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
+          <p class="text-label text-muted">{m.edit_details_intro()}</p>
+          {#if editing !== undefined}
+            <EditDetailsFields
+              details={editing.details}
+              countsAgeRatings={editing.countsAgeRatings}
+              draft={editing.draft}
+              isGrouped={isIosPhone}
+              isAndroid={isAndroidPhone}
+              onDraft={(draft: DetailDraft) => {
+                if (editing !== undefined) {
+                  editing.draft = draft;
+                }
+              }}
+              offerUndo={(offer: UndoOffer) => {
+                notices.offerUndo(offer);
+              }}
+            />
+          {/if}
+        </div>
       </div>
     </div>
   </div>
-</div>
-{#if series !== undefined}
-  <DiscardDetailsDialog
-    isOpen={isAsking}
-    {series}
-    {changed}
-    {coverUrl}
-    onDiscard={() => {
-      isAsking = false;
-      isLeavingForGood = true;
-      leaveAgain?.();
-    }}
-    onKeepEditing={() => {
-      isAsking = false;
-    }}
-  />
+  {#if series !== undefined}
+    <DiscardDetailsDialog
+      isOpen={isAsking}
+      {series}
+      {changed}
+      {coverUrl}
+      onDiscard={() => {
+        isAsking = false;
+        isLeavingForGood = true;
+        leaveAgain?.();
+      }}
+      onKeepEditing={() => {
+        isAsking = false;
+      }}
+    />
+  {/if}
 {/if}
