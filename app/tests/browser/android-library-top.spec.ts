@@ -12,12 +12,12 @@ import {
 } from "./fixtures.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const STATUS_BAR = 24;
 const SMALL_BAR_BOTTOM = 88;
 const SCROLL_DISTANCE = 600;
 const WHEEL_STEPS = 12;
-const FINGER_ID = 1;
 const FINGER_STEPS = 12;
 const FINGER_TRAVEL = 400;
 const FINGER_X = 195;
@@ -118,22 +118,13 @@ async function scrollByWheel(page: Page): Promise<void> {
 }
 
 async function scrollByTouch(page: Page): Promise<void> {
-  const finger = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove", y: number) =>
-    finger.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: [{ id: FINGER_ID, x: FINGER_X, y }],
-    });
-  await touch("touchStart", FINGER_Y);
-  for (let step = 1; step <= FINGER_STEPS; step += 1) {
-    await touch("touchMove", FINGER_Y - (FINGER_TRAVEL * step) / FINGER_STEPS);
-    await framesPassed(page);
-  }
-  await finger.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await finger.detach();
+  const finger = await devToolsFinger(
+    page,
+    { x: FINGER_X, y: FINGER_Y },
+    { steps: FINGER_STEPS, afterEachMove: () => framesPassed(page) },
+  );
+  await finger.to(0, -FINGER_TRAVEL);
+  await finger.release();
 }
 
 async function bottomOf(locator: Locator): Promise<number> {

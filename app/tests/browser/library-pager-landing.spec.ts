@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import {
   DEFAULT_LIBRARY_VIEW,
@@ -10,9 +10,8 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
-  MEDIUM_MIN_WIDTH,
+  skipUnlessPhone,
   test,
-  viewportOf,
 } from "./fixtures.ts";
 import {
   answerOnceReleased,
@@ -20,7 +19,16 @@ import {
   releaseEvery,
 } from "./held-reads.ts";
 import { entry } from "./history-entries.ts";
+import { untilSettled } from "./library-frames.ts";
+import {
+  chosenTab,
+  expectChosen,
+  openLibrary,
+  scrolledBy,
+  scrollTo,
+} from "./library-pager.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { type Finger, fingerOn, type Point } from "./touch-finger.ts";
 
 const CATEGORIES = [
   { id: "manga", name: "Manga" },
@@ -33,12 +41,8 @@ const RESTING_MS = 150;
 const SCROLLED_PX = 1500;
 const SCROLLED_A_LITTLE_PX = 40;
 const STILL_PX = 1;
-const QUIET_FRAMES = 20;
 const FRAMES_WHILE_HELD = 10;
-const SETTLED_WITHIN_MS = 10_000;
-const FINGER_ID = 1;
 const EDGE_CLEARANCE_PX = 32;
-const TOUCH = { pointerType: "touch", pointerId: 7, isPrimary: true } as const;
 const UNFINISHED = Array.from({ length: 5 }, (_, index) =>
   entry(index + 1, "2026-10-08T20:00:00Z", {
     state: "page",
@@ -185,25 +189,16 @@ function recordingOf(page: Page): Promise<Recording> {
   });
 }
 
-function isQuiet(frames: readonly PageFrame[]): boolean {
-  const last = frames.slice(-QUIET_FRAMES);
-  const [first] = last;
-  return (
-    last.length === QUIET_FRAMES &&
-    first !== undefined &&
-    last.every(
-      (frame) =>
-        !frame.isMoving && JSON.stringify(frame) === JSON.stringify(first),
-    )
-  );
+function isStillAs(frame: PageFrame, first: PageFrame): boolean {
+  return !frame.isMoving && JSON.stringify(frame) === JSON.stringify(first);
 }
 
 async function framesUntilQuiet(page: Page): Promise<Recording> {
-  await expect
-    .poll(async () => isQuiet((await recordingOf(page)).frames), {
-      timeout: SETTLED_WITHIN_MS,
-    })
-    .toBe(true);
+  await untilSettled(
+    page,
+    async () => (await recordingOf(page)).frames,
+    isStillAs,
+  );
   await page.evaluate(() => {
     window.__omnileafStopPagerFrames?.();
   });
@@ -260,75 +255,6 @@ function framesAfterLifting({ frames, lifted }: Recording): PageFrame[] {
   return frames.slice(lifted);
 }
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-interface Finger {
-  readonly slide: (by: number) => Promise<void>;
-  readonly lift: () => Promise<void>;
-}
-
-async function cdpFinger(page: Page, start: Point): Promise<Finger> {
-  const session: CDPSession = await page.context().newCDPSession(page);
-  let reached = 0;
-  const at = () => ({ id: FINGER_ID, x: start.x + reached, y: start.y });
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [at()],
-  });
-  return {
-    slide: async (by) => {
-      const from = reached;
-      for (let step = 1; step <= FINGER_STEPS; step += 1) {
-        reached = from + (by * step) / FINGER_STEPS;
-        await session.send("Input.dispatchTouchEvent", {
-          type: "touchMove",
-          touchPoints: [at()],
-        });
-      }
-    },
-    lift: async () => {
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
-      await session.detach();
-    },
-  };
-}
-
-async function dispatchedFinger(page: Page, start: Point): Promise<Finger> {
-  const target = (
-    await page.evaluateHandle(
-      ({ x, y }) => document.elementFromPoint(x, y),
-      start,
-    )
-  ).asElement();
-  if (target === null) {
-    throw new Error("nothing is drawn under the finger");
-  }
-  let reached = 0;
-  const send = (type: string) =>
-    target.dispatchEvent(type, {
-      ...TOUCH,
-      clientX: start.x + reached,
-      clientY: start.y,
-    });
-  await send("pointerdown");
-  return {
-    slide: async (by) => {
-      const from = reached;
-      for (let step = 1; step <= FINGER_STEPS; step += 1) {
-        reached = from + (by * step) / FINGER_STEPS;
-        await send("pointermove");
-      }
-    },
-    lift: () => send("pointerup"),
-  };
-}
-
 async function spotClearOfControls(page: Page): Promise<Point> {
   return page.getByRole("main").evaluate((main, clearOfEdges) => {
     const shown = main.getBoundingClientRect();
@@ -356,10 +282,9 @@ async function spotClearOfControls(page: Page): Promise<Point> {
 }
 
 async function fingerDown(page: Page, browserName: string): Promise<Finger> {
-  const start = await spotClearOfControls(page);
-  return browserName === "chromium"
-    ? cdpFinger(page, start)
-    : dispatchedFinger(page, start);
+  return fingerOn(page, browserName, await spotClearOfControls(page), {
+    steps: FINGER_STEPS,
+  });
 }
 
 async function drewTwoFrames(page: Page): Promise<void> {
@@ -388,7 +313,7 @@ async function swipeRecording(
 ): Promise<Recording> {
   await page.evaluate(recordFramesOf, arriving);
   const finger = await fingerDown(page, browserName);
-  await finger.slide(by);
+  await finger.to(by);
   await expect(
     page
       .locator(`[data-tab-page="${arriving}"]`)
@@ -397,7 +322,7 @@ async function swipeRecording(
   ).toBeAttached();
   await drewTwoFrames(page);
   reads.isHolding = true;
-  await finger.lift();
+  await finger.release();
   await expectChosen(page, lands);
   await expect(page.locator("[data-swiping]")).toHaveCount(0);
   for (let frame = 0; frame < FRAMES_WHILE_HELD; frame += 1) {
@@ -407,48 +332,20 @@ async function swipeRecording(
   return framesUntilQuiet(page);
 }
 
-async function expectChosen(page: Page, name: string): Promise<void> {
-  await expect(
-    page
-      .getByRole("tablist", { name: "Categories" })
-      .getByRole("tab", { name }),
-  ).toHaveAttribute("aria-selected", "true");
-}
-
-async function openLibrary(page: Page): Promise<void> {
-  await page.goto("/");
-  await expect(page.getByRole("list", { name: "Series" })).toBeVisible();
-}
-
 async function chooseTab(page: Page, name: string): Promise<void> {
-  await page
-    .getByRole("tablist", { name: "Categories" })
-    .getByRole("tab", { name })
-    .click();
+  await chosenTab(page, name).click();
   await expectChosen(page, name);
 }
 
 async function scrollLibraryTo(page: Page, top: number): Promise<void> {
-  await page.getByRole("main").evaluate((main, to) => {
-    main.scrollTo({ top: to });
-  }, top);
-  await expect
-    .poll(() => page.getByRole("main").evaluate((main) => main.scrollTop))
-    .toBeGreaterThan(0);
+  await scrollTo(page, top);
+  await expect.poll(() => scrolledBy(page)).toBeGreaterThan(0);
 }
 
 function expectLandedWhereDrawn(recording: Recording): void {
   expect(
     jumpsAfter(lastDraggedFrame(recording), framesAfterLifting(recording)),
   ).toEqual([]);
-}
-
-function skipUnlessPhone(page: Page, hasTouch: boolean | undefined): void {
-  test.skip(hasTouch !== true, "a finger swipes");
-  test.skip(
-    viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-    "only phones draw the page beside",
-  );
 }
 
 test.beforeEach(() => {
@@ -510,9 +407,9 @@ test.describe("landing a swipe between category tabs on a phone", () => {
       await page.evaluate(recordFramesOf, "all");
       const finger = await fingerDown(page, browserName);
 
-      await finger.slide(-SHORT_DRAG_PX);
+      await finger.to(-SHORT_DRAG_PX);
       await page.waitForTimeout(RESTING_MS);
-      await finger.lift();
+      await finger.release();
       const recording = await framesUntilQuiet(page);
 
       await expectChosen(page, "All");
