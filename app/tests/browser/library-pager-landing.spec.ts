@@ -5,7 +5,12 @@ import {
   type LibraryCategory,
   type Platform,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
+import {
+  commandsAsked,
+  emitFakeEvent,
+  type FakeBackend,
+  type FakeChannel,
+} from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -39,6 +44,7 @@ const SHORT_DRAG_PX = 40;
 const FINGER_STEPS = 6;
 const RESTING_MS = 150;
 const SCROLLED_PX = 1500;
+const DEEPLY_SCROLLED_PX = 4500;
 const SCROLLED_A_LITTLE_PX = 40;
 const STILL_PX = 1;
 const FRAMES_WHILE_HELD = 10;
@@ -304,22 +310,27 @@ interface Swipe {
   readonly arriving: string;
   readonly by: number;
   readonly lands: string;
+  readonly waitsForContent?: boolean;
 }
 
 async function swipeRecording(
   page: Page,
   browserName: string,
-  { arriving, by, lands }: Swipe,
+  { arriving, by, lands, waitsForContent = true }: Swipe,
 ): Promise<Recording> {
   await page.evaluate(recordFramesOf, arriving);
   const finger = await fingerDown(page, browserName);
   await finger.to(by);
-  await expect(
-    page
-      .locator(`[data-tab-page="${arriving}"]`)
-      .locator("a[href^='/series/'], [data-slot='empty-title']")
-      .first(),
-  ).toBeAttached();
+  const arrivingPage = page.locator(`[data-tab-page="${arriving}"]`);
+  if (waitsForContent) {
+    await expect(
+      arrivingPage
+        .locator("a[href^='/series/'], [data-slot='empty-title']")
+        .first(),
+    ).toBeAttached();
+  } else {
+    await expect(arrivingPage).toBeVisible();
+  }
   await drewTwoFrames(page);
   reads.isHolding = true;
   await finger.release();
@@ -454,6 +465,96 @@ test.describe("landing a swipe between category tabs on a phone", () => {
         expectLandedWhereDrawn(back);
       });
     }
+  });
+
+  test.describe("returning to a tab that lost series", () => {
+    const library = { ...BOTH_LONG };
+    test.use({ backend: backendWith(library, { showsContinueRow: false }) });
+
+    for (const remaining of [5, 0]) {
+      test(`lands where drawn after the tab shrinks to ${String(remaining)} series`, async ({
+        page,
+        browserName,
+      }, testInfo) => {
+        skipUnlessPhone(page, testInfo.project.use.hasTouch);
+        library.manga = BOTH_LONG.manga;
+        await openLibrary(page);
+        await chooseTab(page, "Manga");
+        await scrollTo(page, SCROLLED_PX);
+        await expect.poll(() => scrolledBy(page)).toBe(SCROLLED_PX);
+        await chooseTab(page, "All");
+
+        library.manga = sampleSeries(remaining, 1001);
+        await emitFakeEvent(page, "library-changed");
+        const beside = page.locator('[data-tab-page="manga"]');
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await drewTwoFrames(page);
+
+        const back = await swipeRecording(page, browserName, {
+          arriving: "manga",
+          by: -SWIPE_PX,
+          lands: "Manga",
+          waitsForContent: remaining === 0,
+        });
+
+        expectLandedWhereDrawn(back);
+        await expect(beside.locator("a[href^='/series/']")).toHaveCount(
+          remaining,
+        );
+      });
+    }
+  });
+
+  test.describe("returning to a tab while its series are loading", () => {
+    const counts: HeldReads = { isHolding: false, waiting: [] };
+    const backend = backendWith(BOTH_LONG, { showsContinueRow: false });
+
+    test.use({
+      backend: {
+        ...backend,
+        librarySeriesCount: async (filter) => {
+          await answerOnceReleased(counts);
+          return backend.librarySeriesCount(filter);
+        },
+      },
+    });
+
+    test("lands at the kept place after a fresh load with the count still pending", async ({
+      page,
+    }, testInfo) => {
+      skipUnlessPhone(page, testInfo.project.use.hasTouch);
+      await openLibrary(page);
+      await expect
+        .poll(() =>
+          page
+            .getByRole("main")
+            .evaluate((main) => main.scrollHeight - main.clientHeight),
+        )
+        .toBeGreaterThanOrEqual(DEEPLY_SCROLLED_PX);
+      await scrollTo(page, DEEPLY_SCROLLED_PX);
+      await expect.poll(() => scrolledBy(page)).toBe(DEEPLY_SCROLLED_PX);
+      await chooseTab(page, "Comics");
+      const all = page.locator('[data-tab-page="all"]');
+      await expect(all).toHaveCount(0);
+
+      reads.isHolding = true;
+      counts.isHolding = true;
+      await chooseTab(page, "Manga");
+      await expect.poll(() => counts.waiting.length).toBeGreaterThan(0);
+      await chooseTab(page, "All");
+      await expect(all).toHaveCount(0);
+      await drewTwoFrames(page);
+      releaseEvery(reads);
+
+      await expect(all).toBeVisible();
+      await drewTwoFrames(page);
+      await drewTwoFrames(page);
+      releaseEvery(counts);
+
+      await expect.poll(() => scrolledBy(page)).toBe(DEEPLY_SCROLLED_PX);
+    });
   });
 
   test.describe("with the Continue reading row on", () => {

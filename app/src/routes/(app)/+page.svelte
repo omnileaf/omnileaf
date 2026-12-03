@@ -115,7 +115,7 @@
   } from "#lib/library/library-tabs.ts";
   import { countOf, type TabPage } from "#lib/library/tab-page.svelte.ts";
   import { TabPages } from "#lib/library/tab-pages.svelte.ts";
-  import { PagerPlace, topWithin } from "#lib/library/pager-place.svelte.ts";
+  import { PagerPlace } from "#lib/library/pager-place.svelte.ts";
   import { UnfilteredCounts } from "#lib/library/unfiltered-counts.svelte.ts";
   import FastScroll from "#lib/library/FastScroll.svelte";
   import NoMatches from "#lib/library/NoMatches.svelte";
@@ -331,7 +331,6 @@
       key,
       page,
       offset: at - chosenAt,
-      landingTop: pages.scroll.landingTop(key, pagerPlace.top),
     }));
   });
   const library = $derived(chosenPage.series);
@@ -1030,13 +1029,8 @@
     }
   }
 
-  let pager = $state<HTMLElement | null>(null);
   let stopHoldingScroll: (() => void) | undefined;
   $effect(() => () => stopHoldingScroll?.());
-
-  function coversTopIn(main: HTMLElement): number {
-    return pager === null ? 0 : topWithin(main, pager);
-  }
 
   $effect(() => {
     if (isMac && tabsShown) {
@@ -1057,16 +1051,36 @@
       main?.scrollTo({ top: 0 });
       return;
     }
-    pages.scroll.remember(
-      chosenTabKey,
-      Math.max(0, main.scrollTop - coversTopIn(main)),
-    );
+    if (pagerPlace.track !== null) {
+      pages.scroll.remember(
+        chosenTabKey,
+        Math.max(0, main.scrollTop - pagerPlace.topNow()),
+      );
+    }
+    const wasDrawn =
+      pagerPlace.heightOf(chosen) !== undefined &&
+      pages.held.some(
+        ({ key, page }) => key === chosen && page.series.list.kind === "loaded",
+      );
+    const leavingList = library.list;
     tab.choose(chosen);
     void tick().then(() => {
-      stopHoldingScroll = holdScrollTop(
-        main,
-        pages.scroll.landingTop(chosen, coversTopIn(main)),
-      );
+      if (chosenTabKey === chosen) {
+        stopHoldingScroll = holdScrollTop(main, () => {
+          const current = library.list;
+          const canClamp =
+            wasDrawn ||
+            (current !== leavingList &&
+              current.kind === "loaded" &&
+              current.isComplete);
+          return pages.scroll.landingTop(chosen, {
+            top: pagerPlace.topNow(),
+            room: pagerPlace.room,
+            pageHeight: canClamp ? pagerPlace.heightNow(chosen) : undefined,
+            isEmpty: emptyCause !== undefined,
+          });
+        });
+      }
     });
   }
 
@@ -1650,7 +1664,7 @@
         canStep: (step) => tabBeside(step) !== undefined,
         settlesSmoothly: () =>
           pagesBesideChosen > 0 && animations.moves("navigation"),
-        track: () => pager,
+        track: () => pagerPlace.track,
         stride: PAGE_STRIDE,
       })}
     class={[
@@ -1758,8 +1772,8 @@
           ]}
         >
           <div
-            bind:this={pager}
-            {@attach pagerPlace.follow}
+            bind:this={pagerPlace.track}
+            {@attach isPaging && pagerPlace.follow}
             class={[
               "relative flex-1",
               (isPaging || emptyCause !== undefined) && "flex flex-col",
@@ -1769,6 +1783,14 @@
               {#each pagerSlots as slot (slot.key)}
                 {@const isChosen = slot.offset === 0}
                 {@const cause = emptyCauseOn(slot.key)}
+                {@const landingTop = isChosen
+                  ? 0
+                  : pages.scroll.landingTop(slot.key, {
+                      top: pagerPlace.top,
+                      room: pagerPlace.room,
+                      pageHeight: pagerPlace.heightOf(slot.key),
+                      isEmpty: cause !== undefined,
+                    })}
                 <div
                   inert={!isChosen}
                   aria-hidden={isChosen ? undefined : "true"}
@@ -1783,13 +1805,14 @@
                 >
                   <div class="flex flex-1 flex-col">
                     <div
+                      {@attach pagerPlace.followPage(slot.key)}
                       class={[
                         PAGE_INSET,
                         cause !== undefined && "flex flex-1 flex-col",
                       ]}
                       style:translate={isChosen
                         ? undefined
-                        : `0 ${String(pagerPlace.shiftToLanding(slot.landingTop))}px`}
+                        : `0 ${String(pagerPlace.shiftToLanding(landingTop))}px`}
                       style:min-block-size={isChosen || cause === undefined
                         ? undefined
                         : `${String(pagerPlace.room)}px`}

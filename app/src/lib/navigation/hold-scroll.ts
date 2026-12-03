@@ -41,8 +41,12 @@ function holdWhileContentResizes(
   return stop;
 }
 
-export function holdScrollTop(screen: HTMLElement, top: number): () => void {
+export function holdScrollTop(
+  screen: HTMLElement,
+  landingTop: number | (() => number),
+): () => void {
   return holdWhileContentResizes(screen, (stop) => {
+    const top = typeof landingTop === "number" ? landingTop : landingTop();
     screen.scrollTop = top;
     if (screen.scrollTop >= top - SCROLL_SLACK_PX) {
       stop();

@@ -91,3 +91,35 @@ test("shifts a page beside by the distance between this scroll and the one it la
   expect(shift).toBe(SCROLLED_PX - LANDS_AT_PX);
   stop();
 });
+
+test("reads a new top before the observers run and keeps it while the pager is absent", () => {
+  const { above, pager } = screenWithAPager();
+  const place = new PagerPlace();
+  place.track = pager;
+  above.style.blockSize = `${String(ABOVE_PX + GROWN_PX)}px`;
+
+  const liveTop = place.topNow();
+  pager.remove();
+  place.track = null;
+
+  expect(liveTop).toBe(PADDING_PX + ABOVE_PX + GROWN_PX);
+  expect(place.topNow()).toBe(liveTop);
+});
+
+test("measures a page's own height through resizes and ignores its translation", async () => {
+  const { pager } = screenWithAPager();
+  const slot = document.createElement("div");
+  slot.style.blockSize = `${String(ABOVE_PX)}px`;
+  slot.style.translate = `0 ${String(-SCROLLED_PX)}px`;
+  pager.append(slot);
+  const place = new PagerPlace();
+  const stop = place.followPage("manga")(slot);
+  await expect.poll(() => place.heightOf("manga")).toBe(ABOVE_PX);
+
+  slot.style.blockSize = `${String(GROWN_PX)}px`;
+
+  expect(place.heightNow("manga")).toBe(GROWN_PX);
+  await expect.poll(() => place.heightOf("manga")).toBe(GROWN_PX);
+  stop?.();
+  expect(place.heightOf("manga")).toBeUndefined();
+});

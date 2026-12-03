@@ -1,3 +1,10 @@
+interface Landing {
+  readonly top: number;
+  readonly room: number;
+  readonly pageHeight: number | undefined;
+  readonly isEmpty: boolean;
+}
+
 export class TabScroll {
   readonly #tops: Map<string, number>;
 
@@ -13,9 +20,14 @@ export class TabScroll {
     return this.#tops.get(tab) ?? 0;
   }
 
-  landingTop(tab: string, coversTop: number): number {
+  landingTop(tab: string, { top, room, pageHeight, isEmpty }: Landing): number {
     const left = this.recall(tab);
-    return left === 0 ? 0 : coversTop + left;
+    if (left === 0 || isEmpty) {
+      return 0;
+    }
+    return pageHeight === undefined
+      ? top + left
+      : Math.min(top + left, Math.max(0, pageHeight - room));
   }
 
   kept(): ReadonlyMap<string, number> {
