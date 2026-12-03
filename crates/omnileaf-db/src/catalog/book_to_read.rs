@@ -16,7 +16,7 @@ use crate::{
 const BOOK_TO_READ: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
         library_root.tree_name, library_root.tree_place, book_file.location, book.title, series.id AS series_id, series.title AS series_title,
-        book_file.id AS file_id, book_file.rev,
+        book_file.id AS file_id, book_file.rev, book_file.size_bytes, book_file.modified_at_ms,
         book_state.is_read, book_state.is_started, book_state.position_page, book.page_count
     FROM book
     JOIN series ON series.local_id = book.series_local_id
@@ -36,6 +36,7 @@ pub struct BookToRead {
     /// The book's first file, which its pages are read from.
     pub file: BookFileId,
     pub rev: u32,
+    pub file_stamp: Option<(u64, i64)>,
     pub root: RootLocator,
     pub location: PathBuf,
     pub reading: BookReading,
@@ -59,6 +60,7 @@ fn stored_book(book: BookId, row: &Row<'_>) -> rusqlite::Result<BookToRead> {
         series_title: row.get("series_title")?,
         file: BookFileId(row.get("file_id")?),
         rev: row.get("rev")?,
+        file_stamp: Some((row.get("size_bytes")?, row.get("modified_at_ms")?)),
         root: stored_locator(row, ROOT_LOCATOR_KIND_COLUMN)?,
         location: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
         reading: stored_reading(row)?,

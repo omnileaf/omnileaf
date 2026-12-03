@@ -301,7 +301,7 @@ fn write_cbz(series: &Path, title: &str, archive: &[u8]) {
 fn extension_of(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         ".jpg"
-    } else if bytes.starts_with(&[0xFF, 0x0A]) {
+    } else if bytes.starts_with(&[0xFF, 0x0A]) || bytes.starts_with(b"\x00\x00\x00\x0cJXL ") {
         ".jxl"
     } else {
         ".png"
@@ -684,6 +684,92 @@ async fn reads_the_sizes_of_the_pages_far_from_the_start_after_the_book_opens() 
     assert_eq!(again.pages[FAR_PAGE].size, Some(SPREAD));
     assert!(again.pages.iter().all(|page| page.size.is_some()));
     assert_eq!(after_a_restart.pages, again.pages);
+}
+
+#[tokio::test]
+async fn finishes_and_keeps_solid_cb7_sizes_when_the_book_is_reopened() {
+    const LONG_BOOK: u32 = 12;
+    const DEEP_HEADER: usize = 8;
+    const MISSING_HEADER: usize = 9;
+    const AFTER_MISSING: usize = 10;
+    const JPEG_PREFIX: usize = 2;
+    const APP_MARKER: [u8; 2] = [0xFF, 0xEF];
+    const METADATA_LENGTH: u16 = 48 * 1024;
+
+    let mut pages: Vec<_> = (0..LONG_BOOK)
+        .map(|index| page_jpeg(SEED, index, PageShape::Portrait).unwrap())
+        .collect();
+    let mut metadata = APP_MARKER.to_vec();
+    metadata.extend(METADATA_LENGTH.to_be_bytes());
+    metadata.resize(APP_MARKER.len() + usize::from(METADATA_LENGTH), 0);
+    let mut spread = page_jpeg(SEED, 8, PageShape::Spread).unwrap();
+    spread.splice(JPEG_PREFIX..JPEG_PREFIX, metadata);
+    assert!(omnileaf_imaging::page_size(&spread[..32 * 1024]).is_err());
+    pages[DEEP_HEADER] = spread;
+    pages[MISSING_HEADER].clear();
+    let reader = Reader::with_solid_cb7("solid-cb7-sizes", &pages).await;
+
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let response = reader.page(&first, AFTER_MISSING).await;
+    let again = reader.open(NOTHING_UNDECODABLE).await;
+    let after_a_restart = reader
+        .fresh_router()
+        .open_book(&reader.library, first.id, NOTHING_UNDECODABLE)
+        .await
+        .unwrap();
+
+    assert_eq!(first.pages[DEEP_HEADER].size, None);
+    assert_eq!(response, served("image/jpeg", pages[AFTER_MISSING].clone()));
+    assert_eq!(again.pages[DEEP_HEADER].size, Some(SPREAD));
+    assert_eq!(again.pages[MISSING_HEADER].size, None);
+    assert_eq!(again.pages[AFTER_MISSING].size, Some(PORTRAIT));
+    assert_eq!(after_a_restart.pages, again.pages);
+}
+
+#[tokio::test]
+async fn finds_the_size_of_a_deferred_jxl_after_its_full_header_can_be_read() {
+    const FAR_PAGE: usize = 8;
+    const INITIAL_PROBE: usize = 32 * 1024;
+    const JXL_SIGNATURE: &[u8] = b"\x00\x00\x00\x0cJXL \r\n\x87\n";
+    const JXL_TYPE: &[u8] = b"\x00\x00\x00\x14ftypjxl \0\0\0\0jxl ";
+    const CODESTREAM_START: usize = 65_535;
+    const BOX_HEADER: usize = 8;
+    const JXL_SIZE: PageDimensions = PageDimensions {
+        width: 16,
+        height: 24,
+    };
+
+    let mut jxl = [JXL_SIGNATURE, JXL_TYPE].concat();
+    let free = CODESTREAM_START - BOX_HEADER - jxl.len();
+    jxl.extend(u32::try_from(free).unwrap().to_be_bytes());
+    jxl.extend(b"free");
+    jxl.resize(CODESTREAM_START - BOX_HEADER, 0);
+    jxl.extend(
+        u32::try_from(BOX_HEADER + INK_OVER_PAPER_JXL.len())
+            .unwrap()
+            .to_be_bytes(),
+    );
+    jxl.extend(b"jxlc");
+    jxl.extend(INK_OVER_PAPER_JXL);
+    assert!(matches!(
+        page_size(&jxl[..INITIAL_PROBE]),
+        Err(omnileaf_imaging::ImagingError::Truncated)
+    ));
+    assert!(matches!(
+        page_size(&jxl[..INITIAL_PROBE * 2]),
+        Err(omnileaf_imaging::ImagingError::UnreadableHeader)
+    ));
+    let mut pages: Vec<_> = (0..=FAR_PAGE)
+        .map(|index| page_jpeg(SEED, u32::try_from(index).unwrap(), PageShape::Portrait).unwrap())
+        .collect();
+    pages[FAR_PAGE] = jxl;
+    let reader = Reader::with_solid_cb7("solid-cb7-deferred-jxl", &pages).await;
+
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let reopened = reader.open(NOTHING_UNDECODABLE).await;
+
+    assert_eq!(first.pages[FAR_PAGE].size, None);
+    assert_eq!(reopened.pages[FAR_PAGE].size, Some(JXL_SIZE));
 }
 
 #[tokio::test]

@@ -1,17 +1,18 @@
 use std::{
     collections::{BTreeMap, HashMap},
     fs::File,
-    io::{self, Read},
+    io::{self, Read, Seek, SeekFrom},
     ops::{ControlFlow, Range},
-    path::{Path, PathBuf},
+    path::Path,
     ptr,
+    sync::Arc,
 };
 
 use omnileaf_sync_proto::{Fingerprint, ImageEntry};
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Coder, EncoderMethod, Password};
 
 use crate::{
-    FormatError, Limits, Page,
+    FileVersion, FormatError, Limits, Page,
     block_reader::BlockReader,
     book::in_reading_order,
     entries::{is_contained_page, is_fingerprinted_image},
@@ -23,6 +24,7 @@ use crate::{
 
 const MIB: u64 = 1024 * 1024;
 const SINGLE_THREAD: u32 = 1;
+const BYTES_PER_CANCEL_CHECK: usize = 64 * 1024;
 const LZMA_DICTIONARY: Range<usize> = 1..5;
 const LZMA2_LARGEST_DICTIONARY_CODE: u8 = 40;
 const LZMA2_DICTIONARY_SHIFT: u8 = 11;
@@ -49,19 +51,24 @@ type Source = BlockReader<File>;
 
 #[derive(Debug)]
 pub struct SevenZipBook {
-    path: PathBuf,
+    path: Arc<Path>,
     source: Source,
-    archive: Box<Archive>,
-    pages: Vec<Page>,
-    entries: Vec<usize>,
+    archive: Arc<Archive>,
+    pages: Arc<[Page]>,
+    entries: Arc<[usize]>,
     limits: Limits,
+    largest_dictionary: u64,
+    version: Option<FileVersion>,
 }
 
 impl SevenZipBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+        let version = FileVersion::from_open_file(&file).map_err(read_failed(path))?;
         let (source, archive) = read_archive(file, path, limits)?;
+        let mut largest_dictionary = 0;
         for block in 0..archive.blocks.len() {
-            check_block(path, &archive, block, limits)?;
+            largest_dictionary =
+                largest_dictionary.max(check_block(path, &archive, block, limits)?);
         }
         let mut found = Vec::new();
         let mut total: u64 = 0;
@@ -96,12 +103,14 @@ impl SevenZipBook {
         }
         let (pages, entries) = in_reading_order(found);
         Ok(Self {
-            path: path.to_owned(),
+            path: path.into(),
             source,
-            archive: Box::new(archive),
-            pages,
-            entries,
+            archive: Arc::new(archive),
+            pages: pages.into(),
+            entries: entries.into(),
             limits: *limits,
+            largest_dictionary,
+            version,
         })
     }
 
@@ -126,7 +135,7 @@ impl SevenZipBook {
         self.read_entry(file, |contents| read_within(contents, COMIC_INFO_LIMIT))?
             .map(Some)
             .ok_or_else(|| FormatError::ComicInfoTooLarge {
-                path: self.path.clone(),
+                path: self.path.to_path_buf(),
                 limit: COMIC_INFO_LIMIT,
             })
     }
@@ -135,42 +144,134 @@ impl SevenZipBook {
     pub(crate) fn read_page(&mut self, index: usize) -> Result<Vec<u8>, FormatError> {
         let Some(&file) = self.entries.get(index) else {
             return Err(FormatError::NoSuchPage {
-                path: self.path.clone(),
+                path: self.path.to_path_buf(),
                 index,
             });
         };
         let limit = self.limits.max_page_bytes;
         self.read_entry(file, |contents| read_within(contents, limit))?
-            .ok_or_else(|| self.page_too_large(index))
+            .ok_or_else(|| page_too_large(&self.path, &self.pages, index, limit))
     }
 
-    /// A solid block decodes only from its start, so each block's pages are read in one pass in the order it stores them.
+    #[must_use]
+    pub fn file_version(&self) -> Option<&FileVersion> {
+        self.version.as_ref()
+    }
+
+    pub(crate) fn is_solid(&self) -> bool {
+        self.archive.is_solid
+    }
+
+    pub(crate) fn can_fork_for_scan(&self) -> bool {
+        self.fits_concurrent_scan(MAX_DICTIONARY_BYTES)
+    }
+
+    fn fits_concurrent_scan(&self, dictionary_budget: u64) -> bool {
+        self.archive.is_solid && self.largest_dictionary <= dictionary_budget / 2
+    }
+
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            path: Arc::clone(&self.path),
+            source: self.source.fork(),
+            archive: Arc::clone(&self.archive),
+            pages: Arc::clone(&self.pages),
+            entries: Arc::clone(&self.entries),
+            limits: self.limits,
+            largest_dictionary: self.largest_dictionary,
+            version: self.version.clone(),
+        }
+    }
+
     pub(crate) fn read_every_page(
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,
     ) -> Result<(), FormatError> {
+        let limit = self.limits.max_page_bytes;
+        let path = Arc::clone(&self.path);
+        let names = Arc::clone(&self.pages);
+        match self.read_page_streams(
+            || false,
+            |entry| {
+                let (page, contents) = match entry {
+                    Ok(entry) => entry,
+                    Err(error) => return ControlFlow::Break(Err(error)),
+                };
+                let bytes = match read_within(contents, limit) {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => {
+                        return ControlFlow::Break(Err(page_too_large(&path, &names, page, limit)));
+                    }
+                    Err(error) => return ControlFlow::Break(Err(corrupt(&path, error.into()))),
+                };
+                match read(page, bytes) {
+                    ControlFlow::Continue(()) => ControlFlow::Continue(()),
+                    ControlFlow::Break(()) => ControlFlow::Break(Ok(())),
+                }
+            },
+        ) {
+            ControlFlow::Continue(()) => Ok(()),
+            ControlFlow::Break(outcome) => outcome,
+        }
+    }
+
+    /// Within a solid block, page streams arrive in stored order and carry their reading-order indices.
+    pub fn read_page_streams<B>(
+        &mut self,
+        cancelled: impl Fn() -> bool,
+        mut read: impl FnMut(Result<(usize, &mut dyn Read), FormatError>) -> ControlFlow<B>,
+    ) -> ControlFlow<B> {
+        let archive = &self.archive;
         let mut blocks: BTreeMap<usize, HashMap<*const ArchiveEntry, usize>> = BTreeMap::new();
         for (page, &file) in self.entries.iter().enumerate() {
-            match (self.block_of(file), self.archive.files.get(file)) {
+            match (self.block_of(file), archive.files.get(file)) {
                 (Some(block), Some(entry)) => {
                     blocks
                         .entry(block)
                         .or_default()
                         .insert(ptr::from_ref(entry), page);
                 }
-                _ => {
-                    if read(page, Vec::new()).is_break() {
-                        return Ok(());
+                _ if cancelled() => return ControlFlow::Continue(()),
+                _ => read(Ok((page, &mut io::empty())))?,
+            }
+        }
+        let mut source = CancellableReader::new(&mut self.source, &cancelled);
+        let password = Password::empty();
+        for (block, pages) in blocks {
+            if cancelled() {
+                break;
+            }
+            let mut unread = pages.len();
+            let mut stopped = None;
+            let outcome = BlockDecoder::new(SINGLE_THREAD, block, archive, &password, &mut source)
+                .for_each_entries(&mut |entry, contents| {
+                    if cancelled() {
+                        return Ok(false);
                     }
-                }
+                    let mut contents = CancellableReader::new(contents, &cancelled);
+                    if let Some(&page) = pages.get(&ptr::from_ref(entry)) {
+                        if let ControlFlow::Break(outcome) = read(Ok((page, &mut contents))) {
+                            stopped = Some(outcome);
+                            return Ok(false);
+                        }
+                        unread -= 1;
+                    }
+                    if unread == 0 {
+                        return Ok(false);
+                    }
+                    io::copy(&mut contents, &mut io::sink())?;
+                    Ok(true)
+                });
+            if let Some(outcome) = stopped {
+                return ControlFlow::Break(outcome);
+            }
+            if let Err(error) = outcome
+                && !cancelled()
+            {
+                read(Err(corrupt(&self.path, error)))?;
             }
         }
-        for (&block, pages) in &blocks {
-            if self.read_block_pages(block, pages, &mut read)?.is_break() {
-                return Ok(());
-            }
-        }
-        Ok(())
+        ControlFlow::Continue(())
     }
 
     pub(crate) fn read_page_start(
@@ -180,7 +281,7 @@ impl SevenZipBook {
     ) -> Result<Vec<u8>, FormatError> {
         let Some(&file) = self.entries.get(index) else {
             return Err(FormatError::NoSuchPage {
-                path: self.path.clone(),
+                path: self.path.to_path_buf(),
                 index,
             });
         };
@@ -223,43 +324,6 @@ impl SevenZipBook {
             .map_err(|source| corrupt(&self.path, source))
     }
 
-    fn read_block_pages(
-        &mut self,
-        block: usize,
-        pages: &HashMap<*const ArchiveEntry, usize>,
-        read: &mut impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,
-    ) -> Result<ControlFlow<()>, FormatError> {
-        let limit = self.limits.max_page_bytes;
-        let mut unread = pages.len();
-        let mut outcome = Ok(ControlFlow::Continue(()));
-        let password = Password::empty();
-        BlockDecoder::new(
-            SINGLE_THREAD,
-            block,
-            &self.archive,
-            &password,
-            &mut self.source,
-        )
-        .for_each_entries(&mut |entry, contents| {
-            let Some(&page) = pages.get(&ptr::from_ref(entry)) else {
-                io::copy(contents, &mut io::sink())?;
-                return Ok(true);
-            };
-            let Some(bytes) = read_within(contents, limit)? else {
-                outcome = Err(page);
-                return Ok(false);
-            };
-            unread = unread.saturating_sub(1);
-            if read(page, bytes).is_break() {
-                outcome = Ok(ControlFlow::Break(()));
-                return Ok(false);
-            }
-            Ok(unread > 0)
-        })
-        .map_err(|source| corrupt(&self.path, source))?;
-        outcome.map_err(|page| self.page_too_large(page))
-    }
-
     fn block_of(&self, file: usize) -> Option<usize> {
         self.archive
             .stream_map
@@ -268,17 +332,54 @@ impl SevenZipBook {
             .copied()
             .flatten()
     }
+}
 
-    fn page_too_large(&self, index: usize) -> FormatError {
-        FormatError::PageTooLarge {
-            path: self.path.clone(),
-            name: self
-                .pages
-                .get(index)
-                .map(|page| page.name.clone())
-                .unwrap_or_default(),
-            limit: self.limits.max_page_bytes,
+fn page_too_large(path: &Path, pages: &[Page], index: usize, limit: u64) -> FormatError {
+    FormatError::PageTooLarge {
+        path: path.to_path_buf(),
+        name: pages
+            .get(index)
+            .map(|page| page.name.clone())
+            .unwrap_or_default(),
+        limit,
+    }
+}
+
+struct CancellableReader<'a, R: ?Sized> {
+    source: &'a mut R,
+    cancelled: &'a dyn Fn() -> bool,
+    until_check: usize,
+}
+
+impl<'a, R: ?Sized> CancellableReader<'a, R> {
+    fn new(source: &'a mut R, cancelled: &'a dyn Fn() -> bool) -> Self {
+        Self {
+            source,
+            cancelled,
+            until_check: 0,
         }
+    }
+}
+
+impl<R: Read + ?Sized> Read for CancellableReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.until_check == 0 {
+            if (self.cancelled)() {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
+            self.until_check = BYTES_PER_CANCEL_CHECK;
+        }
+        let length = buf.len().min(self.until_check);
+        let (window, _) = buf.split_at_mut(length);
+        let count = self.source.read(window)?;
+        self.until_check -= count;
+        Ok(count)
+    }
+}
+
+impl<R: Seek> Seek for CancellableReader<'_, R> {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        self.source.seek(from)
     }
 }
 
@@ -350,9 +451,9 @@ fn check_block(
     archive: &Archive,
     index: usize,
     limits: &Limits,
-) -> Result<(), FormatError> {
+) -> Result<u64, FormatError> {
     let Some(block) = archive.blocks.get(index) else {
-        return Ok(());
+        return Ok(0);
     };
     let methods = || block.coders.iter().map(Coder::encoder_method_id);
     if methods().any(|method| method == EncoderMethod::ID_AES256_SHA256) {
@@ -402,7 +503,7 @@ fn check_block(
                 .unwrap_or_default(),
         });
     }
-    Ok(())
+    Ok(dictionary)
 }
 
 fn method_name(method: &[u8]) -> String {
@@ -458,6 +559,161 @@ fn needs_a_password(error: &sevenz_rust2::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use omnileaf_testkit::{ArchiveEntry as FixtureEntry, DrawnScan, Packing, ScratchFolder, cb7};
+
+    const SCAN_PAGES: u64 = 12;
+    const PROBE_BYTES: usize = 32 * 1024;
+    const SCAN: DrawnScan = DrawnScan {
+        width: 320,
+        height: 480,
+        seed: 0,
+        grain: 160,
+    };
+
+    fn packed_bytes_for_headers(count: u64) -> u64 {
+        let folder = ScratchFolder::new("solid-header-work");
+        let entries: Vec<_> = (0..count)
+            .map(|index| {
+                let bytes = DrawnScan {
+                    seed: index,
+                    ..SCAN
+                }
+                .to_jpeg(|_, _| [250; 3])
+                .unwrap();
+                assert!(bytes.len() > PROBE_BYTES);
+                FixtureEntry {
+                    name: format!("{index:03}.jpg"),
+                    bytes,
+                }
+            })
+            .collect();
+        let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
+        let mut book =
+            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        assert_eq!(book.archive.blocks.len(), 1);
+        let before = book.source.bytes_read();
+        let mut seen = Vec::new();
+
+        assert_eq!(
+            book.read_page_streams(
+                || false,
+                |entry| {
+                    let (index, contents) = entry.unwrap();
+                    let header = read_start(contents, u64::try_from(PROBE_BYTES).unwrap()).unwrap();
+                    assert_eq!(header, entries[index].bytes[..PROBE_BYTES]);
+                    seen.push(index);
+                    ControlFlow::<()>::Continue(())
+                }
+            ),
+            ControlFlow::Continue(())
+        );
+
+        assert_eq!(
+            seen,
+            (0..usize::try_from(count).unwrap()).collect::<Vec<_>>()
+        );
+        let packed = book.source.bytes_read() - before;
+        assert!(packed <= book.archive.pack_sizes().iter().sum());
+        packed
+    }
+
+    #[test]
+    fn doubling_a_solid_books_pages_roughly_doubles_the_decoder_input_for_headers() {
+        let single = packed_bytes_for_headers(SCAN_PAGES);
+        let double = packed_bytes_for_headers(2 * SCAN_PAGES);
+
+        assert!(
+            double <= single * 5 / 2,
+            "{single} packed bytes for {SCAN_PAGES} pages and {double} for {} pages",
+            2 * SCAN_PAGES
+        );
+    }
+
+    #[test]
+    fn checks_for_cancellation_while_draining_a_page_with_compressed_metadata() {
+        use std::cell::{Cell, RefCell};
+
+        use omnileaf_testkit::{PageShape, incompressible_bytes, page_jpeg};
+
+        const JPEG_PREFIX: usize = 2;
+        const APP_MARKER: [u8; 2] = [0xFF, 0xEF];
+        const SEGMENT_LENGTH: u16 = 16 * 1024;
+        const SEGMENTS: usize = 16;
+        const STOP_ON_CHECK: usize = 2;
+        const CANCEL_CHECK_BYTES: u64 = 64 * 1024;
+
+        let folder = ScratchFolder::new("solid-scan-cancel-drain");
+        let mut first = page_jpeg(3, 0, PageShape::Portrait).unwrap();
+        let mut metadata = APP_MARKER.to_vec();
+        metadata.extend(SEGMENT_LENGTH.to_be_bytes());
+        metadata.extend(incompressible_bytes(
+            3,
+            usize::from(SEGMENT_LENGTH) - size_of::<u16>(),
+        ));
+        first.splice(JPEG_PREFIX..JPEG_PREFIX, metadata.repeat(SEGMENTS));
+        let entries = [
+            FixtureEntry {
+                name: "1.jpg".to_owned(),
+                bytes: first,
+            },
+            FixtureEntry {
+                name: "2.jpg".to_owned(),
+                bytes: page_jpeg(7, 1, PageShape::Portrait).unwrap(),
+            },
+        ];
+        let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
+        let mut book =
+            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        assert!(book.archive.pack_sizes().iter().sum::<u64>() < CANCEL_CHECK_BYTES);
+        let visited = RefCell::new(Vec::new());
+        let checks = Cell::new(0);
+
+        let _: ControlFlow<()> = book.read_page_streams(
+            || {
+                if !visited.borrow().is_empty() {
+                    checks.set(checks.get() + 1);
+                }
+                checks.get() >= STOP_ON_CHECK
+            },
+            |entry| {
+                let (index, contents) = entry.unwrap();
+                contents.read_exact(&mut [0]).unwrap();
+                visited.borrow_mut().push(index);
+                ControlFlow::Continue(())
+            },
+        );
+
+        assert_eq!(visited.into_inner(), [0]);
+    }
+
+    #[test]
+    fn shares_the_dictionary_budget_between_requested_pages_and_the_solid_scan() {
+        let folder = ScratchFolder::new("solid-shared-dictionary-budget");
+        let image =
+            omnileaf_testkit::page_jpeg(7, 1, omnileaf_testkit::PageShape::Portrait).unwrap();
+        let entries = [
+            FixtureEntry {
+                name: "1.jpg".to_owned(),
+                bytes: image.clone(),
+            },
+            FixtureEntry {
+                name: "2.jpg".to_owned(),
+                bytes: image,
+            },
+        ];
+        let path = folder.write("book.cb7", &cb7(&entries, Packing::Solid).unwrap());
+        let book =
+            SevenZipBook::from_file(File::open(&path).unwrap(), &path, &Limits::default()).unwrap();
+        let dictionary: u64 = book.archive.blocks[0]
+            .coders
+            .iter()
+            .map(|coder| dictionary_bytes(coder.encoder_method_id(), coder.properties()))
+            .sum();
+
+        assert!(dictionary > 0);
+        assert!(book.fits_concurrent_scan(dictionary * 2));
+        assert!(!book.fits_concurrent_scan(dictionary * 2 - 1));
+    }
 
     #[test]
     fn reads_the_dictionary_size_lzma_and_lzma2_coders_declare() {

@@ -43,6 +43,13 @@ impl ResourceRouter {
         Ok(Self { thumbnails, pages })
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_pages(cache_folder: &Path, pages: Pages) -> Self {
+        let folder = cache_folder.join(THUMBNAIL_FOLDER).join(THUMBNAIL_VERSION);
+        let thumbnails = CoverThumbnails::open(folder, Arc::new(DecodePermits::new(1))).unwrap();
+        Self { thumbnails, pages }
+    }
+
     pub async fn cache_sizes(&self) -> CacheSizes {
         let (cached_pages_bytes, covers_bytes) =
             tokio::join!(self.pages.cached_bytes(), self.thumbnails.cached_bytes());

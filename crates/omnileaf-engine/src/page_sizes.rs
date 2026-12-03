@@ -1,18 +1,20 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
-    ops::Range,
+    io::{self, Read},
+    ops::{ControlFlow, Range},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use omnileaf_db::catalog::{BookFileId, PageDimensions};
-use omnileaf_formats::Book;
+use omnileaf_formats::{Book, FormatError, SevenZipBook};
 use omnileaf_imaging::{ImagingError, page_size};
 use tokio::sync::oneshot::{self, error::TryRecvError};
 
 use crate::{
     describe_error,
-    lane::Job,
-    open_books::{BookFileAt, OpenBook},
+    lane::{Job, JobQueue},
+    open_books::{BookFileAt, OpenBook, ScanStart, SizeScanMode},
 };
 
 /// Each page's size in reading order, unknown for a page whose header couldn't be read or wasn't yet.
@@ -21,6 +23,7 @@ pub(crate) type PageSizes = Vec<Option<PageDimensions>>;
 /// Enough of a page for its header to give its size, unless metadata comes first and pushes the header further in.
 const SIZE_PROBE_BYTES: u64 = 32 * 1024;
 const PAGES_KEPT_BEHIND: usize = 1;
+const IMMEDIATE_SCAN_ATTEMPTS: usize = 3;
 
 pub(crate) fn opening_window(start: usize, ahead: usize, page_count: usize) -> Range<usize> {
     let end = start
@@ -30,28 +33,71 @@ pub(crate) fn opening_window(start: usize, ahead: usize, page_count: usize) -> R
     start.saturating_sub(PAGES_KEPT_BEHIND).min(end)..end
 }
 
-pub(crate) fn probe_window(book: &mut Book, window: &Range<usize>) -> PageSizes {
-    (0..book.pages().len())
-        .map(|index| {
-            window
-                .contains(&index)
-                .then(|| probe_size(book, index))
-                .flatten()
-        })
-        .collect()
+#[derive(Clone)]
+pub(crate) struct SizeWindow {
+    range: Range<usize>,
+    failures: Vec<usize>,
+}
+
+impl SizeWindow {
+    pub(crate) fn len(&self) -> usize {
+        self.range.len().saturating_sub(self.failures.len())
+    }
+
+    fn contains(&self, index: usize) -> bool {
+        self.range.contains(&index) && !self.failures.contains(&index)
+    }
+}
+
+pub(crate) fn probe_window(book: &mut Book, window: Range<usize>) -> (PageSizes, SizeWindow) {
+    measure_window(book, window, &|| false)
+}
+
+fn measure_window(
+    book: &mut Book,
+    range: Range<usize>,
+    cancelled: &dyn Fn() -> bool,
+) -> (PageSizes, SizeWindow) {
+    let retry_failed_reads = book.is_solid_seven_zip();
+    let mut sizes = vec![None; book.pages().len()];
+    let mut failures = Vec::new();
+    for (index, size) in sizes
+        .iter_mut()
+        .enumerate()
+        .take(range.end)
+        .skip(range.start)
+    {
+        if cancelled() {
+            break;
+        }
+        match read_size(book, index) {
+            Ok(dimensions) => *size = Some(dimensions),
+            Err(error) => {
+                tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
+                if retry_failed_reads && matches!(error, ProbeError::Archive(_)) {
+                    failures.push(index);
+                }
+            }
+        }
+    }
+    (sizes, SizeWindow { range, failures })
 }
 
 pub(crate) fn probe_window_unless_cancelled(
     book: &mut Book,
-    window: &Range<usize>,
+    range: Range<usize>,
     cancelled: &dyn Fn() -> bool,
-) -> Option<PageSizes> {
+) -> Option<(PageSizes, SizeWindow)> {
+    if book.is_solid_seven_zip() {
+        let probes = measure_window(book, range, cancelled);
+        return (!cancelled()).then_some(probes);
+    }
     let mut sizes = vec![None; book.pages().len()];
     for (index, size) in sizes
         .iter_mut()
         .enumerate()
-        .take(window.end)
-        .skip(window.start)
+        .take(range.end)
+        .skip(range.start)
     {
         if cancelled() {
             return None;
@@ -63,7 +109,13 @@ pub(crate) fn probe_window_unless_cancelled(
             height: dimensions.height,
         });
     }
-    Some(sizes)
+    Some((
+        sizes,
+        SizeWindow {
+            range,
+            failures: Vec::new(),
+        },
+    ))
 }
 
 struct SizesBeingRead {
@@ -95,11 +147,11 @@ impl SizesBeingRead {
 pub(crate) fn one_size_read_per_page(
     opened: &OpenBook,
     sizes: PageSizes,
-    window: &Range<usize>,
+    window: &SizeWindow,
     done: oneshot::Sender<PageSizes>,
 ) -> Vec<Job> {
     let unread: Vec<usize> = (0..sizes.len())
-        .filter(|index| !window.contains(index))
+        .filter(|index| !window.contains(*index))
         .collect();
     let mut reading = SizesBeingRead {
         sizes,
@@ -127,18 +179,200 @@ pub(crate) fn one_size_read_per_page(
         .collect()
 }
 
+#[derive(Default)]
+pub(crate) struct SizeScan(pub(crate) Option<Job>);
+
+impl JobQueue for SizeScan {
+    fn next(&mut self) -> Option<Job> {
+        self.0.take()
+    }
+}
+
+#[cfg(test)]
+pub(crate) type SizeScanObserver = Arc<dyn Fn(usize) + Send + Sync>;
+
+pub(crate) struct SolidSizeScan {
+    pub(crate) sizes: PageSizes,
+    pub(crate) window: SizeWindow,
+    pub(crate) fill: PendingSizeScan,
+    #[cfg(test)]
+    pub(crate) observer: Option<SizeScanObserver>,
+}
+
+impl SolidSizeScan {
+    pub(crate) fn scan(self, opened: &OpenBook, is_left: impl Fn() -> bool) {
+        let Self {
+            sizes,
+            window,
+            fill,
+            #[cfg(test)]
+            observer,
+        } = self;
+        let cancelled = || fill.is_closed() || is_left() || opened.is_displaced();
+        if cancelled() {
+            return;
+        }
+        let mut probe = SizeProbe {
+            remaining: sizes.len().saturating_sub(window.len()),
+            seen: (0..sizes.len())
+                .map(|index| window.contains(index))
+                .collect(),
+            sizes,
+            #[cfg(test)]
+            observer,
+        };
+        let outcome = match opened.size_scan() {
+            Some(SizeScanMode::Concurrent) => {
+                let Some(mut scan) = opened.lock().solid_page_scan() else {
+                    return;
+                };
+                probe.read(&mut scan, cancelled)
+            }
+            Some(SizeScanMode::Exclusive(_)) => probe.read_exclusively(opened, cancelled),
+            None => return,
+        };
+        if outcome == ScanOutcome::Complete && !cancelled() {
+            fill.publish(probe.sizes);
+        }
+    }
+}
+
+struct SizeProbe {
+    sizes: PageSizes,
+    seen: Vec<bool>,
+    remaining: usize,
+    #[cfg(test)]
+    observer: Option<SizeScanObserver>,
+}
+
+#[derive(PartialEq, Eq)]
+enum ScanOutcome {
+    Complete,
+    Interrupted,
+    Incomplete,
+}
+
+impl SizeProbe {
+    fn read_exclusively(&mut self, opened: &OpenBook, cancelled: impl Fn() -> bool) -> ScanOutcome {
+        let Some(SizeScanMode::Exclusive(foreground)) = opened.size_scan() else {
+            return ScanOutcome::Incomplete;
+        };
+        let mut attempts = 0_usize;
+        loop {
+            let start = if attempts < IMMEDIATE_SCAN_ATTEMPTS {
+                ScanStart::WhenIdle
+            } else {
+                ScanStart::AfterQuiet
+            };
+            let Some(mut book) = opened.lock_for_exclusive_scan(start, &cancelled) else {
+                return ScanOutcome::Interrupted;
+            };
+            let Book::SevenZip(scan) = &mut *book else {
+                return ScanOutcome::Incomplete;
+            };
+            match self.read(scan, || cancelled() || foreground.is_wanted()) {
+                ScanOutcome::Interrupted => attempts = attempts.saturating_add(1),
+                outcome @ (ScanOutcome::Complete | ScanOutcome::Incomplete) => return outcome,
+            }
+        }
+    }
+
+    fn read(&mut self, scan: &mut SevenZipBook, cancelled: impl Fn() -> bool) -> ScanOutcome {
+        let was_cancelled = Cell::new(false);
+        let stop = || {
+            let stopping = was_cancelled.get() || cancelled();
+            was_cancelled.set(stopping);
+            stopping
+        };
+        let mut failed = false;
+        let _: ControlFlow<()> = scan.read_page_streams(stop, |read| {
+            match read {
+                Ok((index, contents)) => {
+                    if let Err(error) = self.read_header(index, contents) {
+                        failed = true;
+                        tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
+                    }
+                }
+                Err(error) => {
+                    failed = true;
+                    tracing::debug!(error = %describe_error(&error), "read a block of page sizes");
+                }
+            }
+            if self.remaining == 0 {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        if !failed && self.remaining == 0 {
+            ScanOutcome::Complete
+        } else if stop() {
+            ScanOutcome::Interrupted
+        } else {
+            ScanOutcome::Incomplete
+        }
+    }
+
+    fn read_header(&mut self, index: usize, contents: &mut dyn Read) -> Result<(), ProbeError> {
+        let Some((seen @ false, size)) = self.seen.get_mut(index).zip(self.sizes.get_mut(index))
+        else {
+            return Ok(());
+        };
+        *size = match probe_stream(contents) {
+            Ok(dimensions) => Some(dimensions),
+            Err(error @ ProbeError::Header(_)) => {
+                tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
+                None
+            }
+            Err(error @ (ProbeError::Read(_) | ProbeError::Archive(_))) => return Err(error),
+        };
+        *seen = true;
+        self.remaining -= 1;
+        #[cfg(test)]
+        if let Some(observer) = &self.observer {
+            observer(index);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+enum ProbeError {
+    #[error("read the page from its archive")]
+    Archive(#[from] FormatError),
+    #[error("read the page's header bytes")]
+    Read(#[from] io::Error),
+    #[error("find dimensions in the page's header")]
+    Header(#[from] ImagingError),
+}
+
+fn probe_stream(contents: &mut dyn Read) -> Result<PageDimensions, ProbeError> {
+    let mut bytes = Vec::new();
+    (&mut *contents)
+        .take(SIZE_PROBE_BYTES)
+        .read_to_end(&mut bytes)?;
+    let size = match page_size(&bytes) {
+        Err(ImagingError::Truncated) => {
+            contents.read_to_end(&mut bytes)?;
+            page_size(&bytes)?
+        }
+        result => result?,
+    };
+    Ok(PageDimensions {
+        width: size.width,
+        height: size.height,
+    })
+}
+
 fn probe_size(book: &mut Book, index: usize) -> Option<PageDimensions> {
     read_size(book, index)
         .inspect_err(|error| {
-            tracing::debug!(index, error = %describe_error(error.as_ref()), "read the size of a page");
+            tracing::debug!(index, error = %describe_error(error), "read the size of a page");
         })
         .ok()
 }
 
-fn read_size(
-    book: &mut Book,
-    index: usize,
-) -> Result<PageDimensions, Box<dyn std::error::Error + Send + Sync>> {
+fn read_size(book: &mut Book, index: usize) -> Result<PageDimensions, ProbeError> {
     let start = book.read_page_start(index, SIZE_PROBE_BYTES)?;
     let size = match page_size(&start) {
         Err(ImagingError::Truncated) => page_size(&book.read_page(index)?)?,
@@ -153,14 +387,86 @@ fn read_size(
 pub(crate) struct SizeFill {
     pub(crate) file: BookFileId,
     pub(crate) sizes: oneshot::Receiver<PageSizes>,
+    scan: Option<Arc<()>>,
 }
 
-#[derive(Default)]
-pub(crate) struct SizeFills(Mutex<HashMap<BookFileAt, SizeFill>>);
+#[derive(Clone, Default)]
+pub(crate) struct SizeFills(Arc<Mutex<HashMap<BookFileAt, SizeFill>>>);
+
+pub(crate) struct PendingSizeScan {
+    book: BookFileAt,
+    fills: SizeFills,
+    owner: Arc<()>,
+    done: Option<oneshot::Sender<PageSizes>>,
+}
+
+impl PendingSizeScan {
+    fn is_closed(&self) -> bool {
+        self.done.as_ref().is_none_or(oneshot::Sender::is_closed)
+    }
+
+    fn publish(mut self, sizes: PageSizes) {
+        if let Some(done) = self.done.take()
+            && done.send(sizes).is_err()
+        {
+            tracing::trace!("the router stopped waiting for a book's page sizes");
+        }
+    }
+}
+
+impl Drop for PendingSizeScan {
+    fn drop(&mut self) {
+        if self.done.is_some() {
+            let mut fills = self.fills.fills();
+            let owns_entry = fills
+                .get(&self.book)
+                .and_then(|fill| fill.scan.as_ref())
+                .is_some_and(|owner| Arc::ptr_eq(owner, &self.owner));
+            if owns_entry {
+                fills.remove(&self.book);
+            }
+        }
+    }
+}
 
 impl SizeFills {
-    pub(crate) fn insert(&self, book: BookFileAt, fill: SizeFill) {
-        self.fills().insert(book, fill);
+    pub(crate) fn clear(&self) {
+        self.fills().clear();
+    }
+
+    pub(crate) fn insert(
+        &self,
+        book: BookFileAt,
+        file: BookFileId,
+        sizes: oneshot::Receiver<PageSizes>,
+    ) {
+        self.fills().insert(
+            book,
+            SizeFill {
+                file,
+                sizes,
+                scan: None,
+            },
+        );
+    }
+
+    pub(crate) fn start_scan(&self, book: BookFileAt, file: BookFileId) -> PendingSizeScan {
+        let owner = Arc::new(());
+        let (done, sizes) = oneshot::channel();
+        self.fills().insert(
+            book,
+            SizeFill {
+                file,
+                sizes,
+                scan: Some(Arc::clone(&owner)),
+            },
+        );
+        PendingSizeScan {
+            book,
+            fills: self.clone(),
+            owner,
+            done: Some(done),
+        }
     }
 
     pub(crate) fn take(&self, book: BookFileAt) -> Option<SizeFill> {
@@ -192,6 +498,28 @@ impl SizeFills {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drops_only_the_abandoned_scan_and_keeps_a_published_replacement() {
+        use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry};
+
+        let fills = SizeFills::default();
+        let file = BookFileId::UNSTORED;
+        let book = BookFileAt {
+            book: BookId::local(&Fingerprint::pmf1([ImageEntry { crc32: 3, size: 1 }]).unwrap()),
+            rev: 1,
+        };
+        let cancelled = fills.start_scan(book, file);
+
+        drop(cancelled);
+        assert!(fills.take(book).is_none());
+        let older = fills.start_scan(book, file);
+        let newer = fills.start_scan(book, file);
+        drop(older);
+        newer.publish(vec![None]);
+
+        assert_eq!(fills.take_finished(book), Some((file, vec![None])));
+    }
 
     #[test]
     fn reads_the_page_before_the_start_the_start_and_the_pages_ahead_first() {

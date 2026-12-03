@@ -59,6 +59,23 @@ fn replaces_a_value_kept_under_the_same_key() {
     assert_eq!(cache.stored_bytes(), ENTRY_BYTES * 2);
 }
 
+#[test]
+fn removing_selected_entries_releases_their_bytes() {
+    let mut cache = cache();
+    for key in 1..=3 {
+        cache.insert(key, Arc::new("page"), ENTRY_BYTES);
+    }
+
+    cache.retain(|key| *key != 2);
+    cache.insert(4, Arc::new("page"), ENTRY_BYTES);
+
+    assert_eq!(
+        [1, 2, 3, 4].map(|key| cache.contains(&key)),
+        [true, false, true, true]
+    );
+    assert_eq!(cache.stored_bytes(), BUDGET_BYTES);
+}
+
 proptest! {
     #[test]
     fn never_holds_more_than_its_budget_and_always_keeps_the_last_value_that_fits(
