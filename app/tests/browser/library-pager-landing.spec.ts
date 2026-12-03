@@ -112,6 +112,7 @@ function backendWith(library: Library, setting: Setting): FakeBackend {
 interface PageFrame {
   readonly covers: Readonly<Record<string, number>>;
   readonly emptyTitle: number | undefined;
+  readonly loadingTop: number | undefined;
   readonly role: string | undefined;
   readonly isMoving: boolean;
 }
@@ -157,6 +158,9 @@ function recordFramesOf(key: string): void {
       covers,
       emptyTitle: tabPage
         ?.querySelector("[data-slot='empty-title']")
+        ?.getBoundingClientRect().top,
+      loadingTop: (tabPage ?? main)
+        ?.querySelector('[role="status"][aria-label="Loading your library"]')
         ?.getBoundingClientRect().top,
       role: tabPage?.dataset.pagerPage,
       isMoving:
@@ -205,6 +209,10 @@ async function framesUntilQuiet(page: Page): Promise<Recording> {
     async () => (await recordingOf(page)).frames,
     isStillAs,
   );
+  return stopRecording(page);
+}
+
+async function stopRecording(page: Page): Promise<Recording> {
   await page.evaluate(() => {
     window.__omnileafStopPagerFrames?.();
   });
@@ -216,6 +224,11 @@ function shiftBetween(from: PageFrame, to: PageFrame): number | undefined {
     return to.emptyTitle === undefined
       ? undefined
       : to.emptyTitle - from.emptyTitle;
+  }
+  if (from.loadingTop !== undefined) {
+    return to.loadingTop === undefined
+      ? undefined
+      : to.loadingTop - from.loadingTop;
   }
   const shifts = Object.entries(from.covers).flatMap(([href, top]) => {
     const now = to.covers[href];
@@ -243,8 +256,8 @@ function jumpsAfter(from: PageFrame, frames: readonly PageFrame[]): Jump[] {
   });
 }
 
-function lastDraggedFrame({ frames, lifted }: Recording): PageFrame {
-  const frame = lifted === undefined ? undefined : frames[lifted - 1];
+function lastDraggedFrame(recording: Recording): PageFrame {
+  const frame = lastHeldFrame(recording);
   if (frame === undefined) {
     throw new Error("no frame was drawn while the finger was down");
   }
@@ -255,6 +268,10 @@ function lastDraggedFrame({ frames, lifted }: Recording): PageFrame {
     throw new Error("the arriving page drew nothing while it was dragged");
   }
   return frame;
+}
+
+function lastHeldFrame({ frames, lifted }: Recording): PageFrame | undefined {
+  return lifted === undefined ? undefined : frames[lifted - 1];
 }
 
 function framesAfterLifting({ frames, lifted }: Recording): PageFrame[] {
@@ -548,7 +565,9 @@ test.describe("landing a swipe between category tabs on a phone", () => {
       await chooseTab(page, "Manga");
       await expect.poll(() => counts.waiting.length).toBeGreaterThan(0);
       await chooseTab(page, "All");
-      await expect(all).toHaveCount(0);
+      await expect(
+        all.getByRole("status", { name: "Loading your library" }),
+      ).toBeVisible();
       await drewTwoFrames(page);
       releaseEvery(reads);
 
@@ -622,6 +641,73 @@ test.describe("landing a swipe between category tabs on a phone", () => {
           .toBe(scrollsWhileWaiting ? 0 : DEEPLY_SCROLLED_PX);
       });
     }
+  });
+
+  test.describe("with a missing folder card above the pager", () => {
+    const firstManga: HeldReads = { isHolding: false, waiting: [] };
+    const backend = backendWith(BOTH_LONG, { showsContinueRow: false });
+    test.use({
+      backend: {
+        ...backend,
+        categorySeries: async (category, after, listing) => {
+          if (category === "manga" && after === null) {
+            await answerOnceReleased(firstManga);
+          }
+          return backend.categorySeries(category, after, listing);
+        },
+        missingLibraryFolders: () => [
+          {
+            folder: {
+              id: "5a4d1e00-0000-4000-8002-000000000002",
+              kind: "linked",
+              name: "Spare Books",
+              location: "/media/Spare Books",
+              isAvailable: false,
+            },
+            problem: { kind: "missing" },
+            hiddenSeries: 41,
+            isShownAnyway: false,
+          },
+        ],
+      },
+    });
+
+    test("draws the pending tab below the card at the same height through landing", async ({
+      page,
+      browserName,
+    }, testInfo) => {
+      skipUnlessPhone(page, testInfo.project.use.hasTouch);
+      firstManga.isHolding = true;
+      await openLibrary(page);
+      await expect(page.getByText("Spare Books isn’t there")).toBeVisible();
+      await expect.poll(() => firstManga.waiting.length).toBeGreaterThan(0);
+      await page.evaluate(recordFramesOf, "manga");
+
+      const finger = await fingerDown(page, browserName);
+      await finger.to(-SWIPE_PX);
+      await expect(
+        page.locator(
+          '[data-tab-page="manga"] [aria-label="Loading your library"]',
+        ),
+      ).toBeVisible();
+      await drewTwoFrames(page);
+      await finger.release();
+      await expectChosen(page, "Manga");
+      await expect(
+        page.getByRole("status", { name: "Loading your library" }),
+      ).toBeVisible();
+      for (let frame = 0; frame < FRAMES_WHILE_HELD; frame += 1) {
+        await drewTwoFrames(page);
+      }
+      const recorded = await stopRecording(page);
+      releaseEvery(firstManga);
+
+      const held = lastHeldFrame(recorded);
+      if (held?.loadingTop === undefined) {
+        throw new Error("no skeleton was drawn while the finger was down");
+      }
+      expect(jumpsAfter(held, framesAfterLifting(recorded))).toEqual([]);
+    });
   });
 
   test.describe("with the Continue reading row on", () => {

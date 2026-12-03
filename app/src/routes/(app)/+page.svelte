@@ -741,10 +741,17 @@
     }
     return untrack(() => continueReading.follow());
   });
+  let previewedLoading = $state.raw<TabPage | undefined>();
+  const keepsLoadingPager = $derived(
+    isPaging &&
+      chosenPage === previewedLoading &&
+      library.list.kind === "loading",
+  );
   const isLoadingOnPhone = $derived(
-    androidPhone.isOn &&
-      library.list.kind === "loading" &&
-      seriesCount.count !== 0,
+    keepsLoadingPager ||
+      (androidPhone.isOn &&
+        library.list.kind === "loading" &&
+        seriesCount.count !== 0),
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
   const coversGap = $derived(
@@ -1698,7 +1705,7 @@
           />
         </div>
       </EmptyState>
-    {:else if library.list.kind === "loading"}
+    {:else if library.list.kind === "loading" && !keepsLoadingPager}
       <div class={COVERS_GAP}>
         {@render loadingCovers()}
       </div>
@@ -1760,7 +1767,7 @@
         usesStandIns={screenshotMode.isOn}
         onDismissed={returnFocusFromNotice}
       />
-      {#if loaded !== undefined}
+      {#if loaded !== undefined || keepsLoadingPager}
         {#if !isPaging && tabsWithContinue.includes(chosenTabKey)}
           {@render continueRow()}
         {/if}
@@ -1827,7 +1834,7 @@
                           {@render continueRow()}
                         {/if}
                         <div class={coversGap}>
-                          {#if isChosen}
+                          {#if isChosen && slot.page.series.list.kind === "loaded"}
                             <FastScroll total={seriesCount.count} {letterAt} />
                           {/if}
                           {@render seriesGrid(
