@@ -9,9 +9,14 @@ import type {
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  notices,
   refused,
 } from "./failed-actions.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
@@ -336,6 +341,70 @@ test.describe("a series with no books, when the core can't rescan", () => {
       reports,
     );
   });
+});
+
+test.describe("a series with no books, when the scan reports folder outcomes", () => {
+  const unreachable = {
+    id: AWAY.folder.id,
+    name: "Comics",
+    outcome: { kind: "unreachable" },
+  } as const;
+  const read = {
+    id: "0190a3e4-0000-7000-8000-0000000000f2",
+    name: "Volumes",
+    outcome: { kind: "foundEmpty" },
+  } as const;
+
+  for (const { name, outcomes, fails } of [
+    {
+      name: "every folder is unreachable",
+      outcomes: [unreachable, { ...unreachable, id: read.id }],
+      fails: true,
+    },
+    {
+      name: "one folder is reached",
+      outcomes: [unreachable, read],
+      fails: false,
+    },
+    { name: "all folders are reached", outcomes: [read], fails: false },
+  ]) {
+    test.describe(name, () => {
+      let called: boolean;
+      test.use({
+        backend: {
+          ...new FakeShelf([]).backend(),
+          rescanLibraryFolders: () => {
+            called = true;
+            return outcomes;
+          },
+          offerInterfaceErrorReport: reports.offer,
+        },
+      });
+
+      test("checks the rescan result from the empty series", async ({
+        page,
+      }) => {
+        called = false;
+        await openSeries(page);
+
+        await page.getByRole("button", { name: "Rescan the folder" }).click();
+
+        await expect.poll(() => called).toBe(true);
+        const failure = "Couldn't rescan your library. Try again.";
+        if (fails) {
+          await expectOnlyTheFailureNotice(page, failure, reports);
+        } else {
+          await expect
+            .poll(async () => (await commandsAsked(page)).unanswered)
+            .toBe(0);
+          await expect(notices(page).filter({ hasText: failure })).toHaveCount(
+            0,
+          );
+          expect(reports.offered).toEqual([]);
+        }
+      });
+    });
+  }
 });
 
 test.describe(

@@ -52,8 +52,8 @@
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
   import {
+    noticeFailure,
     noticeFailureOf,
-    noticeIfFailed,
   } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -253,7 +253,14 @@
 
   async function rescan(): Promise<void> {
     const rescanned = await rescanEveryFolder();
-    noticeIfFailed(notices, rescanned, m.library_rescan_all_failed());
+    if (rescanned.status === "error") {
+      noticeFailureOf(notices, rescanned.error, m.library_rescan_all_failed());
+    } else if (
+      rescanned.data.length > 0 &&
+      rescanned.data.every(({ outcome }) => outcome.kind === "unreachable")
+    ) {
+      noticeFailure(notices, m.library_rescan_all_failed());
+    }
     readAgain();
   }
 
