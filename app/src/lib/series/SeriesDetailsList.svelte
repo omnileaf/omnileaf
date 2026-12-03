@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { SeriesDetails, SeriesOverview } from "#lib/ipc/bindings.ts";
+  import type {
+    SeriesCreator,
+    SeriesDetails,
+    SeriesOverview,
+  } from "#lib/ipc/bindings.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
@@ -12,13 +16,15 @@
 
   let {
     overview,
-    creatorPages,
+    creators,
+    usesStandIns,
     sourced,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
     overview: SeriesOverview;
-    creatorPages: readonly string[];
+    creators: readonly SeriesCreator[];
+    usesStandIns: boolean;
     sourced?: SeriesDetails | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
@@ -30,7 +36,7 @@
     phoneOf(platform, width.current) === "android",
   );
 
-  const credits = $derived(creatorsByRole(overview.creators));
+  const credits = $derived(creatorsByRole(creators));
   const titleSource = $derived(
     sourced === undefined
       ? undefined
@@ -89,16 +95,11 @@
         {/if}
       </dd>
     </div>
-    {#each credits as { role, names } (role)}
+    {#each credits as { role, creators: people } (role)}
       <div class={ROW}>
         <dt class={TERM}>{roleName(role)}</dt>
         <dd class={["wrap-anywhere", VALUE]}>
-          <CreatorNames
-            {names}
-            creators={overview.creators}
-            from={overview.id}
-            {creatorPages}
-          />
+          <CreatorNames creators={people} from={overview.id} {usesStandIns} />
           {#if peopleSource !== undefined}
             {@render source(peopleSource)}
           {/if}

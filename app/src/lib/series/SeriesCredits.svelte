@@ -19,12 +19,12 @@
   let {
     creators,
     from,
-    creatorPages,
+    usesStandIns = false,
     onShowAll,
   }: {
     creators: readonly SeriesCreator[];
     from: string;
-    creatorPages: readonly string[];
+    usesStandIns?: boolean;
     onShowAll: () => void;
   } = $props();
 
@@ -39,16 +39,16 @@
       const [before = "", after = ""] = m
         .series_by({ names: SLOT })
         .split(SLOT);
-      return [{ before, names: credits.names, after }];
+      return [{ before, people: credits.creators, after }];
     }
     const last = credits.credits.length - 1;
-    return credits.credits.map(({ role, name }, index) => {
+    return credits.credits.map(({ role, creator }, index) => {
       const [before = "", after = ""] = m
         .series_credit({ role: roleName(role), name: SLOT })
         .split(SLOT);
       return {
         before,
-        names: [name],
+        people: [creator],
         after: index === last ? after : `${after}${SEPARATOR}`,
       };
     });
@@ -59,14 +59,13 @@
   <p
     class="text-native-series-meta/native-series-meta text-muted android:max-medium:self-stretch android:max-medium:min-inline-none"
   >
-    {#each lines as { before, names, after }, index (index)}
+    {#each lines as { before, people, after }, index (index)}
       {#if index > 0}{BETWEEN_ROLES}{/if}<span data-credit class={PHONE_CREDIT}>
         <span data-credit-words class={PHONE_CREDIT_WORDS}>
           {before}<CreatorNames
-            {names}
-            {creators}
+            creators={people}
             {from}
-            {creatorPages}
+            {usesStandIns}
           />{after}
         </span>
         {#if index === lines.length - 1 && credits.more > 0}

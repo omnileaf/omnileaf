@@ -239,6 +239,45 @@ function walkOn(platform: Platform): void {
     ]);
   });
 
+  test.describe("with two creators who share a stand-in", () => {
+    const first = "Sample Writer 8";
+    const second = "Sample Writer 74";
+    const backend = backendOn(platform);
+    test.use({
+      backend: {
+        ...backend,
+        seriesOverview: async (id) => ({
+          ...(await backend.seriesOverview(id)),
+          creators: [
+            { name: first, role: null, seriesCount: 2 },
+            { name: second, role: null, seriesCount: 2 },
+          ],
+        }),
+      },
+    });
+
+    test("keeps both creator destinations even when their labels match", async ({
+      page,
+    }) => {
+      await turnOnScreenshotMode(page);
+      await openSeries(page, STAND_IN_SERIES);
+      const creators = page.locator("[data-credit]").getByRole("link");
+
+      await expect(creators).toHaveText([STAND_IN_WRITER, STAND_IN_WRITER]);
+      await expect(creators.nth(0)).toHaveAttribute(
+        "href",
+        new RegExp(encodeURIComponent(first)),
+      );
+      await expect(creators.nth(1)).toHaveAttribute(
+        "href",
+        new RegExp(encodeURIComponent(second)),
+      );
+      expect(await creators.nth(0).innerText()).toBe(
+        await creators.nth(1).innerText(),
+      );
+    });
+  });
+
   test("editing a series' details closes as it's turned on", async ({
     page,
   }) => {

@@ -30,6 +30,7 @@
   import type {
     Platform,
     ReadMark,
+    SeriesCreator,
     SeriesDetails,
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
@@ -109,7 +110,8 @@
 
   let {
     overview,
-    creatorPages,
+    creators,
+    usesStandIns = false,
     details: sourced,
     cover,
     coverUrl,
@@ -120,7 +122,8 @@
     heading = $bindable(null),
   }: {
     overview: SeriesOverview;
-    creatorPages: readonly string[];
+    creators?: readonly SeriesCreator[];
+    usesStandIns?: boolean;
     details?: SeriesDetails | undefined;
     cover: ShownCover;
     coverUrl: CoverUrl;
@@ -131,6 +134,7 @@
     heading?: HTMLHeadingElement | null;
   } = $props();
 
+  const credited = $derived(creators ?? overview.creators);
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isNotConnected = $derived(
@@ -184,8 +188,8 @@
         {overview.title}
       </h1>
       <SeriesCredits
-        creators={overview.creators}
-        {creatorPages}
+        creators={credited}
+        {usesStandIns}
         from={overview.id}
         onShowAll={() => {
           void showAllCreators();
@@ -288,7 +292,8 @@
       <CardContent class="px-lg">
         <SeriesDetailsList
           {overview}
-          {creatorPages}
+          creators={credited}
+          {usesStandIns}
           {sourced}
           hasOrderLineAbove={orderLinePlace === "aboveDetails"}
           bind:ref={details}
@@ -339,7 +344,8 @@
         >
           <SeriesDetailsList
             {overview}
-            {creatorPages}
+            creators={credited}
+            {usesStandIns}
             {sourced}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}
