@@ -4,8 +4,11 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  settle,
+  targetOf,
   test,
   tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -107,6 +110,89 @@ test.describe(
         dialogBox.x + dialogBox.width - (discardBox.x + discardBox.width),
       ).toBeCloseTo(24, 0);
       expect((await boxOf(keep)).x).toBeLessThan(discardBox.x);
+    });
+
+    test("sets the dialog 24px in from both edges of the screen when its text is long", async ({
+      page,
+    }) => {
+      const dialog = await openDiscard(page);
+      await settle(dialog);
+      const box = await boxOf(dialog);
+
+      expect(box.x).toBeCloseTo(24, 0);
+      expect(viewportOf(page).width - (box.x + box.width)).toBeCloseTo(24, 0);
+    });
+
+    test("sets the note at 14px on a 20px line in muted", async ({ page }) => {
+      const dialog = await openDiscard(page);
+      const note = dialog.getByText(
+        "The details stay as they were before you opened Edit details.",
+      );
+
+      await expect(note).toHaveCSS("font-size", "14px");
+      await expect(note).toHaveCSS("line-height", "20px");
+      await expect(note).toHaveCSS("font-weight", "400");
+      await expect(note).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    });
+
+    test("sets Keep editing and Discard at 14px/500 on a 40px button with a 48px touch area", async ({
+      page,
+    }) => {
+      const dialog = await openDiscard(page);
+
+      for (const name of ["Keep editing", "Discard"]) {
+        const button = dialog.getByRole("button", { name });
+
+        await expect(button).toHaveCSS("font-size", "14px");
+        await expect(button).toHaveCSS("line-height", "20px");
+        await expect(button).toHaveCSS("font-weight", "500");
+        await expect(button).toHaveCSS("padding-left", "12px");
+        await expect(button).toHaveCSS("height", "40px");
+        expect((await targetOf(button)).height).toBe(48);
+      }
+    });
+
+    test("sets the series card's title at 16px/400 and what changed at 14px/400 on a 20px line", async ({
+      page,
+    }) => {
+      const dialog = await openDiscard(page);
+      const series = dialog.getByText(SERIES_TITLE, { exact: true });
+      const changed = dialog.getByText("Title changed", { exact: true });
+
+      await expect(series).toHaveCSS("font-size", "16px");
+      await expect(series).toHaveCSS("font-weight", "400");
+      await expect(changed).toHaveCSS("font-size", "14px");
+      await expect(changed).toHaveCSS("line-height", "20px");
+      await expect(changed).toHaveCSS("font-weight", "400");
+    });
+
+    test("draws the series card on the raised surface with a 40px cover, 16px above the note and the actions 24px under it", async ({
+      page,
+    }) => {
+      const dialog = await openDiscard(page);
+      await settle(dialog);
+      const series = dialog.getByText(SERIES_TITLE, { exact: true });
+      const card = series.locator("xpath=../..");
+      const cover = card.locator("xpath=./span[1]");
+      const note = dialog.getByText(
+        "The details stay as they were before you opened Edit details.",
+      );
+      const cardBox = await boxOf(card);
+      const noteBox = await boxOf(note);
+
+      await expect(card).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-card"),
+      );
+      await expect(cover).toHaveCSS("width", "40px");
+      expect(noteBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
+      expect(
+        (await boxOf(dialog.getByRole("button", { name: "Discard" }))).y -
+          (noteBox.y + noteBox.height),
+      ).toBeCloseTo(24, 0);
     });
   },
 );
