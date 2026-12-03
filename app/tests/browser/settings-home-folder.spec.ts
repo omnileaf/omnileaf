@@ -332,7 +332,7 @@ for (const [platform, change] of [
       await changeIn(page).click();
 
       await expect(
-        page.getByText("Couldn't move your library there", { exact: true }),
+        page.getByText("Couldn’t move your library there", { exact: true }),
       ).toBeVisible();
       expect(homeChanges.moves).toBe(0);
     });
@@ -346,7 +346,7 @@ for (const [platform, change] of [
         page.getByText("Your library moved", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByText(`It's in ${DESKTOP_HOME.location} now.`),
+        page.getByText(`It’s in ${DESKTOP_HOME.location} now.`),
       ).toBeVisible();
     });
 
@@ -358,7 +358,7 @@ for (const [platform, change] of [
       await page.goto("/");
 
       await expect(
-        page.getByText("Couldn't move your library", { exact: true }),
+        page.getByText("Couldn’t move your library", { exact: true }),
       ).toBeVisible();
     });
 

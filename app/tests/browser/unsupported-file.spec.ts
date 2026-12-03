@@ -64,7 +64,7 @@ test.beforeEach(() => {
 function heading(page: Page) {
   return page.getByRole("heading", {
     level: 1,
-    name: "Omnileaf can't open this file",
+    name: "Omnileaf can’t open this file",
   });
 }
 
@@ -80,7 +80,7 @@ test("names the file and its type, and leaves the file where it is", async ({
 
   await expect(
     page.getByText(
-      `${FILE_NAME} is a CBR file, which this version can't open yet. The file stays where it is.`,
+      `${FILE_NAME} is a CBR file, which this version can’t open yet. The file stays where it is.`,
     ),
   ).toBeVisible();
   await expect(

@@ -284,7 +284,7 @@ test.describe(
         await page.goto(`/read/${BOOK_ID}`);
 
         await expect(
-          page.getByText("This page couldn't be shown."),
+          page.getByText("This page couldn’t be shown."),
         ).toBeVisible();
         await expectNoRealName(page);
       });

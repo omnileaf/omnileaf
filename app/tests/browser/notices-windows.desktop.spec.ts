@@ -33,7 +33,7 @@ const THEMES = {
   },
 } as const satisfies Record<"light" | "dark", ThemeLook>;
 
-const UNREADABLE_TITLE = "Couldn't read that folder";
+const UNREADABLE_TITLE = "Couldn’t read that folder";
 const CHOOSE_ANOTHER = "Choose another folder";
 const SCREENSHOT_MODE_ON = "Screenshot mode is on";
 const SCREENSHOT_MODE_SHORTCUT = "Control+Shift+H";

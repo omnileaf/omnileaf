@@ -19,7 +19,7 @@ const TABLET = { width: 820, height: 1180 };
 const FINGER_ID = 1;
 const LONGEST_PRESS_MS = 800;
 const LATE_RELEASE_MS = 1_500;
-const MARK_FAILED = "Couldn't mark those books. Try again.";
+const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
 

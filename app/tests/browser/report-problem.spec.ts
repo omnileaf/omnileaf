@@ -32,7 +32,7 @@ const LOGGED = [
 ];
 
 function included(page: Page) {
-  return page.getByRole("region", { name: "What's included" });
+  return page.getByRole("region", { name: "What’s included" });
 }
 
 function waysOut(page: Page) {
@@ -318,7 +318,7 @@ test.describe("sending it to Omnileaf", () => {
 for (const { code, message } of [
   {
     code: "relayUnreachable",
-    message: "Couldn't reach Omnileaf. Check your connection and try again.",
+    message: "Couldn’t reach Omnileaf. Check your connection and try again.",
   },
   {
     code: "relayRateLimited",
@@ -326,7 +326,7 @@ for (const { code, message } of [
   },
   {
     code: "relayBusy",
-    message: "Omnileaf can't take more reports right now. Try again later.",
+    message: "Omnileaf can’t take more reports right now. Try again later.",
   },
 ] as const) {
   test.describe(`when sending fails with ${code}`, () => {
@@ -410,7 +410,7 @@ test.describe("when the code can't be copied", () => {
     await expect(
       page
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't copy the code. Try again." }),
+        .filter({ hasText: "Couldn’t copy the code. Try again." }),
     ).toBeVisible();
   });
 });
@@ -649,7 +649,7 @@ test.describe("when the device turns the report down", () => {
     await sendButton(page).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't send the report. Try again.",
+      "Couldn’t send the report. Try again.",
     );
   });
 
@@ -659,7 +659,7 @@ test.describe("when the device turns the report down", () => {
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't save the report. Try again.",
+      "Couldn’t save the report. Try again.",
     );
   });
 
@@ -671,7 +671,7 @@ test.describe("when the device turns the report down", () => {
     await waysOut(page).getByRole("button", { name: "Copy report" }).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't copy the report. Try again.",
+      "Couldn’t copy the report. Try again.",
     );
     expect(await keptCodes(page)).toEqual([]);
   });
@@ -684,7 +684,7 @@ test.describe("when the device turns the report down", () => {
       .click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
   });
 });
@@ -734,7 +734,7 @@ test.describe("when the report can't be put together", () => {
     await openReport(page);
 
     await expect(page.getByRole("main").getByRole("alert")).toContainText(
-      "Couldn't put the report together.",
+      "Couldn’t put the report together.",
     );
     await expect(
       page.getByRole("main").getByRole("button", { name: "Try again" }),

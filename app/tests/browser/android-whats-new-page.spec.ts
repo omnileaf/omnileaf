@@ -205,7 +205,7 @@ test.describe("What’s new on an Android phone", { tag: "@native" }, () => {
       await page.goto(`${WHATS_NEW_PAGE}/0.9.0`);
 
       await expect(
-        page.getByRole("heading", { name: "This page doesn't exist" }),
+        page.getByRole("heading", { name: "This page doesn’t exist" }),
       ).toBeVisible();
     });
 

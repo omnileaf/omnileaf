@@ -113,7 +113,7 @@ test.describe(
         page.getByText(/^Nothing is sent until you choose/),
       );
       const rows = await boxOf(
-        page.getByRole("region", { name: "What's included" }),
+        page.getByRole("region", { name: "What’s included" }),
       );
 
       expect(rows.y - (intro.y + intro.height)).toBeCloseTo(0, 0);

@@ -106,7 +106,7 @@ test.describe(
       await watching[0]?.send(HANDED);
 
       await expect(
-        page.getByText("This book couldn't be opened"),
+        page.getByText("This book couldn’t be opened"),
       ).toBeVisible();
       await expect(
         page.getByText("Its file may have moved, or be damaged."),
@@ -125,7 +125,7 @@ test.describe(
       await watching[0]?.send(HANDED);
 
       const dialog = page.getByRole("alertdialog", {
-        name: "Omnileaf can't open this file",
+        name: "Omnileaf can’t open this file",
       });
       await expect(dialog).toBeVisible();
       await expect(

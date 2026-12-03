@@ -156,7 +156,7 @@ test.describe("the update banner in the Library", () => {
     await banner(page).getByRole("button", { name: "View release" }).click();
 
     await expect(page.getByRole("alert")).toContainText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
   });
 

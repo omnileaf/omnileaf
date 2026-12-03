@@ -236,7 +236,7 @@ test.describe("when marking read fails", () => {
     await page.getByRole("button", { name: "Mark as read" }).click();
 
     await expect(
-      page.getByText("Couldn't mark the series as read"),
+      page.getByText("Couldn’t mark the series as read"),
     ).toBeVisible();
     await expect(choice(page, titleOf(1))).toBeChecked();
     await expect(choice(page, titleOf(2))).toBeChecked();
@@ -252,7 +252,7 @@ test.describe("when marking read fails", () => {
     await page.getByRole("menuitem", { name: "Mark as read" }).click();
 
     await expect(
-      page.getByText("Couldn't mark the series as read"),
+      page.getByText("Couldn’t mark the series as read"),
     ).toBeVisible();
     await expect(
       page.getByText(

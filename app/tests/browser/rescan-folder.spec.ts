@@ -260,7 +260,7 @@ test.describe("with a folder that isn't available", () => {
       page.getByRole("region", { name: "Folders" }).getByRole("listitem"),
     ).toHaveText(["Sample Comics Not available · /media/Sample Comics"]);
     await expect(rescanReport(page)).toHaveText(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
   });
 
@@ -270,7 +270,7 @@ test.describe("with a folder that isn't available", () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await rescanSampleComics(page);
-      await expect(rescanReport(page)).toContainText("isn't available");
+      await expect(rescanReport(page)).toContainText("isn’t available");
 
       const violations = await accessibilityViolations(page);
 
@@ -496,7 +496,7 @@ test.describe("with a folder whose books couldn't be removed", () => {
 
     const alert = sampleComicsRow(page).getByRole("alert");
     await expect(
-      alert.getByRole("heading", { name: "Couldn't remove the books" }),
+      alert.getByRole("heading", { name: "Couldn’t remove the books" }),
     ).toBeVisible();
     await expect(
       alert.getByRole("button", { name: "Rescan", exact: true }),

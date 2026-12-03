@@ -20,7 +20,7 @@ const GAP = 16;
 const GIGABYTE = 1_000_000_000;
 const LIBRARY = sampleSeries(9);
 const LOW_SPACE = "Almost out of space";
-const MARK_FAILED = "Couldn't mark those books. Try again.";
+const MARK_FAILED = "Couldn’t mark those books. Try again.";
 const ROUNDING = 0.5;
 const LIBRARY_LENGTHS = [
   { name: "a Library longer than the screen", count: 30 },

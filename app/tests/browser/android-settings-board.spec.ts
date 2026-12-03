@@ -277,7 +277,7 @@ test.describe(
     }) => {
       await page.goto("/settings/about/report");
       const row = page
-        .getByRole("region", { name: "What's included" })
+        .getByRole("region", { name: "What’s included" })
         .getByRole("listitem")
         .first();
       const send = page.getByRole("button", { name: "Send to Omnileaf" });

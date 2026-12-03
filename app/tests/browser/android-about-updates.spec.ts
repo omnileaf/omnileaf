@@ -176,7 +176,7 @@ test.describe("Check for updates on About in an Android build with the check", (
     answerCheck({ outcome: "offline", status: UNCHECKED });
 
     await expect(checkRow(page)).toHaveAccessibleName(
-      "Check for updates Couldn't check. Try again.",
+      "Check for updates Couldn’t check. Try again.",
     );
   });
 

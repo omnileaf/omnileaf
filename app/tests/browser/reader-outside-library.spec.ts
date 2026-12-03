@@ -44,7 +44,7 @@ test.describe(
         banner.getByText(OPENED_FROM[platform ?? "linux"]),
       ).toBeVisible();
       await expect(
-        banner.getByText("This file isn't in your library."),
+        banner.getByText("This file isn’t in your library."),
       ).toBeVisible();
     });
 
