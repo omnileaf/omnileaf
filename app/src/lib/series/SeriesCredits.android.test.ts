@@ -54,7 +54,11 @@ async function creditsIn(creators: readonly SeriesCreator[]) {
   document.body.append(column);
   await render(SeriesCredits, {
     target: column,
-    props: { creators, from: SERIES, onShowAll: () => undefined },
+    props: {
+      creators,
+      from: SERIES,
+      onShowAll: () => undefined,
+    },
   });
   await expect
     .poll(() => column.querySelectorAll("[data-credit]").length)

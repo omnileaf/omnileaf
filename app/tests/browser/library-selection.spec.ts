@@ -252,12 +252,7 @@ test.describe("when marking read fails", () => {
     await page.getByRole("menuitem", { name: "Mark as read" }).click();
 
     await expect(
-      page.getByText("Couldn’t mark the series as read"),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        "Nothing in your library has changed. Try again in a moment.",
-      ),
+      page.getByText("Couldn’t mark the series as read. Try again."),
     ).toBeVisible();
     await expect(seriesList(page).getByRole("checkbox")).toHaveCount(0);
   });

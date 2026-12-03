@@ -3,6 +3,8 @@
 
   import type { MissingFolder } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { missingFolderCardOf } from "./missing-folder-card.ts";
   import type { MissingFolderActions } from "./missing-folder-notices.ts";
@@ -25,10 +27,16 @@
     onDismiss: (missing: MissingFolder) => void;
   } = $props();
 
+  const screenshotMode = getScreenshotMode();
+  const shown = $derived(
+    screenshotMode.isOn ? standInMissingFolder(missing) : missing,
+  );
+
   const titleId = $props.id();
   const content = $derived(
     missingFolderCardOf({
       missing,
+      shown,
       isStillFailing,
       handlers,
       onHide,

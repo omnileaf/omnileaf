@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 
-import Page from "./+page.svelte";
+import Harness from "./AboutPageHarness.svelte";
 
 const PROPS = {
   data: {
@@ -23,7 +23,7 @@ const PROPS = {
 };
 
 test("shows the app version it was given", async () => {
-  const screen = await render(Page, PROPS);
+  const screen = await render(Harness, PROPS);
 
   await expect
     .element(screen.getByText(/^Version 1\.2\.3( · |$)/))

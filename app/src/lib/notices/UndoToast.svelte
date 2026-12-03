@@ -4,10 +4,19 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { ToastHandle, UndoOffer } from "./notices";
+  import type { ToastBatch } from "./toast-batch.svelte";
   import ToastCard, { TOAST_ICON_SIZE } from "./ToastCard.svelte";
   import { getUndoShortcut } from "./undo-shortcut";
 
-  let { offer, toast }: { offer: UndoOffer; toast: ToastHandle } = $props();
+  let {
+    offer,
+    toast,
+    batch,
+  }: {
+    offer: UndoOffer;
+    toast: ToastHandle;
+    batch: ToastBatch;
+  } = $props();
 
   const shortcut = getUndoShortcut();
 </script>
@@ -15,8 +24,8 @@
 <ToastCard
   tone="plain"
   severity="success"
-  title={offer.title}
-  body={offer.body}
+  title={batch.isCleared ? m.undo_available() : offer.title}
+  body={batch.isCleared ? undefined : offer.body}
   action={{ label: m.undo_action(), run: offer.undo }}
   shortcut={{ label: shortcut.label(), keys: shortcut.keys }}
   onDismiss={toast.dismiss}

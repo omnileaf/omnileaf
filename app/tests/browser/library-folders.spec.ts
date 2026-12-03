@@ -13,6 +13,8 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 
+import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
+
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
 >["folders"][number];
@@ -155,6 +157,26 @@ test("brings the folder back with Undo", async ({ page }) => {
 
   await page.getByRole("button", { name: "Undo" }).click();
 
+  await expect(folders.getByRole("listitem")).toHaveCount(1);
+  expect(library.folders).toContain(SAMPLE_COMICS);
+});
+
+test("keeps folder unlink Undo available after Screenshot mode turns on", async ({
+  page,
+}) => {
+  await page.goto("/settings/library");
+  const folders = page.getByRole("region", { name: "Folders" });
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+  const before = page.getByText("Sample Comics removed", { exact: true });
+  await expect(before).toBeVisible();
+
+  await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  expect(await before.count()).toBe(0);
+  expect(library.folders).toContain(SAMPLE_COMICS);
+  await expect(undo).toBeVisible();
+  await undo.click();
   await expect(folders.getByRole("listitem")).toHaveCount(1);
   expect(library.folders).toContain(SAMPLE_COMICS);
 });

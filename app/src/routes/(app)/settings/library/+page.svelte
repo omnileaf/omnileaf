@@ -26,6 +26,7 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SettingsEntries from "#lib/settings/SettingsEntries.svelte";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
 
   import type { PageProps } from "./$types";
@@ -47,14 +48,12 @@
   const adultContent = new StoredChoice<AdultContent>(
     {
       read: () => commands.libraryAdultContent(),
-      store: libraryReturn.forgetting((chosen: AdultContent) =>
-        commands.setLibraryAdultContent(chosen),
+      store: libraryReturn.forgettingOnAdultContentChange(
+        (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       ),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(notices),
   );
 
   let tagCount = $state<number | undefined>();
@@ -71,7 +70,9 @@
   <SectionHeading title={m.library_title()} />
   <LibraryFolderSettings
     listFolders={commands.libraryFolders}
-    removeFolder={libraryReturn.forgetting(commands.removeLibraryFolder)}
+    removeFolder={libraryReturn.forgettingOnFolderRemoval(
+      commands.removeLibraryFolder,
+    )}
     countFolderBooks={commands.libraryFolderBookCount}
     addFolder={addFolderKeepingResult}
     rescanFolder={rescanFolderKeepingResult}
@@ -79,8 +80,8 @@
     folderScans={CORE_FOLDER_SCANS}
     homeCommands={{
       choose: commands.chooseHomeFolder,
-      use: libraryReturn.forgetting(commands.useFoundLibrary),
-      move: libraryReturn.forgetting(commands.moveHomeFolder),
+      use: libraryReturn.forgettingOnFoundLibraryUse(commands.useFoundLibrary),
+      move: libraryReturn.forgettingOnHomeFolderMove(commands.moveHomeFolder),
     }}
     {notices}
     usesStandIns={screenshotMode.isOn}

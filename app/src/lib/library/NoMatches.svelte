@@ -12,6 +12,7 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { joinedList } from "#lib/language/joined-list.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { chipsOf } from "./active-filters";
   import { AndroidPhone } from "./android-phone.svelte";
@@ -19,11 +20,14 @@
   const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
   const ANDROID_CLEAR_ICON_SIZE = 20;
 
-  let { filter, onClear }: { filter: LibraryFilter; onClear: () => void } =
-    $props();
+  let {
+    filter,
+    tagName,
+    onClear,
+  }: { filter: LibraryFilter; tagName: NameOf; onClear: () => void } = $props();
 
   const android = new AndroidPhone();
-  const labels = $derived(chipsOf(filter).map(({ label }) => label));
+  const labels = $derived(chipsOf(filter, tagName).map(({ label }) => label));
   const body = $derived.by(() => {
     const [only] = labels;
     if (labels.length === 0 || only === undefined) {

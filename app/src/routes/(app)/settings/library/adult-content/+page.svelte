@@ -8,9 +8,11 @@
   } from "#lib/ipc/bindings.ts";
   import AdultContentChoice from "#lib/library/AdultContentChoice.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import { LIST_PLATE } from "#lib/settings/grouped-rows-look.ts";
@@ -26,14 +28,12 @@
   const content = new StoredChoice<AdultContent>(
     {
       read: () => commands.libraryAdultContent(),
-      store: libraryReturn.forgetting((chosen: AdultContent) =>
-        commands.setLibraryAdultContent(chosen),
+      store: libraryReturn.forgettingOnAdultContentChange(
+        (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       ),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
   );
   const android = androidListLook();
   const isMacos = currentPlatform() === "macos";

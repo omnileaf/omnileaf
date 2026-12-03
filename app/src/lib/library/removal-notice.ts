@@ -8,6 +8,7 @@ import type {
 import { unitList } from "#lib/language/unit-list.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { fileStandIn, OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
 const NAMES_SHOWN = 3;
@@ -20,11 +21,16 @@ function stayed({ outcome }: FileRemoval): boolean {
   return outcome.kind === "failed";
 }
 
-export function noteRemoval(notices: Notices, report: RemovalReport): void {
+export function noteRemoval(
+  notices: Notices,
+  report: RemovalReport,
+  usesStandIns: boolean,
+): void {
   const stuck = report.files.filter(stayed);
   if (stuck.length > 0) {
+    const shownName = usesStandIns ? fileStandIn : OWN_NAME;
     const names = unitList().format(
-      stuck.slice(0, NAMES_SHOWN).map(({ name }) => name),
+      stuck.slice(0, NAMES_SHOWN).map(({ name }) => shownName(name)),
     );
     const more = stuck.length - NAMES_SHOWN;
     notices.show({

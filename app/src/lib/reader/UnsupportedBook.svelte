@@ -17,7 +17,9 @@
     FileType,
     Platform,
   } from "#lib/ipc/bindings.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     bookProblemLook,
@@ -102,7 +104,7 @@
     hiding = "asking";
     const hidden = await hideFilesLike(book);
     if (hidden.status === "error") {
-      reportError(hidden.error);
+      noticeFailureOf(notices, hidden.error, m.reader_hide_failed());
       hiding = "offered";
       return;
     }
@@ -114,19 +116,14 @@
     notices.offerUndo({
       title: m.file_type_hidden({ type: fileTypeLabel(fileType) }),
       body: m.file_type_hidden_note(),
-      undo: () => {
-        void showAgain(fileType);
-      },
+      undo: retryableUndo(
+        notices,
+        () => showFileType(fileType),
+        () => {
+          hiding = "offered";
+        },
+      ),
     });
-  }
-
-  async function showAgain(fileType: FileType): Promise<void> {
-    const shown = await showFileType(fileType);
-    if (shown.status === "error") {
-      reportError(shown.error);
-      return;
-    }
-    hiding = "offered";
   }
 </script>
 

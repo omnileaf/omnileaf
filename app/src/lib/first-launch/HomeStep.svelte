@@ -7,6 +7,7 @@
   import type { FolderList } from "#lib/library/library-folders.svelte.ts";
   import type { RescanStatus } from "#lib/library/rescans.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ChangeHomeButton from "./ChangeHomeButton.svelte";
@@ -20,6 +21,7 @@
   let {
     platform,
     folders,
+    usesStandIns,
     scan,
     isChanging,
     onBack,
@@ -28,6 +30,7 @@
   }: {
     platform: Platform;
     folders: FolderList;
+    usesStandIns: boolean;
     scan: RescanStatus;
     isChanging: boolean;
     onBack: () => void;
@@ -102,7 +105,10 @@
       title={isInFiles
         ? m.first_launch_home_in_files()
         : m.library_settings_home_folder()}
-      location={folderLocation(folders.home, platform)}
+      location={folderLocation(
+        libraryFolderShown(folders.home, usesStandIns),
+        platform,
+      )}
       facts={isInFiles ? IN_FILES : IN_A_FOLDER}
     >
       {#snippet counting()}

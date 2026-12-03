@@ -35,6 +35,21 @@ test("forgets the screens no way back leads to", () => {
   expect(screens.of("/settings/privacy/screenshot-mode")).toBeUndefined();
 });
 
+test("shows no copy of a screen that would not come back as it was copied", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    (pathname) => pathname !== "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+  screens.keep("/history", screenSaying("History"));
+  screens.landOn("/");
+
+  const shown = [screens.of("/"), screens.landedOn("/")];
+
+  expect(shown).toEqual([undefined, undefined]);
+  expect(screens.of("/history")?.content.textContent).toBe("History");
+});
+
 test("forgets every screen once it would show out of date", () => {
   const screens = new PreviousScreens(() => false);
   screens.keep("/settings", screenSaying("Settings"));

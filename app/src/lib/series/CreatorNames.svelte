@@ -4,6 +4,8 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
 
+  import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+
   import CreatorName from "./CreatorName.svelte";
 
   const LINK =
@@ -12,12 +14,12 @@
   const PHONE_LINK = `${LINK} text-native-on-button-plain`;
 
   let {
-    names,
     creators,
+    usesStandIns,
     from,
   }: {
-    names: readonly string[];
     creators: readonly SeriesCreator[];
+    usesStandIns: boolean;
     from: string;
   } = $props();
 
@@ -26,22 +28,27 @@
   const linkClass = $derived(
     isPhone(platform, width.current) ? PHONE_LINK : TODAYS_LINK,
   );
-  const parts = $derived(
-    unitList()
+  const parts = $derived.by(() => {
+    let next = 0;
+    const names = creators.map(({ name }) =>
+      usesStandIns ? writerStandIn(name) : name,
+    );
+    return unitList()
       .formatToParts(names)
-      .map((part, index) => ({ ...part, index })),
-  );
-
-  function countFor(name: string): number {
-    return creators.find((creator) => creator.name === name)?.seriesCount ?? 0;
-  }
+      .map((part, index) => ({
+        ...part,
+        index,
+        creator: part.type === "element" ? creators[next++] : undefined,
+      }));
+  });
 </script>
 
 {#each parts as part (part.index)}
-  {#if part.type === "element"}
+  {#if part.creator !== undefined}
     <CreatorName
       name={part.value}
-      seriesCount={countFor(part.value)}
+      page={part.creator.name}
+      seriesCount={part.creator.seriesCount}
       {from}
       {linkClass}
     />

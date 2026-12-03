@@ -49,10 +49,13 @@
   import { backIcon } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { realLook, standInLook } from "#lib/library/series-look.ts";
+  import { standInChapterHit } from "#lib/series/series-stand-ins.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import ConditionChips from "#lib/search/ConditionChips.svelte";
   import { filterWords } from "#lib/search/condition-labels.ts";
@@ -90,6 +93,7 @@
   let { data }: PageProps = $props();
 
   const screenshotMode = getScreenshotMode();
+  const lookOf = $derived(screenshotMode.isOn ? standInLook : realLook);
   const recent = new RecentSearches(browserPreferenceStore());
   const libraryView = new StoredChoice<LibraryView>(
     {
@@ -97,9 +101,7 @@
       store: (chosen: LibraryView) => commands.setLibraryView(chosen),
       fallback: defaultLibraryView(untrack(() => data.appInfo.platform)),
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
   );
   const BACK_ICON_SIZE = 22;
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
@@ -157,8 +159,10 @@
     ).notConnected !== undefined,
   );
   const notices = getNotices();
-  const folderFinder = noticingFolderFinder(notices, () =>
-    lookAgain(searchKey),
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => lookAgain(searchKey),
+    () => screenshotMode.isOn,
   );
   const listsChapterTitles = $derived(
     data.appInfo.platform === "macos" || isAndroidPhone,
@@ -179,11 +183,14 @@
     readonly found: SpellingSuggestion | null;
   }>();
   const shownSuggestion = $derived(
-    suggestion?.key === searchKey ? suggestion.found : null,
+    !screenshotMode.isOn && suggestion?.key === searchKey
+      ? suggestion.found
+      : null,
   );
   $effect(() => {
     const text = query.search.text;
     if (
+      screenshotMode.isOn ||
       !isAnswered ||
       text === "" ||
       results.list.kind !== "loaded" ||
@@ -192,9 +199,18 @@
       return;
     }
     const key = searchKey;
+    let isCurrent = true;
     void commands.librarySpellingSuggestion(text).then((likely) => {
-      suggestion = { key, found: likely.status === "ok" ? likely.data : null };
+      if (isCurrent) {
+        suggestion = {
+          key,
+          found: likely.status === "ok" ? likely.data : null,
+        };
+      }
     });
+    return () => {
+      isCurrent = false;
+    };
   });
   const announcement = $derived.by(() => {
     if (!isLookingFor) {
@@ -256,7 +272,7 @@
 
   function open(series: LibrarySeries): void {
     if (marksNotConnected && !series.isConnected) {
-      noticeNotConnected(notices, series.title, () => {
+      noticeNotConnected(notices, lookOf(series).title, () => {
         findSeriesFolder(series);
       });
       return;
@@ -577,7 +593,9 @@
       />
       {#if listsChapterTitles && chapters.list.kind === "loaded" && chapters.list.items.length > 0}
         <ChapterTitleResults
-          hits={chapters.list.items}
+          hits={screenshotMode.isOn
+            ? chapters.list.items.map(standInChapterHit)
+            : chapters.list.items}
           isComplete={chapters.list.isComplete}
           onShowAll={() => {
             void chapters.loadAll();

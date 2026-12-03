@@ -102,6 +102,64 @@ test.beforeEach(() => {
   ]);
 });
 
+test("removes private fields while leaving Edit details in Screenshot mode", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}/edit`);
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toHaveValue(FILE_TITLE);
+
+  const fields = await privateFieldsWhenTurningOn(page);
+
+  expect(fields.join("\n")).not.toContain(FILE_TITLE);
+  await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+});
+
+async function privateFieldsWhenTurningOn(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code: "KeyH",
+        key: "H",
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+      }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const fields = [
+      ...document.querySelectorAll(
+        "main input, main textarea, [role=dialog] input, [role=dialog] textarea",
+      ),
+    ].map((field) =>
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field.value
+        : "",
+    );
+    const descriptions = [...document.querySelectorAll("[role=dialog]")].map(
+      (dialog) => dialog.textContent,
+    );
+    return [...fields, ...descriptions];
+  });
+}
+
+test("removes private fields before the Edit details dialog closes", async ({
+  page,
+}) => {
+  const shown = await openEditor(page);
+  await expect(
+    shown.getByRole("textbox", { name: "Title", exact: true }),
+  ).toHaveValue(FILE_TITLE);
+
+  const fields = await privateFieldsWhenTurningOn(page);
+
+  expect(fields.join("\n")).not.toContain(FILE_TITLE);
+  await expect(page.getByRole("dialog", { name: "Edit details" })).toHaveCount(
+    0,
+  );
+});
+
 function isWide(page: Page): boolean {
   return viewportOf(page).width >= EXPANDED_MIN_WIDTH;
 }

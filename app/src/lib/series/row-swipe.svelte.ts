@@ -32,10 +32,11 @@ export interface OpenAction {
   readonly closedRowClearsItsActions?: boolean;
 }
 
-const FIXED_ACTION: OpenAction = {
-  revealPx: () => REVEALED_PX,
-  actPastOpenPx: 0,
-};
+export function fixedAction(revealPx: number): OpenAction {
+  return { revealPx: () => revealPx, actPastOpenPx: 0 };
+}
+
+const FIXED_ACTION = fixedAction(REVEALED_PX);
 
 function directionOf(row: HTMLElement): Direction {
   return getComputedStyle(row).direction === "rtl" ? "rtl" : "ltr";

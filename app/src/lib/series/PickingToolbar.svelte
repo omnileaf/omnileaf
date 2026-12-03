@@ -3,6 +3,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { ReadMark } from "#lib/ipc/bindings.ts";
   import {
     DOCKED_BAR_TOAST_ROOM,
@@ -10,23 +11,29 @@
   } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { BookmarkAction } from "./bookmark-toggle";
   import type { PhonePicking } from "./phone-picking";
 
-  const MARKS = [
-    { mark: "read", glyph: "eye", label: m.series_mark_read },
-    { mark: "unread", glyph: "eye-off", label: m.series_mark_unread },
-  ] as const;
+  interface ToolbarAction {
+    readonly id: "read" | "unread" | "bookmark" | "delete";
+    readonly glyph: IconName;
+    readonly label: string;
+    readonly tone: string;
+    readonly onclick: () => void;
+  }
 
   let {
     picking,
     count,
     onMark,
+    bookmark,
     onDelete,
     element = $bindable(),
   }: {
     picking: PhonePicking;
     count: number;
     onMark: (mark: ReadMark) => void;
+    bookmark?: BookmarkAction | undefined;
     onDelete?: (() => void) | undefined;
     element?: HTMLElement | undefined;
   } = $props();
@@ -34,6 +41,51 @@
   let toolbarHeight = $state(0);
   const iconOnly = (label: string) =>
     picking.isIconOnly ? { iconOnly: true as const, label } : {};
+
+  function bookmarkActionOf(chosen: BookmarkAction): ToolbarAction {
+    return {
+      id: "bookmark",
+      glyph: chosen.isBookmarking ? "bookmark" : "bookmark-filled",
+      label: chosen.isBookmarking
+        ? m.series_bookmark()
+        : m.series_remove_bookmark(),
+      tone: "",
+      onclick: chosen.onBookmark,
+    };
+  }
+
+  const actions: readonly ToolbarAction[] = $derived([
+    {
+      id: "read",
+      glyph: "eye",
+      label: m.series_mark_read(),
+      tone: "",
+      onclick: () => {
+        onMark("read");
+      },
+    },
+    {
+      id: "unread",
+      glyph: "eye-off",
+      label: m.series_mark_unread(),
+      tone: "",
+      onclick: () => {
+        onMark("unread");
+      },
+    },
+    ...(bookmark === undefined ? [] : [bookmarkActionOf(bookmark)]),
+    ...(onDelete === undefined
+      ? []
+      : [
+          {
+            id: "delete" as const,
+            glyph: "trash" as const,
+            label: m.library_delete(),
+            tone: picking.deleteAction,
+            onclick: onDelete,
+          },
+        ]),
+  ]);
 </script>
 
 <Portal>
@@ -46,38 +98,21 @@
     {@attach picking.isDocked && makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
   >
     <div class={picking.toolbarRow}>
-      {#each MARKS as { mark, glyph, label } (mark)}
+      {#each actions as { id, glyph, label, tone, onclick } (id)}
         <Button
           type="button"
           variant="plain"
-          {...iconOnly(label())}
+          {...iconOnly(label)}
           disabled={count === 0}
-          class={picking.action}
-          onclick={() => {
-            onMark(mark);
-          }}
+          class="{picking.action} {tone}"
+          {onclick}
         >
           <Icon name={glyph} size={picking.iconSize} />
           {#if !picking.isIconOnly}
-            {label()}
+            {label}
           {/if}
         </Button>
       {/each}
-      {#if onDelete !== undefined}
-        <Button
-          type="button"
-          variant="plain"
-          {...iconOnly(m.library_delete())}
-          disabled={count === 0}
-          class="{picking.action} {picking.deleteAction}"
-          onclick={onDelete}
-        >
-          <Icon name="trash" size={picking.iconSize} />
-          {#if !picking.isIconOnly}
-            {m.library_delete()}
-          {/if}
-        </Button>
-      {/if}
     </div>
   </div>
 </Portal>

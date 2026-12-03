@@ -21,6 +21,8 @@
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import {
     type FilterCondition,
     NEW_LIBRARY_LISTING,
@@ -77,9 +79,11 @@
   } = $props();
 
   const marksAway = $derived(marksBooksNotConnected(platform));
+  const notices = getNotices();
+  let failedSearch: Notice | undefined;
 
   let text = $state("");
-  let answered = $state("");
+  let isAnswered = $state(true);
   let series: readonly LibrarySeries[] = $state([]);
   let unfinished: readonly HistoryEntry[] = $state([]);
   let awayBooks: ReadonlyMap<string, MissingFolder> = $state(new Map());
@@ -169,7 +173,6 @@
     ]);
   });
   const choices = $derived(groups.flatMap((group) => group.choices));
-  const isAnswered = $derived(answered === text);
   const findsNothing = $derived(
     isAnswered &&
       text.trim() !== "" &&
@@ -190,8 +193,9 @@
 
   function showWithNothingTyped(): void {
     text = "";
-    answered = "";
+    isAnswered = true;
     series = [];
+    clearFailedSearch();
     recent = new RecentSearches(browserPreferenceStore()).entries
       .slice(0, RECENT_SHOWN)
       .map((entry) => entry.text);
@@ -264,13 +268,22 @@
     await goto(resolve("/(app)"));
   }
 
+  function clearFailedSearch(): void {
+    if (failedSearch !== undefined) {
+      notices.withdraw(failedSearch);
+      failedSearch = undefined;
+    }
+  }
+
   async function lookFor(typed: string): Promise<void> {
     text = typed;
     selectedKey = "";
+    series = [];
+    clearFailedSearch();
     const search = ++latestSearch;
-    if (typed.trim() === "") {
-      series = [];
-      answered = typed;
+    const isBlank = typed.trim() === "";
+    isAnswered = isBlank;
+    if (isBlank) {
       selectFirstChoice();
       return;
     }
@@ -278,15 +291,15 @@
       text: typed,
       filter: NEW_LIBRARY_LISTING.filter,
     });
-    if (search !== latestSearch) {
+    if (!quickOpen.isOpen || search !== latestSearch) {
       return;
     }
     if (page.status === "error") {
-      reportError(page.error);
+      failedSearch = noticeFailureOf(notices, page.error, m.search_failed());
+      return;
     }
-    series =
-      page.status === "ok" ? page.data.series.slice(0, SERIES_SHOWN) : [];
-    answered = typed;
+    series = page.data.series.slice(0, SERIES_SHOWN);
+    isAnswered = true;
     selectFirstChoice();
   }
 

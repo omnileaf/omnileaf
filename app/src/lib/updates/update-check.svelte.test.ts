@@ -14,6 +14,7 @@ import {
   offersUpdateCheck,
   type UpdateAsks,
   UpdateCheck,
+  type UpdateFailures,
 } from "./update-check.svelte.ts";
 
 const UNCHECKED: UpdateStatus = {
@@ -57,7 +58,13 @@ function checked(
   return () => Promise.resolve({ status: "ok", data: { outcome, status } });
 }
 
-const failures = () => undefined;
+function quiet(): UpdateFailures {
+  return {
+    report: () => undefined,
+    notKept: () => undefined,
+    releasePageNotOpened: () => undefined,
+  };
+}
 
 function asks(overrides: Partial<UpdateAsks> = {}): UpdateAsks {
   return {
@@ -107,7 +114,7 @@ test("offers the check only in an Android build that has it", () => {
 
 test("loads the status Android keeps", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({ status: () => Promise.resolve({ status: "ok", data: NEWER }) }),
   );
 
@@ -118,7 +125,7 @@ test("loads the status Android keeps", async () => {
 
 test("follows the status a check returns", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({ check: checked("available", NEWER) }),
   );
 
@@ -131,7 +138,7 @@ test("marks a check that could not reach GitHub as failed, keeping the status", 
   const phases = await Promise.all(
     (["offline", "rateLimited", "failed"] as const).map(async (outcome) => {
       const check = new UpdateCheck(
-        failures,
+        quiet(),
         asks({ check: checked(outcome, NEWER) }),
       );
       await check.check();
@@ -144,7 +151,7 @@ test("marks a check that could not reach GitHub as failed, keeping the status", 
 
 test("marks a check the app could not ask as failed", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
@@ -156,7 +163,7 @@ test("marks a check the app could not ask as failed", async () => {
 test("shows the check running until it answers", async () => {
   let answer: () => void = () => undefined;
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       check: () =>
         new Promise((resolve) => {
@@ -181,7 +188,7 @@ test("shows the check running until it answers", async () => {
 test("asks once for a tap while a check is still running", async () => {
   let asked = 0;
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       check: () => {
         asked += 1;
@@ -198,7 +205,7 @@ test("asks once for a tap while a check is still running", async () => {
 test("hands on the error when the status could not be read", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure },
     asks({ status: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
@@ -207,16 +214,16 @@ test("hands on the error when the status could not be read", async () => {
   expect([check.status, onFailure.mock.calls]).toEqual([null, [[BROKEN]]]);
 });
 
-test("hands on the error when the app could not ask for a check", async () => {
+test("marks the check failed, without handing on the error, when the app could not ask for a check", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure },
     asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
   );
 
   await check.check();
 
-  expect(onFailure.mock.calls).toEqual([[BROKEN]]);
+  expect([check.phase, onFailure.mock.calls]).toEqual(["failed", []]);
 });
 
 test("calls the failure handler on its own, as the browser's reportError needs", async () => {
@@ -225,35 +232,22 @@ test("calls the failure handler on its own, as the browser's reportError needs",
     receivers.push(this);
   }
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure },
     asks({
       status: () => Promise.resolve({ status: "error", error: BROKEN }),
-      check: () => Promise.resolve({ status: "error", error: BROKEN }),
+      checkIfDue: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
   );
 
   await check.load();
-  await check.check();
+  await check.checkIfDue();
 
   expect(receivers).toEqual([undefined, undefined]);
 });
 
-test("marks the check failed even when the failure handler throws", async () => {
-  const check = new UpdateCheck(
-    () => {
-      throw new TypeError("Illegal invocation");
-    },
-    asks({ check: () => Promise.resolve({ status: "error", error: BROKEN }) }),
-  );
-
-  await check.check().catch(() => undefined);
-
-  expect(check.phase).toBe("failed");
-});
-
 test("reads whether checks run on their own from the status", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       status: () =>
         Promise.resolve({
@@ -271,7 +265,7 @@ test("reads whether checks run on their own from the status", async () => {
 
 test("follows the status a due check returns", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({ checkIfDue: checked("available", NEWER) }),
   );
 
@@ -282,7 +276,7 @@ test("follows the status a due check returns", async () => {
 
 test("stays quiet when a due check could not reach GitHub", async () => {
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({ checkIfDue: checked("offline", UP_TO_DATE) }),
   );
 
@@ -294,7 +288,7 @@ test("stays quiet when a due check could not reach GitHub", async () => {
 test("hands on the error when the app could not ask for a due check", async () => {
   const onFailure = vi.fn();
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure },
     asks({
       checkIfDue: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
@@ -308,7 +302,7 @@ test("hands on the error when the app could not ask for a due check", async () =
 test("turns the automatic check on, then checks when due", async () => {
   const asked: string[] = [];
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       setAutomatic: (isOn) => {
         asked.push(`automatic ${String(isOn)}`);
@@ -336,7 +330,7 @@ test("turns the automatic check on, then checks when due", async () => {
 test("turns the automatic check off without checking", async () => {
   const asked: string[] = [];
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       checkIfDue: () => {
         asked.push("check if due");
@@ -350,10 +344,11 @@ test("turns the automatic check off without checking", async () => {
   expect([asked, check.isAutomatic]).toEqual([[], false]);
 });
 
-test("hands on the error when the automatic check could not be changed", async () => {
+test("says the choice wasn't kept, without handing on the error, when the automatic check could not be changed", async () => {
   const onFailure = vi.fn();
+  const onNotKept = vi.fn();
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure, notKept: onNotKept },
     asks({
       setAutomatic: () => Promise.resolve({ status: "error", error: BROKEN }),
     }),
@@ -361,10 +356,11 @@ test("hands on the error when the automatic check could not be changed", async (
 
   await check.setAutomatic(true);
 
-  expect([check.isAutomatic, onFailure.mock.calls]).toEqual([
-    false,
-    [[BROKEN]],
-  ]);
+  expect([
+    check.isAutomatic,
+    onFailure.mock.calls,
+    onNotKept.mock.calls.length,
+  ]).toEqual([false, [], 1]);
 });
 
 const SHOWN: UpdateStatus = {
@@ -382,7 +378,7 @@ test("offers the banner only for a newer release whose notice is shown", async (
   const shownRelease = await Promise.all(
     [UNCHECKED, UP_TO_DATE, NEWER, SHOWN].map(async (status) => {
       const check = new UpdateCheck(
-        failures,
+        quiet(),
         asks({ status: () => Promise.resolve({ status: "ok", data: status }) }),
       );
       await check.load();
@@ -396,7 +392,7 @@ test("offers the banner only for a newer release whose notice is shown", async (
 test("puts off the version the person saw, following the status Android returns", async () => {
   const snoozed: string[] = [];
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       status: () => Promise.resolve({ status: "ok", data: SHOWN }),
       snooze: (version) => {
@@ -415,7 +411,7 @@ test("puts off the version the person saw, following the status Android returns"
 test("skips the version the person saw, following the status Android returns", async () => {
   const skipped: string[] = [];
   const check = new UpdateCheck(
-    failures,
+    quiet(),
     asks({
       status: () => Promise.resolve({ status: "ok", data: SHOWN }),
       skip: (version) => {
@@ -431,26 +427,27 @@ test("skips the version the person saw, following the status Android returns", a
   expect([skipped, check.shownRelease]).toEqual([["0.2.0"], undefined]);
 });
 
-test("hands on the error when a choice could not be kept", async () => {
+test("says each choice wasn't kept, without handing on the error, when it could not be kept", async () => {
   const onFailure = vi.fn();
+  const onNotKept = vi.fn();
   const refuse = () =>
     Promise.resolve({ status: "error", error: BROKEN } as const);
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure, notKept: onNotKept },
     asks({ snooze: refuse, skip: refuse }),
   );
 
   await check.snooze("0.2.0");
   await check.skip("0.2.0");
 
-  expect(onFailure.mock.calls).toEqual([[BROKEN], [BROKEN]]);
+  expect([onFailure.mock.calls, onNotKept.mock.calls.length]).toEqual([[], 2]);
 });
 
 test("says so when the browser could not open the release page, until it opens", async () => {
   let isBrowserMissing = true;
   const onFailure = vi.fn();
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report: onFailure },
     asks({
       openReleasePage: () =>
         Promise.resolve(
@@ -479,10 +476,44 @@ test("says so when the browser could not open the release page, until it opens",
   ]);
 });
 
-test("hands on any other error from opening the release page", async () => {
-  const onFailure = vi.fn();
+test("says the release page could not be opened and lets the person try again", async () => {
+  const releasePageNotOpened = vi.fn();
+  const report = vi.fn();
+  const openReleasePage = vi
+    .fn<UpdateAsks["openReleasePage"]>()
+    .mockResolvedValueOnce({
+      status: "error",
+      error: {
+        code: "updateCheckUnavailable",
+        message: "the update status could not be read",
+      },
+    })
+    .mockResolvedValueOnce({ status: "ok", data: null });
   const check = new UpdateCheck(
-    onFailure,
+    { ...quiet(), report, releasePageNotOpened },
+    asks({ openReleasePage }),
+  );
+
+  await check.openReleasePage();
+
+  expect([
+    check.hasOpeningFailed,
+    releasePageNotOpened.mock.calls.length,
+    report.mock.calls,
+  ]).toEqual([false, 1, []]);
+
+  await check.openReleasePage();
+
+  expect(openReleasePage).toHaveBeenCalledTimes(2);
+  expect(releasePageNotOpened).toHaveBeenCalledTimes(1);
+  expect(report).not.toHaveBeenCalled();
+});
+
+test("hands on a failure that is not about the browser or the status, since there should be a release page", async () => {
+  const releasePageNotOpened = vi.fn();
+  const report = vi.fn();
+  const check = new UpdateCheck(
+    { ...quiet(), report, releasePageNotOpened },
     asks({
       openReleasePage: () =>
         Promise.resolve({ status: "error", error: BROKEN }),
@@ -491,8 +522,31 @@ test("hands on any other error from opening the release page", async () => {
 
   await check.openReleasePage();
 
-  expect([check.hasOpeningFailed, onFailure.mock.calls]).toEqual([
+  expect([
+    check.hasOpeningFailed,
+    releasePageNotOpened.mock.calls.length,
+    report.mock.calls,
+  ]).toEqual([false, 0, [[BROKEN]]]);
+});
+
+test("hands on a failure the core never saw when opening the release page", async () => {
+  const report = vi.fn();
+  const rejected = "invalid args for command `open_release_page`";
+  const check = new UpdateCheck(
+    { ...quiet(), report },
+    asks({
+      openReleasePage: () =>
+        Promise.resolve({
+          status: "error",
+          error: rejected as unknown as IpcError,
+        }),
+    }),
+  );
+
+  await check.openReleasePage();
+
+  expect([check.hasOpeningFailed, report.mock.calls]).toEqual([
     false,
-    [[BROKEN]],
+    [[rejected]],
   ]);
 });

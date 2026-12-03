@@ -10,6 +10,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
 
   import type { AddFolder } from "./add-folder";
@@ -183,7 +184,7 @@
         icon: Trash,
         title: m.library_books_removed({
           count: removed,
-          name: folderTitle(folder),
+          name: folderTitle(libraryFolderShown(folder, usesStandIns)),
         }),
       });
     }
@@ -241,7 +242,7 @@
   {@const emptied = rescans.emptied(folder)}
   {#if emptied !== undefined}
     {@const card = {
-      folder,
+      folder: libraryFolderShown(folder, usesStandIns),
       emptied,
       isBusy: rescans.isBusy,
       onRescan: (asker: HTMLButtonElement) => {
@@ -266,7 +267,7 @@
 {/snippet}
 
 {#snippet rescanButton(folder: LibraryFolder)}
-  <RescanButton {folder} {rescans} />
+  <RescanButton {folder} {rescans} {usesStandIns} />
 {/snippet}
 
 <div
@@ -274,11 +275,12 @@
 >
   <HomeFolder
     folders={folders.list}
+    {usesStandIns}
     {platform}
     change={platform === "ios" ? undefined : changeHome}
     rowAction={rescanButton}
   >
-    <RescanStatus status={rescans.status} kind="home" />
+    <RescanStatus status={rescans.status} {usesStandIns} kind="home" />
     <p
       class={[
         "mbs-sm text-muted",
@@ -307,13 +309,14 @@
       rescans.emptied(folder) !== undefined}
   >
     {#snippet status()}
-      <RescanStatus status={rescans.status} kind="linked" />
+      <RescanStatus status={rescans.status} {usesStandIns} kind="linked" />
     {/snippet}
   </LinkedFolders>
 </div>
 
 <UseFoundHomeDialog
   found={homeChange.found}
+  {usesStandIns}
   isBusy={homeChange.isBusy}
   onUse={() => {
     void homeChange.use();
@@ -325,6 +328,7 @@
 
 <RemoveBooksDialog
   folder={askingToRemoveBooks}
+  {usesStandIns}
   books={booksToRemove}
   onConfirm={(folder: LibraryFolder) => {
     void removeBooks(folder, booksRemovalAsker);

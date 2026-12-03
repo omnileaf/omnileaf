@@ -9,12 +9,11 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import type { BackSwipe } from "../../src/lib/ipc/bindings.ts";
-import type { FakeChannel } from "./fake-backend.ts";
+import { BackSwipes, started } from "./back-swipe.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(9);
-let gestures: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 
 test.use({
   backend: {
@@ -27,15 +26,12 @@ test.use({
     }),
     librarySeries: () => ({ series: LIBRARY, next: null }),
     librarySeriesCount: () => LIBRARY.length,
-    watchBackSwipes: (channel) => {
-      gestures = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
   },
 });
 
 test.beforeEach(() => {
-  gestures = undefined;
+  backSwipes.forget();
 });
 
 function seriesList(page: Page): Locator {
@@ -237,15 +233,10 @@ test.describe(
       await actions.getByRole("button", { name: "Categories" }).click();
       const sheet = page.getByRole("dialog", { name: "Categories and tags" });
       await expect(sheet).toBeVisible();
-      await expect.poll(() => gestures).toBeDefined();
-      await gestures?.send({
-        kind: "started",
-        progress: 0,
-        edge: "left",
-        touchY: 0.5,
-        corner: 0,
+      await backSwipes.send(started({ corner: 0 }), {
+        kind: "moved",
+        progress: 0.4,
       });
-      await gestures?.send({ kind: "moved", progress: 0.4 });
 
       await page.goBack();
 

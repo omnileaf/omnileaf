@@ -8,6 +8,8 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
   import type { MissingFolderActions } from "./missing-folder-notices.ts";
   import { remedyOf, wordingOf } from "./missing-folder-wording.ts";
@@ -28,6 +30,7 @@
   } = $props();
 
   const platform = currentPlatform();
+  const screenshotMode = getScreenshotMode();
   const look = toastLook(platform);
   const mainAction =
     platform === "windows"
@@ -39,7 +42,12 @@
       : ({ look: "tinted", class: [SECONDARY, look.action] } as const);
 
   const remedy = $derived(remedyOf(missing));
-  const wording = $derived(wordingOf(missing, isStillFailing));
+  const wording = $derived(
+    wordingOf(
+      screenshotMode.isOn ? standInMissingFolder(missing) : missing,
+      isStillFailing,
+    ),
+  );
 </script>
 
 <ToastCard

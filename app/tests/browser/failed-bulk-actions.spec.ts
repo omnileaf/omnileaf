@@ -1,11 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type {
-  InterfaceError,
   LibraryCategory,
   SeriesLabels,
 } from "../../src/lib/ipc/bindings.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice as expectOnlyTheFailure,
+  notices,
+  refused,
+} from "./failed-actions.ts";
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -20,13 +25,9 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 const HELD_MS = 800;
 const LIBRARY = sampleSeries(4);
 const CATEGORY = { id: "manga", name: "Manga" } as LibraryCategory;
-const WRITE_REFUSED = new CommandFailure({
-  code: "internal",
-  message: "the catalog couldn't be written",
-});
 
 let shelf = new SectionShelf([]);
-const offeredReports: InterfaceError[] = [];
+const reports = new ErrorReports();
 
 function refusingWrites(): FakeBackend {
   return {
@@ -42,19 +43,10 @@ function refusingWrites(): FakeBackend {
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
-    markBooks: () => {
-      throw WRITE_REFUSED;
-    },
-    markSeriesRead: () => {
-      throw WRITE_REFUSED;
-    },
-    labelSeries: () => {
-      throw WRITE_REFUSED;
-    },
-    offerInterfaceErrorReport: (error) => {
-      offeredReports.push(error);
-      return { details: error.message, origin: "interface" };
-    },
+    markBooks: refused,
+    markSeriesRead: refused,
+    labelSeries: refused,
+    offerInterfaceErrorReport: reports.offer,
   };
 }
 
@@ -62,24 +54,14 @@ test.use({ backend: refusingWrites() });
 
 test.beforeEach(() => {
   shelf = new SectionShelf(volumes(1, 2, 3));
-  offeredReports.length = 0;
+  reports.clear();
 });
-
-function notices(page: Page): Locator {
-  return page
-    .getByRole("region", { name: /^Notifications/u })
-    .getByRole("listitem");
-}
 
 async function expectOnlyTheFailureNotice(
   page: Page,
   failure: string,
 ): Promise<void> {
-  await expect(notices(page).filter({ hasText: failure })).toBeVisible();
-  await framesPassed(page);
-  await expect(notices(page)).toHaveCount(1);
-  await expect(page.getByText("Something went wrong")).toHaveCount(0);
-  expect(offeredReports).toEqual([]);
+  await expectOnlyTheFailure(page, failure, reports);
 }
 
 async function pickFirstCover(page: Page): Promise<Locator> {
@@ -185,7 +167,7 @@ test.describe(
           everyBook.backend().seriesBooks(id, listing, after),
         markBooks: (books, mark) => {
           if (marksAllowed === 0) {
-            throw WRITE_REFUSED;
+            refused();
           }
           marksAllowed -= 1;
           return everyBook.backend().markBooks(books, mark);
@@ -225,7 +207,7 @@ test.describe(
       ).toBeVisible();
       await framesPassed(page);
       await expect(page.getByText("Something went wrong")).toHaveCount(0);
-      expect(offeredReports).toEqual([]);
+      expect(reports.offered).toEqual([]);
     });
   },
 );
@@ -244,7 +226,7 @@ test.describe(
         seriesOverview: (id) => everyBook.backend().seriesOverview(id),
         seriesBooks: (id, listing, after) => {
           if (refusesReads) {
-            throw WRITE_REFUSED;
+            refused();
           }
           return everyBook.backend().seriesBooks(id, listing, after);
         },
@@ -282,7 +264,7 @@ test.describe(
       ).toBeVisible();
       await framesPassed(page);
       await expect(page.getByText("Something went wrong")).toHaveCount(0);
-      expect(offeredReports).toEqual([]);
+      expect(reports.offered).toEqual([]);
     });
   },
 );

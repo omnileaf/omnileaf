@@ -2,7 +2,11 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
+import {
+  answeringAfter,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import { boxOf, expect } from "./fixtures.ts";
 
 export interface LibraryFrame {
@@ -44,17 +48,7 @@ function answerDelayOf(command: string): number {
 }
 
 export function answeringLikeAPhone(backend: FakeBackend): FakeBackend {
-  return Object.fromEntries(
-    Object.entries(backend).map(([name, answer]) => [
-      name,
-      typeof answer === "function"
-        ? async (...asked: unknown[]) => {
-            await delay(answerDelayOf(name));
-            return Reflect.apply(answer, undefined, asked) as unknown;
-          }
-        : answer,
-    ]),
-  ) as unknown as FakeBackend;
+  return answeringAfter(backend, (command) => delay(answerDelayOf(command)));
 }
 
 function installFrameRecorder(startsAtOnce: boolean): void {
@@ -161,34 +155,61 @@ function framesSoFar(page: Page): Promise<LibraryFrame[]> {
   return page.evaluate(() => window.__omnileafLibraryFrames ?? []);
 }
 
-function isAtRest(frames: readonly LibraryFrame[]): boolean {
+export type SameFrame<Frame> = (frame: Frame, first: Frame) => boolean;
+
+function hasSettled<Frame>(
+  frames: readonly Frame[],
+  isSame: SameFrame<Frame>,
+): boolean {
   const last = frames.slice(-QUIET_FRAMES);
   const [first] = last;
   return (
     last.length === QUIET_FRAMES &&
     first !== undefined &&
-    last.every(
-      (frame) =>
-        frame.isLibraryShown &&
-        JSON.stringify({ ...frame, at: 0 }) ===
-          JSON.stringify({ ...first, at: 0 }),
-    )
+    last.every((frame) => isSame(frame, first))
   );
 }
 
-export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
+export async function untilSettled<Frame>(
+  page: Page,
+  framesNow: () => Promise<readonly Frame[]>,
+  isSame: SameFrame<Frame>,
+): Promise<void> {
   await expect
     .poll(
       async () =>
         (await commandsAsked(page)).unanswered === 0 &&
-        isAtRest(await framesSoFar(page)),
+        hasSettled(await framesNow(), isSame),
       { timeout: LONGEST_SETTLE_MS },
     )
     .toBe(true);
+}
+
+const isSameLibraryFrame: SameFrame<LibraryFrame> = (frame, first) =>
+  frame.isLibraryShown &&
+  JSON.stringify({ ...frame, at: 0 }) === JSON.stringify({ ...first, at: 0 });
+
+export async function framesUntilAtRest(page: Page): Promise<LibraryFrame[]> {
+  await untilSettled(page, () => framesSoFar(page), isSameLibraryFrame);
   await page.evaluate(() => {
     window.__omnileafStopFrames?.();
   });
   return framesSoFar(page);
+}
+
+export async function shownFramesSoFar(page: Page): Promise<LibraryFrame[]> {
+  return framesOnceShown(await framesSoFar(page));
+}
+
+export async function waitForShownFrames(
+  page: Page,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(async () => framesOnceShown(await framesSoFar(page)).length, {
+      timeout: LONGEST_SETTLE_MS,
+    })
+    .toBeGreaterThanOrEqual(count);
 }
 
 export function framesOnceShown(

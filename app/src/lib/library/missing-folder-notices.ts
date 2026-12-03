@@ -5,6 +5,7 @@ import { assertNever } from "#lib/assert-never.ts";
 import type { MissingFolder } from "#lib/ipc/bindings.ts";
 import type { Notices, ToastHandle } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
 import { wordingOf } from "./missing-folder-wording.ts";
 import MissingFolderToast from "./MissingFolderToast.svelte";
@@ -56,26 +57,36 @@ export function noticeNotConnected(
   });
 }
 
+function shownMissing(
+  missing: MissingFolder,
+  usesStandIns: boolean,
+): MissingFolder {
+  return usesStandIns ? standInMissingFolder(missing) : missing;
+}
+
 export function noticeFolderBack(
   notices: Notices,
   missing: MissingFolder,
+  usesStandIns: boolean,
 ): void {
+  const shown = shownMissing(missing, usesStandIns);
   notices.show({
     tone: "plain",
     icon: FolderCheck,
-    title: m.missing_back_title({ name: missing.folder.name }),
-    body: m.missing_back_body({ share: placeOf(missing) }),
+    title: m.missing_back_title({ name: shown.folder.name }),
+    body: m.missing_back_body({ share: placeOf(shown) }),
   });
 }
 
 export function noticeFolderStillMissing(
   notices: Notices,
   missing: MissingFolder,
+  usesStandIns: boolean,
 ): void {
   notices.show({
     tone: "warning",
     icon: TriangleAlert,
-    ...wordingOf(missing, true),
+    ...wordingOf(shownMissing(missing, usesStandIns), true),
   });
 }
 
@@ -108,6 +119,11 @@ export class MissingFolderNotices {
     }
   }
 
+  reshow(missing: readonly MissingFolder[]): void {
+    this.#shown.clear();
+    this.show(missing);
+  }
+
   stillFailing(missing: MissingFolder): void {
     const { id } = missing.folder;
     this.#shown.get(id)?.dismiss();
@@ -115,9 +131,9 @@ export class MissingFolderNotices {
     this.#present(missing);
   }
 
-  back(missing: MissingFolder): void {
+  back(missing: MissingFolder, usesStandIns: boolean): void {
     this.#withdraw(missing.folder.id);
-    noticeFolderBack(this.notices, missing);
+    noticeFolderBack(this.notices, missing, usesStandIns);
   }
 
   withdrawAll(): void {

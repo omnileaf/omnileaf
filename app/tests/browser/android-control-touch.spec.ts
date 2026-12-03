@@ -1,4 +1,4 @@
-import type { CDPSession, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   boxOf,
@@ -12,6 +12,7 @@ import {
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { devToolsFinger, type Point } from "./touch-finger.ts";
 
 const PIXEL_9_PRO = { width: 412, height: 915 };
 const LIBRARY = sampleSeries(12);
@@ -26,37 +27,6 @@ const SETTLED_TAIL_FRAMES = 60;
 const CLOSE = 0.05;
 const ACCENT_CONTAINER = "rgb(180, 240, 203)";
 const STILL_EVERY_GROUP = "navigation sheets reader loading";
-
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-class Finger {
-  readonly #session: CDPSession;
-
-  private constructor(session: CDPSession) {
-    this.#session = session;
-  }
-
-  static async on(page: Page): Promise<Finger> {
-    return new Finger(await page.context().newCDPSession(page));
-  }
-
-  async down(at: Point): Promise<void> {
-    await this.#session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [at],
-    });
-  }
-
-  async up(): Promise<void> {
-    await this.#session.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  }
-}
 
 async function centreOf(control: Locator): Promise<Point> {
   const box = await boxOf(control);
@@ -339,9 +309,10 @@ async function openLibrarySheet(page: Page, name: string): Promise<Locator> {
 }
 
 async function tap(page: Page, control: Locator): Promise<void> {
-  const finger = await Finger.on(page);
-  await finger.down(await centreOf(control));
-  await finger.up();
+  const finger = await devToolsFinger(page, await centreOf(control), {
+    steps: 1,
+  });
+  await finger.release();
 }
 
 async function holdPointerOn(page: Page, control: Locator): Promise<void> {

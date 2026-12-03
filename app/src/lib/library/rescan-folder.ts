@@ -35,6 +35,8 @@ export async function rescanFolderReportingFailure(
     : { status: "error", error: { code: failure, message: RESCAN_FAILED } };
 }
 
-export async function rescanEveryFolder(): Promise<void> {
-  await commands.rescanLibraryFolders();
+export function rescanEveryFolder(): ReturnType<
+  typeof commands.rescanLibraryFolders
+> {
+  return commands.rescanLibraryFolders();
 }

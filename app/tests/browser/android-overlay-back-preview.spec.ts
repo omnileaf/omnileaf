@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { BackSwipe, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeChannel } from "./fake-backend.ts";
+import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes, moved, SCREEN_CORNER_PX, started } from "./back-swipe.ts";
 import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
@@ -18,8 +18,6 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const LIBRARY = sampleSeries(6);
-const SCREEN_CORNER_PX = 32;
-const HALFWAY = 0.5;
 const PREVIEW_PROGRESS = 0.6;
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
@@ -32,7 +30,7 @@ const DETAILS = {
   isRatedAdult: false,
 } satisfies SeriesDetails;
 const SHELF = new FakeShelf([{ state: "notStarted" }, { state: "notStarted" }]);
-let gestures: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 
 test.use({
   platform: "android",
@@ -52,45 +50,17 @@ test.use({
     seriesOverview: (id) => SHELF.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       SHELF.backend().seriesBooks(id, listing, after),
-    watchBackSwipes: (channel) => {
-      gestures = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
   },
 });
 
 test.beforeEach(() => {
-  gestures = undefined;
+  backSwipes.forget();
 });
 
-async function gesture(step: BackSwipe): Promise<void> {
-  await expect.poll(() => gestures).toBeDefined();
-  await gestures?.send(step);
-}
-
-function started(): BackSwipe {
-  return {
-    kind: "started",
-    progress: 0,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
-}
-
-function moved(progress: number): BackSwipe {
-  return {
-    kind: "moved",
-    progress,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
-}
-
 async function holdBackGesture(): Promise<void> {
-  await gesture(started());
-  await gesture(moved(PREVIEW_PROGRESS));
+  await backSwipes.send(started());
+  await backSwipes.send(moved(PREVIEW_PROGRESS));
 }
 
 async function expectPageAtRest(page: Page): Promise<void> {
@@ -226,7 +196,7 @@ test.describe("a back gesture held while back belongs to something open", () => 
 
     await holdBackGesture();
     await expectPageAtRest(page);
-    await gesture({ kind: "cancelled" });
+    await backSwipes.send({ kind: "cancelled" });
 
     await expectPageAtRest(page);
     await expect(sheet).toBeVisible();

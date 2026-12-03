@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
+  setTextScale,
   test,
   tokenColour,
   viewportOf,
@@ -20,7 +21,10 @@ const FINGER_STEPS = 8;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
 const OTHER_PAGES = [37, 120] as const;
-const REVEALED_PX = 112;
+const RESTING_INSET_PX = 24;
+const READ_BOOK = 2;
+const RAISED_TEXT_SCALE = 1.5;
+const NARROW_SHORT_SWIPE = 0.4;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
@@ -142,6 +146,57 @@ async function labelBoxOf(
   }, label);
 }
 
+async function restingInsetsOf(
+  page: Page,
+  index: number,
+  label: string,
+): Promise<{ icon: boolean; words: boolean }> {
+  const row = bookRow(page, index);
+  const action = row.getByRole("button", { name: label, exact: true });
+  const icon = await boxOf(action.locator("svg"));
+  const words = await labelBoxOf(action, label);
+  const swiped = await boxOf(row.locator("[data-swiped]"));
+  const holder = await boxOf(row);
+  const isTowardEnd = swiped.x > holder.x;
+  const insets = isTowardEnd
+    ? {
+        icon: icon.x - holder.x,
+        words: swiped.x - (words.x + words.width),
+      }
+    : {
+        icon: icon.x - (swiped.x + swiped.width),
+        words: holder.x + holder.width - (words.x + words.width),
+      };
+  const isBoardInset = (inset: number) =>
+    Math.abs(inset - RESTING_INSET_PX) <= 1;
+  return { icon: isBoardInset(insets.icon), words: isBoardInset(insets.words) };
+}
+
+async function restingContentOutsideStrip(
+  page: Page,
+  index: number,
+  label: string,
+): Promise<number> {
+  const row = bookRow(page, index);
+  const action = row.getByRole("button", { name: label, exact: true });
+  const content = await action.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const { left, right, top, bottom } = range.getBoundingClientRect();
+    return { left, right, top, bottom };
+  });
+  const swiped = await boxOf(row.locator("[data-swiped]"));
+  const holder = await boxOf(row);
+  const stripStart = swiped.x > holder.x ? holder.x : swiped.x + swiped.width;
+  const stripEnd = swiped.x > holder.x ? swiped.x : holder.x + holder.width;
+  return Math.max(
+    stripStart - content.left,
+    content.right - stripEnd,
+    holder.y - content.top,
+    content.bottom - (holder.y + holder.height),
+  );
+}
+
 async function swipeLeft(page: Page, index: number): Promise<void> {
   await lift(await drag(page, index, -FULL_SWIPE));
 }
@@ -171,7 +226,7 @@ test.describe(
       expect(shelf.marked).toEqual([]);
     });
 
-    test("takes off only the first page's bookmark it put there and says so", async ({
+    test("takes the book's bookmarks off in one write and says so", async ({
       page,
     }) => {
       await openSeries(page);
@@ -180,43 +235,73 @@ test.describe(
 
       await expect(bookmarkedMark(page, BOOKMARKED_BOOK)).toBeHidden();
       expect(shelf.bookmarkedPagesOf(BOOKMARKED_BOOK)).toEqual([]);
-      expect(shelf.bookmarksCleared).toEqual([]);
+      expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(BOOKMARKED_BOOK)]]);
       await expect(
         notice(page, `Bookmark removed from ${shelf.titleOf(BOOKMARKED_BOOK)}`),
       ).toBeVisible();
     });
 
-    test("keeps the bookmarks on other pages through a swipe left and a second one", async ({
+    test("offers Remove bookmark for a book bookmarked only on later pages, and puts every page back with Undo", async ({
       page,
     }) => {
       shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
       await openSeries(page);
+      await lift(await drag(page, PLAIN_BOOK, -SHORT_SWIPE));
 
-      await swipeLeft(page, PLAIN_BOOK);
-      await expect
-        .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
-        .toEqual([0, ...OTHER_PAGES]);
-      await swipeLeft(page, PLAIN_BOOK);
+      await bookRow(page, PLAIN_BOOK)
+        .getByRole("button", { name: "Remove bookmark" })
+        .click();
 
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
+      await undo(page).click();
       await expect
         .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
         .toEqual([...OTHER_PAGES]);
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
-      expect(shelf.bookmarksCleared).toEqual([]);
     });
 
-    test("puts things back as they were with Undo after bookmarking", async ({
+    test("takes the bookmark it put there back off with Undo after bookmarking", async ({
       page,
     }) => {
-      shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
       await openSeries(page);
       await swipeLeft(page, PLAIN_BOOK);
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+
+      await undo(page).click();
+
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
+    });
+
+    test("keeps later bookmarks when undoing a swipe that bookmarked the first page", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect.poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+      shelf.bookmarkPagesOf(PLAIN_BOOK, OTHER_PAGES);
 
       await undo(page).click();
 
       await expect
         .poll(() => shelf.bookmarkedPagesOf(PLAIN_BOOK))
         .toEqual([...OTHER_PAGES]);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+    });
+
+    test("warns when undoing the first-page bookmark fails", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      failsBookmarks = true;
+
+      await undo(page).click();
+
+      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 
     test("puts the bookmark back with Undo after taking it off", async ({
@@ -383,6 +468,124 @@ test.describe(
       });
     }
 
+    for (const { side, share, label } of [
+      { side: "left", share: -SHORT_SWIPE, label: "Bookmark" },
+      { side: "right", share: SHORT_SWIPE, label: "Mark read" },
+    ] as const) {
+      test(`rests a short ${side} swipe open on ${label} beside its icon, 24px in from both ends`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await lift(await drag(page, PLAIN_BOOK, share));
+
+        const action = bookRow(page, PLAIN_BOOK).getByRole("button", {
+          name: label,
+          exact: true,
+        });
+        await expect(action).toHaveText(label);
+        await expect(action).toHaveCSS("font-size", "14px");
+        await expect(action).toHaveCSS("font-weight", "500");
+        await expect
+          .poll(() => restingInsetsOf(page, PLAIN_BOOK, label))
+          .toEqual({ icon: true, words: true });
+        const icon = await boxOf(action.locator("svg"));
+        const words = await labelBoxOf(action, label);
+        expect(icon.x + icon.width).toBeLessThan(words.x);
+        expect(
+          Math.abs(icon.y + icon.height / 2 - (words.y + words.height / 2)),
+        ).toBeLessThanOrEqual(1);
+      });
+    }
+
+    for (const { label, share, book, scale } of [
+      {
+        label: "Remove bookmark",
+        share: -SHORT_SWIPE,
+        book: BOOKMARKED_BOOK,
+        scale: 1,
+      },
+      { label: "Mark unread", share: SHORT_SWIPE, book: READ_BOOK, scale: 1 },
+      {
+        label: "Remove bookmark",
+        share: -SHORT_SWIPE,
+        book: BOOKMARKED_BOOK,
+        scale: RAISED_TEXT_SCALE,
+      },
+      {
+        label: "Mark unread",
+        share: SHORT_SWIPE,
+        book: READ_BOOK,
+        scale: RAISED_TEXT_SCALE,
+      },
+    ] as const) {
+      test(`keeps ${label} inside the strip a short swipe rests open on, with text at ${String(scale * 100)}%`, async ({
+        page,
+      }) => {
+        await setTextScale(page, scale);
+        shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, { state: "read" }]);
+        shelf.bookmark(BOOKMARKED_BOOK);
+        await openSeries(page);
+
+        await lift(await drag(page, book, share));
+
+        if (scale === 1) {
+          await expect(
+            bookRow(page, book).getByRole("button", {
+              name: label,
+              exact: true,
+            }),
+          ).toHaveText(label);
+        }
+        await expect
+          .poll(() => restingContentOutsideStrip(page, book, label))
+          .toBeLessThanOrEqual(0);
+      });
+    }
+
+    test("fits the accessible Remove bookmark action in a narrow row at raised text size", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 200, height: 844 });
+      await setTextScale(page, RAISED_TEXT_SCALE);
+      await openSeries(page);
+
+      await lift(await drag(page, BOOKMARKED_BOOK, -NARROW_SHORT_SWIPE));
+      const action = bookRow(page, BOOKMARKED_BOOK).getByRole("button", {
+        name: "Remove bookmark",
+        exact: true,
+      });
+      await expect(action.locator("svg")).toBeVisible();
+
+      await expect
+        .poll(() =>
+          restingContentOutsideStrip(page, BOOKMARKED_BOOK, "Remove bookmark"),
+        )
+        .toBeLessThanOrEqual(0);
+
+      await action.tap();
+      await expect
+        .poll(() => shelf.bookmarkedPagesOf(BOOKMARKED_BOOK))
+        .toEqual([]);
+    });
+
+    test("keeps Remove bookmark inside the strip a short swipe rests open on, right to left", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await page.evaluate(() => {
+        document.documentElement.dir = "rtl";
+      });
+
+      await lift(await drag(page, BOOKMARKED_BOOK, SHORT_SWIPE));
+
+      await expect
+        .poll(() =>
+          restingContentOutsideStrip(page, BOOKMARKED_BOOK, "Remove bookmark"),
+        )
+        .toBeLessThanOrEqual(0);
+    });
+
     test("marks the book read from Mark read on the tonal colour, left by a short swipe right", async ({
       page,
     }) => {
@@ -398,11 +601,8 @@ test.describe(
       );
 
       await expect
-        .poll(
-          async () =>
-            (await boxOf(bookRow(page, PLAIN_BOOK).locator("[data-swiped]"))).x,
-        )
-        .toBe(REVEALED_PX);
+        .poll(() => restingInsetsOf(page, PLAIN_BOOK, "Mark read"))
+        .toEqual({ icon: true, words: true });
       await action.tap();
 
       await expect.poll(() => shelf.marked.length).toBe(1);

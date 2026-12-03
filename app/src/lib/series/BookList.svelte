@@ -6,6 +6,7 @@
     EyeOff,
     type LucideIcon,
   } from "@lucide/svelte";
+  import { tick } from "svelte";
 
   import { resolve } from "$app/paths";
   import { assertNever } from "#lib/assert-never.ts";
@@ -35,8 +36,14 @@
   import PhoneBookRowText from "./PhoneBookRowText.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import BookSheet from "./BookSheet.svelte";
-  import { ACT_PAST_OPEN_PX, REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
-  import type { SwipeOutcome } from "./swipe";
+  import { bookmarkToggleOf } from "./bookmark-toggle";
+  import {
+    ACT_PAST_OPEN_PX,
+    fixedAction,
+    REVEALED_PX,
+    RowSwipe,
+  } from "./row-swipe.svelte";
+  import type { SwipeOutcome, SwipeSide } from "./swipe";
   import {
     ANDROID_SWIPE_LOOKS,
     PLAIN_SWIPE_LOOKS,
@@ -61,7 +68,10 @@
 
   const CAPSULE_GAP_PX = 8;
   const CAPSULE_WIDEST_REVEAL_PX = 156;
+  const FITTED_WIDEST_SHARE = 0.5;
   const RUN_HEADING = `ps-native-row-start pbs-lg pbe-sm ${ANDROID_SUBHEADING}`;
+
+  type SwipeOpening = "capsule" | "fitted" | "fixed";
 
   interface PhoneList {
     readonly plate: string;
@@ -70,7 +80,7 @@
     readonly pickingProgress: "beside" | "none";
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
-    readonly isSwipeCapsule: boolean;
+    readonly swipeOpening: SwipeOpening;
     readonly pickedRow: string;
     readonly checkTarget: string;
     readonly swipeLooks: SwipeLooks;
@@ -84,7 +94,7 @@
       pickingProgress: "beside",
       more: "menu",
       longPress: "menu",
-      isSwipeCapsule: true,
+      swipeOpening: "capsule",
       pickedRow: "",
       checkTarget: "contents",
       swipeLooks: PLAIN_SWIPE_LOOKS,
@@ -96,7 +106,7 @@
       pickingProgress: "none",
       more: "sheet",
       longPress: "pick",
-      isSwipeCapsule: false,
+      swipeOpening: "fitted",
       pickedRow:
         "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
       checkTarget:
@@ -117,8 +127,7 @@
     onStartPicking,
     onPickedNone,
     onMark,
-    onBookmark,
-    onRemoveBookmark,
+    onToggleBookmark,
     onSwipeBookmark,
     onDelete,
     onShowFile,
@@ -137,8 +146,7 @@
     onStartPicking: (book: SeriesBook) => void;
     onPickedNone: () => void;
     onMark: (books: BookId[], mark: ReadMark) => void;
-    onBookmark?: ((book: BookId) => void) | undefined;
-    onRemoveBookmark?: ((book: BookId) => void) | undefined;
+    onToggleBookmark?: ((book: SeriesBook) => void) | undefined;
     onSwipeBookmark?: ((book: SeriesBook) => void) | undefined;
     onDelete?: ((book: BookId) => void) | undefined;
     onShowFile?: ((book: BookId) => void) | undefined;
@@ -154,6 +162,7 @@
   const longPress = new LongPress();
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
+  let fittedIconOnlyFor: BookId | undefined = $state();
   const listedRows: readonly ChapterRow[] = $derived(
     rows === "chapterRuns"
       ? chapterRuns(books)
@@ -173,6 +182,7 @@
   const ids = $derived(books.map((book) => book.id));
   const swipeActions = getSwipeActionsSetting();
   const swipeChoices = $derived(swipeChoicesOn(phonePlatform));
+  const swipeOpening: SwipeOpening = $derived(phone?.swipeOpening ?? "fixed");
   const swipe = new RowSwipe(
     (side) => swipeActions.actionFor(side, swipeChoices) !== "nothing",
   );
@@ -190,9 +200,9 @@
 
   function bookmarkingDeed(book: SeriesBook): SwipeDeed {
     const act = () => onSwipeBookmark?.(book);
-    return book.isFirstPageBookmarked
-      ? { icon: BookmarkMinus, label: m.series_remove_bookmark(), act }
-      : { icon: Bookmark, label: m.series_bookmark(), act };
+    return bookmarkToggleOf([book]).isBookmarking
+      ? { icon: Bookmark, label: m.series_bookmark(), act }
+      : { icon: BookmarkMinus, label: m.series_remove_bookmark(), act };
   }
 
   function swipeDeedOf(
@@ -243,19 +253,63 @@
     }
   }
 
+  function swipeActionOf(row: HTMLElement): HTMLElement | undefined {
+    const action = row.parentElement?.querySelector("[data-swipe-action]");
+    return action instanceof HTMLElement ? action : undefined;
+  }
+
+  function unwrappedWidthOf(element: HTMLElement): number {
+    const { inlineSize, flex } = element.style;
+    element.style.inlineSize = "max-content";
+    element.style.flex = "none";
+    const width = Math.ceil(element.getBoundingClientRect().width);
+    element.style.inlineSize = inlineSize;
+    element.style.flex = flex;
+    return width;
+  }
+
+  function inlinePaddingOf(element: HTMLElement): number {
+    const style = getComputedStyle(element);
+    return (
+      Number.parseFloat(style.paddingInlineStart) +
+      Number.parseFloat(style.paddingInlineEnd)
+    );
+  }
+
   function capsuleRevealPx(row: HTMLElement): number {
-    const word = row.parentElement?.querySelector("[data-swipe-action] > *");
-    const action = word?.parentElement;
-    if (!(word instanceof HTMLElement) || action == null) {
+    const action = swipeActionOf(row);
+    if (action === undefined) {
       return REVEALED_PX;
     }
-    const style = getComputedStyle(action);
-    const measured =
-      word.offsetWidth +
-      Number.parseFloat(style.paddingInlineStart) +
-      Number.parseFloat(style.paddingInlineEnd) +
-      CAPSULE_GAP_PX;
+    const measured = unwrappedWidthOf(action) + CAPSULE_GAP_PX;
     return Math.min(Math.max(measured, REVEALED_PX), CAPSULE_WIDEST_REVEAL_PX);
+  }
+
+  async function fitRevealToAction(
+    book: SeriesBook,
+    side: SwipeSide,
+    row: HTMLElement,
+  ): Promise<void> {
+    fittedIconOnlyFor = undefined;
+    await tick();
+    const action = swipeActionOf(row);
+    const panel = action?.parentElement;
+    if (action === undefined || panel == null || !swipe.isRevealed(book.id)) {
+      return;
+    }
+
+    const fitted = unwrappedWidthOf(action) + inlinePaddingOf(panel);
+    const revealPx = Math.min(fitted, row.offsetWidth * FITTED_WIDEST_SHARE);
+    const { inlineSize } = panel.style;
+    panel.style.inlineSize = `${String(revealPx)}px`;
+    if (
+      action.offsetHeight > row.offsetHeight ||
+      action.scrollWidth > action.clientWidth
+    ) {
+      fittedIconOnlyFor = book.id;
+    }
+    panel.style.inlineSize = inlineSize;
+    swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
   function releasePress(): void {
@@ -341,7 +395,10 @@
         ? "nothing"
         : swipeActions.actionFor(side, swipeChoices)}
     {@const deed = swipeDeedOf(book, action)}
-    {@const isCapsule = phone?.isSwipeCapsule === true && action === "markRead"}
+    {@const isCapsule = swipeOpening === "capsule" && action === "markRead"}
+    {@const restsFitted =
+      swipeOpening === "fitted" && swipe.isRevealed(book.id)}
+    {@const isFittedIconOnly = restsFitted && fittedIconOnlyFor === book.id}
     {@const swipeLook = swipeLookOf(book)}
     {@const whyAway =
       marksNotConnected && book.file.kind === "notConnected"
@@ -351,23 +408,36 @@
       {#if side !== undefined && deed !== undefined}
         <div
           class={[
-            "absolute inset-none flex items-center",
+            "absolute flex items-center",
+            restsFitted
+              ? [
+                  "inset-y-none",
+                  side === "towardEnd" ? "inset-s-none" : "inset-e-none",
+                ]
+              : "inset-none",
             isCapsule ? "bg-native-grouped-ground p-2xs" : swipeLook.panel,
             side === "towardEnd" ? "justify-start" : "justify-end",
           ]}
+          style:inline-size={restsFitted
+            ? `${String(Math.abs(swipe.offsetOf(book.id)))}px`
+            : undefined}
         >
           <Button
             type="button"
             look="icon"
             tabindex={swipe.isRevealed(book.id) ? 0 : -1}
             aria-hidden={!swipe.isRevealed(book.id)}
+            aria-label={isFittedIconOnly ? deed.label : undefined}
             data-swipe-action
             style={isCapsule
               ? `inline-size: ${String(Math.max(Math.abs(swipe.offsetOf(book.id)) - CAPSULE_GAP_PX, 0))}px`
               : undefined}
-            class={isCapsule
-              ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
-              : swipeLook.action}
+            class={[
+              isCapsule
+                ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
+                : swipeLook.action,
+              isFittedIconOnly && "flex-1",
+            ]}
             onclick={() => {
               tapRevealed(deed);
             }}
@@ -375,14 +445,22 @@
             <span
               class={[
                 "flex items-center",
-                isCapsule ? "gap-xs" : swipeLook.content,
-                isCapsule && swipe.isRevealed(book.id)
-                  ? "text-center whitespace-normal min-inline-none"
-                  : "shrink-0",
+                isCapsule
+                  ? [
+                      "gap-xs",
+                      swipe.isRevealed(book.id)
+                        ? "text-center whitespace-normal min-inline-none"
+                        : "shrink-0",
+                    ]
+                  : swipeLook.content,
               ]}
             >
-              <deed.icon size={swipeLook.iconSize} aria-hidden="true" />
-              {#if swipeLook.showsLabel}
+              <deed.icon
+                size={swipeLook.iconSize}
+                aria-hidden="true"
+                class="shrink-0"
+              />
+              {#if swipeLook.showsLabel && !isFittedIconOnly}
                 {deed.label}
               {/if}
             </span>
@@ -421,17 +499,19 @@
             swipe.isRevealed(book.id) ||
             (isContextMenu && menuFor === book.id);
           releasePress();
-          swiped(
-            book,
-            swipe.released(
-              phone?.isSwipeCapsule === true
-                ? {
-                    revealPx: () => capsuleRevealPx(event.currentTarget),
-                    actPastOpenPx: ACT_PAST_OPEN_PX,
-                  }
-                : undefined,
-            ),
+          const row = event.currentTarget;
+          const outcome = swipe.released(
+            swipeOpening === "capsule"
+              ? {
+                  revealPx: () => capsuleRevealPx(row),
+                  actPastOpenPx: ACT_PAST_OPEN_PX,
+                }
+              : undefined,
           );
+          swiped(book, outcome);
+          if (outcome.kind === "reveal" && swipeOpening === "fitted") {
+            void fitRevealToAction(book, outcome.side, row);
+          }
           if (isRowGesture) {
             event.stopPropagation();
           }
@@ -540,15 +620,10 @@
             onSelect={() => {
               onStartPicking(book);
             }}
-            onBookmark={onBookmark === undefined
+            onToggleBookmark={onToggleBookmark === undefined
               ? undefined
               : () => {
-                  onBookmark(book.id);
-                }}
-            onRemoveBookmark={onRemoveBookmark === undefined
-              ? undefined
-              : () => {
-                  onRemoveBookmark(book.id);
+                  onToggleBookmark(book);
                 }}
             onShowFile={onShowFile === undefined
               ? undefined

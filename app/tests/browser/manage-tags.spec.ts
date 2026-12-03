@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { LibraryTag } from "../../src/lib/ipc/bindings.ts";
+import { ErrorReports, notices } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -101,6 +102,52 @@ test("renames a tag", async ({ page }) => {
 
   await expect(dialog).toBeHidden();
   await expect(rowOf(page, "Ocean")).toBeVisible();
+});
+
+test.describe("when the first tag rename rejects", () => {
+  const reports = new ErrorReports();
+  let attempts: number;
+
+  test.use({
+    backend: {
+      ...TAGS_BACKEND,
+      renameLibraryTag: (tag, to) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error("the rename command could not be invoked");
+        }
+        return TAGS_BACKEND.renameLibraryTag(tag, to);
+      },
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test("reports the rejection and allows the rename to be attempted again", async ({
+    page,
+  }) => {
+    attempts = 0;
+    reports.clear();
+    await page.goto("/settings/library/tags");
+    await rowOf(page, "Sea")
+      .getByRole("button", { name: "Rename Sea" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    const rename = dialog.getByRole("button", { name: "Rename" });
+    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    await rename.click();
+    await expect.poll(() => reports.offered.length).toBe(1);
+    await page.getByRole("button", { name: "Don’t send" }).click();
+    await expect(
+      notices(page).filter({ hasText: "Couldn’t rename" }),
+    ).toHaveCount(0);
+
+    await rename.click();
+
+    await expect.poll(() => attempts).toBe(2);
+    await expect(dialog).toBeHidden();
+    await expect(rowOf(page, "Ocean")).toBeVisible();
+    expect(attempts).toBe(2);
+  });
 });
 
 test("deletes a tag at once, and puts it back with Undo", async ({ page }) => {

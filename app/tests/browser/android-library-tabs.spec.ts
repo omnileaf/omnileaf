@@ -1,10 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type {
-  LibraryCategory,
-  LibraryTab,
-} from "../../src/lib/ipc/bindings.ts";
-import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
+import type { LibraryTab } from "../../src/lib/ipc/bindings.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  openFakeApp,
+  setTextScale,
+  settle,
+  test,
+  tokenColour,
+} from "./fixtures.ts";
 import {
   heldAnimations,
   holdScriptedAnimations,
@@ -14,7 +24,7 @@ import {
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
   { id: "manga", name: "Manga" },
-] as LibraryCategory[];
+] satisfies Awaited<ReturnType<FakeBackend["libraryCategories"]>>;
 const DRAG_STEPS = 8;
 const PART_OF_A_ROW = 20;
 const INSIDE_THE_ROW = 2;
@@ -267,23 +277,154 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     ]);
   });
 
-  test("renames in a Material dialog with an outlined Name field", async ({
-    page,
-  }) => {
+  async function openRename(page: Page): Promise<Locator> {
     await page.goto("/settings/library/tabs");
     await rowOf(page, "Manga")
       .getByRole("button", { name: "More for Manga" })
       .click();
-
-    await page.getByRole("menuitem", { name: "Rename" }).click();
-
+    await page.getByRole("menuitem", { name: /^Rename/ }).click();
     const dialog = page.getByRole("dialog", { name: "Rename category" });
+    await settle(dialog);
+    return dialog;
+  }
+
+  test("renames in a Material dialog with an outlined Name field", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+
     await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
     await expect(
       dialog.locator("[data-slot=outlined-field]").getByRole("textbox", {
         name: "Name",
       }),
     ).toHaveValue("Manga");
+  });
+
+  test("keeps the focused outline and label in danger when a category name clashes", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+    const input = dialog.getByRole("textbox", { name: "Name" });
+    const field = dialog.locator("[data-slot=outlined-field]");
+    const danger = await tokenColour(page, "--color-danger");
+
+    await input.fill("Reading");
+
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription(
+      "Reading is already a category.",
+    );
+    await expect(field).toHaveCSS("border-top-color", danger);
+    expect(
+      await field.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(`${danger} 0px 0px 0px 1px inset`);
+    await expect(field.locator("label")).toHaveCSS("color", danger);
+  });
+
+  test("fits the Rename field between the dialog's insets on a 320px phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    const dialog = await openRename(page);
+
+    const panel = await boxOf(dialog);
+    const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
+    expect(field.x).toBe(panel.x + 24);
+    expect(field.x + field.width).toBe(panel.x + panel.width - 24);
+  });
+
+  test("can scroll to and tap Cancel after a name clash on a short phone", async ({
+    backend,
+    context,
+  }) => {
+    let renameRequests = 0;
+    const page = await openFakeApp(context, {
+      ...backend,
+      appInfo: () => fakeAppInfo("android"),
+      renameLibraryCategory: () => {
+        renameRequests += 1;
+        return { kind: "renamed" };
+      },
+    });
+    const screen = { width: 320, height: 450 };
+    const originalName = "Manga";
+    const takenName = "Reading";
+    await page.setViewportSize(screen);
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.language", "en-XA");
+    });
+    await page.goto("/settings/library/tabs");
+    const more = page.getByRole("button", {
+      name: pseudo.library_tabs_more.replace("{tab}", originalName),
+    });
+    await more.tap();
+    await page
+      .getByRole("menuitem", { name: pseudo.library_tabs_rename, exact: true })
+      .tap();
+    const dialog = page.getByRole("dialog", {
+      name: pseudo.library_tabs_rename_title,
+    });
+    const input = dialog.getByRole("textbox", {
+      name: pseudo.library_tabs_category_name,
+    });
+    const cancel = dialog.getByRole("button", { name: pseudo.library_cancel });
+    const rename = dialog.getByRole("button", {
+      name: pseudo.library_tabs_rename,
+      exact: true,
+    });
+
+    await input.fill(takenName);
+    await expect(input).toHaveAccessibleDescription(
+      pseudo.library_tabs_name_taken.replace("{name}", takenName),
+    );
+    await expect(rename).toHaveAttribute("aria-disabled", "true");
+    await settle(dialog);
+    const field = await boxOf(input);
+    await page.mouse.move(
+      field.x + field.width / 2,
+      field.y + field.height / 2,
+    );
+    await page.mouse.wheel(0, screen.height);
+
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await cancel.tap();
+    await expect(dialog).toBeHidden();
+    const tabs = page.getByRole("list", { name: pseudo.library_tabs_title });
+    await expect(tabs.getByText(originalName, { exact: true })).toBeVisible();
+    await expect(tabs.getByText(takenName, { exact: true })).toHaveCount(1);
+    expect(renameRequests).toBe(0);
+  });
+
+  test("keeps the earlier outlined field and dialog look on an Android tablet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const dialog = await openRename(page);
+    const field = dialog.locator("[data-slot=outlined-field]");
+    const label = field.locator("label");
+    const input = dialog.getByRole("textbox", { name: "Name" });
+
+    await input.focus();
+
+    await expect(field).toHaveCSS(
+      "border-top-color",
+      await tokenColour(page, "--color-accent"),
+    );
+    await expect(field).toHaveCSS("box-shadow", "none");
+    await expect(field).toHaveCSS("min-width", "auto");
+    await expect(label).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+    await expect(input).toHaveCSS("letter-spacing", "normal");
+    await expect(dialog).toHaveCSS("border-top-left-radius", "28px");
+    await expect(dialog.getByRole("button", { name: "Rename" })).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-accent"),
+    );
   });
 
   test("asks before deleting in the icon dialog, the bin above a centred title", async ({

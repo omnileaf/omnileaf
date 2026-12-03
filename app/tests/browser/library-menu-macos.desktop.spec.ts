@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { ErrorReports, notices } from "./failed-actions.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -320,4 +325,75 @@ test.describe("with several series selected", () => {
       covers(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(2);
   });
+});
+
+test.describe("opening the selected folders", () => {
+  const reports = new ErrorReports();
+
+  for (const order of [
+    "ordinary first",
+    "unexpected first",
+    "both succeed",
+  ] as const) {
+    test.describe(order, () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: () => ({ series: LIBRARY, next: null }),
+          librarySeriesCount: () => LIBRARY.length,
+          showSeriesInFolder: (id) => {
+            shownInFolder.push(id);
+            if (order === "both succeed") {
+              return null;
+            }
+            const expected =
+              order === "ordinary first" ? LIBRARY[0]?.id : LIBRARY[1]?.id;
+            if (id === expected) {
+              throw new CommandFailure({
+                code: "fileManagerUnavailable",
+                message: "can't open the file manager",
+              });
+            }
+            const invalidInvocation = {
+              code: "internal",
+              message: "the show folder command could not be invoked",
+              command: "show_series_in_folder",
+            } as const;
+            throw new CommandFailure(invalidInvocation);
+          },
+          offerInterfaceErrorReport: reports.offer,
+        },
+      });
+
+      test("keeps the ordinary notice and the unexpected report independent", async ({
+        page,
+      }) => {
+        reports.clear();
+        await openLibrary(page);
+        await pickFirstTwo(page);
+        const menu = await rightClick(page, 0);
+
+        await menu.getByRole("menuitem", { name: "Show in Finder" }).click();
+
+        await expect
+          .poll(() => shownInFolder)
+          .toEqual([LIBRARY[0]?.id, LIBRARY[1]?.id]);
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        const failure = notices(page).filter({
+          hasText: "Couldn’t open the folder. Try again.",
+        });
+        if (order === "both succeed") {
+          await expect(failure).toHaveCount(0);
+          expect(reports.offered).toEqual([]);
+        } else {
+          await expect.poll(() => reports.offered.length).toBe(1);
+          await page.getByRole("button", { name: "Don’t send" }).click();
+          await expect(failure).toHaveCount(1);
+          expect(reports.offered).toHaveLength(1);
+        }
+      });
+    });
+  }
 });

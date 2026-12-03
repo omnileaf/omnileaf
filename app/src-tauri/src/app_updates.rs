@@ -3,6 +3,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+#[cfg(any(target_os = "android", test))]
+use crate::ipc_error::IpcError;
+
 #[cfg(not(target_os = "android"))]
 pub(crate) use elsewhere::{
     check, check_if_due, open_release_page, set_automatic, skip, snooze, status,
@@ -113,6 +116,35 @@ struct ChosenVersion<'a> {
     version: &'a str,
 }
 
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, thiserror::Error)]
+enum UpdatesError {
+    #[error("Android's update check plugin is unavailable")]
+    Unavailable,
+    #[cfg(target_os = "android")]
+    #[error("ask Android's update check")]
+    Plugin(#[from] tauri::plugin::mobile::PluginInvokeError),
+    #[error("Android's update check took too long to answer")]
+    TimedOut,
+}
+
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, thiserror::Error)]
+#[error("no newer release has a page to open")]
+struct MissingReleasePage;
+
+#[cfg(any(target_os = "android", test))]
+fn open_release_page_from<E: std::error::Error>(
+    status: Result<UpdateStatus, UpdatesError>,
+    open_url: impl FnOnce(&str) -> Result<(), E>,
+) -> Result<(), IpcError> {
+    let status = status.map_err(|error| IpcError::update_status_unavailable(&error))?;
+    let page = status
+        .release_page()
+        .ok_or_else(|| IpcError::internal(&MissingReleasePage))?;
+    open_url(page).map_err(|error| IpcError::browser_unavailable(&error))
+}
+
 #[cfg(not(target_os = "android"))]
 mod elsewhere {
     use tauri::{AppHandle, Runtime};
@@ -169,13 +201,13 @@ mod android {
     use serde::{Serialize, de::DeserializeOwned};
     use tauri::{
         AppHandle, Manager, Wry,
-        plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
+        plugin::{Builder, PluginHandle, TauriPlugin},
     };
     use tauri_plugin_opener::OpenerExt;
 
     use super::{
         ANSWER_TIMEOUT, AutomaticCheck, CHECK_TIMEOUT, CheckedForUpdates, ChosenVersion,
-        UpdateStatus,
+        UpdateStatus, UpdatesError, open_release_page_from,
     };
     use crate::ipc_error::IpcError;
 
@@ -190,16 +222,6 @@ mod android {
     const SKIP: &str = "skip";
 
     struct UpdatesPlugin(PluginHandle<Wry>);
-
-    #[derive(Debug, thiserror::Error)]
-    enum UpdatesError {
-        #[error("ask Android's update check")]
-        Plugin(#[from] PluginInvokeError),
-        #[error("Android's update check took too long to answer")]
-        TimedOut,
-        #[error("no newer release has a page to open")]
-        NoReleasePage,
-    }
 
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
         Builder::new(PLUGIN_NAME)
@@ -240,13 +262,8 @@ mod android {
     }
 
     pub(crate) async fn open_release_page(app: &AppHandle) -> Result<(), IpcError> {
-        let status = status(app).await?;
-        let page = status
-            .release_page()
-            .ok_or_else(|| IpcError::internal(&UpdatesError::NoReleasePage))?;
-        app.opener()
-            .open_url(page, None::<&str>)
-            .map_err(|error| IpcError::browser_unavailable(&error))
+        let status = ask_plugin(app, STATUS, (), ANSWER_TIMEOUT).await;
+        open_release_page_from(status, |page| app.opener().open_url(page, None::<&str>))
     }
 
     async fn ask<T: DeserializeOwned>(
@@ -255,9 +272,23 @@ mod android {
         args: impl Serialize,
         timeout: Duration,
     ) -> Result<T, IpcError> {
+        ask_plugin(app, command, args, timeout)
+            .await
+            .map_err(|error| match error {
+                UpdatesError::Unavailable => IpcError::update_check_unavailable(),
+                UpdatesError::Plugin(_) | UpdatesError::TimedOut => IpcError::internal(&error),
+            })
+    }
+
+    async fn ask_plugin<T: DeserializeOwned>(
+        app: &AppHandle,
+        command: &str,
+        args: impl Serialize,
+        timeout: Duration,
+    ) -> Result<T, UpdatesError> {
         let plugin = app
             .try_state::<UpdatesPlugin>()
-            .ok_or_else(IpcError::update_check_unavailable)?;
+            .ok_or(UpdatesError::Unavailable)?;
         tokio::time::timeout(
             timeout,
             plugin.0.run_mobile_plugin_async::<T>(command, args),
@@ -265,7 +296,6 @@ mod android {
         .await
         .map_err(|_elapsed| UpdatesError::TimedOut)
         .and_then(|answer| answer.map_err(UpdatesError::from))
-        .map_err(|error| IpcError::internal(&error))
     }
 }
 
@@ -425,6 +455,46 @@ mod tests {
         let pages = statuses.each_ref().map(UpdateStatus::release_page);
 
         assert_eq!(pages, [Some(page), None, None]);
+    }
+
+    #[test]
+    fn returns_update_check_unavailable_when_release_status_cannot_be_read() {
+        let errors = [UpdatesError::Unavailable, UpdatesError::TimedOut];
+
+        let codes = errors.map(|error| {
+            let result = open_release_page_from(Err(error), |_| -> std::io::Result<()> {
+                panic!("unexpected browser call")
+            });
+            serde_json::to_value(result.unwrap_err()).unwrap()["code"].clone()
+        });
+
+        assert_eq!(codes, ["updateCheckUnavailable", "updateCheckUnavailable"]);
+    }
+
+    #[test]
+    fn returns_internal_when_a_known_release_has_no_page() {
+        let status = newer(None);
+
+        let result = open_release_page_from(Ok(status), |_| -> std::io::Result<()> {
+            panic!("unexpected browser call")
+        });
+
+        let error = serde_json::to_value(result.unwrap_err()).unwrap();
+        assert_eq!(error["code"], "internal");
+    }
+
+    #[test]
+    fn returns_the_browser_failure_when_the_release_page_cannot_open() {
+        let page = "https://github.com/omnileaf/omnileaf/releases/tag/v0.3.0";
+        let status = newer(Some(page));
+
+        let result = open_release_page_from(Ok(status), |url| -> std::io::Result<()> {
+            assert_eq!(url, page);
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+
+        let error = serde_json::to_value(result.unwrap_err()).unwrap();
+        assert_eq!(error["code"], "browserUnavailable");
     }
 }
 

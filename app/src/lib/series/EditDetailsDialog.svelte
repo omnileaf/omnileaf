@@ -14,6 +14,7 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -34,18 +35,18 @@
 
   let {
     series,
+    usesStandIns,
     platform,
     coverUrl,
     onClose,
     onSaved,
-    onError,
   }: {
     series: EditedSeries | undefined;
+    usesStandIns: boolean;
     platform: Platform;
     coverUrl: CoverUrl;
     onClose: () => void;
     onSaved: () => void;
-    onError: (error: unknown) => void;
   } = $props();
 
   const wideLook = $derived(editDetailsLook(platform));
@@ -64,7 +65,7 @@
   );
 
   $effect(() => {
-    const id = series?.id;
+    const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
       editing = undefined;
       isAsking = false;
@@ -77,11 +78,11 @@
 
   async function load(id: EditedSeries["id"]): Promise<void> {
     const read = await detailsToEdit(id);
-    if (series?.id !== id) {
+    if (usesStandIns || series?.id !== id) {
       return;
     }
     if (read.kind === "failed") {
-      onError(read.error);
+      noticeFailureOf(notices, read.error, m.edit_details_open_failed());
       onClose();
       return;
     }
@@ -139,7 +140,7 @@
 
 <Dialog.Root
   bind:open={
-    () => series !== undefined,
+    () => !usesStandIns && series !== undefined,
     (isOpen: boolean) => {
       if (!isOpen) {
         leave();
@@ -156,76 +157,78 @@
     onDismiss={leave}
   >
     {#snippet children(view)}
-      {#if isIosPhone}
-        <SheetBar
-          title={m.series_edit_details()}
-          closeLabel={m.edit_details_close()}
-          actionLabel={m.edit_details_save()}
-          isActionPrimary
-          isActionDisabled={editing === undefined}
-          onClose={leave}
-          onAction={() => {
-            void save();
-          }}
-        />
-        <div
-          class="flex-1 overflow-y-auto px-lg pbs-sm pbe-sheet-bottom min-block-none"
-        >
-          <div class="flex flex-col gap-xl">
-            <Dialog.Description class={["ps-lg", GROUPED_FOOTNOTE_TYPE]}>
-              <span class="sr-only">{shown.current?.title ?? ""}. </span>
-              {m.edit_details_intro()}
-            </Dialog.Description>
-            {@render detailFields(true, false)}
-          </div>
-        </div>
-        {@render undoNotice(true)}
-      {:else}
-        {@const look = view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK}
-        <div class={look.header}>
-          <div class="flex items-center gap-md">
-            {#if look.hasBadge}
-              <HeaderBadge icon={Pencil} look="header-accent" />
-            {/if}
-            <DialogTitle class={look.title}>
-              {m.series_edit_details()}
-            </DialogTitle>
-          </div>
-          <Dialog.Description class={look.subtitle}>
-            {m.edit_details_for({ series: shown.current?.title ?? "" })}
-          </Dialog.Description>
-        </div>
-        <div class={look.body}>
-          {@render detailFields(false, view === "wide")}
-          {@render undoNotice(false)}
-        </div>
-        <div class={look.actions}>
-          <Button type="button" {...look.cancel} onclick={leave}>
-            {m.library_cancel()}
-          </Button>
-          <Button
-            type="button"
-            {...look.save}
-            disabled={editing === undefined}
-            onclick={() => {
+      {#if !usesStandIns}
+        {#if isIosPhone}
+          <SheetBar
+            title={m.series_edit_details()}
+            closeLabel={m.edit_details_close()}
+            actionLabel={m.edit_details_save()}
+            isActionPrimary
+            isActionDisabled={editing === undefined}
+            onClose={leave}
+            onAction={() => {
               void save();
             }}
-          >
-            {m.edit_details_save()}
-          </Button>
-        </div>
-        {#if isAsking && platform === "macos" && view === "wide"}
+          />
           <div
-            data-sheet-dim
-            aria-hidden="true"
-            class="absolute inset-none z-10 rounded-native-sheet bg-native-scrim"
-          ></div>
+            class="flex-1 overflow-y-auto px-lg pbs-sm pbe-sheet-bottom min-block-none"
+          >
+            <div class="flex flex-col gap-xl">
+              <Dialog.Description class={["ps-lg", GROUPED_FOOTNOTE_TYPE]}>
+                <span class="sr-only">{shown.current?.title ?? ""}. </span>
+                {m.edit_details_intro()}
+              </Dialog.Description>
+              {@render detailFields(true, false)}
+            </div>
+          </div>
+          {@render undoNotice(true)}
+        {:else}
+          {@const look = view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK}
+          <div class={look.header}>
+            <div class="flex items-center gap-md">
+              {#if look.hasBadge}
+                <HeaderBadge icon={Pencil} look="header-accent" />
+              {/if}
+              <DialogTitle class={look.title}>
+                {m.series_edit_details()}
+              </DialogTitle>
+            </div>
+            <Dialog.Description class={look.subtitle}>
+              {m.edit_details_for({ series: shown.current?.title ?? "" })}
+            </Dialog.Description>
+          </div>
+          <div class={look.body}>
+            {@render detailFields(false, view === "wide")}
+            {@render undoNotice(false)}
+          </div>
+          <div class={look.actions}>
+            <Button type="button" {...look.cancel} onclick={leave}>
+              {m.library_cancel()}
+            </Button>
+            <Button
+              type="button"
+              {...look.save}
+              disabled={editing === undefined}
+              onclick={() => {
+                void save();
+              }}
+            >
+              {m.edit_details_save()}
+            </Button>
+          </div>
+          {#if isAsking && platform === "macos" && view === "wide"}
+            <div
+              data-sheet-dim
+              aria-hidden="true"
+              class="absolute inset-none z-10 rounded-native-sheet bg-native-scrim"
+            ></div>
+          {/if}
         {/if}
       {/if}
     {/snippet}
   </ModalContent>
 </Dialog.Root>
-{#if shown.current !== undefined}
+{#if !usesStandIns && shown.current !== undefined}
   <DiscardDetailsDialog
     isOpen={isAsking}
     series={shown.current}
