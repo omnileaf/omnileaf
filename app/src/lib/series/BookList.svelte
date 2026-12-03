@@ -58,12 +58,10 @@
   } from "./swipe-actions.svelte";
 
   type BookId = SeriesBook["id"];
-  type SwipeHow = "swiped" | "tapped";
-
   interface SwipeDeed {
     readonly icon: LucideIcon;
     readonly label: string;
-    readonly act: (how: SwipeHow) => void;
+    readonly act: () => void;
   }
 
   const CAPSULE_GAP_PX = 8;
@@ -150,7 +148,7 @@
     onSwipeBookmark?: ((book: SeriesBook) => void) | undefined;
     onDelete?: ((book: BookId) => void) | undefined;
     onShowFile?: ((book: BookId) => void) | undefined;
-    onSwiped: (book: SeriesBook, mark: ReadMark, how: SwipeHow) => void;
+    onSwiped: (book: SeriesBook, mark: ReadMark) => void;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onFindFolder?: ((book: SeriesBook) => void) | undefined;
   } = $props();
@@ -192,8 +190,8 @@
     return {
       icon: mark === "read" ? Eye : EyeOff,
       label: mark === "read" ? m.series_mark_read() : m.series_mark_unread(),
-      act: (how) => {
-        onSwiped(book, mark, how);
+      act: () => {
+        onSwiped(book, mark);
       },
     };
   }
@@ -230,7 +228,7 @@
 
   function tapRevealed(deed: SwipeDeed): void {
     swipe.close();
-    deed.act("tapped");
+    deed.act();
   }
 
   function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
@@ -238,7 +236,7 @@
       swipeDeedOf(
         book,
         swipeActions.actionFor(outcome.side, swipeChoices),
-      )?.act("swiped");
+      )?.act();
     }
   }
 

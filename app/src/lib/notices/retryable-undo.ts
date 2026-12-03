@@ -7,7 +7,9 @@ import type { Notices } from "./notices.ts";
 
 export function retryableUndo(
   notices: Pick<Notices, "show">,
-  restore: () => Promise<Outcome>,
+  restore: () => Promise<
+    Outcome | { readonly status: "refused" | "unavailable" }
+  >,
   onRestored?: () => void | Promise<void>,
 ): () => void {
   let canRun = true;
@@ -22,7 +24,11 @@ export function retryableUndo(
         if (restored.status === "ok") {
           return onRestored?.();
         }
-        if (!isCoreFailure(restored.error)) {
+        if (restored.status === "unavailable") {
+          notices.show(failureNotice(m.undo_no_longer_available()));
+          return;
+        }
+        if (restored.status === "error" && !isCoreFailure(restored.error)) {
           reportFailure(restored.error);
           return;
         }

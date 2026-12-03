@@ -42,6 +42,8 @@ export class FakeShelf {
   readonly #books: WireBook[];
   readonly #bookmarkedPages = new Map<string, Set<number>>();
   readonly #details: SeriesDetails;
+  readonly #undo = new Map<number, Map<string, WireReading>>();
+  #lastUndo = 0;
   #laterPages: Promise<void> = Promise.resolve();
 
   constructor(
@@ -192,6 +194,37 @@ export class FakeShelf {
               mark === "read" ? { state: "read" } : { state: "notStarted" };
           }
         }
+        return null;
+      },
+      markBooksUndoable: (books, mark) => {
+        this.#lastUndo += 1;
+        this.#undo.set(
+          this.#lastUndo,
+          new Map(
+            this.#books
+              .filter((book) => books.includes(book.id))
+              .map(({ id, reading }) => [id, reading]),
+          ),
+        );
+        void this.backend().markBooks(books, mark);
+        return this.#lastUndo;
+      },
+      undoLibraryChange: (id) => {
+        const earlier = this.#undo.get(id);
+        if (earlier === undefined) {
+          return "unavailable";
+        }
+        for (const book of this.#books) {
+          const reading = earlier.get(book.id);
+          if (reading !== undefined) {
+            book.reading = reading;
+          }
+        }
+        this.#undo.delete(id);
+        return "restored";
+      },
+      dismissLibraryUndo: (id) => {
+        this.#undo.delete(id);
         return null;
       },
       bookmarkPages: (book, pages, isBookmarked) => {

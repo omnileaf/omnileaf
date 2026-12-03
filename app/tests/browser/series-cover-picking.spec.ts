@@ -33,7 +33,8 @@ test.use({
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
-    markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    markBooksUndoable: (books, mark) =>
+      shelf.backend().markBooksUndoable(books, mark),
   },
 });
 
@@ -381,7 +382,7 @@ test.describe(
           seriesOverview: (id) => shelf.backend().seriesOverview(id),
           seriesBooks: (id, listing, after) =>
             shelf.backend().seriesBooks(id, listing, after),
-          markBooks: () => {
+          markBooksUndoable: () => {
             throw new CommandFailure({
               code: "internal",
               message: "something went wrong inside the app",
@@ -428,6 +429,7 @@ test.describe(
       expect(shelf.marked).toHaveLength(1);
       expect(shelf.marked[0]?.mark).toBe("read");
       expect(shelf.marked[0]?.books).toHaveLength(2);
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     });
   },
 );

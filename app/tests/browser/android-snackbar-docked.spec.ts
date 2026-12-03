@@ -194,7 +194,7 @@ test.describe(
           seriesOverview: (id) => shelf.backend().seriesOverview(id),
           seriesBooks: (id, listing, after) =>
             shelf.backend().seriesBooks(id, listing, after),
-          markBooks: () => {
+          markBooksUndoable: () => {
             throw new CommandFailure({
               code: "bookNotFound",
               message: "the picked book is gone",

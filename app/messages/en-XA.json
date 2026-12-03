@@ -292,6 +292,7 @@
   "library_tabs_rename_title": "⟦Ŕéñáɱé çáţéĝöŕý······⟧",
   "library_tabs_name_empty": "⟦Éñţéŕ á ñáɱé.······⟧",
   "library_tabs_name_taken": "⟦{name} íš áļŕéáðý á çáţéĝöŕý.············⟧",
+  "library_tabs_rename_kept": "⟦Ŕéñáɱéð {tab}······⟧",
   "library_tabs_renamed": "⟦{tab} ŕéñáɱéð ţö {name}··········⟧",
   "library_tabs_delete_title": "⟦Ðéļéţé {tab}?······⟧",
   "library_tabs_delete_kept": [
@@ -643,6 +644,7 @@
   "manage_tags_rename": "⟦Ŕéñáɱé {tag}·····⟧",
   "manage_tags_delete": "⟦Ðéļéţé {tag}·····⟧",
   "manage_tags_deleted": "⟦{tag} ðéļéţéð······⟧",
+  "manage_tags_renamed": "⟦Ŕéñáɱéð {tag}······⟧",
   "manage_tags_rename_failed": "⟦Çöûļðñ'ţ ŕéñáɱé {tag}. Ţŕý áĝáíñ.··············⟧",
   "manage_tags_delete_failed": "⟦Çöûļðñ'ţ ðéļéţé {tag}. Ţŕý áĝáíñ.··············⟧",
   "manage_tags_tag": "⟦Ţáĝ··⟧",
@@ -3384,6 +3386,7 @@
       }
     }
   ],
+  "undo_no_longer_available": "⟦Ţĥíš çĥáñĝé çáñ ñö ļöñĝéŕ ƀé ûñðöñé.···············⟧",
   "undo_failed": "⟦Çöûļðñ'ţ ûñðö. Ţŕý áĝáíñ.··········⟧",
   "sheet_close": "⟦Çļöšé··⟧"
 }

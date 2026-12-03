@@ -42,6 +42,9 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    markBooksUndoable: (books, mark) =>
+      shelf.backend().markBooksUndoable(books, mark),
+    undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
     bookmarkPages: (book, pages, isBookmarked) => {
       if (failsBookmarks) {
         throw new CommandFailure({
@@ -606,6 +609,28 @@ test.describe(
       await action.tap();
 
       await expect.poll(() => shelf.marked.length).toBe(1);
+    });
+
+    test("offers Undo after tapping the revealed mark action", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await lift(await drag(page, PLAIN_BOOK, SHORT_SWIPE));
+      await expect
+        .poll(() => restingInsetsOf(page, PLAIN_BOOK, "Mark read"))
+        .toEqual({ icon: true, words: true });
+      await bookRow(page, PLAIN_BOOK)
+        .getByRole("button", { name: "Mark read", exact: true })
+        .tap();
+
+      await expect(
+        notice(page, `Marked ${shelf.titleOf(PLAIN_BOOK)} read`),
+      ).toBeVisible();
+      await undo(page).click();
+
+      await expect
+        .poll(() => shelf.books[PLAIN_BOOK]?.reading)
+        .toEqual(NOT_STARTED);
     });
 
     test("does nothing once Nothing is chosen for it", async ({ page }) => {

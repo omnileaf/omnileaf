@@ -625,7 +625,7 @@
               onListing={choose}
               {books}
               usesStandIns={screenshotMode.isOn}
-              onMark={bookCommands.mark}
+              onMark={bookCommands.markWithUndo}
               onPickedCount={(count: number | undefined) => {
                 pickedCount = count;
               }}
@@ -652,6 +652,7 @@
                     }}
                     onLoadAll={() => books.loadAll()}
                     onMark={bookCommands.mark}
+                    onMarkWithUndo={bookCommands.markWithUndo}
                     onBookmark={bookCommands.bookmark}
                     onUndoBookmark={bookCommands.undoBookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}

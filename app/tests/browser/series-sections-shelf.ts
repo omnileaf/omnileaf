@@ -207,6 +207,10 @@ export class SectionShelf {
           listing.direction === "descending" ? newestFirst(shown) : shown;
         return { books: id === SERIES_ID ? ordered : [], next: null };
       },
+      markBooksUndoable: async (books, mark) => {
+        await this.backend().markBooks(books, mark);
+        return 1;
+      },
       markBooks: (books, mark) => {
         this.marked.push({ books, mark });
         for (const book of this.#books) {

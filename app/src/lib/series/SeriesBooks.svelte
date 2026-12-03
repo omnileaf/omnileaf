@@ -45,6 +45,7 @@
   import { booksMatching } from "./book-search";
   import { type BookmarkAction, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
+  import { standInBook } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
   import type {
     BookmarkOutcome,
@@ -89,6 +90,7 @@
     onNearEnd,
     onLoadAll,
     onMark,
+    onMarkWithUndo,
     onBookmark,
     onUndoBookmark,
     onRemoveBookmarks,
@@ -113,6 +115,7 @@
     onNearEnd: () => void;
     onLoadAll: () => Promise<void>;
     onMark: SeriesBookCommands["mark"];
+    onMarkWithUndo: SeriesBookCommands["markWithUndo"];
     onBookmark: SeriesBookCommands["bookmark"];
     onUndoBookmark: SeriesBookCommands["undoBookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
@@ -314,23 +317,14 @@
     return result;
   }
 
-  async function markSwiped(
-    book: SeriesBook,
-    read: ReadMark,
-    how: "swiped" | "tapped",
-  ): Promise<void> {
-    const isMarked = await markBooks([book.id], read);
-    if (isMarked && how === "swiped") {
-      notices.offerUndo({
-        title:
-          read === "read"
-            ? m.series_marked_book_read({ title: book.title })
-            : m.series_marked_book_unread({ title: book.title }),
-        undo: () => {
-          void markBooks([book.id], read === "read" ? "unread" : "read");
-        },
-      });
-    }
+  async function markSwiped(book: SeriesBook, read: ReadMark): Promise<void> {
+    const marked = await onMarkWithUndo([book.id], read, () => {
+      const title = usesStandIns ? standInBook(book).title : book.title;
+      return read === "read"
+        ? m.series_marked_book_read({ title })
+        : m.series_marked_book_unread({ title });
+    });
+    outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
   }
 
   async function removeBookmarks(
@@ -386,7 +380,9 @@
   }
 
   async function mark(read: ReadMark): Promise<void> {
-    if (await markBooks(selection.picked, read)) {
+    const marked = await onMarkWithUndo(selection.picked, read);
+    outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
+    if (marked) {
       await end();
     }
   }
@@ -803,12 +799,8 @@
           }
         : undefined}
       onShowFile={platform === "android" ? onShowInFolder : undefined}
-      onSwiped={(
-        book: SeriesBook,
-        read: ReadMark,
-        how: "swiped" | "tapped",
-      ) => {
-        void markSwiped(book, read, how);
+      onSwiped={(book: SeriesBook, read: ReadMark) => {
+        void markSwiped(book, read);
       }}
       {onNotConnected}
       {onFindFolder}

@@ -838,6 +838,12 @@ test.describe(
         /^\s*Volume 1\s*Read\s*$/,
         /^\s*Volume 2\s*Read\s*$/,
       ]);
+      await page.getByRole("button", { name: "Undo" }).click();
+
+      await expect(volumeTiles(page)).toHaveText([
+        /^\s*Volume 1\s*Read\s*$/,
+        /^\s*Volume 2\s*1 of 4 chapters read\s*$/,
+      ]);
     });
   },
 );

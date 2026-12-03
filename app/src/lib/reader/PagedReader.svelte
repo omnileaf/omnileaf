@@ -1,11 +1,5 @@
 <script lang="ts">
-  import {
-    BookmarkX,
-    BookOpen,
-    Eye,
-    Maximize,
-    Languages,
-  } from "@lucide/svelte";
+  import { BookmarkX, BookOpen, Maximize, Languages } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -28,6 +22,7 @@
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
@@ -539,12 +534,12 @@
   );
 
   async function markRead(): Promise<void> {
-    const marked = await commands.markBooks([book.id], "read");
+    const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
       noticeFailureOf(notices, marked.error, m.reader_mark_failed());
       return;
     }
-    notices.show({ tone: "plain", icon: Eye, title: m.reader_marked_read() });
+    offerLibraryUndo(notices, m.reader_marked_read(), marked.data);
   }
 
   function openJump(isOpen: boolean): void {

@@ -38,20 +38,27 @@ const DRAWN_CRUMB_LINE = 20;
 const BELOW_LARGE = { width: 1000, height: 800 };
 const LONG_SERIES_TITLE = "A Series Whose Title Runs Well Past Its Crumb";
 
+let restored: number[];
+
 const marked: { books: readonly string[]; mark: string }[] = [];
 
 test.use({
   backend: {
     ...readerBackend(DEFAULT_BACKEND),
-    markBooks: (books, mark) => {
+    markBooksUndoable: (books, mark) => {
       marked.push({ books, mark });
-      return null;
+      return 1;
+    },
+    undoLibraryChange: (id) => {
+      restored.push(id);
+      return "restored";
     },
   },
 });
 
 test.beforeEach(() => {
   marked.length = 0;
+  restored = [];
 });
 
 function isWide(page: Page): boolean {
@@ -93,7 +100,7 @@ async function openBook(page: Page): Promise<void> {
 
 async function openMore(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "More", exact: true }).click();
-  const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
+  const more = page.getByRole("menu").or(page.getByRole("dialog"));
   await settle(more);
   return more;
 }
@@ -256,17 +263,48 @@ test("starts the book over from More", async ({ page }) => {
   );
 });
 
-test("marks the book read from More", async ({ page }) => {
+test(
+  "undoes marking the book read from More",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBook(page);
+
+    const more = await openMore(page);
+    await more
+      .getByRole("menuitem", { name: "Mark read" })
+      .or(more.getByRole("button", { name: "Mark read" }))
+      .click();
+
+    await expect
+      .poll(() => marked)
+      .toEqual([{ books: [BOOK_ID], mark: "read" }]);
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => restored).toEqual([1]);
+  },
+);
+
+test("shows the mark notice alone when Undo is off", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.undo",
+      JSON.stringify({
+        isOffered: false,
+        windowSeconds: 10,
+        holdsWhileHoveredOrFocused: true,
+      }),
+    );
+  });
   await openBook(page);
 
   const more = await openMore(page);
   await more
-    .getByRole(isWide(page) ? "menuitem" : "button", {
-      name: "Mark read",
-    })
+    .getByRole("menuitem", { name: "Mark read" })
+    .or(more.getByRole("button", { name: "Mark read" }))
     .click();
 
-  await expect.poll(() => marked).toEqual([{ books: [BOOK_ID], mark: "read" }]);
+  await expect(page.getByText("Marked as read", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("goes back to the library from More, past the series", async ({

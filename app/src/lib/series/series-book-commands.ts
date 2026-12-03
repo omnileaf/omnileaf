@@ -1,5 +1,7 @@
 import { BookmarkX } from "@lucide/svelte";
 
+import { reportFailure } from "#lib/errors/report-failure.ts";
+
 import {
   type ClearedBookmarks,
   commands,
@@ -9,6 +11,7 @@ import {
   type SeriesBook,
 } from "#lib/ipc/bindings.ts";
 import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { showBookFile } from "#lib/page/show-file.ts";
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
@@ -25,6 +28,11 @@ export interface BookmarkOutcome {
 
 export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
+  readonly markWithUndo: (
+    picked: BookId[],
+    read: ReadMark,
+    title?: () => string,
+  ) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
   readonly undoBookmark: (book: BookId) => Promise<void>;
   readonly removeBookmarks: (
@@ -48,7 +56,7 @@ export function seriesBookCommands({
 }: {
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
-  notices: Pick<Notices, "show">;
+  notices: Pick<Notices, "show" | "offerUndo">;
   readAgain: () => void;
 }): SeriesBookCommands {
   function sayBookmarkFailed(): void {
@@ -67,6 +75,31 @@ export function seriesBookCommands({
     }
     readAgain();
     return true;
+  }
+
+  async function markWithUndo(
+    picked: BookId[],
+    read: ReadMark,
+    title?: () => string,
+  ): Promise<boolean> {
+    try {
+      const marked = await commands.markBooksUndoable(picked, read);
+      if (marked.status === "error") {
+        return false;
+      }
+      const count = picked.length;
+      const message =
+        title?.() ??
+        (read === "read"
+          ? m.series_marked_read({ count })
+          : m.series_marked_unread({ count }));
+      offerLibraryUndo(notices, message, marked.data, readAgain);
+      readAgain();
+      return true;
+    } catch (error) {
+      reportFailure(error);
+      return false;
+    }
   }
 
   async function bookmark(picked: BookId[]): Promise<BookmarkOutcome> {
@@ -152,6 +185,7 @@ export function seriesBookCommands({
 
   return {
     mark,
+    markWithUndo,
     bookmark,
     undoBookmark,
     removeBookmarks,

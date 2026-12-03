@@ -247,6 +247,7 @@
         }}
         onLoadAll={() => books.loadAll()}
         onMark={bookCommands.mark}
+        onMarkWithUndo={bookCommands.markWithUndo}
         onBookmark={bookCommands.bookmark}
         onUndoBookmark={bookCommands.undoBookmark}
         onRemoveBookmarks={bookCommands.removeBookmarks}
