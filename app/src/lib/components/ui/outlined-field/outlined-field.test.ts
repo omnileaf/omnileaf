@@ -77,3 +77,17 @@ test("insets the control 16px from the outline with no outline of its own", asyn
     box.getBoundingClientRect().height - 2,
   );
 });
+
+test("draws focus as a 2px accent outline with an accent label", async () => {
+  const { box, label, control } = await drawField();
+  const accent = resolvedColour("--color-accent", "color");
+
+  (control as HTMLElement).focus();
+
+  const style = getComputedStyle(box);
+  expect(style.borderTopColor).toBe(accent);
+  expect(style.boxShadow.split(", ")).toContain(
+    `${accent} 0px 0px 0px 1px inset`,
+  );
+  expect(getComputedStyle(label).color).toBe(accent);
+});

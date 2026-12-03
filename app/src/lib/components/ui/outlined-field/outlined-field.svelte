@@ -4,7 +4,11 @@
 
   import { cn } from "#lib/components/cn.ts";
 
-  import { OUTLINED_FIELD_BOX, OUTLINED_FIELD_LABEL } from "./looks.ts";
+  import {
+    OUTLINED_FIELD_BOX,
+    OUTLINED_FIELD_FOCUSED_LABEL,
+    OUTLINED_FIELD_LABEL,
+  } from "./looks.ts";
 
   let {
     label,
@@ -30,7 +34,10 @@
     isInvalid && "border-danger focus-within:border-danger",
   )}
 >
-  <label for={labelFor} class={cn(OUTLINED_FIELD_LABEL, labelClass)}>
+  <label
+    for={labelFor}
+    class={cn(OUTLINED_FIELD_LABEL, OUTLINED_FIELD_FOCUSED_LABEL, labelClass)}
+  >
     {label}
   </label>
   {@render children()}
