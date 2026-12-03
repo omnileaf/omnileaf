@@ -188,3 +188,64 @@ test("swallows only the release of the latest long press when the first never go
 
   expect(next.defaultPrevented).toBe(false);
 });
+
+test("cancels a hold when a coalesced move travelled past the slop before returning", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const onHeld = vi.fn();
+  const excursion = new PointerEvent("pointermove", { clientY: 12 });
+  const returned = new PointerEvent("pointermove");
+  Object.defineProperty(returned, "getCoalescedEvents", {
+    value: () => [excursion],
+  });
+  longPress.pressed(press("touch"), onHeld);
+
+  longPress.moved(returned, (travel) => travel > 10);
+  vi.advanceTimersByTime(HELD_MS);
+
+  expect(onHeld).not.toHaveBeenCalled();
+});
+
+test("uses the delivered position when a plain move has no coalesced samples", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const onHeld = vi.fn();
+  const moved = new PointerEvent("pointermove", { clientY: 12 });
+  Object.defineProperty(moved, "getCoalescedEvents", { value: undefined });
+  longPress.pressed(press("touch"), onHeld);
+
+  longPress.moved(moved, (travel) => travel > 10);
+  vi.advanceTimersByTime(HELD_MS);
+
+  expect(onHeld).not.toHaveBeenCalled();
+});
+
+test("swallows only the owning pointer's release after movement cancels the hold", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const origin = { pointerType: "touch", pointerId: 7, isPrimary: true };
+  const other = { pointerType: "touch", pointerId: 8 };
+  const onHeld = vi.fn();
+  const onOtherHeld = vi.fn();
+  const pointerClick = { cancelable: true, detail: 1 };
+  const stray = new PointerEvent("click", { ...other, ...pointerClick });
+  const activation = keyboardClick();
+  const ending = new PointerEvent("click", { ...origin, ...pointerClick });
+  longPress.pressed(new PointerEvent("pointerdown", origin), onHeld);
+
+  longPress.moved(
+    new PointerEvent("pointermove", { ...origin, clientY: 12 }),
+    (travel) => travel > 10,
+  );
+  longPress.pointerWentDown(new PointerEvent("pointerdown", other));
+  longPress.pressed(new PointerEvent("pointerdown", other), onOtherHeld);
+  longPress.released(new PointerEvent("pointerup", other));
+  longPress.clicked(stray);
+  longPress.clicked(activation);
+  vi.advanceTimersByTime(HELD_MS);
+  longPress.released(new PointerEvent("pointerup", origin));
+  longPress.clicked(ending);
+
+  expect(onHeld).not.toHaveBeenCalled();
+  expect(onOtherHeld).not.toHaveBeenCalled();
+  expect(stray.defaultPrevented).toBe(false);
+  expect(activation.defaultPrevented).toBe(false);
+  expect(ending.defaultPrevented).toBe(true);
+});

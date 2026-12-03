@@ -43,7 +43,11 @@
     REVEALED_PX,
     RowSwipe,
   } from "./row-swipe.svelte";
-  import type { SwipeOutcome, SwipeSide } from "./swipe";
+  import {
+    crossesRowSwipeSlop,
+    type SwipeOutcome,
+    type SwipeSide,
+  } from "./swipe";
   import {
     ANDROID_SWIPE_LOOKS,
     PLAIN_SWIPE_LOOKS,
@@ -160,6 +164,9 @@
     phonePlatform === undefined ? undefined : PHONE_LISTS[phonePlatform],
   );
   const longPress = new LongPress();
+  const swipeActionPress = new LongPress();
+  let swipePress:
+    { readonly pointerId: number; readonly row: HTMLElement } | undefined;
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
   let fittedIconOnlyFor: BookId | undefined = $state();
@@ -233,6 +240,33 @@
     deed.act("tapped");
   }
 
+  function pressSwipeAction(event: PointerEvent, book: BookId): void {
+    swipeActionPress.pointerWentDown(event);
+    if (
+      phonePlatform === "android" &&
+      event.pointerType === "touch" &&
+      event.isPrimary &&
+      swipe.isRevealed(book)
+    ) {
+      swipeActionPress.pressed(event);
+    }
+  }
+
+  /** Chromium can deliver both touch pointer events on a revealed action without dispatching a click. */
+  function releaseSwipeAction(
+    event: PointerEvent,
+    book: BookId,
+    deed: SwipeDeed,
+  ): void {
+    swipeActionPress.moved(event, crossesRowSwipeSlop);
+    const isTap =
+      swipe.isRevealed(book) && swipeActionPress.cancelForGesture(event);
+    swipeActionPress.released(event);
+    if (isTap) {
+      tapRevealed(deed);
+    }
+  }
+
   function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
     if (outcome.kind === "act") {
       swipeDeedOf(
@@ -243,7 +277,7 @@
   }
 
   function held(book: SeriesBook): void {
-    swipe.cancelled();
+    cancelSwipe();
     swipe.close();
     if (phone?.longPress === "menu") {
       menuFor = book.id;
@@ -312,11 +346,63 @@
     swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
-  function releasePress(): void {
-    longPress.released();
+  function beginSwipe(
+    event: PointerEvent,
+    book: SeriesBook,
+    row: HTMLElement,
+  ): void {
+    if (
+      event.pointerType === "mouse" ||
+      (event.isTrusted && !event.isPrimary) ||
+      swipePress !== undefined
+    ) {
+      return;
+    }
+    swipePress = { pointerId: event.pointerId, row };
+    swipe.pressed(event, book.id, row);
   }
 
-  $effect(() => releasePress);
+  function ownsSwipe(event: PointerEvent): boolean {
+    return swipePress?.pointerId === event.pointerId;
+  }
+
+  function cancelSwipe(): void {
+    swipePress = undefined;
+    swipe.cancelled();
+  }
+
+  function movePress(event: PointerEvent): void {
+    if (phone !== undefined) {
+      longPress.moved(event, crossesRowSwipeSlop);
+    }
+  }
+
+  function beginSelectionPress(event: PointerEvent): void {
+    longPress.pressed(event);
+  }
+
+  function preventCheckboxSpaceClick(event: KeyboardEvent): void {
+    if (event.key === " ") {
+      event.preventDefault();
+    }
+  }
+
+  function cancelPress(event: PointerEvent): void {
+    longPress.released(event);
+    if (ownsSwipe(event)) {
+      cancelSwipe();
+    }
+  }
+
+  function watchRow(row: HTMLElement): () => void {
+    const stop = longPress.watchTarget(row);
+    return () => {
+      stop();
+      if (swipePress?.row === row) {
+        cancelSwipe();
+      }
+    };
+  }
 
   function pickRunOnShift(event: MouseEvent, book: SeriesBook): void {
     if (event.shiftKey) {
@@ -335,7 +421,15 @@
       class={["cursor-pointer", phone.pickedRow]}
     >
       {#snippet child({ props })}
-        <label {...props}>
+        <label
+          {...props}
+          {@attach longPress.watchTarget}
+          onpointerdown={beginSelectionPress}
+          onpointermove={movePress}
+          onpointerup={cancelPress}
+          onpointercancel={cancelPress}
+          onpointerleave={cancelPress}
+        >
           <span class={phone.checkTarget}>
             <Checkbox
               bind:checked={
@@ -348,6 +442,7 @@
                 }
               }
               aria-label={m.series_select_book({ title: book.title })}
+              onkeyup={preventCheckboxSpaceClick}
               class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
             />
           </span>
@@ -423,6 +518,7 @@
             : undefined}
         >
           <Button
+            {@attach swipeActionPress.watchTarget}
             type="button"
             look="icon"
             tabindex={swipe.isRevealed(book.id) ? 0 : -1}
@@ -438,8 +534,35 @@
                 : swipeLook.action,
               isFittedIconOnly && "flex-1",
             ]}
-            onclick={() => {
-              tapRevealed(deed);
+            onpointerdown={(event: PointerEvent) => {
+              pressSwipeAction(event, book.id);
+            }}
+            onpointermove={(event: PointerEvent) => {
+              swipeActionPress.moved(event, crossesRowSwipeSlop);
+            }}
+            onpointerup={(event: PointerEvent) => {
+              releaseSwipeAction(event, book.id, deed);
+            }}
+            onpointercancel={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onpointerleave={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onclick={(event: MouseEvent) => {
+              swipeActionPress.clicked(event);
+              const isSecondaryAndroidTouch =
+                phonePlatform === "android" &&
+                event instanceof PointerEvent &&
+                event.pointerType === "touch" &&
+                !event.isPrimary;
+              if (
+                !event.defaultPrevented &&
+                !isSecondaryAndroidTouch &&
+                swipe.isRevealed(book.id)
+              ) {
+                tapRevealed(deed);
+              }
             }}
           >
             <span
@@ -469,6 +592,7 @@
       {/if}
       <div
         role="presentation"
+        {@attach watchRow}
         data-swiped
         class={[
           "relative flex touch-pan-y items-center select-none",
@@ -481,24 +605,38 @@
         ]}
         style:translate="{swipe.offsetOf(book.id)}px 0"
         onpointerdown={(event) => {
-          if (event.currentTarget instanceof HTMLElement) {
-            swipe.pressed(event, book.id, event.currentTarget);
-          }
+          beginSwipe(event, book, event.currentTarget);
           longPress.pressed(event, () => {
             held(book);
           });
         }}
         onpointermove={(event) => {
-          if (swipe.moved(event)) {
-            releasePress();
+          movePress(event);
+          if (ownsSwipe(event) && swipe.moved(event)) {
+            longPress.cancelForGesture(event);
           }
         }}
         onpointerupcapture={(event) => {
+          const isRevealed = swipe.isRevealed(book.id);
           const isRowGesture =
             swipe.isDragging ||
-            swipe.isRevealed(book.id) ||
+            isRevealed ||
             (isContextMenu && menuFor === book.id);
-          releasePress();
+          if (
+            isRevealed &&
+            ownsSwipe(event) &&
+            longPress.cancelForGesture(event)
+          ) {
+            swipe.close();
+          }
+          longPress.released(event);
+          if (isRowGesture) {
+            event.stopPropagation();
+          }
+          if (!ownsSwipe(event)) {
+            return;
+          }
+          swipePress = undefined;
           const row = event.currentTarget;
           const outcome = swipe.released(
             swipeOpening === "capsule"
@@ -507,20 +645,15 @@
                   actPastOpenPx: ACT_PAST_OPEN_PX,
                 }
               : undefined,
+            "handledByCaller",
           );
           swiped(book, outcome);
           if (outcome.kind === "reveal" && swipeOpening === "fitted") {
             void fitRevealToAction(book, outcome.side, row);
           }
-          if (isRowGesture) {
-            event.stopPropagation();
-          }
         }}
-        onpointercancel={() => {
-          releasePress();
-          swipe.cancelled();
-        }}
-        onpointerleave={releasePress}
+        onpointercancel={cancelPress}
+        onpointerleave={cancelPress}
         onclickcapture={(event) => {
           swipe.clicked(event, book.id);
         }}
@@ -595,6 +728,10 @@
               () => menuFor === book.id,
               (isOpen: boolean) => {
                 if (isOpen) {
+                  if (swipe.isRevealed(book.id)) {
+                    swipe.close();
+                    return;
+                  }
                   menuFor = book.id;
                 } else if (menuFor === book.id) {
                   menuFor = undefined;
@@ -656,8 +793,8 @@
 {/snippet}
 
 <svelte:window
-  onpointerdowncapture={() => {
-    longPress.pointerWentDown();
+  onpointerdowncapture={(event: PointerEvent) => {
+    longPress.pointerWentDown(event);
   }}
   onclickcapture={(event: MouseEvent) => {
     longPress.clicked(event);
