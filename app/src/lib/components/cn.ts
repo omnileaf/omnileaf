@@ -253,6 +253,7 @@ export const TOKEN_THEME = {
     "android-confirm-cover",
     "android-dialog",
     "android-dialog-limit",
+    "android-field",
     "android-field-trail",
     "android-full-screen-bar",
     "android-hero-icon",

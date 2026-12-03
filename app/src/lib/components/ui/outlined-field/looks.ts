@@ -1,5 +1,5 @@
 export const OUTLINED_FIELD_BOX =
-  "group/outlined-field relative flex items-stretch rounded-native-outlined-field border border-native-button-outline-edge focus-within:border-accent focus-within:inset-ring focus-within:inset-ring-accent min-block-native-outlined-field";
+  "group/outlined-field relative flex items-stretch rounded-native-outlined-field border border-native-button-outline-edge focus-within:border-accent focus-within:inset-ring focus-within:inset-ring-accent min-block-native-outlined-field min-inline-android-field";
 
 export const OUTLINED_FIELD_FOCUSED_LABEL =
   "group-focus-within/outlined-field:text-accent";

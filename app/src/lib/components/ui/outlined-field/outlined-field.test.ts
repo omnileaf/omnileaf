@@ -95,3 +95,9 @@ test("sets the typed text at Material's 0.5px body tracking", async () => {
 
   expect(getComputedStyle(control).letterSpacing).toBe("0.5px");
 });
+
+test("keeps the box at least 240px wide", async () => {
+  const { box } = await drawField();
+
+  expect(getComputedStyle(box).minWidth).toBe("240px");
+});

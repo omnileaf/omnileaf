@@ -364,6 +364,7 @@
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: 17.5rem;
   --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
+  --spacing-android-field: 15rem;
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
   --spacing-android-snackbar-room: 5rem;
