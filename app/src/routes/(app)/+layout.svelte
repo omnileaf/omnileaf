@@ -213,11 +213,10 @@
       commands.libraryFolderBookCount,
     );
     await folders.load();
-    const notice = homeArrivalNotice(
-      arrival,
-      folders.list,
-      data.appInfo.platform,
-    );
+    const notice = homeArrivalNotice(arrival, folders.list, {
+      platform: data.appInfo.platform,
+      usesStandIns: screenshotMode.isOn,
+    });
     if (notice !== undefined) {
       notices.show(notice);
     }

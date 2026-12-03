@@ -65,6 +65,26 @@ function addressOf(route: string): string | undefined {
   return segments.includes(undefined) ? undefined : segments.join("/");
 }
 
+function checkRoute(route: string): void {
+  test(`${route} shows no real name`, async ({ page }) => {
+    const address = addressOf(route);
+    expect(
+      address,
+      `fill in ${route}'s address in FILLED_IN, or skip it with a reason`,
+    ).toBeDefined();
+
+    await page.goto(address ?? route);
+    const destination =
+      route === "/series/[id]/edit"
+        ? `/series/${sampleSeriesId(SERIES_WITH_EVERYTHING)}`
+        : address;
+    await expect(page).toHaveURL((url) => url.pathname === destination);
+    await settleOnceAnswered(page);
+
+    await expectNothingReal(page, route, [...REAL_NAMES, ...REAL_TAGS]);
+  });
+}
+
 function walkOn(platform: Platform): void {
   test.use({ backend: withSampleCategoryNames(sampleLibraryOn(platform)) });
 
@@ -74,18 +94,18 @@ function walkOn(platform: Platform): void {
   });
 
   for (const route of everyRoute().filter((one) => !(one in SKIPPED))) {
-    test(`${route} shows no real name`, async ({ page }) => {
-      const address = addressOf(route);
-      expect(
-        address,
-        `fill in ${route}'s address in FILLED_IN, or skip it with a reason`,
-      ).toBeDefined();
-
-      await page.goto(address ?? route);
-      await settleOnceAnswered(page);
-
-      await expectNothingReal(page, route, [...REAL_NAMES, ...REAL_TAGS]);
-    });
+    if (route === "/first-launch") {
+      test.describe("on first launch", () => {
+        test.use({
+          backend: withSampleCategoryNames(
+            sampleLibraryOn(platform, { launch: "first" }),
+          ),
+        });
+        checkRoute(route);
+      });
+    } else {
+      checkRoute(route);
+    }
   }
 }
 
