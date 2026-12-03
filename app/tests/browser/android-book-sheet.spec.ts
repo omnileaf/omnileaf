@@ -115,9 +115,9 @@ test.describe("a book's sheet on an Android phone", { tag: "@native" }, () => {
   }) => {
     const sheet = await openSheetOf(page, AWAY_BOOK);
 
-    await expect(sheet.getByRole("button").first()).toHaveText(
-      /^\s*Find the folder$/,
-    );
+    await expect(
+      sheet.locator("button:not([data-sheet-handle])").first(),
+    ).toHaveText(/^\s*Find the folder$/);
     await sheet.getByRole("button", { name: "Find the folder" }).click();
 
     await expect

@@ -124,8 +124,13 @@ const PHONE_STACK: CoverStackLook = {
   continueAt: "inset-e-sm inset-bs-phone-stacked-cover-end",
 };
 
+const HIDDEN_WHILE_CHOSEN = "max-medium:in-aria-checked:hidden";
+
 const ANDROID_PHONE_STACK: CoverStackLook = {
   ...PHONE_STACK,
+  farSheet: `${PHONE_STACK.farSheet} ${HIDDEN_WHILE_CHOSEN}`,
+  nearSheet: `${PHONE_STACK.nearSheet} ${HIDDEN_WHILE_CHOSEN}`,
+  room: `${PHONE_STACK.room} max-medium:aria-checked:before:inset-bs-[calc(var(--spacing-cover-stack-room-phone)-var(--spacing-xs))]`,
   continueAt: `${PHONE_STACK.continueAt} max-medium:inset-e-xs max-medium:inset-bs-phone-stacked-cover-corner`,
 };
 
@@ -199,13 +204,10 @@ const NATIVE_TILE = {
 
 const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0`;
 
-export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:scale-92 max-medium:opacity-76`;
+export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:opacity-76`;
 
 export const ANDROID_PICKED_TILE =
-  "max-medium:relative max-medium:isolate max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-none max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
-
-export const ANDROID_CAPTIONED_PICKED_TILE =
-  "max-medium:aria-checked:before:-inset-be-xs";
+  "max-medium:relative max-medium:isolate max-medium:aria-checked:before:absolute max-medium:aria-checked:before:-inset-xs max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
 
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
@@ -321,7 +323,7 @@ const COVER_TILE_LOOKS = {
     ...NATIVE_TILE,
     cover: ANDROID_COVER,
     link: `${ANDROID_PICKED_TILE} ${ANDROID_PRESS_LAYER}`,
-    captionedLink: `${ANDROID_CAPTIONED_PICKED_TILE} max-medium:gap-sm`,
+    captionedLink: "max-medium:gap-sm",
     tags: "max-medium:inset-e-xs max-medium:inset-bs-xs",
     progressRoom: "max-medium:block",
     compactProgressRow: "max-medium:block",

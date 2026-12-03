@@ -65,6 +65,7 @@
     "bits-ui": "2.22.0",
     "cn": "0.5.2",
     "runed": "0.38.0",
-    "svelte-sonner": "1.2.3"
+    "svelte-sonner": "1.2.3",
+    "tabbable": "6.5.1"
   }
 }
