@@ -687,6 +687,8 @@ export function sampleBackend(
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
+  const markVersions = new Map<string, number>();
+  const explicitlyRead = new Set<string>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
   const undo = new Map<number, () => UndoOutcome | Promise<UndoOutcome>>();
   let undoId = 0;
@@ -712,8 +714,13 @@ export function sampleBackend(
   >();
   const tagChanges = new Map<
     number,
-    { readonly added: Set<string>; readonly removed: Set<string> }
+    {
+      readonly added: Set<string>;
+      readonly removed: Set<string>;
+      readonly versions: Map<string, number>;
+    }
   >();
+  const tagNameVersions = new Map<string, number>();
   const detailEdits = new Map<number, DetailEdits>();
   const titleOf = (series: SampleSeries): string =>
     detailEdits.get(series.number)?.title ?? series.title;
@@ -733,6 +740,7 @@ export function sampleBackend(
     const changes = tagChanges.get(series) ?? {
       added: new Set<string>(),
       removed: new Set<string>(),
+      versions: new Map<string, number>(),
     };
     tagChanges.set(series, changes);
     return changes;
@@ -748,6 +756,44 @@ export function sampleBackend(
       ),
     ];
   };
+
+  function setTag(series: number, tag: string, isHeld: boolean): number {
+    const { added, removed, versions } = tagChangesOf(series);
+    const version = (versions.get(tag) ?? 0) + 1;
+    versions.set(tag, version);
+    if (isHeld) {
+      added.add(tag);
+      removed.delete(tag);
+    } else {
+      added.delete(tag);
+      removed.add(tag);
+    }
+    return version;
+  }
+
+  function holdersOf(tag: string): SampleSeries[] {
+    return library.filter((series) => tagsOf(series).includes(tag));
+  }
+
+  function changeTagName(tag: string): number {
+    const version = (tagNameVersions.get(tag) ?? 0) + 1;
+    tagNameVersions.set(tag, version);
+    return version;
+  }
+
+  function moveTag(from: string, to: string): void {
+    changeTagName(from);
+    if (holdersOf(to).length === 0) {
+      changeTagName(to);
+    }
+    for (const series of holdersOf(from)) {
+      setTag(series.number, from, false);
+      if (!tagsOf(series).includes(to)) {
+        setTag(series.number, to, true);
+      }
+    }
+    events.emit("library-changed", null);
+  }
 
   function everyCategory(): { readonly id: string; readonly name: string }[] {
     return [
@@ -1064,7 +1110,12 @@ export function sampleBackend(
     if (reading === undefined) {
       return;
     }
-    setReading(id, reading);
+    if (reading.state === "read") {
+      markVersion(id);
+    }
+    if (!explicitlyRead.has(id) || reading.state === "read") {
+      setReading(id, reading);
+    }
     events.emit("reading-saved", {
       book: id,
       series: sampleSeriesId(bookWith(id).series.number),
@@ -1084,14 +1135,26 @@ export function sampleBackend(
     return series.books[index]?.reading;
   }
 
+  function markVersion(id: string): void {
+    const version = (markVersions.get(id) ?? 0) + 1;
+    markVersions.set(id, version);
+  }
+
   function markBookRead(id: string): void {
     const before = readingOf(id);
     if (before !== undefined) {
+      markVersion(id);
+      explicitlyRead.add(id);
       setReading(id, progress.markedRead(id, before));
     }
   }
 
   function markBookUnread(id: string): void {
+    if (readingOf(id) === undefined) {
+      return;
+    }
+    markVersion(id);
+    explicitlyRead.delete(id);
     if (readingOf(id)?.state !== "read") {
       return;
     }
@@ -1653,14 +1716,11 @@ export function sampleBackend(
         }
       }
       for (const number of numbers) {
-        const { added, removed } = tagChangesOf(number);
         for (const tag of changes.tagsAdded) {
-          added.add(tag);
-          removed.delete(tag);
+          setTag(number, tag, true);
         }
         for (const tag of changes.tagsRemoved) {
-          removed.add(tag);
-          added.delete(tag);
+          setTag(number, tag, false);
         }
       }
       events.emit("library-changed", null);
@@ -1736,36 +1796,59 @@ export function sampleBackend(
     },
     renameLibraryTag: async (tag, to) => {
       await libraryReady();
-      for (const series of library.filter((one) => tagsOf(one).includes(tag))) {
-        const { added, removed } = tagChangesOf(series.number);
-        removed.add(tag);
-        added.delete(tag);
-        added.add(to);
-        removed.delete(to);
-      }
-      events.emit("library-changed", null);
+      moveTag(tag, to);
       return null;
     },
     renameLibraryTagUndoable: async (tag, to) => {
       await libraryReady();
-      const carrying = library
-        .filter((series) => tagsOf(series).includes(tag))
-        .map((series) => ({
-          number: series.number,
-          alreadyHadTarget: tagsOf(series).includes(to),
-        }));
-      if (carrying.length === 0) {
+      const carrying = holdersOf(tag);
+      if (carrying.length === 0 || tag === to) {
         return null;
       }
-      await backend.renameLibraryTag(tag, to);
+      if (holdersOf(to).length === 0) {
+        moveTag(tag, to);
+        const renamed = tagNameVersions.get(to);
+        return keepUndo(() => {
+          if (tagNameVersions.get(to) !== renamed) {
+            return "unavailable";
+          }
+          if (holdersOf(tag).length > 0) {
+            return "nameTaken";
+          }
+          moveTag(to, tag);
+          return "restored";
+        });
+      }
+
+      const targetVersion = tagNameVersions.get(to);
+      const merged = carrying.map((series) => ({
+        number: series.number,
+        original: setTag(series.number, tag, false),
+        added: tagsOf(series).includes(to)
+          ? undefined
+          : setTag(series.number, to, true),
+      }));
+      events.emit("library-changed", null);
       return keepUndo(() => {
-        for (const { number, alreadyHadTarget } of carrying) {
-          const { added, removed } = tagChangesOf(number);
-          removed.delete(tag);
-          added.add(tag);
-          if (!alreadyHadTarget) {
-            added.delete(to);
-            removed.add(to);
+        if (
+          tagNameVersions.get(to) !== targetVersion ||
+          merged.some(({ number, original, added }) => {
+            const { versions } = tagChangesOf(number);
+            return (
+              versions.get(tag) !== original ||
+              (added !== undefined && versions.get(to) !== added)
+            );
+          })
+        ) {
+          return "unavailable";
+        }
+        if (holdersOf(tag).length > 0) {
+          return "nameTaken";
+        }
+        for (const { number, added } of merged) {
+          setTag(number, tag, true);
+          if (added !== undefined) {
+            setTag(number, to, false);
           }
         }
         events.emit("library-changed", null);
@@ -1774,11 +1857,10 @@ export function sampleBackend(
     },
     removeLibraryTag: async (tag) => {
       await libraryReady();
-      const carrying = library.filter((one) => tagsOf(one).includes(tag));
+      const carrying = holdersOf(tag);
+      changeTagName(tag);
       for (const series of carrying) {
-        const { added, removed } = tagChangesOf(series.number);
-        removed.add(tag);
-        added.delete(tag);
+        setTag(series.number, tag, false);
       }
       events.emit("library-changed", null);
       return carrying.map((series) => sampleSeriesId(series.number));
@@ -2157,12 +2239,36 @@ export function sampleBackend(
       return null;
     },
     markBooksUndoable: async (books, mark) => {
-      const before = books.map((id) => ({ id, reading: readingOf(id) }));
-      await backend.markBooks(books, mark);
+      const before = [...new Set(books)].flatMap((id) => {
+        const reading = readingOf(id);
+        return reading === undefined ||
+          (reading.state === "read") === (mark === "read")
+          ? []
+          : [{ id, reading }];
+      });
+      if (before.length === 0) {
+        return null;
+      }
+      await backend.markBooks(
+        before.map(({ id }) => id),
+        mark,
+      );
+      const changed = before.map(({ id, reading }) => ({
+        id,
+        reading,
+        version: markVersions.get(id),
+      }));
       return keepUndo(() => {
-        for (const { id, reading } of before) {
-          if (reading !== undefined) {
-            setReading(id, reading);
+        if (
+          changed.some(({ id, version }) => markVersions.get(id) !== version)
+        ) {
+          return "unavailable";
+        }
+        for (const { id, reading } of changed) {
+          if (reading.state === "read") {
+            markBookRead(id);
+          } else {
+            markBookUnread(id);
           }
         }
         events.emit("library-changed", null);
@@ -2188,7 +2294,7 @@ export function sampleBackend(
             return [];
           }
           const bookId = bookIdIn(chosen, index);
-          setReading(bookId, progress.markedRead(bookId, book.reading));
+          markBookRead(bookId);
           return [bookId];
         });
       });
