@@ -9,6 +9,7 @@ mod tree_of_folder;
 
 use std::{
     fs,
+    io::{Seek, SeekFrom},
     sync::Arc,
     time::Duration,
 };
@@ -16,7 +17,7 @@ use std::{
 use next_books::Shelf;
 use omnileaf_engine::{ReadingArrival, UtcOffset};
 use omnileaf_testkit::{
-    ArchiveEntry, Compression, FixtureError, PageShape, cbz, page_jpeg,
+    ArchiveEntry, Compression, FixtureError, PageShape, cbz, page_jpeg, subsampled_scan_jpeg,
 };
 
 const VOLUMES: u64 = 3;
@@ -48,13 +49,24 @@ async fn opens_a_ready_book_with_no_more_opens_of_its_file_than_a_book_opened_be
 
 #[tokio::test]
 async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() {
-    let shelf = shelf("ready-book-no-reads").await;
+    let shelf = Shelf::of("ready-book-no-reads", 2, 1, |volume, _| {
+        subsampled_scan_jpeg(volume)
+    })
+    .await;
     let next = shelf.books[1];
+    let opened = shelf.tree.observe_the_next_open();
     shelf.ready(next).await;
+    let mut file = opened.await.unwrap();
+    let before = file.seek(SeekFrom::End(0)).unwrap();
 
     let first = shelf.first_page(next).await;
 
-    assert_eq!((first.opens, first.bytes), (0, page(1, 0).unwrap()));
+    assert_eq!(first.opens, 0);
+    assert!(
+        first.bytes == subsampled_scan_jpeg(1).unwrap(),
+        "served the wrong page"
+    );
+    assert_eq!(file.stream_position().unwrap(), before);
 }
 
 #[tokio::test]
@@ -262,4 +274,42 @@ async fn retries_the_same_book_after_its_previous_lookup_was_aborted() {
         .unwrap();
 
     assert_eq!(shelf.first_page(next).await.opens, 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn detects_a_replacement_with_the_same_size_and_modification_time() {
+    let shelf = shelf("ready-book-same-timestamp").await;
+    let next = shelf.books[1];
+    let old = shelf.file_of(1);
+    let metadata = fs::metadata(&old).unwrap();
+    let replacement = old.with_extension("replacement");
+    let entries: Vec<_> = (0..PAGES)
+        .map(|index| {
+            let mut bytes = page(1, index).unwrap();
+            if index == 0 {
+                const JFIF_MAJOR_VERSION_BYTE: usize = 11;
+                *bytes.get_mut(JFIF_MAJOR_VERSION_BYTE).unwrap() ^= 1;
+            }
+            ArchiveEntry {
+                name: format!("{index:03}.jpg"),
+                bytes,
+            }
+        })
+        .collect();
+    fs::write(&replacement, cbz(&entries, Compression::Stored).unwrap()).unwrap();
+    let replaced_by = fs::File::options().write(true).open(&replacement).unwrap();
+    replaced_by
+        .set_modified(metadata.modified().unwrap())
+        .unwrap();
+    assert_eq!(replaced_by.metadata().unwrap().len(), metadata.len());
+    shelf.ready(next).await;
+    fs::rename(replacement, old).unwrap();
+
+    let first = shelf.first_page(next).await;
+
+    assert!(
+        first.bytes == entries[0].bytes,
+        "page bytes came from a replaced file"
+    );
 }

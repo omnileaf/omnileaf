@@ -12,6 +12,9 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>>;
     /// Whether `path` is a folder or a file, following links.
     fn details(&self, path: &Path) -> io::Result<Details>;
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        Ok(FileVersion::from_details(self.details(path)?))
+    }
     fn open(&self, file: &Path) -> io::Result<File>;
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
@@ -43,6 +46,67 @@ pub enum Details {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileVersion {
+    size: u64,
+    modified: SystemTime,
+    identity: Option<FileIdentity>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FileIdentity {
+    #[cfg(unix)]
+    Unix {
+        device: u64,
+        inode: u64,
+        changed: (i64, i64),
+    },
+    #[cfg(not(unix))]
+    Created(SystemTime),
+    Document(String),
+}
+
+impl FileVersion {
+    fn from_details(details: Details) -> Option<Self> {
+        match details {
+            Details::File {
+                size,
+                modified: Some(modified),
+            } => Some(Self {
+                size,
+                modified,
+                identity: None,
+            }),
+            Details::File { modified: None, .. } | Details::Folder { .. } => None,
+        }
+    }
+
+    #[must_use]
+    pub fn document(id: String, size: u64, modified: SystemTime) -> Self {
+        Self {
+            size,
+            modified,
+            identity: Some(FileIdentity::Document(id)),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn local_identity(metadata: &fs::Metadata) -> Option<FileIdentity> {
+    use std::os::unix::fs::MetadataExt;
+
+    metadata.is_file().then(|| FileIdentity::Unix {
+        device: metadata.dev(),
+        inode: metadata.ino(),
+        changed: (metadata.ctime(), metadata.ctime_nsec()),
+    })
+}
+
+#[cfg(not(unix))]
+fn local_identity(metadata: &fs::Metadata) -> Option<FileIdentity> {
+    metadata.created().ok().map(FileIdentity::Created)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct LocalStorage;
 
@@ -70,6 +134,18 @@ impl Storage for LocalStorage {
                 modified,
             }
         })
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        let metadata = fs::metadata(path)?;
+        Ok(Some(FileVersion {
+            size: metadata.len(),
+            modified: match metadata.modified() {
+                Ok(modified) if metadata.is_file() => modified,
+                Ok(_) | Err(_) => return Ok(None),
+            },
+            identity: local_identity(&metadata),
+        }))
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {

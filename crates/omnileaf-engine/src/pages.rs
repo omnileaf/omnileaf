@@ -9,7 +9,7 @@ use std::{
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
 use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead};
-use omnileaf_formats::{Book, Details, FormatError, Limits, Storage};
+use omnileaf_formats::{Book, Details, FileVersion, FormatError, Limits, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
     page_size, shrink_page, transcode,
@@ -314,7 +314,11 @@ impl Pages {
             return Ok(None);
         };
         self.lane
-            .run(move || (file_details(&located) == Some(prepared.details)).then_some(prepared))
+            .run(move || {
+                (located.path == prepared.path
+                    && file_version(&located).is_some_and(|version| version == prepared.version))
+                .then_some(prepared)
+            })
             .await
     }
 
@@ -552,7 +556,7 @@ impl Shared {
         ready: Ready,
         is_dropped: &dyn Fn() -> bool,
     ) -> Option<PreparedBook> {
-        let details = file_details(located)?;
+        let version = file_version(located)?;
         let opened = OpenBook::open(ready.file, located)
             .inspect_err(|error| {
                 tracing::debug!(error = %describe_error(error), "leave a book unready whose file can't be opened");
@@ -570,13 +574,14 @@ impl Shared {
         } = Opening::unless_cancelled(opened, ready.known, ready.reading, is_dropped)?;
         let first_served = self.read_ready_page(&opened, first.index)?;
         opened.lock().release_cursor();
-        if is_dropped() || file_details(located) != Some(details) {
+        if is_dropped() || !file_version(located).is_some_and(|current| current == version) {
             return None;
         }
         let first_served = PreparedPage::keep(&self.memory, first_served)?;
         Some(PreparedBook {
             file: ready.stored_as,
-            details,
+            path: located.path.clone(),
+            version,
             opened,
             sizes,
             probed,
@@ -949,20 +954,14 @@ struct Ready {
     stored_as: BookFileId,
 }
 
-fn file_details(located: &FileInStorage) -> Option<Details> {
-    let details = located
+fn file_version(located: &FileInStorage) -> Option<FileVersion> {
+    located
         .storage
-        .details(&located.path)
+        .file_version(&located.path)
         .inspect_err(|error| {
             tracing::debug!(%error, "check the file of the next book");
         })
-        .ok()?;
-    match details {
-        Details::File {
-            modified: Some(_), ..
-        } => Some(details),
-        Details::File { modified: None, .. } | Details::Folder { .. } => None,
-    }
+        .ok()?
 }
 
 /// The pages a job is reading, so a second job for one waits for the first rather than reading and transcoding it again.

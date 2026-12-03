@@ -10,7 +10,7 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, TreeUri};
-use omnileaf_formats::{Details, Entry, EntryKind, Storage};
+use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage};
 
 use crate::streamed_copy::StreamedCopies;
 
@@ -233,6 +233,14 @@ impl<D: Documents> Storage for DocumentTree<D> {
             size: metadata.len(),
             modified: metadata.modified().ok(),
         })
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        let document = self.file(path)?;
+        Ok(document
+            .size
+            .zip(document.modified())
+            .map(|(size, modified)| FileVersion::document(document.id.0, size, modified)))
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {

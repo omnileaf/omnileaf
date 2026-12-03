@@ -1,5 +1,6 @@
 use std::{
     ops::Range,
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -7,7 +8,7 @@ use std::{
 };
 
 use omnileaf_db::catalog::BookFileId;
-use omnileaf_formats::Details;
+use omnileaf_formats::FileVersion;
 use tokio::sync::watch;
 
 use crate::{
@@ -29,7 +30,8 @@ impl JobQueue for NextBookJob {
 
 pub(crate) struct PreparedBook {
     pub(crate) file: BookFileId,
-    pub(crate) details: Details,
+    pub(crate) path: PathBuf,
+    pub(crate) version: FileVersion,
     pub(crate) opened: OpenBook,
     pub(crate) sizes: PageSizes,
     pub(crate) probed: Option<Range<usize>>,

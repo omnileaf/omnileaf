@@ -18,7 +18,7 @@ use std::{
 };
 
 use omnileaf_engine::{AndroidTree, OpenTree, RootLocator, TreeUri};
-use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
+use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
 use omnileaf_testkit::{
     Deadline, GENERATED_LIBRARY_NAME, GeneratedLibrary, InFlight, SAMPLE_LIBRARY_NAME,
     write_generated_library, write_sample_library,
@@ -42,6 +42,7 @@ pub(crate) struct TreeOfFolder {
     open_costs: OpenCosts,
     is_lost: AtomicBool,
     held_open: Mutex<Option<HeldOpen>>,
+    observe_open: Mutex<Option<oneshot::Sender<File>>>,
 }
 
 struct HeldOpen {
@@ -189,6 +190,7 @@ impl TreeOfFolder {
             open_costs: OpenCosts::default(),
             is_lost: AtomicBool::new(false),
             held_open: Mutex::new(None),
+            observe_open: Mutex::new(None),
         })
     }
 
@@ -219,6 +221,12 @@ impl TreeOfFolder {
             reached: has_reached,
             release,
         }
+    }
+
+    pub(crate) fn observe_the_next_open(&self) -> oneshot::Receiver<File> {
+        let (opened, file) = oneshot::channel();
+        *self.observe_open.lock().unwrap() = Some(opened);
+        file
     }
 
     pub(crate) fn lose_access(&self) {
@@ -317,14 +325,22 @@ impl Storage for TreeOfFolder {
         LocalStorage.details(&self.on_device(path)?)
     }
 
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        LocalStorage.file_version(&self.on_device(path)?)
+    }
+
     fn open(&self, file: &Path) -> io::Result<File> {
         self.opened.lock().unwrap().push(file.to_path_buf());
         let _open = self.open.enter();
         let waiting = Instant::now();
         let waited = self.wait_to_open();
         self.open_costs.record(waiting.elapsed());
-        waited
+        let opened = waited
             .and_then(|()| self.on_device(file))
-            .and_then(|on_device| LocalStorage.open(&on_device))
+            .and_then(|on_device| LocalStorage.open(&on_device))?;
+        if let Some(observe) = self.observe_open.lock().unwrap().take() {
+            observe.send(opened.try_clone()?).unwrap();
+        }
+        Ok(opened)
     }
 }
