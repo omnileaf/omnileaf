@@ -31,12 +31,12 @@ pub struct ZipBook {
 impl ZipBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
         let file = Arc::new(file);
-        let archive = archive_from(Arc::clone(&file), path, limits)?;
+        let mut archive = archive_from(Arc::clone(&file), path, limits)?;
         let mut found = Vec::new();
         let mut total: u64 = 0;
         for index in 0..archive.len() {
             let entry = archive
-                .by_index_data(index)
+                .by_index_raw(index)
                 .map_err(|source| corrupt(path, source))?;
             let name = entry.name().map_err(|source| corrupt(path, source))?;
             if entry.is_dir() || !is_contained_page(&name) {

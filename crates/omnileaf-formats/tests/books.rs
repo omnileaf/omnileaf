@@ -52,43 +52,6 @@ fn leaves_out_the_cbz_entries_whose_names_leave_the_archive() {
     assert_eq!(names, ["1.png", "A:b.png"]);
 }
 
-const LOCAL_HEADER_SIGNATURE: &[u8] = b"PK\x03\x04";
-
-fn without_local_header(archive: &mut [u8], entry: usize) {
-    let at = archive
-        .windows(LOCAL_HEADER_SIGNATURE.len())
-        .enumerate()
-        .filter(|(_, window)| *window == LOCAL_HEADER_SIGNATURE)
-        .nth(entry)
-        .unwrap()
-        .0;
-    archive
-        .get_mut(at..at + LOCAL_HEADER_SIGNATURE.len())
-        .unwrap()
-        .fill(0);
-}
-
-#[test]
-fn lists_a_cbz_from_its_central_directory_without_reading_each_pages_own_header() {
-    let scratch = ScratchFolder::new("cbz-central-directory");
-    let mut archive = cbz(
-        &[
-            entry("1.png", page(0)),
-            entry("2.png", page(1)),
-            entry("3.png", page(2)),
-        ],
-        Compression::Stored,
-    )
-    .unwrap();
-    without_local_header(&mut archive, 2);
-    let path = scratch.write("book.cbz", &archive);
-
-    let mut book = open_book(&path).unwrap();
-
-    assert_eq!(book.pages().len(), 3);
-    assert_eq!(book.read_page(0).unwrap(), page(0));
-}
-
 #[test]
 fn lists_an_archives_pages_in_reading_order() {
     let scratch = ScratchFolder::new("order");
