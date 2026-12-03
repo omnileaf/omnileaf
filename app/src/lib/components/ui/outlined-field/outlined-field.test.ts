@@ -89,3 +89,9 @@ test("draws focus as a 2px accent outline with an accent label", async () => {
   expect(style.boxShadow).toContain(`${accent} 0px 0px 0px 1px inset`);
   expect(getComputedStyle(label).color).toBe(accent);
 });
+
+test("sets the typed text at Material's 0.5px body tracking", async () => {
+  const { control } = await drawField();
+
+  expect(getComputedStyle(control).letterSpacing).toBe("0.5px");
+});
