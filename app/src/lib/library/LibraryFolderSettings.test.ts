@@ -365,7 +365,7 @@ test("masks an unlink failure that arrives after the mode is enabled", async () 
   serveFolders([HOME, COMICS]);
   const asked = Promise.withResolvers<FolderId>();
   const pending = Promise.withResolvers<Awaited<ReturnType<RemoveFolder>>>();
-  const { screen, folders, notices } = await renderSettings({
+  const { screen, folders, toasts } = await renderSettings({
     removeFolder: (id) => {
       asked.resolve(id);
       return pending.promise;
@@ -374,7 +374,7 @@ test("masks an unlink failure that arrives after the mode is enabled", async () 
   await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
 
   await screen.rerender({ usesStandIns: true });
-  notices.dismissAll();
+  await toasts.getByRole("button", { name: "Dismiss", exact: true }).click();
   expect(await asked.promise).toBe(COMICS.id);
   pending.resolve({
     status: "error",

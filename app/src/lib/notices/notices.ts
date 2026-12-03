@@ -140,9 +140,11 @@ export class Notices {
       return;
     }
     this.#undoShown?.toast.dismiss();
+    const batch = this.#toastBatch;
     const shown = this.#present(
       UndoToast,
       (toast) => ({
+        batch,
         offer: {
           ...offer,
           undo: () => {
@@ -192,13 +194,16 @@ export class Notices {
     };
   }
 
-  dismissAll(): void {
+  clearForScreenshotMode(): void {
+    const kept = this.#undoShown?.id;
     this.#waiting.length = 0;
-    this.#toastBatch.isVisible = false;
+    this.#toastBatch.clear(kept);
     this.#toastBatch = new ToastBatch();
     for (const id of this.#shown.keys()) {
-      this.#forget(id);
-      this.#takeAway(id);
+      if (id !== kept) {
+        this.#forget(id);
+        this.#takeAway(id);
+      }
     }
     for (const listener of this.#afterClear) {
       listener();
@@ -275,7 +280,7 @@ export class Notices {
       toast.custom(ToastContents<Props>, {
         id,
         duration: Number.POSITIVE_INFINITY,
-        componentProps: { content, props, batch: this.#toastBatch },
+        componentProps: { id, content, props, batch: this.#toastBatch },
         important: politeness === "assertive",
         onDismiss: () => {
           this.#forget(id);

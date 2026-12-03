@@ -1539,6 +1539,7 @@
   "notice_sentence_and_body": "{title} {body}",
   "settings_sections_label": "Settings sections",
   "undo_action": "Undo",
+  "undo_available": "Undo is available",
   "undo_shortcut_control": "Ctrl Z",
   "undo_shortcut_command": "⌘ Z",
   "problem_page_missing_title": "This page doesn't exist",

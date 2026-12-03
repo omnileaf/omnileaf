@@ -37,7 +37,7 @@
         shown = undefined;
       }
       if (isOn) {
-        notices.dismissAll();
+        notices.clearForScreenshotMode();
       }
       if (isOn && offersConfirmation) {
         shown = turnedOnNotice(
