@@ -837,7 +837,7 @@ async fn marks_a_folder_available_again_once_it_is_added_again() {
     folder
         .scanned
         .library
-        .add_folder(folder.comics.path().to_path_buf(), |_| {})
+        .add_folder(folder.comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -946,7 +946,7 @@ async fn rescans_the_folders_after_one_removed_while_the_rescan_runs() {
     write_book(&later.path().join(SERIES_03).join("v01.cbz"), 4);
     write_book(&later.path().join(SERIES_03).join("v02.cbz"), 5);
     library
-        .add_folder(later.path().to_path_buf(), |_| {})
+        .add_folder(later.path().to_path_buf())
         .await
         .unwrap();
     let later_id = library
