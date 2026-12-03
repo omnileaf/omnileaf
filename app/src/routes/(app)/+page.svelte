@@ -145,6 +145,7 @@
   import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
   import {
+    noticeFailure,
     noticeFailureOf,
     noticeIfFailed,
   } from "#lib/notices/notice-failure.ts";
@@ -454,15 +455,27 @@
     });
   }
 
-  function showPickedInFolder(): void {
-    void Promise.all(
+  async function showPickedInFolder(): Promise<void> {
+    const shown = await Promise.allSettled(
       Array.from(selection.picked, (id) => commands.showSeriesInFolder(id)),
-    ).then((shown) => {
-      const failed = shown.find(({ status }) => status === "error");
-      if (failed !== undefined) {
-        noticeIfFailed(notices, failed, m.show_file_failed());
+    );
+    let hasFolderFailure = false;
+    for (const result of shown) {
+      if (result.status === "rejected") {
+        reportFailure(result.reason);
+        continue;
       }
-    });
+      if (result.value.status === "error") {
+        if (isCoreFailure(result.value.error)) {
+          hasFolderFailure = true;
+        } else {
+          reportFailure(result.value.error);
+        }
+      }
+    }
+    if (hasFolderFailure) {
+      noticeFailure(notices, m.show_file_failed());
+    }
   }
 
   async function unlink(folder: LibraryFolder): Promise<void> {
