@@ -51,6 +51,7 @@ const EDITED = {
 const BAR_HEIGHT = 56;
 const PAGE_INSET = 16;
 const SHORT_SCREEN = { width: 390, height: 600 };
+const NARROW_SCREEN = { width: 320, height: 700 };
 
 const test = base.extend<{ detailEdits: { details: SeriesDetails } }>({
   detailEdits: async ({ platform }, use) => {
@@ -459,38 +460,47 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     detailEdits.details = EDITED;
     await open(page);
 
-    await page.getByRole("button", { name: "Use the file’s title" }).click();
-    const snackbar = page
-      .locator("[data-sonner-toast]")
-      .filter({ hasText: "Title back to the file’s" });
-    await expect(snackbar).toBeVisible();
+    const snackbar = await undoTitle(page, english);
     await scrollToEnd(page.getByRole("switch", { name: "Mark as 18+" }));
 
     const row = await boxOf(page.getByRole("switch", { name: "Mark as 18+" }));
     expect(row.y + row.height).toBeLessThanOrEqual((await boxOf(snackbar)).y);
   });
 
-  test("keeps the whole final switch above a wrapped Undo snackbar at 200% localized text", async ({
-    page,
-    detailEdits,
-  }) => {
-    detailEdits.details = EDITED;
+  async function showWrappedUndo(page: Page): Promise<Locator> {
     await setTextScale(page, LARGEST_TEXT_SCALE);
     await page.addInitScript(() => {
       localStorage.setItem("omnileaf.language", "en-XA");
     });
     await open(page, pseudo);
+    return undoTitle(page, pseudo);
+  }
+
+  async function undoTitle(
+    page: Page,
+    words: typeof english,
+  ): Promise<Locator> {
+    await page
+      .getByRole("button", { name: words.edit_details_use_file_title })
+      .click();
+    const snackbar = page.locator("[data-sonner-toast]").filter({
+      hasText: words.edit_details_title_back,
+    });
+    await expect(snackbar).toHaveAttribute("data-mounted", "true");
+    await settle(snackbar);
+    return snackbar;
+  }
+
+  test("keeps the whole final switch above a wrapped Undo snackbar at 200% localized text", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    const snackbar = await showWrappedUndo(page);
     const toggle = page.getByRole("switch", {
       name: pseudo.edit_details_mark_adult,
     });
 
-    await page
-      .getByRole("button", { name: pseudo.edit_details_use_file_title })
-      .click();
-    const snackbar = page.locator("[data-sonner-toast]").filter({
-      hasText: pseudo.edit_details_title_back,
-    });
-    await settle(snackbar);
     await scrollToEnd(toggle);
 
     const notice = await boxOf(snackbar);
@@ -500,6 +510,33 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       (await boxOf(topBar(page, pseudo))).height,
     );
     expect(row.y + row.height).toBeLessThanOrEqual(notice.y);
+  });
+
+  test("keeps the final switch and Undo reachable when both cannot fit together", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await page.setViewportSize(NARROW_SCREEN);
+    const snackbar = await showWrappedUndo(page);
+    const toggle = page.getByRole("switch", {
+      name: pseudo.edit_details_mark_adult,
+    });
+    const thumb = toggle.locator("[data-switch-thumb]");
+
+    await scrollToEnd(toggle);
+    await toggle.evaluate((row) => {
+      row.scrollIntoView({ block: "start" });
+    });
+    await thumb.tap();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    await snackbar
+      .getByRole("button", { name: pseudo.undo_action, exact: true })
+      .tap();
+    await expect(
+      page.getByRole("textbox", { name: pseudo.edit_details_title }),
+    ).toHaveValue(EDITED.title.edited);
   });
 
   test("ends with the usual page inset when there is no snackbar", async ({
