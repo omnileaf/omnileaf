@@ -476,18 +476,22 @@ test("says so when the browser could not open the release page, until it opens",
   ]);
 });
 
-test("says the release page could not be opened, apart from the browser, when the status could not be read", async () => {
+test("says the release page could not be opened and lets the person try again", async () => {
   const releasePageNotOpened = vi.fn();
   const report = vi.fn();
+  const openReleasePage = vi
+    .fn<UpdateAsks["openReleasePage"]>()
+    .mockResolvedValueOnce({
+      status: "error",
+      error: {
+        code: "updateCheckUnavailable",
+        message: "the update status could not be read",
+      },
+    })
+    .mockResolvedValueOnce({ status: "ok", data: null });
   const check = new UpdateCheck(
     { ...quiet(), report, releasePageNotOpened },
-    asks({
-      openReleasePage: () =>
-        Promise.resolve({
-          status: "error",
-          error: { code: "updateCheckUnavailable", message: "no plugin" },
-        }),
-    }),
+    asks({ openReleasePage }),
   );
 
   await check.openReleasePage();
@@ -497,6 +501,12 @@ test("says the release page could not be opened, apart from the browser, when th
     releasePageNotOpened.mock.calls.length,
     report.mock.calls,
   ]).toEqual([false, 1, []]);
+
+  await check.openReleasePage();
+
+  expect(openReleasePage).toHaveBeenCalledTimes(2);
+  expect(releasePageNotOpened).toHaveBeenCalledTimes(1);
+  expect(report).not.toHaveBeenCalled();
 });
 
 test("hands on a failure that is not about the browser or the status, since there should be a release page", async () => {
