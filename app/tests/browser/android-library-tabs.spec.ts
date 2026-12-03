@@ -1,11 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { LibraryTab } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  fakeAppInfo,
+  LARGEST_TEXT_SCALE,
+  openFakeApp,
+  setTextScale,
   settle,
   test,
   tokenColour,
@@ -328,6 +333,70 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
     expect(field.x).toBe(panel.x + 24);
     expect(field.x + field.width).toBe(panel.x + panel.width - 24);
+  });
+
+  test("can scroll to and tap Cancel after a name clash on a short phone", async ({
+    backend,
+    context,
+  }) => {
+    let renameRequests = 0;
+    const page = await openFakeApp(context, {
+      ...backend,
+      appInfo: () => fakeAppInfo("android"),
+      renameLibraryCategory: () => {
+        renameRequests += 1;
+        return { kind: "renamed" };
+      },
+    });
+    const screen = { width: 320, height: 450 };
+    const originalName = "Manga";
+    const takenName = "Reading";
+    await page.setViewportSize(screen);
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.language", "en-XA");
+    });
+    await page.goto("/settings/library/tabs");
+    const more = page.getByRole("button", {
+      name: pseudo.library_tabs_more.replace("{tab}", originalName),
+    });
+    await more.tap();
+    await page
+      .getByRole("menuitem", { name: pseudo.library_tabs_rename, exact: true })
+      .tap();
+    const dialog = page.getByRole("dialog", {
+      name: pseudo.library_tabs_rename_title,
+    });
+    const input = dialog.getByRole("textbox", {
+      name: pseudo.library_tabs_category_name,
+    });
+    const cancel = dialog.getByRole("button", { name: pseudo.library_cancel });
+    const rename = dialog.getByRole("button", {
+      name: pseudo.library_tabs_rename,
+      exact: true,
+    });
+
+    await input.fill(takenName);
+    await expect(input).toHaveAccessibleDescription(
+      pseudo.library_tabs_name_taken.replace("{name}", takenName),
+    );
+    await expect(rename).toHaveAttribute("aria-disabled", "true");
+    await settle(dialog);
+    await expect(cancel).not.toBeInViewport();
+    const field = await boxOf(input);
+    await page.mouse.move(
+      field.x + field.width / 2,
+      field.y + field.height / 2,
+    );
+    await page.mouse.wheel(0, screen.height);
+
+    await expect(cancel).toBeInViewport();
+    await cancel.tap();
+    await expect(dialog).toBeHidden();
+    const tabs = page.getByRole("list", { name: pseudo.library_tabs_title });
+    await expect(tabs.getByText(originalName, { exact: true })).toBeVisible();
+    await expect(tabs.getByText(takenName, { exact: true })).toHaveCount(1);
+    expect(renameRequests).toBe(0);
   });
 
   test("keeps the earlier outlined field and dialog look on an Android tablet", async ({

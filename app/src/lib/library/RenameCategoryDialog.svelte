@@ -135,7 +135,10 @@
       </DialogTitle>
     </div>
     <div
-      class={cn("-m-sm flex flex-col gap-lg p-sm min-block-none", look.body)}
+      class={cn(
+        "-m-sm flex flex-col gap-lg p-sm min-block-none android:max-medium:overflow-auto",
+        look.body,
+      )}
     >
       <div class="flex flex-col gap-sm">
         {#if isOutlined}
