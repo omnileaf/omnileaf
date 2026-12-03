@@ -1255,6 +1255,24 @@ test.describe(
       await expect(sortAndFilter).toBeFocused();
     });
 
+    test("returns focus to Sort and filter when activation did not focus its button", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      const sortAndFilter = page.getByRole("button", {
+        name: "Sort and filter",
+      });
+      await page.getByRole("button", { name: "Find a book" }).focus();
+      await sortAndFilter.dispatchEvent("click");
+      await expect(
+        page.getByRole("dialog", { name: "Sort and filter" }),
+      ).toBeVisible();
+
+      await page.keyboard.press("Escape");
+
+      await expect(sortAndFilter).toBeFocused();
+    });
+
     test("says when no volume is bookmarked and shows them all again from Show all books", async ({
       page,
     }) => {
