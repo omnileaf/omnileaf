@@ -1,6 +1,7 @@
 mod labels;
 mod removals;
 mod series_edits;
+mod undo;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +24,7 @@ use crate::{
 
 pub use labels::CategoryRename;
 pub use removals::RemovedFromLibrary;
+pub use undo::{LibraryUndo, RestoredChange};
 
 macro_rules! is_started {
     () => {
@@ -48,6 +50,7 @@ pub struct Writer<'t> {
     /// Each written book of the catalog as it stood before the job wrote anything, which the series counts follow.
     stages_before: BTreeMap<BookId, ReadingStage>,
     has_failed: bool,
+    captured: Option<BTreeMap<Key, undo::WrittenField>>,
 }
 
 impl<'t> Writer<'t> {
@@ -59,6 +62,7 @@ impl<'t> Writer<'t> {
             changed: BTreeSet::new(),
             stages_before: BTreeMap::new(),
             has_failed: false,
+            captured: None,
         })
     }
 
@@ -181,6 +185,17 @@ impl<'t> Writer<'t> {
     }
 
     fn merge(&mut self, key: Key, class: MergeClass, value: &Value) -> Result<(), Error> {
+        let before = if self.captured.is_some() {
+            let before = self
+                .register_at(key)?
+                .map_or(Value::Null, |(_, value)| value);
+            if before == *value {
+                return Ok(());
+            }
+            Some(before)
+        } else {
+            None
+        };
         let register = Register {
             class,
             stamp: self.local.stamp(self.now_unix_ms)?,
@@ -199,6 +214,13 @@ impl<'t> Writer<'t> {
             projector::project(self.connection, key, value)?;
             self.local.advance_seq_saturating();
             self.changed.insert(key);
+            if let (Some(fields), Some(before)) = (&mut self.captured, before) {
+                let field = fields.entry(key).or_insert(undo::WrittenField {
+                    before,
+                    stamp: register.stamp,
+                });
+                field.stamp = register.stamp;
+            }
         }
         Ok(())
     }
