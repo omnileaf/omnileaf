@@ -56,7 +56,7 @@ function backendMissing(overrides: Partial<FakeBackend>): FakeBackend {
   };
 }
 
-function notice(page: Page, title: string): Locator {
+function notice(page: Page, title: string | RegExp): Locator {
   return page
     .getByRole("listitem")
     .filter({ has: page.getByText(title, { exact: true }) })
@@ -340,6 +340,11 @@ test.describe(
     let pending: Promise<void>;
 
     const backend = backendMissing({
+      signInToLibraryFolder: async (id) => {
+        attempted = id;
+        await pending;
+        return refused();
+      },
       rescanLibraryFolder: async (id) => {
         attempted = id;
         await pending;
@@ -380,6 +385,34 @@ test.describe(
       await expect(
         notices(page).filter({ hasText: "Couldn't rescan Manga" }),
       ).toHaveCount(0);
+      expect(reports.offered).toEqual([]);
+    });
+
+    test("masks a failed Library sign-in in the card or toast", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === "ios", "uses the Control shortcut");
+      missing = [
+        folderWith({ kind: "needsSignIn", share: NAS_MANGA }, "Manga"),
+      ];
+      await page.goto("/");
+      const signIn = notice(page, "Sign in to see Manga");
+
+      await signIn.getByRole("button", { name: "Sign in" }).click();
+      await expect.poll(() => attempted).toBe(FOLDER_ID);
+      await page.keyboard.press("Control+Shift+H");
+      const mode = notices(page).filter({ hasText: "Screenshot mode is on" });
+      await mode.getByRole("button", { name: "Dismiss" }).click();
+      letGo();
+
+      const failed = notice(page, /^Couldn’t sign in to Folder \d+$/u);
+      await expect(failed).toBeVisible();
+      await expect(failed).not.toContainText("Manga");
+      await expect(failed).not.toContainText(NAS_MANGA.name);
+      await expect(
+        failed.getByRole("button", { name: "Sign in again" }),
+      ).toBeVisible();
       expect(reports.offered).toEqual([]);
     });
   },
