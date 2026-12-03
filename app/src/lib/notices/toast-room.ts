@@ -1,5 +1,7 @@
+import { getContext, setContext } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
+import { SvelteMap } from "svelte/reactivity";
 
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
@@ -38,24 +40,72 @@ function watchRiseOffTheBottom(
   };
 }
 
+function watchRoomBelow(
+  element: HTMLElement,
+  report: (room: number) => void,
+  motion?: HTMLElement,
+): () => void {
+  const measure = (): void => {
+    const box = element.getBoundingClientRect();
+    report(box.height === 0 ? 0 : window.innerHeight - box.top);
+  };
+  measure();
+  const resizes = new ResizeObserver(measure);
+  resizes.observe(element);
+  const stopWatchingRise = watchRiseOffTheBottom(element, measure);
+  const stopListening = on(window, "resize", measure);
+  const stopWatchingMotion =
+    motion === undefined ? undefined : on(motion, "transitionend", measure);
+  return () => {
+    resizes.disconnect();
+    stopWatchingRise();
+    stopListening();
+    stopWatchingMotion?.();
+  };
+}
+
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;
-    const measure = (): void => {
-      const box = element.getBoundingClientRect();
-      const room = box.height === 0 ? 0 : window.innerHeight - box.top;
+    const stop = watchRoomBelow(element, (room) => {
       root.style.setProperty(property, `${String(room)}px`);
-    };
-    measure();
-    const resizes = new ResizeObserver(measure);
-    resizes.observe(element);
-    const stopWatchingRise = watchRiseOffTheBottom(element, measure);
-    const stopListening = on(window, "resize", measure);
+    });
     return () => {
-      resizes.disconnect();
-      stopWatchingRise();
-      stopListening();
+      stop();
       root.style.removeProperty(property);
     };
   };
+}
+
+export class SnackbarRoom {
+  readonly #cards = new SvelteMap<HTMLElement, number>();
+
+  get current(): number {
+    return Math.max(0, ...this.#cards.values());
+  }
+
+  watches: Attachment<HTMLElement> = (element) => {
+    const stop = watchRoomBelow(
+      element,
+      (room) => {
+        this.#cards.set(element, Math.ceil(room));
+      },
+      element.parentElement ?? undefined,
+    );
+    return () => {
+      stop();
+      this.#cards.delete(element);
+    };
+  };
+}
+
+const SNACKBAR_ROOM = Symbol("snackbar room");
+
+export function setSnackbarRoom(read: () => SnackbarRoom | undefined): void {
+  setContext(SNACKBAR_ROOM, read);
+}
+
+export function getSnackbarRoom():
+  (() => SnackbarRoom | undefined) | undefined {
+  return getContext(SNACKBAR_ROOM);
 }

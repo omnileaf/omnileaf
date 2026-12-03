@@ -164,6 +164,23 @@ export async function emitFakeEvent(
   );
 }
 
+export function answeringAfter<Answers extends Partial<FakeBackend>>(
+  backend: Answers,
+  wait: (command: string) => Promise<unknown>,
+): Answers {
+  return Object.fromEntries(
+    Object.entries(backend).map(([name, answer]) => [
+      name,
+      typeof answer === "function"
+        ? async (...asked: unknown[]) => {
+            await wait(name);
+            return Reflect.apply(answer, undefined, asked) as unknown;
+          }
+        : answer,
+    ]),
+  ) as unknown as Answers;
+}
+
 export function commandsAsked(page: Page): Promise<CommandsAsked> {
   return page.evaluate(() => {
     const commands = window.__omnileafFakeCommands;

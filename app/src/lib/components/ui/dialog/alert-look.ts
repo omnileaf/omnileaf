@@ -129,20 +129,21 @@ const WINDOWS_LOOK: AlertLook = {
 };
 
 const ANDROID_TEXT_BUTTON =
-  "max-medium:bg-transparent max-medium:px-md max-medium:text-native-on-button-plain max-medium:shadow-none max-medium:hover:bg-native-button-plain-hover max-medium:active:bg-native-button-plain-pressed";
+  "max-medium:shrink-0 max-medium:bg-transparent max-medium:px-md max-medium:text-native-button/native-button max-medium:font-native-button max-medium:tracking-native-button max-medium:text-native-on-button-plain max-medium:wrap-anywhere max-medium:whitespace-normal max-medium:shadow-none max-medium:min-block-native-button max-medium:max-inline-full max-medium:native-target max-medium:hover:bg-native-button-plain-hover max-medium:active:bg-native-button-plain-pressed";
 
 const ANDROID_LOOK: AlertLook = {
   ...TODAYS_ALERT_LOOK,
   scrim: "max-medium:bg-native-scrim",
   surface:
-    "max-medium:gap-none max-medium:rounded-native-dialog max-medium:border-none max-medium:p-xl",
+    "max-medium:gap-none max-medium:rounded-native-dialog max-medium:border-none max-medium:p-xl max-medium:inline-max max-medium:min-inline-android-dialog max-medium:max-inline-android-dialog-limit",
   badge: "max-medium:hidden",
   title:
     "max-medium:pbe-lg max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
   body: "max-medium:gap-xl",
   description:
     "max-medium:text-muted max-medium:text-native-row-subtitle/native-row-subtitle",
-  actions: "max-medium:flex max-medium:justify-end max-medium:gap-sm",
+  actions:
+    "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,
   confirm: ANDROID_TEXT_BUTTON,
   actionOrder: CANCEL_FIRST,

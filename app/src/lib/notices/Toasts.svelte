@@ -12,7 +12,11 @@
 
   import { NoticeRegion } from "./notice-region.svelte";
   import type { Notices } from "./notices";
-  import { DOCKED_BAR_TOAST_ROOM, NAVIGATION_TOAST_ROOM } from "./toast-room";
+  import {
+    DOCKED_BAR_TOAST_ROOM,
+    NAVIGATION_TOAST_ROOM,
+    setSnackbarRoom,
+  } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
   import WindowsInfoBars from "./WindowsInfoBars.svelte";
 
@@ -43,12 +47,14 @@
     notices,
     platform,
     theme,
+    reservesSnackbarRoom = false,
     top,
     bottom,
   }: {
     notices: Notices;
     platform: Platform;
     theme: Theme;
+    reservesSnackbarRoom?: boolean;
     top?: string;
     bottom?: string;
   } = $props();
@@ -78,6 +84,10 @@
   );
   const swipeDirections: ToasterProps["swipeDirections"] = $derived(
     isWide.current ? [endSide] : [PHONE_EDGE[platform]],
+  );
+
+  setSnackbarRoom(() =>
+    reservesSnackbarRoom ? notices.snackbarRoom : undefined,
   );
 
   const region = new NoticeRegion(untrack(() => notices));

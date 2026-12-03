@@ -18,6 +18,7 @@
   import type { NoticeAction, NoticeTone } from "./notices";
   import { titleAndBody } from "./title-and-body";
   import { SNACKBAR, toastLook } from "./toast-look";
+  import { getSnackbarRoom } from "./toast-room";
   import WindowsInfoBar from "./WindowsInfoBar.svelte";
 
   const DISMISS_ICON_SIZE = 16;
@@ -75,6 +76,7 @@
   const look = toastLook(platform);
   const width = new WindowWidth();
   const isSnackbar = $derived(phoneOf(platform, width.current) === "android");
+  const room = getSnackbarRoom();
   const isStacked = $derived(actions !== undefined);
   const snackbar = $derived(isStacked ? SNACKBAR.stacked : SNACKBAR.row);
   const isTall = $derived(
@@ -106,6 +108,7 @@
   />
 {:else}
   <div
+    {@attach isSnackbar && room?.()?.watches}
     class={[
       "flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
       isSnackbar

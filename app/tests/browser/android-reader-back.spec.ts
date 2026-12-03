@@ -1,19 +1,18 @@
 import type { Page } from "@playwright/test";
 
-import type { BackSwipe, InterfaceError } from "../../src/lib/ipc/bindings.ts";
-import type { FakeChannel } from "./fake-backend.ts";
+import type { InterfaceError } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import { DEFAULT_BACKEND, expect, fakeAppInfo, test } from "./fixtures.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const READER_URL = /\/read\//;
 const SERIES_URL = new RegExp(`/series/${SERIES_ID}$`);
-const SCREEN_CORNER_PX = 32;
 const HALFWAY = 0.5;
 const WATCHED_BY_SERIES_TWICE = 2;
 const UNREAD = { state: "notStarted" } as const;
 const shelf = new FakeShelf([UNREAD, UNREAD, UNREAD]);
-const watched: FakeChannel<BackSwipe>[] = [];
+const backSwipes = new BackSwipes();
 const interfaceErrors: InterfaceError[] = [];
 
 test.use({
@@ -30,10 +29,7 @@ test.use({
       series: SERIES_ID,
       seriesTitle: SERIES_TITLE,
     }),
-    watchBackSwipes: (channel) => {
-      watched.push(channel);
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     offerInterfaceErrorReport: (error) => {
       interfaceErrors.push(error);
       return { details: error.message, origin: "interface" };
@@ -42,47 +38,9 @@ test.use({
 });
 
 test.beforeEach(() => {
-  watched.length = 0;
+  backSwipes.forget();
   interfaceErrors.length = 0;
 });
-
-function started(): BackSwipe {
-  return {
-    kind: "started",
-    progress: 0,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
-}
-
-function moved(progress: number): BackSwipe {
-  return {
-    kind: "moved",
-    progress,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
-}
-
-async function watching(): Promise<void> {
-  await expect.poll(() => watched.length).toBeGreaterThan(0);
-}
-
-async function swipeAsAndroidDoes(...steps: BackSwipe[]): Promise<void> {
-  await watching();
-  for (const step of steps) {
-    await watched.at(-1)?.send(step);
-  }
-}
-
-async function swipeAtFirstListener(...steps: BackSwipe[]): Promise<void> {
-  await watching();
-  for (const step of steps) {
-    await watched[0]?.send(step);
-  }
-}
 
 async function openSeries(page: Page): Promise<void> {
   await servePages(page);
@@ -108,7 +66,7 @@ test("shows no error, keeps the book and goes back to the series when a back ges
   await openSeries(page);
   await openBook(page);
 
-  await swipeAsAndroidDoes(started(), moved(HALFWAY));
+  await backSwipes.send(started(), moved(HALFWAY));
 
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(interfaceErrors).toEqual([]);
@@ -125,9 +83,9 @@ test("previews a back gesture again on the series after coming back from the rea
   await openBook(page);
   await page.goBack();
   await expect(page).toHaveURL(SERIES_URL);
-  await expect.poll(() => watched.length).toBe(WATCHED_BY_SERIES_TWICE);
+  await expect.poll(() => backSwipes.watchers).toBe(WATCHED_BY_SERIES_TWICE);
 
-  await swipeAsAndroidDoes(started(), moved(HALFWAY));
+  await backSwipes.send(started(), moved(HALFWAY));
 
   await expect(page.locator("[data-previous-screen]")).toHaveCount(1);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -141,9 +99,9 @@ test("leaves a gesture sent to the series' first listener without effect after c
   await openBook(page);
   await page.goBack();
   await expect(page).toHaveURL(SERIES_URL);
-  await expect.poll(() => watched.length).toBe(WATCHED_BY_SERIES_TWICE);
+  await expect.poll(() => backSwipes.watchers).toBe(WATCHED_BY_SERIES_TWICE);
 
-  await swipeAtFirstListener(started(), moved(HALFWAY));
+  await backSwipes.sendToFirst(started(), moved(HALFWAY));
 
   await expect(page.locator("[data-previous-screen]")).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);

@@ -53,12 +53,29 @@ export interface LibraryScreen {
 
 export type KeepGroup = () => KeptGroup | undefined;
 
+type Change<Asked extends unknown[], Answer> = (...asked: Asked) => Answer;
+
 export class LibraryReturn {
   #screen: LibraryScreen | undefined;
   #wasLeft = false;
 
+  constructor(private readonly libraryPath: string) {}
+
   get wasLeft(): boolean {
     return this.#wasLeft;
+  }
+
+  get screen(): LibraryScreen | undefined {
+    return this.#screen;
+  }
+
+  keep(screen: LibraryScreen | undefined): void {
+    this.#wasLeft = true;
+    this.#screen = screen;
+  }
+
+  comesBackAsCopied(pathname: string): boolean {
+    return pathname !== this.libraryPath || this.#screen !== undefined;
   }
 
   forgetUnlessTabsAre(tabs: readonly ArrangedTab[]): void {
@@ -67,30 +84,54 @@ export class LibraryReturn {
       screen !== undefined &&
       !isSameValue(arrangedTabs(screen.tabs, screen.categories), tabs)
     ) {
-      this.forget();
+      this.#forget();
     }
   }
 
-  screenFor(usesStandIns: boolean): LibraryScreen | undefined {
-    return this.#screen?.usesStandIns === usesStandIns
-      ? this.#screen
-      : undefined;
+  forgetUnlessDrawnWith(usesStandIns: boolean): void {
+    const screen = this.#screen;
+    if (screen !== undefined && screen.usesStandIns !== usesStandIns) {
+      this.#forget();
+    }
   }
 
-  keep(screen: LibraryScreen | undefined): void {
-    this.#wasLeft = true;
-    this.#screen = screen;
+  forgetForChosenListing(): void {
+    this.#forget();
   }
 
-  forget(): void {
+  forgettingOnFolderRemoval<Asked extends unknown[], Answer>(
+    remove: Change<Asked, Answer>,
+  ): Change<Asked, Answer> {
+    return this.#forgetting(remove);
+  }
+
+  forgettingOnAdultContentChange<Asked extends unknown[], Answer>(
+    choose: Change<Asked, Answer>,
+  ): Change<Asked, Answer> {
+    return this.#forgetting(choose);
+  }
+
+  forgettingOnFoundLibraryUse<Asked extends unknown[], Answer>(
+    use: Change<Asked, Answer>,
+  ): Change<Asked, Answer> {
+    return this.#forgetting(use);
+  }
+
+  forgettingOnHomeFolderMove<Asked extends unknown[], Answer>(
+    move: Change<Asked, Answer>,
+  ): Change<Asked, Answer> {
+    return this.#forgetting(move);
+  }
+
+  #forget(): void {
     this.#screen = undefined;
   }
 
-  forgetting<Asked extends unknown[], Answer>(
-    change: (...asked: Asked) => Answer,
-  ): (...asked: Asked) => Answer {
+  #forgetting<Asked extends unknown[], Answer>(
+    change: Change<Asked, Answer>,
+  ): Change<Asked, Answer> {
     return (...asked) => {
-      this.forget();
+      this.#forget();
       return change(...asked);
     };
   }
