@@ -145,7 +145,7 @@ impl Library {
             .get(&book.0)
             .and_then(|opened| opened.folder.clone())
             .ok_or(LibraryError::BookNotFound { id: book })?;
-        self.add_folder(folder, |_| {}).await
+        self.add_folder(folder).await
     }
 
     pub(crate) async fn opened_file_to_read(&self, book: StoredBookId) -> Option<BookToRead> {

@@ -96,7 +96,7 @@ impl Scanned {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().to_path_buf(), |_| {})
+            .add_folder(comics.path().to_path_buf())
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));

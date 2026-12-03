@@ -10,8 +10,8 @@
     EMPTY_ACTION_GAP,
   } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
+  import { joinedList } from "#lib/language/joined-list.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { chipsOf } from "./active-filters";
   import { AndroidPhone } from "./android-phone.svelte";
@@ -32,10 +32,7 @@
     if (labels.length === 1) {
       return m.library_no_matches_one({ filter: only });
     }
-    const filters = new Intl.ListFormat(getLocale(), {
-      type: "conjunction",
-    }).format(labels);
-    return m.library_no_matches_many({ filters });
+    return m.library_no_matches_many({ filters: joinedList(labels) });
   });
 </script>
 

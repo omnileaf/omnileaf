@@ -1,4 +1,5 @@
 import type { NumberRange, SeriesBook } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -90,7 +91,5 @@ function runNumbers(
 
 export function missingVolumeNumbers(missing: readonly NumberRange[]): string {
   const numbers = new Intl.NumberFormat(getLocale());
-  return new Intl.ListFormat(getLocale(), { type: "conjunction" }).format(
-    missing.flatMap((run) => runNumbers(run, numbers)),
-  );
+  return joinedList(missing.flatMap((run) => runNumbers(run, numbers)));
 }

@@ -732,6 +732,9 @@
       seriesCount.count !== 0,
   );
   const hasLibraryChrome = $derived(hasBooks || isLoadingOnPhone);
+  const coversGap = $derived(
+    androidPhone.isOn && selection.isSelecting ? undefined : COVERS_GAP,
+  );
   const offersTabs = $derived(
     (hasBooks || (isLoadingOnPhone && areTabsSettled)) &&
       tabsShown &&
@@ -1734,7 +1737,7 @@
             !isPaging &&
               emptyCause === undefined &&
               !opensOnPaddedGroupHead &&
-              COVERS_GAP,
+              coversGap,
             "flex flex-1 flex-col overflow-x-clip",
           ]}
         >
@@ -1783,7 +1786,7 @@
                         {#if loaded.view.showsContinueRow}
                           {@render continueRow()}
                         {/if}
-                        <div class={COVERS_GAP}>
+                        <div class={coversGap}>
                           {#if isChosen}
                             <FastScroll total={seriesCount.count} {letterAt} />
                           {/if}

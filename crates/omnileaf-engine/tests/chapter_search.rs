@@ -69,7 +69,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().to_path_buf(), |_| {})
+            .add_folder(comics.path().to_path_buf())
             .await
             .unwrap();
         Self {

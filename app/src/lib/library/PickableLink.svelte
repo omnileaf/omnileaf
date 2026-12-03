@@ -7,8 +7,6 @@
   import { LongPress } from "#lib/components/long-press.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
-  import { isReleaseOfHold, noteHeld } from "./held-pick";
-
   const FOCUS_RING =
     "rounded-cover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -87,9 +85,6 @@
   }
 
   function pick(event: MouseEvent): void {
-    if (isReleaseOfHold(id, event)) {
-      return;
-    }
     if (event.shiftKey) {
       selection?.extendTo(id, order());
     } else if (choosesOnClick && isPlainPointerClick(event)) {
@@ -136,7 +131,15 @@
     aria-checked={selection.has(id)}
     aria-label={title}
     class={["text-start inline-full", focusRing, className]}
-    onclick={pick}
+    onpointerdown={() => {
+      longPress.pointerWentDown();
+    }}
+    onclick={(event) => {
+      longPress.clicked(event);
+      if (!event.defaultPrevented) {
+        pick(event);
+      }
+    }}
     ondblclick={opensOnDoubleClick}
     onkeydown={opensOnReturn}
   >
@@ -153,7 +156,6 @@
       onpointerdown?.(event);
       longPress.pointerWentDown();
       longPress.pressed(event, () => {
-        noteHeld(id);
         selection?.begin(id);
       });
     }}

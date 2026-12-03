@@ -74,9 +74,6 @@ const ANDROID_LOOK: AttentionLook = {
   hasFoldedDot: false,
 };
 
-export const ANDROID_PHONE_BADGE =
-  "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-native-count-badge/native-count-badge font-medium tracking-native-count-badge text-on-danger tabular-nums block-lg min-inline-lg";
-
 const ATTENTION_LOOKS = {
   android: ANDROID_LOOK,
   ios: TODAYS_LOOK,

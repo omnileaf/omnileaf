@@ -24,6 +24,7 @@ use omnileaf_engine::{
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
 use support::{FixedClock, ScratchFolder};
+use tokio::time::timeout;
 use tree_of_folder::{Opening, TreeOfFolder};
 
 const EMPTIED_SERIES: &str = "Sample Series 01";
@@ -101,7 +102,7 @@ async fn refuses_to_add_an_android_folder_it_has_no_way_to_open() {
     let home = ScratchFolder::new("tree-unopenable-home");
     let library = open(home.path()).await;
 
-    let outcome = library.add_folder(sample_tree(), |_| {}).await;
+    let outcome = library.add_folder(sample_tree()).await;
 
     assert!(matches!(
         outcome,
@@ -112,12 +113,30 @@ async fn refuses_to_add_an_android_folder_it_has_no_way_to_open() {
 }
 
 #[tokio::test]
+#[should_panic(expected = "the scan ended before its first open")]
+async fn tells_at_once_when_a_scan_ends_before_the_tree_holds_its_first_open() {
+    let home = ScratchFolder::new("tree-held-open-never-reached-home");
+    let tree = TreeOfFolder::over(
+        ScratchFolder::new("tree-held-open-never-reached-comics"),
+        SAMPLE_LIBRARY_NAME,
+    );
+    let library = open_reading(home.path(), &tree).await;
+    let mut held = tree.hold_the_next_open();
+    let folder = tree.locator();
+    let mut scanning = tokio::spawn(async move { library.add_folder(folder).await });
+
+    timeout(GENEROUS_WAIT, held.reached(&mut scanning))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
     let home = ScratchFolder::new("tree-add-home");
     let tree = TreeOfFolder::new("tree-add-comics");
     let library = open_reading(home.path(), &tree).await;
 
-    let scan = library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    let scan = library.add_folder(sample_tree()).await.unwrap();
 
     assert_eq!(
         (scan.name.as_str(), scan.series, scan.books),
@@ -136,7 +155,7 @@ async fn opens_no_file_twice_when_scanning_an_android_folder() {
     let tree = TreeOfFolder::new("tree-opens-comics");
     let library = open_reading(home.path(), &tree).await;
 
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
 
     let mut opened = tree.take_opened();
     let opens = opened.len();
@@ -160,7 +179,7 @@ async fn opens_several_books_at_once_when_scanning_an_android_folder() {
     );
     let library = open_reading(home.path(), &tree).await;
 
-    let scan = library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    let scan = library.add_folder(sample_tree()).await.unwrap();
 
     assert_eq!(scan.books, SAMPLE_BOOKS);
     assert!(tree.take_most_open_at_once() > 1);
@@ -174,7 +193,7 @@ async fn opens_several_changed_books_at_once_when_rescanning_an_android_folder()
         Opening::InCompanyWithin(GENEROUS_WAIT),
     );
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
     tree.take_most_open_at_once();
 
@@ -199,7 +218,7 @@ async fn reads_every_book_of_an_android_folder_whose_provider_times_out_opens_in
     );
     let library = open_reading(home.path(), &tree).await;
 
-    let scan = library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    let scan = library.add_folder(sample_tree()).await.unwrap();
 
     assert_eq!((scan.books, scan.unreadable_books), (SAMPLE_BOOKS, 0));
 }
@@ -213,7 +232,7 @@ async fn rescans_every_changed_book_of_an_android_folder_whose_provider_times_ou
         Opening::TimingOutInCompanyWithin(TIMED_OUT_AFTER),
     );
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
 
     let outcome = rescan_linked(&library).await;
@@ -232,7 +251,7 @@ async fn rescans_an_unchanged_android_folder_without_opening_a_file() {
     let home = ScratchFolder::new("tree-unchanged-home");
     let tree = TreeOfFolder::new("tree-unchanged-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     tree.take_opened();
 
     let outcome = rescan_linked(&library).await;
@@ -246,7 +265,7 @@ async fn keeps_the_books_of_an_android_folder_it_lost_access_to() {
     let home = ScratchFolder::new("tree-lost-home");
     let tree = TreeOfFolder::new("tree-lost-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     tree.lose_access();
 
     let outcome = rescan_linked(&library).await;
@@ -265,7 +284,7 @@ async fn reports_an_android_folder_unreachable_when_nothing_can_open_it() {
     let home = ScratchFolder::new("tree-elsewhere-home");
     let tree = TreeOfFolder::new("tree-elsewhere-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     drop(library);
     let reopened = open(home.path()).await;
 
@@ -285,7 +304,7 @@ async fn keeps_the_books_of_an_android_folder_nothing_can_open_when_asked_to_rem
     let home = ScratchFolder::new("tree-unopened-removal-home");
     let tree = TreeOfFolder::new("tree-unopened-removal-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     drop(library);
     let reopened = open(home.path()).await;
     let folder = linked_folder(&reopened).await;
@@ -308,7 +327,7 @@ async fn refuses_to_open_a_book_of_an_android_folder_lost_since_the_last_check_a
     let cache = ScratchFolder::new("tree-lost-open-cache");
     let tree = TreeOfFolder::new("tree-lost-open-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let router = ResourceRouter::open(cache.path()).unwrap();
     let book = first_book(&library).await;
     tree.lose_access();
@@ -327,7 +346,7 @@ async fn refuses_to_open_an_unreadable_book_of_an_android_folder_still_there_as_
     let cache = ScratchFolder::new("tree-unreadable-open-cache");
     let tree = TreeOfFolder::new("tree-unreadable-open-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let router = ResourceRouter::open(cache.path()).unwrap();
     let book = first_book(&library).await;
     std::fs::write(
@@ -354,7 +373,7 @@ async fn serves_the_cover_of_a_book_in_an_android_folder() {
     let cache = ScratchFolder::new("tree-cover-cache");
     let tree = TreeOfFolder::new("tree-cover-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let router = ResourceRouter::open(cache.path()).unwrap();
     let series = library
         .series(LibraryListing::default(), None)
@@ -385,7 +404,7 @@ async fn gives_an_android_folder_its_turn_on_the_rescan_schedule() {
         .unwrap()
         .reading_trees_with(tree.opener());
     library.set_scheduled_rescans(true);
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let folder = linked_folder(&library).await;
     library
         .rescan_due_folders(&LocalDevice, async {})
@@ -406,7 +425,7 @@ async fn names_the_tree_of_an_android_folder_so_the_picker_can_open_near_it() {
     let home = ScratchFolder::new("tree-named-home");
     let tree = TreeOfFolder::new("tree-named-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let folder = linked_folder(&library).await;
 
     let named = library.folder_tree(folder.id).await.unwrap();
@@ -420,7 +439,7 @@ async fn names_no_tree_for_a_folder_on_the_file_system() {
     let comics = ScratchFolder::new("tree-none-comics");
     let library = open(home.path()).await;
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
     let folder = linked_folder(&library).await;
@@ -433,7 +452,7 @@ async fn finds_the_tree_and_folder_to_show_for_a_book_in_an_android_folder() {
     let home = ScratchFolder::new("tree-show-home");
     let tree = TreeOfFolder::new("tree-show-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let series = library
         .series(LibraryListing::default(), None)
         .await
@@ -464,7 +483,7 @@ async fn finds_the_tree_and_folder_a_series_books_left_in_an_android_folder() {
     let home = ScratchFolder::new("tree-show-emptied-home");
     let tree = TreeOfFolder::new("tree-show-emptied-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let series = library
         .series(LibraryListing::default(), None)
         .await
@@ -494,7 +513,7 @@ async fn finds_the_folder_above_a_series_folder_gone_from_an_android_folder() {
     let home = ScratchFolder::new("tree-show-removed-home");
     let tree = TreeOfFolder::new("tree-show-removed-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let series = library
         .series(LibraryListing::default(), None)
         .await
@@ -522,7 +541,7 @@ async fn finds_the_tree_and_folder_to_show_for_a_series_in_an_android_folder() {
     let home = ScratchFolder::new("tree-show-series-home");
     let tree = TreeOfFolder::new("tree-show-series-comics");
     let library = open_reading(home.path(), &tree).await;
-    library.add_folder(sample_tree(), |_| {}).await.unwrap();
+    library.add_folder(sample_tree()).await.unwrap();
     let series = library
         .series(LibraryListing::default(), None)
         .await

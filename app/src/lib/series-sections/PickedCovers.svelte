@@ -9,6 +9,7 @@
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { marksPicking } from "#lib/page/page-marks.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -242,7 +243,7 @@
 
 <div
   bind:this={area}
-  data-picking={isAndroidPhonePicking || undefined}
+  {@attach isAndroidPhonePicking && marksPicking}
   class="contents"
   onfocusin={noteTile}
   {@attach notesTouchedTile}

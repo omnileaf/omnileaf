@@ -12,24 +12,35 @@ export const SORT_LABELS = {
 
 export interface Wording {
   readonly label: () => string;
+  readonly order: () => string;
   readonly change: () => string;
 }
 
 const BY_TIME = [
   {
     label: m.library_sort_oldest_first,
+    order: m.library_sort_oldest_first_order,
     change: m.library_sort_oldest_first_change,
   },
   {
     label: m.library_sort_newest_first,
+    order: m.library_sort_newest_first_order,
     change: m.library_sort_newest_first_change,
   },
 ] as const satisfies readonly [Wording, Wording];
 
 const DIRECTION_WORDING = {
   title: [
-    { label: m.library_sort_a_to_z, change: m.library_sort_a_to_z_change },
-    { label: m.library_sort_z_to_a, change: m.library_sort_z_to_a_change },
+    {
+      label: m.library_sort_a_to_z,
+      order: m.library_sort_a_to_z_order,
+      change: m.library_sort_a_to_z_change,
+    },
+    {
+      label: m.library_sort_z_to_a,
+      order: m.library_sort_z_to_a_order,
+      change: m.library_sort_z_to_a_change,
+    },
   ],
   dateAdded: BY_TIME,
   lastRead: BY_TIME,
@@ -37,20 +48,24 @@ const DIRECTION_WORDING = {
   unreadCount: [
     {
       label: m.library_sort_fewest_unread_first,
+      order: m.library_sort_fewest_unread_first_order,
       change: m.library_sort_fewest_unread_first_change,
     },
     {
       label: m.library_sort_most_unread_first,
+      order: m.library_sort_most_unread_first_order,
       change: m.library_sort_most_unread_first_change,
     },
   ],
   timeLeft: [
     {
       label: m.library_sort_shortest_first,
+      order: m.library_sort_shortest_first_order,
       change: m.library_sort_shortest_first_change,
     },
     {
       label: m.library_sort_longest_first,
+      order: m.library_sort_longest_first_order,
       change: m.library_sort_longest_first_change,
     },
   ],

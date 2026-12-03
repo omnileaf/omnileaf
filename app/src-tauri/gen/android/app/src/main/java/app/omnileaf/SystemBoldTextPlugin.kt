@@ -4,16 +4,9 @@ import android.app.Activity
 import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
-import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
-
-@InvokeArg
-class WatchingBoldText {
-    lateinit var channel: Channel
-}
 
 @TauriPlugin
 class SystemBoldTextPlugin(
@@ -23,10 +16,10 @@ class SystemBoldTextPlugin(
 
     @Command
     fun watch(invoke: Invoke) {
-        val channel = invoke.parseArgs(WatchingBoldText::class.java).channel
+        val channel = invoke.parseArgs(Watching::class.java).channel
         val following = BoldTextChanges { isBold -> channel.sendObject(isBold) }
         changes = following
-        follow(activity.resources.configuration)
+        follow(activity.applicationContext.resources.configuration)
         invoke.resolve()
     }
 
