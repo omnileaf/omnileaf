@@ -39,10 +39,10 @@
     onNearEnd={() => undefined}
     onLoadAll={() => Promise.resolve()}
     onMark={() => Promise.resolve(true)}
-    onBookmark={() => Promise.resolve({ newlyBookmarked: 0, failed: false })}
+    onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
+    onUndoBookmark={() => Promise.resolve()}
     onRemoveBookmarks={() => Promise.resolve([])}
     onRestoreBookmarks={() => Promise.resolve(true)}
-    onBookmarkFirstPage={() => Promise.resolve(true)}
     onRemove={() => Promise.resolve(undefined)}
     onShowInFolder={() => undefined}
     onNotConnected={() => undefined}

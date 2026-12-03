@@ -2573,6 +2573,20 @@
       }
     }
   ],
+  "series_removed_books_bookmarks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Bookmark removed from {formattedCount} book",
+        "countPlural=other": "Bookmarks removed from {formattedCount} books"
+      }
+    }
+  ],
   "series_bookmark_failed": "Couldn't keep the bookmark",
   "series_bookmark_failed_body": "Try again in a moment.",
   "reader_back": "Back",
