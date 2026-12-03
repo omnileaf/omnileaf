@@ -1949,7 +1949,7 @@
 }
 
 @utility covers-fit-titles {
-  --covers-readable-share: min(1, (var(--text-scale) - 1) * 2);
+  --covers-readable-share: min(1, (var(--shown-text-scale) - 1) * 2);
   --covers-title-min: max(
     var(--spacing-compact-cover-min),
     var(--spacing-compact-cover-readable) * var(--covers-readable-share)
@@ -2244,9 +2244,16 @@
   }
 }
 
+@property --shown-text-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 @layer base {
   :root {
     --text-scale: 1;
+    --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
     color-scheme: light;
     touch-action: pan-x pan-y;
     -webkit-user-select: none;

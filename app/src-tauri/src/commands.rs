@@ -59,6 +59,7 @@ use crate::{
     system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
+    system_font_scale::{SystemFontScale, TextZoomPercent},
     system_reduced_motion::SystemReducedMotion,
     system_settings, system_sign_in,
     tray::{TrayItemChosen, TrayMenu},
@@ -107,6 +108,7 @@ macro_rules! app_commands {
             remember_update_notice_words,
             watch_system_bold_text,
             watch_system_reduced_motion,
+            watch_system_font_scale,
             wallpaper_colours,
             accent_colours,
             capture_volume_keys,
@@ -698,6 +700,15 @@ async fn watch_system_reduced_motion(
     on_change: Channel<bool>,
 ) -> Result<(), IpcError> {
     android_setting::watch::<SystemReducedMotion>(&app, on_change).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn watch_system_font_scale(
+    app: AppHandle,
+    on_change: Channel<TextZoomPercent>,
+) -> Result<(), IpcError> {
+    android_setting::watch::<SystemFontScale>(&app, on_change).await
 }
 
 #[tauri::command]

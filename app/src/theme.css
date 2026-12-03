@@ -304,8 +304,6 @@
 }
 
 :root {
-  --text-scale-large: 1.3;
-
   --icon-hole: var(--accent);
   --band: oklch(0 0 0 / 74%);
   --on-band: oklch(1 0 0);
