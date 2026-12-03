@@ -12,13 +12,14 @@ use omnileaf_engine::{
     FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
     HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory,
     LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
-    LibraryTag, LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
-    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
-    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
-    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
-    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse, UtcOffset,
-    WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, LocalDay, MissingFolder,
+    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
+    ReadingArrival, ReadingSummary, ReadingWeek, ReleaseNotes, RemovalPreview, RemovalReport,
+    RemovalTarget, ReportCode, ResourceRouter, ResultKept, RootLocator, SavedProblemReport,
+    ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
+    SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk,
+    SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice,
+    WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -125,8 +126,10 @@ macro_rules! app_commands {
             edit_series_details,
             library_tags,
             rename_library_tag,
+            rename_library_tag_undoable,
             remove_library_tag,
             rename_library_category,
+            rename_library_category_undoable,
             remove_library_category,
             category_series,
             category_series_count,
@@ -161,6 +164,9 @@ macro_rules! app_commands {
             hidden_file_types,
             book_file,
             mark_books,
+            mark_books_undoable,
+            undo_library_change,
+            dismiss_library_undo,
             mark_series_read,
             open_book,
             file_to_open,
@@ -838,6 +844,16 @@ async fn rename_library_tag(
 
 #[tauri::command]
 #[specta::specta]
+async fn rename_library_tag_undoable(
+    library: State<'_, Library>,
+    tag: String,
+    to: String,
+) -> Result<Option<LibraryUndoId>, IpcError> {
+    Ok(library.rename_library_tag_undoable(tag, to).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn remove_library_tag(
     library: State<'_, Library>,
     tag: String,
@@ -853,6 +869,18 @@ async fn rename_library_category(
     to: String,
 ) -> Result<CategoryRename, IpcError> {
     Ok(library.rename_library_category(category, to).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn rename_library_category_undoable(
+    library: State<'_, Library>,
+    category: CategoryId,
+    to: String,
+) -> Result<UndoableCategoryRename, IpcError> {
+    Ok(library
+        .rename_library_category_undoable(category, to)
+        .await?)
 }
 
 #[tauri::command]
@@ -1179,6 +1207,35 @@ async fn mark_books(
     mark: ReadMark,
 ) -> Result<(), IpcError> {
     Ok(library.mark_books(books, mark).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn mark_books_undoable(
+    library: State<'_, Library>,
+    books: Vec<BookId>,
+    mark: ReadMark,
+) -> Result<LibraryUndoId, IpcError> {
+    Ok(library.mark_books_undoable(books, mark).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn undo_library_change(
+    library: State<'_, Library>,
+    id: LibraryUndoId,
+) -> Result<LibraryUndoOutcome, IpcError> {
+    Ok(library.undo_library_change(id).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn dismiss_library_undo(
+    library: State<'_, Library>,
+    id: LibraryUndoId,
+) -> Result<(), IpcError> {
+    library.dismiss_library_undo(id).await;
+    Ok(())
 }
 
 #[tauri::command]

@@ -687,6 +687,15 @@ export function sampleBackend(
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
+  type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
+  const undo = new Map<number, () => UndoOutcome | Promise<UndoOutcome>>();
+  let undoId = 0;
+
+  function keepUndo(restore: () => UndoOutcome | Promise<UndoOutcome>): number {
+    undoId += 1;
+    undo.set(undoId, restore);
+    return undoId;
+  }
   const hiddenTypes = new Set<string>();
   const scans = new FakeFolderScans((state) => {
     events.emit("folder-scan-changed", state);
@@ -1340,7 +1349,7 @@ export function sampleBackend(
     }
   }
 
-  return {
+  const backend: FakeBackend = {
     appInfo: () => ({
       version: "0.1.0",
       platform: scenario.platform,
@@ -1679,6 +1688,30 @@ export function sampleBackend(
           return { kind: "renamed" };
       }
     },
+    renameLibraryCategoryUndoable: async (category, to) => {
+      await libraryReady();
+      const before = everyCategory().find(({ id }) => id === category);
+      if (before === undefined) {
+        return { kind: "gone" };
+      }
+      const renamed = await backend.renameLibraryCategory(category, to);
+      return renamed.kind === "renamed"
+        ? {
+            kind: "renamed",
+            undo: keepUndo(async () => {
+              const now = everyCategory().find(({ id }) => id === category);
+              if (now?.name !== to.trim()) {
+                return "unavailable";
+              }
+              const restored = await backend.renameLibraryCategory(
+                category,
+                before.name,
+              );
+              return restored.kind === "renamed" ? "restored" : "nameTaken";
+            }),
+          }
+        : renamed;
+    },
     removeLibraryCategory: async (category) => {
       await libraryReady();
       categoriesDeleted.add(category);
@@ -1712,6 +1745,32 @@ export function sampleBackend(
       }
       events.emit("library-changed", null);
       return null;
+    },
+    renameLibraryTagUndoable: async (tag, to) => {
+      await libraryReady();
+      const carrying = library
+        .filter((series) => tagsOf(series).includes(tag))
+        .map((series) => ({
+          number: series.number,
+          alreadyHadTarget: tagsOf(series).includes(to),
+        }));
+      if (carrying.length === 0) {
+        return null;
+      }
+      await backend.renameLibraryTag(tag, to);
+      return keepUndo(() => {
+        for (const { number, alreadyHadTarget } of carrying) {
+          const { added, removed } = tagChangesOf(number);
+          removed.delete(tag);
+          added.add(tag);
+          if (!alreadyHadTarget) {
+            added.delete(to);
+            removed.add(to);
+          }
+        }
+        events.emit("library-changed", null);
+        return "restored";
+      });
     },
     removeLibraryTag: async (tag) => {
       await libraryReady();
@@ -2095,6 +2154,30 @@ export function sampleBackend(
         }
       }
       events.emit("library-changed", null);
+      return null;
+    },
+    markBooksUndoable: async (books, mark) => {
+      const before = books.map((id) => ({ id, reading: readingOf(id) }));
+      await backend.markBooks(books, mark);
+      return keepUndo(() => {
+        for (const { id, reading } of before) {
+          if (reading !== undefined) {
+            setReading(id, reading);
+          }
+        }
+        events.emit("library-changed", null);
+        return "restored";
+      });
+    },
+    undoLibraryChange: async (id) => {
+      const restored = (await undo.get(id)?.()) ?? "unavailable";
+      if (restored === "restored") {
+        undo.set(id, () => "restored");
+      }
+      return restored;
+    },
+    dismissLibraryUndo: (id) => {
+      undo.delete(id);
       return null;
     },
     markSeriesRead: (series) => {
@@ -2496,4 +2579,5 @@ export function sampleBackend(
     panicInCore: () => null,
     crashAndQuit: () => null,
   };
+  return backend;
 }
