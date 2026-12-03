@@ -71,6 +71,16 @@ impl FileVersion {
         Ok(Self::of(&file.metadata()?))
     }
 
+    #[must_use]
+    pub const fn size_bytes(&self) -> u64 {
+        self.size
+    }
+
+    #[must_use]
+    pub const fn modified_at(&self) -> SystemTime {
+        self.modified
+    }
+
     fn of(metadata: &fs::Metadata) -> Option<Self> {
         if !metadata.is_file() {
             return None;

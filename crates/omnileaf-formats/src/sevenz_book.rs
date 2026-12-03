@@ -12,7 +12,7 @@ use omnileaf_sync_proto::{Fingerprint, ImageEntry};
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Coder, EncoderMethod, Password};
 
 use crate::{
-    FormatError, Limits, Page,
+    FileVersion, FormatError, Limits, Page,
     block_reader::BlockReader,
     book::in_reading_order,
     entries::{is_contained_page, is_fingerprinted_image},
@@ -58,10 +58,12 @@ pub struct SevenZipBook {
     entries: Arc<[usize]>,
     limits: Limits,
     largest_dictionary: u64,
+    version: Option<FileVersion>,
 }
 
 impl SevenZipBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+        let version = FileVersion::from_open_file(&file).map_err(read_failed(path))?;
         let (source, archive) = read_archive(file, path, limits)?;
         let mut largest_dictionary = 0;
         for block in 0..archive.blocks.len() {
@@ -108,6 +110,7 @@ impl SevenZipBook {
             entries: entries.into(),
             limits: *limits,
             largest_dictionary,
+            version,
         })
     }
 
@@ -150,6 +153,11 @@ impl SevenZipBook {
             .ok_or_else(|| page_too_large(&self.path, &self.pages, index, limit))
     }
 
+    #[must_use]
+    pub fn file_version(&self) -> Option<&FileVersion> {
+        self.version.as_ref()
+    }
+
     pub(crate) fn is_solid(&self) -> bool {
         self.archive.is_solid
     }
@@ -171,6 +179,7 @@ impl SevenZipBook {
             entries: Arc::clone(&self.entries),
             limits: self.limits,
             largest_dictionary: self.largest_dictionary,
+            version: self.version.clone(),
         }
     }
 
