@@ -16,7 +16,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
@@ -212,6 +212,69 @@ test("shows only the unread or bookmarked books when asked", async ({
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await list.getByRole("radio", { name: "Unread" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(7);
+});
+
+test.describe("undoing a mark with Jump to a book open", () => {
+  const before = bookAt(3, { reading: { state: "started", page: 12 } });
+  let marked: boolean;
+  test.use({
+    backend: {
+      ...shelfOf(EIGHT_BOOKS),
+      openBook: (id) => ({
+        ...readerBook(NOT_STARTED),
+        id,
+        title: id === before.id ? before.title : BOOK_TITLE,
+      }),
+      seriesBooks: () => ({
+        books: EIGHT_BOOKS.map((book) =>
+          book.id === before.id
+            ? {
+                ...before,
+                reading: marked ? { state: "read" } : before.reading,
+              }
+            : book,
+        ),
+        next: null,
+      }),
+      markBooksUndoable: () => {
+        marked = true;
+        return 1;
+      },
+      undoLibraryChange: () => {
+        marked = false;
+        return "restored";
+      },
+    },
+  });
+
+  test("refreshes the Unread filter and restores the prior page after moving to another book", async ({
+    page,
+  }) => {
+    test.skip(
+      !isWide(page),
+      "the desktop jump panel keeps the Undo button reachable",
+    );
+    marked = false;
+    await servePages(page);
+    await page.goto(`/read/${before.id}`);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Mark read" }).click();
+    const from = await openJumpList(page);
+    await from.getByRole("link", { name: new RegExp(BOOK_TITLE, "u") }).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
+
+    const list = await openJumpList(page);
+    await list.getByRole("radio", { name: "Unread" }).click();
+    const restored = list.getByRole("link", {
+      name: new RegExp(before.title, "u"),
+    });
+    await expect(restored).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => marked).toBe(false);
+    await emitFakeEvent(page, "library-changed");
+
+    await expect(restored).toContainText("Page 12");
+  });
 });
 
 test("keeps the shown books' segments as wide as they were as the choice changes", async ({
