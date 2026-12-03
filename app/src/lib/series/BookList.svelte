@@ -164,6 +164,8 @@
     phonePlatform === undefined ? undefined : PHONE_LISTS[phonePlatform],
   );
   const longPress = new LongPress();
+  let swipePress:
+    { readonly pointerId: number; readonly row: HTMLElement } | undefined;
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
   let fittedIconOnlyFor: BookId | undefined = $state();
@@ -247,7 +249,7 @@
   }
 
   function held(book: SeriesBook): void {
-    swipe.cancelled();
+    cancelSwipe();
     swipe.close();
     if (phone?.longPress === "menu") {
       menuFor = book.id;
@@ -316,11 +318,47 @@
     swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
-  function releasePress(): void {
-    longPress.released();
+  function beginSwipe(
+    event: PointerEvent,
+    book: SeriesBook,
+    row: HTMLElement,
+  ): void {
+    if (
+      event.pointerType === "mouse" ||
+      (event.isTrusted && !event.isPrimary) ||
+      swipePress !== undefined
+    ) {
+      return;
+    }
+    swipePress = { pointerId: event.pointerId, row };
+    swipe.pressed(event, book.id, row);
   }
 
-  $effect(() => releasePress);
+  function ownsSwipe(event: PointerEvent): boolean {
+    return swipePress?.pointerId === event.pointerId;
+  }
+
+  function cancelSwipe(): void {
+    swipePress = undefined;
+    swipe.cancelled();
+  }
+
+  function cancelPress(event: PointerEvent): void {
+    longPress.released(event);
+    if (ownsSwipe(event)) {
+      cancelSwipe();
+    }
+  }
+
+  function watchRow(row: HTMLElement): () => void {
+    const stop = longPress.watchTarget(row);
+    return () => {
+      stop();
+      if (swipePress?.row === row) {
+        cancelSwipe();
+      }
+    };
+  }
 
   function pickRunOnShift(event: MouseEvent, book: SeriesBook): void {
     if (event.shiftKey) {
@@ -473,6 +511,7 @@
       {/if}
       <div
         role="presentation"
+        {@attach watchRow}
         data-swiped
         class={[
           "relative flex touch-pan-y items-center select-none",
@@ -485,18 +524,17 @@
         ]}
         style:translate="{swipe.offsetOf(book.id)}px 0"
         onpointerdown={(event) => {
-          if (event.currentTarget instanceof HTMLElement) {
-            swipe.pressed(event, book.id, event.currentTarget);
-          }
+          beginSwipe(event, book, event.currentTarget);
           longPress.pressed(event, () => {
             held(book);
           });
         }}
         onpointermove={(event) => {
-          if (swipe.moved(event)) {
-            releasePress();
-          } else if (phonePlatform === "android") {
+          if (phone !== undefined) {
             longPress.moved(event, crossesRowSwipeSlop);
+          }
+          if (ownsSwipe(event) && swipe.moved(event) && phone === undefined) {
+            longPress.released(event);
           }
         }}
         onpointerupcapture={(event) => {
@@ -504,7 +542,14 @@
             swipe.isDragging ||
             swipe.isRevealed(book.id) ||
             (isContextMenu && menuFor === book.id);
-          releasePress();
+          longPress.released(event);
+          if (isRowGesture) {
+            event.stopPropagation();
+          }
+          if (!ownsSwipe(event)) {
+            return;
+          }
+          swipePress = undefined;
           const row = event.currentTarget;
           const outcome = swipe.released(
             swipeOpening === "capsule"
@@ -518,17 +563,13 @@
           if (outcome.kind === "reveal" && swipeOpening === "fitted") {
             void fitRevealToAction(book, outcome.side, row);
           }
-          if (isRowGesture) {
-            event.stopPropagation();
-          }
         }}
-        onpointercancel={() => {
-          releasePress();
-          swipe.cancelled();
-        }}
-        onpointerleave={releasePress}
+        onpointercancel={cancelPress}
+        onpointerleave={cancelPress}
         onclickcapture={(event) => {
-          swipe.clicked(event, book.id);
+          if (phone === undefined || event.detail > 0) {
+            swipe.clicked(event, book.id);
+          }
         }}
         oncontextmenu={(event) => {
           event.preventDefault();
@@ -662,8 +703,8 @@
 {/snippet}
 
 <svelte:window
-  onpointerdowncapture={() => {
-    longPress.pointerWentDown();
+  onpointerdowncapture={(event: PointerEvent) => {
+    longPress.pointerWentDown(event);
   }}
   onclickcapture={(event: MouseEvent) => {
     longPress.clicked(event);

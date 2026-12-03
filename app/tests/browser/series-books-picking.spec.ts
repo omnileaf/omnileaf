@@ -19,7 +19,9 @@ import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import {
   devToolsFinger,
   dispatchedFinger,
+  fingerOn as touchFingerOn,
   POINTER_TOUCH,
+  watchTrustedTouchEndings,
 } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
@@ -843,24 +845,68 @@ test.describe(
       expect(shelf.marked).toEqual([]);
     });
 
-    test("keeps a book hold cancelled when a vertical drag returns to the row", async ({
+    test("keeps a vertical drag that returns to the book on the series page", async ({
       page,
-      platform,
+      browserName,
     }) => {
-      test.skip(platform !== "android", "Android's picking by touch");
       await openSeriesWithClockPaused(page);
+      const series = page.url();
       const link = plateRows(page).nth(2).getByRole("link");
-      const drag = await dispatchedFinger(link, await centreOf(link), {
-        steps: HELD_DRAG_STEPS,
-      });
+      const touchEndings =
+        browserName === "chromium"
+          ? await watchTrustedTouchEndings(page)
+          : undefined;
+      const drag = await touchFingerOn(
+        page,
+        browserName,
+        await centreOf(link),
+        {
+          steps: 1,
+        },
+      );
 
       await drag.to(0, PAST_ROW_SLOP_PX);
       await drag.to(0, 0);
       await page.clock.runFor(LONG_PRESS_MS);
-
       await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
       await drag.release();
-      await expect(link).toBeVisible();
+      if (browserName !== "chromium") {
+        await link.dispatchEvent("click", { detail: 1 });
+      }
+      await page.clock.resume();
+      await framesPassed(page);
+      if (touchEndings !== undefined) {
+        expect(await touchEndings()).toEqual(["click"]);
+      }
+
+      await expect(page).toHaveURL(series);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/read\//);
+    });
+
+    test("does not apply a pending hold when a list filter removes its book row", async ({
+      page,
+    }) => {
+      await openSeriesWithClockPaused(page);
+      const link = plateRows(page).first().getByRole("link");
+      const target = await link.elementHandle();
+      const unread = page.getByRole("radio", { name: "Unread" });
+
+      await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+      await unread.focus();
+      await page.keyboard.press("Space");
+      await expect(unread).toBeChecked();
+      await expect
+        .poll(() => target.evaluate((book) => book.isConnected))
+        .toBe(false);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(pickingBar(page)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
     });
 
     test("selects a book that moves within the row's slop and keeps it picked after release", async ({

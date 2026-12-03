@@ -1,36 +1,90 @@
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 
-interface Hold {
+interface PointerOnTarget {
   readonly pointerId: number;
+  readonly target: Element | undefined;
+}
+
+interface Hold extends PointerOnTarget {
   readonly x: number;
   readonly y: number;
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
+type SuppressedClick =
+  | { readonly kind: "held"; readonly pointerId: number }
+  | (PointerOnTarget & { readonly kind: "dragged"; readonly lifted: boolean });
+
+function coalescedMoves(event: {
+  getCoalescedEvents?(): PointerEvent[];
+}): readonly PointerEvent[] {
+  return event.getCoalescedEvents?.() ?? [];
+}
+
 export class LongPress {
   #holding: Hold | undefined;
-  #wasHeld = false;
+  #suppressedClick: SuppressedClick | undefined;
 
   constructor(
     private readonly heldMs: () => number = () => touchChoices.longPressMs,
   ) {}
 
   get wasHeld(): boolean {
-    return this.#wasHeld;
+    return this.#suppressedClick?.kind === "held";
+  }
+
+  readonly watchTarget = (target: Element): (() => void) => {
+    return () => {
+      if (this.#holding?.target === target) {
+        this.released();
+      }
+      if (
+        this.#suppressedClick?.kind === "dragged" &&
+        this.#suppressedClick.target === target
+      ) {
+        this.#suppressedClick = { ...this.#suppressedClick, lifted: true };
+      }
+    };
+  };
+
+  #acceptsDown(event: PointerEvent): boolean {
+    const suppressed = this.#suppressedClick;
+    const active =
+      this.#holding ??
+      (suppressed?.kind === "dragged" && !suppressed.lifted
+        ? suppressed
+        : undefined);
+    return (
+      (!event.isTrusted || event.isPrimary) &&
+      (active === undefined || active.pointerId === event.pointerId)
+    );
   }
 
   pressed(event: PointerEvent, onHeld: () => void): void {
-    if (event.pointerType === "mouse") {
+    if (
+      event.pointerType === "mouse" ||
+      this.#holding !== undefined ||
+      !this.#acceptsDown(event)
+    ) {
       return;
     }
-    this.released();
+    const pointerId = event.pointerId;
+    const target =
+      event.currentTarget instanceof Element ? event.currentTarget : undefined;
     this.#holding = {
-      pointerId: event.pointerId,
+      pointerId,
+      target,
       x: event.clientX,
       y: event.clientY,
       timer: setTimeout(() => {
         this.#holding = undefined;
-        this.#wasHeld = true;
+        if (
+          target !== undefined &&
+          (!target.isConnected || target.closest("[inert]") !== null)
+        ) {
+          return;
+        }
+        this.#suppressedClick = { kind: "held", pointerId };
         onHeld();
       }, this.heldMs()),
     };
@@ -41,28 +95,61 @@ export class LongPress {
     if (hold?.pointerId !== event.pointerId) {
       return;
     }
-    const across = Math.abs(event.clientX - hold.x);
-    const down = Math.abs(event.clientY - hold.y);
-    if (crossesSlop(Math.max(across, down))) {
+    const isPastSlop = (point: PointerEvent) =>
+      crossesSlop(
+        Math.max(
+          Math.abs(point.clientX - hold.x),
+          Math.abs(point.clientY - hold.y),
+        ),
+      );
+    if (isPastSlop(event) || coalescedMoves(event).some(isPastSlop)) {
       this.released();
+      this.#suppressedClick = {
+        kind: "dragged",
+        pointerId: hold.pointerId,
+        target: hold.target,
+        lifted: false,
+      };
     }
   }
 
-  released(): void {
-    clearTimeout(this.#holding?.timer);
-    this.#holding = undefined;
+  released(event?: PointerEvent): void {
+    if (event === undefined || this.#holding?.pointerId === event.pointerId) {
+      clearTimeout(this.#holding?.timer);
+      this.#holding = undefined;
+    }
+    const suppressed = this.#suppressedClick;
+    if (
+      suppressed?.kind === "dragged" &&
+      (event === undefined || suppressed.pointerId === event.pointerId)
+    ) {
+      this.#suppressedClick = { ...suppressed, lifted: true };
+    }
   }
 
-  pointerWentDown(): void {
-    this.#wasHeld = false;
+  pointerWentDown(event?: PointerEvent): void {
+    if (event === undefined || this.#acceptsDown(event)) {
+      this.#suppressedClick = undefined;
+    }
   }
 
   clicked(event: MouseEvent): void {
-    const endsHold = this.#wasHeld && event.detail > 0;
-    this.#wasHeld = false;
-    if (endsHold) {
-      event.preventDefault();
-      event.stopPropagation();
+    const suppressed = this.#suppressedClick;
+    if (event.detail === 0) {
+      if (suppressed?.kind === "held") {
+        this.#suppressedClick = undefined;
+      }
+      return;
     }
+    if (
+      suppressed === undefined ||
+      (event instanceof PointerEvent &&
+        event.pointerId !== suppressed.pointerId)
+    ) {
+      return;
+    }
+    this.#suppressedClick = undefined;
+    event.preventDefault();
+    event.stopPropagation();
   }
 }

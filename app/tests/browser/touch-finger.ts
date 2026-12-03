@@ -116,3 +116,20 @@ export async function fingerOn(
   }
   return dispatchedFinger(target, start, moves);
 }
+
+export async function watchTrustedTouchEndings(
+  page: Page,
+): Promise<() => Promise<string[]>> {
+  const endings = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    const remember = (event: Event) => {
+      if (event.isTrusted) {
+        seen.push(event.type);
+      }
+    };
+    window.addEventListener("pointercancel", remember, { capture: true });
+    window.addEventListener("click", remember, { capture: true });
+    return seen;
+  });
+  return () => endings.jsonValue();
+}

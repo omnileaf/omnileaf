@@ -3,4 +3,4 @@ type: fix
 area: library
 credit: [kaiserbh]
 ---
-Slow swipes across Library covers or book rows no longer select items on Android phones.
+Dragging from a Library cover or book row on a phone no longer triggers a long press or opens the item when you lift your finger.

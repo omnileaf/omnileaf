@@ -134,8 +134,8 @@
     aria-checked={selection.has(id)}
     aria-label={title}
     class={["text-start inline-full", focusRing, className]}
-    onpointerdown={() => {
-      longPress.pointerWentDown();
+    onpointerdown={(event) => {
+      longPress.pointerWentDown(event);
     }}
     onclick={(event) => {
       longPress.clicked(event);
@@ -151,13 +151,14 @@
 {:else}
   <a
     {...rest}
+    {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
     {href}
     class={[focusRing, className]}
     onpointerdown={(event) => {
       onpointerdown?.(event);
-      longPress.pointerWentDown();
+      longPress.pointerWentDown(event);
       longPress.pressed(event, () => {
         selection?.begin(id);
       });
@@ -170,15 +171,15 @@
     }}
     onpointerup={(event) => {
       onpointerup?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     onpointercancel={(event) => {
       onpointercancel?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     onpointerleave={(event) => {
       onpointerleave?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     ondblclick={opensOnDoubleClick}
     onkeydown={(event) => {
