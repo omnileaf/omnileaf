@@ -250,6 +250,8 @@ export const TOKEN_THEME = {
     "action-row",
     "active-dot",
     "alert-block",
+    "android-dialog",
+    "android-dialog-limit",
     "android-hero-icon",
     "android-problem-foot",
     "android-problem-gap",

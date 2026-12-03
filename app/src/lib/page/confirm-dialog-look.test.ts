@@ -433,6 +433,46 @@ test("draws Android's icon dialog with the icon centred above a centred title", 
   expect(getComputedStyle(title.element()).textAlign).toBe("center");
 });
 
+test("keeps an Android phone dialog 24px in from the screen's edges and at least 280px wide", async () => {
+  const alert = await openAlertOn("android", PHONE);
+
+  const width = alert.offsetWidth;
+
+  expect(width).toBeGreaterThanOrEqual(280);
+  expect(width).toBeLessThanOrEqual(PHONE.width - 2 * 24);
+});
+
+for (const androidPhoneLook of [undefined, "iconDialog"] as const) {
+  test(`sets an Android phone ${androidPhoneLook ?? "plain"} dialog's actions as 40px text buttons at 14px/500 with 12px sides and a 48px touch area`, async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = "light";
+    await render(ConfirmDialogHarness, {
+      phoneLook: "dialog",
+      androidPhoneLook,
+    });
+    await expect.element(page.getByRole("alertdialog")).toBeVisible();
+
+    for (const name of ["Cancel", "Delete"]) {
+      const button = page
+        .getByRole("button", { name })
+        .element() as HTMLElement;
+      const style = getComputedStyle(button);
+      const touch = getComputedStyle(button, "::before");
+
+      expect(button.offsetHeight).toBe(40);
+      expect([
+        style.fontSize,
+        style.lineHeight,
+        style.fontWeight,
+        style.paddingLeft,
+        style.paddingRight,
+      ]).toEqual(["14px", "20px", "500", "12px", "12px"]);
+      expect(touch.height).toBe("48px");
+    }
+  });
+}
+
 test("keeps the icon off an Android dialog that does not ask for it", async () => {
   const alert = await openAlertOn("android", PHONE);
 
