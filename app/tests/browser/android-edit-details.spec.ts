@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import {
   boxOf,
@@ -6,6 +8,7 @@ import {
   targetOf,
   test,
   tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -20,6 +23,33 @@ const DETAILS = {
   isRatedAdult: false,
 } satisfies SeriesDetails;
 
+const EDITED = {
+  ...DETAILS,
+  title: { ...DETAILS.title, edited: "The Harbour Gate" },
+  people: {
+    fromFile: [
+      { name: "Author A", role: "story" },
+      { name: "Author C", role: "art" },
+    ],
+    edited: null,
+  },
+  tags: {
+    fromFile: ["Seinen", "Sea"],
+    edited: ["Seinen", "Sea", "Slice of life"],
+  },
+  summary: {
+    fromFile:
+      "A lighthouse keeper's apprentice spends every winter writing letters to a sister across the northern sea.",
+    edited: null,
+  },
+} satisfies SeriesDetails;
+
+const BAR_HEIGHT = 56;
+const PAGE_INSET = 16;
+const SHORT_SCREEN = { width: 390, height: 600 };
+
+let details: SeriesDetails = DETAILS;
+
 const shelf = new FakeShelf([{ state: "notStarted" }]);
 
 test.use({
@@ -29,16 +59,17 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     keepsDetailEdits: () => true,
-    seriesDetails: () => DETAILS,
+    seriesDetails: () => details,
   },
 });
 
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's top app bar");
+    details = DETAILS;
   });
 
-  async function open(page: import("@playwright/test").Page) {
+  async function open(page: Page) {
     await page.goto(`/series/${SERIES_ID}`);
     await page
       .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
@@ -148,11 +179,11 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(chip.locator("svg")).toHaveCount(0);
   });
 
-  test("sets each From the file line 16px in from both edges at 0.4px tracking", async ({
+  test("sets each field's From the file line 16px in from both edges at 0.4px tracking", async ({
     page,
   }) => {
     await open(page);
-    const note = page.getByText("From the file", { exact: true }).first();
+    const note = noteUnder(fieldBox(page, "Summary"));
 
     await expect(note).toHaveCSS("padding-left", "16px");
     await expect(note).toHaveCSS("padding-right", "16px");
@@ -176,4 +207,272 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       await expect(add.locator("svg")).toHaveCount(0);
     });
   }
+
+  function topBar(page: Page) {
+    return page
+      .locator("header")
+      .filter({ has: page.getByRole("heading", { name: "Edit details" }) });
+  }
+
+  function fieldBox(page: Page, name: string) {
+    return page
+      .locator("[data-slot='outlined-field']")
+      .filter({ has: page.getByRole("textbox", { name }) });
+  }
+
+  function noteUnder(group: Locator) {
+    return group.locator("xpath=following-sibling::p[1]");
+  }
+
+  async function scrollToEnd(page: Page) {
+    await page.getByRole("switch", { name: "Mark as 18+" }).evaluate((row) => {
+      let scroller = row.parentElement;
+      while (
+        scroller !== null &&
+        !(
+          scroller.scrollHeight > scroller.clientHeight &&
+          getComputedStyle(scroller).overflowY === "auto"
+        )
+      ) {
+        scroller = scroller.parentElement;
+      }
+      scroller?.scrollTo({ top: scroller.scrollHeight });
+    });
+  }
+
+  function centreOf(box: { y: number; height: number }) {
+    return box.y + box.height / 2;
+  }
+
+  test("centres Close, the title and Save in a 56px top app bar", async ({
+    page,
+  }) => {
+    await open(page);
+    const bar = await boxOf(topBar(page));
+
+    expect(bar.height).toBe(BAR_HEIGHT);
+    for (const part of [
+      page.getByRole("button", { name: "Close" }),
+      page.getByRole("heading", { name: "Edit details" }),
+      page.getByRole("button", { name: "Save" }),
+    ]) {
+      expect(centreOf(await boxOf(part))).toBeCloseTo(BAR_HEIGHT / 2, 0);
+    }
+  });
+
+  test("ends Save 12px from the screen's end", async ({ page }) => {
+    await open(page);
+    const save = await boxOf(page.getByRole("button", { name: "Save" }));
+
+    expect(viewportOf(page).width - (save.x + save.width)).toBeCloseTo(12, 0);
+  });
+
+  test("starts the page 16px under the top app bar", async ({ page }) => {
+    await open(page);
+    const bar = await boxOf(topBar(page));
+    const intro = await boxOf(
+      page.getByText(
+        "Your changes show only in Omnileaf; the files stay as they are.",
+      ),
+    );
+
+    expect(intro.y - (bar.y + bar.height)).toBeCloseTo(PAGE_INSET, 0);
+  });
+
+  test("gives the top app bar its scrolled colour once the page scrolls", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await page.setViewportSize(SHORT_SCREEN);
+    await open(page);
+
+    await scrollToEnd(page);
+
+    await expect(topBar(page)).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-top-bar-scrolled"),
+    );
+  });
+
+  test("sets the title's undo inside its field's end, 40px and muted", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const field = await boxOf(fieldBox(page, "Title"));
+    const undo = page.getByRole("button", { name: "Use the file’s title" });
+    const box = await boxOf(undo);
+
+    expect(box).toMatchObject({ width: 40, height: 40 });
+    expect(field.x + field.width - (box.x + box.width)).toBeCloseTo(4, 0);
+    expect(box.y - field.y).toBeCloseTo(8, 0);
+    expect((await targetOf(undo)).height).toBe(48);
+    await expect(undo).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+    expect((await boxOf(undo.locator("[data-icon]"))).width).toBeCloseTo(24, 0);
+  });
+
+  test("sets the title's Edited chip 8px above its field's end, 24px tall in muted text", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const field = await boxOf(fieldBox(page, "Title"));
+    const chip = page.getByText("Edited", { exact: true }).first();
+    const box = await boxOf(chip);
+
+    expect(box.height).toBe(24);
+    expect(field.x + field.width - (box.x + box.width)).toBeCloseTo(0, 0);
+    expect(field.y - (box.y + box.height)).toBeCloseTo(8, 0);
+    await expect(chip).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+  });
+
+  test("sets each field's From the file line straight under its box", async ({
+    page,
+  }) => {
+    await open(page);
+
+    for (const name of ["Title", "Summary"]) {
+      const field = await boxOf(fieldBox(page, name));
+      const note = await boxOf(noteUnder(fieldBox(page, name)));
+
+      expect(note.y - (field.y + field.height)).toBeCloseTo(0, 0);
+    }
+  });
+
+  test("draws no row above a field that is not edited", async ({ page }) => {
+    await open(page);
+    const intro = await boxOf(
+      page.getByText(
+        "Your changes show only in Omnileaf; the files stay as they are.",
+      ),
+    );
+    const field = await boxOf(fieldBox(page, "Title"));
+
+    expect(field.y - (intro.y + intro.height)).toBeCloseTo(PAGE_INSET, 0);
+  });
+
+  test("leaves 16px between the Tags line and the Summary field", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const tagsNote = await boxOf(
+      noteUnder(page.getByRole("group", { name: "Tags" })),
+    );
+    const summary = await boxOf(fieldBox(page, "Summary"));
+
+    expect(summary.y - (tagsNote.y + tagsNote.height)).toBeCloseTo(
+      PAGE_INSET,
+      0,
+    );
+  });
+
+  test("starts People's chips 64px under the title's line, under a 48px heading row", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const titleNote = await boxOf(noteUnder(fieldBox(page, "Title")));
+    const chips = await boxOf(page.getByRole("group", { name: "People" }));
+
+    expect(chips.y - (titleNote.y + titleNote.height)).toBeCloseTo(64, 0);
+  });
+
+  test("sets the Tags undo as a 40px muted button at the page's end", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const undo = page.getByRole("button", { name: "Use the file’s tags" });
+    const box = await boxOf(undo);
+
+    expect(box).toMatchObject({ width: 40, height: 40 });
+    expect(viewportOf(page).width - (box.x + box.width)).toBeCloseTo(
+      PAGE_INSET,
+      0,
+    );
+    await expect(undo).toHaveCSS(
+      "color",
+      await tokenColour(page, "--color-muted"),
+    );
+  });
+
+  test("sets People's and Tags' From the file lines at the page's inset", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+
+    for (const name of ["People", "Tags"]) {
+      const note = noteUnder(page.getByRole("group", { name }));
+
+      await expect(note).toHaveCSS("padding-left", "0px");
+      expect((await boxOf(note)).x).toBeCloseTo(PAGE_INSET, 0);
+    }
+  });
+
+  test("keeps room for four lines in the Summary field, 16px from its edges", async ({
+    page,
+  }) => {
+    await open(page);
+    const summary = page.getByRole("textbox", { name: "Summary" });
+
+    expect((await boxOf(fieldBox(page, "Summary"))).height).toBe(128);
+    await expect(summary).toHaveCSS("padding-top", "16px");
+  });
+
+  test("leaves 16px between Summary's line and Mark as 18+", async ({
+    page,
+  }) => {
+    await open(page);
+    const note = await boxOf(noteUnder(fieldBox(page, "Summary")));
+    const row = await boxOf(page.getByRole("switch", { name: "Mark as 18+" }));
+
+    expect(row.y - (note.y + note.height)).toBeCloseTo(PAGE_INSET, 0);
+  });
+
+  test("leaves room under Mark as 18+ for the snackbar at the end of the page", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+
+    await page.getByRole("button", { name: "Use the file’s title" }).click();
+    const snackbar = page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Title back to the file’s" });
+    await expect(snackbar).toBeVisible();
+    await scrollToEnd(page);
+
+    const row = await boxOf(page.getByRole("switch", { name: "Mark as 18+" }));
+    expect(row.y + row.height).toBeLessThanOrEqual((await boxOf(snackbar)).y);
+  });
+
+  test("keeps an emptied title focused, outlined 2px in the accent with an accent label", async ({
+    page,
+  }) => {
+    details = EDITED;
+    await open(page);
+    const title = page.getByRole("textbox", { name: "Title" });
+    const accent = await tokenColour(page, "--color-accent");
+
+    await title.fill("");
+
+    await expect(title).toBeFocused();
+    await expect(page.locator("label", { hasText: /^Title$/ })).toHaveCSS(
+      "color",
+      accent,
+    );
+    const box = fieldBox(page, "Title");
+    await expect(box).toHaveCSS("border-top-color", accent);
+    expect(
+      await box.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(`${accent} 0px 0px 0px 1px inset`);
+  });
 });
