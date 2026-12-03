@@ -367,7 +367,6 @@
   --spacing-android-field: min(15rem, 100%);
   --spacing-android-field-trail: 3.25rem;
   --spacing-android-full-screen-bar: 3.5rem;
-  --spacing-android-snackbar-room: 5rem;
   --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
   --spacing-edit-dialog: 37.5rem;
   --spacing-edit-dialog-height: min(45rem, calc(100% - 6px - 2em));

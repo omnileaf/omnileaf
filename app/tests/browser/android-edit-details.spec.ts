@@ -1,12 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
+import english from "../../messages/en.json" with { type: "json" };
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { SeriesDetails } from "../../src/lib/ipc/bindings.ts";
 import {
   boxOf,
-  DEFAULT_BACKEND,
   expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  settle,
   targetOf,
-  test,
+  test as base,
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
@@ -48,34 +52,38 @@ const BAR_HEIGHT = 56;
 const PAGE_INSET = 16;
 const SHORT_SCREEN = { width: 390, height: 600 };
 
-let details: SeriesDetails = DETAILS;
-
-const shelf = new FakeShelf([{ state: "notStarted" }]);
-
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    seriesOverview: (id) => shelf.backend().seriesOverview(id),
-    seriesBooks: (id, listing, after) =>
-      shelf.backend().seriesBooks(id, listing, after),
-    keepsDetailEdits: () => true,
-    seriesDetails: () => details,
+const test = base.extend<{ detailEdits: { details: SeriesDetails } }>({
+  detailEdits: async ({ platform }, use) => {
+    test.skip(platform !== "android", "Android's top app bar");
+    await use({ details: DETAILS });
+  },
+  backend: async ({ detailEdits }, use) => {
+    const shelf = new FakeShelf([{ state: "notStarted" }]);
+    await use({
+      ...shelf.backend(),
+      keepsDetailEdits: () => true,
+      seriesDetails: () => detailEdits.details,
+    });
   },
 });
 
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
-  test.beforeEach(({ platform }) => {
-    test.skip(platform !== "android", "Android's top app bar");
-    details = DETAILS;
-  });
-
-  async function open(page: Page) {
+  async function open(page: Page, words = english) {
     await page.goto(`/series/${SERIES_ID}`);
     await page
-      .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+      .getByRole("button", {
+        name: words.series_book_more.replace("{title}", SERIES_TITLE),
+        exact: true,
+      })
       .click();
-    await page.getByRole("menuitem", { name: "Edit details…" }).click();
-    await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
+    await page
+      .getByRole("menuitem", {
+        name: words.edit_details_menu,
+      })
+      .click();
+    await expect(
+      page.getByRole("textbox", { name: words.edit_details_title }),
+    ).toBeVisible();
   }
 
   test("sets Save as an accent text button with no fill", async ({ page }) => {
@@ -208,10 +216,10 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     });
   }
 
-  function topBar(page: Page) {
-    return page
-      .locator("header")
-      .filter({ has: page.getByRole("heading", { name: "Edit details" }) });
+  function topBar(page: Page, words = english) {
+    return page.locator("header").filter({
+      has: page.getByRole("heading", { name: words.series_edit_details }),
+    });
   }
 
   function fieldBox(page: Page, name: string) {
@@ -224,8 +232,8 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     return group.locator("xpath=following-sibling::p[1]");
   }
 
-  async function scrollToEnd(page: Page) {
-    await page.getByRole("switch", { name: "Mark as 18+" }).evaluate((row) => {
+  async function scrollToEnd(toggle: Locator) {
+    await toggle.evaluate((row) => {
       let scroller = row.parentElement;
       while (
         scroller !== null &&
@@ -281,12 +289,13 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("gives the top app bar its scrolled colour once the page scrolls", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await page.setViewportSize(SHORT_SCREEN);
     await open(page);
 
-    await scrollToEnd(page);
+    await scrollToEnd(page.getByRole("switch", { name: "Mark as 18+" }));
 
     await expect(topBar(page)).toHaveCSS(
       "background-color",
@@ -296,8 +305,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("sets the title's undo inside its field's end, 40px and muted", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
     const field = await boxOf(fieldBox(page, "Title"));
     const undo = page.getByRole("button", { name: "Use the file’s title" });
@@ -316,8 +326,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("sets the title's Edited chip 8px above its field's end, 24px tall in muted text", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
     const field = await boxOf(fieldBox(page, "Title"));
     const chip = page.getByText("Edited", { exact: true }).first();
@@ -359,8 +370,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("leaves 16px between the Tags line and the Summary field", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
     const tagsNote = await boxOf(
       noteUnder(page.getByRole("group", { name: "Tags" })),
@@ -375,8 +387,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("starts People's chips 64px under the title's line, under a 48px heading row", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
     const titleNote = await boxOf(noteUnder(fieldBox(page, "Title")));
     const chips = await boxOf(page.getByRole("group", { name: "People" }));
@@ -386,8 +399,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("sets the Tags undo as a 40px muted button at the page's end", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
     const undo = page.getByRole("button", { name: "Use the file’s tags" });
     const box = await boxOf(undo);
@@ -405,8 +419,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("sets People's and Tags' From the file lines at the page's inset", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
 
     for (const name of ["People", "Tags"]) {
@@ -439,8 +454,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
 
   test("leaves room under Mark as 18+ for the snackbar at the end of the page", async ({
     page,
+    detailEdits,
   }) => {
-    details = EDITED;
+    detailEdits.details = EDITED;
     await open(page);
 
     await page.getByRole("button", { name: "Use the file’s title" }).click();
@@ -448,16 +464,65 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       .locator("[data-sonner-toast]")
       .filter({ hasText: "Title back to the file’s" });
     await expect(snackbar).toBeVisible();
-    await scrollToEnd(page);
+    await scrollToEnd(page.getByRole("switch", { name: "Mark as 18+" }));
 
     const row = await boxOf(page.getByRole("switch", { name: "Mark as 18+" }));
     expect(row.y + row.height).toBeLessThanOrEqual((await boxOf(snackbar)).y);
   });
 
-  test("keeps an emptied title focused, outlined 2px in the accent with an accent label", async ({
+  test("keeps the whole final switch above a wrapped Undo snackbar at 200% localized text", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.language", "en-XA");
+    });
+    await open(page, pseudo);
+    const toggle = page.getByRole("switch", {
+      name: pseudo.edit_details_mark_adult,
+    });
+
+    await page
+      .getByRole("button", { name: pseudo.edit_details_use_file_title })
+      .click();
+    const snackbar = page.locator("[data-sonner-toast]").filter({
+      hasText: pseudo.edit_details_title_back,
+    });
+    await settle(snackbar);
+    await scrollToEnd(toggle);
+
+    const notice = await boxOf(snackbar);
+    const row = await boxOf(toggle);
+    expect(notice.height).toBeGreaterThan(80);
+    expect(row.y).toBeGreaterThanOrEqual(
+      (await boxOf(topBar(page, pseudo))).height,
+    );
+    expect(row.y + row.height).toBeLessThanOrEqual(notice.y);
+  });
+
+  test("ends with the usual page inset when there is no snackbar", async ({
     page,
   }) => {
-    details = EDITED;
+    await page.setViewportSize(SHORT_SCREEN);
+    await open(page);
+    const toggle = page.getByRole("switch", { name: "Mark as 18+" });
+
+    await scrollToEnd(toggle);
+
+    const row = await boxOf(toggle);
+    expect(viewportOf(page).height - (row.y + row.height)).toBeCloseTo(
+      PAGE_INSET,
+      0,
+    );
+  });
+
+  test("keeps an emptied title focused, outlined 2px in the accent with an accent label", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
     await open(page);
     const title = page.getByRole("textbox", { name: "Title" });
     const accent = await tokenColour(page, "--color-accent");

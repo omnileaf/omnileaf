@@ -62,7 +62,7 @@
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
 
-  const isSnackbarShown = $derived(notices.onScreen.length > 0);
+  const snackbarRoom = $derived(notices.snackbarRoom.current);
 
   $effect(() => guardLeaving(() => changed.length > 0));
 
@@ -217,12 +217,10 @@
     class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
   >
     <div
-      class={[
-        "px-lg",
-        isAndroidPhone
-          ? ["pbs-lg", isSnackbarShown ? "pbe-android-snackbar-room" : "pbe-lg"]
-          : "pbe-xl",
-      ]}
+      class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
+      style:padding-block-end={isAndroidPhone && snackbarRoom > 0
+        ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
+        : undefined}
     >
       <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
         <p class="text-label text-muted">{m.edit_details_intro()}</p>
