@@ -37,7 +37,7 @@ pub(crate) struct PreparedBook {
     pub(crate) probed: Option<Range<usize>>,
     pub(crate) direction: Option<ReadingDirection>,
     pub(crate) first_page: PagePath,
-    pub(crate) first_served: PreparedPage,
+    pub(crate) first_served: Option<PreparedPage>,
 }
 
 enum Readiness {

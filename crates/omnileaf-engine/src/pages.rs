@@ -9,7 +9,7 @@ use std::{
 
 use omnileaf_cache::{CacheError, DiskCache, MemoryCache};
 use omnileaf_db::catalog::{BookFileId, BookReading as StoredReading, BookToRead};
-use omnileaf_formats::{Book, Details, FileVersion, FormatError, Limits, Storage};
+use omnileaf_formats::{Book, Details, FileVersion, FormatError, Storage};
 use omnileaf_imaging::{
     BookSideBorders, ImagingError, PageFormat, Transcoded, crop_side_borders, crop_white_borders,
     page_size, shrink_page, transcode,
@@ -572,12 +572,12 @@ impl Shared {
             probed,
             direction,
         } = Opening::unless_cancelled(opened, ready.known, ready.reading, is_dropped)?;
-        let first_served = self.read_ready_page(&opened, first.index)?;
+        let first_served = self.read_ready_page(&opened, first.index);
         opened.lock().release_cursor();
         if is_dropped() || !file_version(located).is_some_and(|current| current == version) {
             return None;
         }
-        let first_served = PreparedPage::keep(&self.memory, first_served)?;
+        let first_served = first_served.and_then(|page| PreparedPage::keep(&self.memory, page));
         Some(PreparedBook {
             file: ready.stored_as,
             path: located.path.clone(),
@@ -592,10 +592,7 @@ impl Shared {
     }
 
     fn read_ready_page(&self, opened: &OpenBook, index: usize) -> Option<ServedPage> {
-        let limit = self
-            .memory()
-            .remaining_bytes()
-            .min(Limits::default().max_page_bytes.saturating_sub(1));
+        let limit = self.memory().remaining_bytes();
         if limit == 0 {
             return None;
         }
@@ -603,12 +600,9 @@ impl Shared {
         if book.pages().get(index)?.size > limit {
             return None;
         }
-        let mut bytes = book.read_page_start(index, limit + 1).inspect_err(|error| {
-            tracing::debug!(error = %describe_error(error), "leave a book unready whose first page can't be read");
-        }).ok()?;
-        if u64::try_from(bytes.len()).ok()? > limit {
-            return None;
-        }
+        let mut bytes = book.read_page_for_cache(index, limit).inspect_err(|error| {
+            tracing::debug!(error = %describe_error(error), "leave the first page of the next book out of the cache");
+        }).ok()??;
         bytes.shrink_to_fit();
         let format = PageFormat::sniff(&bytes)?;
         if self.needs_transcoding(format)
@@ -624,7 +618,9 @@ impl Shared {
 
     fn keep_prepared(&self, prepared: PreparedBook, filled: Option<PageSizes>) -> Opening {
         self.books.keep(prepared.opened.clone());
-        prepared.first_served.promote(prepared.first_page);
+        if let Some(page) = prepared.first_served {
+            page.promote(prepared.first_page);
+        }
         let (sizes, probed) = match filled {
             Some(sizes) if sizes.len() == prepared.opened.page_count => (sizes, None),
             Some(_) | None => (prepared.sizes, prepared.probed),
@@ -1297,6 +1293,82 @@ mod tests {
         assert_eq!(demand.unwrap().unwrap().unwrap().content_type, "image/png");
     }
 
+    #[cfg(feature = "rar")]
+    #[test]
+    fn leaves_rar_first_page_bytes_to_the_validated_demand_read() {
+        use omnileaf_testkit::{RarFormat, RarOptions, cbr};
+
+        let folder = ScratchFolder::new("ready-rar-demand-read");
+        let (mut stored, ready) = ready_fixture(&folder);
+        let page = page_png(3, 0, PageShape::Portrait).unwrap();
+        let archive = cbr(
+            &[ArchiveEntry {
+                name: "page.png".to_owned(),
+                bytes: page.clone(),
+            }],
+            &RarOptions::of(RarFormat::RAR5),
+        )
+        .unwrap();
+        stored.path = folder.write("book.cbr", &archive);
+        let pages = Pages::open(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+        )
+        .unwrap();
+
+        let prepared = pages.shared.prepare(&stored, ready, &|| false).unwrap();
+        let path = prepared.first_page;
+        let opened = pages.shared.keep_prepared(prepared, None).opened;
+
+        assert!(!pages.shared.memory().contains(&path));
+        assert_eq!(
+            pages
+                .shared
+                .serve(&opened, opened.page(0).unwrap())
+                .unwrap()
+                .bytes,
+            page
+        );
+    }
+
+    #[test]
+    fn keeps_next_book_metadata_when_the_page_cache_is_full() {
+        let folder = ScratchFolder::new("ready-metadata-full-cache");
+        let (stored, ready) = ready_fixture(&folder);
+        let pages = Pages::open(
+            folder.path().join("transcodes"),
+            Arc::new(DecodePermits::new(1)),
+        )
+        .unwrap();
+        let previous_page = PagePath {
+            book: omnileaf_sync_proto::BookId::local(
+                &Fingerprint::pmf1([ImageEntry { crc32: 8, size: 1 }]).unwrap(),
+            ),
+            rev: 1,
+            index: 0,
+            crop: PageCrop::Whole,
+        };
+        let previous_bytes = page_webp(8, 0, PageShape::Spread).unwrap();
+        *pages.shared.memory() = PageMemory::new(u64::try_from(previous_bytes.capacity()).unwrap());
+        pages.shared.keep_in_memory(
+            previous_page,
+            Arc::new(ServedPage {
+                bytes: previous_bytes,
+                content_type: "image/webp",
+            }),
+        );
+
+        let prepared = pages.shared.prepare(&stored, ready, &|| false);
+
+        let prepared = prepared.unwrap();
+        let next = prepared.opened.file;
+        let opened = pages.shared.keep_prepared(prepared, None).opened;
+        assert_eq!(opened.page_count, usize::try_from(RACED_PAGES).unwrap());
+        assert!(pages.shared.books.get(next).is_some());
+        assert!(pages.shared.memory().ready.is_none());
+        assert!(pages.shared.memory().contains(&previous_page));
+    }
+
     #[test]
     fn declines_preparing_an_encoded_page_larger_than_the_memory_budget() {
         let folder = ScratchFolder::new("ready-page-over-budget");
@@ -1310,7 +1382,7 @@ mod tests {
 
         let prepared = pages.shared.prepare(&stored, ready, &|| false);
 
-        assert!(prepared.is_none());
+        assert!(prepared.unwrap().first_served.is_none());
         assert_eq!(pages.shared.memory().asked.stored_bytes(), 0);
     }
 

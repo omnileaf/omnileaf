@@ -53,6 +53,22 @@ fn leaves_out_the_cbz_entries_whose_names_leave_the_archive() {
 }
 
 #[test]
+fn returns_a_complete_zip_page_only_when_it_fits_the_cache_budget() {
+    let scratch = ScratchFolder::new("zip-page-cache-budget");
+    let image = page(0);
+    let archive = cbz(&[entry("1.png", image.clone())], Compression::Deflated).unwrap();
+    let path = scratch.write("book.cbz", &archive);
+    let mut book = open_book(&path).unwrap();
+    let size = u64::try_from(image.len()).unwrap();
+
+    let over_budget = book.read_page_for_cache(0, size - 1).unwrap();
+    let within_budget = book.read_page_for_cache(0, size).unwrap();
+
+    assert_eq!(over_budget, None);
+    assert_eq!(within_budget, Some(image));
+}
+
+#[test]
 fn lists_an_archives_pages_in_reading_order() {
     let scratch = ScratchFolder::new("order");
     let archive = cbz(
