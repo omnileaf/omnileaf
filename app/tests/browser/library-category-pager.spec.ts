@@ -21,6 +21,7 @@ import {
   fakeAppInfo,
   lengthOf,
   MEDIUM_MIN_WIDTH,
+  skipUnlessPhone,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -31,7 +32,22 @@ import {
   UNREAD_ONLY,
 } from "./library-empty.ts";
 import { entry } from "./history-entries.ts";
+import {
+  chosenTab,
+  expectChosen,
+  openLibrary,
+  scrolledBy,
+  scrollTo,
+  seriesList,
+} from "./library-pager.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import {
+  dispatchedFinger,
+  type Finger,
+  type Point,
+  POINTER_TOUCH,
+  type TouchTarget,
+} from "./touch-finger.ts";
 
 const EVERY_SERIES = sampleSeries(12);
 const MANGA = sampleSeries(5, 101);
@@ -53,7 +69,6 @@ const SCROLLED_FAR_PX = 3000;
 const SCROLL_TOLERANCE_PX = 2;
 const BLANK_INSET_PX = 8;
 const SAME_ROW_PX = 1;
-const TOUCH = { pointerType: "touch", pointerId: 7, isPrimary: true } as const;
 const LAST_FRAME_BEFORE_END_MS = 1;
 const FRACTIONAL_TRIM_PX = 0.4;
 const CLEAR_OF_ENDS_PX = 4;
@@ -100,18 +115,6 @@ const UNFINISHED = Array.from({ length: 5 }, (_, index) =>
   }),
 );
 
-function tabs(page: Page) {
-  return page.getByRole("tablist", { name: "Categories" });
-}
-
-function chosenTab(page: Page, name: string) {
-  return tabs(page).getByRole("tab", { name });
-}
-
-async function expectChosen(page: Page, name: string): Promise<void> {
-  await expect(chosenTab(page, name)).toHaveAttribute("aria-selected", "true");
-}
-
 async function openEmptyTab(
   page: Page,
   name: string,
@@ -120,10 +123,6 @@ async function openEmptyTab(
   await openLibrary(page);
   await chosenTab(page, name).click();
   await expect(emptyState).toBeVisible();
-}
-
-function seriesList(page: Page) {
-  return page.getByRole("list", { name: "Series" });
 }
 
 function continueRow(page: Page) {
@@ -171,14 +170,6 @@ function pagerTrack(page: Page) {
   return page.locator("[data-pager-page]").first().locator("xpath=..");
 }
 
-function skipUnlessPhone(page: Page, hasTouch: boolean | undefined): void {
-  test.skip(hasTouch !== true, "a finger swipes");
-  test.skip(
-    viewportOf(page).width >= MEDIUM_MIN_WIDTH,
-    "only phones page between categories",
-  );
-}
-
 function skipUnlessTablet(page: Page, hasTouch: boolean | undefined): void {
   test.skip(hasTouch !== true, "a finger swipes");
   test.skip(
@@ -223,25 +214,12 @@ async function firstRowOf(covers: Locator): Promise<RowSpan> {
   );
 }
 
-interface Drag {
-  readonly to: (x: number) => Promise<void>;
-  readonly release: () => Promise<void>;
-  readonly finger: () => Point;
-}
-
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-type DragTarget = Pick<ElementHandle, "dispatchEvent">;
-
 interface Spot {
   readonly target: ElementHandle<Element>;
   readonly at: Point;
 }
 
-async function beginDrag(page: Page, from: Locator): Promise<Drag> {
+async function beginDrag(page: Page, from: Locator): Promise<Finger> {
   const box = await from.boundingBox();
   if (box === null) {
     throw new Error("the dragged element is not on screen");
@@ -286,34 +264,8 @@ async function blankBelow(page: Page, emptyState: Locator): Promise<Spot> {
   return spotAt(page, at);
 }
 
-async function beginDragAt(from: DragTarget, start: Point): Promise<Drag> {
-  let reached = 0;
-  const finger = () => ({ x: start.x + reached, y: start.y });
-  await from.dispatchEvent("pointerdown", {
-    ...TOUCH,
-    clientX: start.x,
-    clientY: start.y,
-  });
-  return {
-    to: async (x) => {
-      for (let step = 1; step <= DRAG_STEPS; step += 1) {
-        reached = reached + (x - reached) / (DRAG_STEPS - step + 1);
-        await from.dispatchEvent("pointermove", {
-          ...TOUCH,
-          clientX: finger().x,
-          clientY: finger().y,
-        });
-      }
-    },
-    release: async () => {
-      await from.dispatchEvent("pointerup", {
-        ...TOUCH,
-        clientX: finger().x,
-        clientY: finger().y,
-      });
-    },
-    finger,
-  };
+function beginDragAt(from: TouchTarget, start: Point): Promise<Finger> {
+  return dispatchedFinger(from, start, { steps: DRAG_STEPS });
 }
 
 /** WebKit resolves a translate percentage against the box snapped to device pixels, so a settled slide can sit a fraction of a device pixel off the laid-out place. */
@@ -328,7 +280,7 @@ interface SettleFrames {
 
 async function releaseThroughSettle(
   page: Page,
-  drag: Drag,
+  drag: Finger,
   incoming: Locator,
 ): Promise<SettleFrames> {
   const covers = await incoming.elementHandles();
@@ -364,28 +316,13 @@ async function releaseThroughSettle(
       return { halfway, last };
     },
     {
-      touch: TOUCH,
-      at: drag.finger(),
+      touch: POINTER_TOUCH,
+      at: drag.at(),
       coming: covers,
       beforeEnd: LAST_FRAME_BEFORE_END_MS,
     },
   );
   return { halfway: firstRowIn(frames.halfway), end: firstRowIn(frames.last) };
-}
-
-async function scrolledBy(page: Page): Promise<number> {
-  return page.getByRole("main").evaluate((main) => main.scrollTop);
-}
-
-async function scrollTo(page: Page, top: number): Promise<void> {
-  await page.getByRole("main").evaluate((main, to) => {
-    main.scrollTo({ top: to });
-  }, top);
-}
-
-async function openLibrary(page: Page): Promise<void> {
-  await page.goto("/");
-  await expect(seriesList(page)).toBeVisible();
 }
 
 for (const platform of PLATFORMS) {

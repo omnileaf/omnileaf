@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import type { BackSwipe, SwipeEdge } from "../../src/lib/ipc/bindings.ts";
-import type { FakeChannel } from "./fake-backend.ts";
+import { BackSwipes } from "./back-swipe.ts";
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -29,7 +29,7 @@ const SMALL_PHONE_SIDEWAYS = { width: 700, height: 390 };
 
 const UNREAD = { state: "notStarted" } as const;
 const shelf = new FakeShelf([UNREAD, UNREAD, UNREAD]);
-const watched: FakeChannel<BackSwipe>[] = [];
+const backSwipes = new BackSwipes();
 const allowedEdges: (SwipeEdge | null)[] = [];
 let whileSeriesLoads: (() => Promise<void>) | undefined;
 let booksOpened = 0;
@@ -51,10 +51,7 @@ const BACKEND = {
       seriesTitle: SERIES_TITLE,
     };
   },
-  watchBackSwipes: (channel) => {
-    watched.push(channel);
-    return null;
-  },
+  watchBackSwipes: backSwipes.watch,
   allowBackSwipe: (edge) => {
     allowedEdges.push(edge);
     return null;
@@ -64,7 +61,7 @@ const BACKEND = {
 test.use({ backend: BACKEND });
 
 test.beforeEach(() => {
-  watched.length = 0;
+  backSwipes.forget();
   allowedEdges.length = 0;
   whileSeriesLoads = undefined;
 });
@@ -74,10 +71,10 @@ function readerScreen(page: Page) {
 }
 
 async function swipe(...steps: readonly BackSwipe[]): Promise<void> {
-  await expect.poll(() => watched.length).toBe(WATCHED_BY_SERIES_AND_READER);
-  for (const step of steps) {
-    await watched.at(-1)?.send(step);
-  }
+  await expect
+    .poll(() => backSwipes.watchers)
+    .toBe(WATCHED_BY_SERIES_AND_READER);
+  await backSwipes.send(...steps);
 }
 
 async function nextFrame(page: Page): Promise<void> {
@@ -168,8 +165,8 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     }, `/read/${BOOK_ID}`);
     await expect(page).toHaveURL(READER_URL);
 
-    await expect.poll(() => watched.length).toBeGreaterThan(0);
-    await watched.at(-1)?.send({ kind: "moved", progress: HALFWAY });
+    await expect.poll(() => backSwipes.watchers).toBeGreaterThan(0);
+    await backSwipes.send({ kind: "moved", progress: HALFWAY });
 
     await expect(previousScreen(page)).toContainText("Search");
   });
@@ -317,10 +314,12 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
       { kind: "released", progress: PAST_HALFWAY, velocity: 0 },
     );
     await expect(page).toHaveURL(SERIES_URL);
-    await expect.poll(() => watched.length).toBe(WATCHED_AGAIN_BY_THE_SERIES);
+    await expect
+      .poll(() => backSwipes.watchers)
+      .toBe(WATCHED_AGAIN_BY_THE_SERIES);
 
-    await watched.at(-1)?.send({ kind: "moved", progress: PAST_HALFWAY });
-    await watched.at(-1)?.send({
+    await backSwipes.send({ kind: "moved", progress: PAST_HALFWAY });
+    await backSwipes.send({
       kind: "released",
       progress: PAST_HALFWAY,
       velocity: 0,
@@ -472,7 +471,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
       test.skip(platform !== "ios", "the edge swipe is the iPhone's");
       await openBookFromItsSeries(page);
       await expect
-        .poll(() => watched.length)
+        .poll(() => backSwipes.watchers)
         .toBe(WATCHED_BY_SERIES_AND_READER);
 
       await expect.poll(() => allowedEdges.at(-1)).toBeNull();
@@ -495,7 +494,9 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
     await openBookFromItsSeries(page, "rtl");
-    await expect.poll(() => watched.length).toBe(WATCHED_BY_SERIES_AND_READER);
+    await expect
+      .poll(() => backSwipes.watchers)
+      .toBe(WATCHED_BY_SERIES_AND_READER);
 
     await expect.poll(() => allowedEdges.at(-1)).toBeNull();
   });

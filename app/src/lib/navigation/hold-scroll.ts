@@ -41,10 +41,22 @@ function holdWhileContentResizes(
   return stop;
 }
 
-export function holdScrollTop(screen: HTMLElement, top: number): () => void {
+interface HeldScrollTarget {
+  readonly top: number;
+  readonly isFinal: boolean;
+}
+
+export function holdScrollTop(
+  screen: HTMLElement,
+  landingTop: number | (() => HeldScrollTarget),
+): () => void {
   return holdWhileContentResizes(screen, (stop) => {
+    const { top, isFinal } =
+      typeof landingTop === "number"
+        ? { top: landingTop, isFinal: true }
+        : landingTop();
     screen.scrollTop = top;
-    if (screen.scrollTop >= top - SCROLL_SLACK_PX) {
+    if (isFinal && screen.scrollTop >= top - SCROLL_SLACK_PX) {
       stop();
     }
   });
@@ -188,12 +200,19 @@ export function holdScrollPlace(
     );
   }
 
-  const clampWatcher = new MutationObserver((changes) => {
-    if (isClampedByRemovedContent(changes, screen, placedAt)) {
+  function isStillPlaced(): boolean {
+    return Math.abs(screen.scrollTop - placedAt) <= SCROLL_SLACK_PX;
+  }
+
+  const contentWatcher = new MutationObserver((changes) => {
+    if (
+      isStillPlaced() ||
+      isClampedByRemovedContent(changes, screen, placedAt)
+    ) {
       reachPlace();
     }
   });
-  clampWatcher.observe(screen, { childList: true, subtree: true });
+  contentWatcher.observe(screen, { childList: true, subtree: true });
   const stopWatching = on(screen, "scroll", () => {
     if (isClampedBelowPlace()) {
       return;
@@ -203,7 +222,7 @@ export function holdScrollPlace(
     }
   });
   const stop = holdWhileContentResizes(screen, reachPlace, () => {
-    clampWatcher.disconnect();
+    contentWatcher.disconnect();
     stopWatching();
     screen.style.overflowAnchor = anchoring;
   });

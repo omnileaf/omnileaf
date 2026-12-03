@@ -378,6 +378,17 @@ export function viewportOf(page: Page): ViewportSize {
   return viewport;
 }
 
+export function skipUnlessPhone(
+  page: Page,
+  hasTouch: boolean | undefined,
+): void {
+  test.skip(hasTouch !== true, "a finger swipes");
+  test.skip(
+    viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+    "only phones page between categories",
+  );
+}
+
 export function screenSizeAt(width: number): ScreenSize {
   if (width >= LARGE_MIN_WIDTH) {
     return "desktop";
