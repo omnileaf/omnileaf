@@ -19,6 +19,11 @@ impl DecodePermits {
         Self(WeightedSemaphore::new(count as u64))
     }
 
+    #[cfg(test)]
+    pub(crate) fn has_waiter(&self) -> bool {
+        self.0.has_waiter()
+    }
+
     pub(crate) fn hold(&self) -> Held<'_> {
         self.0.hold(1)
     }

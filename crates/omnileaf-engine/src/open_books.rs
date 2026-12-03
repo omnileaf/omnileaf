@@ -80,6 +80,14 @@ impl OpenBook {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn archive_is_locked(&self) -> bool {
+        matches!(
+            self.book.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, Book> {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -538,7 +538,10 @@ impl Shared {
             .flatten();
         let whole = match kept_whole {
             Some(kept) => kept,
-            None => Arc::new(self.prepared(whole_path, opened.lock().read_page(index)?)?),
+            None => {
+                let bytes = opened.lock().read_page(index)?;
+                Arc::new(self.prepared(whole_path, bytes)?)
+            }
         };
         Ok(self.cropped_as_asked(opened, path, whole, is_left)?)
     }
@@ -1336,6 +1339,33 @@ mod tests {
 
         assert!(pages.shared.memory().contains(&demanded_path));
         assert!(!pages.shared.memory().contains(&ready_path));
+    }
+
+    #[test]
+    fn leaves_the_archive_available_while_the_page_waits_for_a_decode_permit() {
+        let folder = ScratchFolder::new("archive-unlocked-before-transcode");
+        let (stored, ready) = ready_fixture(&folder);
+        let decodes = Arc::new(DecodePermits::new(1));
+        let pages = Pages::open(folder.path().join("transcodes"), Arc::clone(&decodes)).unwrap();
+        *pages.shared.undecodable.write().unwrap() = HashSet::from([ProbedFormat::Webp]);
+        let opened = pages.shared.books.open(ready.file, &stored).unwrap();
+        let page = opened.page(0).unwrap();
+        let permit = decodes.hold();
+
+        let (is_waiting, is_locked) = thread::scope(|scope| {
+            let requested = scope.spawn(|| pages.shared.serve(&opened, page).unwrap());
+            let deadline = std::time::Instant::now() + WAIT;
+            while !decodes.has_waiter() && std::time::Instant::now() < deadline {
+                thread::yield_now();
+            }
+            let state = (decodes.has_waiter(), opened.archive_is_locked());
+            drop(permit);
+            requested.join().unwrap();
+            state
+        });
+
+        assert!(is_waiting);
+        assert!(!is_locked);
     }
 
     #[test]
