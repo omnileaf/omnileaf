@@ -30,8 +30,8 @@ use crate::{
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
     page_sizes::{
-        PageSizes, SizeFill, SizeFills, SizeScan, SolidSizeScan, one_size_read_per_page,
-        opening_window, probe_window,
+        PageSizes, SizeFills, SizeScan, SolidSizeScan, one_size_read_per_page, opening_window,
+        probe_window,
     },
     ready_book::{NextBookJob, PreparedBook, ReadyBook, ReadyBookRequest, Readying},
     side_borders::{BookLeft, Measuring, book_side_borders},
@@ -62,6 +62,8 @@ pub(crate) struct Pages {
     lane: PageLane,
     speculation: Lane<NextBookJob>,
     size_scan: Lane<SizeScan>,
+    #[cfg(test)]
+    size_scan_observer: Option<crate::page_sizes::SizeScanObserver>,
     shared: Arc<Shared>,
 }
 
@@ -186,6 +188,8 @@ impl Pages {
             lane: PageLane::start(WORKER_NAME, workers)?,
             speculation: Lane::start(NEXT_BOOK_WORKER, NonZeroUsize::MIN)?,
             size_scan: Lane::start(SIZE_SCAN_WORKER, NonZeroUsize::MIN)?,
+            #[cfg(test)]
+            size_scan_observer: None,
             shared: Arc::new(Shared {
                 memory: Arc::new(Mutex::new(PageMemory::new(MEMORY_BUDGET_BYTES))),
                 in_flight: PagesInFlight::default(),
@@ -259,13 +263,11 @@ impl Pages {
             Some(prepared) => self.shared.keep_prepared(prepared, filled),
             None => self.open_afresh(library, &to_open, filled).await?,
         };
-        match probed {
-            Some(window) if window.len() < opened.page_count => {
-                self.fill_sizes_later(&opened, found.file, sizes.clone(), window);
-            }
-            Some(_) => store_sizes(library, found.file, found.rev, sizes.clone()).await,
-            None if is_filled => store_sizes(library, found.file, found.rev, sizes.clone()).await,
-            None => {}
+        let fill_window = probed
+            .as_ref()
+            .filter(|window| window.len() < opened.page_count);
+        if fill_window.is_none() && (is_filled || probed.is_some()) {
+            store_sizes(library, found.file, found.rev, sizes.clone()).await;
         }
         if let Err(error) = library.start_reading(id, opened.page_count).await {
             tracing::debug!(error = %describe_error(&error), "save the page reached in the book read before this one");
@@ -294,6 +296,9 @@ impl Pages {
             start_index(found.reading, opened.page_count),
             PageCrop::Whole,
         );
+        if let Some(window) = fill_window {
+            self.fill_sizes_later(&opened, found.file, sizes.clone(), window.clone());
+        }
         Ok(OpenedBook {
             bookmarked_pages,
             damage,
@@ -426,30 +431,26 @@ impl Pages {
         sizes: PageSizes,
         window: Range<usize>,
     ) {
-        let (sender, receiver) = oneshot::channel();
-        self.shared.size_fills.insert(
-            opened.file,
-            SizeFill {
-                file,
-                sizes: receiver,
-            },
-        );
-        if opened.is_solid_seven_zip {
+        if opened.size_scan.is_some() {
             let shared = Arc::clone(&self.shared);
             let opened = opened.clone();
             self.size_scan.queue(|queue| {
                 if !shared.last_opened.is_other_than(opened.file) {
+                    let scan = SolidSizeScan {
+                        sizes,
+                        window,
+                        fill: shared.size_fills.start_scan(opened.file, file),
+                        #[cfg(test)]
+                        observer: self.size_scan_observer.clone(),
+                    };
                     queue.0 = Some(Box::new(move || {
-                        SolidSizeScan {
-                            sizes,
-                            window,
-                            done: sender,
-                        }
-                        .scan(&opened, || shared.last_opened.is_other_than(opened.file));
+                        scan.scan(&opened, || shared.last_opened.is_other_than(opened.file));
                     }));
                 }
             });
         } else {
+            let (sender, receiver) = oneshot::channel();
+            self.shared.size_fills.insert(opened.file, file, receiver);
             self.lane
                 .read_sizes(one_size_read_per_page(opened, sizes, &window, sender));
         }
@@ -518,7 +519,9 @@ impl Pages {
             .map(|page| -> Job {
                 let shared = Arc::clone(&self.shared);
                 let opened = opened.clone();
+                let foreground = opened.reserve_foreground_read();
                 Box::new(move || {
+                    let _foreground = foreground;
                     if let Err(error) = shared.serve(&opened, page) {
                         tracing::debug!(path = %page.path, error = %describe_error(&error), "read a page ahead");
                     }
@@ -638,16 +641,21 @@ impl Shared {
     }
 
     fn keep_prepared(&self, prepared: PreparedBook, filled: Option<PageSizes>) -> Opening {
-        self.books.keep(prepared.opened.clone());
+        let opened = if prepared.opened.size_scan.is_some() {
+            self.books.get_or_keep(prepared.opened)
+        } else {
+            self.books.keep(prepared.opened.clone());
+            prepared.opened
+        };
         if let Some(page) = prepared.first_served {
             page.promote(prepared.first_page);
         }
         let (sizes, probed) = match filled {
-            Some(sizes) if sizes.len() == prepared.opened.page_count => (sizes, None),
+            Some(sizes) if sizes.len() == opened.page_count => (sizes, None),
             Some(_) | None => (prepared.sizes, prepared.probed),
         };
         Opening {
-            opened: prepared.opened,
+            opened,
             sizes,
             probed,
             direction: prepared.direction,
@@ -1231,110 +1239,342 @@ mod tests {
         assert_eq!(opened_after_the_held_page, ["005.png"]);
     }
 
-    fn solid_book(folder: &ScratchFolder, pages: &Pages, identity: u32) -> OpenBook {
-        let entries: Vec<_> = (0..FOLDER_PAGES)
+    const SOLID_PAGES: u32 = 12;
+    const LAST_SOLID_PAGE: usize = 11;
+    const SOLID_SEED: u64 = 3;
+    const SOLID_FILE: &str = "library/Sample Series/Sample Series v01.cb7";
+
+    struct HeldSizeReader {
+        library: Library,
+        router: crate::ResourceRouter,
+        books: [BookId; 2],
+        shared: Arc<Shared>,
+        reached: oneshot::Receiver<usize>,
+        release: mpsc::Sender<()>,
+        visited: Arc<Mutex<Vec<usize>>>,
+    }
+
+    struct ScanClock;
+
+    impl crate::Clock for ScanClock {
+        fn now_unix_ms(&self) -> u64 {
+            1_790_000_000_000
+        }
+    }
+
+    async fn held_size_reader(folder: &ScratchFolder) -> HeldSizeReader {
+        let entries: Vec<_> = (0..SOLID_PAGES)
             .map(|index| ArchiveEntry {
-                name: format!("{index:03}.png"),
-                bytes: page_png(u64::from(identity), index, PageShape::Portrait).unwrap(),
+                name: format!("{index:03}.jpg"),
+                bytes: solid_page(index),
             })
             .collect();
-        let stored = FileInStorage {
-            storage: Arc::new(LocalStorage),
-            path: folder.write(
-                &format!("book-{identity}.cb7"),
-                &cb7(&entries, Packing::Solid).unwrap(),
-            ),
-        };
-        let file = BookFileAt {
-            book: omnileaf_sync_proto::BookId::local(
-                &Fingerprint::pmf1([ImageEntry {
-                    crc32: identity,
-                    size: 1,
-                }])
-                .unwrap(),
-            ),
-            rev: 1,
-        };
-        pages.shared.books.open(file, &stored).unwrap()
-    }
-
-    fn hold_size_scan(pages: &Pages) -> mpsc::Sender<()> {
-        let (started, has_started) = mpsc::channel();
+        folder.write(SOLID_FILE, &cb7(&entries, Packing::Solid).unwrap());
+        let other = [ArchiveEntry {
+            name: "000.png".to_owned(),
+            bytes: page_png(7, 0, PageShape::Portrait).unwrap(),
+        }];
+        folder.write(
+            "library/Sample Series/Sample Series v02.cbz",
+            &cbz(&other, Compression::Deflated).unwrap(),
+        );
+        let library = Library::open(folder.path().join("home"), ScanClock)
+            .await
+            .unwrap();
+        library
+            .add_folder(folder.path().join("library"))
+            .await
+            .unwrap();
+        let series = library
+            .series(crate::LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let listed = library
+            .series_books(
+                series.series[0].id,
+                crate::SeriesBookListing::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        let books = [listed.books[0].id, listed.books[1].id];
+        let (started, reached) = oneshot::channel();
+        let started = Mutex::new(Some(started));
         let (release, released) = mpsc::channel();
-        pages.size_scan.queue(|queue| {
-            queue.0 = Some(Box::new(move || {
-                started.send(()).unwrap();
-                released.recv_timeout(WAIT).unwrap();
-            }));
-        });
-        has_started.recv_timeout(WAIT).unwrap();
-        release
-    }
-
-    fn fill_solid_sizes(pages: &Pages, opened: &OpenBook) {
-        let window = 0..1;
-        let sizes = probe_window(&mut opened.lock(), &window);
-        pages.fill_sizes_later(opened, BookFileId::UNSTORED, sizes, window);
-    }
-
-    #[tokio::test]
-    async fn serves_a_requested_page_while_the_solid_cb7_size_scan_is_pending() {
-        let folder = ScratchFolder::new("solid-sizes-yield-to-pages");
-        let pages = Pages::with_workers(
+        let released = Mutex::new(released);
+        let visited = Arc::new(Mutex::new(Vec::new()));
+        let mut pages = Pages::with_workers(
             folder.path().join("transcodes"),
             Arc::new(DecodePermits::new(1)),
             NonZeroUsize::MIN,
         )
         .unwrap();
-        let opened = solid_book(&folder, &pages, 3);
-        let release = hold_size_scan(&pages);
-        fill_solid_sizes(&pages, &opened);
-        let page = opened.page(ASKED_PAGE).unwrap();
+        pages.size_scan_observer = Some(Arc::new({
+            let visited = Arc::clone(&visited);
+            move |index| {
+                visited.lock().unwrap().push(index);
+                if let Some(started) = started.lock().unwrap().take() {
+                    let _ = started.send(index);
+                    let _ = released.lock().unwrap().recv();
+                }
+            }
+        }));
+        let shared = Arc::clone(&pages.shared);
+        let router = crate::ResourceRouter::with_pages(folder.path(), pages);
+        HeldSizeReader {
+            library,
+            router,
+            books,
+            shared,
+            reached,
+            release,
+            visited,
+        }
+    }
 
-        let wanted = page_png(3, ASKED_PAGE, PageShape::Portrait).unwrap();
-        let served = pages.lane.read_page(page.path, {
-            let shared = Arc::clone(&pages.shared);
-            let opened = opened.clone();
-            move || shared.serve(&opened, page)
-        });
-        let served = tokio::time::timeout(WAIT, served)
+    fn solid_page(index: u32) -> Vec<u8> {
+        omnileaf_testkit::DrawnScan {
+            width: 320,
+            height: 480,
+            grain: 160,
+            seed: SOLID_SEED + u64::from(index),
+        }
+        .to_jpeg(|_, _| [250; 3])
+        .unwrap()
+    }
+
+    fn file_of(opened: &OpenedBook) -> BookFileAt {
+        let path = opened.pages[0].path;
+        BookFileAt {
+            book: path.book,
+            rev: path.rev,
+        }
+    }
+
+    #[tokio::test]
+    async fn serves_an_uncached_page_during_an_active_solid_cb7_size_scan() {
+        let folder = ScratchFolder::new("solid-sizes-yield-to-pages");
+        let HeldSizeReader {
+            library,
+            router,
+            books,
+            shared,
+            reached,
+            release,
+            ..
+        } = held_size_reader(&folder).await;
+        let opened = router
+            .open_book(&library, books[0], Vec::new())
             .await
-            .unwrap()
-            .unwrap()
+            .unwrap();
+        assert_eq!(
+            tokio::time::timeout(WAIT, reached).await.unwrap().unwrap(),
+            PAGES_READ_AHEAD + 1
+        );
+        let page = opened.pages[LAST_SOLID_PAGE].path;
+        assert!(!shared.memory().contains(&page));
+
+        let served = tokio::time::timeout(WAIT, router.respond(&library, &format!("/{page}")))
+            .await
             .unwrap();
 
-        assert_eq!(served.bytes, wanted);
-        assert!(pages.shared.size_fills.take_finished(opened.file).is_none());
+        assert_eq!(
+            served,
+            crate::Resource::Immutable {
+                content_type: "image/jpeg",
+                body: solid_page(u32::try_from(LAST_SOLID_PAGE).unwrap()),
+            }
+        );
+        assert!(shared.size_fills.take_finished(file_of(&opened)).is_none());
         release.send(()).unwrap();
     }
 
     #[tokio::test]
-    async fn scans_a_solid_cb7_again_after_switching_books_with_sizes_pending() {
-        let folder = ScratchFolder::new("solid-sizes-switch-books");
-        let pages = Pages::with_workers(
-            folder.path().join("transcodes"),
-            Arc::new(DecodePermits::new(1)),
-            NonZeroUsize::MIN,
-        )
+    async fn retries_an_exclusive_solid_cb7_scan_after_serving_a_requested_page() {
+        use crate::open_books::{ForegroundReads, SizeScanMode};
+
+        let folder = ScratchFolder::new("solid-sizes-prioritize-foreground");
+        let HeldSizeReader {
+            library,
+            router,
+            books,
+            shared,
+            reached,
+            release,
+            visited,
+        } = held_size_reader(&folder).await;
+        let found = library.book_to_read(books[0]).await.unwrap().unwrap();
+        let file = BookFileAt {
+            book: found.id,
+            rev: found.rev,
+        };
+        let mut book = OpenBook::open(file, &library.book_file(&found).unwrap()).unwrap();
+        let foreground = Arc::new(ForegroundReads::default());
+        book.size_scan = Some(SizeScanMode::Exclusive(Arc::clone(&foreground)));
+        shared.books.keep(book);
+        let opened = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        let held_page = tokio::time::timeout(WAIT, reached).await.unwrap().unwrap();
+        let page = opened.pages[LAST_SOLID_PAGE].path;
+
+        let request = format!("/{page}");
+        let wanted = router.respond(&library, &request);
+        let release_when_asked = async {
+            foreground.until_wanted().await;
+            release.send(()).unwrap();
+        };
+        let (response, ()) =
+            tokio::time::timeout(WAIT, async { tokio::join!(wanted, release_when_asked) })
+                .await
+                .unwrap();
+        let completed = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+
+        assert!(matches!(response, crate::Resource::Immutable { .. }));
+        assert!(completed.pages.iter().all(|page| page.size.is_some()));
+        assert_eq!(
+            *visited.lock().unwrap(),
+            (held_page..=LAST_SOLID_PAGE).collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_solid_cb7_reopens_finish_with_the_matching_scan() {
+        let folder = ScratchFolder::new("solid-sizes-concurrent-reopen");
+        let HeldSizeReader {
+            library,
+            router,
+            books,
+            reached,
+            release,
+            ..
+        } = held_size_reader(&folder).await;
+        router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        tokio::time::timeout(WAIT, reached).await.unwrap().unwrap();
+
+        let (still_opening, reopened) = tokio::time::timeout(WAIT, async {
+            let a = router.open_book(&library, books[0], Vec::new());
+            let b = router.open_book(&library, books[0], Vec::new());
+            tokio::pin!(a, b);
+            tokio::select! {
+                reopened = &mut a => {
+                    release.send(()).unwrap();
+                    (b.await.unwrap(), reopened.unwrap())
+                }
+                reopened = &mut b => {
+                    release.send(()).unwrap();
+                    (a.await.unwrap(), reopened.unwrap())
+                }
+            }
+        })
+        .await
         .unwrap();
-        let first = solid_book(&folder, &pages, 3);
-        let second = solid_book(&folder, &pages, 7);
-        let release = hold_size_scan(&pages);
-        pages.shared.last_opened.record(first.file);
-        fill_solid_sizes(&pages, &first);
+        let finished = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
 
-        pages.shared.last_opened.record(second.file);
-        fill_solid_sizes(&pages, &second);
+        assert_eq!(reopened.id, books[0]);
+        assert!(still_opening.pages.iter().all(|page| page.size.is_some()));
+        assert_eq!(finished.pages, still_opening.pages);
+    }
+
+    #[tokio::test]
+    async fn stops_an_active_solid_cb7_scan_on_book_switch_and_reads_sizes_on_reopen() {
+        let folder = ScratchFolder::new("solid-sizes-switch-books");
+        let HeldSizeReader {
+            library,
+            router,
+            books,
+            shared,
+            reached,
+            release,
+            visited,
+        } = held_size_reader(&folder).await;
+        let first = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        let held_page = tokio::time::timeout(WAIT, reached).await.unwrap().unwrap();
+        let abandoned = shared.size_fills.take(file_of(&first)).unwrap().sizes;
+
+        let second = router
+            .open_book(&library, books[1], Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(second.id, books[1]);
         release.send(()).unwrap();
-        let abandoned = pages.shared.size_fills.take(first.file).unwrap().sizes;
-        let finished = pages.shared.size_fills.take(second.file).unwrap().sizes;
-        assert!(abandoned.await.is_err());
-        assert!(finished.await.unwrap().iter().all(Option::is_some));
-        pages.shared.last_opened.record(first.file);
-        fill_solid_sizes(&pages, &first);
-        let reopened = pages.shared.size_fills.take(first.file).unwrap().sizes;
 
-        assert!(reopened.await.unwrap().iter().all(Option::is_some));
+        assert!(
+            tokio::time::timeout(WAIT, abandoned)
+                .await
+                .unwrap()
+                .is_err()
+        );
+        assert_eq!(*visited.lock().unwrap(), [held_page]);
+
+        let reopened = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        let finished = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+
+        assert_eq!(reopened.pages[LAST_SOLID_PAGE].size, None);
+        assert!(finished.pages.iter().all(|page| page.size.is_some()));
+    }
+
+    #[tokio::test]
+    async fn retries_solid_cb7_sizes_after_an_incomplete_archive_read() {
+        let folder = ScratchFolder::new("solid-sizes-retry-read");
+        let HeldSizeReader {
+            library,
+            router,
+            books,
+            shared,
+            reached,
+            release,
+            ..
+        } = held_size_reader(&folder).await;
+        let first = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        tokio::time::timeout(WAIT, reached).await.unwrap().unwrap();
+        let unfinished = shared.size_fills.take(file_of(&first)).unwrap().sizes;
+        let path = folder.path().join(SOLID_FILE);
+        let archive = std::fs::read(&path).unwrap();
+
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(0)
+            .unwrap();
+        release.send(()).unwrap();
+        let result = tokio::time::timeout(WAIT, unfinished).await.unwrap();
+        std::fs::write(&path, archive).unwrap();
+        let reopened = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+        let finished = router
+            .open_book(&library, books[0], Vec::new())
+            .await
+            .unwrap();
+
+        assert!(result.is_err());
+        assert_eq!(reopened.pages[LAST_SOLID_PAGE].size, None);
+        assert!(finished.pages.iter().all(|page| page.size.is_some()));
     }
 
     fn webp_book(folder: &ScratchFolder) -> FileInStorage {
