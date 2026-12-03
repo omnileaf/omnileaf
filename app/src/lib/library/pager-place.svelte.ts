@@ -20,7 +20,7 @@ function contentBottomOf(screen: Element): number {
 }
 
 export class PagerPlace {
-  readonly #pages = new Map<string, HTMLElement>();
+  readonly #pages = new SvelteMap<string, HTMLElement>();
   readonly #heights = new SvelteMap<string, number>();
   track = $state<HTMLElement | null>(null);
   scrolled = $state(0);
