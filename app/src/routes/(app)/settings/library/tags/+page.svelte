@@ -76,18 +76,23 @@
       return;
     }
     isRenaming = true;
-    const renamed = await commands.renameLibraryTag(tag, to);
-    isRenaming = false;
-    if (renamed.status === "error") {
-      noticeFailureOf(
-        notices,
-        renamed.error,
-        m.manage_tags_rename_failed({ tag }),
-      );
-      return;
+    try {
+      const renamed = await commands.renameLibraryTag(tag, to);
+      if (renamed.status === "error") {
+        noticeFailureOf(
+          notices,
+          renamed.error,
+          m.manage_tags_rename_failed({ tag }),
+        );
+        return;
+      }
+      renaming = undefined;
+      await loadTags();
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      isRenaming = false;
     }
-    renaming = undefined;
-    await loadTags();
   }
 
   async function remove(tag: string): Promise<void> {
