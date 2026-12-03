@@ -1262,6 +1262,9 @@
     void loadLabelSupport();
     void loadDetailEditSupport();
     void loadMissingFolders();
+    const stopRestoringFolderNotices = notices.onCleared(() => {
+      folderNotices.reshow(missingFolders);
+    });
     const stopListening = listenForLibraryChanges(() => {
       libraryChanges += 1;
       void loadMissingFolders();
@@ -1280,6 +1283,7 @@
     }, reportFailure);
     return () => {
       stopListening();
+      stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };
   });

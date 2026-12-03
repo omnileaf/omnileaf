@@ -119,6 +119,11 @@ export class MissingFolderNotices {
     }
   }
 
+  reshow(missing: readonly MissingFolder[]): void {
+    this.#shown.clear();
+    this.show(missing);
+  }
+
   stillFailing(missing: MissingFolder): void {
     const { id } = missing.folder;
     this.#shown.get(id)?.dismiss();

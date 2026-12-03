@@ -92,6 +92,7 @@
     setAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import ScreenshotModeAnnouncement from "#lib/screenshot-mode/ScreenshotModeAnnouncement.svelte";
+  import ScreenshotModeNotice from "#lib/screenshot-mode/ScreenshotModeNotice.svelte";
   import {
     screenshotModeShortcutForDocument,
     setScreenshotModeShortcut,
@@ -332,6 +333,10 @@
 {:else}
   {@render children()}
 {/if}
+<ScreenshotModeNotice
+  platform={data.appInfo.platform}
+  offersConfirmation={page.route.id?.startsWith(APP_ROUTES) === true}
+/>
 {#key language.resolved}
   <ScreenshotModeAnnouncement
     announcesTurningOn={page.route.id?.startsWith(APP_ROUTES) !== true}

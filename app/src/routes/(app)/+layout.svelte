@@ -59,7 +59,6 @@
   import NeedsAttentionSheet from "#lib/problems/NeedsAttentionSheet.svelte";
   import NeedsAttentionSidebarItem from "#lib/problems/NeedsAttentionSidebarItem.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import ScreenshotModeNotice from "#lib/screenshot-mode/ScreenshotModeNotice.svelte";
   import QuickOpen from "#lib/search/QuickOpen.svelte";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import {
@@ -356,7 +355,6 @@
   />
 {/key}
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
-<ScreenshotModeNotice platform={data.appInfo.platform} />
 <LowSpaceNotice {storage} device={wordingContext.device} />
 <AddingToasts
   source={CORE_FOLDER_SCANS}

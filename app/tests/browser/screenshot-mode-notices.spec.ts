@@ -13,6 +13,7 @@ import {
   openTheShareSheet,
   REAL_NAMES,
   REAL_TAGS,
+  SCREENSHOT_MODE_SHORTCUT,
   turnOnScreenshotMode,
 } from "./screenshot-mode-names.ts";
 import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
@@ -205,4 +206,37 @@ test.describe(
 
 test.describe("Screenshot mode's notices", () => {
   walkOn("linux");
+});
+
+test.describe("with an existing desktop missing-folder notice", () => {
+  test.use({ backend: backendMissingAShare("linux") });
+
+  test("shows the missing folder under its stand-in after clearing old notices", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const notices = page.getByRole("region", { name: "Notifications F6" });
+    await expect(
+      notices.getByText(/can’t open Sample Share Folder/),
+    ).toBeVisible();
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(notices.getByText(/can’t open Folder \d+/)).toBeVisible();
+    await expect(notices.getByText(/Sample Share Folder/)).toHaveCount(0);
+  });
+
+  test("masks a missing folder's path when its unlink confirmation is open", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Unlink it" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Sample Share Folder");
+
+    await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+    await expect(dialog).toContainText(/Folder \d+/);
+    await expectNothingReal(page, "the unlink confirmation", REAL_NAMES);
+  });
 });

@@ -86,6 +86,7 @@ export class Notices {
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
+  readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
   #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
@@ -184,6 +185,13 @@ export class Notices {
     this.#noticesShown.get(notice)?.toast.dismiss();
   }
 
+  onCleared(listener: () => void): () => void {
+    this.#afterClear.add(listener);
+    return () => {
+      this.#afterClear.delete(listener);
+    };
+  }
+
   dismissAll(): void {
     this.#waiting.length = 0;
     this.#toastBatch.isVisible = false;
@@ -191,6 +199,9 @@ export class Notices {
     for (const id of this.#shown.keys()) {
       this.#forget(id);
       this.#takeAway(id);
+    }
+    for (const listener of this.#afterClear) {
+      listener();
     }
   }
 
