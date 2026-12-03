@@ -10,14 +10,19 @@ use crate::{
     Error,
     store::{
         Changed,
-        key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey},
+        key::{
+            BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, READ_INHERITED, RemovalKey,
+            SeriesEditKey,
+        },
         local::current_profile,
+        read_inheritance, register,
         series_edit::{EditedPerson, SeriesEdits, decode_people, decode_tags},
     },
     title_key::TitleCollation,
 };
 
-const REGISTERS_SHOWN_IN_PROFILE: &str = "SELECT entity, id, field, value FROM sync_register
+const REGISTERS_SHOWN_IN_PROFILE: &str =
+    "SELECT entity, id, field, value, profile FROM sync_register
     WHERE profile IN (?1, ?2)";
 const PROJECT_BOOK_STATE: &str =
     "INSERT INTO book_state (book_id, position_page, furthest_page, is_read)
@@ -754,12 +759,47 @@ fn shown_projections(connection: &Connection) -> Result<Vec<(Key, Projection)>, 
     let mut statement = connection.prepare(REGISTERS_SHOWN_IN_PROFILE)?;
     let mut registers = statement.query([profile.as_bytes(), ProfileId::shared().as_bytes()])?;
     let mut shown = Vec::new();
+    let mut shared_reads = Vec::new();
+    let mut personal_reads = Vec::new();
+    let mut inheritance = BTreeSet::new();
     while let Some(register) = registers.next()? {
         let entity: String = register.get(0)?;
         let id: Vec<u8> = register.get(1)?;
         let field: String = register.get(2)?;
         let value: Vec<u8> = register.get(3)?;
-        shown.extend(projectable(&entity, &id, &field, &value));
+        if entity == "book" && field == READ_INHERITED {
+            let held_in: ProfileId = stored_id(register, "profile")?;
+            if held_in == profile
+                && let Ok(book) = BookId::try_from(id.as_slice())
+            {
+                inheritance.insert(book);
+            }
+            continue;
+        }
+        let Some((key, projection)) = projectable(&entity, &id, &field, &value) else {
+            continue;
+        };
+        if let Key::Latest(LatestKey::BookRead(book)) = key {
+            let held_in: ProfileId = stored_id(register, "profile")?;
+            if held_in == ProfileId::shared() {
+                shared_reads.push((key, projection));
+            } else {
+                personal_reads.push((book, projection));
+            }
+        } else {
+            shown.push((key, projection));
+        }
+    }
+    shown.extend(shared_reads);
+    for (book, projection) in personal_reads {
+        let key = LatestKey::BookRead(book);
+        if inheritance.contains(&book) {
+            let read = register::read(connection, &key.address(profile))?;
+            if read_inheritance::matches(connection, profile, book, read.as_ref())? {
+                continue;
+            }
+        }
+        shown.push((key.into(), projection));
     }
     Ok(shown)
 }

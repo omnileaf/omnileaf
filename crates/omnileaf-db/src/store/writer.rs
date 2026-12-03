@@ -186,10 +186,8 @@ impl<'t> Writer<'t> {
 
     fn merge(&mut self, key: Key, class: MergeClass, value: &Value) -> Result<(), Error> {
         let before = if self.captured.is_some() {
-            let before = self
-                .register_at(key)?
-                .map_or(Value::Null, |(_, value)| value);
-            if before == *value {
+            let before = self.value_before(key)?;
+            if matches!(&before, undo::PriorValue::Written(written) if written == value) {
                 return Ok(());
             }
             Some(before)
@@ -215,11 +213,17 @@ impl<'t> Writer<'t> {
             self.local.advance_seq_saturating();
             self.changed.insert(key);
             if let (Some(fields), Some(before)) = (&mut self.captured, before) {
-                let field = fields.entry(key).or_insert(undo::WrittenField {
-                    before,
-                    stamp: register.stamp,
-                });
-                field.stamp = register.stamp;
+                match fields.entry(key) {
+                    std::collections::btree_map::Entry::Occupied(mut stored) => {
+                        stored.get_mut().after = register;
+                    }
+                    std::collections::btree_map::Entry::Vacant(entry) => {
+                        entry.insert(undo::WrittenField {
+                            before,
+                            after: register,
+                        });
+                    }
+                }
             }
         }
         Ok(())

@@ -1,18 +1,16 @@
 use std::collections::BTreeMap;
 
-use omnileaf_sync_proto::{
-    BookId, CategoryId, Hlc, MergeClass, NODE_ID_LENGTH, NodeId, ProfileId, Stamp, TagId, Value,
-};
-use rusqlite::{OptionalExtension, types::Type};
+use omnileaf_sync_proto::{BookId, CategoryId, MergeClass, ProfileId, Register, TagId, Value};
 
 use super::{CategoryRename, Writer};
 use crate::{
     Error,
-    store::key::{Key, LabelKey},
+    store::{
+        key::{Key, LabelKey, LatestKey},
+        read_inheritance,
+        register::{self, StoredRegister},
+    },
 };
-
-const REGISTER: &str = "SELECT hlc, node, value FROM sync_register
-     WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
 
 #[derive(Clone)]
 pub struct LibraryUndo {
@@ -23,8 +21,14 @@ pub struct LibraryUndo {
 
 #[derive(Clone)]
 pub(super) struct WrittenField {
-    pub(super) before: Value,
-    pub(super) stamp: Stamp,
+    pub(super) before: PriorValue,
+    pub(super) after: Register,
+}
+
+#[derive(Clone)]
+pub(super) enum PriorValue {
+    Written(Value),
+    InheritedRead(BookId),
 }
 
 #[derive(Clone)]
@@ -50,8 +54,8 @@ pub enum RestoredChange {
 
 impl LibraryUndo {
     #[must_use]
-    pub const fn is_read_mark(&self) -> bool {
-        matches!(self.kind, UndoKind::ReadMarks)
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
     }
 }
 
@@ -130,30 +134,35 @@ impl Writer<'_> {
         }
     }
 
-    pub(super) fn register_at(&self, key: Key) -> Result<Option<(Stamp, Value)>, Error> {
-        let address = key.address(self.local.profile());
-        Ok(self
-            .connection
-            .prepare_cached(REGISTER)?
-            .query_row(
-                (
-                    address.profile.as_bytes(),
-                    address.entity,
-                    address.id,
-                    &*address.field,
-                ),
-                |row| {
-                    let stamp = Stamp {
-                        hlc: Hlc::from(row.get::<_, u64>(0)?),
-                        node: NodeId::from(row.get::<_, [u8; NODE_ID_LENGTH]>(1)?),
-                    };
-                    let value = Value::from_cbor(&row.get::<_, Vec<u8>>(2)?).map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(2, Type::Blob, Box::new(error))
-                    })?;
-                    Ok((stamp, value))
-                },
-            )
-            .optional()?)
+    fn register_at(&self, key: Key) -> Result<Option<StoredRegister>, Error> {
+        register::read(self.connection, &key.address(self.local.profile()))
+    }
+
+    pub(super) fn value_before(&self, key: Key) -> Result<PriorValue, Error> {
+        let register = self.register_at(key)?;
+        let value = register
+            .as_ref()
+            .and_then(|register| Value::from_cbor(&register.value).ok());
+        if let Key::Latest(LatestKey::BookRead(book)) = key {
+            let profile = self.local.profile();
+            let reads_independently = matches!(value, Some(Value::Bool(_) | Value::Null));
+            if profile != ProfileId::shared()
+                && (!reads_independently
+                    || read_inheritance::matches(
+                        self.connection,
+                        profile,
+                        book,
+                        register.as_ref(),
+                    )?)
+            {
+                return Ok(PriorValue::InheritedRead(book));
+            }
+            return Ok(PriorValue::Written(match value {
+                Some(Value::Bool(is_read)) => Value::Bool(is_read),
+                _ => Value::Null,
+            }));
+        }
+        Ok(PriorValue::Written(value.unwrap_or(Value::Null)))
     }
 
     #[tracing::instrument(skip_all)]
@@ -164,7 +173,7 @@ impl Writer<'_> {
         for (&key, field) in &undo.fields {
             if self
                 .register_at(key)?
-                .is_none_or(|(stamp, _)| stamp != field.stamp)
+                .is_none_or(|register| !register.matches(&field.after))
             {
                 return Ok(RestoredChange::Unavailable);
             }
@@ -173,9 +182,35 @@ impl Writer<'_> {
             return Ok(refused);
         }
         for (&key, field) in &undo.fields {
-            self.write(key, MergeClass::LastWriterWins, &field.before)?;
+            match &field.before {
+                PriorValue::Written(value) => self.write(key, MergeClass::LastWriterWins, value)?,
+                PriorValue::InheritedRead(book) => {
+                    self.guarded(|writer| writer.restore_inherited_mark(*book, &field.after))?;
+                }
+            }
         }
         Ok(RestoredChange::Restored)
+    }
+
+    fn restore_inherited_mark(&mut self, book: BookId, undone: &Register) -> Result<(), Error> {
+        let key = LatestKey::BookRead(book);
+        let value = read_inheritance::shared_mark(self.connection, book)?;
+        self.set(key, &value)?;
+        let read = self
+            .register_at(key.into())?
+            .filter(|read| !read.matches(undone))
+            .ok_or(Error::ReadInheritanceNotKept { book })?;
+        let inherited = Register {
+            class: MergeClass::LastWriterWins,
+            stamp: self.local.stamp(self.now_unix_ms)?,
+            value: Value::Text(read.fingerprint()).to_cbor(),
+        };
+        let address = crate::store::key::read_inheritance_address(self.local.profile(), book);
+        if !register::upsert(self.connection, &address, &inherited, self.local.next_seq())? {
+            return Err(Error::ReadInheritanceNotKept { book });
+        }
+        self.local.advance_seq_saturating();
+        Ok(())
     }
 
     fn restore_conflict(&self, kind: &UndoKind) -> Result<Option<RestoredChange>, Error> {
@@ -200,9 +235,9 @@ impl Writer<'_> {
                 if source != target
                     && self
                         .register_at(LabelKey::TagName(*source).into())?
-                        .is_none_or(
-                            |(_, value)| !matches!(value, Value::Text(kept) if kept == *before),
-                        )
+                        .is_none_or(|register| {
+                            !matches!(Value::from_cbor(&register.value), Ok(Value::Text(kept)) if kept == *before)
+                        })
                 {
                     return Ok(Some(RestoredChange::Unavailable));
                 }

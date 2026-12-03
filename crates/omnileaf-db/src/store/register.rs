@@ -1,5 +1,5 @@
-use omnileaf_sync_proto::{MergeClass, Register};
-use rusqlite::Connection;
+use omnileaf_sync_proto::{Hlc, MergeClass, NODE_ID_LENGTH, NodeId, Register, Stamp};
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::{Error, store::key::Address};
 
@@ -11,10 +11,68 @@ const UPSERT: &str =
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
     ON CONFLICT (profile, entity, id, field) DO UPDATE SET
         class = excluded.class, hlc = excluded.hlc, node = excluded.node, seq = excluded.seq,
-        rank = excluded.rank, value = excluded.value, ext = excluded.ext
+        rank = excluded.rank, value = excluded.value,
+        ext = CASE WHEN excluded.entity = 'book' AND excluded.field = 'read'
+            THEN sync_register.ext ELSE excluded.ext END
     WHERE (excluded.class = 'max', coalesce(excluded.rank, 0), excluded.hlc, excluded.node,
             excluded.value)
         > (class = 'max', coalesce(rank, 0), hlc, node, value)";
+
+const KEPT: &str = "SELECT rank, hlc, node, value FROM sync_register
+    WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
+
+pub(crate) struct StoredRegister {
+    rank: Option<u64>,
+    stamp: Stamp,
+    pub(crate) value: Vec<u8>,
+}
+
+impl StoredRegister {
+    pub(crate) fn fingerprint(&self) -> String {
+        let mut fingerprint = blake3::Hasher::new_derive_key("omnileaf.app read inheritance v1");
+        fingerprint.update(&[u8::from(self.rank.is_some())]);
+        fingerprint.update(&self.rank.unwrap_or_default().to_be_bytes());
+        fingerprint.update(&self.stamp.hlc.as_u64().to_be_bytes());
+        fingerprint.update(self.stamp.node.as_bytes());
+        fingerprint.update(&self.value);
+        fingerprint.finalize().to_hex().to_string()
+    }
+
+    pub(crate) fn matches(&self, written: &Register) -> bool {
+        let rank = match written.class {
+            MergeClass::LastWriterWins => None,
+            MergeClass::Maximum { rank } => Some(u64::from(rank)),
+        };
+        self.rank == rank && self.stamp == written.stamp && self.value == written.value
+    }
+}
+
+pub(crate) fn read(
+    connection: &Connection,
+    address: &Address,
+) -> Result<Option<StoredRegister>, Error> {
+    Ok(connection
+        .prepare_cached(KEPT)?
+        .query_row(
+            (
+                address.profile.as_bytes(),
+                address.entity,
+                address.id,
+                &*address.field,
+            ),
+            |row| {
+                Ok(StoredRegister {
+                    rank: row.get(0)?,
+                    stamp: Stamp {
+                        hlc: Hlc::from(row.get::<_, u64>(1)?),
+                        node: NodeId::from(row.get::<_, [u8; NODE_ID_LENGTH]>(2)?),
+                    },
+                    value: row.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
 
 pub(crate) fn upsert(
     connection: &Connection,
@@ -45,7 +103,7 @@ pub(crate) fn upsert(
 mod tests {
     use std::path::Path;
 
-    use omnileaf_sync_proto::{Hlc, NodeId, ProfileId, Stamp};
+    use omnileaf_sync_proto::ProfileId;
     use proptest::{collection::vec, prelude::*, sample::subsequence};
 
     use super::*;
