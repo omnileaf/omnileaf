@@ -521,7 +521,7 @@ impl Shared {
             return Ok(page);
         }
         let is_left = || self.last_opened.is_other_than(opened.file);
-        let page = Arc::new(self.read(opened, PageAt { path, index }, &is_left)?);
+        let page = self.read(opened, PageAt { path, index }, &is_left)?;
         self.keep_in_memory(path, Arc::clone(&page));
         Ok(page)
     }
@@ -531,17 +531,14 @@ impl Shared {
         opened: &OpenBook,
         PageAt { path, index }: PageAt,
         is_left: &dyn Fn() -> bool,
-    ) -> Result<ServedPage, PageError> {
+    ) -> Result<Arc<ServedPage>, PageError> {
         let whole_path = path.cropped(PageCrop::Whole);
         let kept_whole = (path != whole_path)
             .then(|| self.memory().get(&whole_path))
             .flatten();
         let whole = match kept_whole {
-            Some(kept) => ServedPage {
-                content_type: kept.content_type,
-                bytes: kept.bytes.clone(),
-            },
-            None => self.prepared(whole_path, opened.lock().read_page(index)?)?,
+            Some(kept) => kept,
+            None => Arc::new(self.prepared(whole_path, opened.lock().read_page(index)?)?),
         };
         Ok(self.cropped_as_asked(opened, path, whole, is_left)?)
     }
@@ -641,9 +638,9 @@ impl Shared {
         &self,
         opened: &OpenBook,
         path: PagePath,
-        whole: ServedPage,
+        whole: Arc<ServedPage>,
         is_left: &dyn Fn() -> bool,
-    ) -> Result<ServedPage, BookLeft> {
+    ) -> Result<Arc<ServedPage>, BookLeft> {
         Ok(match path.crop {
             PageCrop::Whole => whole,
             PageCrop::Borders => self.cropped(path, whole, |page| {
@@ -717,9 +714,9 @@ impl Shared {
     fn cropped(
         &self,
         path: PagePath,
-        whole: ServedPage,
+        whole: Arc<ServedPage>,
         crop: impl FnOnce(&[u8]) -> Result<Option<Transcoded>, ImagingError>,
-    ) -> ServedPage {
+    ) -> Arc<ServedPage> {
         let key = match path.cache_key() {
             Ok(key) => key,
             Err(error) => {
@@ -731,20 +728,20 @@ impl Shared {
         if let Some(kept) = cache.and_then(|cache| cache.get(&key))
             && let Some(format) = PageFormat::sniff(&kept)
         {
-            return ServedPage {
+            return Arc::new(ServedPage {
                 content_type: format.content_type(),
                 bytes: kept,
-            };
+            });
         }
         match crop(&whole.bytes) {
             Ok(Some(cropped)) => {
                 if let Some(Err(error)) = cache.map(|cache| cache.put(&key, &cropped.bytes)) {
                     tracing::warn!(%path, error = %describe_error(&error), "keep a cropped page for next time");
                 }
-                ServedPage {
+                Arc::new(ServedPage {
                     content_type: cropped.format.content_type(),
                     bytes: cropped.bytes,
-                }
+                })
             }
             Ok(None) => whole,
             Err(ImagingError::Unsupported) => {
