@@ -2538,7 +2538,7 @@
       }
     }
   ],
-  "series_removed_bookmarks_books": [
+  "series_removed_books_bookmarks": [
     {
       "declarations": [
         "input count",

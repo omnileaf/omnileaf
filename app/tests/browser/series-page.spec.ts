@@ -36,6 +36,7 @@ import {
 } from "./series-shelf.ts";
 
 const LIBRARY_CHANGED = "library-changed";
+const LATER_PAGE = 11;
 const READING_SAVED = "reading-saved";
 const JUST_UNDER = 6;
 const SHORT_PHONE_HEIGHT = 600;
@@ -99,6 +100,7 @@ const SHELF_BACKEND: FakeBackend = {
   markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
   bookmarkPages: (book, pages, isBookmarked) =>
     shelf.backend().bookmarkPages(book, pages, isBookmarked),
+  clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
 };
 
 test.use({ backend: SHELF_BACKEND });
@@ -766,6 +768,38 @@ test("leaves an already bookmarked book untouched when bookmarking a selection",
   expect(shelf.bookmarked).toEqual([
     { book: shelf.idOf(5), pages: [0], isBookmarked: true },
   ]);
+});
+
+test("removes every bookmark of the books picked from the selection bar once each has one, with Undo", async ({
+  page,
+}) => {
+  shelf.bookmark(4);
+  shelf.bookmarkPagesOf(5, [LATER_PAGE]);
+  await openSeries(page);
+  await pickBooks(page, 4, 5);
+  const bar = selectedBooks(page);
+  await expect(
+    bar.getByRole("button", { name: "Bookmark", exact: true }),
+  ).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Remove bookmark" }).click();
+
+  expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(4), shelf.idOf(5)]]);
+  await expect(
+    books(page).nth(5).getByRole("img", { name: "Bookmarked" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Bookmarks removed from 2 books" }),
+  ).toBeAttached();
+  await page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect
+    .poll(() => [shelf.bookmarkedPagesOf(4), shelf.bookmarkedPagesOf(5)])
+    .toEqual([[0], [LATER_PAGE]]);
 });
 
 test("keeps the books picked when Escape closes quick open", async ({

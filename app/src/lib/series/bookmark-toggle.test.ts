@@ -5,22 +5,33 @@ import { bookmarkToggleOf } from "./bookmark-toggle";
 
 const bookmarked = (position: number) => ({
   ...book(position),
-  isFirstPageBookmarked: true,
+  isBookmarked: true,
 });
+const laterPageBookmarked = (position: number) => {
+  const laterOnly = { ...book(position), isBookmarked: true };
+  return { ...laterOnly, isFirstPageBookmarked: false };
+};
 const plain = (position: number) => book(position);
 const idOf = (position: number) => book(position).id;
 
-test("bookmarks only the books not yet bookmarked when some are", () => {
+test("bookmarks only the books with no bookmark when some have none", () => {
   expect(bookmarkToggleOf([bookmarked(1), plain(2), plain(3)])).toEqual({
     isBookmarking: true,
     books: [idOf(2), idOf(3)],
   });
 });
 
-test("removes every bookmark once every book is bookmarked", () => {
+test("removes every bookmark once every book has one", () => {
   expect(bookmarkToggleOf([bookmarked(1), bookmarked(2)])).toEqual({
     isBookmarking: false,
     books: [idOf(1), idOf(2)],
+  });
+});
+
+test("counts a book bookmarked on a later page as bookmarked", () => {
+  expect(bookmarkToggleOf([laterPageBookmarked(1)])).toEqual({
+    isBookmarking: false,
+    books: [idOf(1)],
   });
 });
 

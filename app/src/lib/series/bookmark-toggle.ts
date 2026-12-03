@@ -7,10 +7,15 @@ export interface BookmarkToggle {
   readonly books: readonly BookId[];
 }
 
+export interface BookmarkAction {
+  readonly isBookmarking: boolean;
+  readonly onBookmark: () => void;
+}
+
 export function bookmarkToggleOf(
-  books: readonly Pick<SeriesBook, "id" | "isFirstPageBookmarked">[],
+  books: readonly Pick<SeriesBook, "id" | "isBookmarked">[],
 ): BookmarkToggle {
-  const notBookmarked = books.filter((book) => !book.isFirstPageBookmarked);
+  const notBookmarked = books.filter((book) => !book.isBookmarked);
   const isRemoving = books.length > 0 && notBookmarked.length === 0;
   return {
     isBookmarking: !isRemoving,

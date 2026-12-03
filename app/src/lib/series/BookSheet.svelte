@@ -28,6 +28,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { bookActions } from "./book-actions";
+  import { bookmarkToggleOf } from "./bookmark-toggle";
   import { bookSummary, readingWords } from "./book-reading";
 
   const ICON_SIZE = 18;
@@ -61,8 +62,7 @@
     isOnPhone,
     onMark,
     onSelect,
-    onBookmark,
-    onRemoveBookmark,
+    onToggleBookmark,
     onShowFile,
     onDelete,
     onFind,
@@ -71,8 +71,7 @@
     isOnPhone: boolean;
     onMark: (mark: ReadMark) => void;
     onSelect: () => void;
-    onBookmark?: (() => void) | undefined;
-    onRemoveBookmark?: (() => void) | undefined;
+    onToggleBookmark?: (() => void) | undefined;
     onShowFile?: (() => void) | undefined;
     onDelete?: (() => void) | undefined;
     onFind?: (() => void) | undefined;
@@ -92,6 +91,7 @@
       : readingWords(book.reading, m.series_book_unread),
   );
   const actions = $derived(bookActions(book.reading));
+  const isBookmarking = $derived(bookmarkToggleOf([book]).isBookmarking);
   const readLabel = $derived(
     actions.read === "continue"
       ? m.series_continue_reading()
@@ -220,31 +220,27 @@
           {/if}
         </Button>
       {/each}
-      {#if book.isBookmarked && onRemoveBookmark !== undefined}
+      {#if onToggleBookmark !== undefined}
         <Button
           type="button"
           look="row"
           class={action}
           onclick={() => {
             close();
-            onRemoveBookmark();
+            onToggleBookmark();
           }}
         >
-          <BookmarkMinus size={iconSize} aria-hidden="true" class={look.icon} />
-          <span data-slot="item-title">{m.series_remove_bookmark()}</span>
-        </Button>
-      {:else if !book.isBookmarked && onBookmark !== undefined}
-        <Button
-          type="button"
-          look="row"
-          class={action}
-          onclick={() => {
-            close();
-            onBookmark();
-          }}
-        >
-          <Bookmark size={iconSize} aria-hidden="true" class={look.icon} />
-          <span data-slot="item-title">{m.series_bookmark()}</span>
+          {#if isBookmarking}
+            <Bookmark size={iconSize} aria-hidden="true" class={look.icon} />
+            <span data-slot="item-title">{m.series_bookmark()}</span>
+          {:else}
+            <BookmarkMinus
+              size={iconSize}
+              aria-hidden="true"
+              class={look.icon}
+            />
+            <span data-slot="item-title">{m.series_remove_bookmark()}</span>
+          {/if}
         </Button>
       {/if}
       <Button

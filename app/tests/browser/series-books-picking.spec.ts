@@ -32,14 +32,21 @@ const DRAGGED_TOWARD_START_PX = [-30, -60] as const;
 const STATUS_BAR_INSET = 48;
 const PICKING_SCROLLS = [200, 500, 1200] as const;
 const DOCKED_ACTION_XS = [47, 130, 212, 295] as const;
+const LATER_PAGE = 11;
+const BOOKMARKS_REFUSED = new CommandFailure({
+  code: "bookmarksNotKept",
+  message: "the bookmark could not be kept",
+});
 
 let swipes: FakeChannel<BackSwipe> | undefined;
 
 type PhonePlatform = Extract<Platform, "ios" | "android">;
 
 let shelf = new FakeShelf([]);
+let refusesBookmarks = false;
 
 test.beforeEach(() => {
+  refusesBookmarks = false;
   shelf = new FakeShelf(
     [
       { state: "read" },
@@ -60,8 +67,18 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
-    bookmarkPages: (book, pages, isBookmarked) =>
-      shelf.backend().bookmarkPages(book, pages, isBookmarked),
+    bookmarkPages: (book, pages, isBookmarked) => {
+      if (refusesBookmarks) {
+        throw BOOKMARKS_REFUSED;
+      }
+      return shelf.backend().bookmarkPages(book, pages, isBookmarked);
+    },
+    clearBookmarks: (books) => {
+      if (refusesBookmarks) {
+        throw BOOKMARKS_REFUSED;
+      }
+      return shelf.backend().clearBookmarks(books);
+    },
     watchBackSwipes: (channel) => {
       swipes = channel;
       return null;
@@ -94,6 +111,19 @@ function bookCheckbox(page: Page, index: number): Locator {
 
 function selectedBooks(page: Page): Locator {
   return page.getByRole("group", { name: "Selected books" });
+}
+
+function barBookmark(
+  page: Page,
+  name: "Bookmark" | "Remove bookmark",
+): Locator {
+  return selectedBooks(page).getByRole("button", { name, exact: true });
+}
+
+function notices(page: Page): Locator {
+  return page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("listitem");
 }
 
 function navigation(page: Page): Locator {
@@ -159,7 +189,7 @@ async function hold(page: Page, target: Locator): Promise<void> {
     pointerType: "touch",
     isPrimary: true,
   });
-  await target.dispatchEvent("click");
+  await target.dispatchEvent("click", { detail: 1 });
 }
 
 interface Finger {
@@ -981,7 +1011,7 @@ test.describe(
       }
     });
 
-    test("bookmarks the picked books not yet bookmarked from the picking bar, then ends picking", async ({
+    test("bookmarks the picked books with no bookmark from the picking bar, says so and ends picking", async ({
       page,
     }) => {
       shelf.bookmark(2);
@@ -989,9 +1019,7 @@ test.describe(
       await startPickingFrom(page, 2);
       await bookCheckbox(page, 3).click();
 
-      await selectedBooks(page)
-        .getByRole("button", { name: "Bookmark", exact: true })
-        .click();
+      await barBookmark(page, "Bookmark").click();
 
       await expect
         .poll(() => [shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)])
@@ -999,28 +1027,101 @@ test.describe(
       expect(shelf.bookmarked).toEqual([
         { book: shelf.idOf(3), pages: [0], isBookmarked: true },
       ]);
+      await expect(
+        page.getByRole("status").filter({ hasText: "Bookmarked 1 book" }),
+      ).toBeAttached();
       await expect(bookCheckbox(page, 2)).toHaveCount(0);
     });
 
-    test("removes the bookmarks from the picking bar once every picked book is bookmarked", async ({
+    test("names the bar's action for what it will do as books are picked", async ({
       page,
     }) => {
-      shelf.bookmark(2);
-      shelf.bookmark(3);
+      shelf.bookmarkPagesOf(2, [LATER_PAGE]);
+      await openSeries(page);
+      await startPickingFrom(page, 2);
+      await expect(barBookmark(page, "Remove bookmark")).toBeVisible();
+
+      await bookCheckbox(page, 3).click();
+
+      await expect(barBookmark(page, "Bookmark")).toBeVisible();
+      await expect(barBookmark(page, "Remove bookmark")).toHaveCount(0);
+    });
+
+    test("removes every page's bookmark from the picked books once each has one, says so, and puts them back with Undo", async ({
+      page,
+    }) => {
+      shelf.bookmarkPagesOf(2, [0, LATER_PAGE]);
+      shelf.bookmarkPagesOf(3, [LATER_PAGE]);
       await openSeries(page);
       await startPickingFrom(page, 2);
       await bookCheckbox(page, 3).click();
-      const toolbar = selectedBooks(page);
-      await expect(
-        toolbar.getByRole("button", { name: "Bookmark", exact: true }),
-      ).toHaveCount(0);
 
-      await toolbar.getByRole("button", { name: "Remove bookmark" }).click();
+      await barBookmark(page, "Remove bookmark").click();
 
       await expect
         .poll(() => [shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)])
         .toEqual([[], []]);
+      expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(2), shelf.idOf(3)]]);
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: "Bookmarks removed from 2 books" }),
+      ).toBeAttached();
       await expect(bookCheckbox(page, 2)).toHaveCount(0);
+
+      await notices(page)
+        .filter({ hasText: "Bookmarks removed from 2 books" })
+        .getByRole("button", { name: "Undo" })
+        .click();
+
+      await expect
+        .poll(() => [shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)])
+        .toEqual([[0, LATER_PAGE], [LATER_PAGE]]);
+    });
+
+    test("keeps every picked book bookmarked and still offers Remove bookmark when the removal is refused", async ({
+      page,
+    }) => {
+      shelf.bookmark(2);
+      shelf.bookmark(3);
+      refusesBookmarks = true;
+      await openSeries(page);
+      await startPickingFrom(page, 2);
+      await bookCheckbox(page, 3).click();
+
+      await barBookmark(page, "Remove bookmark").click();
+
+      await expect(
+        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+      ).toBeVisible();
+      expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
+        [0],
+        [0],
+      ]);
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+      await expect(bookCheckbox(page, 3)).toBeChecked();
+      await expect(barBookmark(page, "Remove bookmark")).toBeVisible();
+    });
+
+    test("keeps the picked books picked and still offers Bookmark when bookmarking is refused", async ({
+      page,
+    }) => {
+      refusesBookmarks = true;
+      await openSeries(page);
+      await startPickingFrom(page, 2);
+      await bookCheckbox(page, 3).click();
+
+      await barBookmark(page, "Bookmark").click();
+
+      await expect(
+        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+      ).toBeVisible();
+      expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
+        [],
+        [],
+      ]);
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+      await expect(barBookmark(page, "Bookmark")).toBeVisible();
     });
 
     test("keeps an iPhone's toolbar with its actions unavailable once the last book is unticked", async ({
