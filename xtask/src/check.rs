@@ -374,6 +374,8 @@ pub(crate) const STEPS: &[Step] = &[
             "--release",
             "--run-ignored",
             "only",
+            "--test-threads",
+            "1",
             "--no-capture",
             "--locked",
         ],

@@ -11,20 +11,32 @@ mod next_books;
 mod support;
 mod tree_of_folder;
 
-use std::{num::NonZeroUsize, time::Duration};
+use std::{num::NonZeroUsize, sync::Arc, time::Duration};
 
 use next_books::Shelf;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget, subsampled_scan_jpeg};
 
 const VOLUMES: u64 = 20;
-const PAGES: u32 = 4;
+const PAGES: u32 = 18;
 const BUDGET: Duration = Duration::from_millis(4);
+const COLD_BUDGET: Duration = Duration::from_millis(150);
+const FAILURE_LIMIT: Duration = Duration::from_secs(5);
 
 async fn scanned_shelf(name: &str) -> Shelf {
+    let scans: Vec<_> = (0..VOLUMES)
+        .map(|volume| subsampled_scan_jpeg(volume).unwrap())
+        .collect();
     Shelf::of(name, VOLUMES, PAGES, |volume, _| {
-        subsampled_scan_jpeg(volume)
+        Ok(scans[usize::try_from(volume).unwrap()].clone())
     })
     .await
+}
+
+fn sampling() -> Sampling {
+    Sampling::Repeated {
+        samples: NonZeroUsize::new(usize::try_from(VOLUMES - 1).unwrap()).unwrap(),
+        statistic: Statistic::Percentile95,
+    }
 }
 
 #[tokio::test]
@@ -36,10 +48,7 @@ async fn scanned_shelf(name: &str) -> Shelf {
 async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms_at_p95() {
     let trial = SpeedTrial {
         measured: "the first page of the next book, made ready while Up next showed, a book of 1800x2700 4:2:0 JPEG scans never opened before whose every open takes 5 ms",
-        sampling: Sampling::Repeated {
-            samples: NonZeroUsize::new(usize::try_from(VOLUMES - 1).unwrap()).unwrap(),
-            statistic: Statistic::Percentile95,
-        },
+        sampling: sampling(),
         budget: TimingBudget::from_env(BUDGET),
     };
 
@@ -54,6 +63,49 @@ async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms
             },
             async |(shelf, _), book| {
                 shelf.first_page(*book).await;
+            },
+        )
+        .await;
+
+    eprintln!("{outcome}");
+    assert!(outcome.is_within_budget(), "{outcome}");
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the timing report includes the cold-open margin when speculation is still blocked"
+)]
+#[ignore = "a timing budget means something only in an optimised build"]
+async fn opens_the_next_book_within_the_cold_open_budget_when_preparation_is_held() {
+    let trial = SpeedTrial {
+        measured: "the first page of the next book of 1800x2700 JPEG scans, with its speculative file open still held",
+        sampling: sampling(),
+        budget: TimingBudget::from_env(COLD_BUDGET),
+    };
+
+    let outcome = trial
+        .run_isolated(
+            async |pass| {
+                (
+                    Arc::new(scanned_shelf(&format!("next-book-held-speed-{pass}")).await),
+                    1,
+                )
+            },
+            async |(shelf, next)| {
+                let book = shelf.books[*next];
+                *next += 1;
+                let mut hold = shelf.tree.hold_the_next_open();
+                let preparing = Arc::clone(shelf);
+                let mut preparation = tokio::spawn(async move { preparing.ready(book).await });
+                hold.reached(&mut preparation).await;
+                (book, Some(hold), Some(preparation))
+            },
+            async |(shelf, _), (book, hold, preparation)| {
+                let first = tokio::time::timeout(FAILURE_LIMIT, shelf.first_page(*book)).await;
+                hold.take().unwrap().release();
+                preparation.take().unwrap().await.unwrap();
+                assert!(!first.unwrap().bytes.is_empty());
             },
         )
         .await;
