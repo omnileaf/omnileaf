@@ -38,6 +38,8 @@
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import {
@@ -52,6 +54,7 @@
   const ios = new IosPhone();
 
   const libraryReturn = getLibraryReturn();
+  const notices = getNotices();
   const screenshotMode = getScreenshotMode();
   let keptTabs = $state<readonly LibraryTab[]>(NEW_LIBRARY_TABS);
   let categories = $state<readonly LibraryCategory[]>([]);
@@ -145,8 +148,13 @@
     const renamed = await commands.renameLibraryCategory(tab.id.id, to);
     isRenaming = false;
     if (renamed.status === "error") {
-      renaming = undefined;
-      reportError(renamed.error);
+      noticeFailureOf(
+        notices,
+        renamed.error,
+        m.library_tabs_rename_failed({
+          tab: tabNameShown(tab, screenshotMode.isOn),
+        }),
+      );
       return;
     }
     await loadCategories();
@@ -183,7 +191,13 @@
     deleting = undefined;
     if (removed.status === "error") {
       focusAfterDelete = undefined;
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.library_tabs_delete_failed({
+          tab: tabNameShown(tab, screenshotMode.isOn),
+        }),
+      );
       return;
     }
     opensOn.forget(tab.id.id);
@@ -233,10 +247,12 @@
   }
 
   async function arrange(next: readonly ArrangedTab[]): Promise<void> {
+    const before = keptTabs;
     keptTabs = next.map(({ id, isHidden }) => ({ id, isHidden }));
     const saved = await commands.setLibraryTabs([...keptTabs]);
     if (saved.status === "error") {
-      reportError(saved.error);
+      keptTabs = before;
+      noticeFailureOf(notices, saved.error, m.library_tabs_arrange_failed());
     }
   }
 
@@ -286,7 +302,7 @@
       tagsRemoved: [],
     });
     if (added.status === "error") {
-      reportError(added.error);
+      noticeFailureOf(notices, added.error, m.library_labels_failed());
       return;
     }
     await loadCategories();

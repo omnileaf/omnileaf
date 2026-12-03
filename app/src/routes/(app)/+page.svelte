@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    CircleAlert,
-    FolderOpen,
-    RefreshCw,
-    TriangleAlert,
-  } from "@lucide/svelte";
+  import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -29,7 +24,6 @@
     type LibraryView,
     type LibraryWriter,
     type MissingFolder,
-    type IpcError,
     type RemovalTarget,
   } from "#lib/ipc/bindings.ts";
   import { readAllFolders } from "#lib/library/library-folders.svelte.ts";
@@ -148,7 +142,16 @@
   import { itemsDrawnIn } from "#lib/virtual-grid/drawn-items.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
+  import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
+  import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+    noticeIfFailed,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { isPhone, isPointer, phoneOf } from "#lib/page/platform.ts";
   import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import {
@@ -162,6 +165,7 @@
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { isCoreFailure } from "#lib/errors/core-failure.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
   import {
@@ -249,9 +253,7 @@
       store: (chosen: LibraryListing) => commands.setLibraryListing(chosen),
       fallback: NEW_LIBRARY_LISTING,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.listing,
   );
   const view = new StoredChoice<LibraryView>(
@@ -260,9 +262,7 @@
       store: (chosen: LibraryView) => commands.setLibraryView(chosen),
       fallback: defaultLibraryView(untrack(() => data.appInfo.platform)),
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.view,
   );
   const adultContent = new StoredChoice<AdultContent>(
@@ -271,9 +271,7 @@
       store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
     returnedTo?.adultContent,
   );
   const tab = new LibraryTab();
@@ -362,7 +360,15 @@
     showAnyway: ({ folder }) => {
       void commands
         .showMissingLibraryFolder(folder.id, true)
-        .then(reportingErrors)
+        .then((shown) => {
+          noticeIfFailed(
+            notices,
+            shown,
+            m.missing_show_failed({
+              name: shownFolderName(folder, screenshotMode.isOn),
+            }),
+          );
+        })
         .then(loadMissingFolders);
     },
     find: (missing) => {
@@ -390,7 +396,7 @@
     ({ folder }) => commands.relocateLibraryFolder(folder.id),
     {
       onError: (error) => {
-        reportError(error);
+        noticeFailureOf(notices, error, folderFindFailure(error));
       },
       onShareStillUnreachable: (missing) => {
         folderNotices.stillFailing(missing);
@@ -406,11 +412,12 @@
 
   async function signInTo(missing: MissingFolder): Promise<void> {
     const signedIn = await commands.signInToLibraryFolder(missing.folder.id);
-    if (signedIn.status === "error") {
+    if (signedIn.status === "error" && !isCoreFailure(signedIn.error)) {
       reportError(signedIn.error);
       return;
     }
-    switch (signedIn.data) {
+    const outcome = signedIn.status === "error" ? "failed" : signedIn.data;
+    switch (outcome) {
       case "signedIn":
         folderNotices.back(missing, screenshotMode.isOn);
         readAgain(missing);
@@ -422,23 +429,22 @@
         stillFailing = [...stillFailing, missing.folder.id];
         return;
       default:
-        assertNever(signedIn.data);
+        assertNever(outcome);
     }
   }
 
   function readAgain({ folder }: MissingFolder): void {
     void rescanFolderReportingFailure(folder.id)
-      .then(reportingErrors)
+      .then((rescanned) => {
+        noticeIfFailed(
+          notices,
+          rescanned,
+          m.library_rescan_failed({
+            name: shownFolderName(folder, screenshotMode.isOn),
+          }),
+        );
+      })
       .then(loadMissingFolders);
-  }
-
-  function reportingErrors(result: {
-    readonly status: "ok" | "error";
-    readonly error?: IpcError;
-  }): void {
-    if (result.status === "error" && result.error !== undefined) {
-      reportError(result.error);
-    }
   }
 
   async function loadMissingFolders(): Promise<void> {
@@ -454,19 +460,44 @@
   }
 
   function showInFolder(series: LibrarySeries): void {
-    void commands.showSeriesInFolder(series.id).then(reportingErrors);
+    void commands.showSeriesInFolder(series.id).then((shown) => {
+      noticeIfFailed(notices, shown, m.show_file_failed());
+    });
   }
 
-  function showPickedInFolder(): void {
-    for (const id of selection.picked) {
-      void commands.showSeriesInFolder(id).then(reportingErrors);
+  async function showPickedInFolder(): Promise<void> {
+    const shown = await Promise.allSettled(
+      Array.from(selection.picked, (id) => commands.showSeriesInFolder(id)),
+    );
+    let hasFolderFailure = false;
+    for (const result of shown) {
+      if (result.status === "rejected") {
+        reportFailure(result.reason);
+        continue;
+      }
+      if (result.value.status === "error") {
+        if (isCoreFailure(result.value.error)) {
+          hasFolderFailure = true;
+        } else {
+          reportFailure(result.value.error);
+        }
+      }
+    }
+    if (hasFolderFailure) {
+      noticeFailure(notices, m.show_file_failed());
     }
   }
 
   async function unlink(folder: LibraryFolder): Promise<void> {
     unlinking = undefined;
     const removed = await commands.removeLibraryFolder(folder.id);
-    reportingErrors(removed);
+    noticeIfFailed(
+      notices,
+      removed,
+      m.library_remove_folder_failed({
+        name: shownFolderName(folder, screenshotMode.isOn),
+      }),
+    );
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
@@ -552,17 +583,8 @@
     selection.end();
   }
 
-  function sayFailed(title: string): void {
-    notices.show({
-      tone: "warning",
-      icon: TriangleAlert,
-      title,
-      body: m.library_action_failed_body(),
-    });
-  }
-
-  function sayLabelsFailed(): void {
-    sayFailed(m.library_labels_failed());
+  function sayLabelsFailed(error: unknown): void {
+    noticeFailureOf(notices, error, m.library_labels_failed());
   }
 
   function markPickedRead(): void {
@@ -1174,7 +1196,7 @@
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
-      sayFailed(m.library_remove_failed());
+      noticeFailureOf(notices, removed.error, m.library_remove_failed());
       return;
     }
     selection.end();
@@ -1189,15 +1211,15 @@
   async function markRead(series: SeriesId[]): Promise<void> {
     const marked = await commands.markSeriesRead(series);
     if (marked.status !== "ok") {
-      sayFailed(m.library_mark_read_failed());
+      noticeFailureOf(notices, marked.error, m.library_mark_read_failed());
       return;
     }
     selection.end();
     notices.offerUndo({
       title: m.library_marked_read({ count: series.length }),
-      undo: () => {
-        void commands.markBooks(marked.data, "unread");
-      },
+      undo: retryableUndo(notices, () =>
+        commands.markBooks(marked.data, "unread"),
+      ),
     });
   }
 
@@ -1501,8 +1523,7 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onApplyFailed={sayLabelsFailed}
-    onError={reportFailure}
+    onFailed={sayLabelsFailed}
   />
 {:else}
   <LabelSeriesDialog
@@ -1510,8 +1531,7 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onApplyFailed={sayLabelsFailed}
-    onError={reportFailure}
+    onFailed={sayLabelsFailed}
   />
 {/if}
 
@@ -1532,7 +1552,6 @@
   onSaved={() => {
     editedSeries = undefined;
   }}
-  onError={reportFailure}
 />
 
 {#if selection.isSelecting && !isMac}
@@ -1783,7 +1802,15 @@
             onHide={({ folder }: MissingFolder) => {
               void commands
                 .showMissingLibraryFolder(folder.id, false)
-                .then(reportingErrors)
+                .then((hidden) => {
+                  noticeIfFailed(
+                    notices,
+                    hidden,
+                    m.missing_hide_failed({
+                      name: shownFolderName(folder, screenshotMode.isOn),
+                    }),
+                  );
+                })
                 .then(loadMissingFolders);
             }}
             onDismiss={({ folder }: MissingFolder) => {

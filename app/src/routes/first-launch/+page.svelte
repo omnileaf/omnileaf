@@ -50,6 +50,7 @@
   import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
+  import { choiceNotKept } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -230,20 +231,23 @@
       : [];
   }
 
-  async function keepAdultTreatment(): Promise<void> {
+  async function keepAdultTreatment(): Promise<boolean> {
     const current = await commands.libraryAdultContent();
     const kept = await commands.setLibraryAdultContent({
       ...(current.status === "ok" ? current.data : NEW_ADULT_CONTENT),
       treatment: adultTreatment,
     });
     if (kept.status === "error") {
-      reportError(kept.error);
+      choiceNotKept(notices, kept.error);
+      return false;
     }
+    return true;
   }
 
   async function leaveChoices(): Promise<void> {
-    await keepAdultTreatment();
-    await next();
+    if (await keepAdultTreatment()) {
+      await next();
+    }
   }
 
   function back(): void {

@@ -26,6 +26,7 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SettingsEntries from "#lib/settings/SettingsEntries.svelte";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
 
   import type { PageProps } from "./$types";
@@ -52,9 +53,7 @@
       ),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(notices),
   );
 
   let tagCount = $state<number | undefined>();

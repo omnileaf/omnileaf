@@ -49,6 +49,7 @@
   import { backIcon } from "#lib/page/top-bar.ts";
   import { hasTopTabBar, phoneOf } from "#lib/page/platform.ts";
   import { GROUPED_GROUND } from "#lib/page/plates.ts";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -100,9 +101,7 @@
       store: (chosen: LibraryView) => commands.setLibraryView(chosen),
       fallback: defaultLibraryView(untrack(() => data.appInfo.platform)),
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(getNotices()),
   );
   const BACK_ICON_SIZE = 22;
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];

@@ -15,6 +15,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
@@ -134,12 +135,21 @@
     if (!offersEditing) {
       return;
     }
-    if (overview.status !== "ok" || read.kind === "failed") {
-      reportError(overview.status === "ok" ? read : overview.error);
+    if (overview.status === "error") {
+      failToOpen(overview.error);
+      return;
+    }
+    if (read.kind === "failed") {
+      failToOpen(read.error);
       return;
     }
     series = { id, ...realLook(overview.data) };
     editing = read.editing;
+  }
+
+  function failToOpen(error: unknown): void {
+    noticeFailureOf(notices, error, m.edit_details_open_failed());
+    backToSeries();
   }
 
   function backToSeries(): void {

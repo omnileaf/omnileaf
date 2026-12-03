@@ -19,7 +19,9 @@
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
@@ -54,6 +56,7 @@
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
+  let isRenaming = false;
   const offersRenaming = $derived(offersNameEditing(screenshotMode.isOn));
   $effect(() => {
     if (!offersRenaming) {
@@ -82,19 +85,43 @@
   }
 
   async function rename(tag: string, to: string): Promise<void> {
-    renaming = undefined;
-    const renamed = await commands.renameLibraryTag(tag, to);
-    if (renamed.status === "error") {
-      reportError(renamed.error);
+    if (isRenaming) {
+      return;
     }
-    await loadTags();
+    const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
+    isRenaming = true;
+    try {
+      const renamed = await commands.renameLibraryTag(tag, to);
+      if (renamed.status === "error") {
+        noticeFailureOf(
+          notices,
+          renamed.error,
+          m.manage_tags_rename_failed({
+            tag: screenshotMode.isOn ? standIn : tag,
+          }),
+        );
+        return;
+      }
+      renaming = undefined;
+      await loadTags();
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      isRenaming = false;
+    }
   }
 
   async function remove({ name: tag }: ShownTag): Promise<void> {
     const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.manage_tags_delete_failed({
+          tag: screenshotMode.isOn ? standIn : tag,
+        }),
+      );
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
@@ -102,17 +129,18 @@
       title: m.manage_tags_deleted({
         tag: screenshotMode.isOn ? standIn : tag,
       }),
-      undo: () => {
-        void commands
-          .labelSeries(removed.data, {
+      undo: retryableUndo(
+        notices,
+        () =>
+          commands.labelSeries(removed.data, {
             categoriesAdded: [],
             categoriesRemoved: [],
             categoriesCreated: [],
             tagsAdded: [tag],
             tagsRemoved: [],
-          })
-          .then(loadTags);
-      },
+          }),
+        loadTags,
+      ),
     });
   }
 

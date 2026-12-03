@@ -185,6 +185,15 @@ impl IpcError {
         }
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn update_status_unavailable(error: &dyn Error) -> Self {
+        tracing::warn!(error = %describe_error(error), "read the update status to open its release page");
+        Self {
+            code: IpcErrorCode::UpdateCheckUnavailable,
+            message: "the update status could not be read",
+        }
+    }
+
     pub(crate) fn internal(error: &dyn Error) -> Self {
         tracing::error!(error = %describe_error(error), "command failed");
         Self {

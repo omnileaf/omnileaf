@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import { ErrorReports, notices, refused } from "./failed-actions.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   backendOn,
@@ -106,6 +107,141 @@ function walkOn(platform: Platform): void {
         page.getByText(`${SAMPLE_TAG} deleted`, { exact: true }),
       ).toHaveCount(0);
     });
+  });
+
+  test.describe("when a name change fails after Screenshot mode turns on", () => {
+    const reports = new ErrorReports();
+    const chosenName = "Sample Chosen Name";
+    let operation: string[];
+    let finish: PromiseWithResolvers<void>;
+
+    async function failWhenReleased(...args: string[]): Promise<never> {
+      operation = args;
+      await finish.promise;
+      return refused();
+    }
+
+    test.use({
+      backend: {
+        ...backendOn(platform),
+        renameLibraryCategory: failWhenReleased,
+        removeLibraryCategory: failWhenReleased,
+        renameLibraryTag: failWhenReleased,
+        removeLibraryTag: failWhenReleased,
+        offerInterfaceErrorReport: reports.offer,
+      },
+    });
+
+    test.beforeEach(() => {
+      reports.clear();
+      operation = [];
+      finish = Promise.withResolvers();
+    });
+
+    async function finishInScreenshotMode(page: Page): Promise<void> {
+      await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+      const on = page.getByText("Screenshot mode is on", { exact: true });
+      await expect(on).toBeAttached();
+      finish.resolve();
+      await expect(
+        page.getByRole("alertdialog").or(page.getByRole("dialog")),
+      ).toHaveCount(0);
+      if (platform === "android") {
+        await notices(page)
+          .filter({ has: on })
+          .getByRole("button", { name: "Dismiss" })
+          .click();
+      }
+    }
+
+    for (const action of ["rename", "delete"] as const) {
+      test(`a category that cannot be ${action}d shows one failure notice with its stand-in`, async ({
+        page,
+      }) => {
+        await openTabs(page);
+        await categoryMenu(page, SAMPLE_CATEGORY).click();
+        if (action === "rename") {
+          await page.getByRole("menuitem", { name: RENAME }).click();
+          const dialog = page.getByRole("dialog", { name: "Rename category" });
+          await dialog.getByRole("textbox", { name: "Name" }).fill(chosenName);
+          await dialog
+            .getByRole("button", { name: "Rename", exact: true })
+            .click();
+        } else {
+          await page.getByRole("menuitem", { name: /^Delete/ }).click();
+          await page
+            .getByRole("alertdialog")
+            .getByRole("button", { name: "Delete", exact: true })
+            .click();
+        }
+        await expect
+          .poll(() => operation)
+          .toEqual(action === "rename" ? ["reading", chosenName] : ["reading"]);
+
+        await finishInScreenshotMode(page);
+
+        await expect(
+          notices(page).getByText(
+            new RegExp(
+              String.raw`^Couldn't ${action} Category \d+\. Try again\.$`,
+              "u",
+            ),
+          ),
+        ).toHaveCount(1);
+        await expect(
+          notices(page).getByText(/^Couldn't (rename|delete)/u),
+        ).toHaveCount(1);
+        await expectNothingReal(page, "the category failure", [
+          ...REAL_NAMES,
+          /Sample Chosen Name/u,
+        ]);
+        expect(reports.offered).toEqual([]);
+      });
+
+      test(`a tag that cannot be ${action}d shows one failure notice with its stand-in`, async ({
+        page,
+      }) => {
+        await openTags(page);
+        const button = action === "rename" ? "Rename" : "Delete";
+        await page
+          .getByRole("button", { name: `${button} ${SAMPLE_TAG}`, exact: true })
+          .first()
+          .click();
+        if (action === "rename") {
+          const dialog = page.getByRole("dialog", {
+            name: `Rename ${SAMPLE_TAG}`,
+          });
+          await dialog.getByRole("textbox", { name: "Tag" }).fill(chosenName);
+          await dialog
+            .getByRole("button", { name: "Rename", exact: true })
+            .click();
+        }
+        await expect
+          .poll(() => operation)
+          .toEqual(
+            action === "rename" ? [SAMPLE_TAG, chosenName] : [SAMPLE_TAG],
+          );
+
+        await finishInScreenshotMode(page);
+
+        await expect(
+          notices(page).getByText(
+            new RegExp(
+              String.raw`^Couldn't ${action} Tag \d+\. Try again\.$`,
+              "u",
+            ),
+          ),
+        ).toHaveCount(1);
+        await expect(
+          notices(page).getByText(/^Couldn't (rename|delete)/u),
+        ).toHaveCount(1);
+        await expectNothingReal(page, "the tag failure", [
+          ...NAMES_AND_TAGS,
+          /Sample Chosen Name/u,
+        ]);
+        expect(reports.offered).toEqual([]);
+      });
+    }
   });
 
   test("renaming a tag closes as it's turned on", async ({ page }) => {

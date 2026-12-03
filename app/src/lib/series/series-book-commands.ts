@@ -8,6 +8,7 @@ import {
   type RemovalTarget,
   type SeriesBook,
 } from "#lib/ipc/bindings.ts";
+import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { showBookFile } from "#lib/page/show-file.ts";
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
@@ -142,7 +143,11 @@ export function seriesBookCommands({
   ): Promise<RemovalReport | undefined> {
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.remove_failed({ count: targets.length }),
+      );
       return undefined;
     }
     readAgain();

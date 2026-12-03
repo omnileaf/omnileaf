@@ -1522,6 +1522,38 @@ test("keeps the 18+ covers choice made on the step", async ({ page }) => {
   expect(device.adultContent.treatment).toBe("hide");
 });
 
+test.describe("when the 18+ covers choice can't be kept", () => {
+  test.use({
+    backend: {
+      ...FIRST_LAUNCH_BACKEND,
+      setLibraryAdultContent: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the library couldn't keep the choice",
+        });
+      },
+    },
+  });
+
+  test("says it wasn't kept and stays on the step, so Continue tries again", async ({
+    page,
+  }) => {
+    await goTo(page, "A few choices");
+
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/u })
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn't keep that choice. Try again." }),
+    ).toHaveCount(1);
+    await expect(heading(page, "A few choices")).toBeVisible();
+    await expect(heading(page, EMPTY_READY_HEADING)).toHaveCount(0);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  });
+});
+
 test.describe("opening comic and book files with Omnileaf", () => {
   const OPEN_FILES = "Open comic and book files with Omnileaf";
 

@@ -54,7 +54,7 @@ test("warns with the given title when the settings don't open", async () => {
   ]);
 });
 
-test("reports why the settings didn't open", async () => {
+test("doesn't report the settings not opening, as the notice says so", async () => {
   const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
 
   await openSettingsOrWarn(
@@ -63,5 +63,5 @@ test("reports why the settings didn't open", async () => {
     "The settings didn’t open",
   );
 
-  expect(reported).toHaveBeenCalledWith(NOT_OPENED);
+  expect(reported).not.toHaveBeenCalled();
 });

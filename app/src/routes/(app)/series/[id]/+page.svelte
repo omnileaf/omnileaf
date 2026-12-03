@@ -51,6 +51,10 @@
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -261,7 +265,15 @@
   let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
-    await rescanEveryFolder();
+    const rescanned = await rescanEveryFolder();
+    if (rescanned.status === "error") {
+      noticeFailureOf(notices, rescanned.error, m.library_rescan_all_failed());
+    } else if (
+      rescanned.data.length > 0 &&
+      rescanned.data.every(({ outcome }) => outcome.kind === "unreachable")
+    ) {
+      noticeFailure(notices, m.library_rescan_all_failed());
+    }
     readAgain();
   }
 
@@ -308,7 +320,7 @@
       rescanFolderReportingFailure,
     );
     if (checked.status === "error") {
-      reportError(checked.error);
+      noticeFailureOf(notices, checked.error, m.series_check_failed());
     } else if (checked.data === "stillAway") {
       notices.show({
         tone: "plain",
@@ -333,6 +345,10 @@
       },
       read,
     );
+  }
+
+  function sayLabelsFailed(error: unknown): void {
+    noticeFailureOf(notices, error, m.library_labels_failed());
   }
 
   $effect(() => {
@@ -721,7 +737,6 @@
     editedSeries = undefined;
     readAgain();
   }}
-  onError={reportFailure}
 />
 
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
@@ -731,7 +746,6 @@
     bind:isOpen={isLabelling}
     series={[foundId]}
     from="categories"
-    onApplyFailed={reportFailure}
-    onError={reportFailure}
+    onFailed={sayLabelsFailed}
   />
 {/if}
