@@ -536,12 +536,11 @@ impl Shared {
         let kept_whole = (path != whole_path)
             .then(|| self.memory().get(&whole_path))
             .flatten();
-        let whole = match kept_whole {
-            Some(kept) => kept,
-            None => {
-                let bytes = opened.lock().read_page(index)?;
-                Arc::new(self.prepared(whole_path, bytes)?)
-            }
+        let whole = if let Some(kept) = kept_whole {
+            kept
+        } else {
+            let bytes = opened.lock().read_page(index)?;
+            Arc::new(self.prepared(whole_path, bytes)?)
         };
         Ok(self.cropped_as_asked(opened, path, whole, is_left)?)
     }
