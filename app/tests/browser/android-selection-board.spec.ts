@@ -262,3 +262,98 @@ test.describe(
     });
   },
 );
+
+const FRAME_ROUND_COVER = 4;
+const FRAME_CORNER = "8px";
+const COVERS_UNDER_BAR = 8;
+
+interface ChosenFrame {
+  readonly frame: DOMRect;
+  readonly cover: DOMRect;
+  readonly tile: DOMRect;
+  readonly corner: string;
+}
+
+function chosenFrameOf(tile: Locator): Promise<ChosenFrame> {
+  return tile.evaluate((element) => {
+    const tileBox = element.getBoundingClientRect();
+    const frame = getComputedStyle(element, "::before");
+    const cover = element.querySelector(":scope > div");
+    if (cover === null) {
+      throw new Error("the tile drew no cover");
+    }
+    return {
+      frame: new DOMRect(
+        tileBox.x + Number.parseFloat(frame.left),
+        tileBox.y + Number.parseFloat(frame.top),
+        Number.parseFloat(frame.width),
+        Number.parseFloat(frame.height),
+      ).toJSON() as DOMRect,
+      cover: cover.getBoundingClientRect().toJSON() as DOMRect,
+      tile: tileBox.toJSON() as DOMRect,
+      corner: frame.borderTopLeftRadius,
+    };
+  });
+}
+
+test.describe(
+  "a chosen cover and the covers' start while selecting on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material selection");
+    });
+
+    test("frames a chosen cover 4px round it and its caption, with an 8px corner", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+
+      const { frame, cover, tile, corner } = await chosenFrameOf(
+        seriesList(page).getByRole("checkbox", { checked: true }),
+      );
+
+      expect(cover.left - frame.left).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(frame.right - cover.right).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(cover.top - frame.top).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(frame.bottom - tile.bottom).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(corner).toBe(FRAME_CORNER);
+    });
+
+    test("keeps a chosen cover as large as the covers beside it", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+
+      const [chosen, beside] = await Promise.all([
+        chosenFrameOf(
+          seriesList(page).getByRole("checkbox", { checked: true }),
+        ),
+        chosenFrameOf(
+          seriesList(page).getByRole("checkbox", { checked: false }).first(),
+        ),
+      ]);
+
+      expect([chosen.cover.width, chosen.cover.height]).toEqual([
+        beside.cover.width,
+        beside.cover.height,
+      ]);
+    });
+
+    test("starts the first covers 8px under the selection bar", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+
+      const [bar, first] = await Promise.all([
+        boxOf(topBar(page)),
+        chosenFrameOf(seriesList(page).getByRole("checkbox").first()),
+      ]);
+
+      expect(first.cover.top - (bar.y + bar.height)).toBeCloseTo(
+        COVERS_UNDER_BAR,
+        0,
+      );
+    });
+  },
+);

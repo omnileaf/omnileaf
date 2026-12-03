@@ -407,9 +407,7 @@ test.describe("every category on an Android phone", { tag: "@native" }, () => {
   }) => {
     const sheet = await openEveryCategory(page);
 
-    const handle = await boxOf(
-      sheet.locator('span[aria-hidden="true"]').first(),
-    );
+    const handle = await boxOf(sheet.locator("[data-sheet-handle]"));
     const top = (await boxOf(sheet)).y;
 
     expect(handle.width).toBeCloseTo(HANDLE_WIDTH, 0);

@@ -24,6 +24,7 @@ import {
   transitionsOf,
   viewportOf,
   watchTransitions,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
@@ -342,6 +343,33 @@ test.describe("at every text size", () => {
         display: "compact",
         coversPerRow: MOST_COVERS_PER_ROW,
       });
+      const title = firstSeries(page).getByText(FIRST_TITLE);
+
+      for (const width of READABLE_TITLE_WIDTHS) {
+        await page.setViewportSize({ width, height: SCREEN_HEIGHT });
+
+        const room = await title.evaluate(
+          (element) =>
+            element.clientWidth /
+            Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+        expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
+          READABLE_TITLE_EMS,
+        );
+      }
+    });
+  }
+
+  for (const scale of LARGE_TEXT_SCALES) {
+    test(`gives a compact title room for about eight characters a line with Android's font at ${String(scale)} times its size`, async ({
+      page,
+    }) => {
+      await openWith(page, {
+        ...CHOSEN_VIEW,
+        display: "compact",
+        coversPerRow: MOST_COVERS_PER_ROW,
+      });
+      await zoomTextLikeAndroid(page, scale);
       const title = firstSeries(page).getByText(FIRST_TITLE);
 
       for (const width of READABLE_TITLE_WIDTHS) {

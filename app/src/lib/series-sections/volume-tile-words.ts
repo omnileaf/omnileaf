@@ -1,6 +1,10 @@
 import type { ChapterVolume } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+export function volumeTileTitle(volume: number): string {
+  return m.series_volume({ number: volume });
+}
+
 export function volumeTileMeta({
   bookCount,
   readCount,

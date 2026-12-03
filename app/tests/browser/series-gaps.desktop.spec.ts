@@ -233,7 +233,7 @@ test.describe("a series whose last volume is a decimal", () => {
     ]);
     await expect(
       page.getByText(
-        "Volumes 2, 4, and 7–9 aren’t in the folder. The gaps keep the others in place.",
+        "Volumes 2, 4 and 7–9 aren’t in the folder. The gaps keep the others in place.",
       ),
     ).toBeVisible();
   });

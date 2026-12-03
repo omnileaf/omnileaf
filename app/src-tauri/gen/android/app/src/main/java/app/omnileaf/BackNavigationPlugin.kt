@@ -4,7 +4,6 @@ import android.app.Activity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
@@ -13,11 +12,6 @@ import app.tauri.plugin.PluginManager
 @InvokeArg
 class FollowingHistory {
     var canGoBack: Boolean = false
-}
-
-@InvokeArg
-class WatchingBackGestures {
-    lateinit var channel: Channel
 }
 
 @TauriPlugin
@@ -36,7 +30,7 @@ class BackNavigationPlugin(
 
     @Command
     fun watchGestures(invoke: Invoke) {
-        val channel = invoke.parseArgs(WatchingBackGestures::class.java).channel
+        val channel = invoke.parseArgs(Watching::class.java).channel
         val shownActivity =
             PluginManager.activity as? MainActivity
                 ?: return invoke.reject("no activity is showing the app")

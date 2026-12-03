@@ -6,6 +6,8 @@ import type {
   SeriesBook,
 } from "#lib/ipc/bindings.ts";
 
+import { namedBook } from "#lib/series/book-fixture.ts";
+
 import {
   booksOnly,
   booksPicked,
@@ -18,38 +20,15 @@ import {
   withGaps,
 } from "./section-tiles";
 
-type BookId = SeriesBook["id"];
-
-function book(name: string, shape: Partial<SeriesBook>): SeriesBook {
-  return {
-    id: name as BookId,
-    position: 1,
-    title: name,
-    cover: null,
-    addedAtMs: 0,
-    reading: { state: "notStarted" },
-    pageCount: null,
-    isBookmarked: false,
-    isFirstPageBookmarked: false,
-    isNew: false,
-    file: { kind: "present" },
-    kind: null,
-    numbers: null,
-    volume: null,
-    section: "volumes",
-    ...shape,
-  };
-}
-
 function volume(first: number, last = first): SeriesBook {
-  return book(`v${String(first)}`, {
+  return namedBook(`v${String(first)}`, {
     kind: "volume",
     numbers: { first, last },
   });
 }
 
 function chapterIn(volumeNumber: number, chapter: number): SeriesBook {
-  return book(`v${String(volumeNumber)}c${String(chapter)}`, {
+  return namedBook(`v${String(volumeNumber)}c${String(chapter)}`, {
     kind: "chapter",
     numbers: { first: chapter, last: chapter },
     volume: volumeNumber,
@@ -57,7 +36,7 @@ function chapterIn(volumeNumber: number, chapter: number): SeriesBook {
 }
 
 function unfiledChapter(chapter: number): SeriesBook {
-  return book(`c${String(chapter)}`, {
+  return namedBook(`c${String(chapter)}`, {
     kind: "chapter",
     numbers: { first: chapter, last: chapter },
     section: "chapters",

@@ -5,6 +5,7 @@ import type {
   RemovalReport,
   RemovalTarget,
 } from "#lib/ipc/bindings.ts";
+import { unitList } from "#lib/language/unit-list.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { SeriesId } from "#lib/series/series-id.ts";
@@ -22,15 +23,16 @@ function stayed({ outcome }: FileRemoval): boolean {
 export function noteRemoval(notices: Notices, report: RemovalReport): void {
   const stuck = report.files.filter(stayed);
   if (stuck.length > 0) {
-    const names = stuck.slice(0, NAMES_SHOWN).map(({ name }) => name);
-    const more = stuck.length - names.length;
+    const names = unitList().format(
+      stuck.slice(0, NAMES_SHOWN).map(({ name }) => name),
+    );
+    const more = stuck.length - NAMES_SHOWN;
     notices.show({
       tone: "warning",
       icon: CircleAlert,
       title: m.remove_failed_title({ count: stuck.length }),
       body: m.remove_failed_body({
-        names:
-          more > 0 ? `${names.join(", ")} +${String(more)}` : names.join(", "),
+        names: more > 0 ? `${names} +${String(more)}` : names,
       }),
     });
     return;

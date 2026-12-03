@@ -78,7 +78,7 @@ async fn scans_a_first_library_of_1_000_books_within_3_s() {
             },
             async |(library, _home)| {
                 let scan = library
-                    .add_folder(comics.path().join(GENERATED_LIBRARY_NAME), |_| {})
+                    .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
                     .await
                     .unwrap();
                 assert_eq!(scan.books, BOOKS);
@@ -109,7 +109,7 @@ async fn rescans_an_unchanged_library_of_1_000_books_within_300_ms() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(GENERATED_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
         .await
         .unwrap();
     let folder = library
@@ -157,7 +157,7 @@ async fn rescans_1_000_books_with_300_removed_but_still_on_disk_within_300_ms() 
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(GENERATED_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
         .await
         .unwrap();
     let folder = library
@@ -229,7 +229,7 @@ async fn scans_1_000_books_with_5_ms_opens_within_2_5_s() {
                 (library, home)
             },
             async |(library, _home)| {
-                let scan = library.add_folder(generated_tree(), |_| {}).await.unwrap();
+                let scan = library.add_folder(generated_tree()).await.unwrap();
                 assert_eq!(scan.books, BOOKS);
             },
         )

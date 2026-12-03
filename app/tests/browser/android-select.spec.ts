@@ -187,7 +187,7 @@ test.describe(
         await action.dispatchEvent("pointerdown", touch);
         await expect(page.locator("[data-tooltip-content]")).toHaveText(name);
         await action.dispatchEvent("pointerup", touch);
-        await action.dispatchEvent("click");
+        await action.dispatchEvent("click", { detail: 1 });
 
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(page.getByRole("menu")).toHaveCount(0);

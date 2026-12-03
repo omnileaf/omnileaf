@@ -145,7 +145,7 @@ impl Reader {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
