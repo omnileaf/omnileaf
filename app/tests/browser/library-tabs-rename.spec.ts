@@ -1,7 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type {
-  CategoryRename,
   LibraryCategory,
   LibraryTab,
 } from "../../src/lib/ipc/bindings.ts";
@@ -10,6 +9,7 @@ import {
   LIBRARY_TAB_KEY,
 } from "../../src/lib/library/library-tab.svelte.ts";
 import type { FakeBackend } from "./fake-backend.ts";
+import { notices } from "./failed-actions.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
@@ -21,6 +21,8 @@ const MEMBERS: Record<string, typeof LIBRARY> = {
 };
 
 let categories: LibraryCategory[] = [];
+let priorName:
+  { category: string; name: string; renamedTo: string } | undefined;
 let renames: (readonly [string, string])[] = [];
 let removed: string[] = [];
 let tabs: LibraryTab[] = [];
@@ -37,7 +39,7 @@ function categoryNamed(id: string, name: string): LibraryCategory {
 async function renameOutcome(
   category: string,
   to: string,
-): Promise<CategoryRename> {
+): Promise<Awaited<ReturnType<FakeBackend["renameLibraryCategoryUndoable"]>>> {
   await renameWait;
   const isTaken = categories.some(
     ({ id, name }) => id !== category && folded(name) === folded(to),
@@ -45,11 +47,16 @@ async function renameOutcome(
   if (isTaken) {
     return { kind: "nameTaken" };
   }
+  const from = categories.find(({ id }) => id === category);
+  if (from === undefined) {
+    return { kind: "gone" };
+  }
+  priorName = { category, name: from.name, renamedTo: to };
   renames = [...renames, [category, to]];
   categories = categories.map((kept) =>
     kept.id === category ? { ...kept, name: to } : kept,
   );
-  return { kind: "renamed" };
+  return { kind: "renamed", undo: 1 };
 }
 
 const BACKEND: FakeBackend = {
@@ -66,7 +73,21 @@ const BACKEND: FakeBackend = {
     tags: [],
     suggestedTags: [],
   }),
-  renameLibraryCategory: renameOutcome,
+  renameLibraryCategoryUndoable: renameOutcome,
+  undoLibraryChange: async (id) => {
+    if (id !== 1 || priorName === undefined) {
+      return "unavailable";
+    }
+    const { category, name, renamedTo } = priorName;
+    if (
+      !categories.some(({ id, name }) => id === category && name === renamedTo)
+    ) {
+      return "unavailable";
+    }
+    return (await renameOutcome(category, name)).kind === "renamed"
+      ? "restored"
+      : "nameTaken";
+  },
   removeLibraryCategory: (category) => {
     removed = [...removed, category];
     categories = categories.filter(({ id }) => id !== category);
@@ -104,6 +125,7 @@ test.beforeEach(({ platform }) => {
     categoryNamed("comics", "Comics"),
   ];
   renames = [];
+  priorName = undefined;
   removed = [];
   tabs = [
     { id: { kind: "all" }, isHidden: false },
@@ -163,8 +185,59 @@ test("renames a category in its place, says so and keeps focus on its row", asyn
   await expect
     .poll(() => rowNames(page))
     .toEqual(["All", "New chapters", "Reading", "Later", "Comics"]);
-  await expect(page.getByRole("status")).toHaveText("Manga renamed to Later");
+  await expect(
+    page.getByText("Manga renamed to Later", { exact: true }),
+  ).toBeVisible();
   await expect(moreFor(page, "Later")).toBeFocused();
+});
+
+test("undoes a category rename using the same category identity after a retry", async ({
+  page,
+}) => {
+  await page.goto("/settings/library/tabs");
+  await chooseFromMenu(page, "Manga", "Rename…");
+  const dialog = page.getByRole("dialog", { name: "Rename category" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(rowOf(page, "Later")).toBeVisible();
+  categories = [...categories, categoryNamed("other", "Manga")];
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  const failed = notices(page).filter({ hasText: "Couldn't undo. Try again." });
+  await expect(failed).toBeVisible();
+  expect(renames).toEqual([["manga", "Later"]]);
+  categories = categories.filter(({ id }) => id !== "other");
+  await failed.getByRole("button", { name: "Undo" }).click();
+
+  await expect(rowOf(page, "Manga")).toBeVisible();
+  expect(renames).toEqual([
+    ["manga", "Later"],
+    ["manga", "Manga"],
+  ]);
+});
+
+test("does not offer another Undo after the renamed category changes again", async ({
+  page,
+}) => {
+  await page.goto("/settings/library/tabs");
+  await chooseFromMenu(page, "Manga", "Rename…");
+  const dialog = page.getByRole("dialog", { name: "Rename category" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(rowOf(page, "Later")).toBeVisible();
+  categories = categories.map(({ id, name }) =>
+    categoryNamed(id, id === "manga" ? "Elsewhere" : name),
+  );
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  const failure = notices(page).filter({
+    hasText: "This change can no longer be undone.",
+  });
+  await expect(failure).toBeVisible();
+  await expect(failure.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  expect(renames).toEqual([["manga", "Later"]]);
 });
 
 test("refuses a name another category has and keeps Rename off until it is free", async ({
@@ -334,7 +407,9 @@ test("sends one rename and says it once when Enter is pressed twice", async ({
   await field.press("Enter");
   answer();
 
-  await expect(page.getByRole("status")).toHaveText("Manga renamed to Later");
+  await expect(
+    page.getByText("Manga renamed to Later", { exact: true }),
+  ).toBeVisible();
   expect(renames).toEqual([["manga", "Later"]]);
 });
 

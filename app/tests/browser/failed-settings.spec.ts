@@ -85,7 +85,7 @@ function rowNames(page: Page): Promise<string[]> {
 test.describe("library tabs the core refuses to change", () => {
   test.use({
     backend: settingsBackend({
-      renameLibraryCategory: refused,
+      renameLibraryCategoryUndoable: refused,
       removeLibraryCategory: refused,
       setLibraryTabs: refused,
       labelSeries: refused,
@@ -177,7 +177,7 @@ test.describe("library tabs the core refuses to change", () => {
 test.describe("tags the core refuses to change", () => {
   test.use({
     backend: settingsBackend({
-      renameLibraryTag: refused,
+      renameLibraryTagUndoable: refused,
       removeLibraryTag: refused,
     }),
   });

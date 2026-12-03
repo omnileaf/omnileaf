@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { LibraryTag } from "../../src/lib/ipc/bindings.ts";
-import { ErrorReports, notices } from "./failed-actions.ts";
+import { ErrorReports, notices, refused } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -26,14 +26,29 @@ const ANDROID_PHONE_BUTTON = { width: 40, height: 40 };
 const COMPACT_BUTTON = { width: 32, height: 32 };
 
 let tags: LibraryTag[] = [...FIRST_TAGS];
+let tagRenamed: { from: string; to: string } | undefined;
 let tagsPutBack: readonly string[] | undefined;
 
 const TAGS_BACKEND = {
   ...DEFAULT_BACKEND,
   libraryTags: () => tags,
-  renameLibraryTag: (tag, to) => {
+  renameLibraryTagUndoable: (tag, to) => {
     tags = tags.map((one) => (one.name === tag ? { ...one, name: to } : one));
-    return null;
+    tagRenamed = { from: tag, to };
+    return 1;
+  },
+  undoLibraryChange: (id) => {
+    if (id !== 1) {
+      return "unavailable";
+    }
+    if (tagRenamed !== undefined) {
+      const { from, to } = tagRenamed;
+      tags = tags.map((one) =>
+        one.name === to ? { ...one, name: from } : one,
+      );
+      tagRenamed = undefined;
+    }
+    return "restored";
   },
   removeLibraryTag: (tag) => {
     tags = tags.filter((one) => one.name !== tag);
@@ -50,6 +65,7 @@ test.use({ backend: TAGS_BACKEND });
 test.beforeEach(() => {
   tags = [...FIRST_TAGS];
   tagsPutBack = undefined;
+  tagRenamed = undefined;
 });
 
 function tagList(page: Page): Locator {
@@ -104,6 +120,69 @@ test("renames a tag", async ({ page }) => {
   await expect(rowOf(page, "Ocean")).toBeVisible();
 });
 
+test("undoes a tag rename and restores its series count", async ({ page }) => {
+  await page.goto("/settings/library/tags");
+  await rowOf(page, "Sea").getByRole("button", { name: "Rename Sea" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(rowOf(page, "Ocean")).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  await expect(
+    rowOf(page, "Sea").filter({ hasText: "3 series" }),
+  ).toBeVisible();
+  await expect(rowOf(page, "Ocean")).toHaveCount(0);
+});
+
+test.describe("when Undo succeeds but its response is lost", () => {
+  let attempts = 0;
+  let writes = 0;
+
+  test.use({
+    backend: {
+      ...TAGS_BACKEND,
+      undoLibraryChange: async (id) => {
+        attempts += 1;
+        if (tagRenamed !== undefined) {
+          writes += 1;
+        }
+        const restored = await TAGS_BACKEND.undoLibraryChange(id);
+        return attempts === 1 ? refused() : restored;
+      },
+    },
+  });
+
+  test("retries by using the same Undo receipt without writing a second time", async ({
+    page,
+  }) => {
+    attempts = 0;
+    writes = 0;
+    await page.goto("/settings/library/tags");
+    await rowOf(page, "Sea")
+      .getByRole("button", { name: "Rename Sea" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    await dialog.getByRole("button", { name: "Rename" }).click();
+    await expect(rowOf(page, "Ocean")).toBeVisible();
+
+    await page.getByRole("button", { name: "Undo" }).click();
+    const failure = notices(page).filter({
+      hasText: "Couldn't undo. Try again.",
+    });
+    await expect(failure).toBeVisible();
+    await failure.getByRole("button", { name: "Undo" }).click();
+
+    await expect(
+      rowOf(page, "Sea").filter({ hasText: "3 series" }),
+    ).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(writes).toBe(1);
+  });
+});
+
 test.describe("when the first tag rename rejects", () => {
   const reports = new ErrorReports();
   let attempts: number;
@@ -111,12 +190,12 @@ test.describe("when the first tag rename rejects", () => {
   test.use({
     backend: {
       ...TAGS_BACKEND,
-      renameLibraryTag: (tag, to) => {
+      renameLibraryTagUndoable: (tag, to) => {
         attempts += 1;
         if (attempts === 1) {
           throw new Error("the rename command could not be invoked");
         }
-        return TAGS_BACKEND.renameLibraryTag(tag, to);
+        return TAGS_BACKEND.renameLibraryTagUndoable(tag, to);
       },
       offerInterfaceErrorReport: reports.offer,
     },
