@@ -9,6 +9,8 @@ import type { Glyph } from "#lib/page/glyph.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 
 import NoticeToast from "./NoticeToast.svelte";
+import { ToastBatch } from "./toast-batch.svelte";
+import ToastContents from "./ToastContents.svelte";
 import { NEW_UNDO_RULES, type UndoRules } from "./undo-setting.svelte";
 import UndoToast from "./UndoToast.svelte";
 
@@ -84,6 +86,7 @@ export class Notices {
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
+  #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
   #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
 
@@ -181,6 +184,16 @@ export class Notices {
     this.#noticesShown.get(notice)?.toast.dismiss();
   }
 
+  dismissAll(): void {
+    this.#waiting.length = 0;
+    this.#toastBatch.isVisible = false;
+    this.#toastBatch = new ToastBatch();
+    for (const id of this.#shown.keys()) {
+      this.#forget(id);
+      this.#takeAway(id);
+    }
+  }
+
   hold(): void {
     if (!this.#undoRules().holdsWhileHoveredOrFocused) {
       return;
@@ -248,10 +261,10 @@ export class Notices {
       },
     });
     if (this.#surface === "toasts") {
-      toast.custom(content, {
+      toast.custom(ToastContents<Props>, {
         id,
         duration: Number.POSITIVE_INFINITY,
-        componentProps: props,
+        componentProps: { content, props, batch: this.#toastBatch },
         important: politeness === "assertive",
         onDismiss: () => {
           this.#forget(id);
@@ -276,7 +289,9 @@ export class Notices {
   }
 
   #forget(id: string): void {
-    this.#shown.delete(id);
+    if (!this.#shown.delete(id)) {
+      return;
+    }
     const next = this.#waiting.shift();
     if (next !== undefined) {
       this.show(next);

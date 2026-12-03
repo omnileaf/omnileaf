@@ -31,6 +31,7 @@
         shown = undefined;
       }
       if (isOn) {
+        notices.dismissAll();
         shown = turnedOnNotice(
           screenshotMode.activity,
           platform,
