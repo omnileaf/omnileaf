@@ -2,13 +2,13 @@ use std::{
     collections::VecDeque,
     ops::{Deref, DerefMut},
     sync::{
-        Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock,
-        atomic::{AtomicUsize, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use omnileaf_formats::{Book, Damage, FormatError, Limits, salvage_book_in};
+use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_book_in};
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
 
@@ -17,6 +17,7 @@ use crate::{PageCrop, PagePath, file_in_storage::FileInStorage};
 /// How many books stay open at once, enough to go back and forth between a few without reading their archives' directories again.
 const KEPT_OPEN: usize = 4;
 const SCAN_WAIT: Duration = Duration::from_millis(10);
+const READER_QUIET: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct BookFileAt {
@@ -29,9 +30,17 @@ pub(crate) struct OpenBook {
     pub(crate) file: BookFileAt,
     pub(crate) page_count: usize,
     pub(crate) damage: Option<Damage>,
-    pub(crate) size_scan: Option<SizeScanMode>,
-    book: Arc<Mutex<Book>>,
-    side_borders: Arc<Mutex<Option<BookSideBorders>>>,
+    archive: Arc<OpenArchive>,
+}
+
+struct OpenArchive {
+    book: Mutex<Book>,
+    side_borders: Mutex<Option<BookSideBorders>>,
+    size_scan: Option<SizeScanMode>,
+    version: Option<FileVersion>,
+    active: AtomicBool,
+    displaced: AtomicBool,
+    replacement: AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,19 +67,89 @@ impl LastOpened {
 
 /// The books opened last, most recent first.
 #[derive(Default)]
-pub(crate) struct OpenBooks(Mutex<VecDeque<OpenBook>>);
+pub(crate) struct OpenBooks(Mutex<OpenBookCache>);
+
+#[derive(Default)]
+struct OpenBookCache {
+    recent: VecDeque<OpenBook>,
+    live: Vec<LiveArchive>,
+}
+
+struct LiveArchive {
+    file: BookFileAt,
+    page_count: usize,
+    damage: Option<Damage>,
+    archive: Weak<OpenArchive>,
+}
+
+impl LiveArchive {
+    fn upgrading(&self) -> Option<OpenBook> {
+        Some(OpenBook {
+            file: self.file,
+            page_count: self.page_count,
+            damage: self.damage,
+            archive: self.archive.upgrade()?,
+        })
+    }
+}
 
 impl OpenBook {
     pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
         let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
+        let version = match &book {
+            Book::SevenZip(archive) => archive.file_version().cloned(),
+            _ => None,
+        };
         Ok(Self {
             file,
             page_count: book.pages().len(),
             damage: book.damage(),
-            size_scan: SizeScanMode::for_book(&book),
-            book: Arc::new(Mutex::new(book)),
-            side_borders: Arc::default(),
+            archive: Arc::new(OpenArchive {
+                size_scan: SizeScanMode::for_book(&book),
+                book: Mutex::new(book),
+                side_borders: Mutex::default(),
+                version,
+                active: AtomicBool::new(false),
+                displaced: AtomicBool::new(false),
+                replacement: AtomicBool::new(false),
+            }),
         })
+    }
+
+    pub(crate) fn size_scan(&self) -> Option<&SizeScanMode> {
+        self.archive.size_scan.as_ref()
+    }
+
+    pub(crate) fn version(&self) -> Option<&FileVersion> {
+        self.archive.version.as_ref()
+    }
+
+    pub(crate) fn is_displaced(&self) -> bool {
+        self.archive.displaced.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn is_replacement(&self) -> bool {
+        self.archive.replacement.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn matches_catalog_stamp(&self, stamp: Option<(u64, i64)>) -> bool {
+        self.size_scan().is_none()
+            || stamp
+                .zip(self.version())
+                .is_none_or(|((size, modified), version)| {
+                    version.size_bytes() == size
+                        && crate::clock::stored_ms(version.modified_at()) == modified
+                })
+    }
+
+    pub(crate) fn mark_replacement(&self) -> bool {
+        !self.archive.replacement.swap(true, Ordering::AcqRel)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn force_exclusive_scan(&mut self, foreground: Arc<ForegroundReads>) {
+        Arc::get_mut(&mut self.archive).unwrap().size_scan =
+            Some(SizeScanMode::Exclusive(foreground));
     }
 
     pub(crate) fn page(&self, index: u32) -> Option<PageAt> {
@@ -91,7 +170,7 @@ impl OpenBook {
     #[cfg(test)]
     pub(crate) fn archive_is_locked(&self) -> bool {
         matches!(
-            self.book.try_lock(),
+            self.archive.book.try_lock(),
             Err(std::sync::TryLockError::WouldBlock)
         )
     }
@@ -99,13 +178,17 @@ impl OpenBook {
     pub(crate) fn lock(&self) -> LockedBook<'_> {
         let reading = self.reserve_foreground_read();
         LockedBook {
-            book: self.book.lock().unwrap_or_else(PoisonError::into_inner),
+            book: self
+                .archive
+                .book
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
             _reading: reading,
         }
     }
 
     pub(crate) fn reserve_foreground_read(&self) -> Option<ForegroundRead> {
-        match &self.size_scan {
+        match self.size_scan() {
             Some(SizeScanMode::Exclusive(foreground)) => Some(foreground.begin()),
             Some(SizeScanMode::Concurrent) | None => None,
         }
@@ -113,12 +196,13 @@ impl OpenBook {
 
     pub(crate) fn lock_for_exclusive_scan(
         &self,
+        start: ScanStart,
         cancelled: &dyn Fn() -> bool,
     ) -> Option<MutexGuard<'_, Book>> {
-        let Some(SizeScanMode::Exclusive(foreground)) = &self.size_scan else {
+        let Some(SizeScanMode::Exclusive(foreground)) = self.size_scan() else {
             return None;
         };
-        foreground.lock_when_idle(&self.book, cancelled)
+        foreground.lock_when_idle(&self.archive.book, start, cancelled)
     }
 
     pub(crate) fn side_borders_once<E>(
@@ -126,6 +210,7 @@ impl OpenBook {
         measure: impl FnOnce() -> Result<BookSideBorders, E>,
     ) -> Result<BookSideBorders, E> {
         let mut settled = self
+            .archive
             .side_borders
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
@@ -156,10 +241,16 @@ impl SizeScanMode {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ScanStart {
+    WhenIdle,
+    AfterQuiet,
+}
+
 #[derive(Default)]
 pub(crate) struct ForegroundReads {
     readers: AtomicUsize,
-    changed: Mutex<()>,
+    changed: Mutex<Option<Instant>>,
     idle: Condvar,
     #[cfg(test)]
     demanded: tokio::sync::Notify,
@@ -188,11 +279,16 @@ impl ForegroundReads {
     fn lock_when_idle<'a>(
         &self,
         book: &'a Mutex<Book>,
+        start: ScanStart,
         cancelled: &dyn Fn() -> bool,
     ) -> Option<MutexGuard<'a, Book>> {
         let mut change = self.changed.lock().unwrap_or_else(PoisonError::into_inner);
         while !cancelled() {
-            if !self.is_wanted() {
+            let quiet = match start {
+                ScanStart::WhenIdle => true,
+                ScanStart::AfterQuiet => change.is_none_or(|last| last.elapsed() >= READER_QUIET),
+            };
+            if !self.is_wanted() && quiet {
                 return Some(book.lock().unwrap_or_else(PoisonError::into_inner));
             }
             (change, _) = self
@@ -208,12 +304,13 @@ pub(crate) struct ForegroundRead(Arc<ForegroundReads>);
 
 impl Drop for ForegroundRead {
     fn drop(&mut self) {
-        let _change = self
+        let mut change = self
             .0
             .changed
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         if self.0.readers.fetch_sub(1, Ordering::Release) == 1 {
+            *change = Some(Instant::now());
             self.0.idle.notify_all();
         }
     }
@@ -240,45 +337,140 @@ impl DerefMut for LockedBook<'_> {
 }
 
 impl OpenBooks {
-    /// The book if it is still open, which makes it the most recently used.
+    /// The book if it is still in the cache, which makes it the most recently used.
     pub(crate) fn get(&self, file: BookFileAt) -> Option<OpenBook> {
-        let mut opened = self.opened();
-        let position = opened.iter().position(|book| book.file == file)?;
-        let book = opened.remove(position)?;
-        opened.push_front(book.clone());
+        let mut state = self.state();
+        let position = state.recent.iter().position(|book| book.file == file)?;
+        let book = state.recent.remove(position)?;
+        state.recent.push_front(book.clone());
         Some(book)
     }
 
+    #[cfg(test)]
     pub(crate) fn open(
         &self,
         file: BookFileAt,
         stored: &FileInStorage,
     ) -> Result<OpenBook, FormatError> {
-        if let Some(book) = self.get(file) {
+        let book = self.current_file(file, stored)?;
+        Ok(self.activate(book).0)
+    }
+
+    pub(crate) fn current_file(
+        &self,
+        file: BookFileAt,
+        stored: &FileInStorage,
+    ) -> Result<OpenBook, FormatError> {
+        let current = self.get(file).or_else(|| self.state().current_solid(file));
+        if let Some(book) = current {
+            let same = book.version().is_none_or(|known| {
+                stored
+                    .storage
+                    .file_version(&stored.path)
+                    .is_ok_and(|current| current.as_ref().is_some_and(|current| current == known))
+            });
+            if same {
+                return Ok(book);
+            }
+        }
+        OpenBook::open(file, stored)
+    }
+
+    pub(crate) fn prepare(
+        &self,
+        file: BookFileAt,
+        stored: &FileInStorage,
+        version: &FileVersion,
+    ) -> Result<OpenBook, FormatError> {
+        let live = self.state().verified(file, version);
+        if let Some(book) = live {
             return Ok(book);
         }
         let opened = OpenBook::open(file, stored)?;
-        Ok(self.get_or_keep(opened))
+        Ok(self.state().share(opened))
     }
 
-    pub(crate) fn get_or_keep(&self, opened: OpenBook) -> OpenBook {
-        let mut kept = self.opened();
-        if let Some(known) = kept.iter().find(|book| book.file == opened.file) {
-            return known.clone();
+    pub(crate) fn differs_from_open_version(&self, opened: &OpenBook) -> bool {
+        self.state()
+            .current_solid(opened.file)
+            .is_some_and(|old| !Arc::ptr_eq(&old.archive, &opened.archive))
+    }
+
+    pub(crate) fn activate(&self, opened: OpenBook) -> (OpenBook, bool) {
+        let mut state = self.state();
+        let opened = state.share(opened);
+        let mut replaced = state.recent.iter().any(|old| {
+            old.file == opened.file
+                && !Arc::ptr_eq(&old.archive, &opened.archive)
+                && (old.size_scan().is_some() || opened.size_scan().is_some())
+        });
+        for old in state.live.iter().filter(|old| old.file == opened.file) {
+            if let Some(old) = old.archive.upgrade()
+                && !Arc::ptr_eq(&old, &opened.archive)
+                && old.active.swap(false, Ordering::AcqRel)
+            {
+                old.displaced.store(true, Ordering::Release);
+                replaced = true;
+            }
         }
-        kept.push_front(opened.clone());
-        kept.truncate(KEPT_OPEN);
-        opened
+        opened.archive.active.store(true, Ordering::Release);
+        opened.archive.displaced.store(false, Ordering::Release);
+        if replaced {
+            opened.archive.replacement.store(true, Ordering::Release);
+        }
+        state.recent.retain(|book| book.file != opened.file);
+        state.recent.push_front(opened.clone());
+        state.recent.truncate(KEPT_OPEN);
+        (opened, replaced)
     }
 
+    #[cfg(test)]
     pub(crate) fn keep(&self, opened: OpenBook) {
-        let mut kept = self.opened();
-        kept.retain(|book| book.file != opened.file);
-        kept.push_front(opened);
-        kept.truncate(KEPT_OPEN);
+        self.activate(opened);
     }
 
-    fn opened(&self) -> MutexGuard<'_, VecDeque<OpenBook>> {
+    fn state(&self) -> MutexGuard<'_, OpenBookCache> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl OpenBookCache {
+    fn current_solid(&self, file: BookFileAt) -> Option<OpenBook> {
+        self.live
+            .iter()
+            .filter(|live| live.file == file)
+            .filter_map(LiveArchive::upgrading)
+            .find(|book| book.archive.active.load(Ordering::Acquire))
+    }
+
+    fn verified(&self, file: BookFileAt, version: &FileVersion) -> Option<OpenBook> {
+        self.live
+            .iter()
+            .filter(|live| live.file == file)
+            .filter_map(LiveArchive::upgrading)
+            .find(|book| book.version() == Some(version))
+    }
+
+    fn share(&mut self, opened: OpenBook) -> OpenBook {
+        if opened.size_scan().is_none() {
+            return opened;
+        }
+        self.live.retain(|live| live.archive.strong_count() > 0);
+        let live = match opened.version() {
+            Some(version) => self.verified(opened.file, version),
+            None => self
+                .current_solid(opened.file)
+                .filter(|book| book.version().is_none()),
+        };
+        if let Some(book) = live {
+            return book;
+        }
+        self.live.push(LiveArchive {
+            file: opened.file,
+            page_count: opened.page_count,
+            damage: opened.damage,
+            archive: Arc::downgrade(&opened.archive),
+        });
+        opened
     }
 }

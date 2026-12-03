@@ -7,14 +7,14 @@ use std::{
 };
 
 use omnileaf_db::catalog::{BookFileId, PageDimensions};
-use omnileaf_formats::{Book, SevenZipBook};
+use omnileaf_formats::{Book, FormatError, SevenZipBook};
 use omnileaf_imaging::{ImagingError, page_size};
 use tokio::sync::oneshot::{self, error::TryRecvError};
 
 use crate::{
     describe_error,
     lane::{Job, JobQueue},
-    open_books::{BookFileAt, OpenBook, SizeScanMode},
+    open_books::{BookFileAt, OpenBook, ScanStart, SizeScanMode},
 };
 
 /// Each page's size in reading order, unknown for a page whose header couldn't be read or wasn't yet.
@@ -23,7 +23,7 @@ pub(crate) type PageSizes = Vec<Option<PageDimensions>>;
 /// Enough of a page for its header to give its size, unless metadata comes first and pushes the header further in.
 const SIZE_PROBE_BYTES: u64 = 32 * 1024;
 const PAGES_KEPT_BEHIND: usize = 1;
-const EXCLUSIVE_SCAN_ATTEMPTS: usize = 3;
+const IMMEDIATE_SCAN_ATTEMPTS: usize = 3;
 
 pub(crate) fn opening_window(start: usize, ahead: usize, page_count: usize) -> Range<usize> {
     let end = start
@@ -33,28 +33,71 @@ pub(crate) fn opening_window(start: usize, ahead: usize, page_count: usize) -> R
     start.saturating_sub(PAGES_KEPT_BEHIND).min(end)..end
 }
 
-pub(crate) fn probe_window(book: &mut Book, window: &Range<usize>) -> PageSizes {
-    (0..book.pages().len())
-        .map(|index| {
-            window
-                .contains(&index)
-                .then(|| probe_size(book, index))
-                .flatten()
-        })
-        .collect()
+#[derive(Clone)]
+pub(crate) struct SizeWindow {
+    range: Range<usize>,
+    failures: Vec<usize>,
+}
+
+impl SizeWindow {
+    pub(crate) fn len(&self) -> usize {
+        self.range.len().saturating_sub(self.failures.len())
+    }
+
+    fn contains(&self, index: usize) -> bool {
+        self.range.contains(&index) && !self.failures.contains(&index)
+    }
+}
+
+pub(crate) fn probe_window(book: &mut Book, window: Range<usize>) -> (PageSizes, SizeWindow) {
+    measure_window(book, window, &|| false)
+}
+
+fn measure_window(
+    book: &mut Book,
+    range: Range<usize>,
+    cancelled: &dyn Fn() -> bool,
+) -> (PageSizes, SizeWindow) {
+    let retry_failed_reads = book.is_solid_seven_zip();
+    let mut sizes = vec![None; book.pages().len()];
+    let mut failures = Vec::new();
+    for (index, size) in sizes
+        .iter_mut()
+        .enumerate()
+        .take(range.end)
+        .skip(range.start)
+    {
+        if cancelled() {
+            break;
+        }
+        match read_size(book, index) {
+            Ok(dimensions) => *size = Some(dimensions),
+            Err(error) => {
+                tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
+                if retry_failed_reads && matches!(error, ProbeError::Archive(_)) {
+                    failures.push(index);
+                }
+            }
+        }
+    }
+    (sizes, SizeWindow { range, failures })
 }
 
 pub(crate) fn probe_window_unless_cancelled(
     book: &mut Book,
-    window: &Range<usize>,
+    range: Range<usize>,
     cancelled: &dyn Fn() -> bool,
-) -> Option<PageSizes> {
+) -> Option<(PageSizes, SizeWindow)> {
+    if book.is_solid_seven_zip() {
+        let probes = measure_window(book, range, cancelled);
+        return (!cancelled()).then_some(probes);
+    }
     let mut sizes = vec![None; book.pages().len()];
     for (index, size) in sizes
         .iter_mut()
         .enumerate()
-        .take(window.end)
-        .skip(window.start)
+        .take(range.end)
+        .skip(range.start)
     {
         if cancelled() {
             return None;
@@ -66,7 +109,13 @@ pub(crate) fn probe_window_unless_cancelled(
             height: dimensions.height,
         });
     }
-    Some(sizes)
+    Some((
+        sizes,
+        SizeWindow {
+            range,
+            failures: Vec::new(),
+        },
+    ))
 }
 
 struct SizesBeingRead {
@@ -98,11 +147,11 @@ impl SizesBeingRead {
 pub(crate) fn one_size_read_per_page(
     opened: &OpenBook,
     sizes: PageSizes,
-    window: &Range<usize>,
+    window: &SizeWindow,
     done: oneshot::Sender<PageSizes>,
 ) -> Vec<Job> {
     let unread: Vec<usize> = (0..sizes.len())
-        .filter(|index| !window.contains(index))
+        .filter(|index| !window.contains(*index))
         .collect();
     let mut reading = SizesBeingRead {
         sizes,
@@ -144,7 +193,7 @@ pub(crate) type SizeScanObserver = Arc<dyn Fn(usize) + Send + Sync>;
 
 pub(crate) struct SolidSizeScan {
     pub(crate) sizes: PageSizes,
-    pub(crate) window: Range<usize>,
+    pub(crate) window: SizeWindow,
     pub(crate) fill: PendingSizeScan,
     #[cfg(test)]
     pub(crate) observer: Option<SizeScanObserver>,
@@ -159,20 +208,20 @@ impl SolidSizeScan {
             #[cfg(test)]
             observer,
         } = self;
-        let cancelled = || fill.is_closed() || is_left();
+        let cancelled = || fill.is_closed() || is_left() || opened.is_displaced();
         if cancelled() {
             return;
         }
         let mut probe = SizeProbe {
             remaining: sizes.len().saturating_sub(window.len()),
             seen: (0..sizes.len())
-                .map(|index| window.contains(&index))
+                .map(|index| window.contains(index))
                 .collect(),
             sizes,
             #[cfg(test)]
             observer,
         };
-        let outcome = match &opened.size_scan {
+        let outcome = match opened.size_scan() {
             Some(SizeScanMode::Concurrent) => {
                 let Some(mut scan) = opened.lock().solid_page_scan() else {
                     return;
@@ -205,22 +254,27 @@ enum ScanOutcome {
 
 impl SizeProbe {
     fn read_exclusively(&mut self, opened: &OpenBook, cancelled: impl Fn() -> bool) -> ScanOutcome {
-        let Some(SizeScanMode::Exclusive(foreground)) = &opened.size_scan else {
+        let Some(SizeScanMode::Exclusive(foreground)) = opened.size_scan() else {
             return ScanOutcome::Incomplete;
         };
-        for _ in 0..EXCLUSIVE_SCAN_ATTEMPTS {
-            let Some(mut book) = opened.lock_for_exclusive_scan(&cancelled) else {
+        let mut attempts = 0_usize;
+        loop {
+            let start = if attempts < IMMEDIATE_SCAN_ATTEMPTS {
+                ScanStart::WhenIdle
+            } else {
+                ScanStart::AfterQuiet
+            };
+            let Some(mut book) = opened.lock_for_exclusive_scan(start, &cancelled) else {
                 return ScanOutcome::Interrupted;
             };
             let Book::SevenZip(scan) = &mut *book else {
                 return ScanOutcome::Incomplete;
             };
             match self.read(scan, || cancelled() || foreground.is_wanted()) {
-                ScanOutcome::Interrupted => {}
+                ScanOutcome::Interrupted => attempts = attempts.saturating_add(1),
                 outcome @ (ScanOutcome::Complete | ScanOutcome::Incomplete) => return outcome,
             }
         }
-        ScanOutcome::Interrupted
     }
 
     fn read(&mut self, scan: &mut SevenZipBook, cancelled: impl Fn() -> bool) -> ScanOutcome {
@@ -259,22 +313,18 @@ impl SizeProbe {
         }
     }
 
-    fn read_header(
-        &mut self,
-        index: usize,
-        contents: &mut dyn Read,
-    ) -> Result<(), StreamProbeError> {
+    fn read_header(&mut self, index: usize, contents: &mut dyn Read) -> Result<(), ProbeError> {
         let Some((seen @ false, size)) = self.seen.get_mut(index).zip(self.sizes.get_mut(index))
         else {
             return Ok(());
         };
         *size = match probe_stream(contents) {
             Ok(dimensions) => Some(dimensions),
-            Err(error @ StreamProbeError::Header(_)) => {
+            Err(error @ ProbeError::Header(_)) => {
                 tracing::debug!(index, error = %describe_error(&error), "read the size of a page");
                 None
             }
-            Err(error @ StreamProbeError::Read(_)) => return Err(error),
+            Err(error @ (ProbeError::Read(_) | ProbeError::Archive(_))) => return Err(error),
         };
         *seen = true;
         self.remaining -= 1;
@@ -287,14 +337,16 @@ impl SizeProbe {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum StreamProbeError {
+enum ProbeError {
+    #[error("read the page from its archive")]
+    Archive(#[from] FormatError),
     #[error("read the page's header bytes")]
     Read(#[from] io::Error),
     #[error("find dimensions in the page's header")]
     Header(#[from] ImagingError),
 }
 
-fn probe_stream(contents: &mut dyn Read) -> Result<PageDimensions, StreamProbeError> {
+fn probe_stream(contents: &mut dyn Read) -> Result<PageDimensions, ProbeError> {
     let mut bytes = Vec::new();
     (&mut *contents)
         .take(SIZE_PROBE_BYTES)
@@ -315,15 +367,12 @@ fn probe_stream(contents: &mut dyn Read) -> Result<PageDimensions, StreamProbeEr
 fn probe_size(book: &mut Book, index: usize) -> Option<PageDimensions> {
     read_size(book, index)
         .inspect_err(|error| {
-            tracing::debug!(index, error = %describe_error(error.as_ref()), "read the size of a page");
+            tracing::debug!(index, error = %describe_error(error), "read the size of a page");
         })
         .ok()
 }
 
-fn read_size(
-    book: &mut Book,
-    index: usize,
-) -> Result<PageDimensions, Box<dyn std::error::Error + Send + Sync>> {
+fn read_size(book: &mut Book, index: usize) -> Result<PageDimensions, ProbeError> {
     let start = book.read_page_start(index, SIZE_PROBE_BYTES)?;
     let size = match page_size(&start) {
         Err(ImagingError::Truncated) => page_size(&book.read_page(index)?)?,
