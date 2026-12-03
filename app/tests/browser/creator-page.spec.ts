@@ -685,7 +685,7 @@ const ANDROID_BOARD = {
   count: { y: 124, size: "14px", weight: "500" },
   barEnd: 160,
   firstCover: 168,
-  emptyColumn: { x: 24, width: 342 },
+  emptySideMargin: 24,
   emptyNote: { x: 35, width: 320 },
   buttonGlyph: 20,
   onSurface: "rgb(44, 53, 46)",
@@ -779,15 +779,34 @@ test.describe(
           .last();
       }
 
-      test("gives the heading the screen's width less 24 on each side", async ({
+      test("centres the heading at its text width until it fills the phone column", async ({
         page,
       }) => {
+        const { width: normalWidth, height } = viewportOf(page);
+        await page.setViewportSize({ width: 480, height });
         await openUnderStatusBar(page);
+        const title = emptyHeading(page);
+        const line = await title.evaluate((heading) => {
+          const range = document.createRange();
+          range.selectNodeContents(heading);
+          return {
+            width: range.getBoundingClientRect().width,
+            lines: range.getClientRects().length,
+          };
+        });
+        expect(line.lines).toBe(1);
+        const singleLine = await boxOf(title);
 
-        const heading = await boxOf(emptyHeading(page));
+        for (const width of [480, normalWidth, 320]) {
+          await page.setViewportSize({ width, height });
+          const columnWidth = width - 2 * ANDROID_BOARD.emptySideMargin;
+          const expectedWidth = Math.min(columnWidth, line.width);
+          const heading = await boxOf(title);
+          expect(heading.width).toBeCloseTo(expectedWidth, 0);
+          expect(heading.x).toBeCloseTo((width - expectedWidth) / 2, 0);
+        }
 
-        expect(heading.x).toBeCloseTo(ANDROID_BOARD.emptyColumn.x, 0);
-        expect(heading.width).toBeCloseTo(ANDROID_BOARD.emptyColumn.width, 0);
+        expect((await boxOf(title)).height).toBeGreaterThan(singleLine.height);
       });
 
       test("keeps the note to 320 wide, centred", async ({ page }) => {
