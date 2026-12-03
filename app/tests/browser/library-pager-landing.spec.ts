@@ -353,6 +353,18 @@ async function scrollLibraryTo(page: Page, top: number): Promise<void> {
   await expect.poll(() => scrolledBy(page)).toBeGreaterThan(0);
 }
 
+async function scrollDeeper(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page
+        .getByRole("main")
+        .evaluate((main) => main.scrollHeight - main.clientHeight),
+    )
+    .toBeGreaterThanOrEqual(DEEPLY_SCROLLED_PX);
+  await scrollTo(page, DEEPLY_SCROLLED_PX);
+  await expect.poll(() => scrolledBy(page)).toBe(DEEPLY_SCROLLED_PX);
+}
+
 function expectLandedWhereDrawn(recording: Recording): void {
   expect(
     jumpsAfter(lastDraggedFrame(recording), framesAfterLifting(recording)),
@@ -526,15 +538,7 @@ test.describe("landing a swipe between category tabs on a phone", () => {
     }, testInfo) => {
       skipUnlessPhone(page, testInfo.project.use.hasTouch);
       await openLibrary(page);
-      await expect
-        .poll(() =>
-          page
-            .getByRole("main")
-            .evaluate((main) => main.scrollHeight - main.clientHeight),
-        )
-        .toBeGreaterThanOrEqual(DEEPLY_SCROLLED_PX);
-      await scrollTo(page, DEEPLY_SCROLLED_PX);
-      await expect.poll(() => scrolledBy(page)).toBe(DEEPLY_SCROLLED_PX);
+      await scrollDeeper(page);
       await chooseTab(page, "Comics");
       const all = page.locator('[data-tab-page="all"]');
       await expect(all).toHaveCount(0);
@@ -555,6 +559,69 @@ test.describe("landing a swipe between category tabs on a phone", () => {
 
       await expect.poll(() => scrolledBy(page)).toBe(DEEPLY_SCROLLED_PX);
     });
+  });
+
+  test.describe("returning to a tab whose first batch is already visible", () => {
+    const counts: HeldReads = { isHolding: false, waiting: [] };
+    const moreSeries: HeldReads = { isHolding: false, waiting: [] };
+    const backend = backendWith(BOTH_LONG, { showsContinueRow: false });
+    test.use({
+      backend: {
+        ...backend,
+        librarySeriesCount: async (filter) => {
+          await answerOnceReleased(counts);
+          return backend.librarySeriesCount(filter);
+        },
+        librarySeries: async (after, listing) => {
+          if (after !== null) {
+            await answerOnceReleased(moreSeries);
+          }
+          return backend.librarySeries(after, listing);
+        },
+      },
+    });
+
+    for (const scrollsWhileWaiting of [false, true]) {
+      const outcome = scrollsWhileWaiting
+        ? "lets a person scroll while waiting for the remaining series"
+        : "restores the deeper place when the remaining series arrive";
+      test(outcome, async ({ page, browserName }, testInfo) => {
+        skipUnlessPhone(page, testInfo.project.use.hasTouch);
+        releaseEvery(counts);
+        releaseEvery(moreSeries);
+        await openLibrary(page);
+        await scrollDeeper(page);
+        await chooseTab(page, "Comics");
+        const all = page.locator('[data-tab-page="all"]');
+        await expect(all).toHaveCount(0);
+        counts.isHolding = true;
+        moreSeries.isHolding = true;
+        await chooseTab(page, "Manga");
+        await expect.poll(() => counts.waiting.length).toBeGreaterThan(0);
+        await expect(all.locator("a[href^='/series/']").first()).toBeAttached();
+
+        const finger = await fingerDown(page, browserName);
+        await finger.to(SWIPE_PX);
+        await drewTwoFrames(page);
+        await finger.release();
+        await expectChosen(page, "All");
+        await expect.poll(() => moreSeries.waiting.length).toBeGreaterThan(0);
+        if (scrollsWhileWaiting) {
+          await page.getByRole("main").dispatchEvent("wheel");
+          await scrollTo(page, 0);
+        }
+        releaseEvery(counts);
+        releaseEvery(moreSeries);
+
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await drewTwoFrames(page);
+        await expect
+          .poll(() => scrolledBy(page))
+          .toBe(scrollsWhileWaiting ? 0 : DEEPLY_SCROLLED_PX);
+      });
+    }
   });
 
   test.describe("with the Continue reading row on", () => {

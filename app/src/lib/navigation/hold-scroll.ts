@@ -41,14 +41,22 @@ function holdWhileContentResizes(
   return stop;
 }
 
+interface HeldScrollTarget {
+  readonly top: number;
+  readonly isFinal: boolean;
+}
+
 export function holdScrollTop(
   screen: HTMLElement,
-  landingTop: number | (() => number),
+  landingTop: number | (() => HeldScrollTarget),
 ): () => void {
   return holdWhileContentResizes(screen, (stop) => {
-    const top = typeof landingTop === "number" ? landingTop : landingTop();
+    const { top, isFinal } =
+      typeof landingTop === "number"
+        ? { top: landingTop, isFinal: true }
+        : landingTop();
     screen.scrollTop = top;
-    if (screen.scrollTop >= top - SCROLL_SLACK_PX) {
+    if (isFinal && screen.scrollTop >= top - SCROLL_SLACK_PX) {
       stop();
     }
   });

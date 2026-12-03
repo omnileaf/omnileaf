@@ -1056,29 +1056,32 @@
         chosenTabKey,
         Math.max(0, main.scrollTop - pagerPlace.topNow()),
       );
+      previewedLoading = pages.held.find(
+        ({ key, page }) =>
+          key === chosen && page.series.list.kind === "loading",
+      )?.page;
     }
-    const wasDrawn =
-      pagerPlace.heightOf(chosen) !== undefined &&
-      pages.held.some(
-        ({ key, page }) => key === chosen && page.series.list.kind === "loaded",
-      );
+    const isSameTab = chosenTabKey === chosen;
     const leavingList = library.list;
     tab.choose(chosen);
     void tick().then(() => {
       if (chosenTabKey === chosen) {
         stopHoldingScroll = holdScrollTop(main, () => {
           const current = library.list;
-          const canClamp =
-            wasDrawn ||
-            (current !== leavingList &&
-              current.kind === "loaded" &&
-              current.isComplete);
-          return pages.scroll.landingTop(chosen, {
+          const hasArrived =
+            current.kind === "loaded" && (isSameTab || current !== leavingList);
+          const landing = pages.scroll.landing(chosen, {
             top: pagerPlace.topNow(),
             room: pagerPlace.room,
-            pageHeight: canClamp ? pagerPlace.heightNow(chosen) : undefined,
-            isEmpty: emptyCause !== undefined,
+            pageHeight: hasArrived ? pagerPlace.heightNow(chosen) : undefined,
+            isEmpty: emptyCause !== undefined || current.kind === "failed",
           });
+          return {
+            top: landing.top,
+            isFinal:
+              current.kind === "failed" ||
+              (hasArrived && (current.isComplete || landing.reachesSavedPlace)),
+          };
         });
       }
     });
@@ -1785,12 +1788,12 @@
                 {@const cause = emptyCauseOn(slot.key)}
                 {@const landingTop = isChosen
                   ? 0
-                  : pages.scroll.landingTop(slot.key, {
+                  : pages.scroll.landing(slot.key, {
                       top: pagerPlace.top,
                       room: pagerPlace.room,
                       pageHeight: pagerPlace.heightOf(slot.key),
                       isEmpty: cause !== undefined,
-                    })}
+                    }).top}
                 <div
                   inert={!isChosen}
                   aria-hidden={isChosen ? undefined : "true"}

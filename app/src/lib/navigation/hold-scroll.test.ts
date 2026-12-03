@@ -170,11 +170,11 @@ test("brings back the link left, not the same link in an inert part of the scree
 
 test("reaches the current target when content becomes tall enough to scroll again", async () => {
   const { screen, upperGap } = screenShowingSeriesTwice();
-  let target = SHOWN_LOWER_LINK_AT;
+  let target = { top: 0, isFinal: false };
   upperGap.style.height = "0px";
   stops.push(holdScrollTop(screen, () => target));
 
-  target = SCROLLED_ELSEWHERE_TO;
+  target = { top: SCROLLED_ELSEWHERE_TO, isFinal: true };
   upperGap.style.height = `${String(GAP_PX)}px`;
 
   await expect.poll(() => screen.scrollTop).toBe(SCROLLED_ELSEWHERE_TO);

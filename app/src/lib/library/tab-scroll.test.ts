@@ -29,26 +29,29 @@ test("lands a tab left at its place that far below the covers' top", () => {
   const scroll = new TabScroll();
   scroll.remember("manga", 640);
 
-  expect(scroll.landingTop("manga", LANDING)).toBe(820);
+  expect(scroll.landing("manga", LANDING).top).toBe(820);
 });
 
 test("lands a tab nobody scrolled at the very top, above the covers", () => {
-  expect(new TabScroll().landingTop("manga", LANDING)).toBe(0);
+  expect(new TabScroll().landing("manga", LANDING).top).toBe(0);
 });
 
 test("clamps a saved place to the bottom when the page has shrunk", () => {
   const scroll = new TabScroll();
   scroll.remember("manga", 640);
 
-  expect(scroll.landingTop("manga", { ...LANDING, pageHeight: 840 })).toBe(280);
+  expect(scroll.landing("manga", { ...LANDING, pageHeight: 840 })).toEqual({
+    top: 280,
+    reachesSavedPlace: false,
+  });
 });
 
 test("lands short and empty pages at the very top", () => {
   const scroll = new TabScroll();
   scroll.remember("manga", 640);
 
-  expect(scroll.landingTop("manga", { ...LANDING, pageHeight: 400 })).toBe(0);
-  expect(scroll.landingTop("manga", { ...LANDING, isEmpty: true })).toBe(0);
+  expect(scroll.landing("manga", { ...LANDING, pageHeight: 400 }).top).toBe(0);
+  expect(scroll.landing("manga", { ...LANDING, isEmpty: true }).top).toBe(0);
 });
 
 test("aims for the kept place before there is a page to measure", () => {
@@ -56,6 +59,6 @@ test("aims for the kept place before there is a page to measure", () => {
   scroll.remember("manga", 640);
 
   expect(
-    scroll.landingTop("manga", { ...LANDING, pageHeight: undefined }),
+    scroll.landing("manga", { ...LANDING, pageHeight: undefined }).top,
   ).toBe(820);
 });
