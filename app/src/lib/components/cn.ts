@@ -260,7 +260,6 @@ export const TOKEN_THEME = {
     "android-problem-foot",
     "android-problem-gap",
     "android-settings-list",
-    "android-snackbar-room",
     "android-summary-field",
     "app-icon",
     "app-shortcuts",
