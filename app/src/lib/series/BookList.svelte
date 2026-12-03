@@ -343,6 +343,22 @@
     swipe.cancelled();
   }
 
+  function movePress(event: PointerEvent): void {
+    if (phone !== undefined) {
+      longPress.moved(event, crossesRowSwipeSlop);
+    }
+  }
+
+  function beginSelectionPress(event: PointerEvent): void {
+    longPress.pressed(event);
+  }
+
+  function preventCheckboxSpaceClick(event: KeyboardEvent): void {
+    if (event.key === " ") {
+      event.preventDefault();
+    }
+  }
+
   function cancelPress(event: PointerEvent): void {
     longPress.released(event);
     if (ownsSwipe(event)) {
@@ -377,7 +393,15 @@
       class={["cursor-pointer", phone.pickedRow]}
     >
       {#snippet child({ props })}
-        <label {...props}>
+        <label
+          {...props}
+          {@attach longPress.watchTarget}
+          onpointerdown={beginSelectionPress}
+          onpointermove={movePress}
+          onpointerup={cancelPress}
+          onpointercancel={cancelPress}
+          onpointerleave={cancelPress}
+        >
           <span class={phone.checkTarget}>
             <Checkbox
               bind:checked={
@@ -390,6 +414,7 @@
                 }
               }
               aria-label={m.series_select_book({ title: book.title })}
+              onkeyup={preventCheckboxSpaceClick}
               class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
             />
           </span>
@@ -530,11 +555,9 @@
           });
         }}
         onpointermove={(event) => {
-          if (phone !== undefined) {
-            longPress.moved(event, crossesRowSwipeSlop);
-          }
-          if (ownsSwipe(event) && swipe.moved(event) && phone === undefined) {
-            longPress.released(event);
+          movePress(event);
+          if (ownsSwipe(event) && swipe.moved(event)) {
+            longPress.dragged(event);
           }
         }}
         onpointerupcapture={(event) => {
@@ -558,6 +581,7 @@
                   actPastOpenPx: ACT_PAST_OPEN_PX,
                 }
               : undefined,
+            "handledByCaller",
           );
           swiped(book, outcome);
           if (outcome.kind === "reveal" && swipeOpening === "fitted") {

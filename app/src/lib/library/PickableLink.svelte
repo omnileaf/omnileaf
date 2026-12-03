@@ -20,6 +20,7 @@
     focusRing = FOCUS_RING,
     picksOnClick = false,
     crossesHoldSlop,
+    isInactive = false,
     children,
     onpointerdown,
     onpointermove,
@@ -39,12 +40,29 @@
     focusRing?: string | undefined;
     picksOnClick?: boolean;
     crossesHoldSlop?: ((travel: number) => boolean) | undefined;
+    isInactive?: boolean;
     children: Snippet;
   } = $props();
 
   const longPress = new LongPress();
   let element: HTMLElement | undefined = $state();
   const choosesOnClick = $derived(picksOnClick && selection !== undefined);
+
+  $effect(() => {
+    if (isInactive) {
+      longPress.released();
+    }
+  });
+
+  function movePress(event: PointerEvent): void {
+    if (crossesHoldSlop !== undefined) {
+      longPress.moved(event, crossesHoldSlop);
+    }
+  }
+
+  function releasePress(event: PointerEvent): void {
+    longPress.released(event);
+  }
 
   function isPlainPointerClick(event: MouseEvent): boolean {
     return (
@@ -127,6 +145,7 @@
 
 {#if selection?.isSelecting === true}
   <button
+    {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
     type="button"
@@ -136,7 +155,14 @@
     class={["text-start inline-full", focusRing, className]}
     onpointerdown={(event) => {
       longPress.pointerWentDown(event);
+      if (crossesHoldSlop !== undefined) {
+        longPress.pressed(event);
+      }
     }}
+    onpointermove={movePress}
+    onpointerup={releasePress}
+    onpointercancel={releasePress}
+    onpointerleave={releasePress}
     onclick={(event) => {
       longPress.clicked(event);
       if (!event.defaultPrevented) {
@@ -165,9 +191,7 @@
     }}
     onpointermove={(event) => {
       onpointermove?.(event);
-      if (crossesHoldSlop !== undefined) {
-        longPress.moved(event, crossesHoldSlop);
-      }
+      movePress(event);
     }}
     onpointerup={(event) => {
       onpointerup?.(event);

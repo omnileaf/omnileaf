@@ -49,6 +49,7 @@ import {
   type Point,
   POINTER_TOUCH,
   type TouchTarget,
+  tapWithVerticalExcursion,
   watchTrustedTouchEndings,
 } from "./touch-finger.ts";
 
@@ -597,6 +598,86 @@ test.describe("touching a Library cover on a phone", { tag: "@native" }, () => {
     await expect(page).toHaveURL(library);
     await link.tap();
     await expect(page).toHaveURL(/\/series\//);
+  });
+
+  test("keeps the Library when WebKit ends a cover drag with a compatibility click", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "webkit", "WebKit's touch click");
+    await openLibraryWithClockPaused(page);
+    const library = page.url();
+    const link = coverLink(page);
+
+    await tapWithVerticalExcursion(link, PAST_PAGER_SLOP_PX);
+    await page.clock.resume();
+    await framesPassed(page);
+
+    await expectChosen(page, "All");
+    await expect(page).toHaveURL(library);
+    await link.tap();
+    await expect(page).toHaveURL(/\/series\//);
+  });
+
+  test("does not resume a cover hold when the keyboard leaves and returns to its tab", async ({
+    page,
+  }) => {
+    await openLibraryWithClockPaused(page);
+    const target = await coverLink(page).elementHandle();
+    await beginDrag(page, coverLink(page));
+
+    await chosenTab(page, "Manga").focus();
+    await page.keyboard.press("Enter");
+    await expectChosen(page, "Manga");
+    expect(
+      await target.evaluate(
+        (cover) => cover.isConnected && cover.closest("[inert]") !== null,
+      ),
+    ).toBe(true);
+    await chosenTab(page, "All").focus();
+    await page.keyboard.press("Enter");
+    await expectChosen(page, "All");
+    expect(
+      await target.evaluate(
+        (cover) => cover.isConnected && cover.closest("[inert]") === null,
+      ),
+    ).toBe(true);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+  });
+
+  test("leaves a second cover unchecked after a vertical drag during selection", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "trusted touch movement");
+    await openLibraryWithClockPaused(page);
+    await coverLink(page).focus();
+    await page.keyboard.press("Space");
+    const choices = seriesList(page).getByRole("checkbox");
+    const unchecked = choices.nth(2);
+    const touchEndings = await watchTrustedTouchEndings(page);
+    const drag = await fingerOn(
+      page,
+      browserName,
+      (await spotInside(page, unchecked)).at,
+      { steps: 1 },
+    );
+
+    await drag.to(0, PAST_PAGER_SLOP_PX);
+    await drag.to(0, 0);
+    await drag.release();
+    await page.clock.resume();
+    await framesPassed(page);
+
+    expect(await touchEndings()).toEqual(["click"]);
+    await expect(unchecked).not.toBeChecked();
+    await unchecked.tap();
+    await expect(unchecked).toBeChecked();
+    await unchecked.focus();
+    await page.keyboard.press("Space");
+    await expect(unchecked).not.toBeChecked();
   });
 
   for (const destination of [

@@ -21,6 +21,7 @@ import {
   dispatchedFinger,
   fingerOn as touchFingerOn,
   POINTER_TOUCH,
+  tapWithVerticalExcursion,
   watchTrustedTouchEndings,
 } from "./touch-finger.ts";
 
@@ -884,6 +885,85 @@ test.describe(
       await link.focus();
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/read\//);
+    });
+
+    test("keeps the series when WebKit ends a book drag with a compatibility click", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "WebKit's touch click");
+      await openSeriesWithClockPaused(page);
+      const series = page.url();
+      const link = plateRows(page).nth(2).getByRole("link");
+
+      await tapWithVerticalExcursion(link, PAST_ROW_SLOP_PX);
+      await page.clock.resume();
+      await framesPassed(page);
+
+      await expect(link).toBeVisible();
+      await expect(page).toHaveURL(series);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/read\//);
+    });
+
+    test("leaves a second book unchecked after a vertical drag during selection", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "trusted touch movement");
+      await openSeriesWithClockPaused(page);
+      await hold(page, bookRows(page).getByText(shelf.titleOf(1)));
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+      const unchecked = bookCheckbox(page, 2);
+      const touchEndings = await watchTrustedTouchEndings(page);
+      const drag = await devToolsFinger(page, await centreOf(unchecked), {
+        steps: 1,
+      });
+
+      await drag.to(0, PAST_ROW_SLOP_PX);
+      await drag.to(0, 0);
+      await drag.release();
+      await page.clock.resume();
+      await framesPassed(page);
+
+      expect(await touchEndings()).toEqual(["click"]);
+      await expect(unchecked).not.toBeChecked();
+      await unchecked.tap();
+      await expect(unchecked).toBeChecked();
+      await unchecked.focus();
+      await expect(unchecked).toBeFocused();
+      await unchecked.press("Space");
+      await expect(unchecked).not.toBeChecked();
+      await unchecked.dispatchEvent("click", { detail: 0 });
+      await expect(unchecked).toBeChecked();
+    });
+
+    test("opens the next book on the first mouse click after an abandoned row swipe", async ({
+      page,
+      platform,
+      browserName,
+    }) => {
+      await openSeriesWithClockPaused(page);
+      const first = plateRows(page).nth(2).getByRole("link");
+      const next = plateRows(page).nth(3).getByRole("link");
+      const drag = await touchFingerOn(
+        page,
+        browserName,
+        await centreOf(first),
+        { steps: 1 },
+      );
+
+      await drag.to(PAST_ROW_SLOP_PX);
+      await drag.to(0);
+      await drag.release();
+      if (platform === "ios") {
+        await first.dispatchEvent("click", { detail: 1 });
+      }
+      await page.clock.resume();
+      await next.click();
+
+      await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(3)}$`));
     });
 
     test("does not apply a pending hold when a list filter removes its book row", async ({

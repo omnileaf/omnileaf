@@ -89,6 +89,7 @@
     usesStandIns,
     menu,
     adultTreatment = "show",
+    isInactive = false,
   }: {
     series: readonly LibrarySeries[];
     isComplete: boolean;
@@ -101,6 +102,7 @@
     usesStandIns: boolean;
     menu?: SeriesMenuActions;
     adultTreatment?: AdultTreatment;
+    isInactive?: boolean;
   } = $props();
 
   interface DisplayLayout {
@@ -122,9 +124,12 @@
   const width = new WindowWidth();
   const stack = $derived(view.stacksSeriesCovers ? tile.stack : null);
   const rowLook = $derived(listRowLook(platform, width.current));
-  const crossesHoldSlop = $derived(
-    isPhone(platform, width.current) ? crossesTabSwipeSlop : undefined,
-  );
+  const coverPress = $derived({
+    isInactive,
+    crossesHoldSlop: isPhone(platform, width.current)
+      ? crossesTabSwipeSlop
+      : undefined,
+  });
   const isIosPhone = $derived(
     platform === "ios" && isPhone(platform, width.current),
   );
@@ -416,7 +421,7 @@
     >
       {#snippet child({ props })}
         <SeriesLink
-          {crossesHoldSlop}
+          {...coverPress}
           {...props}
           {...revealing(one, shown.title)}
           id={one.id}
@@ -531,7 +536,7 @@
     data-series-id={one.id}
   >
     <SeriesLink
-      {crossesHoldSlop}
+      {...coverPress}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
@@ -628,7 +633,7 @@
     data-series-id={one.id}
   >
     <SeriesLink
-      {crossesHoldSlop}
+      {...coverPress}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
@@ -696,7 +701,7 @@
       ]}
     >
       <SeriesLink
-        {crossesHoldSlop}
+        {...coverPress}
         {...revealing(one, shown.title)}
         id={one.id}
         title={shown.title}
@@ -752,7 +757,7 @@
     {@const away = isAway(one)}
     <div class={rowLook.row} data-series-id={one.id}>
       <SeriesLink
-        {crossesHoldSlop}
+        {...coverPress}
         {...revealing(one, shown.title)}
         id={one.id}
         isOpenable={!away}

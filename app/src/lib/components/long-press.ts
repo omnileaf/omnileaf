@@ -2,23 +2,39 @@ import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 
 interface PointerOnTarget {
   readonly pointerId: number;
+  readonly pointerType: string;
   readonly target: Element | undefined;
 }
 
 interface Hold extends PointerOnTarget {
   readonly x: number;
   readonly y: number;
-  readonly timer: ReturnType<typeof setTimeout>;
+  readonly timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 type SuppressedClick =
-  | { readonly kind: "held"; readonly pointerId: number }
+  | (Omit<PointerOnTarget, "target"> & { readonly kind: "held" })
   | (PointerOnTarget & { readonly kind: "dragged"; readonly lifted: boolean });
 
 function coalescedMoves(event: {
   getCoalescedEvents?(): PointerEvent[];
 }): readonly PointerEvent[] {
   return event.getCoalescedEvents?.() ?? [];
+}
+
+/** WebKit can report a touch's compatibility click with a mouse pointer ID. */
+function isTouchCompatibilityClick(
+  event: PointerEvent,
+  press: SuppressedClick,
+): boolean {
+  return (
+    press.pointerType === "touch" &&
+    event.pointerType === "mouse" &&
+    (press.kind === "held" ||
+      (press.lifted &&
+        event.target instanceof Node &&
+        press.target?.contains(event.target) === true))
+  );
 }
 
 export class LongPress {
@@ -60,7 +76,7 @@ export class LongPress {
     );
   }
 
-  pressed(event: PointerEvent, onHeld: () => void): void {
+  pressed(event: PointerEvent, onHeld?: () => void): void {
     if (
       event.pointerType === "mouse" ||
       this.#holding !== undefined ||
@@ -68,26 +84,38 @@ export class LongPress {
     ) {
       return;
     }
-    const pointerId = event.pointerId;
+    const { pointerId, pointerType } = event;
     const target =
       event.currentTarget instanceof Element ? event.currentTarget : undefined;
     this.#holding = {
       pointerId,
+      pointerType,
       target,
       x: event.clientX,
       y: event.clientY,
-      timer: setTimeout(() => {
-        this.#holding = undefined;
-        if (
-          target !== undefined &&
-          (!target.isConnected || target.closest("[inert]") !== null)
-        ) {
-          return;
-        }
-        this.#suppressedClick = { kind: "held", pointerId };
-        onHeld();
-      }, this.heldMs()),
+      timer:
+        onHeld === undefined
+          ? undefined
+          : this.#startHold({ pointerId, pointerType, target }, onHeld),
     };
+  }
+
+  #startHold(
+    press: PointerOnTarget,
+    onHeld: () => void,
+  ): ReturnType<typeof setTimeout> {
+    return setTimeout(() => {
+      this.#holding = undefined;
+      const { pointerId, pointerType, target } = press;
+      if (
+        target !== undefined &&
+        (!target.isConnected || target.closest("[inert]") !== null)
+      ) {
+        return;
+      }
+      this.#suppressedClick = { kind: "held", pointerId, pointerType };
+      onHeld();
+    }, this.heldMs());
   }
 
   moved(event: PointerEvent, crossesSlop: (travel: number) => boolean): void {
@@ -103,14 +131,23 @@ export class LongPress {
         ),
       );
     if (isPastSlop(event) || coalescedMoves(event).some(isPastSlop)) {
-      this.released();
-      this.#suppressedClick = {
-        kind: "dragged",
-        pointerId: hold.pointerId,
-        target: hold.target,
-        lifted: false,
-      };
+      this.dragged(event);
     }
+  }
+
+  dragged(event: PointerEvent): void {
+    const hold = this.#holding;
+    if (hold?.pointerId !== event.pointerId) {
+      return;
+    }
+    this.released();
+    this.#suppressedClick = {
+      kind: "dragged",
+      pointerId: hold.pointerId,
+      pointerType: hold.pointerType,
+      target: hold.target,
+      lifted: false,
+    };
   }
 
   released(event?: PointerEvent): void {
@@ -144,7 +181,8 @@ export class LongPress {
     if (
       suppressed === undefined ||
       (event instanceof PointerEvent &&
-        event.pointerId !== suppressed.pointerId)
+        event.pointerId !== suppressed.pointerId &&
+        !isTouchCompatibilityClick(event, suppressed))
     ) {
       return;
     }
