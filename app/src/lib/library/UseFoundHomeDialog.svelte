@@ -4,6 +4,7 @@
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import FolderWell from "./FolderWell.svelte";
@@ -11,11 +12,13 @@
 
   let {
     found,
+    usesStandIns = false,
     isBusy,
     onUse,
     onCancel,
   }: {
     found: FoundHome | undefined;
+    usesStandIns?: boolean;
     isBusy: boolean;
     onUse: () => void;
     onCancel: () => void;
@@ -48,7 +51,9 @@
 >
   {#if shown.current !== undefined}
     <FolderWell
-      title={shown.current.location}
+      title={usesStandIns
+        ? placeStandIn(shown.current.location)
+        : shown.current.location}
       detail={detailOf(shown.current)}
     />
     <p class="text-footnote text-muted max-medium:text-label">

@@ -14,6 +14,7 @@
   import { phoneOf } from "#lib/page/platform.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
 
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
@@ -23,6 +24,7 @@
 
   let {
     folders,
+    usesStandIns = false,
     platform,
     change,
     rowAction,
@@ -30,6 +32,7 @@
     children,
   }: {
     folders: FolderList;
+    usesStandIns?: boolean;
     platform: Platform;
     change?: Snippet<[titleId: string, pathId: string]> | undefined;
     rowAction?: Snippet<[LibraryFolder]>;
@@ -99,7 +102,7 @@
                 ? NATIVE_PLACE
                 : "font-mono text-detail wrap-anywhere text-muted"}
           >
-            {folderLocation(home, platform)}
+            {folderLocation(libraryFolderShown(home, usesStandIns), platform)}
           </code>
         </div>
         {#if platform === "android"}

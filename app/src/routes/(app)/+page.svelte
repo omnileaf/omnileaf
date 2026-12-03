@@ -1425,6 +1425,7 @@
 
 <RemoveFolderDialog
   folder={unlinking}
+  usesStandIns={screenshotMode.isOn}
   books={unlinkingBooks}
   onConfirm={(folder: LibraryFolder) => {
     void unlink(folder);

@@ -113,6 +113,13 @@ export function standInFolder(folder: LibraryFolder): LibraryFolder {
   };
 }
 
+export function libraryFolderShown(
+  folder: LibraryFolder,
+  usesStandIns: boolean,
+): LibraryFolder {
+  return usesStandIns ? standInFolder(folder) : folder;
+}
+
 export function standInMissingFolder(missing: MissingFolder): MissingFolder {
   return {
     ...missing,
