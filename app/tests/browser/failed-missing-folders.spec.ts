@@ -8,9 +8,16 @@ import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  notices,
   refused,
 } from "./failed-actions.ts";
-import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
@@ -278,6 +285,102 @@ test.describe(
         "Couldn’t sign in to Manga",
         reports,
       );
+    });
+  },
+);
+
+test.describe("signing in from Needs attention", { tag: "@native" }, () => {
+  for (const outcome of ["failed", "signedIn", "cancelled"] as const) {
+    test.describe(outcome, () => {
+      let signedInto: string | undefined;
+      test.use({
+        backend: backendMissing({
+          signInToLibraryFolder: (id) => {
+            signedInto = id;
+            return outcome;
+          },
+        }),
+      });
+
+      test(`handles a ${outcome} sign-in`, async ({ page, platform }) => {
+        test.skip(platform !== "android", "Android's Needs attention sheet");
+        signedInto = undefined;
+        missing = [
+          folderWith({ kind: "needsSignIn", share: NAS_MANGA }, "Manga"),
+        ];
+        await page.goto("/");
+        await page.getByRole("button", { name: /need.*attention/i }).click();
+        const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+
+        await sheet.getByRole("button", { name: "Sign in" }).click();
+
+        await expect.poll(() => signedInto).toBe(FOLDER_ID);
+        if (outcome === "failed") {
+          await expectOnlyTheFailureNotice(
+            page,
+            "Couldn’t sign in to Manga",
+            reports,
+          );
+        } else {
+          await framesPassed(page);
+          await expect(notices(page)).toHaveCount(0);
+          expect(reports.offered).toEqual([]);
+        }
+      });
+    });
+  }
+});
+
+test.describe(
+  "when Screenshot mode turns on during a folder repair",
+  { tag: "@native" },
+  () => {
+    let attempted: string | undefined;
+    let letGo: () => void;
+    let pending: Promise<void>;
+
+    const backend = backendMissing({
+      rescanLibraryFolder: async (id) => {
+        attempted = id;
+        await pending;
+        return refused();
+      },
+    });
+    test.use({ backend });
+
+    test.beforeEach(() => {
+      attempted = undefined;
+      pending = new Promise((resolve) => {
+        letGo = resolve;
+      });
+    });
+
+    test("masks a failed Needs attention rescan when it arrives", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's Needs attention sheet");
+      missing = [
+        folderWith({ kind: "needsMounting", share: NAS_MANGA }, "Manga"),
+      ];
+      await page.goto("/");
+      await page.getByRole("button", { name: /need.*attention/i }).click();
+      const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+
+      await sheet.getByRole("button", { name: "Try again" }).click();
+      await expect.poll(() => attempted).toBe(FOLDER_ID);
+      await page.keyboard.press("Control+Shift+H");
+      const mode = notices(page).filter({ hasText: "Screenshot mode is on" });
+      await mode.getByRole("button", { name: "Dismiss" }).click();
+      letGo();
+
+      await expect(
+        notices(page).filter({ hasText: /Couldn't rescan Folder \d+/u }),
+      ).toHaveCount(1);
+      await expect(
+        notices(page).filter({ hasText: "Couldn't rescan Manga" }),
+      ).toHaveCount(0);
+      expect(reports.offered).toEqual([]);
     });
   },
 );

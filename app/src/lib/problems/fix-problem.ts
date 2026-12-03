@@ -4,9 +4,14 @@ import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
 import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
 import { shownFolderName } from "#lib/library/shown-folder-name.ts";
-import { noticeIfFailed, type Outcome } from "#lib/notices/notice-failure.ts";
+import {
+  noticeFailure,
+  noticeIfFailed,
+  type Outcome,
+} from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { ScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
 import type { Problem } from "./needs-attention.svelte";
 
@@ -14,14 +19,19 @@ export async function fixProblem(
   problem: Problem,
   finder: Pick<FolderFinder, "find">,
   notices: Pick<Notices, "show">,
-  usesStandIns: boolean,
+  screenshotMode: Pick<ScreenshotMode, "isOn">,
 ): Promise<void> {
   if (problem.kind === "lowSpace") {
     await goto(resolve("/(app)/settings/storage"));
     return;
   }
   const fixed = await fixFolder(problem.missing, finder);
-  noticeIfFailed(notices, fixed, notFixedWords(problem.missing, usesStandIns));
+  const title = notFixedWords(problem.missing, screenshotMode.isOn);
+  if (fixed.status === "failed") {
+    noticeFailure(notices, title);
+  } else {
+    noticeIfFailed(notices, fixed, title);
+  }
 }
 
 export function notFixedWords(
@@ -34,17 +44,21 @@ export function notFixedWords(
     : m.library_rescan_failed({ name });
 }
 
-function fixFolder(
+async function fixFolder(
   missing: MissingFolder,
   finder: Pick<FolderFinder, "find">,
-): Promise<Outcome> {
+): Promise<Outcome | { readonly status: "failed" }> {
   switch (missing.problem.kind) {
-    case "needsSignIn":
-      return commands.signInToLibraryFolder(missing.folder.id);
+    case "needsSignIn": {
+      const signedIn = await commands.signInToLibraryFolder(missing.folder.id);
+      return signedIn.status === "ok" && signedIn.data === "failed"
+        ? { status: "failed" }
+        : signedIn;
+    }
     case "needsMounting":
       return rescanFolderReportingFailure(missing.folder.id);
     default:
       finder.find(missing);
-      return Promise.resolve({ status: "ok" });
+      return { status: "ok" };
   }
 }

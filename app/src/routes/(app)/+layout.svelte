@@ -203,8 +203,8 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem, folderFinder, notices, screenshotMode.isOn).then(
-      () => needsAttention.gather(),
+    void fixProblem(problem, folderFinder, notices, screenshotMode).then(() =>
+      needsAttention.gather(),
     );
   }
 
