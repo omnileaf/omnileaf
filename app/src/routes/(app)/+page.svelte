@@ -652,6 +652,10 @@
       }),
     ),
   );
+  function emptyCauseOn(key: string): EmptyCause | undefined {
+    return key === chosenTabKey ? emptyCause : besideCauses.get(key);
+  }
+
   const isEmpty = $derived(emptyCause?.kind === "library");
   const libraryView = $derived(
     view.reading.kind === "read" ? view.reading.value : undefined,
@@ -717,9 +721,21 @@
       (loaded.series.items.length > 0 ||
         (emptyCause !== undefined && keepsListChrome(emptyCause))),
   );
-  const followsContinueRow = $derived(
-    loaded?.view.showsContinueRow === true && !isEmpty,
-  );
+  const tabsWithContinue = $derived.by(() => {
+    if (loaded?.view.showsContinueRow !== true || isEmpty) {
+      return [];
+    }
+    const drawn = isPaging
+      ? pagerSlots
+      : [{ key: chosenTabKey, page: chosenPage }];
+    return drawn
+      .filter(
+        ({ key, page }) =>
+          page.series.list.kind === "loaded" && emptyCauseOn(key) === undefined,
+      )
+      .map(({ key }) => key);
+  });
+  const followsContinueRow = $derived(tabsWithContinue.length > 0);
   $effect(() => {
     if (!followsContinueRow) {
       return undefined;
@@ -1728,7 +1744,7 @@
         onDismissed={returnFocusFromNotice}
       />
       {#if loaded !== undefined}
-        {#if loaded.view.showsContinueRow && emptyCause === undefined && !isPaging}
+        {#if !isPaging && tabsWithContinue.includes(chosenTabKey)}
           {@render continueRow()}
         {/if}
         <div
@@ -1752,9 +1768,7 @@
             {#if isPaging}
               {#each pagerSlots as slot (slot.key)}
                 {@const isChosen = slot.offset === 0}
-                {@const cause = isChosen
-                  ? emptyCause
-                  : besideCauses.get(slot.key)}
+                {@const cause = emptyCauseOn(slot.key)}
                 <div
                   inert={!isChosen}
                   aria-hidden={isChosen ? undefined : "true"}
@@ -1783,7 +1797,7 @@
                       {#if cause !== undefined}
                         {@render tabEmptyState(cause)}
                       {:else}
-                        {#if loaded.view.showsContinueRow}
+                        {#if tabsWithContinue.includes(slot.key)}
                           {@render continueRow()}
                         {/if}
                         <div class={coversGap}>
