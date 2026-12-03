@@ -418,7 +418,7 @@ test.describe("removing books that the core refuses to remove", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't remove them. Try again.",
+      "Couldn't remove it. Try again.",
       reports,
     );
   });
