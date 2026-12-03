@@ -114,6 +114,19 @@ impl Book {
         }
     }
 
+    #[must_use]
+    pub fn is_solid_seven_zip(&self) -> bool {
+        matches!(self, Self::SevenZip(book) if book.is_solid())
+    }
+
+    #[must_use]
+    pub fn solid_page_scan(&self) -> Option<SevenZipBook> {
+        match self {
+            Self::SevenZip(book) if book.is_solid() => Some(book.fork()),
+            _ => None,
+        }
+    }
+
     pub fn read_every_page(
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,
