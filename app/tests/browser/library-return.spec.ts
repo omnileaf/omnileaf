@@ -765,18 +765,21 @@ test.describe(
   { tag: "@native" },
   () => {
     const sample = freshSampleLibraryOn("ios");
+    const reads: HeldReads = { isHolding: false, waiting: [] };
 
     test.use({
-      backend: answeringLikeAPhone(
-        withSeriesChangedOnceAsked({
-          ...sample.backend,
-          watchBackSwipes: backSwipes.watch,
-        }),
-      ),
+      backend: {
+        ...answeringOnceReleased(
+          reads,
+          withSeriesChangedOnceAsked(sample.backend),
+        ),
+        watchBackSwipes: backSwipes.watch,
+      },
     });
 
     test.beforeEach(async ({ platform, page }) => {
       test.skip(platform !== "ios", "the iPhone's own swipe back");
+      releaseEvery(reads);
       sample.startAfresh();
       seriesChange = undefined;
       backSwipes.forget();
@@ -791,8 +794,11 @@ test.describe(
           page,
           change,
           async (shown) => {
+            reads.isHolding = true;
             await startRecordingFrames(shown);
             await swipeBackOnAnIphone();
+            await waitForShownFrames(shown, HELD_FRAMES);
+            releaseEvery(reads);
             return framesOnceShown(await framesUntilAtRest(shown));
           },
         );
