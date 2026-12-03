@@ -451,7 +451,7 @@ test("says a series isn't in the library once it has gone", async ({
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "This series isn't in your library",
+      name: "This series isn’t in your library",
     }),
   ).toBeVisible();
 });
@@ -864,7 +864,7 @@ test.describe("when part of a filtered selection cannot be bookmarked", () => {
     const warning = page
       .getByRole("region", { name: /^Notifications/ })
       .getByRole("listitem")
-      .filter({ hasText: "Couldn't keep the bookmark" });
+      .filter({ hasText: "Couldn’t keep the bookmark" });
     await expect(warning).toBeVisible();
     await expectPicked(page, 2);
     expect([shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)]).toEqual([
@@ -1426,7 +1426,7 @@ test.describe("when marking books fails", () => {
       .click();
 
     await expect(
-      page.getByRole("main").getByText("Couldn't mark those books. Try again."),
+      page.getByRole("main").getByText("Couldn’t mark those books. Try again."),
     ).toBeVisible();
     await framesPassed(page);
     expect(reported).toEqual([]);

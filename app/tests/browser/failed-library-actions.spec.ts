@@ -58,7 +58,7 @@ test.describe("series marked read, when the Undo is refused", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't undo. Try again.",
+      "Couldn’t undo. Try again.",
       reports,
     );
   });

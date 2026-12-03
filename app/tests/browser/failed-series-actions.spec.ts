@@ -139,7 +139,7 @@ test.describe("saving details that the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't save the details. Try again.",
+      "Couldn’t save the details. Try again.",
       reports,
     );
     await expect(title).toHaveValue("The Harbour Gate");
@@ -157,7 +157,7 @@ test.describe("opening details the core can't read", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't open the details. Try again.",
+      "Couldn’t open the details. Try again.",
       reports,
     );
   });
@@ -180,7 +180,7 @@ test.describe("changing labels that the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't change the categories and tags",
+      "Couldn’t change the categories and tags",
       reports,
     );
   });
@@ -214,7 +214,7 @@ test.describe("labels the core can't read", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't change the categories and tags",
+      "Couldn’t change the categories and tags",
       reports,
     );
     await expect(
@@ -239,7 +239,7 @@ test.describe("marking every book when the books can't be read", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't mark those books. Try again.",
+      "Couldn’t mark those books. Try again.",
       reports,
     );
   });
@@ -273,7 +273,7 @@ test.describe(
 
       await expectOnlyTheFailureNotice(
         page,
-        "Couldn't check the folder. Try again.",
+        "Couldn’t check the folder. Try again.",
         reports,
       );
     });
@@ -313,7 +313,7 @@ test.describe("saved details whose Undo the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't undo. Try again.",
+      "Couldn’t undo. Try again.",
       reports,
     );
   });
@@ -337,7 +337,7 @@ test.describe("a series with no books, when the core can't rescan", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't rescan your library. Try again.",
+      "Couldn’t rescan your library. Try again.",
       reports,
     );
   });
@@ -390,7 +390,7 @@ test.describe("a series with no books, when the scan reports folder outcomes", (
         await page.getByRole("button", { name: "Rescan the folder" }).click();
 
         await expect.poll(() => called).toBe(true);
-        const failure = "Couldn't rescan your library. Try again.";
+        const failure = "Couldn’t rescan your library. Try again.";
         if (fails) {
           await expectOnlyTheFailureNotice(page, failure, reports);
         } else {
@@ -487,7 +487,7 @@ test.describe("removing books that the core refuses to remove", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't remove it. Try again.",
+      "Couldn’t remove it. Try again.",
       reports,
     );
   });

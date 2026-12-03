@@ -89,7 +89,7 @@ test.describe("when the series can't be read", () => {
     const alert = page.getByRole("alert");
 
     await expect(alert).toContainText(
-      "Couldn't load this series. Try again later.",
+      "Couldn’t load this series. Try again later.",
     );
     await expect(alert).toContainText("Nothing in your library has changed.");
     await expect(page.locator("[data-series-band]")).toHaveCount(0);

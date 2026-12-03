@@ -65,7 +65,7 @@ test.describe("a book the library doesn't hold", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book isn't in your library" }),
+      page.getByRole("heading", { name: "This book isn’t in your library" }),
     ).toBeFocused();
     await expect(problem(page)).toContainText(
       "It may have been removed, or the folder holding it taken out of the library.",
@@ -86,7 +86,7 @@ test.describe("a book whose file couldn't be opened", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book couldn't be opened" }),
+      page.getByRole("heading", { name: "This book couldn’t be opened" }),
     ).toBeFocused();
     await expect(
       problem(page).getByRole("link", { name: "Back to the series" }),
@@ -124,7 +124,7 @@ test.describe("a book whose file couldn't be opened", () => {
       await page.emulateMedia({ colorScheme });
       await page.goto(`/read/${BOOK_ID}`);
       await expect(
-        page.getByRole("heading", { name: "This book couldn't be opened" }),
+        page.getByRole("heading", { name: "This book couldn’t be opened" }),
       ).toBeVisible();
 
       const violations = await accessibilityViolations(page);

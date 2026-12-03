@@ -60,7 +60,7 @@ test("names each crash test by its title and the line under it", async () => {
   await expect
     .element(crashTests.nth(1))
     .toHaveAccessibleName(
-      "Throw an interface error Throws an error the interface doesn't handle; its report is offered straight away.",
+      "Throw an interface error Throws an error the interface doesn’t handle; its report is offered straight away.",
     );
   await expect
     .element(crashTests.nth(2))

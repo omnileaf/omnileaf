@@ -56,7 +56,7 @@ test.describe("a book the library doesn't hold", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book isn't in your library" }),
+      page.getByRole("heading", { name: "This book isn’t in your library" }),
     ).toBeVisible();
     await expect.poll(() => told.length).toBeGreaterThan(0);
     expect(told).not.toContain(true);

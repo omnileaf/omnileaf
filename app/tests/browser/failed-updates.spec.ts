@@ -20,7 +20,7 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 const SERIES = sampleSeries(6);
 const VERSION = "0.2.0";
 const TITLE = `Omnileaf ${VERSION} is available`;
-const NOT_KEPT = "Couldn't keep that choice. Try again.";
+const NOT_KEPT = "Couldn’t keep that choice. Try again.";
 const NEWER_SHOWN: UpdateStatus = {
   isAutomatic: true,
   release: {
@@ -123,7 +123,7 @@ test.describe("the update banner when the core refuses", () => {
     await banner(page).getByRole("button", { name: "View release" }).click();
 
     await expect(page.getByRole("alert")).toContainText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
     await framesPassed(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
@@ -143,10 +143,10 @@ test.describe("the update banner when the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't open the release page. Try again.",
+      "Couldn’t open the release page. Try again.",
       reports,
     );
-    await expect(page.getByText("Couldn't open your browser")).toHaveCount(0);
+    await expect(page.getByText("Couldn’t open your browser")).toHaveCount(0);
   });
 
   test("still reports a failure that should not happen, with no notice", async ({
@@ -165,7 +165,7 @@ test.describe("the update banner when the core refuses", () => {
       page
         .getByRole("region", { name: /^Notifications/u })
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't open" }),
+        .filter({ hasText: "Couldn’t open" }),
     ).toHaveCount(0);
   });
 });

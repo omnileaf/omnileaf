@@ -70,7 +70,7 @@
     }
   ],
   "library_series_one_shot": "One-shot",
-  "library_series_failed": "Couldn't load your library. Try again later.",
+  "library_series_failed": "Couldn’t load your library. Try again later.",
   "library_unchanged": "Nothing in your library has changed.",
   "library_try_again": "Try again",
   "library_loading": "Loading your library",
@@ -310,9 +310,9 @@
   ],
   "library_tabs_delete_kept_uncounted": "Its series stay in your library.",
   "library_tabs_deleted": "{tab} deleted",
-  "library_tabs_rename_failed": "Couldn't rename {tab}. Try again.",
-  "library_tabs_delete_failed": "Couldn't delete {tab}. Try again.",
-  "library_tabs_arrange_failed": "Couldn't change the tabs. Try again.",
+  "library_tabs_rename_failed": "Couldn’t rename {tab}. Try again.",
+  "library_tabs_delete_failed": "Couldn’t delete {tab}. Try again.",
+  "library_tabs_arrange_failed": "Couldn’t change the tabs. Try again.",
   "library_tabs_category_count": [
     {
       "declarations": [
@@ -371,7 +371,7 @@
   "library_item_counts_hint": "Next to the library title",
   "library_on_the_page": "On the library page",
   "library_continue_row": "Continue reading row",
-  "library_continue_row_hint": "Books you've started, above the library",
+  "library_continue_row_hint": "Books you’ve started, above the library",
   "library_continue_reading": "Continue reading",
   "library_continue_previous": "Previous",
   "library_continue_next": "Next",
@@ -509,10 +509,10 @@
   "library_sort_shortest_first_order": "Order: shortest first",
   "library_sort_longest_first_order": "Order: longest first",
   "library_filter_unread": "Unread",
-  "library_filter_unread_hint": "Has books you haven't read",
+  "library_filter_unread_hint": "Has books you haven’t read",
   "library_filter_started": "Started",
   "library_filter_finished": "Finished",
-  "library_filter_finished_hint": "You've read every book",
+  "library_filter_finished_hint": "You’ve read every book",
   "library_filter_any": "Any",
   "library_filter_only": "Only",
   "library_filter_hide": "Hide",
@@ -567,10 +567,10 @@
   "library_cancel": "Cancel",
   "library_mark_read": "Mark as read",
   "library_marked_read": "{count} series marked as read",
-  "library_mark_read_failed": "Couldn't mark the series as read. Try again.",
-  "library_labels_failed": "Couldn't change the categories and tags. Try again.",
-  "library_remove_failed": "Couldn't remove the series. Try again.",
-  "choice_not_kept": "Couldn't keep that choice. Try again.",
+  "library_mark_read_failed": "Couldn’t mark the series as read. Try again.",
+  "library_labels_failed": "Couldn’t change the categories and tags. Try again.",
+  "library_remove_failed": "Couldn’t remove the series. Try again.",
+  "choice_not_kept": "Couldn’t keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
   "library_selection_more": "More",
   "library_tags": "Tags",
@@ -643,8 +643,8 @@
   "manage_tags_rename": "Rename {tag}",
   "manage_tags_delete": "Delete {tag}",
   "manage_tags_deleted": "{tag} deleted",
-  "manage_tags_rename_failed": "Couldn't rename {tag}. Try again.",
-  "manage_tags_delete_failed": "Couldn't delete {tag}. Try again.",
+  "manage_tags_rename_failed": "Couldn’t rename {tag}. Try again.",
+  "manage_tags_delete_failed": "Couldn’t delete {tag}. Try again.",
   "manage_tags_tag": "Tag",
   "manage_tags_rename_action": "Rename",
   "manage_tags_delete_action": "Delete",
@@ -730,8 +730,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Couldn't read {formattedCount} book in it.",
-        "countPlural=other": "Couldn't read {formattedCount} books in it."
+        "countPlural=one": "Couldn’t read {formattedCount} book in it.",
+        "countPlural=other": "Couldn’t read {formattedCount} books in it."
       }
     }
   ],
@@ -744,8 +744,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{formattedCount} file is a RAR archive, which this version can't open yet.",
-        "countPlural=other": "{formattedCount} files are RAR archives, which this version can't open yet."
+        "countPlural=one": "{formattedCount} file is a RAR archive, which this version can’t open yet.",
+        "countPlural=other": "{formattedCount} files are RAR archives, which this version can’t open yet."
       }
     }
   ],
@@ -759,8 +759,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{formattedCount} {type} file can't be opened yet.",
-        "countPlural=other": "{formattedCount} {type} files can't be opened yet."
+        "countPlural=one": "{formattedCount} {type} file can’t be opened yet.",
+        "countPlural=other": "{formattedCount} {type} files can’t be opened yet."
       }
     }
   ],
@@ -773,31 +773,31 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Couldn't read {formattedCount} folder inside it.",
-        "countPlural=other": "Couldn't read {formattedCount} folders inside it."
+        "countPlural=one": "Couldn’t read {formattedCount} folder inside it.",
+        "countPlural=other": "Couldn’t read {formattedCount} folders inside it."
       }
     }
   ],
-  "library_folder_unreadable_title": "Couldn't read that folder",
-  "library_folder_unreadable_body": "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn't changed.",
+  "library_folder_unreadable_title": "Couldn’t read that folder",
+  "library_folder_unreadable_body": "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn’t changed.",
   "library_choose_another_folder": "Choose another folder",
-  "library_folder_picker_unavailable_title": "Adding folders isn't available on this device yet",
-  "library_folder_picker_unavailable_body": "It's coming in a later version of Omnileaf.",
-  "library_folder_chooser_missing_title": "Couldn't open a folder chooser",
-  "library_folder_chooser_missing_body": "Omnileaf opens folders through xdg-desktop-portal. Install it and the portal for your desktop, such as xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk. Your library hasn't changed.",
-  "library_add_folder_failed_title": "Couldn't add the folder",
-  "library_add_folder_failed_body": "Something went wrong inside Omnileaf. Your library hasn't changed.",
+  "library_folder_picker_unavailable_title": "Adding folders isn’t available on this device yet",
+  "library_folder_picker_unavailable_body": "It’s coming in a later version of Omnileaf.",
+  "library_folder_chooser_missing_title": "Couldn’t open a folder chooser",
+  "library_folder_chooser_missing_body": "Omnileaf opens folders through xdg-desktop-portal. Install it and the portal for your desktop, such as xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk. Your library hasn’t changed.",
+  "library_add_folder_failed_title": "Couldn’t add the folder",
+  "library_add_folder_failed_body": "Something went wrong inside Omnileaf. Your library hasn’t changed.",
   "library_add_folder_try_again": "Try again",
-  "home_choice_overlaps_title": "Couldn't move your library there",
-  "home_choice_overlaps_body": "That folder is inside your home folder or holds it. Choose one apart from it. Your library hasn't changed.",
+  "home_choice_overlaps_title": "Couldn’t move your library there",
+  "home_choice_overlaps_body": "That folder is inside your home folder or holds it. Choose one apart from it. Your library hasn’t changed.",
   "home_choice_newer_title": "That library is from a newer Omnileaf",
-  "home_choice_newer_body": "Update Omnileaf to use it, or choose another folder. Your library hasn't changed.",
-  "home_change_failed_title": "Couldn't use that folder",
-  "home_change_failed_body": "Something went wrong inside Omnileaf. Your library hasn't changed.",
+  "home_choice_newer_body": "Update Omnileaf to use it, or choose another folder. Your library hasn’t changed.",
+  "home_change_failed_title": "Couldn’t use that folder",
+  "home_change_failed_body": "Something went wrong inside Omnileaf. Your library hasn’t changed.",
   "home_change_try_again": "Try again",
   "home_moved_title": "Your library moved",
-  "home_moved_body": "It's in {location} now.",
-  "home_move_failed_title": "Couldn't move your library",
+  "home_moved_body": "It’s in {location} now.",
+  "home_move_failed_title": "Couldn’t move your library",
   "home_move_failed_body": "It stays in {location}. Nothing in it changed.",
   "home_use_found_title": "A library is already here",
   "home_use_found_detail": [
@@ -860,15 +860,15 @@
   "history_remove": "Remove from History",
   "history_remove_shortcut": "Del",
   "history_removed": "Removed from History",
-  "history_remove_failed": "Couldn't remove it from History. Try again.",
-  "history_clear_failed": "Couldn't clear History. Try again.",
+  "history_remove_failed": "Couldn’t remove it from History. Try again.",
+  "history_clear_failed": "Couldn’t clear History. Try again.",
   "history_undo_off": "Undo is off in Settings › Advanced.",
   "history_open_the_series": "Open the series",
   "history_continue_reading": "Continue reading",
   "history_no_match": "Nothing in History matches “{text}”",
   "history_no_match_body": "History searches series and book titles.",
   "history_loading": "Loading History",
-  "history_failed": "Couldn't load your history. Try again later.",
+  "history_failed": "Couldn’t load your history. Try again later.",
   "history_this_week": "This week",
   "history_today": "Today",
   "history_yesterday": "Yesterday",
@@ -967,18 +967,18 @@
   "about_copy_version_details": "Copy version details",
   "about_version_details_copied": "Copied",
   "about_version_details_copied_status": "Version details copied.",
-  "about_copy_failed": "Couldn't copy the version details. Try again.",
+  "about_copy_failed": "Couldn’t copy the version details. Try again.",
   "about_source_code": "Source code",
   "about_report_problem": "Report a problem",
   "about_report_problem_hint": "Nothing is sent until you choose where.",
   "about_opens_in_browser": "Opens in your browser",
-  "about_browser_unavailable": "Couldn't open your browser. Try again.",
-  "about_release_page_failed": "Couldn't open the release page. Try again.",
+  "about_browser_unavailable": "Couldn’t open your browser. Try again.",
+  "about_release_page_failed": "Couldn’t open the release page. Try again.",
   "about_check_for_updates": "Check for updates",
   "about_update_checking": "Checking…",
   "about_up_to_date": "Up to date",
   "about_update_available": "Omnileaf {version} is available",
-  "about_update_check_failed": "Couldn't check. Try again.",
+  "about_update_check_failed": "Couldn’t check. Try again.",
   "about_check_automatically": "Check for updates automatically",
   "about_check_automatically_help": "Asks GitHub once a day and sends nothing else.",
   "update_banner_view_release": "View release",
@@ -990,7 +990,7 @@
   "about_notify_updates_hint": "Even when Omnileaf is closed. Android asks to allow notifications first.",
   "about_notify_updates_blocked": "Notifications for Omnileaf are off in Android settings. Turn them on there.",
   "report_intro": "Nothing is sent until you choose. Names become stand-ins and anything 18+ is left out.",
-  "report_included": "What's included",
+  "report_included": "What’s included",
   "report_version_and_device": "Version and device",
   "report_version_on_system": "{version} · {system}",
   "report_log": "Log",
@@ -1011,33 +1011,33 @@
   "report_log_empty": "Nothing logged yet",
   "report_log_show": "Show",
   "report_log_hide": "Hide",
-  "report_failed": "Couldn't put the report together.",
+  "report_failed": "Couldn’t put the report together.",
   "report_try_again": "Try again",
   "report_reply_email": "Email for a reply (optional)",
   "report_reply_email_placeholder": "you@example.com",
   "report_reply_email_hint": "Used only to answer you; never shown in an issue.",
   "report_send": "Send to Omnileaf",
   "report_send_note": "No account needed; the maintainers see it first.",
-  "report_send_failed": "Couldn't send the report. Try again.",
-  "report_send_unreachable": "Couldn't reach Omnileaf. Check your connection and try again.",
+  "report_send_failed": "Couldn’t send the report. Try again.",
+  "report_send_unreachable": "Couldn’t reach Omnileaf. Check your connection and try again.",
   "report_send_rate_limited": "Too many reports from this network. Try again in an hour.",
-  "report_send_busy": "Omnileaf can't take more reports right now. Try again later.",
+  "report_send_busy": "Omnileaf can’t take more reports right now. Try again later.",
   "report_reply_email_invalid": "Enter a whole email address, or leave it empty.",
   "report_sent": "Report sent",
   "report_copy_code": "Copy code",
-  "report_code_copy_failed": "Couldn't copy the code. Try again.",
+  "report_code_copy_failed": "Couldn’t copy the code. Try again.",
   "report_other_ways_to_send": "Other ways to send it",
   "report_open_on_github": "Open on GitHub",
   "report_copy": "Copy report",
   "report_copied": "Report copied",
   "report_kept": "Code {code} · kept in Your reports",
-  "report_copy_failed": "Couldn't copy the report. Try again.",
+  "report_copy_failed": "Couldn’t copy the report. Try again.",
   "report_save": "Save as a file",
   "report_saved": "Report saved",
   "report_saved_in": "In {folder}: {file}",
   "report_saved_in_files_phone": "In Files › On My iPhone › Omnileaf › Reports",
   "report_saved_in_files_tablet": "In Files › On My iPad › Omnileaf › Reports",
-  "report_save_failed": "Couldn't save the report. Try again.",
+  "report_save_failed": "Couldn’t save the report. Try again.",
   "report_folder_unavailable": "Couldn’t open the folder. Try again.",
   "your_reports_title": "Your reports",
   "your_reports_intro_phone": "Each report has a random code kept on this phone; nothing else identifies you.",
@@ -1142,7 +1142,7 @@
   "library_settings_home_folder_hint_desktop": "Progress, settings and backups live here. Change moves them.",
   "library_settings_home_folder_hint_android": "Progress, settings and backups live here. Tap the folder to move them.",
   "library_settings_home_folder_hint_ios": "The library stays inside the app. Backups and books you add are in Files › {place}.",
-  "library_folders_failed": "Couldn't load your folders. Try again later.",
+  "library_folders_failed": "Couldn’t load your folders. Try again later.",
   "library_remove_folder": "Remove folder",
   "library_remove_folder_label": "Remove {name}",
   "library_remove_folder_swipe": "Remove",
@@ -1165,7 +1165,7 @@
   "library_remove_folder_note": "Its books leave your library. The files stay where they are, and you can add the folder again.",
   "library_remove_folder_confirm": "Remove folder",
   "library_remove_folder_cancel": "Cancel",
-  "library_remove_folder_failed": "Couldn't remove {name}. Try again.",
+  "library_remove_folder_failed": "Couldn’t remove {name}. Try again.",
   "library_folder_removed": "{name} removed",
   "library_folder_removed_files_stay": "Its files stay where they are.",
   "library_folders_removed": "{count} removed",
@@ -1235,9 +1235,9 @@
       }
     }
   ],
-  "library_rescan_unreachable": "{name} isn't available. Its books stay in your library until it's back.",
-  "library_rescan_failed": "Couldn't rescan {name}. Try again.",
-  "library_rescan_all_failed": "Couldn't rescan your library. Try again.",
+  "library_rescan_unreachable": "{name} isn’t available. Its books stay in your library until it’s back.",
+  "library_rescan_failed": "Couldn’t rescan {name}. Try again.",
+  "library_rescan_all_failed": "Couldn’t rescan your library. Try again.",
   "library_remove_books": "Remove its books",
   "library_books_removed": [
     {
@@ -1255,7 +1255,7 @@
     }
   ],
   "library_found_empty_title": "{name} looks empty",
-  "library_found_empty_body": "Its books stay in your library in case its drive isn't connected. If you emptied it, remove them.",
+  "library_found_empty_body": "Its books stay in your library in case its drive isn’t connected. If you emptied it, remove them.",
   "library_remove_books_title": "Remove its books?",
   "library_remove_books_detail": [
     {
@@ -1289,7 +1289,7 @@
   ],
   "library_remove_books_confirm_uncounted": "Remove the books",
   "library_remove_books_cancel": "Cancel",
-  "library_remove_books_failed": "Couldn't remove the books",
+  "library_remove_books_failed": "Couldn’t remove the books",
   "library_remove_books_failed_body": "Nothing in your library has changed. Try again, or rescan {name} first.",
   "library_remove_books_try_again": "Try again",
   "library_folder_unavailable": "Not available",
@@ -1309,7 +1309,7 @@
   "reading_mode_new_series_help": "Automatic picks paged or long strip from the details and the pages.",
   "reading_mode_automatic_hint": "Picks paged or long strip from the details and the pages.",
   "reading_swipes": "Swiping a book",
-  "reading_swipes_help": "In a series' list on a phone. Mark read marks a book that's read unread.",
+  "reading_swipes_help": "In a series’ list on a phone. Mark read marks a book that’s read unread.",
   "reading_swipe_right": "Swipe right",
   "reading_swipe_left": "Swipe left",
   "reading_swipe_bookmark": "Bookmark",
@@ -1329,7 +1329,7 @@
   "appearance_colours_wallpaper": "From your wallpaper",
   "appearance_colours_covers": "Covers and pages keep their own colours.",
   "appearance_windows_colour_settings": "Windows colour settings",
-  "appearance_windows_colour_settings_failed": "Couldn't open Windows colour settings",
+  "appearance_windows_colour_settings_failed": "Couldn’t open Windows colour settings",
   "theme_system": "System",
   "theme_follows_system": "Follows the system",
   "theme_light": "Light",
@@ -1554,15 +1554,15 @@
   "undo_available": "Undo is available",
   "undo_shortcut_control": "Ctrl Z",
   "undo_shortcut_command": "⌘ Z",
-  "problem_page_missing_title": "This page doesn't exist",
+  "problem_page_missing_title": "This page doesn’t exist",
   "problem_page_missing_body": "The link may be out of date. Nothing in your library has changed.",
-  "problem_page_failed_title": "This page couldn't be opened",
+  "problem_page_failed_title": "This page couldn’t be opened",
   "problem_page_failed_body": "Something went wrong inside Omnileaf. Nothing in your library has changed.",
   "problem_go_to_library": "Go to the library",
   "problem_library_newer_title": "This library is from a newer Omnileaf",
   "problem_library_newer_body": "Update Omnileaf to open your library again. Nothing in it has changed.",
   "problem_library_newer_action": "Get the latest Omnileaf",
-  "problem_library_failed_title": "Your library couldn't be opened",
+  "problem_library_failed_title": "Your library couldn’t be opened",
   "problem_library_failed_body": "Nothing in it has changed. Quit and open Omnileaf again. If it keeps happening, report the problem.",
   "privacy_crash_reports": "Crash reports",
   "privacy_nothing_leaves_phone": "Nothing leaves this phone unless you send a report or connect a tracker.",
@@ -1584,12 +1584,12 @@
   "crash_report_copy": "Copy details",
   "crash_report_copied": "Copied",
   "crash_report_copied_status": "Report details copied.",
-  "crash_report_copy_failed": "Couldn't copy the details. Try again.",
-  "crash_report_decline": "Don't send",
+  "crash_report_copy_failed": "Couldn’t copy the details. Try again.",
+  "crash_report_decline": "Don’t send",
   "crash_report_send": "Send report",
   "crash_report_send_phone": "Report the problem",
-  "crash_report_browser_unavailable": "Couldn't open your browser. Try again.",
-  "crash_report_not_sent": "Couldn't send the report. Try again.",
+  "crash_report_browser_unavailable": "Couldn’t open your browser. Try again.",
+  "crash_report_not_sent": "Couldn’t send the report. Try again.",
   "advanced_title": "Advanced",
   "app_lock_title": "App lock",
   "app_lock_off": "Off",
@@ -1613,7 +1613,7 @@
   "app_lock_one_minute": "1 minute",
   "app_lock_five_minutes": "5 minutes",
   "app_lock_thirty_minutes": "30 minutes",
-  "app_lock_change_failed": "Couldn't change the app lock. Try again.",
+  "app_lock_change_failed": "Couldn’t change the app lock. Try again.",
   "accessibility_title": "Accessibility",
   "accessibility_text": "Text",
   "accessibility_text_size": "Interface text size",
@@ -1665,7 +1665,7 @@
   "crash_test_panic": "Panic in the core",
   "crash_test_panic_body": "Panics on a background thread, then offers the report the way the next launch would.",
   "crash_test_interface": "Throw an interface error",
-  "crash_test_interface_body": "Throws an error the interface doesn't handle; its report is offered straight away.",
+  "crash_test_interface_body": "Throws an error the interface doesn’t handle; its report is offered straight away.",
   "crash_test_quit": "Crash and quit",
   "crash_test_quit_body": "Panics and quits. Open Omnileaf again to see the report it kept.",
   "crash_test_quit_title": "Crash Omnileaf now?",
@@ -1745,7 +1745,7 @@
   "search_chapter_title_in": "It’s a chapter title in {series}.",
   "search_your_sources": "Search your sources",
   "search_sources_coming": "Coming with Browse.",
-  "search_failed": "Couldn't search your library. Try again.",
+  "search_failed": "Couldn’t search your library. Try again.",
   "search_key_move": "↑ ↓ to move",
   "search_key_open": "Enter to open",
   "search_key_next_group": "Tab for the next group",
@@ -1795,7 +1795,7 @@
   "series_not_connected_body": "Its folder or drive may be disconnected. You can still change its reading state and tags. Your reading progress is safe.",
   "series_check_again": "Check again",
   "series_still_not_connected": "Still not connected",
-  "series_check_failed": "Couldn't check the folder. Try again.",
+  "series_check_failed": "Couldn’t check the folder. Try again.",
   "series_partly_connected_title": [
     {
       "declarations": [
@@ -1869,8 +1869,8 @@
   "series_back_label": "Back to the library",
   "series_breadcrumb": "Breadcrumb",
   "series_folder": "Folder",
-  "series_failed": "Couldn't load this series. Try again later.",
-  "series_not_found": "This series isn't in your library",
+  "series_failed": "Couldn’t load this series. Try again later.",
+  "series_not_found": "This series isn’t in your library",
   "series_not_found_body": "Its books may have been removed, or the folder holding them taken out of the library.",
   "series_read_count": [
     {
@@ -1965,7 +1965,7 @@
     }
   ],
   "series_books_list": "Books",
-  "series_books_failed": "Couldn't load the books in this series. Try again later.",
+  "series_books_failed": "Couldn’t load the books in this series. Try again later.",
   "series_show": "Show",
   "series_sort_and_filter_lead": "For every tab of this series.",
   "series_gaps_with_all_only": "Missing-volume gaps show only with All.",
@@ -2514,8 +2514,8 @@
   "edit_details_changed_adult_mark": "the 18+ mark",
   "edit_details_saved": "Details saved",
   "edit_details_saved_note": "Your changes show only in Omnileaf.",
-  "edit_details_save_failed": "Couldn't save the details. Try again.",
-  "edit_details_open_failed": "Couldn't open the details. Try again.",
+  "edit_details_save_failed": "Couldn’t save the details. Try again.",
+  "edit_details_open_failed": "Couldn’t open the details. Try again.",
   "series_show_the_folder": "Show the folder",
   "series_reading_state": "Reading state: {state}",
   "series_state_unread": "Unread",
@@ -2528,7 +2528,7 @@
   "series_mark_every_unread": "Mark every book unread",
   "series_mark_every_chapter_read": "Mark every chapter read",
   "series_mark_every_chapter_unread": "Mark every chapter unread",
-  "series_mark_failed": "Couldn't mark those books. Try again.",
+  "series_mark_failed": "Couldn’t mark those books. Try again.",
   "series_marked_read": [
     {
       "declarations": [
@@ -2587,7 +2587,7 @@
       }
     }
   ],
-  "series_bookmark_failed": "Couldn't keep the bookmark",
+  "series_bookmark_failed": "Couldn’t keep the bookmark",
   "series_bookmark_failed_body": "Try again in a moment.",
   "reader_back": "Back",
   "reader_back_label": "Back to the library",
@@ -2638,7 +2638,7 @@
   "reader_pages_bookmarked": "Pages {first}–{last} bookmarked",
   "reader_page_bookmark_removed": "Bookmark on page {page} removed",
   "reader_pages_bookmark_removed": "Bookmarks on pages {first}–{last} removed",
-  "reader_bookmark_failed": "Couldn't keep the bookmark",
+  "reader_bookmark_failed": "Couldn’t keep the bookmark",
   "reader_bookmark_failed_body": "Try again in a moment.",
   "reader_settings": "Reading settings",
   "reader_command_settings": "Settings",
@@ -2833,7 +2833,7 @@
   ],
   "reader_page_after_book": "· {page}",
   "reader_jump_close": "Close Jump to a book",
-  "reader_jump_loading": "Loading the series' books",
+  "reader_jump_loading": "Loading the series’ books",
   "reader_jump_subtitle": [
     {
       "declarations": [
@@ -2866,7 +2866,7 @@
   "reader_zoom_in": "Zoom in",
   "reader_zoom_out": "Zoom out",
   "reader_zoom_fit": "Fit the page",
-  "reader_shortcuts_escape": "Esc closes an open panel first, then leaves full screen, then goes back. The mouse's back button goes back too.",
+  "reader_shortcuts_escape": "Esc closes an open panel first, then leaves full screen, then goes back. The mouse’s back button goes back too.",
   "reader_shortcuts_reversed": "In right to left, ← turns to the next page and → goes back.",
   "reader_key_space": "Space",
   "reader_key_shift_space": "Shift Space",
@@ -2954,7 +2954,7 @@
   "reader_more_volume": "· {volume}",
   "reader_finished": "{title} finished",
   "reader_marked_read": "Marked as read",
-  "reader_mark_failed": "Couldn't mark the book as read. Try again.",
+  "reader_mark_failed": "Couldn’t mark the book as read. Try again.",
   "reader_marked_read_after": "Marked as read · {time}",
   "reader_up_next": "Up next",
   "reader_unread": "Unread",
@@ -2967,7 +2967,7 @@
   "reader_press_again": "Press {key} or Space again to start {title}, Esc to go back to the series.",
   "reader_press_again_to_series": "Press {key} or Esc to go back to the series.",
   "reader_turn_again_to_series": "Turn the page again to go back to the series",
-  "reader_series_finished": "You've read every book in this series",
+  "reader_series_finished": "You’ve read every book in this series",
   "reader_series_finished_body": "New books in its folder show up here.",
   "reader_marked_read_in": "{series} · marked as read",
   "reader_marked_read_in_after": "{series} · marked as read · {time}",
@@ -3030,7 +3030,7 @@
       }
     }
   ],
-  "reader_page_failed": "This page couldn't be shown.",
+  "reader_page_failed": "This page couldn’t be shown.",
   "reader_damaged_title": "Part of {title} is damaged",
   "reader_damaged_count": "{readable} of its {promised} pages can be read.",
   "reader_damaged_ends_early": "Pages {first}–{last}: the archive ends early",
@@ -3052,15 +3052,15 @@
       }
     }
   ],
-  "reader_not_found": "This book isn't in your library",
+  "reader_not_found": "This book isn’t in your library",
   "reader_not_found_body": "It may have been removed, or the folder holding it taken out of the library.",
   "reader_not_connected": "This book isn’t connected",
   "reader_not_connected_body": "Its folder or drive may be disconnected. Your reading progress is safe.",
-  "reader_unreadable": "This book couldn't be opened",
+  "reader_unreadable": "This book couldn’t be opened",
   "reader_unreadable_body": "Its file may have moved, or be damaged.",
-  "reader_unsupported_title": "Omnileaf can't open this file",
-  "reader_unsupported_body": "{file} is a {type} file, which this version can't open yet. The file stays where it is.",
-  "reader_unsupported_body_unnamed": "This version can't open files like this one yet. The file stays where it is.",
+  "reader_unsupported_title": "Omnileaf can’t open this file",
+  "reader_unsupported_body": "{file} is a {type} file, which this version can’t open yet. The file stays where it is.",
+  "reader_unsupported_body_unnamed": "This version can’t open files like this one yet. The file stays where it is.",
   "reader_unsupported_body_types": "Omnileaf opens CBZ and CB7 files. The file stays where it is.",
   "reader_unsupported_dismiss": "OK",
   "reader_opening_handed": "Opening this book",
@@ -3068,18 +3068,18 @@
   "reader_opened_from_finder": "Opened from Finder",
   "reader_opened_from_file_explorer": "Opened from File Explorer",
   "reader_opened_from_file_manager": "Opened from your file manager",
-  "reader_opened_outside_library_body": "This file isn't in your library.",
+  "reader_opened_outside_library_body": "This file isn’t in your library.",
   "reader_opens_title": "Files Omnileaf opens",
   "reader_opens_folders": "Folders of images",
   "reader_not_yet": "Not yet: CBR and RAR files.",
   "reader_hide_files_like": "Hide files like this",
-  "reader_hide_failed": "Couldn't hide that file type. Try again.",
+  "reader_hide_failed": "Couldn’t hide that file type. Try again.",
   "reader_hide_caption": "Hiding keeps {type} files out of your library from now on.",
   "reader_hide_caption_unnamed": "Hiding keeps files like this one out of your library from now on.",
   "file_type_hidden": "{type} files hidden",
   "file_type_hidden_note": "They leave your library at the next rescan.",
   "reader_failed_title": "Something went wrong",
-  "reader_failed": "Couldn't open this book. Try again later.",
+  "reader_failed": "Couldn’t open this book. Try again later.",
   "attention_title": "Needs attention",
   "attention_drive_title": "{name} isn’t connected",
   "attention_hidden_series": [
@@ -3201,8 +3201,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{names} isn't a comic or book Omnileaf reads.",
-        "countPlural=other": "{names} aren't comics or books Omnileaf reads."
+        "countPlural=one": "{names} isn’t a comic or book Omnileaf reads.",
+        "countPlural=other": "{names} aren’t comics or books Omnileaf reads."
       }
     }
   ],
@@ -3215,8 +3215,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{names} is a comic type this version can't read yet.",
-        "countPlural=other": "{names} are comic types this version can't read yet."
+        "countPlural=one": "{names} is a comic type this version can’t read yet.",
+        "countPlural=other": "{names} are comic types this version can’t read yet."
       }
     }
   ],
@@ -3226,8 +3226,8 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Couldn't use that file. Try again.",
-        "countPlural=other": "Couldn't use those files. Try again."
+        "countPlural=one": "Couldn’t use that file. Try again.",
+        "countPlural=other": "Couldn’t use those files. Try again."
       }
     }
   ],
@@ -3255,8 +3255,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{formattedCount} file can't be read here",
-        "countPlural=other": "{formattedCount} files can't be read here"
+        "countPlural=one": "{formattedCount} file can’t be read here",
+        "countPlural=other": "{formattedCount} files can’t be read here"
       }
     }
   ],
@@ -3369,8 +3369,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{formattedCount} file couldn't be deleted",
-        "countPlural=other": "{formattedCount} files couldn't be deleted"
+        "countPlural=one": "{formattedCount} file couldn’t be deleted",
+        "countPlural=other": "{formattedCount} files couldn’t be deleted"
       }
     }
   ],
@@ -3380,11 +3380,11 @@
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Couldn't remove it. Try again.",
-        "countPlural=other": "Couldn't remove them. Try again."
+        "countPlural=one": "Couldn’t remove it. Try again.",
+        "countPlural=other": "Couldn’t remove them. Try again."
       }
     }
   ],
-  "undo_failed": "Couldn't undo. Try again.",
+  "undo_failed": "Couldn’t undo. Try again.",
   "sheet_close": "Close"
 }

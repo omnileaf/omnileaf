@@ -141,7 +141,7 @@ test.describe("when removing fails", () => {
 
     await dialog.getByRole("button", { name: "Remove" }).click();
 
-    await expect(page.getByText("Couldn't remove the series")).toBeVisible();
+    await expect(page.getByText("Couldn’t remove the series")).toBeVisible();
     await expect(
       seriesList(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(2);
@@ -174,7 +174,7 @@ test("names the files it couldn't delete", async ({ page }) => {
 
   await dialog.getByRole("button", { name: "Delete files" }).click();
 
-  await expect(page.getByText("1 file couldn't be deleted")).toBeVisible();
+  await expect(page.getByText("1 file couldn’t be deleted")).toBeVisible();
   await expect(page.getByText("Volume 1.cbz")).toBeVisible();
 });
 

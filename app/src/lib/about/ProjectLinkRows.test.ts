@@ -78,7 +78,7 @@ test("says the browser could not be opened", async () => {
 
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 });
 
 test("clears the failure once a later link opens", async () => {
@@ -86,7 +86,7 @@ test("clears the failure once a later link opens", async () => {
   await sourceCode.click();
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 
   await sourceCode.click();
 
@@ -99,7 +99,7 @@ test("takes the failure down while it tries again, so a repeat is announced", as
   await sourceCode.click();
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 
   await sourceCode.click();
 

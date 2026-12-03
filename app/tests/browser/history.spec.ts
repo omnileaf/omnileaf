@@ -481,7 +481,7 @@ test.describe("when History can't be read", () => {
     await openHistory(page);
 
     await expect(
-      page.getByText("Couldn't load your history. Try again later."),
+      page.getByText("Couldn’t load your history. Try again later."),
     ).toBeVisible();
   });
 });

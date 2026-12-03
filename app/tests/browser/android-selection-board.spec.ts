@@ -22,7 +22,7 @@ const TOP_APP_BAR = 64;
 const ACTION_ROW = 64;
 const DOCKED_CORNER = "28px";
 const TOUCH_TARGET = 48;
-const MARK_FAILED = "Couldn't mark the series as read";
+const MARK_FAILED = "Couldn’t mark the series as read";
 
 test.use({
   backend: {

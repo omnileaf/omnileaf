@@ -387,7 +387,7 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
     }) => {
       await page.goto("/");
       const heading = page.getByRole("heading", {
-        name: /^Couldn’t load|^Couldn't load/,
+        name: /^Couldn’t load/,
       });
       await expect(heading).toBeVisible();
 

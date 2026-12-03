@@ -151,7 +151,7 @@ test("shows the failure notice of an add it started that failed", async () => {
   await adding.add();
 
   expect(shown).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "Couldn't read that folder" }),
+    expect.objectContaining({ title: "Couldn’t read that folder" }),
   );
 });
 

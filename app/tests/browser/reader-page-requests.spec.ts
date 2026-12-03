@@ -114,7 +114,7 @@ test("says a page that never arrives couldn't be shown, and offers to try again"
 
   await page.clock.fastForward(LONGEST_IMAGE_LOAD_MS);
 
-  await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
   await expect(tryAgain(page)).toBeVisible();
 });
 

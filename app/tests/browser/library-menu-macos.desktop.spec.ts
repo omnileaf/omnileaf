@@ -389,7 +389,7 @@ test.describe("opening the selected folders", () => {
           expect(reports.offered).toEqual([]);
         } else {
           await expect.poll(() => reports.offered.length).toBe(1);
-          await page.getByRole("button", { name: "Don't send" }).click();
+          await page.getByRole("button", { name: "Don’t send" }).click();
           await expect(failure).toHaveCount(1);
           expect(reports.offered).toHaveLength(1);
         }

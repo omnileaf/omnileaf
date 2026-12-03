@@ -95,7 +95,7 @@ test.describe(
       );
       expect((await boxOf(heading)).y).toBeGreaterThan(above.y);
       expect((await boxOf(left)).y).toBeLessThan(below.y);
-      await expect(page.getByText(/^In a series' list on a phone/)).toHaveCount(
+      await expect(page.getByText(/^In a series’ list on a phone/)).toHaveCount(
         0,
       );
     });

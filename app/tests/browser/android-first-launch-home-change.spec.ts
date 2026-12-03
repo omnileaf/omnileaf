@@ -165,7 +165,7 @@ test.describe(
       await homeRow(page).click();
 
       await expect(
-        page.getByText("Couldn't rescan Omnileaf. Try again."),
+        page.getByText("Couldn’t rescan Omnileaf. Try again."),
       ).toBeVisible();
     });
 
@@ -189,7 +189,7 @@ test.describe(
       await homeRow(page).click();
 
       await expect(
-        page.getByText("Couldn't read that folder", { exact: true }),
+        page.getByText("Couldn’t read that folder", { exact: true }),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Choose another folder" }),

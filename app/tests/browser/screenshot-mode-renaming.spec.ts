@@ -183,13 +183,13 @@ function walkOn(platform: Platform): void {
         await expect(
           notices(page).getByText(
             new RegExp(
-              String.raw`^Couldn't ${action} Category \d+\. Try again\.$`,
+              String.raw`^Couldn’t ${action} Category \d+\. Try again\.$`,
               "u",
             ),
           ),
         ).toHaveCount(1);
         await expect(
-          notices(page).getByText(/^Couldn't (rename|delete)/u),
+          notices(page).getByText(/^Couldn’t (rename|delete)/u),
         ).toHaveCount(1);
         await expectNothingReal(page, "the category failure", [
           ...REAL_NAMES,
@@ -227,13 +227,13 @@ function walkOn(platform: Platform): void {
         await expect(
           notices(page).getByText(
             new RegExp(
-              String.raw`^Couldn't ${action} Tag \d+\. Try again\.$`,
+              String.raw`^Couldn’t ${action} Tag \d+\. Try again\.$`,
               "u",
             ),
           ),
         ).toHaveCount(1);
         await expect(
-          notices(page).getByText(/^Couldn't (rename|delete)/u),
+          notices(page).getByText(/^Couldn’t (rename|delete)/u),
         ).toHaveCount(1);
         await expectNothingReal(page, "the tag failure", [
           ...NAMES_AND_TAGS,

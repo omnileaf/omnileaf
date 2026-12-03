@@ -71,7 +71,7 @@ test.describe("a book in a library that refuses writes", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't mark the book as read. Try again.",
+      "Couldn’t mark the book as read. Try again.",
       reports,
     );
   });
@@ -88,7 +88,7 @@ test.describe("a book in a library that refuses writes", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't keep the bookmark",
+      "Couldn’t keep the bookmark",
       reports,
     );
   });
@@ -126,7 +126,7 @@ test.describe("a file this version can't open, when the core refuses", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Omnileaf can't open this file",
+        name: "Omnileaf can’t open this file",
       }),
     ).toBeFocused();
   }
@@ -141,7 +141,7 @@ test.describe("a file this version can't open, when the core refuses", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't hide that file type. Try again.",
+      "Couldn’t hide that file type. Try again.",
       reports,
     );
     await expect(hide).not.toHaveAttribute("aria-disabled", "true");
@@ -184,7 +184,7 @@ test.describe("a file type hidden from a book this version can't open", () => {
 
     await expectOnlyTheFailureNotice(
       page,
-      "Couldn't undo. Try again.",
+      "Couldn’t undo. Try again.",
       reports,
     );
   });

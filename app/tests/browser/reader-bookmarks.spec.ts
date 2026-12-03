@@ -147,7 +147,7 @@ test.describe("a bookmark the library fails to keep", () => {
 
     await bookmark(page).click();
 
-    await expect(toast(page, "Couldn't keep the bookmark")).toBeVisible();
+    await expect(toast(page, "Couldn’t keep the bookmark")).toBeVisible();
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
   });
 });

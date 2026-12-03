@@ -734,7 +734,7 @@ test.describe(
           .getByRole("button", { name: "Mark read" })
           .click();
 
-        const failure = page.getByText("Couldn't mark those books. Try again.");
+        const failure = page.getByText("Couldn’t mark those books. Try again.");
         await expect(failure).toBeVisible();
         await expect(async () => {
           await page.getByRole("main").evaluate((main) => {
@@ -1131,7 +1131,7 @@ test.describe(
       await barBookmark(page, "Remove bookmark").click();
 
       await expect(
-        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+        notices(page).filter({ hasText: "Couldn’t keep the bookmark" }),
       ).toBeVisible();
       expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
         [0],
@@ -1153,7 +1153,7 @@ test.describe(
       await barBookmark(page, "Bookmark").click();
 
       await expect(
-        notices(page).filter({ hasText: "Couldn't keep the bookmark" }),
+        notices(page).filter({ hasText: "Couldn’t keep the bookmark" }),
       ).toBeVisible();
       expect([shelf.bookmarkedPagesOf(2), shelf.bookmarkedPagesOf(3)]).toEqual([
         [],

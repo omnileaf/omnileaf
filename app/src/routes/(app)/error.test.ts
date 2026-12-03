@@ -21,7 +21,7 @@ test("explains that the address leads nowhere and shows it", async () => {
     .element(
       screen.getByRole("heading", {
         level: 1,
-        name: "This page doesn't exist",
+        name: "This page doesn’t exist",
       }),
     )
     .toBeVisible();
@@ -37,7 +37,7 @@ test("explains that the page couldn't be opened, without blaming the address", a
     .element(
       screen.getByRole("heading", {
         level: 1,
-        name: "This page couldn't be opened",
+        name: "This page couldn’t be opened",
       }),
     )
     .toBeVisible();

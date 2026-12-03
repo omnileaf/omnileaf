@@ -116,7 +116,7 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't remove the books",
+    title: "Couldn’t remove the books",
     hasDescription: true,
     hasActions: true,
     hasButtons: true,
@@ -127,7 +127,7 @@ const PLACES: readonly Place[] = [
       const question = page.getByRole("alertdialog");
       await settle(question);
       await question.getByRole("button", { name: "Remove 3 books" }).click();
-      return alertIn(page.getByRole("main"), "Couldn't remove the books");
+      return alertIn(page.getByRole("main"), "Couldn’t remove the books");
     },
   },
   {
@@ -141,7 +141,7 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't copy the version details. Try again.",
+    title: "Couldn’t copy the version details. Try again.",
     hasDescription: false,
     hasActions: false,
     hasButtons: false,
@@ -149,7 +149,7 @@ const PLACES: readonly Place[] = [
     show: async (page) => {
       await page.goto("/settings/about");
       await page.getByRole("button", { name: "Copy version details" }).click();
-      return alertIn(page.getByRole("main").getByRole("alert"), "Couldn't");
+      return alertIn(page.getByRole("main").getByRole("alert"), "Couldn’t");
     },
   },
   {
@@ -167,7 +167,7 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't open your browser. Try again.",
+    title: "Couldn’t open your browser. Try again.",
     hasDescription: false,
     hasActions: false,
     hasButtons: false,
@@ -178,7 +178,7 @@ const PLACES: readonly Place[] = [
       await prompt
         .getByRole("button", { name: /^(Send report|Report the problem)$/ })
         .click();
-      return alertIn(prompt.getByRole("alert"), "Couldn't");
+      return alertIn(prompt.getByRole("alert"), "Couldn’t");
     },
   },
 ];

@@ -58,7 +58,7 @@ test("says the search failed, in one notice and no error dialog", async ({
 
   await expectOnlyTheFailureNotice(
     page,
-    "Couldn't search your library. Try again.",
+    "Couldn’t search your library. Try again.",
     reports,
   );
 });
@@ -72,7 +72,7 @@ test("leaves out the words for no match while the search keeps failing, and keep
 
   await expectOnlyTheFailureNotice(
     page,
-    "Couldn't search your library. Try again.",
+    "Couldn’t search your library. Try again.",
     reports,
   );
   await expect(quickOpen.getByText(/^Nothing called/u)).toHaveCount(0);

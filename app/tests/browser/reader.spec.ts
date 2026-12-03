@@ -767,7 +767,7 @@ test("says so when a page can't be shown, and that the rest of the book still op
   await page.route(fakeProtocolRoute("omni"), (route) => route.abort());
   await openBook(page);
 
-  await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
   await expect(
     page.getByText(
       `Page 1 may be damaged. The rest of ${BOOK_TITLE} still opens.`,
@@ -817,12 +817,12 @@ test("asks again for a page that couldn't be shown with Try again", async ({
 }) => {
   await failFirstPage(page, 2);
   await openBook(page);
-  await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
 
   await pageProblem(page).getByRole("button", { name: "Try again" }).click();
 
   await expectOnPage(page, 1);
-  await expect(page.getByText("This page couldn't be shown.")).toHaveCount(0);
+  await expect(page.getByText("This page couldn’t be shown.")).toHaveCount(0);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -832,7 +832,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await failFirstPage(page, Number.POSITIVE_INFINITY);
     await openBook(page);
-    await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+    await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
 
     const violations = await accessibilityViolations(page);
 
@@ -841,7 +841,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 function pageProblem(page: Page): Locator {
-  return page.getByRole("region", { name: "This page couldn't be shown." });
+  return page.getByRole("region", { name: "This page couldn’t be shown." });
 }
 
 async function failFirstPage(page: Page, times: number): Promise<void> {
@@ -864,7 +864,7 @@ test("shows a page whose first request failed without waiting to come back to it
   await openBook(page);
 
   await expectOnPage(page, 1);
-  await expect(page.getByText("This page couldn't be shown.")).toHaveCount(0);
+  await expect(page.getByText("This page couldn’t be shown.")).toHaveCount(0);
 });
 
 test("shows a page that failed again on asking twice when it loads on coming back to it", async ({
@@ -872,14 +872,14 @@ test("shows a page that failed again on asking twice when it loads on coming bac
 }) => {
   await failFirstPage(page, 2);
   await openBook(page);
-  await expect(page.getByText("This page couldn't be shown.")).toBeVisible();
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
   await page.keyboard.press("End");
   await expectOnPage(page, PAGE_COUNT);
 
   await page.keyboard.press("Home");
 
   await expectOnPage(page, 1);
-  await expect(page.getByText("This page couldn't be shown.")).toHaveCount(0);
+  await expect(page.getByText("This page couldn’t be shown.")).toHaveCount(0);
 });
 
 test("asks for the pages ahead before they're turned to, and keeps one behind", async ({
@@ -1524,7 +1524,7 @@ test.describe("a book the library doesn't hold", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book isn't in your library" }),
+      page.getByRole("heading", { name: "This book isn’t in your library" }),
     ).toBeVisible();
   });
 
@@ -1532,7 +1532,7 @@ test.describe("a book the library doesn't hold", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book isn't in your library" }),
+      page.getByRole("heading", { name: "This book isn’t in your library" }),
     ).toBeFocused();
   });
 });
@@ -1570,7 +1570,7 @@ test.describe("a book that couldn't be opened for a reason of the app's own", ()
       name: "Something went wrong",
     });
     await expect(heading).toBeFocused();
-    await expect(page.getByText("Couldn't open this book.")).toBeVisible();
+    await expect(page.getByText("Couldn’t open this book.")).toBeVisible();
   });
 
   test("keeps the screen upright and the interface unzoomed, as no book is shown", async ({
@@ -1607,7 +1607,7 @@ test.describe("a book whose file can't be read", () => {
     await page.goto(`/read/${BOOK_ID}`);
 
     await expect(
-      page.getByRole("heading", { name: "This book couldn't be opened" }),
+      page.getByRole("heading", { name: "This book couldn’t be opened" }),
     ).toBeVisible();
   });
 });

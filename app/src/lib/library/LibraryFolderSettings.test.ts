@@ -383,7 +383,7 @@ test("masks an unlink failure that arrives after the mode is enabled", async () 
 
   await expect
     .element(
-      folders.getByRole("alert").getByText(/^Couldn't remove Folder \d+/),
+      folders.getByRole("alert").getByText(/^Couldn’t remove Folder \d+/),
     )
     .toBeVisible();
 });
@@ -482,7 +482,7 @@ test("says when the folders couldn't be loaded", async () => {
   });
 
   await expect
-    .element(screen.getByText("Couldn't load your folders. Try again later."))
+    .element(screen.getByText("Couldn’t load your folders. Try again later."))
     .toBeVisible();
 });
 
@@ -712,7 +712,7 @@ test("brings the folder back and says so when it couldn't be removed", async () 
 
   await expect
     .element(folders.getByRole("alert"))
-    .toHaveTextContent("Couldn't remove Sample Comics. Try again.");
+    .toHaveTextContent("Couldn’t remove Sample Comics. Try again.");
   await expect
     .element(folders.getByText("Sample Comics", { exact: true }))
     .toBeVisible();
@@ -877,13 +877,13 @@ test("reports the books and folders a rescan couldn't read or open yet", async (
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(folders.getByText("Couldn't read 2 folders inside it."))
+    .element(folders.getByText("Couldn’t read 2 folders inside it."))
     .toBeVisible();
   expect(linesOf(rescanReport(folders))).toEqual([
     "Sample Comics is up to date.",
-    "Couldn't read 1 book in it.",
-    "3 files are RAR archives, which this version can't open yet.",
-    "Couldn't read 2 folders inside it.",
+    "Couldn’t read 1 book in it.",
+    "3 files are RAR archives, which this version can’t open yet.",
+    "Couldn’t read 2 folders inside it.",
   ]);
 });
 
@@ -906,12 +906,12 @@ test("names each type of file a rescan skipped", async () => {
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(folders.getByText("1 RAR file can't be opened yet."))
+    .element(folders.getByText("1 RAR file can’t be opened yet."))
     .toBeVisible();
   expect(linesOf(rescanReport(folders))).toEqual([
     "Sample Comics is up to date.",
-    "3 CBR files can't be opened yet.",
-    "1 RAR file can't be opened yet.",
+    "3 CBR files can’t be opened yet.",
+    "1 RAR file can’t be opened yet.",
   ]);
 });
 
@@ -984,7 +984,7 @@ test("keeps the books of a folder the rescan couldn't reach", async () => {
   await expect
     .element(rescanReport(folders))
     .toHaveTextContent(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
 });
 
@@ -1042,7 +1042,7 @@ test("warns under its row that a folder the rescan found empty looks empty", asy
   await expect
     .element(
       warning.getByText(
-        "Its books stay in your library in case its drive isn't connected. If you emptied it, remove them.",
+        "Its books stay in your library in case its drive isn’t connected. If you emptied it, remove them.",
       ),
     )
     .toBeVisible();
@@ -1335,7 +1335,7 @@ test("turns the warning into an alert when the books couldn't be removed", async
 
   const alert = comicsRow(folders).getByRole("alert");
   await expect
-    .element(alert.getByRole("heading", { name: "Couldn't remove the books" }))
+    .element(alert.getByRole("heading", { name: "Couldn’t remove the books" }))
     .toBeVisible();
   await expect
     .element(
@@ -1382,7 +1382,7 @@ test("never offers to remove the books of a folder the rescan couldn't reach", a
   await expect
     .element(rescanReport(folders))
     .toHaveTextContent(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
   expect(
     folders.getByRole("button", { name: "Remove its books" }).elements(),
@@ -1403,7 +1403,7 @@ test("says when a rescan failed", async () => {
 
   await expect
     .element(rescanReport(folders))
-    .toHaveTextContent("Couldn't rescan Sample Comics. Try again.");
+    .toHaveTextContent("Couldn’t rescan Sample Comics. Try again.");
 });
 
 test("reports a rescan of the home folder under the home folder", async () => {
@@ -1576,7 +1576,7 @@ test("goes back to Change when the found library is turned down", async () => {
 });
 
 for (const [choice, title] of [
-  [{ kind: "overlapsHome" }, "Couldn't move your library there"],
+  [{ kind: "overlapsHome" }, "Couldn’t move your library there"],
   [{ kind: "foundFromANewerVersion" }, "That library is from a newer Omnileaf"],
 ] as const) {
   test(`warns "${title}" and moves nothing`, async () => {
@@ -1605,7 +1605,7 @@ test("warns and lets Change work again when the move fails", async () => {
   await change.click();
 
   await expect
-    .element(toasts.getByText("Couldn't use that folder"))
+    .element(toasts.getByText("Couldn’t use that folder"))
     .toBeVisible();
   await expect.element(change).not.toHaveAttribute("aria-disabled");
 });
@@ -1622,7 +1622,7 @@ test("warns when the found library can't be used", async () => {
   await dialog.getByRole("button", { name: "Use this library" }).click();
 
   await expect
-    .element(toasts.getByText("Couldn't use that folder"))
+    .element(toasts.getByText("Couldn’t use that folder"))
     .toBeVisible();
 });
 
@@ -2134,12 +2134,12 @@ test("turns the iPhone warning into an alert that tries removing the books again
   await dialog.getByRole("button", { name: "Remove 342 books" }).click();
   const alert = page
     .getByRole("alert")
-    .filter({ hasText: "Couldn't remove the books" });
+    .filter({ hasText: "Couldn’t remove the books" });
   await expect
     .element(
       alert.getByRole("heading", {
         level: 3,
-        name: "Couldn't remove the books",
+        name: "Couldn’t remove the books",
       }),
     )
     .toBeVisible();

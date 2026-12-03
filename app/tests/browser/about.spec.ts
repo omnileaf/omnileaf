@@ -155,7 +155,7 @@ test.describe("when the device turns the app down", () => {
     await copyButton(page).click();
 
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Couldn't copy the version details. Try again.",
+      "Couldn’t copy the version details. Try again.",
     );
   });
 
@@ -165,7 +165,7 @@ test.describe("when the device turns the app down", () => {
     await linkRow(page, "Source code").click();
 
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
   });
 });

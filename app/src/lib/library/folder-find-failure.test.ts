@@ -4,14 +4,14 @@ import { folderFindFailure } from "./folder-find-failure.ts";
 
 test("says a folder that can't be read can't be read", () => {
   expect(folderFindFailure({ code: "folderUnreadable", message: "x" })).toBe(
-    "Couldn't read that folder",
+    "Couldn’t read that folder",
   );
 });
 
 test("says there is no folder chooser when the system has none", () => {
   expect(
     folderFindFailure({ code: "folderChooserMissing", message: "x" }),
-  ).toBe("Couldn't open a folder chooser");
+  ).toBe("Couldn’t open a folder chooser");
 });
 
 test("keeps the general words for any other failure", () => {

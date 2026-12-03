@@ -136,9 +136,9 @@ test.describe("when the first tag rename rejects", () => {
     await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
     await rename.click();
     await expect.poll(() => reports.offered.length).toBe(1);
-    await page.getByRole("button", { name: "Don't send" }).click();
+    await page.getByRole("button", { name: "Don’t send" }).click();
     await expect(
-      notices(page).filter({ hasText: "Couldn't rename" }),
+      notices(page).filter({ hasText: "Couldn’t rename" }),
     ).toHaveCount(0);
 
     await rename.click();

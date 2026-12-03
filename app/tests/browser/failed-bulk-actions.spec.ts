@@ -111,7 +111,7 @@ test.describe(
 
         await expectOnlyTheFailureNotice(
           page,
-          "Couldn't mark those books. Try again.",
+          "Couldn’t mark those books. Try again.",
         );
       });
     }
@@ -127,7 +127,7 @@ test.describe(
 
       await expectOnlyTheFailureNotice(
         page,
-        "Couldn't mark the series as read",
+        "Couldn’t mark the series as read",
       );
     });
 
@@ -145,7 +145,7 @@ test.describe(
 
       await expectOnlyTheFailureNotice(
         page,
-        "Couldn't change the categories and tags",
+        "Couldn’t change the categories and tags",
       );
     });
   },
@@ -202,7 +202,7 @@ test.describe(
 
       await expect(
         notices(page)
-          .filter({ hasText: "Couldn't mark those books. Try again." })
+          .filter({ hasText: "Couldn’t mark those books. Try again." })
           .first(),
       ).toBeVisible();
       await framesPassed(page);
@@ -259,7 +259,7 @@ test.describe(
 
       await expect(
         notices(page).filter({
-          hasText: "Couldn't mark those books. Try again.",
+          hasText: "Couldn’t mark those books. Try again.",
         }),
       ).toBeVisible();
       await framesPassed(page);

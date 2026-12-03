@@ -158,7 +158,7 @@ function firstLaunchOn(platform: Platform): void {
           notifications.getByText(
             arrival === "moved"
               ? "Your library moved"
-              : "Couldn't move your library",
+              : "Couldn’t move your library",
             { exact: true },
           ),
         ).toBeVisible();

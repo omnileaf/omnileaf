@@ -300,7 +300,7 @@ test.describe(
 
       await undo(page).click();
 
-      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 
@@ -326,7 +326,7 @@ test.describe(
 
       await swipeLeft(page, PLAIN_BOOK);
 
-      await expect(notice(page, "Couldn't keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
       await expect(undo(page)).toHaveCount(0);
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([]);
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeHidden();
