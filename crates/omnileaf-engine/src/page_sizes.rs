@@ -1,6 +1,8 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
-    ops::Range,
+    io::Read,
+    ops::{ControlFlow, Range},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -11,7 +13,7 @@ use tokio::sync::oneshot::{self, error::TryRecvError};
 
 use crate::{
     describe_error,
-    lane::Job,
+    lane::{Job, JobQueue},
     open_books::{BookFileAt, OpenBook},
 };
 
@@ -127,6 +129,83 @@ pub(crate) fn one_size_read_per_page(
         .collect()
 }
 
+#[derive(Default)]
+pub(crate) struct SizeScan(pub(crate) Option<Job>);
+
+impl JobQueue for SizeScan {
+    fn next(&mut self) -> Option<Job> {
+        self.0.take()
+    }
+}
+
+pub(crate) struct SolidSizeScan {
+    pub(crate) sizes: PageSizes,
+    pub(crate) window: Range<usize>,
+    pub(crate) done: oneshot::Sender<PageSizes>,
+}
+
+impl SolidSizeScan {
+    pub(crate) fn scan(mut self, opened: &OpenBook, is_left: impl Fn() -> bool) {
+        let was_cancelled = Cell::new(false);
+        let cancelled = || {
+            let stop = was_cancelled.get() || self.done.is_closed() || is_left();
+            was_cancelled.set(stop);
+            stop
+        };
+        if cancelled() {
+            return;
+        }
+        let Some(mut scan) = opened.lock().solid_page_scan() else {
+            return;
+        };
+        let _: ControlFlow<()> = scan.read_page_streams(cancelled, |read| {
+            match read {
+                Ok((index, contents)) if !self.window.contains(&index) => {
+                    if let Some(size) = self.sizes.get_mut(index) {
+                        *size = probe_stream(contents)
+                            .inspect_err(|error| {
+                                tracing::debug!(index, error = %describe_error(error.as_ref()), "read the size of a page");
+                            })
+                            .ok();
+                    }
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::debug!(error = %describe_error(&error), "read a block of page sizes");
+                }
+            }
+            ControlFlow::Continue(())
+        });
+        if !cancelled() && self.done.send(self.sizes).is_err() {
+            tracing::trace!("the router stopped waiting for a book's page sizes");
+        }
+    }
+}
+
+fn probe_stream(
+    contents: &mut dyn Read,
+) -> Result<PageDimensions, Box<dyn std::error::Error + Send + Sync>> {
+    let mut bytes = Vec::new();
+    (&mut *contents)
+        .take(SIZE_PROBE_BYTES)
+        .read_to_end(&mut bytes)?;
+    let mut size = page_size(&bytes);
+    let mut want = SIZE_PROBE_BYTES;
+    while matches!(size, Err(ImagingError::Truncated)) {
+        let extra = (&mut *contents).take(want).read_to_end(&mut bytes)?;
+        size = page_size(&bytes);
+        if u64::try_from(extra)? < want {
+            break;
+        }
+        want = want.saturating_mul(2);
+    }
+    let size = size?;
+    Ok(PageDimensions {
+        width: size.width,
+        height: size.height,
+    })
+}
+
 fn probe_size(book: &mut Book, index: usize) -> Option<PageDimensions> {
     read_size(book, index)
         .inspect_err(|error| {
@@ -159,6 +238,10 @@ pub(crate) struct SizeFill {
 pub(crate) struct SizeFills(Mutex<HashMap<BookFileAt, SizeFill>>);
 
 impl SizeFills {
+    pub(crate) fn clear(&self) {
+        self.fills().clear();
+    }
+
     pub(crate) fn insert(&self, book: BookFileAt, fill: SizeFill) {
         self.fills().insert(book, fill);
     }

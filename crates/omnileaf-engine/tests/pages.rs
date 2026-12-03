@@ -687,6 +687,46 @@ async fn reads_the_sizes_of_the_pages_far_from_the_start_after_the_book_opens() 
 }
 
 #[tokio::test]
+async fn finishes_and_keeps_solid_cb7_sizes_when_the_book_is_reopened() {
+    const LONG_BOOK: u32 = 12;
+    const DEEP_HEADER: usize = 8;
+    const MISSING_HEADER: usize = 9;
+    const AFTER_MISSING: usize = 10;
+    const JPEG_PREFIX: usize = 2;
+    const APP_MARKER: [u8; 2] = [0xFF, 0xEF];
+    const METADATA_LENGTH: u16 = 48 * 1024;
+
+    let mut pages: Vec<_> = (0..LONG_BOOK)
+        .map(|index| page_jpeg(SEED, index, PageShape::Portrait).unwrap())
+        .collect();
+    let mut metadata = APP_MARKER.to_vec();
+    metadata.extend(METADATA_LENGTH.to_be_bytes());
+    metadata.resize(APP_MARKER.len() + usize::from(METADATA_LENGTH), 0);
+    let mut spread = page_jpeg(SEED, 8, PageShape::Spread).unwrap();
+    spread.splice(JPEG_PREFIX..JPEG_PREFIX, metadata);
+    assert!(omnileaf_imaging::page_size(&spread[..32 * 1024]).is_err());
+    pages[DEEP_HEADER] = spread;
+    pages[MISSING_HEADER].clear();
+    let reader = Reader::with_solid_cb7("solid-cb7-sizes", &pages).await;
+
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let response = reader.page(&first, AFTER_MISSING).await;
+    let again = reader.open(NOTHING_UNDECODABLE).await;
+    let after_a_restart = reader
+        .fresh_router()
+        .open_book(&reader.library, first.id, NOTHING_UNDECODABLE)
+        .await
+        .unwrap();
+
+    assert_eq!(first.pages[DEEP_HEADER].size, None);
+    assert_eq!(response, served("image/jpeg", pages[AFTER_MISSING].clone()));
+    assert_eq!(again.pages[DEEP_HEADER].size, Some(SPREAD));
+    assert_eq!(again.pages[MISSING_HEADER].size, None);
+    assert_eq!(again.pages[AFTER_MISSING].size, Some(PORTRAIT));
+    assert_eq!(after_a_restart.pages, again.pages);
+}
+
+#[tokio::test]
 async fn leaves_a_page_whose_header_cannot_be_read_without_a_size() {
     let mut pages = portrait_pages(SEED);
     pages[1] = b"\x89PNG\r\n\x1a\n not a header".to_vec();

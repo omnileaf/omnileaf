@@ -23,6 +23,7 @@ pub(crate) struct OpenBook {
     pub(crate) file: BookFileAt,
     pub(crate) page_count: usize,
     pub(crate) damage: Option<Damage>,
+    pub(crate) is_solid_seven_zip: bool,
     book: Arc<Mutex<Book>>,
     side_borders: Arc<Mutex<Option<BookSideBorders>>>,
 }
@@ -60,6 +61,7 @@ impl OpenBook {
             file,
             page_count: book.pages().len(),
             damage: book.damage(),
+            is_solid_seven_zip: book.is_solid_seven_zip(),
             book: Arc::new(Mutex::new(book)),
             side_borders: Arc::default(),
         })
