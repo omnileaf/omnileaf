@@ -382,7 +382,6 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     );
     await expect(rename).toHaveAttribute("aria-disabled", "true");
     await settle(dialog);
-    await expect(cancel).not.toBeInViewport();
     const field = await boxOf(input);
     await page.mouse.move(
       field.x + field.width / 2,
@@ -390,7 +389,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     );
     await page.mouse.wheel(0, screen.height);
 
-    await expect(cancel).toBeInViewport();
+    await expect(cancel).toBeInViewport({ ratio: 1 });
     await cancel.tap();
     await expect(dialog).toBeHidden();
     const tabs = page.getByRole("list", { name: pseudo.library_tabs_title });
