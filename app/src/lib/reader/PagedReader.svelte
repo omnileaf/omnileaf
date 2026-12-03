@@ -1732,7 +1732,7 @@
               {spreads}
               {stripAt}
               {edges}
-              showsLoadingAtOnce={isPagedInto}
+              showsLoadingAtOnce={isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
               {zoom}

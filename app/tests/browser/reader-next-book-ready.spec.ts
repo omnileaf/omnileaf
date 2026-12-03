@@ -9,6 +9,7 @@ import {
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
+  pauseTheClock,
   readerBook,
   servePages,
 } from "./reader-book.ts";
@@ -18,6 +19,8 @@ const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
 const BOOK_LOADING = "[data-book-loading]";
 const PAGE_LOADING = "[data-page-loading]";
+const LOADING_SPINNER = '[data-slot="spinner"]';
+const SPINNER_DELAY_MS = 100;
 const NEXT_PAGE_WIDTH = 760;
 const NEXT_PAGE_HEIGHT = 1130;
 const NEXT_PAGE_PATH = new RegExp(`/page/v1/${NEXT_BOOK.id}/1/0(?:\\?|$)`);
@@ -250,9 +253,10 @@ test.describe("readying the next book", { tag: "@native" }, () => {
   test("shows the first page cell's loading indicator when the next book opens before its image is available", async ({
     page,
   }) => {
-    const image = Promise.withResolvers<void>();
+    const image = Promise.withResolvers<undefined>();
     await openTheBook(page, () => image.promise);
     await turnToUpNext(page);
+    await pauseTheClock(page);
 
     await page.keyboard.press("ArrowRight");
 
@@ -261,10 +265,18 @@ test.describe("readying the next book", { tag: "@native" }, () => {
       page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
     ).toBeAttached();
     await expect(page.locator(PAGE_LOADING)).toBeVisible();
-    await expect(
-      page.getByRole("status").filter({ hasText: "Loading page 1" }),
-    ).toBeVisible();
-    image.resolve();
+    const spinner = page
+      .getByRole("status")
+      .filter({ hasText: "Loading page 1" })
+      .locator(LOADING_SPINNER);
+    await expect(spinner).toHaveCount(0);
+    await page.clock.runFor(SPINNER_DELAY_MS - 1);
+    await expect(spinner).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(spinner).toBeVisible();
+
+    image.resolve(undefined);
+    await page.clock.resume();
     await expectNextFirstPage(page);
   });
 });
