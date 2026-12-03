@@ -1,12 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { BackSwipe, SwipeEdge } from "../../src/lib/ipc/bindings.ts";
+import type { SwipeEdge } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes } from "./back-swipe.ts";
 
 import {
   CommandFailure,
   emitFakeEvent,
   type FakeBackend,
-  type FakeChannel,
   fakeProtocolRoute,
 } from "./fake-backend.ts";
 import {
@@ -1698,7 +1698,7 @@ test.describe("on Android", () => {
 });
 
 test.describe("swiping back from the edge on an iPhone", () => {
-  let swipes: FakeChannel<BackSwipe> | undefined;
+  const backSwipes = new BackSwipes();
   const allowedEdges: (SwipeEdge | null)[] = [];
 
   test.use({
@@ -1711,10 +1711,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
         series: SERIES_ID,
         seriesTitle: SERIES_TITLE,
       }),
-      watchBackSwipes: (channel) => {
-        swipes = channel;
-        return null;
-      },
+      watchBackSwipes: backSwipes.watch,
       allowBackSwipe: (edge) => {
         allowedEdges.push(edge);
         return null;
@@ -1723,7 +1720,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
   });
 
   test.beforeEach(() => {
-    swipes = undefined;
+    backSwipes.forget();
     allowedEdges.length = 0;
   });
 
@@ -1737,13 +1734,10 @@ test.describe("swiping back from the edge on an iPhone", () => {
   }
 
   async function swipeBack(): Promise<void> {
-    await expect.poll(() => swipes).toBeDefined();
-    await swipes?.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
-    await swipes?.send({
-      kind: "released",
-      progress: SWIPED_PAST_HALFWAY,
-      velocity: 0,
-    });
+    await backSwipes.send(
+      { kind: "moved", progress: SWIPED_PAST_HALFWAY },
+      { kind: "released", progress: SWIPED_PAST_HALFWAY, velocity: 0 },
+    );
   }
 
   test("goes back to the library with a swipe from the left edge", async ({
@@ -1762,13 +1756,15 @@ test.describe("swiping back from the edge on an iPhone", () => {
   }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
     await openFromTheLibrary(page);
-    const seriesSwipes = swipes;
+    const watchedBySeries = backSwipes.watchers;
     await books(page)
       .filter({ hasText: shelf.titleOf(5) })
       .getByRole("link")
       .click();
     await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(5)}$`));
-    await expect.poll(() => swipes).not.toBe(seriesSwipes);
+    await expect
+      .poll(() => backSwipes.watchers)
+      .toBeGreaterThan(watchedBySeries);
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
 
     await swipeBack();
@@ -1798,9 +1794,8 @@ test.describe("swiping back from the edge on an iPhone", () => {
     await openFromTheLibrary(page);
     const start = await boxOf(page.getByRole("main"));
     await pickBooks(page, 4);
-    await expect.poll(() => swipes).toBeDefined();
 
-    await swipes?.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
+    await backSwipes.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
     await page.evaluate(
       () =>
         new Promise((resolve) => {
@@ -1843,9 +1838,8 @@ test.describe("swiping back from the edge on an iPhone", () => {
     const start = await boxOf(page.getByRole("main"));
     await pickBooks(page, 4);
     const actions = await boxOf(selectedBooks(page));
-    await expect.poll(() => swipes).toBeDefined();
 
-    await swipes?.send({ kind: "moved", progress: SWIPED_PART_WAY });
+    await backSwipes.send({ kind: "moved", progress: SWIPED_PART_WAY });
 
     expect((await boxOf(page.getByRole("main"))).x).toBe(start.x);
     expect((await boxOf(selectedBooks(page))).y).toBeCloseTo(actions.y, 0);

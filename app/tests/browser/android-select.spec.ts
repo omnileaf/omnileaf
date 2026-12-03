@@ -9,7 +9,7 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { BackSwipes, moved, started } from "./back-swipe.ts";
+import { BackSwipes, started } from "./back-swipe.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(9);
@@ -233,7 +233,10 @@ test.describe(
       await actions.getByRole("button", { name: "Categories" }).click();
       const sheet = page.getByRole("dialog", { name: "Categories and tags" });
       await expect(sheet).toBeVisible();
-      await backSwipes.send(started({ corner: 0 }), moved(0.4, { corner: 0 }));
+      await backSwipes.send(started({ corner: 0 }), {
+        kind: "moved",
+        progress: 0.4,
+      });
 
       await page.goBack();
 
