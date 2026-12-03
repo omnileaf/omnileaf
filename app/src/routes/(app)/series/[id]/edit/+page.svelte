@@ -14,6 +14,7 @@
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { watchScrolled } from "#lib/page/scrolled.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -33,6 +34,8 @@
   import type { PageProps } from "./$types";
 
   const CLOSE_ICON_SIZE = 24;
+  const ANDROID_BAR =
+    "box-content min-block-android-full-screen-bar motion-safe:transition-colors motion-safe:duration-fade";
 
   let { data }: PageProps = $props();
 
@@ -48,6 +51,8 @@
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
+  let scroller = $state<HTMLElement | undefined>();
+  let isScrolled = $state(false);
   const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
   let isLeavingForGood = false;
@@ -57,7 +62,18 @@
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
 
+  const snackbarRoom = $derived(notices.snackbarRoom.current);
+
   $effect(() => guardLeaving(() => changed.length > 0));
+
+  $effect(() => {
+    if (scroller === undefined || !isAndroidPhone) {
+      return;
+    }
+    return watchScrolled(scroller, (isNowScrolled) => {
+      isScrolled = isNowScrolled;
+    });
+  });
 
   afterNavigate(({ from }) => {
     hasPageBehind = from !== null;
@@ -138,11 +154,16 @@
   ]}
 >
   <header
-    class="flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top"
+    class={[
+      "flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top",
+      isAndroidPhone && ANDROID_BAR,
+      isAndroidPhone && isScrolled && "bg-native-top-bar-scrolled",
+    ]}
   >
     <div
       class={[
-        "flex flex-1 items-center gap-xs p-sm min-block-row",
+        "flex flex-1 items-center gap-xs",
+        isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
         isIosPhone && "gap-sm px-lg py-md",
       ]}
     >
@@ -191,9 +212,17 @@
       </Button>
     </div>
   </header>
-  <div class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom">
-    <div class="px-lg pbe-xl">
-      <div class="flex flex-col gap-md">
+  <div
+    bind:this={scroller}
+    class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
+  >
+    <div
+      class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
+      style:padding-block-end={isAndroidPhone && snackbarRoom > 0
+        ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
+        : undefined}
+    >
+      <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
         <p class="text-label text-muted">{m.edit_details_intro()}</p>
         {#if editing !== undefined}
           <EditDetailsFields

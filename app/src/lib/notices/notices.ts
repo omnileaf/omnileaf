@@ -9,6 +9,7 @@ import type { Glyph } from "#lib/page/glyph.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 
 import NoticeToast from "./NoticeToast.svelte";
+import { SnackbarRoom } from "./toast-room";
 import { NEW_UNDO_RULES, type UndoRules } from "./undo-setting.svelte";
 import UndoToast from "./UndoToast.svelte";
 
@@ -75,6 +76,7 @@ interface Shown {
 let toastsMade = 0;
 
 export class Notices {
+  readonly snackbarRoom = new SnackbarRoom();
   #isHeld = false;
   readonly #undoRules: () => UndoRules;
   readonly #surface: NoticeSurface;

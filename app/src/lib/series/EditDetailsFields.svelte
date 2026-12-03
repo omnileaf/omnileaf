@@ -33,6 +33,7 @@
     useFileLabel,
   } from "./detail-wording.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
+  import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
   import {
     ANDROID_CHIP_CROSS_SIZE,
@@ -75,8 +76,11 @@
   const CHIPS = "flex flex-wrap items-center gap-sm";
   const FROM_FILE = "text-label text-foreground/80";
   const GROUPED_FIELD_BOX = "border-0 bg-transparent p-none";
-  const ANDROID_FROM_FILE =
-    "px-lg pbs-xs text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
+  const ANDROID_NOTE =
+    "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
+  const ANDROID_FROM_FILE = `px-lg pbs-xs ${ANDROID_NOTE}`;
+  const ANDROID_TEXT_FIELD = "flex flex-col";
+  const ANDROID_FIELD_TRAIL = "absolute -mbs-px -me-px inset-bs-sm inset-e-xs";
 
   let {
     details,
@@ -121,6 +125,8 @@
           ? GROUPED_FIELD
           : FIELD,
   );
+  const textFieldClass = $derived(isAndroid ? ANDROID_TEXT_FIELD : fieldClass);
+  const listFromFileClass = $derived(isAndroid ? ANDROID_NOTE : fromFileClass);
   const fieldCardClass = $derived(isSheet ? SHEET_FIELD_CARD : undefined);
   const listCardClass = $derived(isSheet ? SHEET_LIST_CARD : undefined);
   const switchCardClass = $derived(isSheet ? SHEET_SWITCH_CARD : undefined);
@@ -131,11 +137,13 @@
     isSheet ? SHEET_SUMMARY_TEXT : isGrouped && GROUPED_FIELD_BOX,
   );
   const sectionClass = $derived(
-    isGrouped || isAndroid
+    isGrouped
       ? "flex flex-col gap-xl"
-      : isMacos
-        ? "flex flex-col gap-md"
-        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs",
+      : isAndroid
+        ? "flex flex-col gap-lg"
+        : isMacos
+          ? "flex flex-col gap-md"
+          : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs",
   );
   const chipExtras = $derived(
     cn(
@@ -281,6 +289,7 @@
           : "text-body min-block-title-field touch:min-block-touch-target"),
       titleTextClass,
       isAndroid && OUTLINED_FIELD_MULTILINE_CONTROL,
+      isAndroid && edited.title && "pe-android-field-trail",
     ]}
   />
 {/snippet}
@@ -301,8 +310,31 @@
       !isSheet && (isMacos ? MACOS_TALL_FIELD : "text-body"),
       summaryTextClass,
       isAndroid && OUTLINED_FIELD_MULTILINE_CONTROL,
+      isAndroid && "py-lg min-block-android-summary-field",
+      isAndroid && edited.summary && "pe-android-field-trail",
     ]}
   />
+{/snippet}
+
+{#snippet undoInField(field: EditableField)}
+  {#if edited[field]}
+    <span class={ANDROID_FIELD_TRAIL}>
+      <AndroidDetailUndo
+        label={useFileLabel(field)}
+        onUndo={() => {
+          useFile(field);
+        }}
+      />
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet titleUndo()}
+  {@render undoInField("title")}
+{/snippet}
+
+{#snippet summaryUndo()}
+  {@render undoInField("summary")}
 {/snippet}
 
 {#snippet addDetail(label: string, onAdd: (name: string) => void)}
@@ -325,13 +357,13 @@
       description={adultNote}
       isOn={draft.isMarkedAdult}
       onToggle={toggleAdult}
-      class="-mx-lg -mbe-xs inline-auto"
+      class={isAndroid ? "-mx-lg inline-auto" : "-mx-lg -mbe-xs inline-auto"}
     />
   {/if}
 {/snippet}
 
 <section class={sectionClass}>
-  <div class={fieldClass}>
+  <div class={textFieldClass}>
     <DetailFieldHead
       label={m.edit_details_title()}
       labelFor="{id}-title"
@@ -345,7 +377,11 @@
       }}
     />
     {#if isAndroid}
-      <OutlinedField label={m.edit_details_title()} labelFor="{id}-title">
+      <OutlinedField
+        label={m.edit_details_title()}
+        labelFor="{id}-title"
+        trailing={titleUndo}
+      >
         {@render titleField()}
       </OutlinedField>
     {:else}
@@ -405,7 +441,7 @@
       {/if}
     </DetailBox>
     {#if fromFile.people !== undefined}
-      <p class={fromFileClass}>{fromFile.people}</p>
+      <p class={listFromFileClass}>{fromFile.people}</p>
     {/if}
   </div>
   <div class={fieldClass}>
@@ -447,10 +483,10 @@
       {/if}
     </DetailBox>
     {#if fromFile.tags !== undefined}
-      <p class={fromFileClass}>{fromFile.tags}</p>
+      <p class={listFromFileClass}>{fromFile.tags}</p>
     {/if}
   </div>
-  <div class={fieldClass}>
+  <div class={textFieldClass}>
     <DetailFieldHead
       label={m.edit_details_summary()}
       labelFor="{id}-summary"
@@ -465,7 +501,11 @@
       }}
     />
     {#if isAndroid}
-      <OutlinedField label={m.edit_details_summary()} labelFor="{id}-summary">
+      <OutlinedField
+        label={m.edit_details_summary()}
+        labelFor="{id}-summary"
+        trailing={summaryUndo}
+      >
         {@render summaryField()}
       </OutlinedField>
     {:else}

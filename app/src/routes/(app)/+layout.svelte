@@ -337,6 +337,7 @@
     {#key language.resolved}
       <Toasts
         {notices}
+        reservesSnackbarRoom={page.route.id === EDIT_DETAILS_ROUTE}
         platform={data.appInfo.platform}
         theme={theme.resolved}
       />
