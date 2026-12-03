@@ -64,6 +64,7 @@ const SWIPE_PX = 200;
 const SHORT_DRAG_PX = 40;
 const DRAG_STEPS = 6;
 const HELD_MS = 400;
+const PAUSE_AHEAD_MS = 60_000;
 const BEFORE_HOLD_MS = 200;
 const PAST_HOLD_MS = 600;
 const LONG_HOLD_MS = 900;
@@ -522,11 +523,17 @@ for (const platform of PLATFORMS) {
 test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
   test.use({ backend: backendWith(SMALL, "android") });
 
-  test.beforeEach(async ({ page, platform }, testInfo) => {
+  test.beforeEach(({ page, platform }, testInfo) => {
     test.skip(platform === "ios", "Android's picking by touch");
     skipUnlessPhone(page, testInfo.project.use.hasTouch);
-    await page.clock.install();
   });
+
+  async function openLibraryWithClockPaused(page: Page): Promise<void> {
+    await page.clock.install();
+    await openLibrary(page);
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + PAUSE_AHEAD_MS);
+  }
 
   function coverLink(page: Page): Locator {
     return seriesList(page)
@@ -540,7 +547,7 @@ test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
     page,
     browserName,
   }) => {
-    await openLibrary(page);
+    await openLibraryWithClockPaused(page);
     await expectChosen(page, "All");
     const { at } = await spotInside(page, coverLink(page));
     const drag = await fingerOn(page, browserName, at, { steps: DRAG_STEPS });
@@ -552,6 +559,7 @@ test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
     await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
     await drag.to(-SWIPE_PX);
     await drag.release();
+    await page.clock.runFor(PAST_HOLD_MS);
     await expectChosen(page, "Manga");
     await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
   });
@@ -559,7 +567,7 @@ test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
   test("keeps a hold cancelled when a vertical drag returns to the cover", async ({
     page,
   }) => {
-    await openLibrary(page);
+    await openLibraryWithClockPaused(page);
     const link = coverLink(page);
     const drag = await beginDrag(page, link);
 
@@ -579,7 +587,7 @@ test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
     await page.addInitScript(() => {
       localStorage.setItem("omnileaf.longPress", "long");
     });
-    await openLibrary(page);
+    await openLibraryWithClockPaused(page);
     const link = coverLink(page);
     const drag = await beginDrag(page, link);
 
@@ -598,7 +606,7 @@ test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
   test("selects no cover after a pointer is cancelled before the hold", async ({
     page,
   }) => {
-    await openLibrary(page);
+    await openLibraryWithClockPaused(page);
     const link = coverLink(page);
 
     await beginDrag(page, link);

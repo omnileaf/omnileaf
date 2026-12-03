@@ -28,6 +28,7 @@ const NARROWEST_WINDOW = { width: 200, height: 568 };
 const IPHONE_SE = { width: 320, height: 568 };
 const BOOK_PAGES = 192;
 const LONG_PRESS_MS = 600;
+const PAUSE_AHEAD_MS = 60_000;
 const BEFORE_HOLD_MS = 200;
 const PAST_ROW_SLOP_PX = 11;
 const ROW_JITTER_PX = 10;
@@ -97,6 +98,13 @@ test.use({
 async function openSeries(page: Page): Promise<void> {
   await page.goto(`/series/${SERIES_ID}`);
   await revealRows(page);
+}
+
+async function openSeriesWithClockPaused(page: Page): Promise<void> {
+  await page.clock.install();
+  await openSeries(page);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSE_AHEAD_MS);
 }
 
 async function revealRows(page: Page): Promise<void> {
@@ -814,8 +822,7 @@ test.describe(
       platform,
     }) => {
       test.skip(platform !== "android", "Android's picking by touch");
-      await page.clock.install();
-      await openSeries(page);
+      await openSeriesWithClockPaused(page);
       const row = plateRows(page).nth(2);
       const link = row.getByRole("link");
       const across = (await boxOf(link)).width * SHORT_SWIPE;
@@ -841,8 +848,7 @@ test.describe(
       platform,
     }) => {
       test.skip(platform !== "android", "Android's picking by touch");
-      await page.clock.install();
-      await openSeries(page);
+      await openSeriesWithClockPaused(page);
       const link = plateRows(page).nth(2).getByRole("link");
       const drag = await dispatchedFinger(link, await centreOf(link), {
         steps: HELD_DRAG_STEPS,
@@ -862,8 +868,7 @@ test.describe(
       platform,
     }) => {
       test.skip(platform !== "android", "Android's picking by touch");
-      await page.clock.install();
-      await openSeries(page);
+      await openSeriesWithClockPaused(page);
       const row = bookRows(page).nth(2);
       const link = row.getByRole("link");
       const drag = await dispatchedFinger(link, await centreOf(link), {
@@ -883,8 +888,7 @@ test.describe(
       platform,
     }) => {
       test.skip(platform !== "android", "Android's picking by touch");
-      await page.clock.install();
-      await openSeries(page);
+      await openSeriesWithClockPaused(page);
       const link = plateRows(page).nth(2).getByRole("link");
 
       await dispatchedFinger(link, await centreOf(link), {
