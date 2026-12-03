@@ -92,6 +92,28 @@ impl Book {
         }
     }
 
+    /// Returns a complete validated page only for formats supporting a bounded whole-entry read.
+    pub fn read_page_for_cache(
+        &mut self,
+        index: usize,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, FormatError> {
+        match self {
+            Self::Archive(book) => book.read_page_for_cache(index, limit),
+            Self::SevenZip(_) | Self::Folder(_) | Self::Salvaged(_) => Ok(None),
+            #[cfg(feature = "rar")]
+            Self::Rar(_) => Ok(None),
+        }
+    }
+
+    /// Releases the decoder dictionary before a speculatively opened archive is kept idle.
+    pub fn release_cursor(&mut self) {
+        #[cfg(feature = "rar")]
+        if let Self::Rar(book) = self {
+            book.release_cursor();
+        }
+    }
+
     pub fn read_every_page(
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,

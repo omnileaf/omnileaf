@@ -39,4 +39,4 @@ pub use natural::natural_cmp;
 pub use rar_book::RarBook;
 #[cfg(feature = "rar")]
 pub use rar_header::{RarEntry, RarFormat, RarListing};
-pub use storage::{Details, Entry, EntryKind, LocalStorage, Storage};
+pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};

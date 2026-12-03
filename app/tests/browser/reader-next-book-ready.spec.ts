@@ -1,0 +1,282 @@
+import type { Page } from "@playwright/test";
+
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_SERIES_ID,
+  BOOK_TITLE,
+  LOADING_A_PAGE,
+  NEXT_BOOK,
+  NOT_STARTED,
+  PAGE_COUNT,
+  pauseTheClock,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
+
+const FINISHED = `${BOOK_TITLE} finished`;
+const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
+const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
+const BOOK_LOADING = "[data-book-loading]";
+const PAGE_LOADING = "[data-page-loading]";
+const LOADING_SPINNER = '[data-slot="spinner"]';
+const SPINNER_DELAY_MS = 100;
+const NEXT_PAGE_WIDTH = 760;
+const NEXT_PAGE_HEIGHT = 1130;
+const NEXT_PAGE_PATH = new RegExp(`/page/v1/${NEXT_BOOK.id}/1/0(?:\\?|$)`);
+
+interface CoreAsked {
+  readied: [string, string][];
+  generations: string[];
+  dropped: string[];
+}
+
+let asked: CoreAsked = { readied: [], generations: [], dropped: [] };
+let readiesTheNextBook = true;
+let releaseTheNextBook = (): void => undefined;
+
+test.beforeEach(() => {
+  asked = { readied: [], generations: [], dropped: [] };
+  readiesTheNextBook = true;
+  releaseTheNextBook = () => undefined;
+});
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    readyBook: (id, crop, generation) => {
+      asked.readied.push([id, crop]);
+      asked.generations.push(generation);
+      return null;
+    },
+    dropReadyBook: (generation) => {
+      asked.dropped.push(generation);
+    },
+    openBook: async (id) => {
+      const isUnreadyNextBook =
+        id === NEXT_BOOK.id &&
+        !(readiesTheNextBook && asked.readied.some(([book]) => book === id));
+      if (isUnreadyNextBook) {
+        await new Promise<void>((released) => {
+          releaseTheNextBook = released;
+        });
+      }
+      const original = readerBook(NOT_STARTED);
+      if (id !== NEXT_BOOK.id) {
+        return { ...original, id };
+      }
+      return {
+        ...original,
+        id,
+        title: NEXT_BOOK.title,
+        pages: [
+          {
+            path: `page/v1/${id}/1/0`,
+            thumbnail: `page-thumb/v1/${id}/1/0`,
+            size: { width: NEXT_PAGE_WIDTH, height: NEXT_PAGE_HEIGHT },
+          },
+        ],
+        next: null,
+      };
+    },
+  },
+});
+
+async function noteLoadingNotices(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ pattern, placeholder }) => {
+      const loading = new RegExp(pattern);
+      const seen: string[] = [];
+      Object.assign(window, { loadingNoticesSeen: seen });
+      const lookEachFrame = (): void => {
+        for (const element of document.querySelectorAll(`${placeholder} p`)) {
+          const text = element.textContent.trim();
+          if (loading.test(text) && element.checkVisibility()) {
+            seen.push(text);
+          }
+        }
+        requestAnimationFrame(lookEachFrame);
+      };
+      requestAnimationFrame(lookEachFrame);
+    },
+    { pattern: LOADING_A_PAGE.source, placeholder: BOOK_LOADING },
+  );
+}
+
+function loadingNoticesSeen(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { loadingNoticesSeen: string[] })
+        .loadingNoticesSeen,
+  );
+}
+
+function shownPage(page: Page, number: number) {
+  return page.getByRole("img", { name: `Page ${String(number)}`, exact: true });
+}
+
+async function openTheBook(
+  page: Page,
+  beforeNextPage: () => Promise<void> = async () => {},
+): Promise<void> {
+  await servePages(page);
+  await page.route(NEXT_PAGE_PATH, async (route) => {
+    await beforeNextPage();
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(NEXT_PAGE_WIDTH)}" height="${String(NEXT_PAGE_HEIGHT)}"><rect width="100%" height="100%" fill="#a70f30"/></svg>`,
+    });
+  });
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(shownPage(page, 1)).toBeVisible();
+}
+
+async function expectNextFirstPage(page: Page): Promise<void> {
+  const first = shownPage(page, 1);
+  await expect(first).toHaveAttribute("data-decoded", "");
+  await expect(first).toHaveAttribute("src", NEXT_PAGE_PATH);
+  await expect
+    .poll(() =>
+      first.evaluate((element) =>
+        element instanceof HTMLImageElement
+          ? [element.naturalWidth, element.naturalHeight]
+          : [],
+      ),
+    )
+    .toEqual([NEXT_PAGE_WIDTH, NEXT_PAGE_HEIGHT]);
+}
+
+async function turnToUpNext(page: Page): Promise<void> {
+  await page.keyboard.press("End");
+  await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("heading", { level: 2, name: FINISHED }),
+  ).toBeVisible();
+}
+
+test.describe("readying the next book", { tag: "@native" }, () => {
+  test("asks the core to ready the next book once, as Up next comes near", async ({
+    page,
+  }) => {
+    await openTheBook(page);
+    const readiedOnTheFirstPage = asked.readied.length;
+
+    await turnToUpNext(page);
+    await page.keyboard.press("ArrowLeft");
+    await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+
+    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+    expect(readiedOnTheFirstPage).toBe(0);
+  });
+
+  test("drops the ready next book when the reader is left", async ({
+    page,
+  }) => {
+    await openTheBook(page);
+    await turnToUpNext(page);
+
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Back to the series" })
+      .first()
+      .click();
+
+    await expect(page).toHaveURL(SERIES_PAGE);
+    expect(asked.generations).toHaveLength(1);
+    await expect.poll(() => asked.dropped).toEqual(asked.generations);
+  });
+
+  test("requests the new crop when it changes while the next book is near", async ({
+    page,
+  }) => {
+    await openTheBook(page);
+    await page.keyboard.press("End");
+    await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
+    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+
+    await page
+      .getByRole("button", { name: "Show the controls", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await page
+      .getByRole("switch", { name: "Crop white borders", exact: true })
+      .click();
+
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([
+        [NEXT_BOOK.id, "whole"],
+        [NEXT_BOOK.id, "borders"],
+      ]);
+    expect(new Set(asked.generations).size).toBe(2);
+    await expect
+      .poll(() => asked.dropped)
+      .toEqual(asked.generations.slice(0, 1));
+  });
+
+  test("opens the next book with no loading notice for it when the core had it ready", async ({
+    page,
+  }) => {
+    await noteLoadingNotices(page);
+    await openTheBook(page);
+    await turnToUpNext(page);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expectNextFirstPage(page);
+    expect(await loadingNoticesSeen(page)).toEqual([]);
+    expect(await page.locator(PAGE_LOADING).count()).toBe(0);
+  });
+
+  test("says the next book is loading when the core could not ready it", async ({
+    page,
+  }) => {
+    readiesTheNextBook = false;
+    await openTheBook(page);
+    await turnToUpNext(page);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.locator(BOOK_LOADING).getByText("Loading page 1", { exact: true }),
+    ).toBeVisible();
+    releaseTheNextBook();
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expectNextFirstPage(page);
+  });
+
+  test("shows the first page cell's loading indicator when the next book opens before its image is available", async ({
+    page,
+  }) => {
+    const image = Promise.withResolvers<undefined>();
+    await openTheBook(page, () => image.promise);
+    await turnToUpNext(page);
+    await pauseTheClock(page);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    await expect(
+      page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
+    ).toBeAttached();
+    await expect(page.locator(PAGE_LOADING)).toBeVisible();
+    const spinner = page
+      .getByRole("status")
+      .filter({ hasText: "Loading page 1" })
+      .locator(LOADING_SPINNER);
+    await expect(spinner).toHaveCount(0);
+    await page.clock.runFor(SPINNER_DELAY_MS - 1);
+    await expect(spinner).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(spinner).toBeVisible();
+
+    image.resolve(undefined);
+    await page.clock.resume();
+    await expectNextFirstPage(page);
+  });
+});

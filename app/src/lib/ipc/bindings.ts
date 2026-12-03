@@ -130,6 +130,8 @@ export const commands = {
 	dismissLibraryUndo: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_library_undo", { id })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
+	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
+	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
 	isInLibrary: boolean,

@@ -211,6 +211,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "that book isn't in the library",
     });
   },
+  readyBook: () => null,
+  dropReadyBook: () => undefined,
   croppedPagePaths: (paths, crop) =>
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),
   readingRestored: () => null,

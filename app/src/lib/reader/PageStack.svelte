@@ -33,6 +33,10 @@
     pagesAround,
   } from "#lib/reader/page-window.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
+  import {
+    showWhenSlow,
+    SPINNER_DELAY_MS,
+  } from "#lib/reader/show-when-slow.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
@@ -45,7 +49,6 @@
   const TURNS_TO_CHANGE_HEADING = 2;
   const NEIGHBOUR_TURNS = 1;
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
-  const SPINNER_DELAY_MS = 100;
   const RESTING_ZOOM = 1;
   const LONGEST_DECODE_WAIT_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
@@ -323,16 +326,6 @@
 
   function isLoadingSaidAtRest(index: number): boolean {
     return isAtRest && spread.includes(index);
-  }
-
-  function showWhenSlow(content: HTMLElement): () => void {
-    content.hidden = true;
-    const waiting = setTimeout(() => {
-      content.hidden = false;
-    }, SPINNER_DELAY_MS);
-    return () => {
-      clearTimeout(waiting);
-    };
   }
 
   function followHeading(turned: number): void {

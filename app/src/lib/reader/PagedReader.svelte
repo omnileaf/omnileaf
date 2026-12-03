@@ -39,6 +39,8 @@
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
+  import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
+  import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
   import {
@@ -137,6 +139,7 @@
     number
   >;
   const PREVIOUS_BOOK_AT = -1;
+  const TURNS_BEFORE_UP_NEXT = 2;
   const UP_NEXT_CONTROLS = [
     "a[href]",
     "button",
@@ -419,6 +422,28 @@
       ? undefined
       : resolve("/read/[book]", { book: book.next.id }),
   );
+  const isUpNextNear = $derived(
+    turner.isPastEnd || spreadIndex >= spreads.length - TURNS_BEFORE_UP_NEXT,
+  );
+  const nextBookId = $derived(book.next?.id);
+  let hasApproachedUpNext = $state(false);
+
+  $effect(() => {
+    if (isUpNextNear) {
+      hasApproachedUpNext = true;
+    }
+  });
+
+  $effect(() => {
+    if (!hasApproachedUpNext || nextBookId === undefined) {
+      return;
+    }
+    const generation = nextBookGeneration();
+    void commands.readyBook(nextBookId, crop, generation);
+    return () => {
+      void commands.dropReadyBook(generation);
+    };
+  });
   const previousHref = $derived(
     book.previous === null
       ? undefined
@@ -1626,7 +1651,9 @@
     class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
   >
     {#if view.isOnScreen}
-      <PageLoading {label} surface={look.background} />
+      <div {@attach showWhenSlow}>
+        <PageLoading {label} surface={look.background} />
+      </div>
     {/if}
   </div>
 {/snippet}
@@ -1702,7 +1729,7 @@
               {spreads}
               {stripAt}
               {edges}
-              showsLoadingAtOnce={isPagedInto}
+              showsLoadingAtOnce={isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
               {zoom}

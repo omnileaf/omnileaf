@@ -12,6 +12,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
     fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>>;
     /// Whether `path` is a folder or a file, following links.
     fn details(&self, path: &Path) -> io::Result<Details>;
+    /// Returns a version when the storage can verify the identity of the current regular file.
+    fn file_version(&self, _path: &Path) -> io::Result<Option<FileVersion>> {
+        Ok(None)
+    }
     fn open(&self, file: &Path) -> io::Result<File>;
     fn remove(&self, _file: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
@@ -43,6 +47,59 @@ pub enum Details {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileVersion {
+    size: u64,
+    modified: SystemTime,
+    identity: FileIdentity,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FileIdentity {
+    #[cfg(unix)]
+    Unix {
+        device: u64,
+        inode: u64,
+        changed: (i64, i64),
+    },
+    #[cfg(not(unix))]
+    Created(SystemTime),
+}
+
+impl FileVersion {
+    pub fn from_open_file(file: &File) -> io::Result<Option<Self>> {
+        Ok(Self::of(&file.metadata()?))
+    }
+
+    fn of(metadata: &fs::Metadata) -> Option<Self> {
+        if !metadata.is_file() {
+            return None;
+        }
+        Some(Self {
+            size: metadata.len(),
+            modified: metadata.modified().ok()?,
+            identity: local_identity(metadata)?,
+        })
+    }
+}
+
+#[cfg(unix)]
+fn local_identity(metadata: &fs::Metadata) -> Option<FileIdentity> {
+    use std::os::unix::fs::MetadataExt;
+
+    let inode = metadata.ino();
+    (inode != 0).then(|| FileIdentity::Unix {
+        device: metadata.dev(),
+        inode,
+        changed: (metadata.ctime(), metadata.ctime_nsec()),
+    })
+}
+
+#[cfg(not(unix))]
+fn local_identity(metadata: &fs::Metadata) -> Option<FileIdentity> {
+    metadata.created().ok().map(FileIdentity::Created)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct LocalStorage;
 
@@ -70,6 +127,10 @@ impl Storage for LocalStorage {
                 modified,
             }
         })
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        Ok(FileVersion::of(&fs::metadata(path)?))
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {

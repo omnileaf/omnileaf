@@ -1,9 +1,14 @@
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 pub(crate) struct WeightedSemaphore {
     total: u64,
     free: Mutex<u64>,
     released: Condvar,
+    #[cfg(test)]
+    waiting: AtomicUsize,
 }
 
 pub(crate) struct Held<'semaphore> {
@@ -17,6 +22,8 @@ impl WeightedSemaphore {
             total,
             free: Mutex::new(total),
             released: Condvar::new(),
+            #[cfg(test)]
+            waiting: AtomicUsize::new(0),
         }
     }
 
@@ -24,16 +31,25 @@ impl WeightedSemaphore {
         let units = units.min(self.total);
         let mut free = self.free();
         while *free < units {
+            #[cfg(test)]
+            self.waiting.fetch_add(1, Ordering::Release);
             free = self
                 .released
                 .wait(free)
                 .unwrap_or_else(PoisonError::into_inner);
+            #[cfg(test)]
+            self.waiting.fetch_sub(1, Ordering::Release);
         }
         *free -= units;
         Held {
             semaphore: self,
             units,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_waiter(&self) -> bool {
+        self.waiting.load(Ordering::Acquire) > 0
     }
 
     pub(crate) fn hold_all(&self) -> Held<'_> {

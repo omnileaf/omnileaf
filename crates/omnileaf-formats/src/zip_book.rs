@@ -120,6 +120,16 @@ impl ZipBook {
         })
     }
 
+    pub(crate) fn read_page_for_cache(
+        &mut self,
+        index: usize,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, FormatError> {
+        let limit = limit.min(self.limits.max_page_bytes);
+        let (_, bytes) = self.read_entry(index, |entry| read_within(entry, limit))?;
+        Ok(bytes)
+    }
+
     pub(crate) fn read_page_start(
         &mut self,
         index: usize,

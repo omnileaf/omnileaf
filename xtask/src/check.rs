@@ -361,6 +361,26 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "next book speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-engine",
+            "--test",
+            "next_book_speed",
+            "--release",
+            "--run-ignored",
+            "only",
+            "--test-threads",
+            "1",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
         name: "webassembly",
         group: Group::Portable,
         program: Program::OnPath("cargo"),
@@ -837,6 +857,7 @@ mod tests {
                 "cover speed",
                 "page speed",
                 "cropped page speed",
+                "next book speed",
             ]
         );
     }
