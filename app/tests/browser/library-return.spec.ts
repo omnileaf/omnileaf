@@ -53,7 +53,9 @@ const SOON = { id: "soon", name: "Soon" } as const;
 const SOMEDAY = "Someday";
 const IPHONE_SWIPE_PROGRESS = 0.7;
 const backSwipes = new BackSwipes();
-const ADDED_TITLE = "Sample Series 00";
+const A_ROW = DEFAULT_LIBRARY_VIEW.coversPerRow.phone;
+const WITHOUT_THE_BROWSER_S_SCROLL_ANCHORING =
+  "main { overflow-anchor: none !important; }";
 const HELD_FRAMES = 10;
 const GESTURE_PROGRESS = 0.6;
 const MOMENT_MS = 100;
@@ -150,6 +152,49 @@ function cardTop(page: Page, href: string): Promise<number> {
     .locator(`a[href='${href}']:not([inert] a)`)
     .first()
     .evaluate((card) => card.getBoundingClientRect().top);
+}
+
+interface SeriesChangedComingBack {
+  readonly left: LibraryFrame;
+  readonly opened: OpenedSeries;
+  readonly frames: LibraryFrame[];
+}
+
+async function comingBackToASeriesChanged(
+  page: Page,
+  change: SeriesChange,
+  framesOfReturn: (page: Page) => Promise<LibraryFrame[]>,
+): Promise<SeriesChangedComingBack> {
+  await page.goto("/");
+  await page.addStyleTag({ content: WITHOUT_THE_BROWSER_S_SCROLL_ANCHORING });
+  await libraryAtRest(page);
+  await scrollLibraryDown(page);
+  const left = await libraryFrameNow(page);
+  const opened = await openSeriesInView(page);
+  seriesChange = change;
+  const frames = await framesOfReturn(page);
+  return { left, opened, frames };
+}
+
+function expectTheChangeShownWithTheOpenedSeriesHeld(
+  frames: readonly LibraryFrame[],
+  left: LibraryFrame,
+): void {
+  expect(
+    frames.filter((frame) => frame.skeletonTiles > 0),
+    describeFrames(frames),
+  ).toEqual([]);
+  expect(frames.at(0)?.count).toBe(left.count);
+  expect(frames.at(-1)?.count).not.toBe(left.count);
+}
+
+async function expectHeldInPlace(
+  page: Page,
+  opened: OpenedSeries,
+): Promise<void> {
+  await expect
+    .poll(async () => Math.abs((await cardTop(page, opened.href)) - opened.top))
+    .toBeLessThanOrEqual(SLACK_PX);
 }
 
 async function tapLibrary(page: Page, session: CDPSession): Promise<void> {
@@ -297,16 +342,31 @@ function withCategoriesChangedOnceAsked(backend: FakeBackend): FakeBackend {
   };
 }
 
-type SeriesChange = "added" | "removed";
+interface SeriesChange {
+  readonly kind: "added" | "removed";
+  readonly count: number;
+  readonly shown: string;
+}
+
+const A_ROW_ADDED: SeriesChange = {
+  kind: "added",
+  count: A_ROW,
+  shown: "a row of series added",
+};
+const A_ROW_REMOVED: SeriesChange = {
+  kind: "removed",
+  count: A_ROW,
+  shown: "a row of series removed",
+};
+const ONE_REMOVED_THE_ROWS_KEPT: SeriesChange = {
+  kind: "removed",
+  count: 1,
+  shown: "a series removed, the rows keeping their height,",
+};
 
 let seriesChange: SeriesChange | undefined;
 
 function withSeriesChangedOnceAsked(backend: FakeBackend): FakeBackend {
-  const added = sampleSeries(1).map((series) => ({
-    ...series,
-    title: ADDED_TITLE,
-  }));
-  const countChange = { added: 1, removed: -1 } as const;
   return {
     ...backend,
     librarySeries: async (after, ...asked) => {
@@ -314,17 +374,23 @@ function withSeriesChangedOnceAsked(backend: FakeBackend): FakeBackend {
       if (seriesChange === undefined || after !== null) {
         return listed;
       }
+      const { kind, count } = seriesChange;
       return {
         ...listed,
         series:
-          seriesChange === "added"
-            ? [...added, ...listed.series]
-            : listed.series.slice(1),
+          kind === "added"
+            ? [...sampleSeries(count), ...listed.series]
+            : listed.series.slice(count),
       };
     },
-    librarySeriesCount: async (...asked) =>
-      (await backend.librarySeriesCount(...asked)) +
-      (seriesChange === undefined ? 0 : countChange[seriesChange]),
+    librarySeriesCount: async (...asked) => {
+      const counted = await backend.librarySeriesCount(...asked);
+      if (seriesChange === undefined) {
+        return counted;
+      }
+      const { kind, count } = seriesChange;
+      return kind === "added" ? counted + count : counted - count;
+    },
   };
 }
 
@@ -511,47 +577,22 @@ test.describe(
         ).toEqual([]);
       });
 
-      for (const { way, platform, comeBack } of [
-        {
-          way: "a history back",
-          platform: "android",
-          comeBack: goBackInHistory,
-        },
-        {
-          way: "a swipe back on an iPhone",
-          platform: "ios",
-          comeBack: swipeBackOnAnIphone,
-        },
-      ] as const) {
-        test.describe(`coming back by ${way}`, () => {
-          test.use({ platform });
+      for (const change of [
+        A_ROW_ADDED,
+        A_ROW_REMOVED,
+        ONE_REMOVED_THE_ROWS_KEPT,
+      ]) {
+        test(`shows ${change.shown} while away once the Library has read itself again, holding the opened series in place`, async ({
+          page,
+        }) => {
+          const { left, opened, frames } = await comingBackToASeriesChanged(
+            page,
+            change,
+            (shown) => framesComingBack(shown, goBackInHistory),
+          );
 
-          for (const change of ["added", "removed"] as const) {
-            test(`shows a series ${change} while away once the Library has read itself again, holding the opened series in place`, async ({
-              page,
-            }) => {
-              await page.goto("/");
-              await libraryAtRest(page);
-              await scrollLibraryDown(page);
-              const left = await libraryFrameNow(page);
-              const opened = await openSeriesInView(page);
-              seriesChange = change;
-
-              const frames = await framesComingBack(page, comeBack);
-
-              expect(
-                frames.filter((frame) => frame.skeletonTiles > 0),
-                describeFrames(frames),
-              ).toEqual([]);
-              expect(frames.at(0)?.count).toBe(left.count);
-              expect(frames.at(-1)?.count).not.toBe(left.count);
-              await expect
-                .poll(async () =>
-                  Math.abs((await cardTop(page, opened.href)) - opened.top),
-                )
-                .toBeLessThanOrEqual(SLACK_PX);
-            });
-          }
+          expectTheChangeShownWithTheOpenedSeriesHeld(frames, left);
+          await expectHeldInPlace(page, opened);
         });
       }
 
@@ -720,6 +761,50 @@ async function touchSession(page: Page): Promise<CDPSession> {
 }
 
 test.describe(
+  "coming back to the Library on an iPhone",
+  { tag: "@native" },
+  () => {
+    const sample = freshSampleLibraryOn("ios");
+
+    test.use({
+      backend: answeringLikeAPhone(
+        withSeriesChangedOnceAsked({
+          ...sample.backend,
+          watchBackSwipes: backSwipes.watch,
+        }),
+      ),
+    });
+
+    test.beforeEach(async ({ platform, page }) => {
+      test.skip(platform !== "ios", "the iPhone's own swipe back");
+      sample.startAfresh();
+      seriesChange = undefined;
+      backSwipes.forget();
+      await watchLibraryFrames(page);
+    });
+
+    for (const change of [A_ROW_ADDED, A_ROW_REMOVED]) {
+      test(`shows ${change.shown} while away once the Library has read itself again, holding the opened series in place after a swipe back`, async ({
+        page,
+      }) => {
+        const { left, opened, frames } = await comingBackToASeriesChanged(
+          page,
+          change,
+          async (shown) => {
+            await startRecordingFrames(shown);
+            await swipeBackOnAnIphone();
+            return framesOnceShown(await framesUntilAtRest(shown));
+          },
+        );
+
+        expectTheChangeShownWithTheOpenedSeriesHeld(frames, left);
+        await expectHeldInPlace(page, opened);
+      });
+    }
+  },
+);
+
+test.describe(
   "coming back to the Library before it has read itself again, on an Android phone",
   { tag: "@native" },
   () => {
@@ -823,7 +908,10 @@ test.describe(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
 
-        await backSwipes.send(started(), moved(GESTURE_PROGRESS));
+        await backSwipes.send(started(), {
+          kind: "moved",
+          progress: GESTURE_PROGRESS,
+        });
 
         await expect(page.locator("[data-previous-screen]")).toBeVisible();
         await expect(page.locator("[data-previous-screen] h1")).toHaveCount(0);
