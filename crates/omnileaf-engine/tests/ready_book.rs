@@ -1,0 +1,122 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "the books are generated in a scratch folder, so a failed set-up should stop the test"
+)]
+
+mod next_books;
+mod support;
+mod tree_of_folder;
+
+use std::fs::OpenOptions;
+
+use next_books::Shelf;
+use omnileaf_testkit::{FixtureError, PageShape, page_jpeg};
+
+const VOLUMES: u64 = 3;
+const PAGES: u32 = 6;
+
+fn page(volume: u64, index: u32) -> Result<Vec<u8>, FixtureError> {
+    page_jpeg(volume, index, PageShape::Portrait)
+}
+
+async fn shelf(name: &str) -> Shelf {
+    Shelf::of(name, VOLUMES, PAGES, page).await
+}
+
+#[tokio::test]
+async fn opens_a_ready_book_with_no_more_opens_of_its_file_than_a_book_opened_before() {
+    let shelf = shelf("ready-book-opens").await;
+    let [first, next, last] = shelf.books[..] else {
+        panic!("the shelf holds {} books", shelf.books.len());
+    };
+    shelf.first_page(first).await;
+    shelf.first_page(last).await;
+    let opened_before = shelf.first_page(first).await.opens;
+    shelf.ready(next).await;
+
+    let ready = shelf.first_page(next).await.opens;
+
+    assert_eq!(ready, opened_before);
+}
+
+#[tokio::test]
+async fn serves_the_first_page_of_a_ready_book_without_reading_its_file_again() {
+    let shelf = shelf("ready-book-no-reads").await;
+    let next = shelf.books[1];
+    shelf.ready(next).await;
+    OpenOptions::new()
+        .write(true)
+        .open(shelf.file_of(1))
+        .unwrap()
+        .set_len(0)
+        .unwrap();
+
+    let first = shelf.first_page(next).await;
+
+    assert_eq!(first.bytes, page(1, 0).unwrap());
+}
+
+#[tokio::test]
+async fn opens_the_book_afresh_once_the_ready_book_is_dropped() {
+    let shelf = shelf("ready-book-dropped").await;
+    let next = shelf.books[1];
+    shelf.ready(next).await;
+
+    shelf.router.drop_ready_book();
+
+    assert_eq!(shelf.first_page(next).await.opens, 1);
+}
+
+#[tokio::test]
+async fn keeps_nothing_of_a_book_dropped_while_it_was_made_ready() {
+    let shelf = shelf("ready-book-dropped-early").await;
+    let next = shelf.books[1];
+
+    tokio::join!(shelf.ready(next), async {
+        shelf.router.drop_ready_book();
+    });
+
+    assert_eq!(shelf.first_page(next).await.opens, 1);
+}
+
+#[tokio::test]
+async fn keeps_only_the_book_asked_for_last_ready() {
+    let shelf = shelf("ready-book-replaced").await;
+    let [_, replaced, kept] = shelf.books[..] else {
+        panic!("the shelf holds {} books", shelf.books.len());
+    };
+    shelf.ready(replaced).await;
+    shelf.ready(kept).await;
+
+    let opens = [
+        shelf.first_page(kept).await.opens,
+        shelf.first_page(replaced).await.opens,
+    ];
+
+    assert_eq!(opens, [0, 1]);
+}
+
+#[tokio::test]
+async fn drops_the_ready_book_when_another_book_opens() {
+    let shelf = shelf("ready-book-other-opened").await;
+    let [first, next, _] = shelf.books[..] else {
+        panic!("the shelf holds {} books", shelf.books.len());
+    };
+    shelf.ready(next).await;
+    shelf.first_page(first).await;
+
+    assert_eq!(shelf.first_page(next).await.opens, 1);
+}
+
+#[tokio::test]
+async fn keeps_nothing_ready_when_the_book_could_not_be_read() {
+    let shelf = shelf("ready-book-unreadable").await;
+    let next = shelf.books[1];
+    shelf.tree.lose_access();
+    shelf.ready(next).await;
+    shelf.tree.regain_access();
+
+    let first = shelf.first_page(next).await;
+
+    assert_eq!((first.opens, first.bytes), (1, page(1, 0).unwrap()));
+}

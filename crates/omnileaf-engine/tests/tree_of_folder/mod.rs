@@ -137,6 +137,19 @@ impl TreeOfFolder {
         Self::holding(scratch, library, opening)
     }
 
+    pub(crate) fn written_by(
+        name: &str,
+        write: impl FnOnce(&Path) -> Vec<PathBuf>,
+        opening: Opening,
+    ) -> Arc<Self> {
+        let scratch = ScratchFolder::new(name);
+        let library = WrittenLibrary {
+            name: GENERATED_LIBRARY_NAME,
+            files: write(&scratch.path().join(GENERATED_LIBRARY_NAME)),
+        };
+        Self::holding(scratch, library, opening)
+    }
+
     fn holding(scratch: ScratchFolder, library: WrittenLibrary, opening: Opening) -> Arc<Self> {
         Arc::new(Self {
             scratch,
@@ -151,6 +164,10 @@ impl TreeOfFolder {
 
     pub(crate) fn lose_access(&self) {
         self.is_lost.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn regain_access(&self) {
+        self.is_lost.store(false, Ordering::SeqCst);
     }
 
     pub(crate) fn change_every_archive(&self, modified: SystemTime) {

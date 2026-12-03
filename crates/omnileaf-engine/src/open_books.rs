@@ -54,6 +54,17 @@ impl LastOpened {
 pub(crate) struct OpenBooks(Mutex<VecDeque<OpenBook>>);
 
 impl OpenBook {
+    pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
+        let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
+        Ok(Self {
+            file,
+            page_count: book.pages().len(),
+            damage: book.damage(),
+            book: Arc::new(Mutex::new(book)),
+            side_borders: Arc::default(),
+        })
+    }
+
     pub(crate) fn page(&self, index: u32) -> Option<PageAt> {
         let at = usize::try_from(index)
             .ok()
@@ -100,6 +111,10 @@ impl OpenBooks {
         Some(book)
     }
 
+    pub(crate) fn peek(&self, file: BookFileAt) -> Option<OpenBook> {
+        self.opened().iter().find(|book| book.file == file).cloned()
+    }
+
     pub(crate) fn open(
         &self,
         file: BookFileAt,
@@ -108,19 +123,16 @@ impl OpenBooks {
         if let Some(book) = self.get(file) {
             return Ok(book);
         }
-        let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
-        let opened = OpenBook {
-            file,
-            page_count: book.pages().len(),
-            damage: book.damage(),
-            book: Arc::new(Mutex::new(book)),
-            side_borders: Arc::default(),
-        };
-        let mut kept = self.opened();
-        kept.retain(|book| book.file != file);
-        kept.push_front(opened.clone());
-        kept.truncate(KEPT_OPEN);
+        let opened = OpenBook::open(file, stored)?;
+        self.keep(opened.clone());
         Ok(opened)
+    }
+
+    pub(crate) fn keep(&self, opened: OpenBook) {
+        let mut kept = self.opened();
+        kept.retain(|book| book.file != opened.file);
+        kept.push_front(opened);
+        kept.truncate(KEPT_OPEN);
     }
 
     fn opened(&self) -> MutexGuard<'_, VecDeque<OpenBook>> {

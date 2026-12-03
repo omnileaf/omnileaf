@@ -1,8 +1,8 @@
 use std::{io, path::Path, sync::Arc};
 
 use crate::{
-    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePath, PageThumbnailPath, ProbedFormat,
-    Resource,
+    BookId, CacheSizes, CoverPath, Library, OpenedBook, PageCrop, PagePath, PageThumbnailPath,
+    ProbedFormat, Resource,
     cover_path::THUMBNAIL_VERSION,
     cover_thumbnails::{CoverThumbnails, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
@@ -77,6 +77,15 @@ impl ResourceRouter {
         undecodable: Vec<ProbedFormat>,
     ) -> Result<OpenedBook, OpenBookError> {
         self.pages.open_book(library, book, undecodable).await
+    }
+
+    #[tracing::instrument(skip_all, fields(%book))]
+    pub async fn ready_book(&self, library: &Library, book: BookId, crop: PageCrop) {
+        self.pages.ready_book(library, book, crop).await;
+    }
+
+    pub fn drop_ready_book(&self) {
+        self.pages.drop_ready_book();
     }
 
     #[tracing::instrument(skip_all, fields(%path))]

@@ -70,6 +70,7 @@ mod project_link;
 mod reading_pace;
 mod reading_progress;
 mod reading_session;
+mod ready_book;
 mod recent_log;
 mod release_notes;
 mod report_code;

@@ -19,6 +19,7 @@ pub(crate) struct ByUrgency {
     interactive: VecDeque<Job>,
     asked_pages: VecDeque<AskedPage>,
     prefetch: VecDeque<Job>,
+    readying: Option<Job>,
     size_reads: VecDeque<Job>,
 }
 
@@ -50,6 +51,7 @@ impl JobQueue for ByUrgency {
                     .map(|asked| -> Job { Box::new(move || (asked.answer)(Fate::Read)) })
             })
             .or_else(|| self.prefetch.pop_front())
+            .or_else(|| self.readying.take())
             .or_else(|| self.size_reads.pop_front())
     }
 }
@@ -146,6 +148,22 @@ impl PageLane {
     /// Queues the reading of page sizes behind everything else, never replaced by later reading ahead.
     pub(crate) fn read_sizes(&self, jobs: Vec<Job>) {
         self.0.queue(|queue| queue.size_reads.extend(jobs));
+    }
+
+    pub(crate) fn ready_unless_dropped(&self, job: Job, is_dropped: impl FnOnce() -> bool) {
+        let unqueued = self.0.queue(|queue| {
+            if is_dropped() {
+                Some(job)
+            } else {
+                queue.readying.replace(job)
+            }
+        });
+        drop(unqueued);
+    }
+
+    pub(crate) fn drop_ready(&self) {
+        let dropped = self.0.queue(|queue| queue.readying.take());
+        drop(dropped);
     }
 
     /// Replaces the reading ahead still waiting with `jobs`, so it always follows the page read last.
