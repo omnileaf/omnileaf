@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LibraryListing } from "#lib/ipc/bindings.ts";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { chipsOf } from "./active-filters";
   import FilterChips from "./FilterChips.svelte";
@@ -7,15 +8,17 @@
 
   let {
     listing,
+    tagName,
     onChoose,
     onMore,
   }: {
     listing: LibraryListing;
+    tagName: NameOf;
     onChoose: (listing: LibraryListing) => void;
     onMore: () => void;
   } = $props();
 
-  const chips = $derived(chipsOf(listing.filter));
+  const chips = $derived(chipsOf(listing.filter, tagName));
 
   function remove(id: string): void {
     const chip = chips.find((candidate) => candidate.id === id);

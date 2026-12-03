@@ -1,11 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type {
-  BackSwipe,
-  LibraryFilterChoices,
-} from "../../src/lib/ipc/bindings.ts";
+import type { LibraryFilterChoices } from "../../src/lib/ipc/bindings.ts";
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { easedBackProgress } from "../../src/lib/navigation/back-progress.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -29,7 +27,6 @@ const MANY_CHOICES: LibraryFilterChoices = {
   keepsBookmarks: true,
   smart: ["quickReads", "forgotten", "duplicates"],
 };
-const SCREEN_CORNER_PX = 32;
 const HALFWAY = 0.5;
 const FULL_PROGRESS = 1;
 const SHRINK_WIDTH_PX = 48;
@@ -37,7 +34,7 @@ const SHRINK_HEIGHT_PX = 24;
 const TOLERANCE_PX = 1;
 const FIRST_FRAMES = 3;
 const PHONE = { width: 412, height: 700 };
-let gestures: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 let systemReducedMotions: FakeChannel<boolean> | undefined;
 
 test.use({
@@ -50,10 +47,7 @@ test.use({
     seriesOverview: (id) => SHELF.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       SHELF.backend().seriesBooks(id, listing, after),
-    watchBackSwipes: (channel) => {
-      gestures = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     watchSystemReducedMotion: (channel) => {
       systemReducedMotions = channel;
       return null;
@@ -62,38 +56,13 @@ test.use({
 });
 
 test.beforeEach(() => {
-  gestures = undefined;
+  backSwipes.forget();
   systemReducedMotions = undefined;
 });
 
 async function reportSystemReducedMotion(isReduced: boolean): Promise<void> {
   await expect.poll(() => systemReducedMotions).toBeDefined();
   await systemReducedMotions?.send(isReduced);
-}
-
-async function gesture(step: BackSwipe): Promise<void> {
-  await expect.poll(() => gestures).toBeDefined();
-  await gestures?.send(step);
-}
-
-function started(): BackSwipe {
-  return {
-    kind: "started",
-    progress: 0,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
-}
-
-function moved(progress: number): BackSwipe {
-  return {
-    kind: "moved",
-    progress,
-    edge: "left",
-    touchY: HALFWAY,
-    corner: SCREEN_CORNER_PX,
-  };
 }
 
 interface Box {
@@ -189,8 +158,8 @@ for (const size of PHONE_SIZES) {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
       await expectPageStill(page);
@@ -202,8 +171,8 @@ for (const size of PHONE_SIZES) {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
 
-      await gesture(started());
-      await gesture(moved(HALFWAY));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(HALFWAY));
 
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(HALFWAY));
     });
@@ -216,8 +185,8 @@ for (const size of PHONE_SIZES) {
       const rest = await boxOf(content);
       const factor = (await boxOf(sheet)).width;
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expect
         .poll(async () => (await boxOf(content)).width / rest.width)
@@ -241,8 +210,8 @@ for (const size of PHONE_SIZES) {
       }
       const restWidth = (await boxOf(sheet)).width;
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       const factor = (restWidth - SHRINK_WIDTH_PX) / restWidth;
       await expect
@@ -261,11 +230,11 @@ for (const size of PHONE_SIZES) {
     test("returns to rest when the gesture is cancelled", async ({ page }) => {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
 
-      await gesture({ kind: "cancelled" });
+      await backSwipes.send({ kind: "cancelled" });
 
       await expectSheetAtRest(sheet, rest);
       await expect(sheet).toBeVisible();
@@ -275,8 +244,8 @@ for (const size of PHONE_SIZES) {
     test("opens at rest again once back has closed it", async ({ page }) => {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
       await page.goBack();
       await expect(sheet).toBeHidden();
@@ -297,8 +266,8 @@ for (const size of PHONE_SIZES) {
     }) => {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
       const reopening = page.evaluate(
         () =>
@@ -344,10 +313,10 @@ for (const size of PHONE_SIZES) {
           }
         });
       });
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
-      await gesture({ kind: "cancelled" });
+      await backSwipes.send({ kind: "cancelled" });
       await expect(sheet).toHaveAttribute("data-back", "cancelling");
       await page.keyboard.press("Escape");
 
@@ -365,8 +334,8 @@ for (const size of PHONE_SIZES) {
     }) => {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(FULL_PROGRESS));
       const widths = page.evaluate(
         ({ frames }) =>
@@ -406,13 +375,13 @@ for (const size of PHONE_SIZES) {
     }) => {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
-      await gesture({ kind: "cancelled" });
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
+      await backSwipes.send({ kind: "cancelled" });
       await expectSheetAtRest(sheet, rest);
 
-      await gesture(started());
-      await gesture(moved(HALFWAY));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(HALFWAY));
 
       await expectSheetShrunkBy(sheet, rest, easedBackProgress(HALFWAY));
     });
@@ -424,8 +393,8 @@ for (const size of PHONE_SIZES) {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetAtRest(sheet, rest);
       await page.goBack();
@@ -439,8 +408,8 @@ for (const size of PHONE_SIZES) {
       await reportSystemReducedMotion(true);
       const rest = await boxOf(sheet);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetAtRest(sheet, rest);
       await page.goBack();
@@ -456,8 +425,8 @@ for (const size of PHONE_SIZES) {
       const sheet = await openViewOptions(page);
       const rest = await boxOf(sheet);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetAtRest(sheet, rest);
       await page.goBack();
@@ -472,8 +441,8 @@ for (const size of PHONE_SIZES) {
       await settle(dialog);
       const rest = await boxOf(dialog);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetAtRest(dialog, rest);
     });
@@ -488,8 +457,8 @@ for (const size of PHONE_SIZES) {
       await expect(menu).toBeVisible();
       const menuRest = await boxOf(menu);
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expectSheetAtRest(sheet, rest);
       await expectSheetAtRest(menu, menuRest);
@@ -514,8 +483,8 @@ for (const size of PHONE_SIZES) {
         (await boxOf(last)).height;
       const factor = (rest.width - SHRINK_WIDTH_PX) / rest.width;
 
-      await gesture(started());
-      await gesture(moved(FULL_PROGRESS));
+      await backSwipes.send(started());
+      await backSwipes.send(moved(FULL_PROGRESS));
 
       await expect
         .poll(async () => (await boxOf(sheet)).width)
@@ -543,10 +512,7 @@ for (const size of PHONE_SIZES) {
           librarySeries: pagedSeries(() => LIBRARY),
           librarySeriesCount: () => LIBRARY.length,
           libraryFilterChoices: () => MANY_CHOICES,
-          watchBackSwipes: (channel) => {
-            gestures = channel;
-            return null;
-          },
+          watchBackSwipes: backSwipes.watch,
         },
       });
 
@@ -561,8 +527,8 @@ for (const size of PHONE_SIZES) {
 
       async function holdAtFullProgress(sheet: Locator): Promise<Box> {
         const rest = await boxOf(sheet);
-        await gesture(started());
-        await gesture(moved(FULL_PROGRESS));
+        await backSwipes.send(started());
+        await backSwipes.send(moved(FULL_PROGRESS));
         await expect
           .poll(async () => (await boxOf(sheet)).width)
           .toBeLessThan(rest.width - SHRINK_WIDTH_PX / 2);
@@ -605,7 +571,7 @@ for (const size of PHONE_SIZES) {
         expect(await distanceFromEnd()).toBe(0);
 
         await holdAtFullProgress(sheet);
-        await gesture({ kind: "cancelled" });
+        await backSwipes.send({ kind: "cancelled" });
 
         await expect(sheet).not.toHaveAttribute("data-back", /.*/);
         expect(await distanceFromEnd()).toBe(0);
@@ -622,7 +588,7 @@ for (const size of PHONE_SIZES) {
         });
 
         await holdAtFullProgress(sheet);
-        await gesture({ kind: "cancelled" });
+        await backSwipes.send({ kind: "cancelled" });
 
         await expect(sheet).not.toHaveAttribute("data-back", /.*/);
         expect(await body.evaluate((element) => element.scrollTop)).toBe(
@@ -691,7 +657,7 @@ for (const size of PHONE_SIZES) {
         expect(await body.evaluate((element) => element.scrollTop)).toBe(
           before,
         );
-        await gesture({ kind: "cancelled" });
+        await backSwipes.send({ kind: "cancelled" });
         await expect
           .poll(() => body.evaluate((element) => element.scrollTop))
           .toBe(before);
@@ -709,8 +675,8 @@ test.describe("View options, which nearly fills a short phone", () => {
     const sheet = await openViewOptions(page);
     const body = sheet.locator(".overflow-auto");
 
-    await gesture(started());
-    await gesture(moved(FULL_PROGRESS));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(FULL_PROGRESS));
 
     await expect
       .poll(async () => {
@@ -726,8 +692,8 @@ test.describe("View options, which nearly fills a short phone", () => {
   test("leaves no empty strip under the body while held", async ({ page }) => {
     const sheet = await openViewOptions(page);
     const body = sheet.locator(".overflow-auto");
-    await gesture(started());
-    await gesture(moved(FULL_PROGRESS));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(FULL_PROGRESS));
     await expect
       .poll(async () => (await boxOf(sheet)).width)
       .toBeLessThan((await boxOf(body)).width + SHRINK_WIDTH_PX);
@@ -754,14 +720,14 @@ test.describe("View options, which nearly fills a short phone", () => {
     });
     const before = await body.evaluate((element) => element.scrollTop);
 
-    await gesture(started());
-    await gesture(moved(FULL_PROGRESS));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(FULL_PROGRESS));
 
     await expect
       .poll(async () => (await boxOf(sheet)).width)
       .toBeLessThan((await boxOf(body)).width + SHRINK_WIDTH_PX);
     expect(await body.evaluate((element) => element.scrollTop)).toBe(before);
-    await gesture({ kind: "cancelled" });
+    await backSwipes.send({ kind: "cancelled" });
     await expect
       .poll(() => body.evaluate((element) => element.scrollTop))
       .toBe(before);
@@ -779,8 +745,8 @@ test.describe("what Sort and filter is on a tablet", () => {
     const sheet = await openSheet(page, "Sort and filter");
     const rest = await boxOf(sheet);
 
-    await gesture(started());
-    await gesture(moved(FULL_PROGRESS));
+    await backSwipes.send(started());
+    await backSwipes.send(moved(FULL_PROGRESS));
 
     await expectSheetAtRest(sheet, rest);
     await page.goBack();

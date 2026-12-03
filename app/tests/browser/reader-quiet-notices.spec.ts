@@ -53,6 +53,39 @@ async function expectNotice(
   }
 }
 
+test.describe("Screenshot mode in the reader", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
+    },
+  });
+
+  test("dismisses the next book's real name when it turns on", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.skipUpNext", "on");
+    });
+    await openBook(page);
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("img", {
+        name: `Page ${String(PAGE_COUNT)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(NEXT_BOOK_PAGE);
+    const opening = notice(page, `Now reading ${NEXT_BOOK.title}`);
+    await expect(opening).toBeVisible();
+
+    await page.keyboard.press("Control+Shift+H");
+
+    expect(await opening.count()).toBe(0);
+  });
+});
+
 test.describe("the reader on a phone", { tag: "@native" }, () => {
   test.describe("a half-read book", () => {
     test.use({

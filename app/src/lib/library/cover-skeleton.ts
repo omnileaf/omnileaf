@@ -26,8 +26,9 @@ const ANDROID_LOOK: CoverSkeletonLook = {
   cover: "max-medium:rounded-native-cover",
   caption: "flex flex-col",
   progressRoom: "max-medium:pbs-md",
-  title: "block-md my-xs inline-4/5 max-medium:inline-17/20",
-  meta: "block-sm my-xs inline-9/20 medium:mbs-2xs max-medium:mbs-sm max-medium:inline-1/2",
+  title:
+    "block-md my-xs inline-4/5 max-medium:mbs-2xs max-medium:rounded-full max-medium:block-cover-caption-line max-medium:inline-17/20",
+  meta: "block-sm my-xs inline-9/20 medium:mbs-2xs max-medium:rounded-full max-medium:block-md max-medium:inline-1/2",
 };
 
 const COVER_SKELETON_LOOKS = {

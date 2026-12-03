@@ -85,7 +85,7 @@ function noticeBoard() {
   return { show: vi.fn() } satisfies Pick<Notices, "show">;
 }
 
-test("tells the reader when the file's folder could not be opened", async () => {
+test("tells the reader when the file's folder could not be opened, without reporting it", async () => {
   const notices = noticeBoard();
   vi.spyOn(commands, "showBookInFolder").mockResolvedValue({
     status: "error",
@@ -103,7 +103,7 @@ test("tells the reader when the file's folder could not be opened", async () => 
       }),
     );
   });
-  expect(reported).toHaveBeenCalledOnce();
+  expect(reported).not.toHaveBeenCalled();
 });
 
 test("shows no notice when the file's folder opened", async () => {

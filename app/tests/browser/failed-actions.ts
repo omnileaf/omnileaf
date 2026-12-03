@@ -1,0 +1,47 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { InterfaceError } from "../../src/lib/ipc/bindings.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { DEFAULT_BACKEND, expect, framesPassed } from "./fixtures.ts";
+
+export const WRITE_REFUSED = new CommandFailure({
+  code: "internal",
+  message: "the catalog couldn't be written",
+});
+
+export function refused(): never {
+  throw WRITE_REFUSED;
+}
+
+export class ErrorReports {
+  readonly offered: InterfaceError[] = [];
+
+  readonly offer: FakeBackend["offerInterfaceErrorReport"] = (error) => {
+    this.offered.push(error);
+    return DEFAULT_BACKEND.offerInterfaceErrorReport(error);
+  };
+
+  clear(): void {
+    this.offered.length = 0;
+  }
+}
+
+export function notices(page: Page): Locator {
+  return page
+    .getByRole("region", { name: /^Notifications/u })
+    .getByRole("listitem");
+}
+
+export async function expectOnlyTheFailureNotice(
+  page: Page,
+  failure: string,
+  reports: ErrorReports,
+  shownBefore = 0,
+): Promise<void> {
+  await expect(notices(page).filter({ hasText: failure })).toHaveCount(1);
+  await framesPassed(page);
+  await expect(notices(page).filter({ hasText: failure })).toHaveCount(1);
+  await expect(notices(page)).toHaveCount(shownBefore + 1);
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  expect(reports.offered).toEqual([]);
+}

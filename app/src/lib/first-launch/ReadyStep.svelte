@@ -23,6 +23,7 @@
   import type { Notices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { type CountIn, FolderSummaries } from "./folder-summaries.svelte";
@@ -122,7 +123,10 @@
         return m.first_launch_ready_empty_title();
       case "unreadable":
         return m.first_launch_ready_unreadable_title({
-          name: unreadable?.name ?? "",
+          name:
+            unreadable === undefined
+              ? ""
+              : libraryFolderShown(unreadable, screenshotMode.isOn).name,
         });
       case "found":
         return m.first_launch_ready_found_title({

@@ -122,10 +122,14 @@
     readAgain,
   });
 
-  const folderFinder = noticingFolderFinder(notices, () => {
-    readAgain();
-    return Promise.resolve();
-  });
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => {
+      readAgain();
+      return Promise.resolve();
+    },
+    () => screenshotMode.isOn,
+  );
 
   function findBookFolder(book: SeriesBook): void {
     void folderFinder.findFrom(commands.bookMissingFolder(book.id));
@@ -244,14 +248,15 @@
         onLoadAll={() => books.loadAll()}
         onMark={bookCommands.mark}
         onBookmark={bookCommands.bookmark}
+        onUndoBookmark={bookCommands.undoBookmark}
         onRemoveBookmarks={bookCommands.removeBookmarks}
         onRestoreBookmarks={bookCommands.restoreBookmarks}
-        onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
         onRemove={bookCommands.remove}
         onShowInFolder={bookCommands.showFile}
         onNotConnected={sayBookNotConnected}
         onFindFolder={findBookFolder}
         platform={data.appInfo.platform}
+        usesStandIns={screenshotMode.isOn}
       />
     {/if}
   </div>

@@ -37,7 +37,9 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -121,7 +123,7 @@
   async function remove(entry: HistoryEntry): Promise<void> {
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(notices, removed.error, m.history_remove_failed());
       return;
     }
     await history.load();
@@ -130,27 +132,29 @@
       ...(android.isOn && !undo.rules.isOffered
         ? { body: m.history_undo_off() }
         : {}),
-      undo: () => {
-        void commands
-          .restoreToHistory(entry.book, removed.data)
-          .then(() => history.load());
-      },
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreToHistory(entry.book, removed.data),
+        () => history.load(),
+      ),
     });
   }
 
   async function clear(): Promise<void> {
     const cleared = await commands.clearHistory();
     if (cleared.status === "error") {
-      reportError(cleared.error);
+      noticeFailureOf(notices, cleared.error, m.history_clear_failed());
       return;
     }
     wasCleared = true;
     await history.load();
     notices.offerUndo({
       title: m.history_cleared(),
-      undo: () => {
-        void commands.restoreHistory(cleared.data).then(() => history.load());
-      },
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreHistory(cleared.data),
+        () => history.load(),
+      ),
     });
   }
 

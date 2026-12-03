@@ -14,6 +14,11 @@
     FLUSH_HEADING,
     FLUSH_LIST,
   } from "#lib/settings/android-flush-look.ts";
+  import {
+    folderStandIn,
+    libraryFolderShown,
+    placeStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
   import { joinedList } from "#lib/language/joined-list.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
 
@@ -96,11 +101,18 @@
   const isCountedFirst = $derived(android.isOn && !isInCard);
 
   const beingAdded = $derived.by((): ShownFolder | undefined => {
-    const folder = adding.beingAdded;
-    if (
-      folder === undefined ||
-      shownFolders.some((shown) => shown.location === folder.location)
-    ) {
+    const added = adding.beingAdded;
+    if (added === undefined) {
+      return undefined;
+    }
+    const folder = usesStandIns
+      ? {
+          ...added,
+          name: folderStandIn(added.name),
+          location: placeStandIn(added.location),
+        }
+      : added;
+    if (shownFolders.some((shown) => shown.location === added.location)) {
       return undefined;
     }
     return { kind: "linked", ...folder, isAvailable: true };
@@ -125,14 +137,17 @@
   function offerFor(
     removed: readonly LibraryFolder[],
   ): Pick<UndoOffer, "title" | "body"> {
-    const [only] = removed;
+    const shown = removed.map((folder) =>
+      libraryFolderShown(folder, usesStandIns),
+    );
+    const [only] = shown;
     if (removed.length === 1 && only !== undefined) {
       return {
         title: m.library_folder_removed({ name: folderTitle(only) }),
         body: m.library_folder_removed_files_stay(),
       };
     }
-    const names = joinedList(removed.map(folderTitle));
+    const names = joinedList(shown.map(folderTitle));
     return {
       title: m.library_folders_removed({ count: removed.length }),
       body: m.library_folders_removed_files_stay({ names }),
@@ -207,20 +222,21 @@
 {/snippet}
 
 {#snippet linkedRow(folder: LibraryFolder)}
+  {@const shown = libraryFolderShown(folder, usesStandIns)}
   <FolderRow
-    {folder}
+    folder={shown}
     isOwnCard={!isInCard}
     isFoundEmpty={isFoundEmpty?.(folder) ?? false}
     detail={rowDetail}
   >
     {#snippet location()}
-      {folderLocation(folder, platform)}
+      {folderLocation(shown, platform)}
     {/snippet}
     {#snippet action()}
       {@render rowAction?.(folder)}
       {#if !isSwipeable}
         <RowActionButton
-          label={m.library_remove_folder_label({ name: folder.name })}
+          label={m.library_remove_folder_label({ name: shown.name })}
           tooltip={m.library_remove_folder()}
           class={FOLDER_ACTION}
           onclick={() => {
@@ -300,7 +316,9 @@
               <SwipeToRemove
                 {swipe}
                 key={folder.id}
-                label={m.library_remove_folder_label({ name: folder.name })}
+                label={m.library_remove_folder_label({
+                  name: libraryFolderShown(folder, usesStandIns).name,
+                })}
                 onRemove={() => {
                   removeWithUndo(folder);
                 }}
@@ -355,7 +373,9 @@
   {@render status?.()}
   {#if notRemoved !== undefined}
     <p role="alert" class="mbs-sm px-xs">
-      {m.library_remove_folder_failed({ name: notRemoved.name })}
+      {m.library_remove_folder_failed({
+        name: libraryFolderShown(notRemoved, usesStandIns).name,
+      })}
     </p>
   {/if}
   {#if addArea !== undefined}

@@ -4,7 +4,9 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
+import { retryableUndo } from "#lib/notices/retryable-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { type DetailDraft, draftOf, editsOf } from "./detail-edits.ts";
@@ -63,21 +65,15 @@ export async function saveDetails(
     id,
     editsOf(editing.details, editing.draft),
   );
-  if (saved.status !== "ok") {
-    reportError(saved.error);
+  if (saved.status === "error") {
+    noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
     return false;
   }
   const before = editsBefore(editing.details);
   notices.offerUndo({
     title: m.edit_details_saved(),
     body: m.edit_details_saved_note(),
-    undo: () => {
-      void commands.editSeriesDetails(id, before).then((undone) => {
-        if (undone.status !== "ok") {
-          reportError(undone.error);
-        }
-      });
-    },
+    undo: retryableUndo(notices, () => commands.editSeriesDetails(id, before)),
   });
   return true;
 }

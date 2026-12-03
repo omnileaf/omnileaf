@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { useAppSession } from "./app-session.ts";
-import { xpath } from "./webdriver.ts";
+import { ELEMENT_TIMEOUT_MS, xpath } from "./webdriver.ts";
 
 const APP_ID = "app.omnileaf";
 const BACK_KEY = 4;
@@ -19,5 +19,7 @@ test("leaves the app from Library", async () => {
 
   await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
 
-  await expect.poll(appState).not.toBe(RUNNING_IN_FOREGROUND);
+  await expect
+    .poll(appState, { timeout: ELEMENT_TIMEOUT_MS })
+    .not.toBe(RUNNING_IN_FOREGROUND);
 });

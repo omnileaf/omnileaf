@@ -51,6 +51,10 @@
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -83,6 +87,10 @@
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
+  import {
+    detailEditing,
+    offersNameEditing,
+  } from "#lib/screenshot-mode/name-editing.ts";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
@@ -143,10 +151,14 @@
   const isNotConnected = $derived(
     marksNotConnected && found?.overview.connection.kind === "notConnected",
   );
-  const folderFinder = noticingFolderFinder(notices, () => {
-    readAgain();
-    return Promise.resolve();
-  });
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => {
+      readAgain();
+      return Promise.resolve();
+    },
+    () => screenshotMode.isOn,
+  );
   let chosen: { id: string; change: ListingChange } | undefined = $state();
   const listingChoices = new ListingChoices(browserPreferenceStore());
   const chosenHere = $derived(
@@ -241,6 +253,11 @@
   let isLabelling = $state(false);
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      editedSeries = undefined;
+    }
+  });
   let adultTreatment: AdultTreatment | undefined = $state();
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
@@ -248,7 +265,15 @@
   let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
-    await rescanEveryFolder();
+    const rescanned = await rescanEveryFolder();
+    if (rescanned.status === "error") {
+      noticeFailureOf(notices, rescanned.error, m.library_rescan_all_failed());
+    } else if (
+      rescanned.data.length > 0 &&
+      rescanned.data.every(({ outcome }) => outcome.kind === "unreachable")
+    ) {
+      noticeFailure(notices, m.library_rescan_all_failed());
+    }
     readAgain();
   }
 
@@ -295,7 +320,7 @@
       rescanFolderReportingFailure,
     );
     if (checked.status === "error") {
-      reportError(checked.error);
+      noticeFailureOf(notices, checked.error, m.series_check_failed());
     } else if (checked.data === "stillAway") {
       notices.show({
         tone: "plain",
@@ -320,6 +345,10 @@
       },
       read,
     );
+  }
+
+  function sayLabelsFailed(error: unknown): void {
+    noticeFailureOf(notices, error, m.library_labels_failed());
   }
 
   $effect(() => {
@@ -524,7 +553,9 @@
             isLabelling = true;
           }
         : undefined}
-      onEditDetails={keepsDetailEdits && holdsBooks
+      onEditDetails={keepsDetailEdits &&
+      holdsBooks &&
+      offersNameEditing(screenshotMode.isOn)
         ? editDetailsFromMenu
         : undefined}
       showFolder={{
@@ -555,7 +586,15 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
-        onEditDetails={keepsDetailEdits ? editDetails : undefined}
+        creators={found.overview.creators}
+        usesStandIns={screenshotMode.isOn}
+        editing={detailEditing(
+          {
+            keepsEdits: keepsDetailEdits,
+            usesStandIns: screenshotMode.isOn,
+          },
+          editDetails,
+        )}
         underHead={isAndroidPhone
           ? overview.bookCount > 0
             ? continueUnderHead
@@ -614,14 +653,15 @@
                     onLoadAll={() => books.loadAll()}
                     onMark={bookCommands.mark}
                     onBookmark={bookCommands.bookmark}
+                    onUndoBookmark={bookCommands.undoBookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
                     onRestoreBookmarks={bookCommands.restoreBookmarks}
-                    onBookmarkFirstPage={bookCommands.bookmarkFirstPage}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}
                     onNotConnected={sayBookNotConnected}
                     onFindFolder={findBookFolder}
                     platform={data.appInfo.platform}
+                    usesStandIns={screenshotMode.isOn}
                     onPickedCount={(count: number | undefined) => {
                       pickedCount = count;
                     }}
@@ -687,6 +727,7 @@
 
 <EditDetailsDialog
   series={editedSeries}
+  usesStandIns={screenshotMode.isOn}
   platform={data.appInfo.platform}
   {coverUrl}
   onClose={() => {
@@ -696,7 +737,6 @@
     editedSeries = undefined;
     readAgain();
   }}
-  onError={reportFailure}
 />
 
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
@@ -706,7 +746,6 @@
     bind:isOpen={isLabelling}
     series={[foundId]}
     from="categories"
-    onApplyFailed={reportFailure}
-    onError={reportFailure}
+    onFailed={sayLabelsFailed}
   />
 {/if}

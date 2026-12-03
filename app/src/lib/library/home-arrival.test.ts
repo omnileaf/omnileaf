@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import { m } from "#lib/paraglide/messages.js";
+import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
 import type { LibraryFolder } from "#lib/ipc/bindings.ts";
 
@@ -50,16 +51,40 @@ test("says where the library moved to, from the home folder in the list", () => 
   const notice = homeArrivalNotice(
     "moved",
     { kind: "loaded", home: HOME, linked: [] },
-    "linux",
+    { platform: "linux", usesStandIns: false },
   );
 
   expect(notice?.body).toBe(m.home_moved_body({ location: LOCATION }));
 });
 
+test.each(["moved", "moveFailed"] as const)(
+  "masks the home path in the %s arrival",
+  (arrival) => {
+    const notice = homeArrivalNotice(
+      arrival,
+      { kind: "loaded", home: HOME, linked: [] },
+      { platform: "linux", usesStandIns: true },
+    );
+
+    expect(notice?.body).toBe(
+      arrivalNotice(arrival, placeStandIn(LOCATION))?.body,
+    );
+    expect(notice?.body).not.toContain(LOCATION);
+  },
+);
+
 test("says nothing while the home folder isn't known", () => {
   const notices = [
-    homeArrivalNotice("moved", { kind: "loading" }, "linux"),
-    homeArrivalNotice("moveFailed", { kind: "failed" }, "linux"),
+    homeArrivalNotice(
+      "moved",
+      { kind: "loading" },
+      { platform: "linux", usesStandIns: false },
+    ),
+    homeArrivalNotice(
+      "moveFailed",
+      { kind: "failed" },
+      { platform: "linux", usesStandIns: false },
+    ),
   ];
 
   expect(notices).toEqual([undefined, undefined]);

@@ -208,7 +208,7 @@ test("asks to hide only once while the first ask is on its way", async () => {
   expect(fileTypes.hiddenLike).toHaveLength(1);
 });
 
-test("keeps Hide on offer when hiding fails", async () => {
+test("keeps Hide on offer, without reporting, when hiding fails", async () => {
   const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
   const fileTypes = new FileTypes();
   fileTypes.answer = Promise.resolve({ status: "error", error: BOOK_GONE });
@@ -216,8 +216,11 @@ test("keeps Hide on offer when hiding fails", async () => {
 
   await hide.click();
 
-  await expect.poll(() => reported.mock.calls).toEqual([[BOOK_GONE]]);
+  await expect
+    .element(toastSaying("Couldn't hide that file type. Try again."))
+    .toBeVisible();
   await expect.element(hide).not.toHaveAttribute("aria-disabled", "true");
+  expect(reported).not.toHaveBeenCalled();
 });
 
 test("says hiding keeps files of the type out of the library from now on", async () => {

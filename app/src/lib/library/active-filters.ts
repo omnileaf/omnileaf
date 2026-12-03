@@ -5,6 +5,7 @@ import type {
   SeriesFormat,
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
 import type { FilterChip } from "./filter-chips";
 import {
@@ -35,7 +36,10 @@ const BOOKMARKED_LABELS = {
   hide: m.library_chip_not_bookmarked,
 } satisfies Record<Exclude<Inclusion, "any">, () => string>;
 
-export function chipsOf(filter: LibraryFilter): RemovableChip[] {
+export function chipsOf(
+  filter: LibraryFilter,
+  tagName: NameOf,
+): RemovableChip[] {
   const readState = readStateOf(filter);
   return [
     ...(readState === "any"
@@ -59,7 +63,7 @@ export function chipsOf(filter: LibraryFilter): RemovableChip[] {
     })),
     ...filter.tags.map((tag) => ({
       id: `tag:${tag}`,
-      label: tag,
+      label: tagName(tag),
       remove: (from: LibraryListing) => toggledIn(from, "tags", tag),
     })),
     ...filter.smart.map((smart) => ({

@@ -223,6 +223,9 @@
   "missing_unlink": "Unlink it",
   "missing_sign_in": "Sign in",
   "missing_try_again": "Try again",
+  "missing_find_failed": "Couldn’t use that folder. Try again.",
+  "missing_show_failed": "Couldn’t show {name}. Try again.",
+  "missing_hide_failed": "Couldn’t hide {name}. Try again.",
   "missing_sign_in_again": "Sign in again",
   "missing_sign_in_failed_title": "Couldn’t sign in to {name}",
   "missing_sign_in_failed_body": "{share} still won’t let Omnileaf in. Check the name and password in the system’s sign-in, or that the server is on. Your reading progress is safe.",
@@ -307,6 +310,9 @@
   ],
   "library_tabs_delete_kept_uncounted": "Its series stay in your library.",
   "library_tabs_deleted": "{tab} deleted",
+  "library_tabs_rename_failed": "Couldn't rename {tab}. Try again.",
+  "library_tabs_delete_failed": "Couldn't delete {tab}. Try again.",
+  "library_tabs_arrange_failed": "Couldn't change the tabs. Try again.",
   "library_tabs_category_count": [
     {
       "declarations": [
@@ -561,10 +567,10 @@
   "library_cancel": "Cancel",
   "library_mark_read": "Mark as read",
   "library_marked_read": "{count} series marked as read",
-  "library_mark_read_failed": "Couldn't mark the series as read",
-  "library_labels_failed": "Couldn't change the categories and tags",
-  "library_remove_failed": "Couldn't remove the series",
-  "library_action_failed_body": "Nothing in your library has changed. Try again in a moment.",
+  "library_mark_read_failed": "Couldn't mark the series as read. Try again.",
+  "library_labels_failed": "Couldn't change the categories and tags. Try again.",
+  "library_remove_failed": "Couldn't remove the series. Try again.",
+  "choice_not_kept": "Couldn't keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
   "library_selection_more": "More",
   "library_tags": "Tags",
@@ -637,6 +643,8 @@
   "manage_tags_rename": "Rename {tag}",
   "manage_tags_delete": "Delete {tag}",
   "manage_tags_deleted": "{tag} deleted",
+  "manage_tags_rename_failed": "Couldn't rename {tag}. Try again.",
+  "manage_tags_delete_failed": "Couldn't delete {tag}. Try again.",
   "manage_tags_tag": "Tag",
   "manage_tags_rename_action": "Rename",
   "manage_tags_delete_action": "Delete",
@@ -852,6 +860,8 @@
   "history_remove": "Remove from History",
   "history_remove_shortcut": "Del",
   "history_removed": "Removed from History",
+  "history_remove_failed": "Couldn't remove it from History. Try again.",
+  "history_clear_failed": "Couldn't clear History. Try again.",
   "history_undo_off": "Undo is off in Settings › Advanced.",
   "history_open_the_series": "Open the series",
   "history_continue_reading": "Continue reading",
@@ -963,6 +973,7 @@
   "about_report_problem_hint": "Nothing is sent until you choose where.",
   "about_opens_in_browser": "Opens in your browser",
   "about_browser_unavailable": "Couldn't open your browser. Try again.",
+  "about_release_page_failed": "Couldn't open the release page. Try again.",
   "about_check_for_updates": "Check for updates",
   "about_update_checking": "Checking…",
   "about_up_to_date": "Up to date",
@@ -1226,6 +1237,7 @@
   ],
   "library_rescan_unreachable": "{name} isn't available. Its books stay in your library until it's back.",
   "library_rescan_failed": "Couldn't rescan {name}. Try again.",
+  "library_rescan_all_failed": "Couldn't rescan your library. Try again.",
   "library_remove_books": "Remove its books",
   "library_books_removed": [
     {
@@ -1531,12 +1543,15 @@
   "stand_in_summary": "A stand-in summary shows here while Screenshot mode is on.",
   "stand_in_folder": "Folder {number}",
   "stand_in_file": "File {number}",
+  "stand_in_category": "Category {number}",
+  "stand_in_server": "Server {number}",
   "notice_dismiss": "Dismiss",
   "notice_region": "Notifications",
   "notice_title_and_body": "{title}. {body}",
   "notice_sentence_and_body": "{title} {body}",
   "settings_sections_label": "Settings sections",
   "undo_action": "Undo",
+  "undo_available": "Undo is available",
   "undo_shortcut_control": "Ctrl Z",
   "undo_shortcut_command": "⌘ Z",
   "problem_page_missing_title": "This page doesn't exist",
@@ -1780,6 +1795,7 @@
   "series_not_connected_body": "Its folder or drive may be disconnected. You can still change its reading state and tags. Your reading progress is safe.",
   "series_check_again": "Check again",
   "series_still_not_connected": "Still not connected",
+  "series_check_failed": "Couldn't check the folder. Try again.",
   "series_partly_connected_title": [
     {
       "declarations": [
@@ -2498,6 +2514,8 @@
   "edit_details_changed_adult_mark": "the 18+ mark",
   "edit_details_saved": "Details saved",
   "edit_details_saved_note": "Your changes show only in Omnileaf.",
+  "edit_details_save_failed": "Couldn't save the details. Try again.",
+  "edit_details_open_failed": "Couldn't open the details. Try again.",
   "series_show_the_folder": "Show the folder",
   "series_reading_state": "Reading state: {state}",
   "series_state_unread": "Unread",
@@ -2552,6 +2570,20 @@
       "match": {
         "countPlural=one": "Bookmarked {formattedCount} book",
         "countPlural=other": "Bookmarked {formattedCount} books"
+      }
+    }
+  ],
+  "series_removed_books_bookmarks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Bookmark removed from {formattedCount} book",
+        "countPlural=other": "Bookmarks removed from {formattedCount} books"
       }
     }
   ],
@@ -2922,6 +2954,7 @@
   "reader_more_volume": "· {volume}",
   "reader_finished": "{title} finished",
   "reader_marked_read": "Marked as read",
+  "reader_mark_failed": "Couldn't mark the book as read. Try again.",
   "reader_marked_read_after": "Marked as read · {time}",
   "reader_up_next": "Up next",
   "reader_unread": "Unread",
@@ -3040,6 +3073,7 @@
   "reader_opens_folders": "Folders of images",
   "reader_not_yet": "Not yet: CBR and RAR files.",
   "reader_hide_files_like": "Hide files like this",
+  "reader_hide_failed": "Couldn't hide that file type. Try again.",
   "reader_hide_caption": "Hiding keeps {type} files out of your library from now on.",
   "reader_hide_caption_unnamed": "Hiding keeps files like this one out of your library from now on.",
   "file_type_hidden": "{type} files hidden",
@@ -3187,6 +3221,16 @@
     }
   ],
   "drop_what_it_reads": "It reads CBZ, CB7 and folders of images.",
+  "drop_failed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Couldn't use that file. Try again.",
+        "countPlural=other": "Couldn't use those files. Try again."
+      }
+    }
+  ],
   "drop_copied": [
     {
       "declarations": [
@@ -3331,6 +3375,16 @@
     }
   ],
   "remove_failed_body": "Still on disk: {names}",
-  "remove_failed": "Couldn't remove them. Try again.",
+  "remove_failed": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Couldn't remove it. Try again.",
+        "countPlural=other": "Couldn't remove them. Try again."
+      }
+    }
+  ],
+  "undo_failed": "Couldn't undo. Try again.",
   "sheet_close": "Close"
 }

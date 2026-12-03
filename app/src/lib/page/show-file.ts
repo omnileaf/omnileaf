@@ -1,7 +1,6 @@
-import { CircleAlert } from "@lucide/svelte";
-
 import { type BookPlace, commands, type Platform } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
+import { noticeFailure, noticeIfFailed } from "#lib/notices/notice-failure.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 const SHOW_FILE = {
@@ -41,21 +40,14 @@ export function openedFromLabel(platform: Platform): string {
 }
 
 export function sayNotShown(notices: Pick<Notices, "show">): void {
-  notices.show({
-    tone: "warning",
-    icon: CircleAlert,
-    title: m.show_file_failed(),
-  });
+  noticeFailure(notices, m.show_file_failed());
 }
 
 function sayIfNotShown(
   shown: Awaited<ReturnType<typeof commands.showBookInFolder>>,
   notices: Pick<Notices, "show">,
 ): void {
-  if (shown.status === "error") {
-    reportError(shown.error);
-    sayNotShown(notices);
-  }
+  noticeIfFailed(notices, shown, m.show_file_failed());
 }
 
 export function showBookFile(

@@ -31,7 +31,7 @@ async function drawField() {
   const box = document.querySelector("[data-slot='outlined-field']");
   const label = page.getByText("Title", { exact: true }).element();
   const control = page.getByRole("textbox").element();
-  if (box === null) {
+  if (!(box instanceof HTMLElement)) {
     throw new Error("the field drew no box");
   }
   return { box, label, control };
@@ -76,4 +76,29 @@ test("insets the control 16px from the outline with no outline of its own", asyn
   expect(control.getBoundingClientRect().height).toBe(
     box.getBoundingClientRect().height - 2,
   );
+});
+
+test("draws focus as a 2px accent outline with an accent label", async () => {
+  const { box, label } = await drawField();
+  const accent = resolvedColour("--color-accent", "color");
+
+  await page.getByRole("textbox").click();
+
+  const style = getComputedStyle(box);
+  expect(style.borderTopColor).toBe(accent);
+  expect(style.boxShadow).toContain(`${accent} 0px 0px 0px 1px inset`);
+  expect(getComputedStyle(label).color).toBe(accent);
+});
+
+test("sets the typed text at Material's 0.5px body tracking", async () => {
+  const { control } = await drawField();
+
+  expect(getComputedStyle(control).letterSpacing).toBe("0.5px");
+});
+
+test("keeps the box at least 240px wide", async () => {
+  const { box } = await drawField();
+
+  box.style.inlineSize = "0px";
+  expect(box.getBoundingClientRect().width).toBe(240);
 });

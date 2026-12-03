@@ -10,6 +10,11 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import {
+    folderStandIn,
+    serverStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
@@ -36,10 +41,17 @@
   } = $props();
 
   const android = new AndroidPhone();
+  const screenshotMode = getScreenshotMode();
   const shown = lastShown(() => choosing);
-  const server = $derived(shown.current?.share.server ?? "");
+  const named = $derived(
+    screenshotMode.isOn
+      ? { folder: folderStandIn, server: serverStandIn }
+      : { folder: (name: string) => name, server: (name: string) => name },
+  );
+  const name = $derived(named.folder(shown.current?.name ?? ""));
+  const server = $derived(named.server(shown.current?.share.server ?? ""));
   const folder = $derived(
-    shown.current?.share.name.split(SHARE_SEPARATOR).at(-1) ?? "",
+    named.folder(shown.current?.share.name.split(SHARE_SEPARATOR).at(-1) ?? ""),
   );
   const picker = $derived<PickerWording>(
     platform === "ios"
@@ -81,7 +93,7 @@
     {#if android.isOn}
       <div class={ANDROID_FILTER_SHEET.header}>
         <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-          {m.missing_choose_again_title({ name: shown.current?.name ?? "" })}
+          {m.missing_choose_again_title({ name })}
         </DialogTitle>
       </div>
       <Dialog.Description
@@ -133,7 +145,7 @@
         <HeaderBadge icon={Folder} look="header-accent" />
         <div class="flex flex-col gap-2xs min-inline-none">
           <DialogTitle class="text-body font-semibold">
-            {m.missing_choose_again_title({ name: shown.current?.name ?? "" })}
+            {m.missing_choose_again_title({ name })}
           </DialogTitle>
           <Dialog.Description class="text-label text-muted">
             {picker.lead}

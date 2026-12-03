@@ -8,6 +8,7 @@ import {
   type RemovalTarget,
   type SeriesBook,
 } from "#lib/ipc/bindings.ts";
+import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { showBookFile } from "#lib/page/show-file.ts";
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
@@ -18,22 +19,19 @@ type BookId = SeriesBook["id"];
 const FIRST_PAGE = 0;
 
 export interface BookmarkOutcome {
-  readonly newlyBookmarked: number;
+  readonly newlyBookmarked: readonly BookId[];
   readonly failed: boolean;
 }
 
 export interface SeriesBookCommands {
   readonly mark: (picked: BookId[], read: ReadMark) => Promise<boolean>;
   readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
+  readonly undoBookmark: (book: BookId) => Promise<void>;
   readonly removeBookmarks: (
     picked: BookId[],
   ) => Promise<ClearedBookmarks[] | undefined>;
   readonly restoreBookmarks: (
     cleared: readonly ClearedBookmarks[],
-  ) => Promise<boolean>;
-  readonly bookmarkFirstPage: (
-    book: BookId,
-    isBookmarked: boolean,
   ) => Promise<boolean>;
   readonly remove: (
     targets: RemovalTarget[],
@@ -78,22 +76,33 @@ export function seriesBookCommands({
         new Error(`read the books of ${listName()} to bookmark them`),
       );
       sayBookmarkFailed();
-      return { newlyBookmarked: 0, failed: true };
+      return { newlyBookmarked: [], failed: true };
     }
     const alreadyBookmarked = new Set(
       list.items.filter((book) => book.isBookmarked).map((book) => book.id),
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     const results = await Promise.all(
-      toBookmark.map((id) => commands.bookmarkPages(id, [FIRST_PAGE], true)),
+      toBookmark.map(async (id) => {
+        const result = await commands.bookmarkPages(id, [FIRST_PAGE], true);
+        return result.status === "ok" ? id : undefined;
+      }),
     );
-    const bookmarked = results.filter((result) => result.status === "ok");
-    const failed = bookmarked.length < toBookmark.length;
+    const newlyBookmarked = results.filter((id) => id !== undefined);
+    const failed = newlyBookmarked.length < toBookmark.length;
     if (failed) {
       sayBookmarkFailed();
     }
     readAgain();
-    return { newlyBookmarked: bookmarked.length, failed };
+    return { newlyBookmarked, failed };
+  }
+
+  async function undoBookmark(book: BookId): Promise<void> {
+    const result = await commands.bookmarkPages(book, [FIRST_PAGE], false);
+    readAgain();
+    if (result.status === "error") {
+      sayBookmarkFailed();
+    }
   }
 
   async function removeBookmarks(
@@ -124,25 +133,17 @@ export function seriesBookCommands({
     return isKept;
   }
 
-  async function bookmarkFirstPage(
-    book: BookId,
-    isBookmarked: boolean,
-  ): Promise<boolean> {
-    const kept = await commands.bookmarkPages(book, [FIRST_PAGE], isBookmarked);
-    if (kept.status === "error") {
-      sayBookmarkFailed();
-    }
-    readAgain();
-    return kept.status === "ok";
-  }
-
   async function remove(
     targets: RemovalTarget[],
     deleteFiles: boolean,
   ): Promise<RemovalReport | undefined> {
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.remove_failed({ count: targets.length }),
+      );
       return undefined;
     }
     readAgain();
@@ -152,9 +153,9 @@ export function seriesBookCommands({
   return {
     mark,
     bookmark,
+    undoBookmark,
     removeBookmarks,
     restoreBookmarks,
-    bookmarkFirstPage,
     remove,
     showFile: (book) => {
       showBookFile(book, notices);

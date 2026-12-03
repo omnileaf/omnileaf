@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
   import { LinkOpening } from "#lib/about/link-opening.svelte.ts";
@@ -32,6 +33,10 @@
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
+  import {
+    LibraryReturn,
+    setLibraryReturn,
+  } from "#lib/library/library-return.ts";
   import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
   import {
     languageSettingForDocument,
@@ -92,6 +97,7 @@
     setAnimationsSetting,
   } from "#lib/appearance/animations.svelte.ts";
   import ScreenshotModeAnnouncement from "#lib/screenshot-mode/ScreenshotModeAnnouncement.svelte";
+  import ScreenshotModeNotice from "#lib/screenshot-mode/ScreenshotModeNotice.svelte";
   import {
     screenshotModeShortcutForDocument,
     setScreenshotModeShortcut,
@@ -161,7 +167,13 @@
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
-  setPreviousScreens(new PreviousScreens(() => screenshotMode.isOn));
+  const libraryReturn = setLibraryReturn(new LibraryReturn(resolve("/(app)")));
+  setPreviousScreens(
+    new PreviousScreens(
+      () => screenshotMode.isOn,
+      (pathname) => libraryReturn.comesBackAsCopied(pathname),
+    ),
+  );
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
@@ -241,6 +253,10 @@
 
   $effect(() => {
     void commands.setAppLanguage(language.resolved);
+  });
+
+  $effect(() => {
+    libraryReturn.forgetUnlessDrawnWith(screenshotMode.isOn);
   });
 
   $effect(followColours);
@@ -332,6 +348,10 @@
 {:else}
   {@render children()}
 {/if}
+<ScreenshotModeNotice
+  platform={data.appInfo.platform}
+  offersConfirmation={page.route.id?.startsWith(APP_ROUTES) === true}
+/>
 {#key language.resolved}
   <ScreenshotModeAnnouncement
     announcesTurningOn={page.route.id?.startsWith(APP_ROUTES) !== true}

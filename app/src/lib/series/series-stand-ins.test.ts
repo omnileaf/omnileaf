@@ -116,15 +116,13 @@ test("names the book to go on with as the book list does", () => {
   expect(standIn.upNext?.title).toBe("Book 3");
 });
 
-test("names a series' creators as writers and artists by what they did", () => {
-  const standIn = standInOverview(overview());
+test("names creators consistently with their page regardless of their role", () => {
+  const real = overview();
+  const standIn = standInOverview(real);
 
-  expect(standIn.creators.map(({ name }) => name)).toEqual([
-    expect.stringMatching(/^Writer \d{2,3}$/),
-    expect.stringMatching(/^Writer \d{2,3}$/),
-    "Artist 3",
-    expect.stringMatching(/^Writer \d{2,3}$/),
-  ]);
+  expect(standIn.creators.map(({ name }) => name)).toEqual(
+    real.creators.map(({ name }) => writerStandIn(name)),
+  );
 });
 
 test("names a writer by the stand-in the library's writer group gives them", () => {
