@@ -7,7 +7,12 @@ import {
   type LibrarySearch,
   SEARCH_MAX_CHARS,
 } from "../../src/lib/ipc/bindings.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { notices, refused } from "./failed-actions.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   accessibilityViolations,
   DEFAULT_BACKEND,
@@ -623,6 +628,91 @@ test.describe("while a search is still out", () => {
     await expect(quickOpen(page).getByRole("status")).toHaveText("");
     release();
     await expect(options(page)).toHaveCount(SERIES_SHOWN + SEARCH_ACTION);
+  });
+});
+
+test.describe("when Quick open cannot search", () => {
+  let refusing = false;
+  let release: () => void;
+  let held: Promise<void>;
+  let asked: string[];
+
+  test.use({
+    backend: {
+      ...SEARCHING_BACKEND,
+      librarySearch: async (_after, search) => {
+        asked.push(search.text);
+        if (search.text === "held failure") {
+          await held;
+          return refused();
+        }
+        if (refusing) {
+          return refused();
+        }
+        return { series: found(search), next: null };
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    refusing = false;
+    asked = [];
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+  });
+
+  test("clears an earlier empty result when returning to its text while search still fails", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await pressQuickOpen(page);
+    await field(page).fill("zzz");
+    const summary = quickOpen(page).getByRole("status");
+    const failed = notices(page).filter({
+      hasText: "Couldn't search your library",
+    });
+    await expect(summary).toHaveText("Nothing called “zzz”");
+
+    refusing = true;
+    await field(page).press("z");
+    await expect(failed).toHaveCount(1);
+    await field(page).press("Backspace");
+    await expect.poll(() => asked).toEqual(["zzz", "zzzz", "zzz"]);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(failed).toHaveCount(1);
+    await expect(summary).toHaveText("");
+
+    refusing = false;
+    await field(page).fill("0001");
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    await expect(failed).toHaveCount(0);
+    await field(page).fill("zzz");
+    await expect(summary).toHaveText("Nothing called “zzz”");
+  });
+
+  test("ignores an overtaken failure after a newer search succeeds", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await pressQuickOpen(page);
+    await field(page).fill("held failure");
+    await expect.poll(() => asked).toEqual(["held failure"]);
+
+    await field(page).fill("0001");
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    release();
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    await expect(
+      notices(page).filter({ hasText: "Couldn't search your library" }),
+    ).toHaveCount(0);
   });
 });
 
