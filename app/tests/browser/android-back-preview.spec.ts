@@ -475,21 +475,25 @@ test.describe("going back to a list scrolled down", () => {
   }
 
   async function openSeriesInView(page: Page): Promise<void> {
-    await page.getByRole("main").evaluate((main) => {
-      const shown = main.getBoundingClientRect();
-      const link = [
-        ...main.querySelectorAll<HTMLAnchorElement>("a[href^='/series/']"),
-      ].find((candidate) => {
-        const box = candidate.getBoundingClientRect();
-        return (
-          box.top > shown.top + shown.height / 3 && box.bottom < shown.bottom
-        );
-      });
-      if (link === undefined) {
-        throw new Error("no series in view");
-      }
-      link.click();
-    });
+    await expect
+      .poll(() =>
+        page.getByRole("main").evaluate((main) => {
+          const shown = main.getBoundingClientRect();
+          const link = [
+            ...main.querySelectorAll<HTMLAnchorElement>("a[href^='/series/']"),
+          ].find((candidate) => {
+            const box = candidate.getBoundingClientRect();
+            return (
+              box.height > 0 &&
+              box.top > shown.top + shown.height / 3 &&
+              box.bottom < shown.bottom
+            );
+          });
+          link?.click();
+          return link !== undefined;
+        }),
+      )
+      .toBe(true);
   }
 
   async function openCreatorFromSeries(page: Page): Promise<void> {
