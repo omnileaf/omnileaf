@@ -46,6 +46,37 @@ const REFUSE_SAVES: &str = "CREATE TRIGGER refuse_saves BEFORE INSERT ON sync_re
     BEGIN SELECT RAISE(ABORT, 'saves refused'); END";
 
 #[tokio::test(start_paused = true)]
+async fn rejects_the_whole_undo_if_reading_finished_one_marked_book_whether_saved_or_pending() {
+    use omnileaf_engine::LibraryUndoOutcome;
+
+    for save_first in [false, true] {
+        let shelf = Shelf::with_two_books("undo-reading-ended").await;
+        let opened = shelf.restore(0).await;
+        let other = shelf.book(1).await;
+        let undo = shelf
+            .library
+            .mark_books_undoable(vec![opened.id, other], ReadMark::Read)
+            .await
+            .unwrap()
+            .unwrap();
+        shelf.show(&opened, LAST_PAGE).await;
+        if save_first {
+            shelf.close(&opened).await;
+        }
+
+        let outcome = shelf.library.undo_library_change(undo).await.unwrap();
+
+        assert_eq!(
+            outcome,
+            LibraryUndoOutcome::Unavailable,
+            "save first: {save_first}"
+        );
+        assert_eq!(shelf.reading(0).await, BookReading::Read);
+        assert_eq!(shelf.reading(1).await, BookReading::Read);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn undo_does_not_flush_pages_into_the_profile_that_replaced_its_own() {
     use omnileaf_engine::LibraryUndoOutcome;
     use omnileaf_sync_proto::ProfileId;

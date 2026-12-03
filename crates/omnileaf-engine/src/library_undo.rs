@@ -6,12 +6,15 @@ use std::{
     },
 };
 
-use omnileaf_db::store::{LibraryUndo, RestoredChange, Store};
+use omnileaf_db::{
+    Error,
+    store::{LibraryUndo, RestoredChange, Store, Writer},
+};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use crate::{LibraryError, ipc_brand::branded_number};
+use crate::{LibraryError, ipc_brand::branded_number, reading_progress::ReadingProgress};
 
 const RECENT_UNDO_LIMIT: usize = 32;
 
@@ -82,6 +85,7 @@ impl RecentUndo {
     pub(crate) async fn restore(
         &self,
         store: &Store,
+        reading: &ReadingProgress,
         id: LibraryUndoId,
     ) -> Result<LibraryUndoOutcome, LibraryError> {
         let mut recent = Arc::clone(&self.recent).lock_owned().await;
@@ -93,26 +97,19 @@ impl RecentUndo {
         let Some(undo) = change.clone() else {
             return Ok(LibraryUndoOutcome::Restored);
         };
-        let active = Arc::clone(&self.session);
-        let restored = store
-            .write_then(
-                move |writer| {
-                    if active.load(Ordering::Acquire) != session {
-                        return Ok(RestoredChange::Unavailable);
-                    }
-                    writer.restore(&undo)
-                },
-                move |restored| match restored {
-                    RestoredChange::Restored => {
-                        recent.changes.insert(id, None);
-                    }
-                    RestoredChange::NameTaken => {}
-                    RestoredChange::Unavailable => {
-                        recent.changes.remove(&id);
-                    }
-                },
-            )
-            .await?;
+        let affects_reading = undo.affects_reading();
+        let write = UndoWrite {
+            id,
+            undo,
+            recent,
+            active: Arc::clone(&self.session),
+            session,
+        };
+        let restored = if affects_reading {
+            reading.restore_undo(write).await?
+        } else {
+            write.run(store, |_| Ok(())).await?.1
+        };
         Ok(match restored {
             RestoredChange::Restored => LibraryUndoOutcome::Restored,
             RestoredChange::NameTaken => LibraryUndoOutcome::NameTaken,
@@ -122,5 +119,52 @@ impl RecentUndo {
 
     pub(crate) async fn dismiss(&self, id: LibraryUndoId) {
         self.recent.lock().await.changes.remove(&id);
+    }
+}
+
+/// Owns the receipt through the queued transaction so losing the caller cannot lose its result.
+pub(crate) struct UndoWrite {
+    id: LibraryUndoId,
+    undo: LibraryUndo,
+    recent: OwnedMutexGuard<RecentChanges>,
+    active: Arc<AtomicU64>,
+    session: u64,
+}
+
+impl UndoWrite {
+    pub(crate) async fn run<T: Send + 'static>(
+        self,
+        store: &Store,
+        before: impl FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(Option<T>, RestoredChange), Error> {
+        let Self {
+            id,
+            undo,
+            mut recent,
+            active,
+            session,
+        } = self;
+        store
+            .write_then(
+                move |writer| {
+                    if active.load(Ordering::Acquire) != session
+                        || !writer.is_in_undo_profile(&undo)
+                    {
+                        return Ok((None, RestoredChange::Unavailable));
+                    }
+                    let saved = before(writer)?;
+                    Ok((Some(saved), writer.restore(&undo)?))
+                },
+                move |(_, restored)| match restored {
+                    RestoredChange::Restored => {
+                        recent.changes.insert(id, None);
+                    }
+                    RestoredChange::NameTaken => {}
+                    RestoredChange::Unavailable => {
+                        recent.changes.remove(&id);
+                    }
+                },
+            )
+            .await
     }
 }

@@ -1377,7 +1377,9 @@ impl Library {
         &self,
         id: crate::LibraryUndoId,
     ) -> Result<crate::LibraryUndoOutcome, LibraryError> {
-        self.recent_undo.restore(&self.store, id).await
+        self.recent_undo
+            .restore(&self.store, &self.reading, id)
+            .await
     }
 
     pub fn end_undo_session(&self) {

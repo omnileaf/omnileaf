@@ -54,6 +54,11 @@ pub enum RestoredChange {
 
 impl LibraryUndo {
     #[must_use]
+    pub fn affects_reading(&self) -> bool {
+        matches!(self.kind, UndoKind::ReadMarks)
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.fields.is_empty()
     }
@@ -165,9 +170,14 @@ impl Writer<'_> {
         Ok(PriorValue::Written(value.unwrap_or(Value::Null)))
     }
 
+    #[must_use]
+    pub fn is_in_undo_profile(&self, undo: &LibraryUndo) -> bool {
+        self.local.profile() == undo.profile
+    }
+
     #[tracing::instrument(skip_all)]
     pub fn restore(&mut self, undo: &LibraryUndo) -> Result<RestoredChange, Error> {
-        if self.local.profile() != undo.profile {
+        if !self.is_in_undo_profile(undo) {
             return Ok(RestoredChange::Unavailable);
         }
         for (&key, field) in &undo.fields {
