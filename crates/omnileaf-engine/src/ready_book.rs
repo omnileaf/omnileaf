@@ -179,10 +179,14 @@ impl ReadyBook {
         None
     }
 
-    pub(crate) fn drop_ready(&self) {
-        if let Some(dropped) = self.slot().take() {
-            dropped.abandon();
-        }
+    pub(crate) fn drop_if_readying(&self, book: BookId) -> bool {
+        let mut slot = self.slot();
+        let Some(dropped) = slot.take_if(|readying| readying.book == book) else {
+            return false;
+        };
+        drop(slot);
+        dropped.abandon();
+        true
     }
 
     fn slot(&self) -> MutexGuard<'_, Option<Readying>> {

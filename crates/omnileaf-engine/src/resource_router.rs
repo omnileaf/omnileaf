@@ -84,8 +84,8 @@ impl ResourceRouter {
         self.pages.ready_book(library, book, crop).await;
     }
 
-    pub fn drop_ready_book(&self) {
-        self.pages.drop_ready_book();
+    pub fn drop_ready_book(&self, book: BookId) {
+        self.pages.drop_ready_book(book);
     }
 
     #[tracing::instrument(skip_all, fields(%path))]

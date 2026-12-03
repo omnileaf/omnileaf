@@ -383,9 +383,10 @@ impl Pages {
         }))
     }
 
-    pub(crate) fn drop_ready_book(&self) {
-        self.shared.ready.drop_ready();
-        self.lane.drop_ready();
+    pub(crate) fn drop_ready_book(&self, id: BookId) {
+        if self.shared.ready.drop_if_readying(id) {
+            self.lane.drop_ready();
+        }
     }
 
     fn fill_sizes_later(

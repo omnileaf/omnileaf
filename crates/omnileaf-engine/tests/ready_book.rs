@@ -62,9 +62,22 @@ async fn opens_the_book_afresh_once_the_ready_book_is_dropped() {
     let next = shelf.books[1];
     shelf.ready(next).await;
 
-    shelf.router.drop_ready_book();
+    shelf.router.drop_ready_book(next);
 
     assert_eq!(shelf.first_page(next).await.opens, 1);
+}
+
+#[tokio::test]
+async fn keeps_the_ready_book_when_asked_to_drop_another() {
+    let shelf = shelf("ready-book-other-dropped").await;
+    let [first, next, _] = shelf.books[..] else {
+        panic!("the shelf holds {} books", shelf.books.len());
+    };
+    shelf.ready(next).await;
+
+    shelf.router.drop_ready_book(first);
+
+    assert_eq!(shelf.first_page(next).await.opens, 0);
 }
 
 #[tokio::test]
@@ -73,7 +86,7 @@ async fn keeps_nothing_of_a_book_dropped_while_it_was_made_ready() {
     let next = shelf.books[1];
 
     tokio::join!(shelf.ready(next), async {
-        shelf.router.drop_ready_book();
+        shelf.router.drop_ready_book(next);
     });
 
     assert_eq!(shelf.first_page(next).await.opens, 1);

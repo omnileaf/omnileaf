@@ -1221,8 +1221,8 @@ async fn ready_book(
     clippy::needless_pass_by_value,
     reason = "Tauri hands command arguments over by value"
 )]
-fn drop_ready_book(router: State<'_, ResourceRouter>) {
-    router.drop_ready_book();
+fn drop_ready_book(router: State<'_, ResourceRouter>, id: BookId) {
+    router.drop_ready_book(id);
 }
 
 #[tauri::command]
