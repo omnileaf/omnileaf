@@ -7,6 +7,7 @@
     measurableScaleOf,
     ShownScales,
   } from "#lib/page/shown-scale.ts";
+  import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
   import { columnsOf, optionId, type Reveal } from "./grid-keys";
   import { rowWindow, type Seen } from "./row-window";
@@ -74,7 +75,7 @@
   interface Sizing {
     readonly inlineSize: number;
     readonly fontSize: string;
-    readonly textScale: string;
+    readonly textScale: number;
   }
 
   interface Shown {
@@ -309,7 +310,7 @@
     return {
       inlineSize: laidOutSize(grid.getBoundingClientRect().width, scale),
       fontSize: style.fontSize,
-      textScale: style.getPropertyValue("--text-scale"),
+      textScale: shownTextScaleIn(style),
     };
   }
 

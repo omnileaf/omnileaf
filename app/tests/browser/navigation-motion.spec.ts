@@ -621,7 +621,7 @@ async function longPress(page: Page, target: Locator): Promise<void> {
   await target.dispatchEvent("pointerdown", FINGER);
   await page.clock.runFor(LONG_PRESS_MS);
   await target.dispatchEvent("pointerup", FINGER);
-  await target.dispatchEvent("click");
+  await target.dispatchEvent("click", { detail: 1 });
 }
 
 async function turnNavigationMotionOff(page: Page): Promise<void> {

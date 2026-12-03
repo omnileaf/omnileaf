@@ -948,6 +948,37 @@ test.describe(
 
       await expect(page).toHaveURL(/\/$/);
     });
+
+    test("finds a volume of chapters by its number and by its name, like a volume of one file", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await page.getByRole("button", { name: "Find a book" }).click();
+      const field = page.getByRole("searchbox", { name: "Find a book" });
+      const volumeTiles = covers(page, "Volumes");
+
+      await field.fill("2");
+      await expect(volumeTiles).toHaveCount(1);
+      await expect(volumeTiles.first()).toContainText("Volume 2");
+
+      await field.fill("volume 1");
+      await expect(volumeTiles).toHaveCount(1);
+      await expect(volumeTiles.first()).toContainText("Volume 1");
+
+      await field.fill("");
+      await expect(volumeTiles).toHaveCount(2);
+    });
+
+    test("finds no volume of chapters by the number of a chapter inside it", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await page.getByRole("button", { name: "Find a book" }).click();
+
+      await page.getByRole("searchbox", { name: "Find a book" }).fill("6");
+
+      await expect(covers(page, "Volumes")).toHaveCount(0);
+    });
   },
 );
 

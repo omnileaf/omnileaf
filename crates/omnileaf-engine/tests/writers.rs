@@ -42,7 +42,7 @@ impl Shelf {
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
             .unwrap();
-        library.add_folder(comics.clone(), |_| {}).await.unwrap();
+        library.add_folder(comics.clone()).await.unwrap();
         let folder = library
             .folders(None)
             .await

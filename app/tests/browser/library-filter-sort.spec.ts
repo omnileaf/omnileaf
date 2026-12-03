@@ -903,7 +903,10 @@ for (const platform of ["android", "ios"] as const) {
       }
 
       const order = panel.getByRole("button", {
-        name: "Order: A to Z. Change to Z to A",
+        name: isPhone(page)
+          ? "Order: A to Z"
+          : "Order: A to Z. Change to Z to A",
+        exact: true,
       });
       const direction = await boxOf(order);
       if (isPhone(page)) {

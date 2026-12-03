@@ -3,13 +3,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { LongPress } from "./long-press.ts";
 
 const HELD_MS = 500;
+const LATE_RELEASE_MS = 1_500;
 
 function press(pointerType: string): PointerEvent {
   return new PointerEvent("pointerdown", { pointerType });
 }
 
 function click(): MouseEvent {
-  return new MouseEvent("click", { cancelable: true });
+  return new MouseEvent("click", { cancelable: true, detail: 1 });
+}
+
+function keyboardClick(): MouseEvent {
+  return new MouseEvent("click", { cancelable: true, detail: 0 });
 }
 
 beforeEach(() => {
@@ -118,4 +123,68 @@ test("stops counting as held when the next finger goes down", () => {
   longPress.pointerWentDown();
 
   expect(longPress.wasHeld).toBe(false);
+});
+
+test("swallows the click a long press ends with, however late it comes", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS + LATE_RELEASE_MS);
+  const ending = click();
+
+  longPress.clicked(ending);
+
+  expect(ending.defaultPrevented).toBe(true);
+});
+
+test("lets a keyboard or assistive click through after a long press that never got its release click", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  const activation = keyboardClick();
+
+  longPress.clicked(activation);
+
+  expect(activation.defaultPrevented).toBe(false);
+});
+
+test("lets the click after a keyboard activation through too", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  longPress.clicked(keyboardClick());
+  const tap = click();
+
+  longPress.clicked(tap);
+
+  expect(tap.defaultPrevented).toBe(false);
+});
+
+test("swallows the release of a second long press after the first was released", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  longPress.clicked(click());
+  longPress.pointerWentDown();
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  const ending = click();
+
+  longPress.clicked(ending);
+
+  expect(ending.defaultPrevented).toBe(true);
+});
+
+test("swallows only the release of the latest long press when the first never got one", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  longPress.pointerWentDown();
+  longPress.pressed(press("touch"), () => undefined);
+  vi.advanceTimersByTime(HELD_MS);
+  longPress.clicked(click());
+  const next = click();
+
+  longPress.clicked(next);
+
+  expect(next.defaultPrevented).toBe(false);
 });

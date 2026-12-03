@@ -566,7 +566,7 @@ async fn an_unplugged_root_fails_only_its_own_files_while_another_root_is_still_
     deleting
         .scanned
         .library
-        .add_folder(plugged.path().to_path_buf(), |_| {})
+        .add_folder(plugged.path().to_path_buf())
         .await
         .unwrap();
     let targets = [
@@ -656,7 +656,7 @@ async fn a_book_held_in_two_folders_reports_one_result_per_file() {
     deleting
         .scanned
         .library
-        .add_folder(backup.path().to_path_buf(), |_| {})
+        .add_folder(backup.path().to_path_buf())
         .await
         .unwrap();
     let book = deleting.books(SERIES_02).await[0];
@@ -775,7 +775,7 @@ async fn the_library_lock_is_held_while_files_are_disposed_so_an_added_folder_wa
     let comics = deleting.comics.path().to_path_buf();
 
     let waited = waits_while_files_are_disposed(&deleting, async {
-        library.add_folder(comics, |_| {}).await.unwrap();
+        library.add_folder(comics).await.unwrap();
     })
     .await;
 
@@ -1116,7 +1116,7 @@ async fn library_reading(tree: &Arc<Tree>, name: &str) -> (Library, ScratchFolde
         )
         .unwrap(),
     );
-    library.add_folder(locator, |_| {}).await.unwrap();
+    library.add_folder(locator).await.unwrap();
     (library, home)
 }
 

@@ -73,10 +73,7 @@ impl UnopenedBooks {
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
             .unwrap();
-        library
-            .add_folder(comics.to_path_buf(), |_| {})
-            .await
-            .unwrap();
+        library.add_folder(comics.to_path_buf()).await.unwrap();
         let books = every_book(&library).await;
         assert_eq!(books.len(), usize::try_from(BOOKS).unwrap());
         Self {

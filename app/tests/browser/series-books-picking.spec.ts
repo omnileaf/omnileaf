@@ -23,6 +23,7 @@ const NARROWEST_WINDOW = { width: 200, height: 568 };
 const IPHONE_SE = { width: 320, height: 568 };
 const BOOK_PAGES = 192;
 const LONG_PRESS_MS = 600;
+const LATE_RELEASE_MS = 1_500;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
 const SWIPED_PAST_HALFWAY = 0.7;
@@ -140,23 +141,35 @@ async function startPickingFrom(page: Page, index: number): Promise<void> {
     .click();
 }
 
-async function longPress(page: Page, index: number): Promise<void> {
+async function longPress(
+  page: Page,
+  index: number,
+  releaseAfterMs = 0,
+): Promise<void> {
   await page.clock.install();
   await openSeries(page);
-  await hold(page, bookRows(page).getByText(shelf.titleOf(index)));
+  await hold(
+    page,
+    bookRows(page).getByText(shelf.titleOf(index)),
+    releaseAfterMs,
+  );
 }
 
-async function hold(page: Page, target: Locator): Promise<void> {
+async function hold(
+  page: Page,
+  target: Locator,
+  releaseAfterMs = 0,
+): Promise<void> {
   await target.dispatchEvent("pointerdown", {
     pointerType: "touch",
     isPrimary: true,
   });
-  await page.clock.runFor(LONG_PRESS_MS);
+  await page.clock.runFor(LONG_PRESS_MS + releaseAfterMs);
   await target.dispatchEvent("pointerup", {
     pointerType: "touch",
     isPrimary: true,
   });
-  await target.dispatchEvent("click");
+  await target.dispatchEvent("click", { detail: 1 });
 }
 
 interface Finger {
@@ -769,6 +782,38 @@ test.describe(
 
       await expect(bookCheckbox(page, 1)).toBeChecked();
       await expect(page.getByRole("menu")).toHaveCount(0);
+    });
+
+    test("keeps the held book picked when the finger lifts long after the long press", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's long press");
+
+      await longPress(page, 1, LATE_RELEASE_MS);
+
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+      await bookCheckbox(page, 1).click();
+      await expect(bookCheckbox(page, 1)).toHaveCount(0);
+    });
+
+    test("lets an assistive click through after a long press whose release click never came", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's long press");
+      await page.clock.install();
+      await openSeries(page);
+      const row = bookRows(page).getByText(shelf.titleOf(1));
+      const touch = { pointerType: "touch", isPrimary: true };
+      await row.dispatchEvent("pointerdown", touch);
+      await page.clock.runFor(LONG_PRESS_MS);
+      await row.dispatchEvent("pointercancel", touch);
+      await expect(bookCheckbox(page, 1)).toBeChecked();
+
+      await bookCheckbox(page, 1).dispatchEvent("click");
+
+      await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 
     test("draws the swiped action as a capsule on an iPhone", async ({

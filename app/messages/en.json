@@ -460,7 +460,16 @@
       }
     }
   ],
+  "library_more_filters_named": [
+    {
+      "declarations": ["input count", "local formattedCount = count: number"],
+      "match": {
+        "*": "{formattedCount} more: {filters}. Opens Sort and filter"
+      }
+    }
+  ],
   "library_remove_filter": "Remove {filter}",
+  "library_remove_filter_named": "Remove the {filter} filter",
   "library_filter_with_count": "Filter · {count}",
   "library_sort": "Sort",
   "library_sort_by": "Sort by",
@@ -481,16 +490,24 @@
   "library_sort_oldest_first": "Oldest first",
   "library_sort_a_to_z_change": "Order: A to Z. Change to Z to A",
   "library_sort_z_to_a_change": "Order: Z to A. Change to A to Z",
+  "library_sort_a_to_z_order": "Order: A to Z",
+  "library_sort_z_to_a_order": "Order: Z to A",
   "library_sort_newest_first_change": "Order: newest first. Change to oldest first",
   "library_sort_oldest_first_change": "Order: oldest first. Change to newest first",
+  "library_sort_newest_first_order": "Order: newest first",
+  "library_sort_oldest_first_order": "Order: oldest first",
   "library_sort_most_unread_first": "Most unread first",
   "library_sort_fewest_unread_first": "Fewest unread first",
   "library_sort_most_unread_first_change": "Order: most unread first. Change to fewest unread first",
   "library_sort_fewest_unread_first_change": "Order: fewest unread first. Change to most unread first",
+  "library_sort_most_unread_first_order": "Order: most unread first",
+  "library_sort_fewest_unread_first_order": "Order: fewest unread first",
   "library_sort_shortest_first": "Shortest first",
   "library_sort_longest_first": "Longest first",
   "library_sort_shortest_first_change": "Order: shortest first. Change to longest first",
   "library_sort_longest_first_change": "Order: longest first. Change to shortest first",
+  "library_sort_shortest_first_order": "Order: shortest first",
+  "library_sort_longest_first_order": "Order: longest first",
   "library_filter_unread": "Unread",
   "library_filter_unread_hint": "Has books you haven't read",
   "library_filter_started": "Started",
@@ -3351,5 +3368,6 @@
       }
     }
   ],
-  "undo_failed": "Couldn't undo. Try again."
+  "undo_failed": "Couldn't undo. Try again.",
+  "sheet_close": "Close"
 }

@@ -54,7 +54,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
@@ -151,7 +151,7 @@ async fn lists_and_counts_a_series_whose_book_has_a_renamed_copy_in_another_fold
 
     shelf
         .library
-        .add_folder(backup.path().to_path_buf(), |_| {})
+        .add_folder(backup.path().to_path_buf())
         .await
         .unwrap();
 
