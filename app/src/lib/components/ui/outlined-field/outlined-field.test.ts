@@ -86,8 +86,6 @@ test("draws focus as a 2px accent outline with an accent label", async () => {
 
   const style = getComputedStyle(box);
   expect(style.borderTopColor).toBe(accent);
-  expect(style.boxShadow.split(", ")).toContain(
-    `${accent} 0px 0px 0px 1px inset`,
-  );
+  expect(style.boxShadow).toContain(`${accent} 0px 0px 0px 1px inset`);
   expect(getComputedStyle(label).color).toBe(accent);
 });
