@@ -18,7 +18,7 @@ type BookId = SeriesBook["id"];
 const FIRST_PAGE = 0;
 
 export interface BookmarkOutcome {
-  readonly newlyBookmarked: number;
+  readonly newlyBookmarked: readonly BookId[];
   readonly failed: boolean;
 }
 
@@ -75,22 +75,25 @@ export function seriesBookCommands({
         new Error(`read the books of ${listName()} to bookmark them`),
       );
       sayBookmarkFailed();
-      return { newlyBookmarked: 0, failed: true };
+      return { newlyBookmarked: [], failed: true };
     }
     const alreadyBookmarked = new Set(
       list.items.filter((book) => book.isBookmarked).map((book) => book.id),
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     const results = await Promise.all(
-      toBookmark.map((id) => commands.bookmarkPages(id, [FIRST_PAGE], true)),
+      toBookmark.map(async (id) => {
+        const result = await commands.bookmarkPages(id, [FIRST_PAGE], true);
+        return result.status === "ok" ? id : undefined;
+      }),
     );
-    const bookmarked = results.filter((result) => result.status === "ok");
-    const failed = bookmarked.length < toBookmark.length;
+    const newlyBookmarked = results.filter((id) => id !== undefined);
+    const failed = newlyBookmarked.length < toBookmark.length;
     if (failed) {
       sayBookmarkFailed();
     }
     readAgain();
-    return { newlyBookmarked: bookmarked.length, failed };
+    return { newlyBookmarked, failed };
   }
 
   async function undoBookmark(book: BookId): Promise<void> {

@@ -7,8 +7,8 @@
     Trash,
     X,
   } from "@lucide/svelte";
-  import { tick } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { tick, untrack } from "svelte";
+  import { MediaQuery, SvelteMap } from "svelte/reactivity";
 
   import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -139,6 +139,7 @@
     | { readonly kind: "pickedAll"; readonly count: number };
 
   const selection = new Selection<BookId>();
+  const lastSeenPicks = new SvelteMap<BookId, SeriesBook>();
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
   const phonePlatform = $derived(phoneOf(platform, width.current));
@@ -297,10 +298,16 @@
 
   async function bookmarkSelected(picked: BookId[]): Promise<BookmarkOutcome> {
     const result = await onBookmark(picked);
+    for (const id of result.newlyBookmarked) {
+      const book = lastSeenPicks.get(id);
+      if (book !== undefined) {
+        lastSeenPicks.set(id, { ...book, isBookmarked: true });
+      }
+    }
     if (result.failed) {
       outcome = { kind: "failed", action: "bookmark" };
-    } else if (result.newlyBookmarked > 0) {
-      outcome = { kind: "bookmarked", count: result.newlyBookmarked };
+    } else if (result.newlyBookmarked.length > 0) {
+      outcome = { kind: "bookmarked", count: result.newlyBookmarked.length };
     }
     return result;
   }
@@ -349,6 +356,15 @@
     return true;
   }
 
+  async function toggleBookmarks(
+    toggled: readonly SeriesBook[],
+  ): Promise<boolean> {
+    const toggle = bookmarkToggleOf(toggled);
+    return toggle.isBookmarking
+      ? !(await bookmarkSelected([...toggle.books])).failed
+      : await removeBookmarks(toggled);
+  }
+
   async function swipeBookmark(book: SeriesBook): Promise<void> {
     const toggle = bookmarkToggleOf([book]);
     if (!toggle.isBookmarking) {
@@ -356,7 +372,7 @@
       return;
     }
     const { newlyBookmarked } = await bookmarkSelected([...toggle.books]);
-    if (newlyBookmarked === 0) {
+    if (newlyBookmarked.length === 0) {
       return;
     }
     notices.offerUndo({
@@ -399,17 +415,37 @@
     }
   }
 
-  const pickedBooks = $derived(books.filter((book) => selection.has(book.id)));
+  const booksById = $derived(new Map(books.map((book) => [book.id, book])));
+
+  $effect(() => {
+    const listed = booksById;
+    const picked = new Set(selection.picked);
+    untrack(() => {
+      for (const id of lastSeenPicks.keys()) {
+        if (!picked.has(id)) {
+          lastSeenPicks.delete(id);
+        }
+      }
+      for (const id of picked) {
+        const book = listed.get(id);
+        if (book !== undefined) {
+          lastSeenPicks.set(id, book);
+        }
+      }
+    });
+  });
+
+  const pickedBooks = $derived(
+    selection.picked
+      .map((id) => booksById.get(id) ?? lastSeenPicks.get(id))
+      .filter((book) => book !== undefined),
+  );
   const pickedBookmarking = $derived(
     bookmarkToggleOf(pickedBooks).isBookmarking,
   );
 
   async function toggleBookmarksPicked(): Promise<void> {
-    const toggle = bookmarkToggleOf(pickedBooks);
-    const isDone = toggle.isBookmarking
-      ? !(await bookmarkSelected([...toggle.books])).failed
-      : await removeBookmarks(pickedBooks);
-    if (isDone) {
+    if (await toggleBookmarks(pickedBooks)) {
       await end();
     }
   }
