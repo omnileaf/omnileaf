@@ -823,7 +823,7 @@ test.describe("the search page's one status", () => {
     await searchField(page).fill("zzz");
     await expect(status).toHaveText("Nothing matches “zzz”");
     await searchField(page).fill(FAILING_TEXT);
-    await expect(status).toHaveText("Couldn't search your library. Try again.");
+    await expect(status).toHaveText("Couldn’t search your library. Try again.");
 
     await expect(status).toHaveAttribute("data-first", "yes");
   });

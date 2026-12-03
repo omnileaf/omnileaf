@@ -706,7 +706,7 @@ test.describe(
           .getByRole("button", { name: "Mark read" })
           .click();
 
-        const failure = page.getByText("Couldn't mark those books. Try again.");
+        const failure = page.getByText("Couldn’t mark those books. Try again.");
         await expect(failure).toBeVisible();
         await expect(async () => {
           await page.getByRole("main").evaluate((main) => {

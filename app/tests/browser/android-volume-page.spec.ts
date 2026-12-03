@@ -515,7 +515,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
       await chooseFromVolumeMenu(page, "Mark every chapter read");
 
       await expect(
-        page.getByText("Couldn't mark those books. Try again."),
+        page.getByText("Couldn’t mark those books. Try again."),
       ).toBeVisible();
       expect(
         await page.evaluate((): unknown =>
@@ -638,7 +638,7 @@ test.describe("A volume's page on an Android phone", { tag: "@native" }, () => {
       await page.goto(path);
 
       await expect(
-        page.getByRole("heading", { name: "This page doesn't exist" }),
+        page.getByRole("heading", { name: "This page doesn’t exist" }),
       ).toBeVisible();
     });
   }
