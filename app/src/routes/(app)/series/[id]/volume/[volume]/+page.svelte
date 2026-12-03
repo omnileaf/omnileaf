@@ -256,6 +256,7 @@
         onNotConnected={sayBookNotConnected}
         onFindFolder={findBookFolder}
         platform={data.appInfo.platform}
+        usesStandIns={screenshotMode.isOn}
       />
     {/if}
   </div>

@@ -1130,7 +1130,7 @@
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data);
+    noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     if (countsSeries) {
       void seriesCount.refresh();

@@ -644,6 +644,7 @@
                     onNotConnected={sayBookNotConnected}
                     onFindFolder={findBookFolder}
                     platform={data.appInfo.platform}
+                    usesStandIns={screenshotMode.isOn}
                     onPickedCount={(count: number | undefined) => {
                       pickedCount = count;
                     }}

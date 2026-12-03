@@ -87,6 +87,7 @@
     onNotConnected,
     onFindFolder,
     platform,
+    usesStandIns,
     onPickedCount,
     controls = OWN_CONTROLS,
     hasShownChoices = true,
@@ -110,6 +111,7 @@
     onNotConnected: (book: SeriesBook) => void;
     onFindFolder: (book: SeriesBook) => void;
     platform: Platform;
+    usesStandIns: boolean;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     controls?: BooksControls;
     hasShownChoices?: boolean;
@@ -356,7 +358,7 @@
     isRemoving = false;
     removing = undefined;
     if (report !== undefined) {
-      noteRemoval(notices, report);
+      noteRemoval(notices, report, usesStandIns);
       await end();
     }
   }

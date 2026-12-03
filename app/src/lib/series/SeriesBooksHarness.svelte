@@ -48,5 +48,6 @@
     onNotConnected={() => undefined}
     onFindFolder={() => undefined}
     {platform}
+    usesStandIns={false}
   />
 </main>
