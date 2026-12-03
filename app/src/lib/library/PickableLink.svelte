@@ -19,8 +19,10 @@
     class: className,
     focusRing = FOCUS_RING,
     picksOnClick = false,
+    crossesHoldSlop,
     children,
     onpointerdown,
+    onpointermove,
     onpointerup,
     onpointercancel,
     onpointerleave,
@@ -36,6 +38,7 @@
     class?: ClassValue;
     focusRing?: string | undefined;
     picksOnClick?: boolean;
+    crossesHoldSlop?: ((travel: number) => boolean) | undefined;
     children: Snippet;
   } = $props();
 
@@ -158,6 +161,12 @@
       longPress.pressed(event, () => {
         selection?.begin(id);
       });
+    }}
+    onpointermove={(event) => {
+      onpointermove?.(event);
+      if (crossesHoldSlop !== undefined) {
+        longPress.moved(event, crossesHoldSlop);
+      }
     }}
     onpointerup={(event) => {
       onpointerup?.(event);

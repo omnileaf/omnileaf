@@ -68,6 +68,7 @@
   import TileCheck from "./TileCheck.svelte";
   import { seriesSelection } from "./series-selection";
   import SeriesLink from "./SeriesLink.svelte";
+  import { crossesTabSwipeSlop } from "./tab-swipe.ts";
   import { coverLook } from "./cover-look";
   import { coverTileLook } from "./cover-tile";
   import { seriesCountLine, showsCountUnderCover } from "./series-count-line";
@@ -412,6 +413,7 @@
     >
       {#snippet child({ props })}
         <SeriesLink
+          crossesHoldSlop={androidPhone.isOn ? crossesTabSwipeSlop : undefined}
           {...props}
           {...revealing(one, shown.title)}
           id={one.id}
@@ -526,6 +528,7 @@
     data-series-id={one.id}
   >
     <SeriesLink
+      crossesHoldSlop={androidPhone.isOn ? crossesTabSwipeSlop : undefined}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
@@ -622,6 +625,7 @@
     data-series-id={one.id}
   >
     <SeriesLink
+      crossesHoldSlop={androidPhone.isOn ? crossesTabSwipeSlop : undefined}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
@@ -689,6 +693,7 @@
       ]}
     >
       <SeriesLink
+        crossesHoldSlop={androidPhone.isOn ? crossesTabSwipeSlop : undefined}
         {...revealing(one, shown.title)}
         id={one.id}
         title={shown.title}
@@ -744,6 +749,7 @@
     {@const away = isAway(one)}
     <div class={rowLook.row} data-series-id={one.id}>
       <SeriesLink
+        crossesHoldSlop={androidPhone.isOn ? crossesTabSwipeSlop : undefined}
         {...revealing(one, shown.title)}
         id={one.id}
         isOpenable={!away}

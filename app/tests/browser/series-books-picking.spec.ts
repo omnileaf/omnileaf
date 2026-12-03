@@ -16,6 +16,11 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { BOOKS_PER_PAGE, FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import {
+  devToolsFinger,
+  dispatchedFinger,
+  POINTER_TOUCH,
+} from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const SIDEWAYS_IPHONE_MINI = { width: 812, height: 375 };
@@ -23,6 +28,10 @@ const NARROWEST_WINDOW = { width: 200, height: 568 };
 const IPHONE_SE = { width: 320, height: 568 };
 const BOOK_PAGES = 192;
 const LONG_PRESS_MS = 600;
+const BEFORE_HOLD_MS = 200;
+const PAST_ROW_SLOP_PX = 11;
+const ROW_JITTER_PX = 10;
+const HELD_DRAG_STEPS = 4;
 const LATE_RELEASE_MS = 1_500;
 const FULL_SWIPE = 0.75;
 const SHORT_SWIPE = 0.25;
@@ -798,6 +807,94 @@ test.describe(
       await hold(page, bookMore(page, 1));
 
       await expect(bookMore(page, 1)).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("reveals a book action with a slow Android swipe and picks no book", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await page.clock.install();
+      await openSeries(page);
+      const row = plateRows(page).nth(2);
+      const link = row.getByRole("link");
+      const across = (await boxOf(link)).width * SHORT_SWIPE;
+      const drag = await devToolsFinger(page, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+
+      await page.clock.runFor(BEFORE_HOLD_MS);
+      await drag.to(across / 2);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await drag.to(across);
+      await drag.release();
+      await expect(
+        row.getByRole("button", { name: "Mark read" }),
+      ).toBeVisible();
+      expect(shelf.marked).toEqual([]);
+    });
+
+    test("keeps a book hold cancelled when a vertical drag returns to the row", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await page.clock.install();
+      await openSeries(page);
+      const link = plateRows(page).nth(2).getByRole("link");
+      const drag = await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+
+      await drag.to(0, PAST_ROW_SLOP_PX);
+      await drag.to(0, 0);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await drag.release();
+      await expect(link).toBeVisible();
+    });
+
+    test("selects a book that moves within the row's slop and keeps it picked after release", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await page.clock.install();
+      await openSeries(page);
+      const row = bookRows(page).nth(2);
+      const link = row.getByRole("link");
+      const drag = await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+
+      await drag.to(ROW_JITTER_PX, ROW_JITTER_PX);
+      await page.clock.runFor(LONG_PRESS_MS);
+      await row.dispatchEvent("pointerup", POINTER_TOUCH);
+      await row.getByRole("checkbox").dispatchEvent("click", { detail: 1 });
+
+      await expect(bookCheckbox(page, 2)).toBeChecked();
+    });
+
+    test("picks no book after a pointer is cancelled before the hold", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's picking by touch");
+      await page.clock.install();
+      await openSeries(page);
+      const link = plateRows(page).nth(2).getByRole("link");
+
+      await dispatchedFinger(link, await centreOf(link), {
+        steps: HELD_DRAG_STEPS,
+      });
+      await link.dispatchEvent("pointercancel", POINTER_TOUCH);
+      await page.clock.runFor(LONG_PRESS_MS);
+
+      await expect(bookCheckbox(page, 2)).toHaveCount(0);
+      await expect(link).toBeVisible();
     });
 
     test("starts picking with Android's long press", async ({

@@ -43,7 +43,11 @@
     REVEALED_PX,
     RowSwipe,
   } from "./row-swipe.svelte";
-  import type { SwipeOutcome, SwipeSide } from "./swipe";
+  import {
+    crossesRowSwipeSlop,
+    type SwipeOutcome,
+    type SwipeSide,
+  } from "./swipe";
   import {
     ANDROID_SWIPE_LOOKS,
     PLAIN_SWIPE_LOOKS,
@@ -491,6 +495,8 @@
         onpointermove={(event) => {
           if (swipe.moved(event)) {
             releasePress();
+          } else if (phonePlatform === "android") {
+            longPress.moved(event, crossesRowSwipeSlop);
           }
         }}
         onpointerupcapture={(event) => {

@@ -1,7 +1,14 @@
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 
+interface Hold {
+  readonly pointerId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
 export class LongPress {
-  #holding: ReturnType<typeof setTimeout> | undefined;
+  #holding: Hold | undefined;
   #wasHeld = false;
 
   constructor(
@@ -17,15 +24,32 @@ export class LongPress {
       return;
     }
     this.released();
-    this.#holding = setTimeout(() => {
-      this.#holding = undefined;
-      this.#wasHeld = true;
-      onHeld();
-    }, this.heldMs());
+    this.#holding = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        this.#holding = undefined;
+        this.#wasHeld = true;
+        onHeld();
+      }, this.heldMs()),
+    };
+  }
+
+  moved(event: PointerEvent, crossesSlop: (travel: number) => boolean): void {
+    const hold = this.#holding;
+    if (hold?.pointerId !== event.pointerId) {
+      return;
+    }
+    const across = Math.abs(event.clientX - hold.x);
+    const down = Math.abs(event.clientY - hold.y);
+    if (crossesSlop(Math.max(across, down))) {
+      this.released();
+    }
   }
 
   released(): void {
-    clearTimeout(this.#holding);
+    clearTimeout(this.#holding?.timer);
     this.#holding = undefined;
   }
 

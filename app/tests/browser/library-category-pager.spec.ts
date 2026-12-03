@@ -44,6 +44,7 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
   dispatchedFinger,
   type Finger,
+  fingerOn,
   type Point,
   POINTER_TOUCH,
   type TouchTarget,
@@ -63,6 +64,11 @@ const SWIPE_PX = 200;
 const SHORT_DRAG_PX = 40;
 const DRAG_STEPS = 6;
 const HELD_MS = 400;
+const BEFORE_HOLD_MS = 200;
+const PAST_HOLD_MS = 600;
+const LONG_HOLD_MS = 900;
+const COVER_JITTER_PX = 7;
+const PAST_PAGER_SLOP_PX = 8;
 const SCROLLED_ALL_PX = 1500;
 const SCROLLED_MANGA_PX = 600;
 const SCROLLED_FAR_PX = 3000;
@@ -512,6 +518,97 @@ for (const platform of PLATFORMS) {
     });
   });
 }
+
+test.describe("touching a Library cover on Android", { tag: "@native" }, () => {
+  test.use({ backend: backendWith(SMALL, "android") });
+
+  test.beforeEach(async ({ page, platform }, testInfo) => {
+    test.skip(platform === "ios", "Android's picking by touch");
+    skipUnlessPhone(page, testInfo.project.use.hasTouch);
+    await page.clock.install();
+  });
+
+  function coverLink(page: Page): Locator {
+    return seriesList(page)
+      .getByRole("listitem")
+      .nth(1)
+      .getByRole("link")
+      .first();
+  }
+
+  test("pages from a cover with a slow swipe and selects no series", async ({
+    page,
+    browserName,
+  }) => {
+    await openLibrary(page);
+    await expectChosen(page, "All");
+    const { at } = await spotInside(page, coverLink(page));
+    const drag = await fingerOn(page, browserName, at, { steps: DRAG_STEPS });
+
+    await page.clock.runFor(BEFORE_HOLD_MS);
+    await drag.to(-SHORT_DRAG_PX);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await drag.to(-SWIPE_PX);
+    await drag.release();
+    await expectChosen(page, "Manga");
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+  });
+
+  test("keeps a hold cancelled when a vertical drag returns to the cover", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    const link = coverLink(page);
+    const drag = await beginDrag(page, link);
+
+    await drag.to(0, PAST_PAGER_SLOP_PX);
+    await drag.to(0, 0);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await drag.release();
+    await expectChosen(page, "All");
+    await expect(link).toBeVisible();
+  });
+
+  test("selects a cover that moves within the slop for the chosen hold duration", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.longPress", "long");
+    });
+    await openLibrary(page);
+    const link = coverLink(page);
+    const drag = await beginDrag(page, link);
+
+    await drag.to(COVER_JITTER_PX, COVER_JITTER_PX);
+    await page.clock.runFor(PAST_HOLD_MS);
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await page.clock.runFor(LONG_HOLD_MS - PAST_HOLD_MS);
+
+    const picked = seriesList(page).getByRole("checkbox", { checked: true });
+    await expect(picked).toHaveCount(1);
+    await picked.dispatchEvent("pointerup", POINTER_TOUCH);
+    await picked.dispatchEvent("click", { detail: 1 });
+    await expect(picked).toHaveCount(1);
+  });
+
+  test("selects no cover after a pointer is cancelled before the hold", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    const link = coverLink(page);
+
+    await beginDrag(page, link);
+    await link.dispatchEvent("pointercancel", POINTER_TOUCH);
+    await page.clock.runFor(PAST_HOLD_MS);
+
+    await expect(page.getByText("1 selected", { exact: true })).toHaveCount(0);
+    await expect(link).toBeVisible();
+  });
+});
 
 test.describe("loading the categories beside the chosen one", () => {
   const listed: string[] = [];
