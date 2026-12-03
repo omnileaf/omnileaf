@@ -27,7 +27,7 @@ async fn scanned_shelf(name: &str) -> Shelf {
         .map(|volume| subsampled_scan_jpeg(volume).unwrap())
         .collect();
     Shelf::of(name, VOLUMES, PAGES, |volume, _| {
-        Ok(scans[usize::try_from(volume).unwrap()].clone())
+        Ok(scans.get(usize::try_from(volume).unwrap()).unwrap().clone())
     })
     .await
 }
