@@ -44,6 +44,7 @@ export const commands = {
 	rememberUpdateNoticeWords: (words: UpdateNoticeWords) => typedError<null, IpcError>(__TAURI_INVOKE("remember_update_notice_words", { words })),
 	watchSystemBoldText: (onChange: Channel<boolean>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_system_bold_text", { onChange })),
 	watchSystemReducedMotion: (onChange: Channel<boolean>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_system_reduced_motion", { onChange })),
+	watchSystemFontScale: (onChange: Channel<TextZoomPercent>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_system_font_scale", { onChange })),
 	wallpaperColours: () => typedError<{
 	light: ColourRoles,
 	dark: ColourRoles,
@@ -1238,6 +1239,8 @@ export type TagHeld = {
 	tag: string,
 	holding: number,
 };
+
+export type TextZoomPercent = number;
 
 export type Theme = "light" | "dark";
 

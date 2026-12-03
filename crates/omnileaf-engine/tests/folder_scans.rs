@@ -11,6 +11,10 @@ mod books;
 )]
 mod scanned;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
 mod told_scans;
 
 use books::write_book;
@@ -43,7 +47,7 @@ async fn tells_of_a_folder_being_added_until_it_is_read_and_keeps_nothing() {
     let mut told = library.folder_scans().subscribe();
 
     library
-        .add_folder(comics.path().to_path_buf(), |_| {})
+        .add_folder(comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -184,7 +188,7 @@ async fn tells_whether_a_page_or_the_app_itself_started_an_add() {
         .add_folder_followed(picked.path().to_path_buf(), ResultKept::Never)
         .await;
     library
-        .add_folder(dropped.path().to_path_buf(), |_| {})
+        .add_folder(dropped.path().to_path_buf())
         .await
         .unwrap();
 

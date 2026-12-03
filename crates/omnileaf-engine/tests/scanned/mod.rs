@@ -12,7 +12,7 @@ use omnileaf_db::{
     },
     rusqlite::{Connection, OpenFlags},
 };
-use omnileaf_engine::{FolderId, FolderScan, Library, ScanProgress};
+use omnileaf_engine::{FolderId, FolderScan, FolderScanState, Library};
 
 use crate::support::{FixedClock, ScratchFolder};
 
@@ -25,16 +25,17 @@ pub(crate) struct Scanned {
 }
 
 impl Scanned {
-    pub(crate) async fn folder(name: &str, folder: &Path) -> (Self, FolderScan, Vec<ScanProgress>) {
+    pub(crate) async fn folder(
+        name: &str,
+        folder: &Path,
+    ) -> (Self, FolderScan, Vec<FolderScanState>) {
         let home = ScratchFolder::new(&format!("{name}-home"));
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
             .unwrap();
-        let mut progress = Vec::new();
-        let scan = library
-            .add_folder(folder.to_path_buf(), |step| progress.push(step))
-            .await
-            .unwrap();
+        let mut told = library.folder_scans().subscribe();
+        let scan = library.add_folder(folder.to_path_buf()).await.unwrap();
+        let progress = std::iter::from_fn(|| told.try_recv().ok()).collect();
         let page = library.folders(None).await.unwrap();
         let id = page.folders.last().unwrap().id;
         (Self { library, home, id }, scan, progress)

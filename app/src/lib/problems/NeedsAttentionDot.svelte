@@ -8,7 +8,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  import { ANDROID_PHONE_BADGE, attentionLook } from "./attention-look.ts";
+  import { attentionLook } from "./attention-look.ts";
 
   const ICON_SIZE = 16;
   const ANDROID_PHONE_ICON_SIZE = 24;
@@ -57,7 +57,7 @@
           class="absolute inset-s-1/2 inset-e-none -inset-bs-2xs flex justify-end"
         >
           <span class="flex shrink-0 min-inline-full">
-            <Badge look="count" aria-hidden="true" class={ANDROID_PHONE_BADGE}>
+            <Badge look="android-count" aria-hidden="true">
               {numbers.format(count)}
             </Badge>
           </span>

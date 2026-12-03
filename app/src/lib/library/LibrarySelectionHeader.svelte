@@ -10,6 +10,7 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
+  import { marksPickingBar } from "#lib/page/page-marks.ts";
   import { isPhone, isPointer, usesCommandKey } from "#lib/page/platform.ts";
   import {
     ANDROID_PINNED_BAR,
@@ -107,7 +108,7 @@
 <h1 tabindex="-1" class="sr-only">{m.library_title()}</h1>
 <div
   data-page-toolbar
-  data-picking-bar={onIosPhone || undefined}
+  {@attach onIosPhone && marksPickingBar}
   class={onAndroidPhone
     ? ANDROID_BAR
     : [

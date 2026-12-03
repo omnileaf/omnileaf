@@ -9,6 +9,7 @@ import {
   type LibraryView,
   type Platform,
 } from "#lib/ipc/bindings.ts";
+import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { LARGE_TEXT_SCALE } from "#lib/page/text-scale.svelte.ts";
 
@@ -73,6 +74,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.style.removeProperty(SYSTEM_FONT_SCALE);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.contrast;
@@ -148,7 +150,7 @@ test("stacks a row's label over its control in the Layout group on an iPhone", a
   expect(control.top).toBeGreaterThanOrEqual(label.bottom);
 });
 
-test("draws the Android phone's sheet with no Done or Close button, left by its handle or scrim", async () => {
+test("draws the Android phone's sheet with no Done button and no Close but its handle, left by its handle or scrim", async () => {
   await openOn("android");
 
   await expect
@@ -156,7 +158,7 @@ test("draws the Android phone's sheet with no Done or Close button, left by its 
     .not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Close" }))
-    .not.toBeInTheDocument();
+    .toHaveAttribute("data-sheet-handle");
   expect(
     page.getByRole("dialog").element().getAttribute("data-ground"),
   ).toBeNull();
@@ -472,6 +474,32 @@ test("moves Display and Covers per row under their names once the text grows lar
     )
     .toBeGreaterThanOrEqual(0);
   expect(boxOf(display).width).toBeCloseTo(boxOf(coversPerRow).width, 0);
+});
+
+test("moves Display and Covers per row under their names and back as Android's font size changes with View options open", async () => {
+  await openOn("android");
+  const display = page.getByRole("radiogroup", { name: "Display" }).element();
+  const coversPerRow = page
+    .getByRole("radiogroup", { name: "Covers per row" })
+    .element();
+  const displayLabel = page.getByText("Display", { exact: true }).element();
+  const coversLabel = page
+    .getByText("Covers per row", { exact: true })
+    .element();
+  const gapsUnderNames = (): number[] => [
+    boxOf(display).top - boxOf(displayLabel).bottom,
+    boxOf(coversPerRow).top - boxOf(coversLabel).bottom,
+  ];
+  await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
+
+  followFontScale(LARGE_TEXT_SCALE);
+  await expect
+    .poll(() => Math.min(...gapsUnderNames()))
+    .toBeGreaterThanOrEqual(0);
+  followFontScale(1);
+
+  await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
+  await expect.element(page.getByRole("dialog")).toBeVisible();
 });
 
 test("offers Stack series covers on an Android phone", async () => {

@@ -2,17 +2,10 @@ package app.omnileaf
 
 import android.app.Activity
 import app.tauri.annotation.Command
-import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 import app.tauri.plugin.PluginManager
-
-@InvokeArg
-class Capturing {
-    lateinit var channel: Channel
-}
 
 @TauriPlugin
 class VolumeKeysPlugin(
@@ -20,7 +13,7 @@ class VolumeKeysPlugin(
 ) : Plugin(activity) {
     @Command
     fun capture(invoke: Invoke) {
-        val channel = invoke.parseArgs(Capturing::class.java).channel
+        val channel = invoke.parseArgs(Watching::class.java).channel
         val shownActivity =
             PluginManager.activity as? MainActivity
                 ?: return invoke.reject("no activity is showing the app")
