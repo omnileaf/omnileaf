@@ -97,7 +97,7 @@
   const rescans = new Rescans(
     rescanFolderOnce,
     commands.removeBooksOfEmptiedFolder,
-    (id) => folders.withId(id),
+    () => folders.list,
   );
   const homeChange = new HomeFolderChange(
     {

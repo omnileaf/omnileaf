@@ -16,6 +16,7 @@ import {
   ShownScan,
   stepOf,
 } from "./folder-scans";
+import { type FolderList, folderWithId } from "./library-folders.svelte";
 import type { RescanFolder } from "./rescan-folder";
 import type { ScanStep } from "./scan-step";
 
@@ -37,8 +38,6 @@ export type EmptiedFolder = "foundEmpty" | "removalFailed";
 
 export type RescanEnd = "read" | "failed";
 
-export type FolderOf = (id: LibraryFolder["id"]) => LibraryFolder | undefined;
-
 type Rescanning = Extract<ScanTask, { kind: "rescanning" }>;
 
 const NOT_STARTED: ScanStep = { kind: "finding", found: 0 };
@@ -53,7 +52,7 @@ export class Rescans implements FolderScanFollower {
   constructor(
     private readonly rescanFolder: RescanFolder,
     private readonly removeFolderBooks: RemoveFolderBooks,
-    private readonly folderOf: FolderOf,
+    private readonly folderList: () => FolderList,
   ) {}
 
   get finishedShown(): readonly ScanId[] {
@@ -85,28 +84,35 @@ export class Rescans implements FolderScanFollower {
       return;
     }
     if (!this.#shown.takes(state)) {
-      this.#acknowledgeSuperseded(state, state.task.folder);
+      if (state.scan !== this.#shown.latest) {
+        this.#shown.markFinishedShown(state);
+      }
       return;
     }
-    this.#pending = state;
-    if (!this.showPending()) {
-      this.#leave(state.task);
+    const pending = this.#pending;
+    if (pending !== undefined && pending.scan !== state.scan) {
+      this.#shown.markFinishedShown(pending);
     }
+    this.#pending = state;
+    this.showPending();
   }
 
-  showPending(): boolean {
+  showPending(): void {
     const state = this.#pending;
     if (state?.task.kind !== "rescanning") {
-      return false;
+      return;
     }
-    const folder = this.folderOf(state.task.folder);
+    const list = this.folderList();
+    const folder = folderWithId(list, state.task.folder);
     if (folder === undefined) {
-      return false;
+      this.#leave(state.task);
+    } else {
+      this.#show(folder, state.task);
     }
-    this.#pending = undefined;
-    this.#show(folder, state.task);
-    this.#shown.markFinishedShown(state);
-    return true;
+    if (list.kind === "loaded") {
+      this.#pending = undefined;
+      this.#shown.markFinishedShown(state);
+    }
   }
 
   heardAll(states: readonly FolderScanState[]): void {
@@ -117,18 +123,6 @@ export class Rescans implements FolderScanFollower {
     const { status } = this;
     if (status.kind === "finding" || status.kind === "reading") {
       this.status = { kind: "idle" };
-    }
-  }
-
-  #acknowledgeSuperseded(
-    state: FolderScanState,
-    folder: LibraryFolder["id"],
-  ): void {
-    if (
-      state.scan !== this.#shown.latest &&
-      this.folderOf(folder) !== undefined
-    ) {
-      this.#shown.markFinishedShown(state);
     }
   }
 

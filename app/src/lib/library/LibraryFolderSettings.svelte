@@ -114,7 +114,7 @@
   const rescans = new Rescans(
     (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
-    (id) => folders.withId(id),
+    () => folders.list,
   );
 
   $effect(() => {
