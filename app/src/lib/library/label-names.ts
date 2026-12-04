@@ -8,11 +8,13 @@ import {
 
 export interface LabelNames {
   category(category: LibraryCategory): string;
+  readonly draftCategory: NameOf;
   readonly tag: NameOf;
 }
 
 export const REAL_LABEL_NAMES: LabelNames = {
   category: ({ name }) => name,
+  draftCategory: OWN_NAME,
   tag: OWN_NAME,
 };
 
@@ -21,6 +23,7 @@ export function standInLabelNames(
 ): LabelNames {
   return {
     category: ({ id }) => categoryStandIn(id),
+    draftCategory: categoryStandIn,
     tag: tagStandIns([
       ...(labels?.tags ?? []).map(({ tag }) => tag),
       ...(labels?.suggestedTags ?? []),

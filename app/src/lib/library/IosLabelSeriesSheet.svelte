@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Plus, Tag, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { untrack } from "svelte";
+  import { getAbortSignal, untrack } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
@@ -43,6 +43,7 @@
   const names = $derived(
     screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
   );
+  let isSaving = $state(false);
   let newCategory = $state("");
   let newTag = $state("");
   let tagField = $state<HTMLInputElement | null>(null);
@@ -50,25 +51,54 @@
   let sheet = $state<HTMLElement | null>(null);
 
   $effect(() => {
-    if (isOpen) {
-      untrack(() => {
-        void load();
-      });
+    if (!isOpen) {
+      return;
+    }
+    const signal = getAbortSignal();
+    const picked = [...series];
+    const openedFrom = from;
+    untrack(() => {
+      draft.load(undefined);
+      isSaving = false;
+      clearFields();
+      void load(picked, openedFrom, signal);
+    });
+  });
+
+  $effect(() => {
+    if (screenshotMode.isOn) {
+      clearFields();
     }
   });
 
-  async function load(): Promise<void> {
-    const loaded = await commands.seriesLabels([...series]);
+  function clearFields(): void {
+    newCategory = "";
+    newTag = "";
+  }
+
+  async function load(
+    picked: SeriesId[],
+    openedFrom: LabelsFrom,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const loaded = await commands.seriesLabels(picked);
+    if (signal.aborted) {
+      return;
+    }
     if (loaded.status !== "ok") {
       onFailed(loaded.error);
       isOpen = false;
       return;
     }
     draft.load(loaded.data);
-    focusFieldWhenNothingToPick(loaded.data, from, () => ({
-      categories: categoryField,
-      tags: tagField,
-    }));
+    focusFieldWhenNothingToPick(loaded.data, openedFrom, () =>
+      signal.aborted
+        ? { categories: null, tags: null }
+        : {
+            categories: categoryField,
+            tags: tagField,
+          },
+    );
   }
 
   function focusSheet(event: Event): void {
@@ -77,13 +107,27 @@
   }
 
   async function apply(): Promise<void> {
-    const applied = await commands.labelSeries([...series], draft.changes());
-    if (applied.status !== "ok") {
-      onFailed(applied.error);
+    const labels = draft.labels;
+    if (labels === undefined || isSaving) {
       return;
     }
-    isOpen = false;
-    onApplied?.();
+    isSaving = true;
+    try {
+      const applied = await commands.labelSeries([...series], draft.changes());
+      if (!isOpen || draft.labels !== labels) {
+        return;
+      }
+      if (applied.status !== "ok") {
+        onFailed(applied.error);
+        return;
+      }
+      isOpen = false;
+      onApplied?.();
+    } finally {
+      if (draft.labels === labels) {
+        isSaving = false;
+      }
+    }
   }
 
   function close(): void {
@@ -106,6 +150,7 @@
       closeLabel={m.library_close()}
       actionLabel={m.library_labels_done()}
       isActionPrimary
+      isActionDisabled={draft.labels === undefined || isSaving}
       onClose={close}
       onAction={() => {
         void apply();
@@ -172,58 +217,72 @@
                     );
                   }
                 }
-                aria-label={name}
+                aria-label={names.draftCategory(name)}
               />
               <span class="text-native-row-title/native-row-title">
-                {name}
+                {names.draftCategory(name)}
               </span>
             </label>
           {/each}
-          <div class="flex items-center gap-md text-muted block-native-target">
-            <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-            <Input
-              bind:ref={categoryField}
-              value={newCategory}
-              oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-                newCategory = event.currentTarget.value;
-              }}
-              aria-label={m.library_new_category()}
-              placeholder={m.library_new_category()}
-              class="text-native-row-title/native-row-title"
-              onkeydown={(event: KeyboardEvent) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  draft.addCategory(newCategory);
-                  newCategory = "";
-                }
-              }}
-            />
-          </div>
+          {#if !screenshotMode.isOn}
+            <div
+              class="flex items-center gap-md text-muted block-native-target"
+            >
+              <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+              <Input
+                disabled={draft.labels === undefined}
+                bind:ref={categoryField}
+                value={newCategory}
+                oninput={(
+                  event: Event & { currentTarget: HTMLInputElement },
+                ) => {
+                  newCategory = event.currentTarget.value;
+                }}
+                aria-label={m.library_new_category()}
+                placeholder={m.library_new_category()}
+                class="text-native-row-title/native-row-title"
+                onkeydown={(event: KeyboardEvent) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    draft.addCategory(newCategory);
+                    newCategory = "";
+                  }
+                }}
+              />
+            </div>
+          {/if}
         </div>
       </section>
       <section class={["flex flex-col", GROUPED_GROUP_LOOK.section]}>
         <h3 class={GROUPED_GROUP_LOOK.heading}>{m.library_tags()}</h3>
         <div class={GROUPED_GROUP_LOOK.group}>
-          <div class="flex items-center gap-md text-muted block-native-target">
-            <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-            <Input
-              bind:ref={tagField}
-              value={newTag}
-              oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-                newTag = event.currentTarget.value;
-              }}
-              aria-label={m.library_add_tag()}
-              placeholder={m.library_add_tag()}
-              class="text-native-row-title/native-row-title"
-              onkeydown={(event: KeyboardEvent) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  draft.addTag(newTag);
-                  newTag = "";
-                }
-              }}
-            />
-          </div>
+          {#if !screenshotMode.isOn}
+            <div
+              class="flex items-center gap-md text-muted block-native-target"
+            >
+              <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+              <Input
+                disabled={draft.labels === undefined}
+                bind:ref={tagField}
+                value={newTag}
+                oninput={(
+                  event: Event & { currentTarget: HTMLInputElement },
+                ) => {
+                  newTag = event.currentTarget.value;
+                }}
+                aria-label={m.library_add_tag()}
+                placeholder={m.library_add_tag()}
+                class="text-native-row-title/native-row-title"
+                onkeydown={(event: KeyboardEvent) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    draft.addTag(newTag);
+                    newTag = "";
+                  }
+                }}
+              />
+            </div>
+          {/if}
           {#if draft.tagsShown.length > 0}
             <ul class="flex flex-wrap gap-sm py-sm">
               {#each draft.tagsShown as { tag, holding } (tag)}

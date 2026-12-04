@@ -36,10 +36,10 @@ export class LabelDraft {
     );
   }
 
-  load(labels: SeriesLabels): void {
+  load(labels: SeriesLabels | undefined): void {
     this.labels = labels;
     this.choices = Object.fromEntries(
-      labels.categories.map((held) => [
+      (labels?.categories ?? []).map((held) => [
         held.category.id,
         this.#startingChoice(held),
       ]),
