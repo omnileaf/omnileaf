@@ -71,6 +71,10 @@ const test = base.extend<{ detailEdits: { details: SeriesDetails } }>({
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   async function open(page: Page, words = english) {
     await page.goto(`/series/${SERIES_ID}`);
+    await openFromSeries(page, words);
+  }
+
+  async function openFromSeries(page: Page, words: typeof english) {
     await page
       .getByRole("button", {
         name: words.series_book_more.replace("{title}", SERIES_TITLE),
@@ -85,6 +89,88 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(
       page.getByRole("textbox", { name: words.edit_details_title }),
     ).toBeVisible();
+  }
+
+  async function systemBack(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      history.back();
+    });
+  }
+
+  for (const { mode, words, activate } of [
+    {
+      mode: "a touch on a narrow phone with 200% localized text",
+      words: pseudo,
+      activate: (button: Locator) => button.tap(),
+    },
+    {
+      mode: "the keyboard at ordinary text size",
+      words: english,
+      activate: (button: Locator) => button.press("Enter"),
+    },
+    {
+      mode: "a pointer at ordinary text size",
+      words: english,
+      activate: (button: Locator) => button.click(),
+    },
+  ]) {
+    test(`keeps the draft and asks again on Back after Keep editing with ${mode}`, async ({
+      page,
+    }) => {
+      if (words === pseudo) {
+        await page.setViewportSize({ width: 320, height: 844 });
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.addInitScript(() => {
+          localStorage.setItem("omnileaf.language", "en-XA");
+        });
+      }
+      await open(page, words);
+      const draft = "The Harbour Gate";
+      const title = page.getByRole("textbox", {
+        name: words.edit_details_title,
+      });
+      await title.fill(draft);
+      const editorUrl = page.url();
+      const close = page.getByRole("button", {
+        name: words.edit_details_close,
+      });
+      const dialog = page.getByRole("alertdialog", {
+        name: words.edit_details_discard_title,
+      });
+      const keep = dialog.getByRole("button", {
+        name: words.edit_details_keep_editing,
+      });
+      const discard = dialog.getByRole("button", {
+        name: words.edit_details_discard,
+        exact: true,
+      });
+
+      await activate(close);
+      await expect(dialog).toBeVisible();
+      await activate(keep);
+
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(editorUrl);
+      await expect(title).toHaveValue(draft);
+
+      await systemBack(page);
+      await expect(dialog).toBeVisible();
+      await expect(page).toHaveURL(editorUrl);
+
+      await systemBack(page);
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(editorUrl);
+      await expect(title).toHaveValue(draft);
+
+      await systemBack(page);
+      await expect(dialog).toBeVisible();
+      await activate(discard);
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`, "u"));
+      await expect(dialog).toBeHidden();
+      await openFromSeries(page, words);
+      await expect(title).toHaveValue(SERIES_TITLE);
+    });
   }
 
   test("sets Save as an accent text button with no fill", async ({ page }) => {

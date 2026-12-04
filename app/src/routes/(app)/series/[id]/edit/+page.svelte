@@ -12,6 +12,7 @@
   import { resolvedPathOf } from "#lib/navigation/app-path.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
+  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
@@ -61,7 +62,8 @@
   const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
   let isLeavingForGood = false;
-  let leaveAgain: (() => void) | undefined;
+  let leaveAgain: (() => Promise<void>) | undefined;
+  let restoringEditor: { url: string; attempted: PopStateEvent } | undefined;
 
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
@@ -102,21 +104,31 @@
       return;
     }
     navigation.cancel();
-    if (navigation.type === "popstate") {
-      const { delta } = navigation;
+    if (navigation.type === "popstate" && navigation.from !== null) {
+      const { delta, event, from } = navigation;
       leaveAgain = () => {
         history.go(delta);
+        return Promise.resolve();
       };
-    } else {
-      const { to } = navigation;
-      leaveAgain = () => {
-        if (to !== null) {
-          void goto(resolvedPathOf(to.url));
-        }
-      };
+      restoringEditor = { url: from.url.href, attempted: event };
+      return;
     }
+    const { to } = navigation;
+    leaveAgain = to === null ? undefined : () => goto(resolvedPathOf(to.url));
     isAsking = true;
   });
+
+  /** SvelteKit restores a canceled history traversal asynchronously, and the Android dialog must push its entry from the restored editor. */
+  function askAfterRestoringEditor(event: PopStateEvent): void {
+    if (
+      restoringEditor !== undefined &&
+      event !== restoringEditor.attempted &&
+      location.href === restoringEditor.url
+    ) {
+      restoringEditor = undefined;
+      isAsking = true;
+    }
+  }
 
   $effect(() => {
     const id = offersEditing ? seriesIdIn(data.id) : undefined;
@@ -171,6 +183,8 @@
     backToSeries();
   }
 </script>
+
+<svelte:window onpopstate={askAfterRestoringEditor} />
 
 {#if offersEditing}
   <div
@@ -281,10 +295,13 @@
       onDiscard={() => {
         isAsking = false;
         isLeavingForGood = true;
-        leaveAgain?.();
+        if (leaveAgain !== undefined) {
+          leaveOverlaysThen(leaveAgain);
+        }
       }}
       onKeepEditing={() => {
         isAsking = false;
+        leaveAgain = undefined;
       }}
     />
   {/if}
