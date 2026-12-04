@@ -205,7 +205,6 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
             system_reduced_motion::SystemReducedMotion,
         >())
         .plugin(system_clock::plugin())
-        .plugin(screen_reader::plugin())
         .plugin(wallpaper_colours::plugin())
         .plugin(back_navigation::plugin())
         .plugin(screen_orientation::plugin())
