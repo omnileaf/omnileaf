@@ -582,11 +582,18 @@
     holdControls(isOpen);
   }
 
+  const canPreviewSettingsBack = $derived(
+    isSettingsOpen && platform === "android" && chrome.isOnPhone,
+  );
+  let stopWatchingSettingsBack: (() => void) | undefined;
   $effect(() => {
-    if (isSettingsOpen && platform === "android" && chrome.isOnPhone) {
-      return watchBackGestureSteps(followOverlayBack);
+    if (canPreviewSettingsBack) {
+      stopWatchingSettingsBack ??= watchBackGestureSteps((step) => {
+        if (step.kind !== "started" || canPreviewSettingsBack) {
+          followOverlayBack(step);
+        }
+      });
     }
-    return undefined;
   });
 
   function openSettings(isOpen: boolean): void {
@@ -1444,6 +1451,7 @@
     return () => {
       controls.stop();
       dropWaitingTap();
+      stopWatchingSettingsBack?.();
     };
   });
 

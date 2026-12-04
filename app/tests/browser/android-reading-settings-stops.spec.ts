@@ -168,15 +168,59 @@ test.describe(
           .toBeCloseTo(rest.width, 0);
 
         await backSwipes.send(started(), moved(BACK_PROGRESS));
+        await backSwipes.send({
+          kind: "released",
+          progress: BACK_PROGRESS,
+          velocity: null,
+        });
         await page.goBack();
         await expect(sheet).toBeHidden();
         await expect(settingsButton(page)).toBeFocused();
         await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
       });
+
+      test("uses one native Back channel across repeated openings", async ({
+        page,
+      }) => {
+        for (let opening = 0; opening < 4; opening += 1) {
+          const sheet = await openSettings(page);
+          await backSwipes.send(started(), moved(BACK_PROGRESS));
+          await expect(sheet).toHaveAttribute("data-back", "held");
+          await backSwipes.send({ kind: "cancelled" });
+          await expect(sheet).not.toHaveAttribute("data-back", "held");
+          await page.keyboard.press("Escape");
+          await expect(sheet).toBeHidden();
+          await expect(settingsButton(page)).toBeFocused();
+        }
+        expect(backSwipes.watchers).toBe(1);
+      });
     });
 
     test.describe("long-strip reading", () => {
       test.use({ backend: tallStripBackend(backend) });
+
+      test("clears a cancelled Back preview across compact and wide layouts", async ({
+        page,
+      }) => {
+        await openLongStrip(page);
+        const sheet = await openSettings(page);
+        await backSwipes.send(started(), moved(BACK_PROGRESS));
+        await expect(sheet).toHaveAttribute("data-back", "held");
+
+        await page.setViewportSize({ width: 700, height: 390 });
+        await expect(sheet.locator("[data-sheet-handle]")).toHaveAttribute(
+          "aria-hidden",
+          "true",
+        );
+        await backSwipes.send({ kind: "cancelled" });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(sheet).not.toHaveAttribute("data-back", /./);
+
+        await expectTop(sheet, STRIP_TOP);
+        const finger = await dragHandle(page, sheet, -100);
+        await finger.release();
+        await expectTop(sheet, FULL_TOP);
+      });
 
       test("opens at the strip stop, consumes a tap and can expand after reopening", async ({
         page,
