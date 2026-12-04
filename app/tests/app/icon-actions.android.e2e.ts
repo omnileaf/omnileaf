@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { expect, test } from "vitest";
 
 import { ANDROID_APP_ID } from "./android-settings.ts";
+import { hasTestShortcutLabels } from "./android-shortcuts.ts";
 import {
   openSettingsPage,
   SHOWN_PATH,
@@ -108,7 +109,7 @@ describeOnEmulator("icon actions", (appSession) => {
     await expect
       .poll(publishedShortcuts, { timeout: PUBLISHED_TIMEOUT_MS })
       .toSatisfy((dump: string) =>
-        SHORTCUT_LABELS.every((label) => dump.includes(label)),
+        hasTestShortcutLabels(dump, SHORTCUT_LABELS),
       );
   });
 
