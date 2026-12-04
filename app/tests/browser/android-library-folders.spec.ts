@@ -470,8 +470,11 @@ test.describe(
         await expect.poll(() => requested).toBe(4);
         countRead.resolve(3);
 
-        await expect(folders.getByText(/^3 books ·/)).toHaveCount(
-          shelves.length,
+        await expect(folders.getByRole("listitem")).toHaveText(
+          shelves.map(
+            (shelf, index) =>
+              `${shelf.name} 3 books · Internal storage › Shelf${String(index)}`,
+          ),
         );
       });
     });
