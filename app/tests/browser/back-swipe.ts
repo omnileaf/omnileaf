@@ -56,13 +56,6 @@ export class BackSwipes {
     }
   }
 
-  async sendToFirst(...steps: readonly BackSwipe[]): Promise<void> {
-    await this.#watched();
-    for (const step of steps) {
-      await this.#channels[0]?.send(step);
-    }
-  }
-
   async #watched(): Promise<void> {
     await expect.poll(() => this.#channels.length).toBeGreaterThan(0);
   }
