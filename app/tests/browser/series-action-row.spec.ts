@@ -22,7 +22,8 @@ const CATEGORY = { id: "holiday", name: "Sample Holiday" };
 const READING_STATE_NOTICE = "Reading state · set with Trackers, coming soon";
 
 let shelf: FakeShelf;
-let tags: string[];
+let fileTags: string[];
+let personalTags: string[];
 let labelled: string[][];
 let readLabelsFor: string[][];
 let changes: Parameters<FakeBackend["labelSeries"]>[1] | undefined;
@@ -34,7 +35,7 @@ test.describe("the Series action row", { tag: "@native" }, () => {
       ...DEFAULT_BACKEND,
       seriesOverview: async (id) => ({
         ...(await shelf.backend().seriesOverview(id)),
-        tags,
+        tags: [...fileTags, ...personalTags],
       }),
       seriesBooks: (...args) => shelf.backend().seriesBooks(...args),
       markBooks: (...args) => shelf.backend().markBooks(...args),
@@ -45,15 +46,18 @@ test.describe("the Series action row", { tag: "@native" }, () => {
         return {
           keepsLabels,
           categories: [{ category: CATEGORY, holding: 0 }],
-          tags: hasSeries ? tags.map((tag) => ({ tag, holding: 1 })) : [],
+          tags: hasSeries
+            ? [...fileTags, ...personalTags].map((tag) => ({ tag, holding: 1 }))
+            : [],
           suggestedTags: hasSeries ? [SUGGESTED_TAG] : [],
         };
       },
       labelSeries: (series, applied) => {
         labelled.push([...series]);
         changes = applied;
-        tags = [
-          ...tags.filter((tag) => !applied.tagsRemoved.includes(tag)),
+        fileTags = fileTags.filter((tag) => !applied.tagsRemoved.includes(tag));
+        personalTags = [
+          ...personalTags.filter((tag) => !applied.tagsRemoved.includes(tag)),
           ...applied.tagsAdded,
         ];
         return null;
@@ -63,7 +67,8 @@ test.describe("the Series action row", { tag: "@native" }, () => {
 
   test.beforeEach(() => {
     shelf = new FakeShelf([{ state: "notStarted" }, { state: "notStarted" }]);
-    tags = [FILE_TAG];
+    fileTags = [FILE_TAG];
+    personalTags = [];
     labelled = [];
     readLabelsFor = [];
     changes = undefined;
@@ -103,6 +108,8 @@ test.describe("the Series action row", { tag: "@native" }, () => {
   test("saves category and tag edits for this series and refreshes its tags", async ({
     page,
   }) => {
+    const retainedTag = "Sample Lake";
+    fileTags.push(retainedTag);
     await page.goto(`/series/${SERIES_ID}`);
     const title =
       viewportOf(page).width >= EXPANDED_MIN_WIDTH
@@ -143,6 +150,10 @@ test.describe("the Series action row", { tag: "@native" }, () => {
       tagsAdded: [TYPED_TAG, SUGGESTED_TAG],
       tagsRemoved: [FILE_TAG],
     });
+    expect(personalTags).toEqual([TYPED_TAG, SUGGESTED_TAG]);
+    await expect(
+      about(page).getByRole("link", { name: retainedTag }),
+    ).toBeVisible();
     await expect(about(page).getByRole("link", { name: FILE_TAG })).toHaveCount(
       0,
     );
