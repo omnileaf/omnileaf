@@ -97,6 +97,102 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     });
   }
 
+  test("discards to the original Forward destination and guards later edits", async ({
+    page,
+  }) => {
+    const editorUrl = `/series/${SERIES_ID}/edit`;
+    const seriesUrl = `/series/${SERIES_ID}`;
+    const title = page.getByRole("textbox", { name: "Title" });
+    await page.goto(editorUrl);
+    await expect(title).toHaveValue(SERIES_TITLE);
+    await page.evaluate((url) => {
+      const form = document.createElement("form");
+      form.action = url;
+      const submit = document.createElement("button");
+      submit.textContent = "Series from the editor";
+      form.append(submit);
+      document.querySelector("main")?.append(form);
+    }, seriesUrl);
+    await page.getByRole("button", { name: "Series from the editor" }).click();
+    await expect(page).toHaveURL(seriesUrl);
+    await systemBack(page);
+    await expect(page).toHaveURL(editorUrl);
+    await title.fill("The Harbour Gate");
+
+    await page.evaluate(() => {
+      history.forward();
+    });
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+
+    await expect(page).toHaveURL(seriesUrl);
+    await expect(
+      page.getByRole("button", {
+        name: `More for ${SERIES_TITLE}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await systemBack(page);
+    await expect(title).toHaveValue(SERIES_TITLE);
+    await title.fill("A new draft");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeVisible();
+  });
+
+  async function editFromSettings(page: Page): Promise<Locator> {
+    await page.goto("/settings");
+    await page.goto(`/series/${SERIES_ID}/edit`);
+    const title = page.getByRole("textbox", { name: "Title" });
+    await title.fill("The Harbour Gate");
+    return title;
+  }
+
+  test("warns before document Back after Keep editing on a direct entry", async ({
+    page,
+  }) => {
+    const title = await editFromSettings(page);
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toBeHidden();
+
+    const warning = page.waitForEvent("dialog", { timeout: 5000 });
+    const back = systemBack(page);
+    const nativeDialog = await warning;
+    await nativeDialog.dismiss();
+    await back;
+
+    expect(nativeDialog.type()).toBe("beforeunload");
+    await expect(page).toHaveURL(`/series/${SERIES_ID}/edit`);
+    await expect(title).toHaveValue("The Harbour Gate");
+  });
+
+  test("Discard replaces a direct editor entry so Back returns to Settings", async ({
+    page,
+  }) => {
+    await editFromSettings(page);
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(
+      page.getByRole("button", {
+        name: `More for ${SERIES_TITLE}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.goBack();
+
+    await expect(page).toHaveURL("/settings");
+  });
+
   for (const { mode, words, activate } of [
     {
       mode: "a touch on a narrow phone with 200% localized text",

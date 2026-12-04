@@ -2,7 +2,7 @@
   import { X } from "@lucide/svelte";
   import { untrack } from "svelte";
 
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -10,9 +10,17 @@
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook } from "#lib/library/series-look.ts";
   import { resolvedPathOf } from "#lib/navigation/app-path.ts";
+  import { followsHistoryForBack } from "#lib/navigation/android-back.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
-  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
+  import {
+    navigateTo,
+    navigationStartedTo,
+  } from "#lib/navigation/navigate-to.ts";
+  import {
+    leaveOverlaysThen,
+    optionsToCarry,
+  } from "#lib/navigation/overlay-back.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
@@ -56,14 +64,19 @@
 
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
-  let isAsking = $state(false);
+  let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
   let scroller = $state<HTMLElement | null>(null);
   let isScrolled = $state(false);
   const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
   let isLeavingForGood = false;
-  let leaveAgain: (() => Promise<void>) | undefined;
-  let restoringEditor: { url: string; attempted: PopStateEvent } | undefined;
+  let restoringEditor:
+    | {
+        readonly url: string;
+        readonly attempted: PopStateEvent;
+        readonly leave: () => Promise<void>;
+      }
+    | undefined;
 
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
@@ -77,7 +90,7 @@
     if (!offersEditing) {
       untrack(() => {
         isLeavingForGood = true;
-        backToSeries();
+        void backToSeries();
       });
     }
   });
@@ -96,26 +109,31 @@
   });
 
   beforeNavigate((navigation) => {
-    if (
-      isLeavingForGood ||
-      changed.length === 0 ||
-      navigation.type === "leave"
-    ) {
+    if (isLeavingForGood || changed.length === 0) {
       return;
     }
     navigation.cancel();
+    if (navigation.type === "leave") {
+      return;
+    }
     if (navigation.type === "popstate" && navigation.from !== null) {
-      const { delta, event, from } = navigation;
-      leaveAgain = () => {
-        history.go(delta);
-        return Promise.resolve();
+      const { delta, event, from, to } = navigation;
+      if (leaveAfterDiscard !== undefined && delta < 0) {
+        keepEditing();
+        return;
+      }
+      restoringEditor = {
+        url: from.url.href,
+        attempted: event,
+        leave: () => resumeTraversal(delta, to?.url),
       };
-      restoringEditor = { url: from.url.href, attempted: event };
       return;
     }
     const { to } = navigation;
-    leaveAgain = to === null ? undefined : () => goto(resolvedPathOf(to.url));
-    isAsking = true;
+    if (to !== null) {
+      const options = optionsToCarry(navigation, navigationStartedTo(to.url));
+      leaveAfterDiscard = () => navigateTo(resolvedPathOf(to.url), options);
+    }
   });
 
   /** SvelteKit restores a canceled history traversal asynchronously, and the Android dialog must push its entry from the restored editor. */
@@ -125,8 +143,8 @@
       event !== restoringEditor.attempted &&
       location.href === restoringEditor.url
     ) {
+      leaveAfterDiscard = restoringEditor.leave;
       restoringEditor = undefined;
-      isAsking = true;
     }
   }
 
@@ -161,15 +179,55 @@
 
   function failToOpen(error: unknown): void {
     noticeFailureOf(notices, error, m.edit_details_open_failed());
-    backToSeries();
+    void backToSeries();
   }
 
-  function backToSeries(): void {
+  function stepInHistory(delta: number): Promise<void> {
+    history.go(delta);
+    return Promise.resolve();
+  }
+
+  /** The Android dialog adds an entry that clears Forward history, so resume a blocked Forward at its saved destination. */
+  function resumeTraversal(
+    delta: number,
+    target: URL | undefined,
+  ): Promise<void> {
+    return delta > 0 &&
+      target !== undefined &&
+      followsHistoryForBack(currentPlatform())
+      ? navigateTo(resolvedPathOf(target))
+      : stepInHistory(delta);
+  }
+
+  function backToSeries(): Promise<void> {
     if (hasPageBehind) {
-      history.back();
+      return stepInHistory(-1);
+    }
+    return backGoesUp.replaceWith(
+      resolve("/(app)/series/[id]", { id: data.id }),
+    );
+  }
+
+  function requestClose(): void {
+    if (changed.length > 0) {
+      leaveAfterDiscard = backToSeries;
       return;
     }
-    void backGoesUp.replaceWith(resolve("/(app)/series/[id]", { id: data.id }));
+    void backToSeries();
+  }
+
+  function keepEditing(): void {
+    restoringEditor = undefined;
+    leaveAfterDiscard = undefined;
+  }
+
+  function discard(): void {
+    const leave = leaveAfterDiscard;
+    keepEditing();
+    if (leave !== undefined && editing !== undefined) {
+      editing.draft = editing.opened;
+      leaveOverlaysThen(leave);
+    }
   }
 
   async function save(): Promise<void> {
@@ -180,7 +238,7 @@
       return;
     }
     isLeavingForGood = true;
-    backToSeries();
+    await backToSeries();
   }
 </script>
 
@@ -218,7 +276,7 @@
             : isAndroidPhone
               ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
               : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
-          onclick={backToSeries}
+          onclick={requestClose}
         >
           {#if isAndroidPhone}
             <Icon name="x" />
@@ -288,21 +346,12 @@
   </div>
   {#if series !== undefined}
     <DiscardDetailsDialog
-      isOpen={isAsking}
+      isOpen={leaveAfterDiscard !== undefined}
       {series}
       {changed}
       {coverUrl}
-      onDiscard={() => {
-        isAsking = false;
-        isLeavingForGood = true;
-        if (leaveAgain !== undefined) {
-          leaveOverlaysThen(leaveAgain);
-        }
-      }}
-      onKeepEditing={() => {
-        isAsking = false;
-        leaveAgain = undefined;
-      }}
+      onDiscard={discard}
+      onKeepEditing={keepEditing}
     />
   {/if}
 {/if}
