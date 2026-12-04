@@ -582,14 +582,15 @@
     holdControls(isOpen);
   }
 
-  const canPreviewSettingsBack = $derived(
-    isSettingsOpen && platform === "android" && chrome.isOnPhone,
-  );
+  function canPreviewSettingsBack(): boolean {
+    return isSettingsOpen && platform === "android" && chrome.isOnPhone;
+  }
+
   let stopWatchingSettingsBack: (() => void) | undefined;
   $effect(() => {
-    if (canPreviewSettingsBack) {
+    if (canPreviewSettingsBack()) {
       stopWatchingSettingsBack ??= watchBackGestureSteps((step) => {
-        if (step.kind !== "started" || canPreviewSettingsBack) {
+        if (step.kind !== "started" || canPreviewSettingsBack()) {
           followOverlayBack(step);
         }
       });
