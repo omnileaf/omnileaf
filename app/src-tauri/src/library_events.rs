@@ -58,14 +58,14 @@ impl LibraryChangesForwarding {
     }
 }
 
-async fn forward_count_visibility(app: AppHandle, mut changes: broadcast::Receiver<Changed>) {
+async fn forward_count_visibility(app: AppHandle, mut updates: broadcast::Receiver<Changed>) {
     loop {
-        let changed = match changes.recv().await {
-            Ok(changed) => changes_folder_count_visibility(&changed),
+        let should_refresh = match updates.recv().await {
+            Ok(change) => changes_folder_count_visibility(&change),
             Err(RecvError::Lagged(_)) => true,
             Err(RecvError::Closed) => return,
         };
-        if changed {
+        if should_refresh {
             tell_folder_count_visibility(&app);
         }
     }
