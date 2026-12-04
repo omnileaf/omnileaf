@@ -1256,6 +1256,9 @@ export function sampleBackend(
       });
     }
     removedBooks.clear();
+    if (restored.length > 0) {
+      events.emit("folder-count-visibility-changed", null);
+    }
     return { series: restoredSeries, books: restored.length };
   }
 
@@ -2571,6 +2574,7 @@ export function sampleBackend(
       }
       if (doomed.size > 0) {
         events.emit("library-changed", null);
+        events.emit("folder-count-visibility-changed", null);
       }
       return {
         removedSeries: heldSeries.size,
@@ -2580,16 +2584,24 @@ export function sampleBackend(
     },
     libraryFolderBookCount: () => bookCount(library),
     libraryFolderVisibleBookCount: (id) =>
-      id === LIBRARY_FOLDER_ID
-        ? bookCount(
-            library.filter((series) => !hidesAdult() || !isAdult(series)),
-          )
-        : 0,
+      bookCount(
+        library.filter((series) => {
+          const folder =
+            scenario.missing !== "none" &&
+            MISSING_FOLDER_SERIES.has(series.number)
+              ? MISSING_FOLDER_ID
+              : LIBRARY_FOLDER_ID;
+          return folder === id && (!hidesAdult() || !isAdult(series));
+        }),
+      ),
     rescanLibraryFolder: (id, kept) =>
       scans.rescan(id, kept, () =>
         Promise.resolve({
-          id: LIBRARY_FOLDER_ID,
-          name: LIBRARY_FOLDER_NAME,
+          id,
+          name:
+            id === MISSING_FOLDER_ID && scenario.missing !== "none"
+              ? MISSING_FOLDERS[scenario.missing].name
+              : LIBRARY_FOLDER_NAME,
           outcome: {
             kind: "rescanned",
             added: 0,
