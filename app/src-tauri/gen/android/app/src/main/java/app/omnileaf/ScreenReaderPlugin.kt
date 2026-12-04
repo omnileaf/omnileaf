@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.view.accessibility.AccessibilityManager
 import app.tauri.annotation.Command
@@ -15,8 +16,20 @@ class ScreenReaderPlugin(
     @Command
     fun read(invoke: Invoke) {
         val accessibility: AccessibilityManager? = activity.getSystemService(AccessibilityManager::class.java)
-        invoke.resolve(screenReaderStatus(accessibility?.isTouchExplorationEnabled))
+        val status =
+            screenReaderStatus(accessibility?.isTouchExplorationEnabled) {
+                val spokenServices: List<AccessibilityServiceInfo>? =
+                    accessibility?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN)
+                !spokenServices.isNullOrEmpty()
+            }
+        invoke.resolve(status)
     }
 }
 
-internal fun screenReaderStatus(touchExplorationEnabled: Boolean?): JSObject = JSObject().put("running", touchExplorationEnabled == true)
+internal fun screenReaderStatus(
+    touchExplorationEnabled: Boolean?,
+    hasSpokenFeedback: () -> Boolean,
+): JSObject {
+    val running = touchExplorationEnabled == true || (touchExplorationEnabled == false && hasSpokenFeedback())
+    return JSObject().put("running", running)
+}

@@ -11,6 +11,8 @@ mod android {
         plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
     };
 
+    use super::android_screen_reader_running;
+
     const PLUGIN_NAME: &str = "screen-reader";
     const ANDROID_PACKAGE: &str = "app.omnileaf";
     const ANDROID_PLUGIN_CLASS: &str = "ScreenReaderPlugin";
@@ -28,7 +30,7 @@ mod android {
     enum ScreenReaderError {
         #[error("the screen reader plugin is not registered")]
         NotRegistered,
-        #[error(transparent)]
+        #[error("read the screen reader state through the Android bridge")]
         Plugin(#[from] PluginInvokeError),
         #[error("Android took too long to report the screen reader state")]
         TimedOut,
@@ -37,21 +39,19 @@ mod android {
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
         Builder::new(PLUGIN_NAME)
             .setup(|app, api| {
-                let handle = api.register_android_plugin(ANDROID_PACKAGE, ANDROID_PLUGIN_CLASS)?;
-                app.manage(ScreenReaderPlugin(handle));
+                match api.register_android_plugin(ANDROID_PACKAGE, ANDROID_PLUGIN_CLASS) {
+                    Ok(handle) => {
+                        app.manage(ScreenReaderPlugin(handle));
+                    }
+                    Err(error) => tracing::warn!(%error, "register Android's screen reader plugin"),
+                }
                 Ok(())
             })
             .build()
     }
 
     pub(crate) async fn is_running(app: &AppHandle) -> bool {
-        match read(app).await {
-            Ok(status) => status.running,
-            Err(error) => {
-                tracing::debug!(%error, "read whether Android's screen reader is on");
-                false
-            }
-        }
+        android_screen_reader_running(read(app).await.map(|status| status.running))
     }
 
     async fn read(app: &AppHandle) -> Result<ScreenReaderStatus, ScreenReaderError> {
@@ -63,6 +63,17 @@ mod android {
                 .await
                 .map_err(|_elapsed| ScreenReaderError::TimedOut)??,
         )
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn android_screen_reader_running(status: Result<bool, impl std::fmt::Display>) -> bool {
+    match status {
+        Ok(running) => running,
+        Err(error) => {
+            tracing::debug!(%error, "read whether Android's screen reader is on");
+            false
+        }
     }
 }
 
@@ -221,5 +232,17 @@ mod macos_tests {
         let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace().isVoiceOverEnabled();
 
         assert_eq!(asked, workspace);
+    }
+}
+
+#[cfg(test)]
+mod android_tests {
+    #[test]
+    fn treats_a_failed_android_probe_as_no_screen_reader() {
+        let status = Err("Android did not answer");
+
+        let running = super::android_screen_reader_running(status);
+
+        assert!(!running);
     }
 }
