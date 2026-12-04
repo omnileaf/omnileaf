@@ -383,14 +383,16 @@
       return;
     }
     let isHere = true;
-    void commands
-      .seriesDetails(current.id)
-      .catch(() => undefined)
-      .then((read) => {
-        if (isHere && read?.status === "ok") {
+    void commands.seriesDetails(current.id).then(
+      (read) => {
+        if (isHere && read.status === "ok") {
           readDetails = { overview: current, details: read.data };
         }
-      });
+      },
+      (cause: unknown) => {
+        console.warn("Could not load series metadata sources.", cause);
+      },
+    );
     return () => {
       isHere = false;
     };

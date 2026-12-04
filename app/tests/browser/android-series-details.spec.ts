@@ -349,11 +349,20 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
       },
     });
 
-    test("uses the overview without an unhandled rejection", async ({
+    test("records the transport error once and keeps the overview usable", async ({
       page,
     }) => {
       const errors: string[] = [];
+      const warnings: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (
+          message.type() === "warning" &&
+          message.text().includes("series metadata sources")
+        ) {
+          warnings.push(message.text());
+        }
+      });
       await openDetails(page);
       await framesPassed(page);
 
@@ -364,6 +373,9 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
         SERIES_TITLE,
       );
       expect(errors).toEqual([]);
+      expect(warnings).toEqual([
+        expect.stringContaining("the source transport was disconnected"),
+      ]);
     });
   });
 
