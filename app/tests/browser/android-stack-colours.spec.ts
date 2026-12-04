@@ -96,7 +96,11 @@ const test = base.extend<{ artRequests: ReadonlyMap<string, number> }>({
         },
       }),
     );
-    await use(requests);
+    try {
+      await use(requests);
+    } finally {
+      server.closeAllConnections();
+    }
   },
 });
 
@@ -232,6 +236,26 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
         await page.keyboard.press(SCREENSHOT_SHORTCUT);
 
         await expectPlaceholderTint(page, tiles(page).first());
+      });
+
+      test("mixes a disconnected cover at its displayed opacity", async ({
+        page,
+        artRequests,
+      }) => {
+        view = { ...STACKED_VIEW, display };
+        catalog = catalog.map((one, index) =>
+          index === 0 ? { ...one, isConnected: false } : one,
+        );
+        await page.goto("/");
+        const tile = tiles(page).first();
+        await expectArtwork(tile);
+        await expect(tile.getByText("Not connected")).toBeVisible();
+        const chip = await tokenColour(page, "--color-chip");
+        const art = `color-mix(in srgb, ${COVERS[0]} 38%, ${chip})`;
+
+        await expectTint(page, sheets(tile).first(), { art, percent: FAR_MIX });
+        await expectTint(page, sheets(tile).last(), { art, percent: NEAR_MIX });
+        expect(artRequests.get(ORIGINAL)).toBe(1);
       });
     });
   }

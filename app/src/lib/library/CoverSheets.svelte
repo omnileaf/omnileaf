@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
 
+  import NotConnectedDim from "./NotConnectedDim.svelte";
   import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import type { CoverStackLook } from "./cover-tile";
 
@@ -9,14 +10,15 @@
     bookCount,
     artwork,
     blendsWithWindow = false,
+    isDimmed = false,
   }: {
     look: CoverStackLook | null;
     bookCount: number;
     artwork?: CoverStackArtwork | undefined;
     blendsWithWindow?: boolean;
+    isDimmed?: boolean;
   } = $props();
 
-  const SHEET_PAINT = "block block-full inline-full forced-colors:hidden";
   const swatch = $derived(artwork?.swatch);
 
   function paint(swatch: HTMLCanvasElement): Attachment<HTMLCanvasElement> {
@@ -37,18 +39,25 @@
       ]}
     >
       {#if blendsWithWindow}
-        {#if swatch === undefined}
-          <span class={[SHEET_PAINT, "bg-chip", sheet.tint]}></span>
-        {:else}
-          {#key swatch}
-            <canvas
-              width="1"
-              height="1"
-              class={[SHEET_PAINT, sheet.tint]}
-              {@attach paint(swatch)}
-            ></canvas>
-          {/key}
-        {/if}
+        <span
+          class={[
+            "relative block bg-chip block-full inline-full forced-colors:hidden",
+            sheet.tint,
+          ]}
+        >
+          {#if swatch !== undefined}
+            <NotConnectedDim isOn={isDimmed}>
+              {#key swatch}
+                <canvas
+                  width="1"
+                  height="1"
+                  class="block block-full inline-full"
+                  {@attach paint(swatch)}
+                ></canvas>
+              {/key}
+            </NotConnectedDim>
+          {/if}
+        </span>
       {/if}
     </span>
   {/each}

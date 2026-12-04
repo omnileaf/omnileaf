@@ -463,6 +463,7 @@
             bookCount={one.bookCount}
             {artwork}
             {blendsWithWindow}
+            isDimmed={away}
           />
           <div
             class={[
@@ -583,6 +584,7 @@
         bookCount={one.bookCount}
         {artwork}
         {blendsWithWindow}
+        isDimmed={away}
       />
       <div
         class={[
