@@ -16,7 +16,7 @@ use omnileaf_sync_proto::ProfileId;
 pub use reading_state::{ReadingState, reading_state};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 pub use writer::{CategoryRename, LibraryUndo, RemovedFromLibrary, RestoredChange, Writer};
 
 pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Result<(), Error> {
@@ -57,6 +57,7 @@ pub struct Store {
     database: Database,
     clock: Arc<dyn Clock>,
     subscribers: broadcast::Sender<Changed>,
+    profiles: watch::Sender<()>,
 }
 
 impl Store {
@@ -66,6 +67,7 @@ impl Store {
             database,
             clock: Arc::new(clock),
             subscribers: broadcast::Sender::new(CHANGE_BACKLOG),
+            profiles: watch::Sender::new(()),
         }
     }
 
@@ -83,6 +85,11 @@ impl Store {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Changed> {
         self.subscribers.subscribe()
+    }
+
+    #[must_use]
+    pub fn subscribe_to_profile_changes(&self) -> watch::Receiver<()> {
+        self.profiles.subscribe()
     }
 
     pub fn write<T, F>(&self, job: F) -> impl Future<Output = Result<T, Error>> + use<T, F>
@@ -134,17 +141,24 @@ impl Store {
         profile: ProfileId,
     ) -> impl Future<Output = Result<(), Error>> + use<> {
         let subscribers = self.subscribers.clone();
+        let profiles = self.profiles.clone();
         let switched = self.database.write_then(
             move |transaction| {
+                let profile_changed = current_profile(transaction)? != profile;
                 let shown_before = projector::shown_keys(transaction)?;
                 local::switch_profile(transaction, profile)?;
                 let mut changed = projector::rebuild(transaction)?;
                 if let Changed::Registers { keys, .. } = &mut changed {
                     keys.extend(shown_before);
                 }
-                Ok(changed)
+                Ok((changed, profile_changed))
             },
-            move |changed| announce(&subscribers, changed),
+            move |(changed, profile_changed)| {
+                announce(&subscribers, changed);
+                if *profile_changed {
+                    profiles.send_replace(());
+                }
+            },
         );
         async move { switched.await.map(drop) }
     }

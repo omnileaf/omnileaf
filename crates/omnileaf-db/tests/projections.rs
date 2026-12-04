@@ -61,6 +61,23 @@ async fn starts_a_profile_it_switches_to_with_nothing_read() {
 }
 
 #[tokio::test]
+async fn announces_profile_changes_separately_from_reading_updates() {
+    let folder = ScratchFolder::new("profile-visibility-announce");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let mut profiles = store.subscribe_to_profile_changes();
+
+    set_position(&store, book(1), 3).await.unwrap();
+    assert!(!profiles.has_changed().unwrap());
+
+    store.switch_profile(another_profile()).await.unwrap();
+    assert!(profiles.has_changed().unwrap());
+    drop(profiles.borrow_and_update());
+
+    store.switch_profile(another_profile()).await.unwrap();
+    assert!(!profiles.has_changed().unwrap());
+}
+
+#[tokio::test]
 async fn announces_the_keys_of_both_profiles_when_switching() {
     let folder = ScratchFolder::new("profile-announce");
     let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));

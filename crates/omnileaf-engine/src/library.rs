@@ -2526,6 +2526,11 @@ impl Library {
     }
 
     #[must_use]
+    pub fn subscribe_to_profile_changes(&self) -> watch::Receiver<()> {
+        self.store.subscribe_to_profile_changes()
+    }
+
+    #[must_use]
     pub fn folder_scans(&self) -> &FolderScans {
         &self.folder_scans
     }

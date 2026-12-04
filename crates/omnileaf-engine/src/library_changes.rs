@@ -58,15 +58,12 @@ impl LibraryChanges {
 #[must_use]
 pub fn changes_folder_count_visibility(changed: &Changed) -> bool {
     match changed {
-        Changed::Registers { keys, recounted } => {
-            *recounted
-                || keys.iter().any(|key| {
-                    matches!(
-                        key,
-                        Key::SeriesEdit(SeriesEditKey::Adult(_)) | Key::Removal(_)
-                    )
-                })
-        }
+        Changed::Registers { keys, .. } => keys.iter().any(|key| {
+            matches!(
+                key,
+                Key::SeriesEdit(SeriesEditKey::Adult(_)) | Key::Removal(_)
+            )
+        }),
         Changed::TitleOrder => false,
     }
 }
@@ -113,19 +110,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn refreshes_visible_folder_counts_after_profile_projections_are_recounted() {
-        let keys = BTreeSet::new();
-        let ordinary = Changed::Registers {
-            keys: keys.clone(),
-            recounted: false,
-        };
-        let profile_recount = Changed::Registers {
-            keys,
+    fn leaves_folder_counts_alone_when_reading_changes_recount_projections() {
+        let recount = Changed::Registers {
+            keys: BTreeSet::new(),
             recounted: true,
         };
 
-        assert!(!changes_folder_count_visibility(&ordinary));
-        assert!(changes_folder_count_visibility(&profile_recount));
+        assert!(!changes_folder_count_visibility(&recount));
     }
 
     #[tokio::test(start_paused = true)]
