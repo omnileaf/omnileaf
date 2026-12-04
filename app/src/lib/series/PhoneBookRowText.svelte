@@ -5,12 +5,12 @@
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
-  import { m } from "#lib/paraglide/messages.js";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
 
-  import { bookSummary } from "./book-reading";
+  import { bookSummary, justReadWords } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
+  import JustReadBadge from "./JustReadBadge.svelte";
 
   let {
     book,
@@ -27,19 +27,23 @@
   } = $props();
 
   const summary = $derived(
-    isJustRead
-      ? book.pageCount === null
-        ? m.series_book_read_just_now()
-        : m.series_book_read_just_now_pages({ pages: book.pageCount })
-      : bookSummary(book),
+    isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
+  );
+  const summaryLook = $derived(
+    isJustRead ? "wrap-anywhere text-native-on-row-current" : "truncate",
   );
 </script>
 
 <ItemContent class="gap-2xs min-inline-none">
-  <span class="flex items-center gap-icon-gap min-inline-none">
+  <span
+    class={[
+      "flex items-center gap-icon-gap min-inline-none",
+      isJustRead && "flex-wrap",
+    ]}
+  >
     <ItemTitle
       class={[
-        "min-inline-none",
+        "max-inline-full min-inline-none",
         hasTwoLineTitle
           ? "line-clamp-2 wrap-break-word min-block-two-lines"
           : "truncate",
@@ -51,6 +55,9 @@
       {book.title}
     </ItemTitle>
     <BookMarks {book} {isJustRead} />
+    {#if isJustRead}
+      <JustReadBadge />
+    {/if}
   </span>
   {#if isNotConnected}
     <ItemDescription
@@ -59,15 +66,11 @@
         isJustRead && "text-native-on-row-current",
       ]}
     >
-      <span class="truncate">{summary}</span>
+      <span class={summaryLook}>{summary}</span>
       <NotConnectedTag class="ms-auto" />
     </ItemDescription>
   {:else}
-    <ItemDescription
-      class={["truncate", isJustRead && "text-native-on-row-current"]}
-    >
-      {summary}
-    </ItemDescription>
+    <ItemDescription class={summaryLook}>{summary}</ItemDescription>
   {/if}
   {#if progress === "below"}
     <span class="mbs-xs flex block-progress-thin">

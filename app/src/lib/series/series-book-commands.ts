@@ -53,11 +53,13 @@ export function seriesBookCommands({
   listed,
   notices,
   readAgain,
+  onMarked,
 }: {
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
   readAgain: () => void;
+  onMarked?: (books: readonly BookId[]) => void;
 }): SeriesBookCommands {
   function sayBookmarkFailed(): void {
     notices.show({
@@ -73,6 +75,7 @@ export function seriesBookCommands({
     if (marked.status === "error") {
       return false;
     }
+    onMarked?.(picked);
     readAgain();
     return true;
   }
@@ -88,6 +91,7 @@ export function seriesBookCommands({
         return false;
       }
       if (marked.data !== null) {
+        onMarked?.(picked);
         const count = picked.length;
         const message =
           title?.() ??

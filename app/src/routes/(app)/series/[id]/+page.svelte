@@ -292,8 +292,10 @@
   }
 
   let finished = $state<FinishedReading>();
+  let justRead = $state<SeriesBook["id"]>();
   afterNavigate(({ complete, shallow }) => {
     if (!shallow) {
+      justRead = undefined;
       finished = finishedReading.get(complete);
       finishedReading.delete(complete);
     }
@@ -305,8 +307,9 @@
       return;
     }
     let isHere = true;
-    void reading.reported.then(() => {
-      if (isHere) {
+    void reading.reported.then((saved) => {
+      if (isHere && saved && finished === reading) {
+        justRead = reading.book;
         readAgain();
       }
     });
@@ -320,6 +323,13 @@
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked) => {
+      const book = finished?.book;
+      if (book !== undefined && picked.includes(book)) {
+        finished = undefined;
+        justRead = undefined;
+      }
+    },
   });
 
   function findFolder(): void {
@@ -652,6 +662,7 @@
               listing={listed}
               onListing={choose}
               {books}
+              {justRead}
               usesStandIns={screenshotMode.isOn}
               onMark={bookCommands.markWithUndo}
               onPickedCount={(count: number | undefined) => {
@@ -664,7 +675,7 @@
                 {:else if books?.list.kind === "loaded"}
                   <SeriesBooks
                     books={loadedBooks}
-                    justRead={finished?.book}
+                    {justRead}
                     {sections}
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)

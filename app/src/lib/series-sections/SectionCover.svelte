@@ -8,8 +8,9 @@
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
-  import { progressWords } from "#lib/series/book-reading.ts";
+  import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
+  import JustReadBadge from "#lib/series/JustReadBadge.svelte";
 
   import { bookWords, volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
@@ -21,6 +22,7 @@
     look,
     selection,
     marksPicks,
+    isJustRead = false,
     order,
   }: {
     book: SeriesBook;
@@ -28,6 +30,7 @@
     look: SectionTileLook;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    isJustRead?: boolean;
     order: () => readonly PickKey[];
   } = $props();
 
@@ -37,6 +40,7 @@
       .join(" · "),
   );
   const isSelecting = $derived(selection?.isSelecting === true);
+  const showsFinish = $derived(isJustRead && !isSelecting);
   const isPicked = $derived(selection?.has(book.id) === true);
 </script>
 
@@ -48,7 +52,10 @@
     {selection}
     {order}
     data-book-link
-    class={look.link}
+    class={[
+      look.link,
+      showsFinish && "bg-native-row-current text-native-on-row-current",
+    ]}
   >
     <span class={[look.cover, isPicked && look.pickedCover]}>
       <CoverImage {cover} {coverUrl} />
@@ -65,9 +72,18 @@
     <span aria-hidden="true" class={look.progressRow}>
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class={look.caption}>
-      <span class={look.title}>{bookWords(book)}</span>
-      <span class={look.meta}>{meta}</span>
+    <span class={[look.caption, showsFinish && "items-start p-xs"]}>
+      <span class={[look.title, showsFinish && "max-inline-full"]}>
+        {bookWords(book)}
+      </span>
+      {#if showsFinish}
+        <JustReadBadge />
+        <span class="text-native-tile-meta/native-tile-meta wrap-anywhere">
+          {justReadWords(book.pageCount)}
+        </span>
+      {:else}
+        <span class={look.meta}>{meta}</span>
+      {/if}
     </span>
   </PickableLink>
 </div>

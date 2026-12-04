@@ -1343,29 +1343,43 @@
     spread.includes(pageCount - 1) ? pageCount - 1 : turner.shown,
   );
 
-  const wasRead = untrack(() => book.reading.state === "read");
+  const openingReading = untrack(() => book.reading);
+  let showedEarlierPage = false;
+
+  function justFinished(): boolean {
+    if (openingReading.state === "read" || pageReached !== pageCount - 1) {
+      return false;
+    }
+    const hadNoPosition =
+      openingReading.state === "notStarted" || openingReading.page === null;
+    return (
+      showedEarlierPage ||
+      (arrival === "opened" && (hadNoPosition || turner.isPastEnd))
+    );
+  }
 
   onNavigate(({ to, complete, shallow }) => {
     if (
       !shallow &&
       platform === "android" &&
       book.isInLibrary &&
-      !wasRead &&
-      pageReached === pageCount - 1 &&
+      justFinished() &&
       to?.url.pathname === seriesHref
     ) {
       finishedReading.set(complete, {
         book: book.id,
         reported: complete.then(
           () => report.settled,
-          () => undefined,
+          () => false,
         ),
       });
     }
   });
 
   $effect(() => {
-    report.show(pageReached);
+    const reached = pageReached;
+    showedEarlierPage ||= reached < pageCount - 1;
+    report.show(reached);
   });
 
   $effect(() => {

@@ -31,12 +31,3 @@
 {#if book.isNew}
   <Badge look="secondary">{m.series_book_new()}</Badge>
 {/if}
-{#if isJustRead}
-  <Badge
-    look="secondary"
-    aria-hidden="true"
-    class="shrink-0 rounded-small-control bg-native-button-primary py-none tracking-native-row-title text-native-on-button-primary min-block-xl"
-  >
-    {m.series_book_just_read()}
-  </Badge>
-{/if}
