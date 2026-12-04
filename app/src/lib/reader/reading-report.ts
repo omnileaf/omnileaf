@@ -13,6 +13,7 @@ export interface ReadingCore {
 export class ReadingReport {
   #isRestored = false;
   #isClosed = false;
+  #hasTurnedPastEnd = false;
   #heard = Promise.resolve(true);
 
   constructor(
@@ -35,8 +36,13 @@ export class ReadingReport {
 
   turnedPastEnd(): void {
     if (this.#isRestored && !this.#isClosed) {
+      this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
     }
+  }
+
+  get hasTurnedPastEnd(): boolean {
+    return this.#hasTurnedPastEnd;
   }
 
   get settled(): Promise<boolean> {

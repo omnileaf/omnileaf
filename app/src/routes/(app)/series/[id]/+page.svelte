@@ -323,9 +323,20 @@
     listed: () => books?.list,
     notices,
     readAgain,
-    onMarked: (picked) => {
+    onMarked: (picked, mark, before) => {
       const book = finished?.book;
-      if (book !== undefined && picked.includes(book)) {
+      if (book === undefined || !picked.includes(book)) {
+        return;
+      }
+      const prior =
+        before?.kind === "loaded"
+          ? before.items.find(({ id }) => id === book)
+          : undefined;
+      const wasRead =
+        prior === undefined
+          ? justRead === book
+          : prior.reading.state === "read";
+      if (wasRead !== (mark === "read")) {
         finished = undefined;
         justRead = undefined;
       }

@@ -10,7 +10,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
-import { CommandFailure } from "./fake-backend.ts";
+import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -19,6 +19,7 @@ const FIRST_PAGE = 0;
 const LAST_PAGE = PAGES - 1;
 const OLDER = 0;
 const READING = 1;
+const NEXT = 2;
 const UNREAD = { state: "notStarted" } as const;
 const READ = { state: "read" } as const;
 const SERIES_PATH = `/series/${SERIES_ID}`;
@@ -33,17 +34,28 @@ function seriesShelf(pages = PAGES): FakeShelf {
 
 let shelf = seriesShelf();
 const pagesSeen = new Map<string, number>();
+const endTurns: string[] = [];
+const readerFinishes: string[] = [];
+const manualMarks: {
+  command: "mark" | "undoable";
+  books: readonly string[];
+}[] = [];
 let closeAfter: Promise<void> | undefined;
 let saveFails = false;
 let pagesPerBook = PAGES;
+let catalogReads = 0;
 
-function saveAtEnd(
-  id: string,
-  page: number,
-): ReturnType<ReturnType<FakeShelf["backend"]>["markBooks"]> {
-  return page === pagesPerBook - 1 && closeAfter === undefined && !saveFails
-    ? shelf.backend().markBooks([id], "read")
-    : null;
+function finishFromReader(id: string): void {
+  if (shelf.finishReading(id)) {
+    readerFinishes.push(id);
+  }
+}
+
+function saveAtEnd(id: string, page: number): null {
+  if (page === pagesPerBook - 1 && closeAfter === undefined && !saveFails) {
+    finishFromReader(id);
+  }
+  return null;
 }
 
 function listedSeries(): Awaited<
@@ -76,11 +88,19 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
       ...shelf.backend(),
       librarySeries: listedSeries,
       seriesOverview: (id) => shelf.backend().seriesOverview(id),
-      markBooks: (ids, mark) => shelf.backend().markBooks(ids, mark),
-      markBooksUndoable: (ids, mark) =>
-        shelf.backend().markBooksUndoable(ids, mark),
-      seriesBooks: (id, listing, after) =>
-        shelf.backend().seriesBooks(id, listing, after),
+      markBooks: (ids, mark) => {
+        manualMarks.push({ command: "mark", books: ids });
+        return shelf.backend().markBooks(ids, mark);
+      },
+      markBooksUndoable: (ids, mark) => {
+        manualMarks.push({ command: "undoable", books: ids });
+        return shelf.backend().markBooksUndoable(ids, mark);
+      },
+      undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
+      seriesBooks: (id, listing, after) => {
+        catalogReads += 1;
+        return shelf.backend().seriesBooks(id, listing, after);
+      },
       openBook: (id) => {
         const index = id === shelf.idOf(OLDER) ? OLDER : READING;
         const reading = shelf.books[index]?.reading ?? UNREAD;
@@ -111,7 +131,10 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
         pagesSeen.set(id, page);
         return saveAtEnd(id, page);
       },
-      turnedPastEnd: (id) => saveAtEnd(id, pagesSeen.get(id) ?? FIRST_PAGE),
+      turnedPastEnd: (id) => {
+        endTurns.push(id);
+        return saveAtEnd(id, pagesSeen.get(id) ?? FIRST_PAGE);
+      },
       closeBook: async (id) => {
         if (saveFails) {
           throw new CommandFailure({
@@ -122,7 +145,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
         if (closeAfter !== undefined) {
           await closeAfter;
           if (pagesSeen.get(id) === pagesPerBook - 1) {
-            return shelf.backend().markBooks([id], "read");
+            finishFromReader(id);
           }
         }
         return null;
@@ -134,9 +157,13 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     test.skip(platform !== "android", "Android’s Series return state");
     shelf = seriesShelf();
     pagesSeen.clear();
+    endTurns.length = 0;
+    readerFinishes.length = 0;
+    manualMarks.length = 0;
     closeAfter = undefined;
     saveFails = false;
     pagesPerBook = PAGES;
+    catalogReads = 0;
   });
 
   function bookLink(page: Page, index: number): Locator {
@@ -204,6 +231,8 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
       await expect(book).toHaveAccessibleName(
         `${shelf.titleOf(READING)} ${READ_JUST_NOW}`,
       );
+      expect(readerFinishes).toEqual([shelf.idOf(READING)]);
+      expect(manualMarks).toEqual([]);
       await expect(bookLink(page, OLDER)).toContainText("Read · 3 pages");
       await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(1);
       const row = page
@@ -306,6 +335,8 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     closed.resolve(undefined);
 
     await expect(book).toContainText(READ_JUST_NOW);
+    expect(readerFinishes).toEqual([shelf.idOf(READING)]);
+    expect(manualMarks).toEqual([]);
   });
 
   test("has no decoration after an unfinished read", async ({ page }) => {
@@ -317,15 +348,27 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(0);
   });
 
-  test("has no decoration after revisiting the last page of an older read book", async ({
+  async function refreshReading(page: Page, index: number): Promise<void> {
+    const book = shelf.idOf(index);
+    shelf.finishReading(book);
+    const readBefore = catalogReads;
+    await emitFakeEvent(page, "reading-saved", { book, series: SERIES_ID });
+    await expect.poll(() => catalogReads).toBeGreaterThan(readBefore);
+  }
+
+  test("has no decoration after revisiting or refreshing an older read book", async ({
     page,
   }) => {
     await openBook(page, OLDER, PAGES);
 
     await page.goBack();
+    await expect(bookLink(page, OLDER)).toContainText("Read · 3 pages");
+    await refreshReading(page, OLDER);
 
     await expect(bookLink(page, OLDER)).toContainText("Read · 3 pages");
     await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(0);
+    expect(readerFinishes).toEqual([]);
+    expect(manualMarks).toEqual([]);
   });
 
   async function markFromSeries(
@@ -341,20 +384,23 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
       .click();
   }
 
-  test("a later manual mark stays ordinary after reopening the last page without turning", async ({
+  test("a read state refreshed from elsewhere stays ordinary after reopening the last page without turning", async ({
     page,
   }) => {
     shelf.readTo(READING, PAGES);
     await openBook(page, READING, PAGES);
 
     await page.goBack();
-    await markFromSeries(page, "Mark read");
+    await expect(bookLink(page, READING)).toContainText("Page 3 of 3");
+    await refreshReading(page, READING);
 
     await expect(bookLink(page, READING)).toContainText("Read · 3 pages");
     await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(0);
+    expect(readerFinishes).toEqual([]);
+    expect(manualMarks).toEqual([]);
   });
 
-  test("a later manual mark stays ordinary when saving the finished book fails", async ({
+  test("a read state refreshed from elsewhere stays ordinary when saving the finished book fails", async ({
     page,
   }) => {
     saveFails = true;
@@ -366,10 +412,13 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
       .getByRole("alertdialog")
       .getByRole("button", { name: "Don’t send" })
       .click();
-    await markFromSeries(page, "Mark read");
+    await expect(bookLink(page, READING)).toContainText("Unread · 3 pages");
+    await refreshReading(page, READING);
 
     await expect(bookLink(page, READING)).toContainText("Read · 3 pages");
     await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(0);
+    expect(readerFinishes).toEqual([]);
+    expect(manualMarks).toEqual([]);
   });
 
   test("shows the finish when turning past the end of an unfinished book reopened on its last page", async ({
@@ -383,6 +432,88 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
       .getByRole("link", { name: "Back to the series", exact: true })
       .click();
 
+    await expect(bookLink(page, READING)).toContainText(READ_JUST_NOW);
+  });
+
+  test("keeps a past-end finish after paging back onto the last page", async ({
+    page,
+  }) => {
+    shelf.readTo(READING, PAGES);
+    await openBook(page, READING, PAGES);
+    const back = page.getByRole("link", {
+      name: "Back to the series",
+      exact: true,
+    });
+    await page.keyboard.press("ArrowRight");
+    await expect(back).toBeVisible();
+    await expect.poll(() => endTurns).toEqual([shelf.idOf(READING)]);
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(back).toBeHidden();
+    await expect(pageImage(page, PAGES)).toBeVisible();
+    await page.goBack();
+
+    await expect(bookLink(page, READING)).toContainText(READ_JUST_NOW);
+    expect(readerFinishes).toEqual([shelf.idOf(READING)]);
+    expect(manualMarks).toEqual([]);
+  });
+
+  test("keeps a manual mark in Reader ordinary even when turning past the end", async ({
+    page,
+  }) => {
+    shelf.readTo(READING, PAGES);
+    await openBook(page, READING, PAGES);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Mark read", exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/ })
+        .getByText("Marked as read", { exact: true }),
+    ).toBeVisible();
+
+    await page.keyboard.press("ArrowRight");
+    await page
+      .getByRole("link", { name: "Back to the series", exact: true })
+      .click();
+
+    await expect(bookLink(page, READING)).toContainText("Read · 3 pages");
+    await expect(page.getByText(JUST_READ, { exact: true })).toHaveCount(0);
+    expect(readerFinishes).toEqual([]);
+    expect(manualMarks).toEqual([
+      { command: "undoable", books: [shelf.idOf(READING)] },
+    ]);
+  });
+
+  test("keeps the finished book's marker when marking a mixed selection read and undoing it", async ({
+    page,
+  }) => {
+    await openBook(page, READING);
+    await reachLastPage(page);
+    await page.goBack();
+    await expect(bookLink(page, READING)).toContainText(READ_JUST_NOW);
+
+    await page
+      .getByRole("button", { name: `More for ${shelf.titleOf(READING)}` })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Select", exact: true })
+      .click();
+    await page
+      .getByRole("checkbox", { name: `Select ${shelf.titleOf(NEXT)}` })
+      .check();
+    await page
+      .getByRole("group", { name: "Selected books" })
+      .getByRole("button", { name: "Mark read", exact: true })
+      .click();
+
+    await expect(bookLink(page, NEXT)).toContainText("Read · 3 pages");
+    await expect(bookLink(page, READING)).toContainText(READ_JUST_NOW);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(bookLink(page, NEXT)).toContainText("Unread · 3 pages");
     await expect(bookLink(page, READING)).toContainText(READ_JUST_NOW);
   });
 

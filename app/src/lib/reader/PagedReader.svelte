@@ -559,14 +559,36 @@
     untrack(() => (saysWhereABookOpened(platform) ? pageLine : "")),
   );
 
-  async function markRead(): Promise<void> {
+  const manualReadMarks = new SvelteSet<
+    Parameters<typeof offerLibraryUndo>[2]
+  >();
+  let manualMarking = Promise.resolve(true);
+
+  function markRead(): void {
+    const placed = writeManualRead().then(
+      () => true,
+      (error: unknown) => {
+        reportFailure(error);
+        return false;
+      },
+    );
+    manualMarking = Promise.all([manualMarking, placed]).then(
+      ([earlier, latest]) => earlier && latest,
+    );
+  }
+
+  async function writeManualRead(): Promise<void> {
     const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
       noticeFailureOf(notices, marked.error, m.reader_mark_failed());
       return;
     }
     if (marked.data !== null) {
-      offerLibraryUndo(notices, m.reader_marked_read(), marked.data);
+      const mark = marked.data;
+      manualReadMarks.add(mark);
+      offerLibraryUndo(notices, m.reader_marked_read(), mark, () => {
+        manualReadMarks.delete(mark);
+      });
     }
   }
 
@@ -1354,8 +1376,16 @@
       openingReading.state === "notStarted" || openingReading.page === null;
     return (
       showedEarlierPage ||
-      (arrival === "opened" && (hadNoPosition || turner.isPastEnd))
+      (arrival === "opened" && (hadNoPosition || report.hasTurnedPastEnd))
     );
+  }
+
+  async function savedByReading(): Promise<boolean> {
+    const [reported, manualWritesResolved] = await Promise.all([
+      report.settled,
+      manualMarking,
+    ]);
+    return reported && manualWritesResolved && manualReadMarks.size === 0;
   }
 
   onNavigate(({ to, complete, shallow }) => {
@@ -1368,10 +1398,7 @@
     ) {
       finishedReading.set(complete, {
         book: book.id,
-        reported: complete.then(
-          () => report.settled,
-          () => false,
-        ),
+        reported: complete.then(savedByReading, () => false),
       });
     }
   });
@@ -1538,9 +1565,7 @@
     {pageNumber}
     {pageCount}
     {platform}
-    onMarkRead={() => {
-      void markRead();
-    }}
+    onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
     }}

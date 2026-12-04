@@ -28,8 +28,12 @@ test.describe("Just read on the Android cover grid", { tag: "@native" }, () => {
         series: SERIES_ID,
         seriesTitle: SERIES_TITLE,
       }),
-      pageShown: (id, page) =>
-        page === LAST_PAGE ? shelf.backend().markBooks([id], "read") : null,
+      pageShown: (id, page) => {
+        if (page === LAST_PAGE) {
+          shelf.finishReading(id);
+        }
+        return null;
+      },
     },
   });
 
