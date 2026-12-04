@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import type { TestProject } from "vitest/node";
 
-import { ANDROID_TEST_APK, verifyTestApk } from "./android-apk.ts";
+import { ANDROID_TEST_APK, stageTestApk } from "./android-apk.ts";
 import {
   ALLOWED_PHYSICAL_SERIAL,
   attachedDevices,
@@ -51,13 +51,12 @@ async function saveDeviceLog(): Promise<void> {
   await writeFile(DEVICE_LOG, stdout);
 }
 
-export async function setup(
-  project: Pick<TestProject, "provide">,
-): Promise<() => Promise<void>> {
-  await verifyTestApk(ANDROID_TEST_APK);
-  const device = await chosenDevice();
+async function prepareDevice(
+  device: AttachedDevice,
+  apk: string,
+): Promise<void> {
   if (device.kind === "physical") {
-    await run("adb", ["-s", device.serial, "install", "-r", ANDROID_TEST_APK], {
+    await run("adb", ["-s", device.serial, "install", "-r", apk], {
       timeout: INSTALL_TIMEOUT_MS,
     });
     if (process.env.OMNILEAF_ANDROID_TEST_FRESH === "1") {
@@ -76,24 +75,46 @@ export async function setup(
       }
     }
   }
-  process.env.ANDROID_SERIAL = device.serial;
-  await clearDeviceLog();
-  const stopAppium = await startAppium([
-    "uiautomator2:chromedriver_autodownload",
-  ]);
-  project.provide("androidDeviceKind", device.kind);
-  project.provide("appUnderTest", {
-    server: APPIUM_URL.href,
-    capabilities: {
-      platformName: "Android",
-      "appium:automationName": "UiAutomator2",
-      ...appCapabilities(device, ANDROID_TEST_APK),
-      "appium:autoWebview": true,
-      "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
-    },
-  });
+}
+
+export async function setup(
+  project: Pick<TestProject, "provide">,
+  sourceApk = ANDROID_TEST_APK,
+): Promise<() => Promise<void>> {
+  const staged = await stageTestApk(sourceApk);
+  let stopAppium: (() => Promise<void>) | undefined;
+  try {
+    const device = await chosenDevice();
+    await prepareDevice(device, staged.path);
+    process.env.ANDROID_SERIAL = device.serial;
+    await clearDeviceLog();
+    stopAppium = await startAppium(["uiautomator2:chromedriver_autodownload"]);
+    project.provide("androidDeviceKind", device.kind);
+    project.provide("appUnderTest", {
+      server: APPIUM_URL.href,
+      capabilities: {
+        platformName: "Android",
+        "appium:automationName": "UiAutomator2",
+        ...appCapabilities(device, staged.path),
+        "appium:autoWebview": true,
+        "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
+      },
+    });
+  } catch (error) {
+    try {
+      await stopAppium?.();
+    } finally {
+      await staged.remove();
+    }
+    throw error;
+  }
+
   return async () => {
-    await stopAppium();
-    await saveDeviceLog();
+    try {
+      await stopAppium();
+      await saveDeviceLog();
+    } finally {
+      await staged.remove();
+    }
   };
 }

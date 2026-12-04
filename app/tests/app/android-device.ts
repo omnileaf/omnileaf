@@ -101,7 +101,12 @@ export function appCapabilities(
   };
   switch (device.kind) {
     case "emulator":
-      return { ...target, "appium:app": apk, "appium:enforceAppInstall": true };
+      return {
+        ...target,
+        "appium:app": apk,
+        "appium:enforceAppInstall": true,
+        "appium:noSign": true,
+      };
     case "physical":
       return {
         ...target,

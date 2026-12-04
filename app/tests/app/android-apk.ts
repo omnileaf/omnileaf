@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { chmod, copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -52,5 +53,30 @@ export async function verifyTestApk(apk: string): Promise<void> {
     throw new Error(
       `refusing Android test APK at ${apk}: expected ${ANDROID_APP_ID}, found ${packageId || "no package ID"}`,
     );
+  }
+}
+
+export async function stageTestApk(source: string): Promise<{
+  readonly path: string;
+  remove(): Promise<void>;
+}> {
+  const directory = await mkdtemp(join(tmpdir(), "omnileaf-test-apk-"));
+  const path = join(directory, "omnileaf-e2e.apk");
+  const remove = (): Promise<void> =>
+    rm(directory, { recursive: true, force: true });
+  try {
+    try {
+      await copyFile(source, path);
+      await chmod(path, 0o400);
+    } catch (cause) {
+      throw new Error(`can't stage the Android test APK at ${source}`, {
+        cause,
+      });
+    }
+    await verifyTestApk(path);
+    return { path, remove };
+  } catch (error) {
+    await remove();
+    throw error;
   }
 }

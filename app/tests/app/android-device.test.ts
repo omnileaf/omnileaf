@@ -114,6 +114,7 @@ test("pins an emulator's session to it and installs the build as before", () => 
     "appium:appPackage": "app.omnileaf.e2e",
     "appium:appActivity": "app.omnileaf.MainActivity",
     "appium:enforceAppInstall": true,
+    "appium:noSign": true,
   });
 });
 
