@@ -1,8 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { AdultContent } from "../../src/lib/ipc/bindings.ts";
+import {
+  DEFAULT_LIBRARY_VIEW,
+  type AdultContent,
+  type TextZoomPercent,
+} from "../../src/lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, fakeAppInfo, test } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
@@ -104,3 +108,55 @@ test.describe("on a phone", () => {
     await expect(showCover(page)).toContainText("Tap to show");
   });
 });
+
+test.describe(
+  "blurred Library covers at Android's font size",
+  { tag: "@native" },
+  () => {
+    const LARGE_FONT = 130;
+    const DEFAULT_FONT = 100;
+    let fonts: FakeChannel<TextZoomPercent> | undefined;
+
+    test.use({
+      backend: {
+        ...backendOn("android"),
+        libraryView: () => ({
+          ...DEFAULT_LIBRARY_VIEW,
+          fitsCoversToWidth: false,
+          coversPerRow: { ...DEFAULT_LIBRARY_VIEW.coversPerRow, phone: 2 },
+        }),
+        watchSystemFontScale: (channel) => {
+          fonts = channel;
+          return null;
+        },
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's font size");
+      fonts = undefined;
+    });
+
+    test("drops the reveal hint at large text and restores it when the font size goes back", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const cover = showCover(page);
+      const hint = cover.getByText("Tap to show");
+      await expect(hint).toBeVisible();
+      await expect.poll(() => fonts).toBeDefined();
+
+      await fonts?.send(LARGE_FONT);
+
+      await expect(hint).toBeHidden();
+      await expect(cover.getByText("18+")).toBeVisible();
+
+      await fonts?.send(DEFAULT_FONT);
+
+      await expect(hint).toBeVisible();
+      await cover.tap();
+      await expect(cover).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+    });
+  },
+);
