@@ -2,7 +2,10 @@ use rusqlite::Connection;
 
 use crate::{
     Error,
-    catalog::series_listing::{FilterParams, SeriesFilter, counted_conditions},
+    catalog::{
+        series_listing::{FilterParams, SeriesFilter, TagParams, counted_conditions},
+        staged_rows::snapshot,
+    },
 };
 
 const SERIES_WITH_BOOKS: &str = concat!(
@@ -12,7 +15,15 @@ const SERIES_WITH_BOOKS: &str = concat!(
 );
 
 pub fn series_count(connection: &Connection, filter: &SeriesFilter) -> Result<u32, Error> {
-    let params = FilterParams::of(filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    count_matching_series(connection, &FilterParams::of(filter, &tags))
+}
+
+pub(crate) fn count_matching_series(
+    connection: &Connection,
+    params: &FilterParams<'_>,
+) -> Result<u32, Error> {
     Ok(connection
         .prepare(SERIES_WITH_BOOKS)?
         .query_row(params.named().as_slice(), |row| row.get(0))?)

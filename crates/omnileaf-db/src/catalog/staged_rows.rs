@@ -8,7 +8,7 @@ use crate::{
         cursor::Position,
         gathering::stages_holding_matches,
         series_connection::note_connections,
-        series_listing::{FilterParams, SeriesFilter},
+        series_listing::{FilterParams, SeriesFilter, TagParams},
         series_page::SeriesSummary,
         stored_id::{stored_id, stored_optional_id},
     },
@@ -134,6 +134,7 @@ pub(crate) use summary_columns;
 pub(crate) struct Read<'c> {
     pub(crate) connection: &'c Connection,
     pub(crate) filter: &'c SeriesFilter,
+    pub(crate) tags: TagParams,
     pub(crate) limit: i64,
     pub(crate) bound: &'c [(&'static str, &'c dyn ToSql)],
 }
@@ -241,7 +242,7 @@ impl<P> Listing<P> {
     ) -> Result<Vec<(SeriesSummary, P)>, Error> {
         let _snapshot = snapshot(read.connection)?;
         let stages = stages_holding_matches(read.connection, read.filter)?;
-        let filter = FilterParams::with_stages(read.filter, stages);
+        let filter = FilterParams::with_stages(read.filter, stages, &read.tags);
         let mut params = filter.named().to_vec();
         params.push((":limit", &read.limit));
         params.extend_from_slice(read.bound);

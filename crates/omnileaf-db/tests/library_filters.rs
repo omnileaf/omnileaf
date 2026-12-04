@@ -9,14 +9,15 @@ mod support;
 use library_seed::{SeriesSeed, fingerprint, seed_library};
 use omnileaf_db::{
     Database, Error,
+    adult_content::AdultHiding,
     catalog::{
         Cursor, Inclusion, NewBook, NewSeries, PageRequest, PageSize, SeriesFilter, SeriesFormat,
-        SeriesListing, SeriesOrder, SeriesSort, add_book, remove_books_without_files, series_count,
-        series_page,
+        SeriesListing, SeriesOrder, SeriesSort, add_book, filter_choices,
+        remove_books_without_files, series_count, series_page,
     },
     store::{Clock, LatestKey, Store, Writer},
 };
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use proptest::{collection::vec, prelude::*};
 use support::{ScratchFolder, library_config};
 
@@ -714,6 +715,55 @@ async fn lists_and_counts_the_manga_and_the_comics_apart_and_no_book_yet() {
                 Vec::new()
             ],
             [2, 3]
+        )
+    );
+}
+
+#[tokio::test]
+async fn offers_one_tag_for_equivalent_file_and_personal_spellings() {
+    let library = Library::with("tag-spellings", &READING_STAGES[..5]).await;
+    tag_the_books(&library, TAGGED_BOOKS).await;
+    tag_the_books(
+        &library,
+        &[("Sample Series 03", "Volume 02", "ｈａｒｂｏｕｒ")],
+    )
+    .await;
+    library
+        .write(|writer| {
+            let tag = writer.create_tag("Harbour")?;
+            let personal = SeriesId::local("Sample Series 01").unwrap();
+            let other = SeriesId::local("Sample Series 05").unwrap();
+            writer.set_tag_members(tag, &[personal, other], true)
+        })
+        .await;
+
+    let choices = library
+        .store
+        .database()
+        .read(|connection| filter_choices(connection, AdultHiding::default()))
+        .await
+        .unwrap();
+    let pages = library
+        .pages(
+            SeriesListing {
+                sort: A_TO_Z,
+                filter: tagged(&["Harbour"]),
+            },
+            2,
+        )
+        .await;
+    let count = library.count(tagged(&["Harbour", "ｈａｒｂｏｕｒ"])).await;
+
+    assert_eq!(
+        (choices.tags, pages, count),
+        (
+            vec![
+                "Harbour".to_owned(),
+                "storms".to_owned(),
+                "trains".to_owned()
+            ],
+            vec![titles(&[1, 2]), titles(&[3, 5])],
+            4,
         )
     );
 }

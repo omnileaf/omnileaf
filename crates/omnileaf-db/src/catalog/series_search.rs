@@ -5,9 +5,9 @@ use crate::{
     catalog::{
         page::{Page, PageRequest},
         search_text::{Lookup, SearchText},
-        series_listing::{FilterParams, SeriesFilter, counted_conditions},
+        series_listing::{FilterParams, SeriesFilter, TagParams, counted_conditions},
         series_page::SeriesSummary,
-        staged_rows::{Listing, Read, TitlePlace, listing, title_place, title_rows},
+        staged_rows::{Listing, Read, TitlePlace, listing, snapshot, title_place, title_rows},
     },
 };
 
@@ -82,9 +82,11 @@ pub fn search_page(
 ) -> Result<Page<SeriesSummary>, Error> {
     let lookup = &search.text.0;
     let bound = lookup.bound();
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &search.filter,
+        tags: TagParams::read(connection, &search.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &bound,
     };
@@ -96,7 +98,9 @@ pub fn search_page(
 #[tracing::instrument(skip_all, fields(filter = ?search.filter))]
 pub fn search_count(connection: &Connection, search: &SeriesSearch) -> Result<u32, Error> {
     let lookup = &search.text.0;
-    let filter = FilterParams::of(&search.filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &search.filter)?;
+    let filter = FilterParams::of(&search.filter, &tags);
     let mut params = filter.named().to_vec();
     params.extend_from_slice(&lookup.bound());
     Ok(connection

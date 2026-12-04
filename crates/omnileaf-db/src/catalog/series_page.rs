@@ -8,8 +8,8 @@ use crate::{
         cursor::Position,
         gathering::{Gathering, Gatherings, gatherings},
         page::{Page, PageRequest},
-        series_listing::{SeriesListing, SeriesOrder, SortDirection},
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        series_listing::{SeriesListing, SeriesOrder, SortDirection, TagParams},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
         stored_id::stored_id,
         value_list::json_list,
     },
@@ -146,11 +146,14 @@ pub fn series_page(
     listing: &SeriesListing,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    let gathering = Gathering::of(connection, &listing.filter)?;
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &listing.filter)?;
+    let gathering = Gathering::of(connection, &listing.filter, &tags)?;
     let languages = json_list(&listing.filter.languages);
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags,
         limit: request.size.rows_to_fetch(),
         bound: match gathering {
             Gathering::FewInLanguages => &[(":language_list", &languages)],

@@ -8,7 +8,7 @@ use crate::{
         gathering::sorted_directions,
         page::{Page, PageRequest},
         series_listing::{
-            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection,
+            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection, TagParams,
             counted_conditions,
         },
         series_page::{
@@ -16,7 +16,7 @@ use crate::{
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
     },
 };
 
@@ -148,9 +148,11 @@ pub fn category_series_page(
 ) -> Result<Page<SeriesSummary>, Error> {
     let category_bytes = category.as_bytes();
     let bound: [(&'static str, &dyn ToSql); 1] = [(":category", &category_bytes)];
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags: TagParams::read(connection, &listing.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &bound,
     };
@@ -199,7 +201,9 @@ pub fn category_series_count(
     filter: &SeriesFilter,
 ) -> Result<u32, Error> {
     let category_bytes = category.as_bytes();
-    let filter = FilterParams::of(filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    let filter = FilterParams::of(filter, &tags);
     let mut params = filter.named().to_vec();
     params.push((":category", &category_bytes));
     Ok(connection

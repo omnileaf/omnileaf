@@ -1,3 +1,6 @@
+use std::collections::BTreeSet;
+
+use omnileaf_sync_proto::norm;
 use rusqlite::Connection;
 
 use crate::{
@@ -104,10 +107,13 @@ pub fn filter_choices(
             offered.push(format);
         }
     }
+    let mut offered_tags = BTreeSet::new();
+    let mut tags = names(connection, tags, hiding)?;
+    tags.retain(|tag| offered_tags.insert(norm(tag)));
     Ok(FilterChoices {
         formats: offered,
         languages: names(connection, languages, hiding)?,
-        tags: names(connection, tags, hiding)?,
+        tags,
         holds_rated_adult: connection.query_row(HOLDS_RATED_ADULT, [], |row| row.get(0))?,
         holds_marked_adult: connection.query_row(HOLDS_MARKED_ADULT, [], |row| row.get(0))?,
     })

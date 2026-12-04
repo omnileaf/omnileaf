@@ -3,7 +3,9 @@ use rusqlite::{Connection, ToSql, named_params};
 use crate::{
     Error,
     catalog::{
-        series_listing::{Inclusion, SeriesFilter, SeriesFormat, SortDirection, StageParams},
+        series_listing::{
+            Inclusion, SeriesFilter, SeriesFormat, SortDirection, StageParams, TagParams,
+        },
         series_page::Directions,
         staged_rows::Listing,
         value_list::json_list,
@@ -328,7 +330,11 @@ pub(crate) struct Gatherings<P> {
 }
 
 impl Gathering {
-    pub(crate) fn of(connection: &Connection, filter: &SeriesFilter) -> Result<Self, Error> {
+    pub(crate) fn of(
+        connection: &Connection,
+        filter: &SeriesFilter,
+        tags: &TagParams,
+    ) -> Result<Self, Error> {
         let stages = StageParams::of(filter);
         if let Some(before) = filter.last_read_before_ms
             && are_few(
@@ -365,9 +371,7 @@ impl Gathering {
         {
             return Ok(Self::FewInLanguages);
         }
-        if let Some(tags) = json_list(&filter.tags)
-            && tagged_are_few(connection, &tags)?
-        {
+        if tags.normalized.is_some() && tagged_are_few(connection, tags)? {
             return Ok(Self::FewTagged);
         }
         if filter.formats.contains(&SeriesFormat::Manga)
@@ -449,9 +453,9 @@ pub(crate) fn stages_holding_matches(
     })
 }
 
-fn tagged_are_few(connection: &Connection, tags: &str) -> Result<bool, Error> {
+fn tagged_are_few(connection: &Connection, tags: &TagParams) -> Result<bool, Error> {
     Ok(connection.prepare_cached(TAGGED_ARE_FEW)?.query_row(
-        named_params! { ":few": FEW_TAGGED_SERIES, ":tag_list": tags },
+        named_params! { ":few": FEW_TAGGED_SERIES, ":tag_list": tags.normalized, ":file_tags": tags.file_spellings },
         |row| row.get(0),
     )?)
 }
@@ -520,7 +524,8 @@ mod tests {
         }
 
         fn gathering(&self, filter: &SeriesFilter) -> Gathering {
-            Gathering::of(&self.connection, filter).unwrap()
+            let tags = TagParams::read(&self.connection, filter).unwrap();
+            Gathering::of(&self.connection, filter, &tags).unwrap()
         }
     }
 
