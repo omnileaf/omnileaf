@@ -124,18 +124,20 @@ test.describe("labelling series on an iPhone", { tag: "@native" }, () => {
   }) => {
     await openLabels(page);
 
-    const done = await sheet(page)
-      .getByRole("button", { name: "Done", exact: true })
-      .evaluate((button) => getComputedStyle(button).backgroundColor);
+    const chosen = sheet(page).getByRole("checkbox", { name: "Reading" });
+    await expect(chosen).toBeChecked();
+    const selectedFill = await chosen.evaluate(
+      (circle) => getComputedStyle(circle).backgroundColor,
+    );
+    const done = sheet(page).getByRole("button", { name: "Done", exact: true });
+    await expect(done).toBeEnabled();
+    await expect(done).toHaveCSS("background-color", selectedFill);
+    await expect(
+      sheet(page).getByRole("checkbox", { name: /^Manga/ }),
+    ).toHaveCSS("background-color", selectedFill);
     const ink = await page.evaluate(
       () => getComputedStyle(document.body).color,
     );
-    for (const name of ["Reading", /^Manga/]) {
-      await expect(sheet(page).getByRole("checkbox", { name })).toHaveCSS(
-        "background-color",
-        done,
-      );
-    }
     await expect(
       sheet(page).getByRole("button", { name: "Add Letters" }),
     ).toHaveCSS("color", ink);
