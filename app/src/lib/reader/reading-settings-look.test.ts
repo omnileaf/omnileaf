@@ -83,6 +83,7 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
 
 const TITLE_BELOW_SHEET_TOP = 48;
 const LIST_BELOW_TITLE = 16;
+const PREVIEW_HEIGHT_SHARE = 628 / 844;
 const FULLY_OPEN_TOP = 88;
 const SHORT_WINDOW = 200;
 
@@ -117,9 +118,13 @@ test("heads Android's sheet 48px below its top and starts the list 16px under th
   );
 });
 
-test("opens Android's sheet fully to 24px below the reader's top bar", async () => {
+test("opens Android's sheet partly over the page and expands to 24px below the reader's top bar", async () => {
   await openSheet("android");
 
+  await expect
+    .poll(() => dialog().getBoundingClientRect().height)
+    .toBeCloseTo(PHONE.height * PREVIEW_HEIGHT_SHARE, 0);
+  await page.getByRole("button", { name: "Expand sheet" }).click();
   await expect
     .poll(() => dialog().getBoundingClientRect().top)
     .toBeCloseTo(FULLY_OPEN_TOP, 0);
@@ -134,9 +139,10 @@ test("keeps the other platforms' sheet at 85% of the screen", async () => {
   );
 });
 
-test("never opens Android's sheet shorter than 85% of a short window", async () => {
+test("expands Android's sheet to at least 85% of a short window", async () => {
   await openSheet("android");
   await page.viewport(PHONE.width, SHORT_WINDOW);
+  await page.getByRole("button", { name: "Expand sheet" }).click();
 
   await expect
     .poll(() => dialog().getBoundingClientRect().height)

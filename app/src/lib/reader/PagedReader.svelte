@@ -18,6 +18,8 @@
     type SeriesNeighbour,
     type SwipeEdge,
   } from "#lib/ipc/bindings.ts";
+  import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
+  import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
@@ -579,6 +581,13 @@
     isJumpOpen = isOpen;
     holdControls(isOpen);
   }
+
+  $effect(() => {
+    if (isSettingsOpen && platform === "android" && chrome.isOnPhone) {
+      return watchBackGestureSteps(followOverlayBack);
+    }
+    return undefined;
+  });
 
   function openSettings(isOpen: boolean): void {
     if (isOpen) {

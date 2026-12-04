@@ -102,9 +102,12 @@
       to="main"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
+      peekBlockSize={sheet.peekBlockSizes?.[
+        reading.mode === "longStrip" ? "longStrip" : "paged"
+      ]}
       class={sheet.height}
     >
-      <div class={sheet.header}>
+      <div data-sheet-drag class={sheet.header}>
         {#if sheet.hasBadge}
           <span
             class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"

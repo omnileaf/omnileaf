@@ -13,6 +13,7 @@ export interface ReadingSettingsSheetLook {
   readonly height: string;
   readonly hasBadge: boolean;
   readonly hasDone: boolean;
+  readonly peekBlockSizes?: Readonly<Record<"paged" | "longStrip", string>>;
 }
 
 const TODAYS_LOOK: ReadingSettingsSheetLook = {
@@ -26,14 +27,21 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   hasDone: true,
 };
 
+const MIN_ANDROID_PEEK =
+  "calc(var(--native-spacing-sheet-handle-area) + var(--spacing-lg) + 2 * var(--native-spacing-target) + var(--spacing-sheet-bottom))";
+
 const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   backdrop: "clear",
-  header: "flex items-center px-lg pbe-lg",
+  header: "flex touch-none items-center px-lg pbe-lg",
   title:
     "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ANDROID_SHEET_INLINE,
   list: "",
   height: "max-block-native-reader-sheet",
+  peekBlockSizes: {
+    paged: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 628 / 844))`,
+    longStrip: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 452 / 844))`,
+  },
   hasBadge: false,
   hasDone: false,
 };
