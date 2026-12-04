@@ -68,7 +68,7 @@ struct Scanned {
     library: Library,
     router: ResourceRouter,
     clock: SteppedClock,
-    _comics: ScratchFolder,
+    comics: ScratchFolder,
     _home: ScratchFolder,
     _cache: ScratchFolder,
 }
@@ -101,7 +101,7 @@ impl Scanned {
             library,
             router,
             clock,
-            _comics: comics,
+            comics,
             _home: home,
             _cache: cache,
         };
@@ -441,8 +441,8 @@ async fn counts_each_visible_book_once_in_its_folder() {
     let scanned = Scanned::read_in_every_series("visible-folder-books").await;
     let folder = scanned.linked_folder().await;
     std::fs::copy(
-        scanned._comics.path().join(SHOWN).join("v01.cbz"),
-        scanned._comics.path().join(SHOWN).join("copy.cbz"),
+        scanned.comics.path().join(SHOWN).join("v01.cbz"),
+        scanned.comics.path().join(SHOWN).join("copy.cbz"),
     )
     .unwrap();
     scanned.library.rescan_folder(folder).await.unwrap();
