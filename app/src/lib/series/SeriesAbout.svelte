@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronDown, ChevronUp, Info, Pencil } from "@lucide/svelte";
-  import { type Snippet, tick } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
 
@@ -56,6 +56,11 @@
   import ComingSoonControl from "./ComingSoonControl.svelte";
   import SeriesActions from "./SeriesActions.svelte";
   import { SERIES_CONTROL } from "./series-control.ts";
+  import {
+    type DetailNumbering,
+    hasDetailNumbering,
+    readDetailNumbering,
+  } from "./detail-numbering.ts";
   import type { DetailEditing } from "#lib/screenshot-mode/name-editing.ts";
   import SeriesCredits from "./SeriesCredits.svelte";
   import SeriesDetailsList from "./SeriesDetailsList.svelte";
@@ -157,6 +162,38 @@
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
+  let readNumbers = $state.raw<{
+    readonly forSeries: SeriesOverview;
+    readonly numbers: DetailNumbering;
+  }>();
+  const numbering = $derived(
+    readNumbers?.forSeries === overview ? readNumbers.numbers : undefined,
+  );
+
+  $effect(() => {
+    const series = overview;
+    if (
+      !isAndroidPhone ||
+      !areDetailsOpen ||
+      !hasDetailNumbering(series) ||
+      untrack(
+        () =>
+          numbering?.volumes !== undefined && numbering.chapters !== undefined,
+      )
+    ) {
+      return;
+    }
+    let isHere = true;
+    void readDetailNumbering(series, () => isHere).then((numbers) => {
+      if (isHere) {
+        readNumbers = { forSeries: series, numbers };
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
+
   const folderLine: readonly [string, ...string[]] | undefined = $derived(
     overview.folder === null
       ? undefined
@@ -348,6 +385,7 @@
             creators={credited}
             {usesStandIns}
             {sourced}
+            {numbering}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}
           />

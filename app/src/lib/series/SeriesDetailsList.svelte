@@ -12,6 +12,12 @@
   import { roleName } from "./creator-role.ts";
   import CreatorNames from "./CreatorNames.svelte";
   import { creatorsByRole } from "./credits.ts";
+  import {
+    type DetailNumbering,
+    detailedChapters,
+    detailedVolumes,
+    hasDetailNumbering,
+  } from "./detail-numbering.ts";
   import { type SourceLine, sourceLine } from "./detail-source.ts";
 
   let {
@@ -19,6 +25,7 @@
     creators,
     usesStandIns,
     sourced,
+    numbering,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
@@ -26,6 +33,7 @@
     creators: readonly SeriesCreator[];
     usesStandIns: boolean;
     sourced?: SeriesDetails | undefined;
+    numbering?: DetailNumbering | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
   } = $props();
@@ -55,6 +63,20 @@
   );
   const yearSource = $derived(
     sourced?.year == null ? undefined : sourceLine(sourced.year.source, false),
+  );
+
+  const volumes = $derived(
+    detailedVolumes(numbering?.volumes, overview.missingVolumes),
+  );
+  const chapters = $derived(
+    detailedChapters(numbering?.chapters, overview.lastVolume),
+  );
+  const isLoadingNumbering = $derived(
+    numbering === undefined && hasDetailNumbering(overview),
+  );
+  const hasUnavailableNumbering = $derived(
+    numbering !== undefined &&
+      (numbering.volumes === undefined || numbering.chapters === undefined),
   );
 
   const SOURCE_ICON_SIZE = 14;
@@ -128,6 +150,18 @@
     {#if !isAndroidPhone}
       {@render yearRow()}
     {/if}
+    {#if isAndroidPhone && volumes !== undefined}
+      <div class={ROW}>
+        <dt class={TERM}>{m.series_section_volumes()}</dt>
+        <dd class={["wrap-anywhere", VALUE]}>{volumes}</dd>
+      </div>
+    {/if}
+    {#if isAndroidPhone && chapters !== undefined}
+      <div class={ROW}>
+        <dt class={TERM}>{m.series_section_chapters()}</dt>
+        <dd class={["wrap-anywhere", VALUE]}>{chapters}</dd>
+      </div>
+    {/if}
     {#if overview.format !== null}
       <div class={ROW}>
         <dt class={TERM}>{m.series_detail_format()}</dt>
@@ -135,4 +169,14 @@
       </div>
     {/if}
   </dl>
+  {#if isAndroidPhone && (isLoadingNumbering || hasUnavailableNumbering)}
+    <p
+      class="ps-native-row-start pe-native-row-end text-native-row-subtitle text-muted"
+      role="status"
+    >
+      {isLoadingNumbering
+        ? m.series_detail_numbering_loading()
+        : m.series_detail_numbering_failed()}
+    </p>
+  {/if}
 </div>
