@@ -102,7 +102,7 @@
       to="main"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      peekBlockSize={sheet.peekBlockSizes?.[
+      stops={sheet.stops?.[
         reading.mode === "longStrip" ? "longStrip" : "paged"
       ]}
       class={sheet.height}

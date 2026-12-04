@@ -19,6 +19,7 @@
     type SheetBackdrop,
     type SheetGround,
     type SheetHeight,
+    type SheetStops,
     sheetLook,
   } from "./sheet.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
@@ -31,7 +32,7 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
-    peekBlockSize,
+    stops,
     onOpenAutoFocus,
     children,
     ...restProps
@@ -41,7 +42,7 @@
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
-    peekBlockSize?: string | undefined;
+    stops?: SheetStops | undefined;
     children: Snippet;
   } = $props();
 
@@ -56,11 +57,23 @@
   );
   let handle = $state<HTMLElement | null>(null);
   let isExpanded = $state(false);
-  const hasTwoStops = $derived(isAndroidPhone && peekBlockSize !== undefined);
-  const canExpand = $derived(hasTwoStops && !isExpanded);
+  let stopGap = $state<DOMRectReadOnly>();
+  const stopSizes = $derived.by(() => {
+    if (!isAndroidPhone || stops === undefined) {
+      return undefined;
+    }
+    const full = `min(100dvh, ${stops.full})`;
+    const peek = `min(${full}, ${stops.peek})`;
+    return { full, peek };
+  });
+  const canExpand = $derived(
+    stopSizes !== undefined && !isExpanded && (stopGap?.height ?? 0) > 0,
+  );
 
   function expand(): void {
-    isExpanded = true;
+    if (canExpand) {
+      isExpanded = true;
+    }
   }
   const handleControl = $derived(
     isAndroidPhone
@@ -72,7 +85,7 @@
             HANDLE,
             look.handle,
             "native-target focus-visible:focus-ring",
-            hasTwoStops && "touch-none",
+            stopSizes !== undefined && "touch-none",
           ),
         }
       : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
@@ -84,17 +97,18 @@
   const back = new SheetBackPreview(() => ref);
 
   const growsWithDrag = $derived(canExpand && drag.offset < 0);
-  const restingSize = $derived(
-    (canExpand ? peekBlockSize : undefined) ?? "100dvh",
-  );
-  const blockSize = $derived(
-    growsWithDrag
-      ? `calc(${restingSize} + ${String(-drag.offset)}px)`
-      : restingSize,
-  );
+  const blockSize = $derived.by(() => {
+    if (stopSizes === undefined) {
+      return undefined;
+    }
+    if (growsWithDrag) {
+      return `min(${stopSizes.full}, calc(${stopSizes.peek} + ${String(-drag.offset)}px))`;
+    }
+    return isExpanded ? stopSizes.full : stopSizes.peek;
+  });
   const style = $derived(
     [
-      hasTwoStops ? `block-size: ${blockSize}` : undefined,
+      blockSize === undefined ? undefined : `block-size: ${blockSize}`,
       drag.isDragging && !growsWithDrag
         ? `translate: 0 ${String(drag.offset)}px`
         : undefined,
@@ -134,14 +148,20 @@
     if (sheet === undefined || back.phase !== undefined) {
       return;
     }
-    if (
-      hasTwoStops &&
-      (!(event.target instanceof Element) ||
-        event.target.closest("[data-sheet-handle], [data-sheet-drag]") === null)
-    ) {
+    if (stopSizes === undefined) {
+      drag.pressed(event, sheet, "dismiss");
       return;
     }
-    drag.pressed(event, sheet, canExpand);
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-sheet-handle], [data-sheet-drag]") !== null
+    ) {
+      drag.pressed(
+        event,
+        sheet,
+        canExpand ? "handle-expand" : "handle-dismiss",
+      );
+    }
   }
 
   function move(event: PointerEvent): void {
@@ -159,7 +179,7 @@
       look.scrim,
       look.backdrops[backdrop],
       !drag.isDragging && "fade-motion",
-      hasTwoStops && "touch-none",
+      stopSizes !== undefined && "touch-none",
     )}
     style={drag.isDragging
       ? `opacity: ${String(drag.backdropOpacity)}`
@@ -173,14 +193,14 @@
     data-back={back.phase}
     class={cn(
       "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
-      hasTwoStops ? "touch-auto" : "touch-none",
+      stopSizes !== undefined ? "touch-auto" : "touch-none",
       look.surface,
       look.grounds[ground],
       look.heights[height],
       !drag.isDragging &&
         "motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
       !drag.isDragging &&
-        (hasTwoStops
+        (stopSizes !== undefined
           ? "motion-sheets:transition-sheet-stop"
           : "motion-sheets:transition-transform"),
       className,
@@ -202,6 +222,14 @@
     onOpenAutoFocus={focusFirstControl}
     {...restProps}
   >
+    {#if stopSizes !== undefined}
+      <span
+        aria-hidden="true"
+        class="pointer-events-none invisible absolute inset-bs-none"
+        style:block-size={`calc(${stopSizes.full} - ${stopSizes.peek})`}
+        bind:contentRect={stopGap}
+      ></span>
+    {/if}
     <svelte:element
       this={isAndroidPhone ? "button" : "span"}
       bind:this={handle}

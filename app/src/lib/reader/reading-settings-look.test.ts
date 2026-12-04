@@ -139,12 +139,14 @@ test("keeps the other platforms' sheet at 85% of the screen", async () => {
   );
 });
 
-test("expands Android's sheet to at least 85% of a short window", async () => {
+test("offers Close when Android's sheet already fills 85% of a short window", async () => {
   await openSheet("android");
   await page.viewport(PHONE.width, SHORT_WINDOW);
-  await page.getByRole("button", { name: "Expand sheet" }).click();
 
   await expect
     .poll(() => dialog().getBoundingClientRect().height)
     .toBeCloseTo(SHORT_WINDOW * 0.85, 0);
+  await expect
+    .element(page.getByRole("button", { name: "Close", exact: true }))
+    .toBeVisible();
 });

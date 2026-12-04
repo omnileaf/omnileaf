@@ -1,4 +1,7 @@
-import type { SheetBackdrop } from "#lib/components/ui/drawer/sheet.ts";
+import type {
+  SheetBackdrop,
+  SheetStops,
+} from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
@@ -10,10 +13,10 @@ export interface ReadingSettingsSheetLook {
   readonly title: string;
   readonly body: string;
   readonly list: string;
-  readonly height: string;
+  readonly height?: string;
   readonly hasBadge: boolean;
   readonly hasDone: boolean;
-  readonly peekBlockSizes?: Readonly<Record<"paged" | "longStrip", string>>;
+  readonly stops?: Readonly<Record<"paged" | "longStrip", SheetStops>>;
 }
 
 const TODAYS_LOOK: ReadingSettingsSheetLook = {
@@ -29,6 +32,7 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
 
 const MIN_ANDROID_PEEK =
   "calc(var(--native-spacing-sheet-handle-area) + var(--spacing-lg) + 2 * var(--native-spacing-target) + var(--spacing-sheet-bottom))";
+const FULL_ANDROID_SHEET = "var(--native-spacing-reader-sheet)";
 
 const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   backdrop: "clear",
@@ -37,10 +41,15 @@ const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
     "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ANDROID_SHEET_INLINE,
   list: "",
-  height: "max-block-native-reader-sheet",
-  peekBlockSizes: {
-    paged: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 628 / 844))`,
-    longStrip: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 452 / 844))`,
+  stops: {
+    paged: {
+      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 628 / 844))`,
+      full: FULL_ANDROID_SHEET,
+    },
+    longStrip: {
+      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 452 / 844))`,
+      full: FULL_ANDROID_SHEET,
+    },
   },
   hasBadge: false,
   hasDone: false,

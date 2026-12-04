@@ -5,9 +5,11 @@ import {
   sheetOffset,
 } from "./drag";
 
+type SheetGesture = "dismiss" | "handle-dismiss" | "handle-expand";
+
 interface Press {
   readonly pointerId: number;
-  readonly canExpand: boolean;
+  readonly gesture: SheetGesture;
   readonly x: number;
   readonly y: number;
   readonly atMs: number;
@@ -31,18 +33,25 @@ export class SheetDrag {
     return backdropOpacity(this.offset, this.#sheetHeight);
   }
 
-  pressed(event: PointerEvent, sheet: HTMLElement, canExpand: boolean): void {
+  pressed(
+    event: PointerEvent,
+    sheet: HTMLElement,
+    gesture: SheetGesture,
+  ): void {
     if (!event.isPrimary || event.button !== PRIMARY_BUTTON) {
       return;
     }
     this.#press = {
       pointerId: event.pointerId,
-      canExpand,
+      gesture,
       x: event.clientX,
       y: event.clientY,
       atMs: performance.now(),
     };
     this.#sheetHeight = sheet.getBoundingClientRect().height;
+    if (gesture !== "dismiss" && event.target instanceof Element) {
+      event.target.setPointerCapture(event.pointerId);
+    }
   }
 
   moved(event: PointerEvent, sheet: HTMLElement): void {
@@ -55,6 +64,9 @@ export class SheetDrag {
       const start = dragStartFrom(travel, event.pointerType);
       if (start === "abandoned") {
         this.#press = undefined;
+        if (press.gesture !== "dismiss" && event.target instanceof Element) {
+          event.target.releasePointerCapture(event.pointerId);
+        }
       }
       if (start !== "dragging") {
         return;
@@ -62,7 +74,8 @@ export class SheetDrag {
       this.isDragging = true;
       sheet.setPointerCapture(event.pointerId);
     }
-    this.offset = press.canExpand ? travel.y : sheetOffset(travel.y);
+    this.offset =
+      press.gesture === "handle-expand" ? travel.y : sheetOffset(travel.y);
   }
 
   released(event: PointerEvent): void {
@@ -70,7 +83,8 @@ export class SheetDrag {
     if (press?.pointerId !== event.pointerId) {
       return;
     }
-    const isExpanding = press.canExpand && this.offset <= -EXPAND_TRAVEL_PX;
+    const isExpanding =
+      press.gesture === "handle-expand" && this.offset <= -EXPAND_TRAVEL_PX;
     const isClosing = isDismissed({
       offset: this.offset,
       sheetHeight: this.#sheetHeight,

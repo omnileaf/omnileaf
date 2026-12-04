@@ -6,6 +6,11 @@ export type SheetBackdrop = "dimmed" | "clear";
 
 export type SheetGround = "plain" | "grouped";
 
+export interface SheetStops {
+  readonly peek: string;
+  readonly full: string;
+}
+
 export interface SheetLook {
   readonly scrim: string;
   readonly surface: string;

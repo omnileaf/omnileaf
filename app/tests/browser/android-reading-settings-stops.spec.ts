@@ -5,11 +5,13 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
   test,
   tokenColour,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -106,6 +108,23 @@ test.describe(
         await expectTop(sheet, PAGED_TOP + 180);
         await closeFromPeek.release();
         await expect(sheet).toBeHidden();
+      });
+
+      test("owns a mouse drag that crosses the sheet edge in a single move", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const sheet = await openSettings(page);
+        const handle = await boxOf(sheet.locator("[data-sheet-handle]"));
+        const x = handle.x + handle.width / 2;
+        const y = handle.y + handle.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, PAGED_TOP - 64);
+        await page.mouse.up();
+        await page.mouse.move(x, PAGED_TOP + 80);
+        await framesPassed(page);
+        expect((await boxOf(sheet)).y).toBeCloseTo(FULL_TOP, 0);
       });
 
       test("previews a setting and consumes a trusted tap over the forward zone", async ({
@@ -225,6 +244,7 @@ test.describe(
       test("opens at the strip stop, consumes a tap and can expand after reopening", async ({
         page,
       }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
         await openLongStrip(page);
         const strip = page.locator("[data-strip]");
         await strip.evaluate((node) => {
@@ -239,14 +259,21 @@ test.describe(
           '[data-tap-zones] button[aria-label="Scroll up"]',
         );
         const zone = await boxOf(upZone);
-        await page.touchscreen.tap(
-          zone.x + zone.width / 2,
-          zone.y + zone.height / 2,
-        );
+        const x = zone.x + zone.width / 2;
+        const y = zone.y + zone.height / 2;
+        expect(y).toBeLessThan((await boxOf(sheet)).y);
+        await page.touchscreen.tap(x, y);
         await expect(sheet).toBeHidden();
         await expect(settingsButton(page)).toBeFocused();
+        await expect(page.locator("[data-dialog-overlay]")).toHaveCount(0);
         expect(await strip.evaluate((node) => node.scrollTop)).toBe(position);
 
+        await page.touchscreen.tap(x, y);
+        await expect
+          .poll(() => strip.evaluate((node) => node.scrollTop))
+          .toBeLessThan(position);
+
+        await page.getByRole("button", { name: "Show the controls" }).tap();
         await expectTop(await openSettings(page), STRIP_TOP);
         const finger = await dragHandle(page, sheet, -170);
         await expectTop(sheet, STRIP_TOP - 170);
@@ -262,12 +289,20 @@ test.describe(
         await openLongStrip(page);
         const sheet = await openSettings(page);
         await page.setViewportSize({ width: 568, height: 320 });
+        const expectedFullHeight = 320 * 0.85;
+        await expect
+          .poll(async () => (await boxOf(sheet)).height)
+          .toBeLessThan(expectedFullHeight);
+        const peekHeight = (await boxOf(sheet)).height;
         const expand = sheet.getByRole("button", { name: "Expand sheet" });
         await expand.focus();
         await page.keyboard.press("Enter");
         await expect(
           sheet.getByRole("button", { name: "Close", exact: true }),
         ).toBeFocused();
+        const fullHeight = (await boxOf(sheet)).height;
+        expect(fullHeight).toBeGreaterThan(peekHeight);
+        expect(fullHeight).toBeCloseTo(expectedFullHeight, 0);
         expect(
           await sheet.evaluate((node) => node.getAnimations().length),
         ).toBe(0);
@@ -290,6 +325,30 @@ test.describe(
         const last = sheet.getByRole("switch", { name: "Skip Up next" });
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport({ ratio: 1 });
+      });
+
+      test("offers Close as soon as the stops coincide and updates after the viewport or text size changes", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await openLongStrip(page);
+        await page.setViewportSize({ width: 568, height: 200 });
+        const sheet = await openSettings(page);
+        const close = sheet.getByRole("button", { name: "Close", exact: true });
+        const expand = sheet.getByRole("button", { name: "Expand sheet" });
+        expect((await boxOf(sheet)).height).toBeCloseTo(170, 0);
+        await expect(close).toBeVisible();
+
+        await page.setViewportSize({ width: 568, height: 250 });
+        await expect(expand).toBeVisible();
+        await zoomTextLikeAndroid(page, LARGEST_TEXT_SCALE);
+        await expect(close).toBeVisible();
+        await zoomTextLikeAndroid(page, 1);
+        await expect(expand).toBeVisible();
+        await page.setViewportSize({ width: 568, height: 200 });
+        await expect(close).toBeVisible();
+        await close.press("Enter");
+        await expect(sheet).toBeHidden();
       });
     });
   },
