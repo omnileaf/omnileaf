@@ -1,11 +1,7 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { describeOnEmulator } from "./app-session.ts";
-import {
-  addSampleLibraryFromFiles,
-  putSampleLibraryOnTheDevice,
-  removeSampleLibraryFromTheDevice,
-} from "./files-sample-library.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { chooseOnTheIcon } from "./icon-action-intent.ts";
 import { followRestartedApp } from "./restarted-app.ts";
 import {
@@ -15,18 +11,12 @@ import {
 } from "./sample-book.ts";
 import { ELEMENT_TIMEOUT_MS, xpath } from "./webdriver.ts";
 
-const SETUP_TIMEOUT_MS = 180_000;
 const SAVED_PAGE = 3;
 const BACK_KEY = 4;
 const LIBRARY_HEADING = xpath("//main//h1[normalize-space()='Library']");
 
 describeOnEmulator("continue reading shortcut", (appSession) => {
-  beforeAll(async () => {
-    await putSampleLibraryOnTheDevice();
-    await addSampleLibraryFromFiles(appSession());
-  }, SETUP_TIMEOUT_MS);
-
-  afterAll(removeSampleLibraryFromTheDevice);
+  useSampleLibraryFromFiles(appSession);
 
   test("Continue reading on the icon opens the book last read at its saved page", async () => {
     await readSampleBookToPage(appSession(), SAVED_PAGE);
