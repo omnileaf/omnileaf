@@ -461,6 +461,29 @@ test("sums up each series by its year, the books in each section, the volumes it
   ]);
 });
 
+test("includes the held ranges in the same overview that names missing volumes", async () => {
+  const { backend } = backendFor();
+
+  await expect(
+    backend.seriesOverview(sampleSeriesId(4)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [{ first: 1, last: 8 }], moreRanges: 0 },
+      looseChapters: { ranges: [], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+  await expect(
+    backend.seriesOverview(sampleSeriesId(11)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [], moreRanges: 0 },
+      looseChapters: { ranges: [{ first: 1, last: 154 }], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+});
+
 test("lists each series book with its own cover, and none for a book whose file is missing", async () => {
   const { backend } = backendFor();
 

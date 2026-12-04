@@ -41,6 +41,7 @@ import {
   lastVolume,
   missingVolumes,
   numberingOf,
+  numberingSummary,
   sectionsOf,
   volumeCountOf,
   volumesReadOf,
@@ -2099,11 +2100,11 @@ export function sampleBackend(
     seriesOverview: async (id) => {
       await seriesReady();
       const series = seriesWith(id);
-      const numberings = booksOf(series).map((book) => numberingOf(book.title));
       const readNumberings = booksOf(series).map((book) => ({
         numbering: numberingOf(book.title),
         isRead: isRead(book),
       }));
+      const numberings = readNumberings.map(({ numbering }) => numbering);
       return {
         id,
         title: titleOf(series),
@@ -2111,6 +2112,7 @@ export function sampleBackend(
         sections: sectionsOf(readNumberings),
         volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
+        numbering: numberingSummary(numberings),
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
         readCount: booksOf(series).filter(isRead).length,

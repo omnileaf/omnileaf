@@ -1,3 +1,5 @@
+import { numberingSummary } from "../../src/lib/sample-library/sample-numbers.ts";
+
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND } from "./fixtures.ts";
 import {
@@ -190,6 +192,7 @@ export class SectionShelf {
           sections: this.#sections(),
           volumesRead: this.#volumesRead(),
           missingVolumes: [...this.#missing],
+          numbering: numberingSummary(this.#books),
           lastVolume: this.#lastVolume(),
         };
       },
