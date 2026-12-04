@@ -6,12 +6,15 @@ import {
 } from "./drag";
 
 interface Press {
+  readonly pointerId: number;
+  readonly canExpand: boolean;
   readonly x: number;
   readonly y: number;
   readonly atMs: number;
 }
 
 const PRIMARY_BUTTON = 0;
+const EXPAND_TRAVEL_PX = 32;
 
 export class SheetDrag {
   offset = $state(0);
@@ -19,17 +22,22 @@ export class SheetDrag {
   #sheetHeight = $state(1);
   #press: Press | undefined;
 
-  constructor(private readonly onDismiss: () => void) {}
+  constructor(
+    private readonly onDismiss: () => void,
+    private readonly onExpand: () => void,
+  ) {}
 
   get backdropOpacity(): number {
     return backdropOpacity(this.offset, this.#sheetHeight);
   }
 
-  pressed(event: PointerEvent, sheet: HTMLElement): void {
+  pressed(event: PointerEvent, sheet: HTMLElement, canExpand: boolean): void {
     if (!event.isPrimary || event.button !== PRIMARY_BUTTON) {
       return;
     }
     this.#press = {
+      pointerId: event.pointerId,
+      canExpand,
       x: event.clientX,
       y: event.clientY,
       atMs: performance.now(),
@@ -39,7 +47,7 @@ export class SheetDrag {
 
   moved(event: PointerEvent, sheet: HTMLElement): void {
     const press = this.#press;
-    if (press === undefined) {
+    if (press?.pointerId !== event.pointerId) {
       return;
     }
     const travel = { x: event.clientX - press.x, y: event.clientY - press.y };
@@ -54,15 +62,15 @@ export class SheetDrag {
       this.isDragging = true;
       sheet.setPointerCapture(event.pointerId);
     }
-    this.offset = sheetOffset(travel.y);
+    this.offset = press.canExpand ? travel.y : sheetOffset(travel.y);
   }
 
-  released(): void {
+  released(event: PointerEvent): void {
     const press = this.#press;
-    this.#press = undefined;
-    if (press === undefined || !this.isDragging) {
+    if (press?.pointerId !== event.pointerId) {
       return;
     }
+    const isExpanding = press.canExpand && this.offset <= -EXPAND_TRAVEL_PX;
     const isClosing = isDismissed({
       offset: this.offset,
       sheetHeight: this.#sheetHeight,
@@ -71,10 +79,15 @@ export class SheetDrag {
     this.cancelled();
     if (isClosing) {
       this.onDismiss();
+    } else if (isExpanding) {
+      this.onExpand();
     }
   }
 
-  cancelled(): void {
+  cancelled(event?: PointerEvent): void {
+    if (event !== undefined && event.pointerId !== this.#press?.pointerId) {
+      return;
+    }
     this.#press = undefined;
     this.isDragging = false;
     this.offset = 0;

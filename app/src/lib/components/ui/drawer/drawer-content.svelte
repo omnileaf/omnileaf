@@ -31,6 +31,7 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
+    peekBlockSize,
     onOpenAutoFocus,
     children,
     ...restProps
@@ -40,6 +41,7 @@
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
+    peekBlockSize?: string | undefined;
     children: Snippet;
   } = $props();
 
@@ -53,16 +55,24 @@
     phoneOf(platform, width.current) === "android",
   );
   let handle = $state<HTMLElement | null>(null);
+  let isExpanded = $state(false);
+  const hasTwoStops = $derived(isAndroidPhone && peekBlockSize !== undefined);
+  const canExpand = $derived(hasTwoStops && !isExpanded);
+
+  function expand(): void {
+    isExpanded = true;
+  }
   const handleControl = $derived(
     isAndroidPhone
       ? {
           type: "button",
-          "aria-label": m.sheet_close(),
-          onclick: onDismiss,
+          "aria-label": canExpand ? m.sheet_expand() : m.sheet_close(),
+          onclick: canExpand ? expand : onDismiss,
           class: cn(
             HANDLE,
             look.handle,
             "native-target focus-visible:focus-ring",
+            hasTwoStops && "touch-none",
           ),
         }
       : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
@@ -70,12 +80,24 @@
 
   const drag = new SheetDrag(() => {
     onDismiss();
-  });
+  }, expand);
   const back = new SheetBackPreview(() => ref);
 
+  const growsWithDrag = $derived(canExpand && drag.offset < 0);
+  const restingSize = $derived(
+    (canExpand ? peekBlockSize : undefined) ?? "100dvh",
+  );
+  const blockSize = $derived(
+    growsWithDrag
+      ? `calc(${restingSize} + ${String(-drag.offset)}px)`
+      : restingSize,
+  );
   const style = $derived(
     [
-      drag.isDragging ? `translate: 0 ${String(drag.offset)}px` : undefined,
+      hasTwoStops ? `block-size: ${blockSize}` : undefined,
+      drag.isDragging && !growsWithDrag
+        ? `translate: 0 ${String(drag.offset)}px`
+        : undefined,
       back.style,
     ]
       .filter((part) => part !== undefined)
@@ -83,6 +105,8 @@
   );
 
   function focusFirstControl(event: Event): void {
+    isExpanded = false;
+    drag.cancelled();
     onOpenAutoFocus?.(event);
     if (!isAndroidPhone || event.defaultPrevented) {
       return;
@@ -107,9 +131,17 @@
 
   function press(event: PointerEvent): void {
     const sheet = sheetOf(event);
-    if (sheet !== undefined) {
-      drag.pressed(event, sheet);
+    if (sheet === undefined || back.phase !== undefined) {
+      return;
     }
+    if (
+      hasTwoStops &&
+      (!(event.target instanceof Element) ||
+        event.target.closest("[data-sheet-handle], [data-sheet-drag]") === null)
+    ) {
+      return;
+    }
+    drag.pressed(event, sheet, canExpand);
   }
 
   function move(event: PointerEvent): void {
@@ -127,6 +159,7 @@
       look.scrim,
       look.backdrops[backdrop],
       !drag.isDragging && "fade-motion",
+      hasTwoStops && "touch-none",
     )}
     style={drag.isDragging
       ? `opacity: ${String(drag.backdropOpacity)}`
@@ -139,22 +172,32 @@
     {@attach closesOnBackFollowedBy(back)}
     data-back={back.phase}
     class={cn(
-      "fixed inset-none z-dialog mbs-auto flex touch-none flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+      hasTwoStops ? "touch-auto" : "touch-none",
       look.surface,
       look.grounds[ground],
       look.heights[height],
       !drag.isDragging &&
-        "motion-sheets:transition-transform motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
+        "motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
+      !drag.isDragging &&
+        (hasTwoStops
+          ? "motion-sheets:transition-sheet-stop"
+          : "motion-sheets:transition-transform"),
       className,
     )}
     {style}
     onpointerdown={press}
     onpointermove={move}
-    onpointerup={() => {
-      drag.released();
+    onpointerup={(event) => {
+      drag.released(event);
     }}
-    onpointercancel={() => {
-      drag.cancelled();
+    onpointercancel={(event) => {
+      drag.cancelled(event);
+    }}
+    onlostpointercapture={(event) => {
+      if (event.target === event.currentTarget) {
+        drag.cancelled(event);
+      }
     }}
     onOpenAutoFocus={focusFirstControl}
     {...restProps}

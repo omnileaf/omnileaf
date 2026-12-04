@@ -2160,6 +2160,10 @@
   }
 }
 
+@utility transition-sheet-stop {
+  transition-property: transform, translate, scale, rotate, block-size;
+}
+
 @utility fade-motion {
   @variant motion-sheets {
     transition-property: opacity;
