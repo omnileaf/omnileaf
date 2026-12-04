@@ -303,12 +303,15 @@ pub(crate) fn ready_android(
     })
 }
 
-pub(crate) fn session_env(kind: Kind, serial: &str) -> Vec<(&'static str, String)> {
+pub(crate) fn session_env(kind: Kind, serial: &str, fresh: bool) -> Vec<(&'static str, String)> {
     let allowance =
         (kind == Kind::AndroidDevice).then(|| (ALLOWED_PHYSICAL_SERIAL, serial.to_owned()));
     allowance
         .into_iter()
-        .chain([(ANDROID_SERIAL, serial.to_owned())])
+        .chain([
+            (ANDROID_SERIAL, serial.to_owned()),
+            (ANDROID_TEST_FRESH, if fresh { "1" } else { "0" }.to_owned()),
+        ])
         .collect()
 }
 
@@ -760,17 +763,27 @@ mod tests {
     }
 
     #[test]
-    fn hands_the_serial_to_the_tests_and_the_allowance_only_for_a_phone() {
-        let emulator = session_env(Kind::AndroidEmulator, "emulator-5554");
-        let phone = session_env(Kind::AndroidDevice, SERIAL);
+    fn forwards_serial_and_fresh_mode_and_limits_the_allowance_to_a_phone() {
+        let emulator = session_env(Kind::AndroidEmulator, "emulator-5554", false);
+        let phone = session_env(Kind::AndroidDevice, SERIAL, false);
+        let fresh_phone = session_env(Kind::AndroidDevice, SERIAL, true);
 
         assert_eq!(
-            (emulator, phone),
+            (emulator, phone, fresh_phone),
             (
-                vec![(ANDROID_SERIAL, "emulator-5554".to_owned())],
+                vec![
+                    (ANDROID_SERIAL, "emulator-5554".to_owned()),
+                    (ANDROID_TEST_FRESH, "0".to_owned()),
+                ],
                 vec![
                     (ALLOWED_PHYSICAL_SERIAL, SERIAL.to_owned()),
-                    (ANDROID_SERIAL, SERIAL.to_owned())
+                    (ANDROID_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_TEST_FRESH, "0".to_owned()),
+                ],
+                vec![
+                    (ALLOWED_PHYSICAL_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_TEST_FRESH, "1".to_owned()),
                 ]
             )
         );

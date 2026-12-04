@@ -448,16 +448,8 @@ fn ready_for_android_tests(
     let device = test_device::ready_android(&process, &toolchain, chosen, physical, fresh)?;
     let root = workspace::root();
     test_device::build_android_app(&root, device.target)?;
-    let process = test_device::session_env(device.kind, &device.serial)
-        .into_iter()
-        .fold(process, |process, (key, value)| {
-            process.with_step_env(key, value)
-        });
     Ok(process
-        .with_step_env(
-            test_device::ANDROID_TEST_FRESH,
-            if fresh { "1" } else { "0" },
-        )
+        .with_step_envs(test_device::session_env(device.kind, &device.serial, fresh))
         .with_step_env(android::ANDROID_HOME, toolchain.sdk)
         .with_step_env(android::LINT_CC, compilers.cc)
         .with_step_env(android::LINT_AR, compilers.ar))

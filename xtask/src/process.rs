@@ -39,6 +39,15 @@ impl Process {
         self
     }
 
+    pub(crate) fn with_step_envs(
+        self,
+        entries: impl IntoIterator<Item = (&'static str, String)>,
+    ) -> Self {
+        entries.into_iter().fold(self, |process, (key, value)| {
+            process.with_step_env(key, value)
+        })
+    }
+
     pub(crate) fn with_test_partition(mut self, partition: Option<String>) -> Self {
         self.test_partition = partition;
         self
@@ -223,6 +232,30 @@ mod tests {
                 .file_name()
                 .is_some_and(|name| name.eq_ignore_ascii_case(wrapper))
         );
+    }
+
+    #[test]
+    fn forwards_fresh_mode_to_the_android_test_command() {
+        use crate::{devices::Kind, test_device};
+
+        let step = check::STEPS
+            .iter()
+            .find(|step| step.name == "android tests")
+            .unwrap();
+
+        for (fresh, expected) in [(false, "0"), (true, "1")] {
+            let process = Process::in_workspace().with_step_envs(test_device::session_env(
+                Kind::AndroidDevice,
+                "test-serial",
+                fresh,
+            ));
+            let command = process.command(step);
+            let forwarded = command
+                .get_envs()
+                .find(|(key, _)| *key == test_device::ANDROID_TEST_FRESH)
+                .and_then(|(_, value)| value);
+            assert_eq!(forwarded, Some(OsStr::new(expected)));
+        }
     }
 
     #[test]
