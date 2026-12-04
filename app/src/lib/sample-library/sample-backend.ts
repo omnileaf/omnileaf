@@ -2100,6 +2100,7 @@ export function sampleBackend(
     seriesOverview: async (id) => {
       await seriesReady();
       const series = seriesWith(id);
+      const edits = detailEdits.get(series.number);
       const readNumberings = booksOf(series).map((book) => ({
         numbering: numberingOf(book.title),
         isRead: isRead(book),
@@ -2109,6 +2110,16 @@ export function sampleBackend(
         id,
         title: titleOf(series),
         year: yearOf(series),
+        detailSources: {
+          title: edits?.title == null ? "folderName" : "edited",
+          year: "files",
+          creators:
+            edits?.people == null
+              ? series.creators.length === 0
+                ? null
+                : "files"
+              : "edited",
+        },
         sections: sectionsOf(readNumberings),
         volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
@@ -2128,8 +2139,7 @@ export function sampleBackend(
           ...creator,
           seriesCount: seriesBy(creator.name).length,
         })),
-        summary:
-          detailEdits.get(series.number)?.summary ?? series.summary ?? null,
+        summary: edits?.summary ?? series.summary ?? null,
         tags: [...tagsOf(series)],
         secondsLeft: secondsLeftIn(series),
         related: series.related
