@@ -14,9 +14,9 @@ use omnileaf_db::{
         Cursor, Inclusion, PageRequest, PageSize, SearchText, SeriesFilter, SeriesSearch,
         closest_title_words, search_count, search_page,
     },
-    store::{Clock, Store},
+    store::{Clock, SeriesEdits, Store},
 };
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use support::{ScratchFolder, library_config};
 
 const VOLUME_ONE: &str = "Volume 01";
@@ -422,4 +422,84 @@ async fn suggests_no_series_without_books() {
     let library = Library::with("closest-title-bookless", &SHELF).await;
 
     assert_eq!(closest(&library, "lantren market anex").await, None);
+}
+
+#[tokio::test]
+async fn finds_a_series_when_a_removed_file_tag_returns_as_a_personal_tag() {
+    let library = Library::with("personal-tag-search", &SHELF).await;
+    library
+        .credit("Écho du Port", "tag", "starlit lanterns")
+        .await;
+    let series = SeriesId::local("Écho du Port").unwrap();
+    library
+        .store
+        .write(move |writer| {
+            writer.edit_series(
+                series,
+                SeriesEdits {
+                    tags: Some(Vec::new()),
+                    ..SeriesEdits::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+    assert!(library.finding("starlit lant").await.is_empty());
+
+    library
+        .store
+        .write(move |writer| {
+            let tag = writer.create_tag("starlit lanterns")?;
+            writer.set_tag_members(tag, &[series], true)
+        })
+        .await
+        .unwrap();
+
+    let search = search(
+        "starlit lant",
+        SeriesFilter::NONE.with_tags(vec!["STARLIT LANTERNS".to_owned()]),
+    );
+    let pages = library.pages(&search, WHOLE_LIBRARY).await;
+    let count = library.count(search).await;
+
+    assert_eq!((pages, count), (vec![vec!["Écho du Port".to_owned()]], 1));
+}
+
+#[tokio::test]
+async fn keeps_searching_a_shared_file_tag_after_renaming_and_deleting_a_personal_tag() {
+    let library = Library::with("rename-shared-tag-search", &SHELF).await;
+    library
+        .credit("Écho du Port", "tag", "starlit lanterns")
+        .await;
+    let personal = SeriesId::local("Market Lanterns").unwrap();
+    let tag = library
+        .store
+        .write(move |writer| {
+            let tag = writer.create_tag("starlit lanterns")?;
+            writer.set_tag_members(tag, &[personal], true)?;
+            Ok(tag)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        library.finding("starlit lant").await,
+        ["Écho du Port", "Market Lanterns"]
+    );
+
+    let renamed = library
+        .store
+        .write(move |writer| writer.rename_tag(tag, "starlit window"))
+        .await
+        .unwrap();
+    assert_eq!(library.finding("starlit lant").await, ["Écho du Port"]);
+    assert_eq!(library.finding("starlit wind").await, ["Market Lanterns"]);
+
+    library
+        .store
+        .write(move |writer| writer.delete_tag(renamed))
+        .await
+        .unwrap();
+
+    assert_eq!(library.finding("starlit lant").await, ["Écho du Port"]);
+    assert!(library.finding("starlit wind").await.is_empty());
 }

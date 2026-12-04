@@ -21,6 +21,13 @@ macro_rules! matching_series {
             JOIN series_tag ON series_tag.name = search_name.name
             WHERE search_name_fts MATCH :phrases
         UNION ALL
+        SELECT labelled.local_id FROM search_name_fts
+            JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'tag'
+            JOIN label_tag ON label_tag.name = search_name.name
+            JOIN series_label_tag ON series_label_tag.tag_id = label_tag.tag_id
+            JOIN series AS labelled ON labelled.id = series_label_tag.series_id
+            WHERE search_name_fts MATCH :phrases
+        UNION ALL
         SELECT series_person.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'person'
             JOIN series_person ON series_person.name = search_name.name
@@ -134,7 +141,7 @@ mod tests {
     const FIRST_TITLES: &str =
         "SEARCH series USING INDEX series_by_stage_and_title (reading_stage=?)";
     const TITLES_AFTER: &str = "SEARCH series USING INDEX series_by_stage_and_title (reading_stage=? AND (title_key,id)>(?,?))";
-    const MATCHING_TITLES_TAGS_AND_PEOPLE: [&str; 11] = [
+    const MATCHING_TITLES_TAGS_AND_PEOPLE: [&str; 17] = [
         "COMPOUND QUERY",
         "LEFT-MOST SUBQUERY",
         "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
@@ -145,12 +152,18 @@ mod tests {
         "UNION ALL",
         "SCAN search_name_fts VIRTUAL TABLE INDEX 0:M1",
         "SEARCH search_name USING INTEGER PRIMARY KEY (rowid=?)",
+        "SEARCH label_tag USING COVERING INDEX label_tag_by_name (name=?)",
+        "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)",
+        "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
+        "UNION ALL",
+        "SCAN search_name_fts VIRTUAL TABLE INDEX 0:M1",
+        "SEARCH search_name USING INTEGER PRIMARY KEY (rowid=?)",
         "SEARCH series_person USING COVERING INDEX series_person_by_name (name=?)",
     ];
 
-    /// A count reads the list straight from the union, whose three parts each build a bloom filter.
+    /// A count reads the list straight from the union, whose four parts each build a bloom filter.
     fn matching_titles_tags_and_people_for_a_count() -> Vec<String> {
-        let bloom_filter_after = [2, 6, 10];
+        let bloom_filter_after = [2, 6, 12, 16];
         MATCHING_TITLES_TAGS_AND_PEOPLE
             .iter()
             .enumerate()
@@ -165,8 +178,8 @@ mod tests {
     }
 
     /// The numbers SQLite gives each stage's list of series carrying a chosen tag, and its list of matched series.
-    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(5, 8), (13, 16), (19, 22)];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (10, 11);
+    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(6, 9), (14, 17), (20, 23)];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (11, 12);
 
     fn matching_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = matched_stages(series_step);
@@ -247,10 +260,10 @@ mod tests {
         assert_eq!(
             plans,
             [
-                [by_stage.to_owned(), "LIST SUBQUERY 3".to_owned(),]
+                [by_stage.to_owned(), "LIST SUBQUERY 4".to_owned(),]
                     .into_iter()
                     .chain(matching_titles_tags_and_people_for_a_count())
-                    .chain(tag_list_steps(5))
+                    .chain(tag_list_steps(6))
                     .collect::<Vec<_>>(),
                 [by_stage.to_owned()]
                     .into_iter()

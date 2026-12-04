@@ -109,6 +109,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0073_show_the_volume_and_chapter_counts_on_covers_in_the_library_view"),
     migration!("0074_count_the_categories_of_each_series"),
     migration!("0075_count_the_volumes_of_each_series_by_number"),
+    migration!("0076_find_series_by_file_and_personal_tags"),
 ];
 
 pub(crate) fn pending(
@@ -321,6 +322,43 @@ mod tests {
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
         }
+    }
+
+    #[test]
+    fn indexes_existing_personal_tags_and_refuses_to_reopen_with_the_earlier_schema() {
+        const BEFORE_PERSONAL_TAG_SEARCH: usize = 75;
+        let scratch = ScratchLibrary::new("personal-tags-upgrade");
+        let earlier = &MIGRATIONS[..BEFORE_PERSONAL_TAG_SEARCH];
+        drop(Database::open_with(&scratch.config, earlier).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO label_tag (tag_id, name, norm_name)
+                 VALUES (zeroblob(16), 'Storm lanterns', 'storm lanterns')",
+                [],
+            )
+            .unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let indexed: String = connection
+            .query_row(
+                "SELECT name FROM search_name_fts WHERE search_name_fts MATCH 'lantern'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexed, "Storm lanterns");
+        assert!(scratch.backup_path(75).exists());
+        assert!(matches!(
+            Database::open_with(&scratch.config, earlier),
+            Err(Error::NewerSchema {
+                found: 76,
+                supported: 75
+            })
+        ));
     }
 
     #[test]
