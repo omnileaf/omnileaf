@@ -1715,7 +1715,12 @@ export function sampleBackend(
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
-      detailEdits.set(seriesWith(id).number, edits);
+      const series = seriesWith(id);
+      const wasAdult = isAdult(series);
+      detailEdits.set(series.number, edits);
+      if (wasAdult !== isAdult(series)) {
+        events.emit("folder-count-visibility-changed", null);
+      }
       events.emit("library-changed", null);
       return null;
     },
@@ -2511,6 +2516,7 @@ export function sampleBackend(
     libraryAdultContent: () => adultContent,
     setLibraryAdultContent: (chosen) => {
       adultContent = chosen;
+      events.emit("folder-count-visibility-changed", null);
       return null;
     },
     libraryView: () => view,
@@ -2573,6 +2579,12 @@ export function sampleBackend(
       };
     },
     libraryFolderBookCount: () => bookCount(library),
+    libraryFolderVisibleBookCount: (id) =>
+      id === LIBRARY_FOLDER_ID
+        ? bookCount(
+            library.filter((series) => !hidesAdult() || !isAdult(series)),
+          )
+        : 0,
     rescanLibraryFolder: (id, kept) =>
       scans.rescan(id, kept, () =>
         Promise.resolve({

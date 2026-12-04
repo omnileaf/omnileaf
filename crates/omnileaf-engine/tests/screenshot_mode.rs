@@ -441,6 +441,55 @@ async fn counts_exactly_the_series_each_hidden_list_shows() {
 }
 
 #[tokio::test]
+async fn counts_each_visible_book_once_in_its_folder() {
+    let scanned = Scanned::read_in_every_series("visible-folder-books").await;
+    let folder = scanned.linked_folder().await;
+    std::fs::copy(
+        scanned._comics.path().join(SHOWN).join("v01.cbz"),
+        scanned._comics.path().join(SHOWN).join("copy.cbz"),
+    )
+    .unwrap();
+    scanned.library.rescan_folder(folder).await.unwrap();
+
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        4
+    );
+    scanned.library.set_screenshot_mode(true);
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(scanned.library.folder_book_count(folder).await.unwrap(), 4);
+
+    scanned.library.set_screenshot_mode(false);
+    scanned
+        .library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            counts_age_ratings: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        3
+    );
+}
+
+#[tokio::test]
 async fn keeps_the_stored_adult_setting_while_screenshot_mode_is_on() {
     let scanned = Scanned::read_in_every_series("screenshot-mode-setting").await;
     let stored = AdultContent {
