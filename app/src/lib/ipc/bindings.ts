@@ -1098,6 +1098,14 @@ export type SeriesCreator = {
 	seriesCount: number,
 };
 
+export type SeriesDetailSource = "folderName" | "fileName" | "files" | "edited";
+
+export type SeriesDetailSources = {
+	title: SeriesDetailSource | null,
+	year: SeriesDetailSource | null,
+	creators: SeriesDetailSource | null,
+};
+
 /**  A series' details as its files give them, each with the edit kept over it, which is never written into the files. */
 export type SeriesDetails = {
 	title: EditedTitle,
@@ -1140,6 +1148,7 @@ export type SeriesOverview = {
 	id: string & { readonly __brand: "SeriesId" },
 	title: string,
 	year: number | null,
+	detailSources?: SeriesDetailSources,
 	bookCount: number,
 	readCount: number,
 	bookmarkCount: number,

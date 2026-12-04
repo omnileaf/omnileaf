@@ -213,7 +213,7 @@ pub use series_details::{
 pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{
     CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
-    SeriesOverview, SeriesSection, VolumesRead,
+    SeriesDetailSource, SeriesDetailSources, SeriesOverview, SeriesSection, VolumesRead,
 };
 pub use series_volume::SeriesVolume;
 pub use skipped_types::SkippedType;

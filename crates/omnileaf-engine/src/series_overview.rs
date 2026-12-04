@@ -1,5 +1,6 @@
-use omnileaf_db::catalog::{
-    self, BookSummary, Numbering, PersonRole, PersonSeries, SeriesFileDetails,
+use omnileaf_db::{
+    catalog::{self, BookSummary, Numbering, PersonRole, PersonSeries, SeriesFileDetails},
+    store::SeriesEdits,
 };
 use std::path::Path;
 
@@ -20,6 +21,8 @@ pub struct SeriesOverview {
     pub id: SeriesId,
     pub title: String,
     pub year: Option<u16>,
+    #[specta(optional)]
+    pub detail_sources: SeriesDetailSources,
     pub book_count: u32,
     pub read_count: u32,
     pub bookmark_count: u32,
@@ -45,6 +48,58 @@ pub struct SeriesOverview {
     pub volumes_read: Option<VolumesRead>,
     /// Absent when the series holds no volume and no chapter filed inside one.
     pub last_volume: Option<BookNumber>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesDetailSources {
+    pub title: Option<SeriesDetailSource>,
+    pub year: Option<SeriesDetailSource>,
+    pub creators: Option<SeriesDetailSource>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SeriesDetailSource {
+    FolderName,
+    FileName,
+    Files,
+    Edited,
+}
+
+impl From<catalog::ValueSource> for SeriesDetailSource {
+    fn from(source: catalog::ValueSource) -> Self {
+        match source {
+            catalog::ValueSource::FolderName => Self::FolderName,
+            catalog::ValueSource::FileName => Self::FileName,
+            catalog::ValueSource::Files => Self::Files,
+        }
+    }
+}
+
+impl SeriesDetailSources {
+    pub(crate) fn of(
+        overview: &catalog::SeriesOverview,
+        files: &SeriesFileDetails,
+        edits: &SeriesEdits,
+    ) -> Self {
+        Self {
+            title: if edits.title.is_some() {
+                Some(SeriesDetailSource::Edited)
+            } else {
+                overview.title_source.map(SeriesDetailSource::from)
+            },
+            year: overview
+                .year
+                .as_ref()
+                .map(|year| SeriesDetailSource::from(year.source)),
+            creators: if edits.people.is_some() {
+                Some(SeriesDetailSource::Edited)
+            } else {
+                (!files.people.is_empty()).then_some(SeriesDetailSource::Files)
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -152,8 +207,13 @@ pub enum CreatorRole {
 }
 
 impl SeriesOverview {
-    pub(crate) fn described_by(self, details: SeriesFileDetails) -> Self {
+    pub(crate) fn described_by(
+        self,
+        details: SeriesFileDetails,
+        detail_sources: SeriesDetailSources,
+    ) -> Self {
         Self {
+            detail_sources,
             format: details.format,
             creators: details
                 .people
@@ -183,6 +243,7 @@ impl SeriesOverview {
             id: SeriesId(overview.id),
             title: overview.title,
             year: overview.year.map(|year| year.value),
+            detail_sources: SeriesDetailSources::default(),
             book_count: overview.book_count,
             read_count: overview.read_count,
             bookmark_count: overview.bookmark_count,
