@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  DEFAULT_BACKEND,
   boxOf,
   expect,
   EXPANDED_MIN_WIDTH,
@@ -62,55 +63,131 @@ function shelfBackend(shelf: FakeShelf): FakeBackend {
   return shelf.backend();
 }
 
-test.describe("the Android Series top bar", { tag: "@native" }, () => {
-  test.use({ backend: shelfBackend(new FakeShelf(EIGHT_BOOKS)) });
-
-  test("draws a pressed layer on Back and More", async ({ page, platform }) => {
-    test.skip(platform !== "android", "Android's top bar");
-    await openSeries(page);
-    const back = page.getByRole("link", { name: "Back to the library" });
-    const more = page.getByRole("button", {
-      name: `More for ${SERIES_TITLE}`,
-      exact: true,
-    });
-    const session = await page.context().newCDPSession(page);
-    await session.send("DOM.enable");
-    await session.send("CSS.enable");
-    const { root } = await session.send("DOM.getDocument");
-
-    for (const control of [back, more]) {
-      await control.evaluate((element) => {
-        element.setAttribute("data-pressed-test", "");
-      });
-      const { nodeId } = await session.send("DOM.querySelector", {
-        nodeId: root.nodeId,
-        selector: "[data-pressed-test]",
-      });
-      await session.send("CSS.forcePseudoState", {
-        nodeId,
-        forcedPseudoClasses: ["active"],
+for (const scale of [100, 130] as const) {
+  test.describe(
+    `the Android Series top bar at ${scale}% system text`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          ...shelfBackend(new FakeShelf(EIGHT_BOOKS)),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(scale);
+            return null;
+          },
+        },
       });
 
-      await expect(control).not.toHaveCSS("background-image", "none");
-      await expect(control).toHaveCSS("border-top-left-radius", "8px");
-      await session.send("CSS.forcePseudoState", {
-        nodeId,
-        forcedPseudoClasses: [],
-      });
-      await control.evaluate((element) => {
-        element.removeAttribute("data-pressed-test");
-      });
-    }
-    await session.detach();
-    const moreBox = await boxOf(more);
-    await page.touchscreen.tap(moreBox.x - 3, moreBox.y + moreBox.height / 2);
-    await expect(page.getByRole("menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-    const backBox = await boxOf(back);
-    await page.touchscreen.tap(backBox.x - 3, backBox.y + backBox.height / 2);
-    await expect(page).toHaveURL(/\/$/);
-  });
-});
+      for (const placement of ["band", "folded"] as const) {
+        for (const name of ["Back", "More"] as const) {
+          test(`keeps ${name} pressed until touch release or cancellation in the ${placement}`, async ({
+            page,
+            platform,
+          }) => {
+            test.skip(platform !== "android", "Android's top bar");
+            const isBack = name === "Back";
+            const back = page.getByRole("link", {
+              name: "Back to the library",
+            });
+            const control = isBack
+              ? back
+              : page.getByRole("button", {
+                  name: `More for ${SERIES_TITLE}`,
+                  exact: true,
+                });
+            const menu = page.getByRole("menu");
+
+            const openBar = async (): Promise<void> => {
+              await openSeries(page);
+              await expect(page.locator("html")).toHaveCSS(
+                "--shown-text-scale",
+                String(scale / 100),
+              );
+              await page.addStyleTag({
+                content: `html { text-size-adjust: ${scale}%; }`,
+              });
+              if (placement === "folded") {
+                await page
+                  .getByRole("main")
+                  .evaluate((main) => main.scrollTo({ top: 600 }));
+              }
+              const bar = page.locator("header").filter({ has: back });
+              await expect(
+                bar.locator('span[aria-hidden="true"]').filter({
+                  hasText: SERIES_TITLE,
+                }),
+              ).toHaveCSS("opacity", placement === "folded" ? "1" : "0");
+            };
+
+            const expectActivated = async (): Promise<void> => {
+              if (isBack) {
+                await expect(page).toHaveURL(/\/$/);
+              } else {
+                await expect(menu).toHaveCount(1);
+                await expect(menu).toBeVisible();
+                await expect(control).toHaveCSS("background-image", "none");
+              }
+            };
+
+            await openBar();
+            const seriesUrl = page.url();
+            const box = await boxOf(control);
+            expect([box.width, box.height]).toEqual([40, 40]);
+            const touch = {
+              x: isBack ? box.x - 3 : box.x + box.width + 3,
+              y: middleOf(box),
+            };
+            expect(
+              await control.evaluate(
+                (element, { x, y }) =>
+                  element.contains(document.elementFromPoint(x, y)),
+                touch,
+              ),
+            ).toBe(true);
+
+            const session = await page.context().newCDPSession(page);
+            const hold = async (): Promise<void> => {
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: [touch],
+              });
+              await expect(control).not.toHaveCSS("background-image", "none");
+              await expect(control).toHaveCSS("border-top-left-radius", "8px");
+              await expect(menu).toHaveCount(0);
+              await expect(page).toHaveURL(seriesUrl);
+            };
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchCancel",
+              touchPoints: [],
+            });
+            await expect(control).toHaveCSS("background-image", "none");
+            await expect(menu).toHaveCount(0);
+            await expect(page).toHaveURL(seriesUrl);
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchEnd",
+              touchPoints: [],
+            });
+            await expectActivated();
+            await session.detach();
+
+            await openBar();
+            await control.press("Enter");
+            await expectActivated();
+
+            await openBar();
+            await control.click();
+            await expectActivated();
+          });
+        }
+      }
+    },
+  );
+}
 
 function hasToolbar(page: Page): boolean {
   return viewportOf(page).width >= EXPANDED_MIN_WIDTH;

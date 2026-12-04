@@ -9,11 +9,10 @@ export const SERIES_CHIP =
 
 const WINDOWS_BAR_BUTTON = variantClasses("plain", "regular", true, "windows");
 
-const ANDROID_BAR_BUTTON =
-  "android:native-target android:block-native-button android:inline-native-button transition-shape not-disabled:active:rounded-android-sm";
+const ANDROID_BAR_BUTTON = `android:native-target android:block-native-button android:inline-native-button transition-shape not-disabled:[&:is(:active,[data-held-press])]:rounded-android-sm`;
 
-const ANDROID_BAND_CHIP = `android:bg-native-button-secondary android:text-native-on-button-secondary not-disabled:active:tint-native-button-secondary-pressed ${ANDROID_BAR_BUTTON}`;
-const ANDROID_FOLDED_CHIP = `${ANDROID_BAR_BUTTON} not-disabled:active:tint-native-icon-button-plain-pressed`;
+const ANDROID_BAND_CHIP = `android:bg-native-button-secondary android:text-native-on-button-secondary not-disabled:[&:is(:active,[data-held-press])]:tint-native-button-secondary-pressed ${ANDROID_BAR_BUTTON}`;
+const ANDROID_FOLDED_CHIP = `${ANDROID_BAR_BUTTON} not-disabled:[&:is(:active,[data-held-press])]:tint-native-icon-button-plain-pressed`;
 
 export type BarPlacement = "band" | "folded";
 

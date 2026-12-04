@@ -27,6 +27,7 @@
   } from "./mark-all-words.ts";
   import { backChip, type BarPlacement, menuChip } from "./series-chip.ts";
   import SeriesMenu from "./SeriesMenu.svelte";
+  import { showsTopBarTouchPress } from "./top-bar-press.ts";
 
   const BACK_ICON_SIZE = 20;
 
@@ -103,6 +104,7 @@
   <a
     href={back.href}
     data-back-link
+    {@attach isAndroidPhone && showsTopBarTouchPress}
     aria-label={back.label}
     class={cn(
       "flex items-center justify-center gap-2xs rounded-full",
