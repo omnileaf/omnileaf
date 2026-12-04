@@ -114,7 +114,9 @@
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         aria-hidden="true"
-        escapeKeydownBehavior="defer-otherwise-ignore"
+        escapeKeydownBehavior={openOnClick
+          ? "defer-otherwise-close"
+          : "defer-otherwise-ignore"}
         data-theme={triggerTheme}
         {side}
         {sideOffset}

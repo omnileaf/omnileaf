@@ -264,6 +264,13 @@ test.describe("the Series action row", { tag: "@native" }, () => {
     ).toBeVisible();
     await expect(unread).toHaveAccessibleDescription(READING_STATE_NOTICE);
     await expect(unread).toBeVisible();
+    if (test.info().project.use.hasTouch !== true) {
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByText(READING_STATE_NOTICE, { exact: true }),
+      ).toBeHidden();
+      await expect(unread).toBeFocused();
+    }
     expect(shelf.marked).toEqual([]);
 
     await about(page)
