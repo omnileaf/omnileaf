@@ -62,6 +62,56 @@ function shelfBackend(shelf: FakeShelf): FakeBackend {
   return shelf.backend();
 }
 
+test.describe("the Android Series top bar", { tag: "@native" }, () => {
+  test.use({ backend: shelfBackend(new FakeShelf(EIGHT_BOOKS)) });
+
+  test("draws a pressed layer on Back and More", async ({ page, platform }) => {
+    test.skip(platform !== "android", "Android's top bar");
+    await openSeries(page);
+    const back = page.getByRole("link", { name: "Back to the library" });
+    const more = page.getByRole("button", {
+      name: `More for ${SERIES_TITLE}`,
+      exact: true,
+    });
+    const session = await page.context().newCDPSession(page);
+    await session.send("DOM.enable");
+    await session.send("CSS.enable");
+    const { root } = await session.send("DOM.getDocument");
+
+    for (const control of [back, more]) {
+      await control.evaluate((element) => {
+        element.setAttribute("data-pressed-test", "");
+      });
+      const { nodeId } = await session.send("DOM.querySelector", {
+        nodeId: root.nodeId,
+        selector: "[data-pressed-test]",
+      });
+      await session.send("CSS.forcePseudoState", {
+        nodeId,
+        forcedPseudoClasses: ["active"],
+      });
+
+      await expect(control).not.toHaveCSS("background-image", "none");
+      await expect(control).toHaveCSS("border-top-left-radius", "8px");
+      await session.send("CSS.forcePseudoState", {
+        nodeId,
+        forcedPseudoClasses: [],
+      });
+      await control.evaluate((element) => {
+        element.removeAttribute("data-pressed-test");
+      });
+    }
+    await session.detach();
+    const moreBox = await boxOf(more);
+    await page.touchscreen.tap(moreBox.x - 3, moreBox.y + moreBox.height / 2);
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    const backBox = await boxOf(back);
+    await page.touchscreen.tap(backBox.x - 3, backBox.y + backBox.height / 2);
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
+
 function hasToolbar(page: Page): boolean {
   return viewportOf(page).width >= EXPANDED_MIN_WIDTH;
 }
