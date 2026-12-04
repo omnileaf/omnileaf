@@ -247,7 +247,15 @@
     listedBooks.startAgain();
   }
 
-  let sourcedDetails: SeriesDetails | undefined = $state();
+  let readDetails = $state.raw<{
+    overview: SeriesOverview;
+    details: SeriesDetails;
+  }>();
+  const sourcedDetails = $derived(
+    readDetails !== undefined && readDetails.overview === found?.overview
+      ? readDetails.details
+      : undefined,
+  );
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
@@ -370,17 +378,19 @@
   });
 
   $effect(() => {
-    const id = foundId;
-    sourcedDetails = undefined;
-    if (id === undefined) {
+    const current = found?.overview;
+    if (current === undefined) {
       return;
     }
     let isHere = true;
-    void commands.seriesDetails(id).then((read) => {
-      if (isHere && read.status === "ok") {
-        sourcedDetails = read.data;
-      }
-    });
+    void commands
+      .seriesDetails(current.id)
+      .catch(() => undefined)
+      .then((read) => {
+        if (isHere && read?.status === "ok") {
+          readDetails = { overview: current, details: read.data };
+        }
+      });
     return () => {
       isHere = false;
     };
