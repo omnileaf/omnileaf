@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import type {
   FolderProblem,
-  MissingFolder,
   SignInOutcome,
 } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
@@ -30,14 +29,18 @@ const ACTION_EDGE_SHARE = 45;
 const NAS_MANGA = { server: "nas", name: "nas/manga" };
 const GVFS_MANGA = "/run/user/1000/gvfs/smb-share:server=nas,share=manga";
 
-let missing: MissingFolder[] = [];
+type WireMissingFolder = Awaited<
+  ReturnType<FakeBackend["missingLibraryFolders"]>
+>[number];
+
+let missing: WireMissingFolder[] = [];
 let asked: string[] = [];
 
 function missingFolder(
   problem: FolderProblem,
   name: string,
   location: string,
-): MissingFolder {
+): WireMissingFolder {
   return {
     folder: {
       id: FOLDER_ID,
@@ -49,10 +52,10 @@ function missingFolder(
     problem,
     hiddenSeries: 41,
     isShownAnyway: false,
-  } as MissingFolder;
+  };
 }
 
-function backendMissing(folder: MissingFolder): FakeBackend {
+function backendMissing(folder: WireMissingFolder): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
     librarySeries: pagedSeries(() => LIBRARY),
@@ -458,7 +461,7 @@ test.describe("with a network share the system mounts", () => {
 });
 
 function relocatedTo(
-  folder: MissingFolder,
+  folder: WireMissingFolder,
   outcome: "rescanned" | "unreachable",
 ): FakeBackend["relocateLibraryFolder"] {
   return (id) => {
@@ -547,6 +550,71 @@ test.describe("with an Android folder on a network share", () => {
       await settle(sheet);
       return sheet;
     }
+
+    test("hides the originating notice behind the sheet and restores its action on cancel", async ({
+      page,
+    }) => {
+      test.skip(
+        viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+        "the bottom sheet is the phone's",
+      );
+      const other = missingFolder(
+        { kind: "missing" },
+        "Comics",
+        "/media/Comics",
+      );
+      missing = [
+        folder,
+        {
+          ...other,
+          folder: {
+            ...other.folder,
+            id: "5a4d1e00-0000-4000-8002-000000000003",
+          },
+        },
+      ];
+      await page.goto("/");
+      const card = page.locator("[data-slot=alert]").filter({
+        hasText: "Omnileaf can’t open Manga",
+      });
+      const choose = card.getByRole("button", { name: "Choose it again" });
+      await choose.focus();
+      await choose.press("Enter");
+
+      const sheet = page.getByRole("dialog", { name: "Choose Manga again" });
+      await expect(sheet).toBeVisible();
+      await expect(card).toBeHidden();
+      await expect(
+        page
+          .locator("[data-slot=alert]")
+          .filter({ hasText: "Comics isn’t there" }),
+      ).toBeVisible();
+
+      await sheet.getByRole("button", { name: "Not now" }).click();
+
+      await expect(sheet).toBeHidden();
+      await expect(card).toBeVisible();
+      await expect(choose).toBeFocused();
+      expect(asked).toEqual([]);
+    });
+
+    test("keeps the picker actions reachable on a short phone at 200% text", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 460 });
+      const sheet = await openSheet(page);
+      await page.addStyleTag({
+        content: ":root { --text-scale: 2 !important; }",
+      });
+
+      const notNow = sheet.getByRole("button", { name: "Not now" });
+      await notNow.scrollIntoViewIfNeeded();
+      await expect(notNow).toBeInViewport({ ratio: 1 });
+      await notNow.click();
+
+      await expect(sheet).toBeHidden();
+      expect(asked).toEqual([]);
+    });
 
     test("sets the title at title large with no badge and the lead under it at 14px", async ({
       page,

@@ -33,11 +33,13 @@
     platform,
     onContinue,
     onClose,
+    onCloseAutoFocus,
   }: {
     choosing: ShareToChoose | undefined;
     platform: Platform;
     onContinue: () => void;
     onClose: () => void;
+    onCloseAutoFocus?: ((event: Event) => void) | undefined;
   } = $props();
 
   const android = new AndroidPhone();
@@ -89,6 +91,7 @@
       ? "max-block-dialog-limit"
       : "gap-lg px-sheet-inline pbs-md pbe-sheet-bottom max-block-dialog-limit"}
     onDismiss={onClose}
+    {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
   >
     {#if android.isOn}
       <div class={ANDROID_FILTER_SHEET.header}>
