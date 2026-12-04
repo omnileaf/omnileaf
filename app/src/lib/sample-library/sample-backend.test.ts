@@ -858,6 +858,41 @@ test("puts the series in a category and a new one, tags them, and takes a tag of
   );
 });
 
+test("keeps source tags in the sample Series overview until a label edit removes them", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const addedTag = "Sample Lanterns";
+  const removedTag = "Sea";
+  const before = await backend.seriesOverview(id);
+
+  await backend.labelSeries([id], {
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsAdded: [addedTag],
+    tagsRemoved: [removedTag],
+  });
+
+  const overview = await backend.seriesOverview(id);
+  const labels = await backend.seriesLabels([id]);
+  const details = await backend.seriesDetails(id);
+  const tagged = await backend.librarySeries(null, {
+    ...NEW_LIBRARY_LISTING,
+    filter: { ...NEW_LIBRARY_LISTING.filter, tags: [addedTag] },
+  });
+
+  expect(before.tags).toContain(removedTag);
+  expect(overview.tags).toEqual([
+    ...before.tags.filter((tag) => tag !== removedTag),
+    addedTag,
+  ]);
+  expect(labels.tags.map(({ tag }) => tag).toSorted()).toEqual(
+    overview.tags.toSorted(),
+  );
+  expect(details.tags.fromFile).toContain(removedTag);
+  expect(tagged.series.map((series) => series.id)).toEqual([id]);
+});
+
 test("marks the series rated 18+ as adult while age ratings count, and none once they don't", async () => {
   const { backend } = backendFor();
   const adultTitles = async () =>

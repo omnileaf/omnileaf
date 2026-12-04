@@ -36,7 +36,7 @@ mod tests {
                     .to_owned()
             ]
             .into_iter()
-            .chain(tag_list_steps(1))
+            .chain(tag_list_steps(2))
             .collect::<Vec<_>>()
         );
     }

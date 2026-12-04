@@ -300,7 +300,7 @@ macro_rules! adult_condition {
 }
 
 macro_rules! conditions {
-    ($tags:literal) => {
+    ($tags:expr) => {
         concat!(
             " AND (:last_read_before_ms IS NULL
             OR (series.last_read_at_ms > 0 AND series.last_read_at_ms < :last_read_before_ms))
@@ -326,7 +326,11 @@ macro_rules! smart_conditions {
         $crate::catalog::series_listing::conditions!(
             "EXISTS (SELECT 1 FROM series_tag
             WHERE series_tag.series_local_id = series.local_id
-                AND series_tag.name IN (SELECT value FROM json_each(:tag_list)))"
+                AND series_tag.name IN (SELECT value FROM json_each(:tag_list)))
+            OR EXISTS (SELECT 1 FROM series_label_tag
+                JOIN label_tag ON label_tag.tag_id = series_label_tag.tag_id
+                WHERE series_label_tag.series_id = series.id
+                AND label_tag.norm_name IN (SELECT fold_case(value) FROM json_each(:tag_list)))"
         )
     };
 }
@@ -337,13 +341,26 @@ macro_rules! conditions_of_tagged_candidates {
     };
 }
 
+macro_rules! tagged_local_ids {
+    () => {
+        "SELECT series_tag.series_local_id FROM json_each(:tag_list) AS wanted
+            JOIN series_tag ON series_tag.name = wanted.value
+            UNION ALL
+            SELECT labelled.local_id FROM json_each(:tag_list) AS wanted
+            JOIN label_tag ON label_tag.norm_name = fold_case(wanted.value)
+            JOIN series_label_tag ON series_label_tag.tag_id = label_tag.tag_id
+            JOIN series AS labelled ON labelled.id = series_label_tag.series_id"
+    };
+}
+
 /// For a count, which looks at every series, so the series carrying a tag are read once from the tag's index.
 macro_rules! counted_conditions {
     () => {
-        $crate::catalog::series_listing::conditions!(
-            "series.local_id IN (SELECT series_tag.series_local_id FROM json_each(:tag_list) AS wanted
-            JOIN series_tag ON series_tag.name = wanted.value)"
-        )
+        $crate::catalog::series_listing::conditions!(concat!(
+            "series.local_id IN (",
+            $crate::catalog::series_listing::tagged_local_ids!(),
+            ")"
+        ))
     };
 }
 
@@ -352,6 +369,7 @@ pub(crate) use conditions;
 pub(crate) use conditions_of_tagged_candidates;
 pub(crate) use counted_conditions;
 pub(crate) use smart_conditions;
+pub(crate) use tagged_local_ids;
 
 const HOLDS_NO_SERIES: i64 = 2;
 

@@ -165,8 +165,8 @@ mod tests {
     }
 
     /// The numbers SQLite gives each stage's list of series carrying a chosen tag, and its list of matched series.
-    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(5, 6), (11, 12), (15, 16)];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (8, 9);
+    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(5, 8), (13, 16), (19, 22)];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (10, 11);
 
     fn matching_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = matched_stages(series_step);
@@ -250,11 +250,11 @@ mod tests {
                 [by_stage.to_owned(), "LIST SUBQUERY 3".to_owned(),]
                     .into_iter()
                     .chain(matching_titles_tags_and_people_for_a_count())
-                    .chain(tag_list_steps(4))
+                    .chain(tag_list_steps(5))
                     .collect::<Vec<_>>(),
                 [by_stage.to_owned()]
                     .into_iter()
-                    .chain(tag_list_steps(1))
+                    .chain(tag_list_steps(2))
                     .collect::<Vec<_>>(),
             ]
         );

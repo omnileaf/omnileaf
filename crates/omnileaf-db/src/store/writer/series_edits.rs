@@ -1,8 +1,11 @@
-use omnileaf_sync_proto::{MergeClass, SeriesId, Value};
+use std::collections::BTreeSet;
+
+use omnileaf_sync_proto::{MergeClass, SeriesId, Value, norm};
 
 use super::Writer;
 use crate::{
     Error,
+    catalog::metadata_tags_of_series,
     store::{
         key::{Key, SeriesEditKey},
         series_edit::{SeriesEdits, encode_people, encode_tags, series_edits},
@@ -33,6 +36,26 @@ impl Writer<'_> {
         }
         if wanted.is_adult != kept.is_adult {
             self.write_edit(SeriesEditKey::Adult(series), &Value::Bool(wanted.is_adult))?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_metadata_tags(
+        &mut self,
+        series: SeriesId,
+        removed: &BTreeSet<String>,
+    ) -> Result<(), Error> {
+        let mut tags = match series_edits(self.connection, series)?.tags {
+            Some(tags) => tags,
+            None => metadata_tags_of_series(self.connection, series)?,
+        };
+        let before = tags.len();
+        tags.retain(|tag| !removed.contains(&norm(tag)));
+        if tags.len() < before {
+            self.write_edit(
+                SeriesEditKey::Tags(series),
+                &Value::Text(encode_tags(&tags)),
+            )?;
         }
         Ok(())
     }

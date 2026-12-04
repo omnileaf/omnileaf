@@ -12,9 +12,9 @@ mod support;
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, CreatorSeries, Inclusion, Library, LibraryFilter,
-    LibraryListing, LibrarySeries, RelatedReason, SeriesBookListing, SeriesCreator, SeriesFormat,
-    SeriesId, SeriesPerson,
+    AdultContent, AdultTreatment, CreatorRole, CreatorSeries, Inclusion, LabelChanges, Library,
+    LibraryFilter, LibraryListing, LibrarySeries, RelatedReason, SeriesBookListing, SeriesCreator,
+    SeriesFormat, SeriesId, SeriesPerson,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -93,6 +93,93 @@ impl Scanned {
             .unwrap()
             .series
     }
+}
+
+#[tokio::test]
+async fn labels_one_series_with_file_tags_without_editing_the_files_or_other_series() {
+    let from_files = "<ComicInfo><Tags>harbour, storms</Tags></ComicInfo>";
+    let scanned = Scanned::with(
+        "source-tags-in-labels",
+        &[(SERIES_01, from_files), (SERIES_02, from_files)],
+    )
+    .await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let other = scanned.series_named(SERIES_02).await;
+    library
+        .label_series(
+            vec![other],
+            LabelChanges {
+                tags_added: vec!["dunes".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let before = library.series_labels(vec![series]).await.unwrap();
+    assert_eq!(
+        before
+            .tags
+            .iter()
+            .map(|held| held.tag.as_str())
+            .collect::<Vec<_>>(),
+        ["harbour", "storms"]
+    );
+    assert_eq!(before.suggested_tags, ["dunes"]);
+
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_added: vec!["lanterns".into()],
+                tags_removed: vec!["Harbour".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let overview = library.series_overview(series).await.unwrap();
+    let added = library.tags().await.unwrap();
+    let labels = library.series_labels(vec![series]).await.unwrap();
+    let from_book = library.series_details(series).await.unwrap().tags.from_file;
+    let other_overview = library.series_overview(other).await.unwrap();
+    let filtered = library
+        .series(
+            LibraryListing {
+                filter: LibraryFilter {
+                    tags: vec!["lanterns".into()],
+                    ..LibraryListing::default().filter
+                },
+                ..LibraryListing::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(overview.tags, ["storms", "lanterns"]);
+    assert_eq!(
+        labels
+            .tags
+            .into_iter()
+            .map(|held| held.tag)
+            .collect::<Vec<_>>(),
+        overview.tags
+    );
+    assert_eq!(added[1].name, "lanterns");
+    assert_eq!(added[1].series_count, 1);
+    assert_eq!(from_book, ["harbour", "storms"]);
+    assert_eq!(other_overview.tags, ["harbour", "storms", "dunes"]);
+    assert_eq!(
+        filtered
+            .series
+            .iter()
+            .map(|each| each.id)
+            .collect::<Vec<_>>(),
+        [series]
+    );
 }
 
 #[tokio::test]

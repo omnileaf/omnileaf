@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{CategoryId, SeriesId, TagId, norm};
 use rusqlite::Connection;
@@ -29,8 +29,12 @@ const SERIES_SHOWN_WHILE_HIDING_ADULT_WITH_EACH_TAG: &str = concat!(
 const CATEGORIES_OF_SERIES: &str =
     "SELECT category_id AS label FROM series_category WHERE series_id = ?1";
 const TAGS_OF_SERIES: &str = "SELECT tag_id AS label FROM series_label_tag WHERE series_id = ?1";
-const FILE_TAGS_OF_SERIES: &str = "SELECT series_tag.name FROM series_tag
-    JOIN series ON series.local_id = series_tag.series_local_id WHERE series.id = ?1";
+const METADATA_TAGS_OF_SERIES: &str = "SELECT series_tag.name FROM series_tag
+    JOIN series ON series.local_id = series_tag.series_local_id WHERE series.id = ?1
+    ORDER BY series_tag.name COLLATE NOCASE, series_tag.name";
+const LABEL_TAGS_OF_SERIES: &str = "SELECT label_tag.name FROM series_label_tag
+    JOIN label_tag ON label_tag.tag_id = series_label_tag.tag_id
+    WHERE series_label_tag.series_id = ?1";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredCategory {
@@ -100,15 +104,8 @@ pub fn series_labels(
     connection: &Connection,
     series: &[SeriesId],
 ) -> Result<SeriesLabelHoldings, Error> {
-    let in_category = tally::<CategoryId>(connection, CATEGORIES_OF_SERIES, series)?;
+    let categories = category_holdings(connection, series)?;
     let with_tag = tally::<TagId>(connection, TAGS_OF_SERIES, series)?;
-    let categories = library_categories(connection)?
-        .into_iter()
-        .map(|category| CategoryHolding {
-            holding: in_category.get(&category.id).copied().unwrap_or(0),
-            category,
-        })
-        .collect();
     let mut tags = Vec::new();
     let mut statement = connection.prepare(TAGS)?;
     let mut rows = statement.query([])?;
@@ -127,6 +124,49 @@ pub fn series_labels(
         tags,
         suggested_tags,
     })
+}
+
+pub fn labels_of_single_series(
+    connection: &Connection,
+    series: SeriesId,
+    hiding: AdultHiding,
+) -> Result<SeriesLabelHoldings, Error> {
+    let categories = category_holdings(connection, &[series])?;
+    let tags = merge_series_tags(
+        connection,
+        series,
+        metadata_tags_of_series(connection, series)?,
+    )?;
+    let names: BTreeSet<_> = tags.iter().map(|tag| norm(tag)).collect();
+    let suggested_tags = library_tags(connection, hiding)?
+        .into_iter()
+        .map(|tag| tag.name)
+        .filter(|name| !names.contains(&norm(name)))
+        .take(SUGGESTED_TAGS)
+        .collect();
+    let tags = tags
+        .into_iter()
+        .map(|tag| TagHolding { tag, holding: 1 })
+        .collect();
+    Ok(SeriesLabelHoldings {
+        categories,
+        tags,
+        suggested_tags,
+    })
+}
+
+fn category_holdings(
+    connection: &Connection,
+    series: &[SeriesId],
+) -> Result<Vec<CategoryHolding>, Error> {
+    let in_category = tally::<CategoryId>(connection, CATEGORIES_OF_SERIES, series)?;
+    Ok(library_categories(connection)?
+        .into_iter()
+        .map(|category| CategoryHolding {
+            holding: in_category.get(&category.id).copied().unwrap_or(0),
+            category,
+        })
+        .collect())
 }
 
 fn tally<L>(
@@ -149,13 +189,52 @@ where
     Ok(held)
 }
 
+pub(crate) fn metadata_tags_of_series(
+    connection: &Connection,
+    series: SeriesId,
+) -> Result<Vec<String>, Error> {
+    tags_of_series(connection, METADATA_TAGS_OF_SERIES, series)
+}
+
+pub fn merge_series_tags(
+    connection: &Connection,
+    series: SeriesId,
+    metadata: Vec<String>,
+) -> Result<Vec<String>, Error> {
+    let mut labels: BTreeMap<_, _> = tags_of_series(connection, LABEL_TAGS_OF_SERIES, series)?
+        .into_iter()
+        .map(|tag| (norm(&tag), tag))
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut tags = Vec::with_capacity(metadata.len() + labels.len());
+    for tag in metadata {
+        let name = norm(&tag);
+        if seen.insert(name.clone()) {
+            tags.push(labels.remove(&name).unwrap_or(tag));
+        }
+    }
+    tags.extend(labels.into_values());
+    Ok(tags)
+}
+
+fn tags_of_series(
+    connection: &Connection,
+    query: &str,
+    series: SeriesId,
+) -> Result<Vec<String>, Error> {
+    Ok(connection
+        .prepare_cached(query)?
+        .query_map([series.as_bytes()], |row| row.get(0))?
+        .collect::<Result<_, _>>()?)
+}
+
 fn suggested_tags(
     connection: &Connection,
     series: &[SeriesId],
     carried: &[TagHolding],
 ) -> Result<Vec<String>, Error> {
     let carried: Vec<String> = carried.iter().map(|held| norm(&held.tag)).collect();
-    let mut statement = connection.prepare(FILE_TAGS_OF_SERIES)?;
+    let mut statement = connection.prepare(METADATA_TAGS_OF_SERIES)?;
     let mut series_carrying: BTreeMap<String, u32> = BTreeMap::new();
     for series in series {
         let names = statement.query_map([series.as_bytes()], |row| row.get::<_, String>(0))?;

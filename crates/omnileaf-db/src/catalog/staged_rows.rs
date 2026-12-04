@@ -276,8 +276,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
 
 #[cfg(test)]
 pub(crate) mod plans {
-    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 7, 10];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (4, 5);
+    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 9, 14];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (6, 7);
 
     pub(crate) fn merging_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = [0, 1, 2].map(|stage| {
@@ -300,6 +300,11 @@ pub(crate) mod plans {
             "SEARCH series_tag USING PRIMARY KEY (series_local_id=? AND name=?)".to_owned(),
             format!("LIST SUBQUERY {}", subquery - 1),
             "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            format!("CORRELATED SCALAR SUBQUERY {}", subquery + 2),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            format!("LIST SUBQUERY {}", subquery + 1),
+            "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH series_label_tag USING PRIMARY KEY (series_id=? AND tag_id=?)".to_owned(),
         ]
         .into()
     }
@@ -308,8 +313,17 @@ pub(crate) mod plans {
     pub(crate) fn tag_list_steps(subquery: u8) -> Vec<String> {
         [
             format!("LIST SUBQUERY {subquery}"),
+            "COMPOUND QUERY".to_owned(),
+            "LEFT-MOST SUBQUERY".to_owned(),
             "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
             "SEARCH series_tag USING COVERING INDEX series_tag_by_name (name=?)".to_owned(),
+            "CREATE BLOOM FILTER".to_owned(),
+            "UNION ALL".to_owned(),
+            "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)"
+                .to_owned(),
+            "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)".to_owned(),
             "CREATE BLOOM FILTER".to_owned(),
         ]
         .into()

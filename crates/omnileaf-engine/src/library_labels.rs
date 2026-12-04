@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
+use omnileaf_sync_proto::norm;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use omnileaf_db::{
     catalog::{
-        SeriesLabelHoldings, StoredCategory, StoredTag, library_categories, library_tags,
-        series_labels as stored_series_labels,
+        SeriesLabelHoldings, StoredCategory, StoredTag, labels_of_single_series,
+        library_categories, library_tags, series_labels as stored_series_labels,
     },
     store::CategoryRename as StoredRename,
 };
@@ -75,10 +78,14 @@ impl Library {
 
     pub async fn series_labels(&self, series: Vec<SeriesId>) -> Result<SeriesLabels, LibraryError> {
         let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let adult_seen = self.adult_seen();
         let held = self
             .store
             .database()
-            .read(move |connection| stored_series_labels(connection, &series))
+            .read(move |connection| match series.as_slice() {
+                [id] => labels_of_single_series(connection, *id, adult_seen.hiding(connection)?),
+                _ => stored_series_labels(connection, &series),
+            })
             .await?;
         Ok(SeriesLabels::from(held))
     }
@@ -102,10 +109,21 @@ impl Library {
                         writer.set_category_members(category, &series, false)?;
                     }
                 }
-                for name in changes.tags_removed.iter().filter_map(|name| named(name)) {
+                let removed_tags: BTreeSet<_> = changes
+                    .tags_removed
+                    .iter()
+                    .filter_map(|name| named(name))
+                    .map(norm)
+                    .collect();
+                for name in &removed_tags {
                     if let Some(tag) = writer.tag_named(name)? {
                         writer.set_tag_members(tag, &series, false)?;
                     }
+                }
+                if let [id] = series.as_slice()
+                    && !removed_tags.is_empty()
+                {
+                    writer.remove_metadata_tags(*id, &removed_tags)?;
                 }
                 for name in changes
                     .categories_created

@@ -15,7 +15,14 @@ const HOLDS_MANGA: &str = "SELECT EXISTS (
 const HOLDS_COMICS: &str = "SELECT EXISTS (
     SELECT 1 FROM series WHERE manga_books = 0 AND reading_stage IS NOT NULL
 )";
-const TAGS: &str = "SELECT DISTINCT name FROM series_tag ORDER BY name COLLATE NOCASE, name";
+const TAGS: &str = "SELECT name FROM (
+    SELECT name FROM series_tag
+    UNION
+    SELECT label_tag.name FROM label_tag
+    JOIN series_label_tag USING (tag_id)
+    JOIN series ON series.id = series_label_tag.series_id
+    WHERE series.reading_stage IS NOT NULL
+) ORDER BY name COLLATE NOCASE, name";
 const LANGUAGES_OF_SHOWN_SERIES: &str = concat!(
     "SELECT DISTINCT language FROM series
     WHERE book_count > 0 AND language IS NOT NULL AND NOT ",
@@ -37,11 +44,19 @@ const HOLDS_SHOWN_COMICS: &str = concat!(
     ")"
 );
 const TAGS_OF_SHOWN_SERIES: &str = concat!(
-    "SELECT DISTINCT series_tag.name FROM series_tag
+    "SELECT name FROM (
+    SELECT series_tag.name FROM series_tag
     JOIN series ON series.local_id = series_tag.series_local_id
     WHERE NOT ",
     in_hidden_adult_series!("series"),
-    " ORDER BY series_tag.name COLLATE NOCASE, series_tag.name"
+    "
+    UNION
+    SELECT label_tag.name FROM label_tag
+    JOIN series_label_tag USING (tag_id)
+    JOIN series ON series.id = series_label_tag.series_id
+    WHERE series.reading_stage IS NOT NULL AND NOT ",
+    in_hidden_adult_series!("series"),
+    ") ORDER BY name COLLATE NOCASE, name"
 );
 const HOLDS_RATED_ADULT: &str = "SELECT EXISTS (
     SELECT 1 FROM series

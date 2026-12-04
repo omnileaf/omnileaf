@@ -1004,14 +1004,17 @@ impl Library {
                 let Some(overview) = series_overview(connection, series)? else {
                     return Ok(None);
                 };
+                let mut details = shown_details(
+                    series_file_details(connection, series)?,
+                    series_people(connection, series)?,
+                    &series_edits(connection, series)?,
+                );
+                details.tags =
+                    omnileaf_db::catalog::merge_series_tags(connection, series, details.tags)?;
                 Ok(Some((
                     overview,
                     up_next(connection, series)?,
-                    shown_details(
-                        series_file_details(connection, series)?,
-                        series_people(connection, series)?,
-                        &series_edits(connection, series)?,
-                    ),
+                    details,
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
                     series_sections_read(connection, series)?,

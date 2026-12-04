@@ -101,10 +101,9 @@ macro_rules! bookmarked_candidates {
 macro_rules! tagged_candidates {
     () => {
         concat!(
-            " FROM series NOT INDEXED WHERE series.local_id IN (
-                SELECT series_tag.series_local_id FROM json_each(:tag_list) AS wanted
-                JOIN series_tag ON series_tag.name = wanted.value)
-            AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
+            " FROM series NOT INDEXED WHERE series.local_id IN (",
+            $crate::catalog::series_listing::tagged_local_ids!(),
+            ") AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
         )
     };
 }
@@ -161,8 +160,11 @@ const RATED_ADULT_ARE_FEW: &str = are_few!(rated_adult_candidates!());
 const MANGA_ARE_FEW: &str = are_few!(manga_candidates!());
 const BOOKMARKED_ARE_FEW: &str = are_few!(bookmarked_candidates!());
 /// Counts the entries of the chosen tags' index rather than the series, which can only overcount, so it never takes a crowded tag for a rare one.
-const TAGGED_ARE_FEW: &str = "SELECT count(*) < :few FROM (
-    SELECT 1 FROM series_tag WHERE name IN (SELECT value FROM json_each(:tag_list)) LIMIT :few)";
+const TAGGED_ARE_FEW: &str = concat!(
+    "SELECT count(*) < :few FROM (",
+    crate::catalog::series_listing::tagged_local_ids!(),
+    " LIMIT :few)"
+);
 
 /// SQLite works out every result column of a row before sorting it, so only the keys are sorted and the page's other columns read afterwards.
 macro_rules! sorted_page {
@@ -918,9 +920,15 @@ mod tests {
             plan,
             [
                 "CO-ROUTINE (subquery-2)",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SCAN wanted VIRTUAL TABLE INDEX 1:",
                 "SEARCH series_tag USING COVERING INDEX series_tag_by_name (name=?)",
-                "LIST SUBQUERY 1",
-                "SCAN json_each VIRTUAL TABLE INDEX 1:",
+                "UNION ALL",
+                "SCAN wanted VIRTUAL TABLE INDEX 1:",
+                "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)",
+                "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)",
+                "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
                 "SCAN (subquery-2)",
             ]
         );
