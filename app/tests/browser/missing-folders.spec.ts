@@ -631,6 +631,34 @@ test.describe("with an Android folder on a network share", () => {
       });
     }
 
+    test("dismisses the picker when swiping down from the title at normal text size", async ({
+      page,
+      browserName,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, "a phone has a touch screen");
+      test.skip(browserName !== "chromium", "trusted touch swipe requires CDP");
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = await openSheet(page);
+      const title = await boxOf(sheet.getByRole("heading"));
+
+      const finger = await devToolsFinger(
+        page,
+        { x: title.x + title.width / 2, y: title.y + title.height / 2 },
+        { steps: 8 },
+      );
+      await finger.to(0, 180);
+      await finger.release();
+
+      await expect(sheet).toBeHidden();
+      await expect(
+        notice(page, "Omnileaf can’t open Manga").getByRole("button", {
+          name: "Choose it again",
+        }),
+      ).toBeFocused();
+      expect(asked).toEqual([]);
+    });
+
     test("scrolls the picker instructions by touch without moving the actions", async ({
       page,
       browserName,
@@ -638,8 +666,16 @@ test.describe("with an Android folder on a network share", () => {
     }) => {
       test.skip(!hasTouch, "a phone has a touch screen");
       test.skip(browserName !== "chromium", "trusted touch swipe requires CDP");
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = await openSheet(page);
       await page.setViewportSize({ width: 320, height: 460 });
-      const sheet = await openSheet(page, "large");
+      const textScale = await page.addStyleTag({
+        content: ":root { --text-scale: 2 !important; }",
+      });
+      const instructions = sheet.getByRole("region", {
+        name: "Choose Manga again",
+      });
+      await expect(instructions).toHaveCSS("touch-action", "pan-y");
 
       const title = sheet.getByRole("heading");
       const go = sheet.getByRole("button", { name: "Continue" });
@@ -657,6 +693,12 @@ test.describe("with an Android folder on a network share", () => {
         .poll(async () => (await boxOf(title)).y)
         .toBeLessThan(titleY - 40);
       expect((await boxOf(go)).y).toBe(footerY);
+
+      await textScale.evaluate((style) => {
+        style.parentNode?.removeChild(style);
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(instructions).toHaveCSS("touch-action", "none");
     });
 
     test("sets the title at title large with no badge and the lead under it at 14px", async ({
