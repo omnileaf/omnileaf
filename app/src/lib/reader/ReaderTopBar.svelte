@@ -30,6 +30,7 @@
     READER_CAPSULE,
     READER_GLASS,
     readerBackLook,
+    readerButton,
     readerCommandButton,
     readerIconSize,
   } from "./reader-bar.ts";
@@ -164,8 +165,9 @@
         aria-label={backLabel}
         aria-keyshortcuts={isWindows ? WINDOWS_BACK_KEYS : undefined}
         class={cn(
-          readerBackLook(platform, chrome.width),
-          chrome.spans && "text-foreground",
+          chrome.spans
+            ? [readerButton(platform, chrome.width), "mx-xs text-foreground"]
+            : readerBackLook(platform, chrome.width),
           floats && "text-native-on-top-bar",
           !isOnPhone &&
             "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",
