@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
+import { ANDROID_APP_ID } from "./android-settings.ts";
 import {
   openSettingsPage,
   SHOWN_PATH,
@@ -19,7 +20,6 @@ import { followRestartedApp } from "./restarted-app.ts";
 import { waitUntilSavedOnThePhone } from "./saved-local-storage.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const HOME_KEY = "KEYCODE_HOME";
 const LAUNCHED_FROM_HISTORY = 0x00100000;
 const ADB_TIMEOUT_MS = 30_000;
@@ -83,11 +83,11 @@ describeOnEmulator("icon actions", (appSession) => {
   }
 
   async function stopTheApp(): Promise<void> {
-    await adb(["shell", "am", "force-stop", APP_ID]);
+    await adb(["shell", "am", "force-stop", ANDROID_APP_ID]);
   }
 
   async function isRunning(): Promise<boolean> {
-    const pids = await adb(["shell", "pidof", APP_ID, "||", "true"]);
+    const pids = await adb(["shell", "pidof", ANDROID_APP_ID, "||", "true"]);
     return pids.trim() !== "";
   }
 
@@ -96,7 +96,7 @@ describeOnEmulator("icon actions", (appSession) => {
     await adb(["shell", "input", "keyevent", HOME_KEY]);
     await pollUntil(
       async () => {
-        await adb(["shell", "am", "kill", APP_ID]);
+        await adb(["shell", "am", "kill", ANDROID_APP_ID]);
         return (await isRunning()) ? undefined : true;
       },
       RESTART_TIMEOUT_MS,

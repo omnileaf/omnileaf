@@ -45,7 +45,6 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 
 use crate::{
-    devices::Kind,
     policy::RepositoryFile,
     process::Process,
     test_device::{ALLOW_PHYSICAL_FLAG, PhysicalDevices},
@@ -152,6 +151,9 @@ enum Command {
         /// Let `--only android` install on and test a physical phone named by its serial with `--android-device`; the tests are written for emulators.
         #[arg(long)]
         allow_physical_device: bool,
+        /// Start Android app tests with empty test app data.
+        #[arg(long)]
+        fresh: bool,
         /// The iOS Simulator `--only ios` tests on, by name; it picks one when left out.
         #[arg(long)]
         ios_device: Option<String>,
@@ -262,6 +264,7 @@ fn main() -> anyhow::Result<()> {
             narrowing,
             android_device,
             allow_physical_device,
+            fresh,
             ios_device,
         } => {
             let steps = narrowing.apply(check::select(check::STEPS, only))?;
@@ -269,6 +272,7 @@ fn main() -> anyhow::Result<()> {
                 only,
                 android_device.as_deref(),
                 PhysicalDevices::from(allow_physical_device),
+                fresh,
                 ios_device.as_deref(),
             )?
             .with_test_partition(narrowing.partition);
@@ -387,6 +391,7 @@ fn process_for_check(
     only: Option<check::Group>,
     android_device: Option<&str>,
     physical: PhysicalDevices,
+    fresh: bool,
     ios_device: Option<&str>,
 ) -> anyhow::Result<Process> {
     anyhow::ensure!(
@@ -401,8 +406,12 @@ fn process_for_check(
         ios_device.is_none() || only == Some(check::Group::Ios),
         "--ios-device only applies with --only ios"
     );
+    anyhow::ensure!(
+        !fresh || only == Some(check::Group::Android),
+        "--fresh only applies with --only android"
+    );
     match only {
-        Some(check::Group::Android) => ready_for_android_tests(android_device, physical),
+        Some(check::Group::Android) => ready_for_android_tests(android_device, physical, fresh),
         Some(check::Group::Ios) => ready_for_ios_tests(ios_device),
         Some(
             check::Group::Rust
@@ -424,6 +433,7 @@ fn ready_for_ios_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
 fn ready_for_android_tests(
     chosen: Option<&str>,
     physical: PhysicalDevices,
+    fresh: bool,
 ) -> anyhow::Result<Process> {
     let process = Process::in_workspace();
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
@@ -435,23 +445,19 @@ fn ready_for_android_tests(
     let compilers = ndk.lint_compilers(os, arch).with_context(|| {
         format!("find the NDK's clang for this {arch} {os} host; the NDK ships it only for x86_64 Linux, macOS and Windows")
     })?;
-    let device = test_device::ready_android(&process, &toolchain, chosen, physical)?;
+    let device = test_device::ready_android(&process, &toolchain, chosen, physical, fresh)?;
     let root = workspace::root();
     test_device::build_android_app(&root, device.target)?;
-    if device.kind == Kind::AndroidDevice {
-        test_device::install_over_app(
-            &process,
-            &toolchain,
-            &device.serial,
-            &root.join(test_device::ANDROID_APK),
-        )?;
-    }
     let process = test_device::session_env(device.kind, &device.serial)
         .into_iter()
         .fold(process, |process, (key, value)| {
             process.with_step_env(key, value)
         });
     Ok(process
+        .with_step_env(
+            test_device::ANDROID_TEST_FRESH,
+            if fresh { "1" } else { "0" },
+        )
         .with_step_env(android::ANDROID_HOME, toolchain.sdk)
         .with_step_env(android::LINT_CC, compilers.cc)
         .with_step_env(android::LINT_AR, compilers.ar))
@@ -650,10 +656,25 @@ mod tests {
 
     #[test]
     fn allows_a_physical_device_only_for_the_android_tests() {
-        let refused = [None, Some(Group::Rust), Some(Group::Ios)]
-            .map(|only| process_for_check(only, None, PhysicalDevices::Allowed, None).is_err());
+        let refused = [None, Some(Group::Rust), Some(Group::Ios)].map(|only| {
+            process_for_check(only, None, PhysicalDevices::Allowed, false, None).is_err()
+        });
 
         assert_eq!(refused, [true; 3]);
+    }
+
+    #[test]
+    fn parses_fresh_for_android_app_tests() {
+        let normal = Cli::try_parse_from(["xtask", "check", "--only", "android"]).unwrap();
+        let fresh =
+            Cli::try_parse_from(["xtask", "check", "--only", "android", "--fresh"]).unwrap();
+
+        assert!(matches!(
+            normal.command,
+            Command::Check { fresh: false, .. }
+        ));
+        assert!(matches!(fresh.command, Command::Check { fresh: true, .. }));
+        assert!(process_for_check(None, None, PhysicalDevices::Refused, true, None).is_err());
     }
 
     #[test]

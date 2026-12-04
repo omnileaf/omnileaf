@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-const MAIN_ACTIVITY = "app.omnileaf/.MainActivity";
+import { ANDROID_APP_ID, ANDROID_MAIN_ACTIVITY } from "./android-settings.ts";
+
+const MAIN_ACTIVITY = `${ANDROID_APP_ID}/${ANDROID_MAIN_ACTIVITY}`;
 const OPEN_ICON_ACTION = "app.omnileaf.OPEN_ICON_ACTION";
 const CHOSEN_ICON_ACTION = "app.omnileaf.CHOSEN_ICON_ACTION";
 const LAUNCH = "android.intent.action.MAIN";

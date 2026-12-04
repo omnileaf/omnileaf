@@ -1,4 +1,4 @@
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_APP_ID, ANDROID_MAIN_ACTIVITY } from "./android-settings.ts";
 
 export const ALLOWED_PHYSICAL_SERIAL = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 
@@ -11,7 +11,6 @@ export interface AttachedDevice {
 
 export type Adb = (args: readonly string[]) => Promise<string>;
 
-const MAIN_ACTIVITY = ".MainActivity";
 const EMULATOR_SERIAL = /^emulator-\d+$/;
 const READY_STATE = "device";
 const QEMU_PROPERTIES = ["ro.boot.qemu", "ro.kernel.qemu"];
@@ -95,15 +94,17 @@ export function appCapabilities(
   device: AttachedDevice,
   apk: string,
 ): Readonly<Record<string, unknown>> {
-  const udid = { "appium:udid": device.serial };
+  const target = {
+    "appium:udid": device.serial,
+    "appium:appPackage": ANDROID_APP_ID,
+    "appium:appActivity": ANDROID_MAIN_ACTIVITY,
+  };
   switch (device.kind) {
     case "emulator":
-      return { ...udid, "appium:app": apk, "appium:enforceAppInstall": true };
+      return { ...target, "appium:app": apk, "appium:enforceAppInstall": true };
     case "physical":
       return {
-        ...udid,
-        "appium:appPackage": ANDROID_APP_ID,
-        "appium:appActivity": MAIN_ACTIVITY,
+        ...target,
         "appium:noReset": true,
       };
   }

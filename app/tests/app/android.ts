@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import type { TestProject } from "vitest/node";
 
+import { ANDROID_TEST_APK, verifyTestApk } from "./android-apk.ts";
 import {
   ALLOWED_PHYSICAL_SERIAL,
   attachedDevices,
@@ -12,17 +13,13 @@ import {
   type AttachedDevice,
   appCapabilities,
 } from "./android-device.ts";
+import { ANDROID_APP_ID } from "./android-settings.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
-const APP_PACKAGE = fileURLToPath(
-  new URL(
-    "../../src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk",
-    import.meta.url,
-  ),
-);
 const DEVICE_LOG = fileURLToPath(
   new URL("../../test-results/logcat.txt", import.meta.url),
 );
+const INSTALL_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
 const DEVICE_LOG_MAX_BYTES = 64 * 1024 * 1024;
 const WEBVIEW_TIMEOUT_MS = 60_000;
@@ -55,9 +52,30 @@ async function saveDeviceLog(): Promise<void> {
 }
 
 export async function setup(
-  project: TestProject,
+  project: Pick<TestProject, "provide">,
 ): Promise<() => Promise<void>> {
+  await verifyTestApk(ANDROID_TEST_APK);
   const device = await chosenDevice();
+  if (device.kind === "physical") {
+    await run("adb", ["-s", device.serial, "install", "-r", ANDROID_TEST_APK], {
+      timeout: INSTALL_TIMEOUT_MS,
+    });
+    if (process.env.OMNILEAF_ANDROID_TEST_FRESH === "1") {
+      const result = await adbOutput([
+        "-s",
+        device.serial,
+        "shell",
+        "pm",
+        "clear",
+        ANDROID_APP_ID,
+      ]);
+      if (result.trim() !== "Success") {
+        throw new Error(
+          `could not clear ${ANDROID_APP_ID} on ${device.serial}: ${result.trim()}`,
+        );
+      }
+    }
+  }
   process.env.ANDROID_SERIAL = device.serial;
   await clearDeviceLog();
   const stopAppium = await startAppium([
@@ -69,7 +87,7 @@ export async function setup(
     capabilities: {
       platformName: "Android",
       "appium:automationName": "UiAutomator2",
-      ...appCapabilities(device, APP_PACKAGE),
+      ...appCapabilities(device, ANDROID_TEST_APK),
       "appium:autoWebview": true,
       "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
     },

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, inject, test } from "vitest";
 
+import { ANDROID_APP_ID } from "./android-settings.ts";
 import { Session, xpath } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const BACK_KEY = 4;
 const RUNNING_IN_FOREGROUND = 4;
 const PICKER_TIMEOUT_MS = 30_000;
@@ -52,7 +52,9 @@ afterAll(async () => {
 });
 
 async function appState(): Promise<unknown> {
-  return appSession().runMobileCommand("queryAppState", { appId: APP_ID });
+  return appSession().runMobileCommand("queryAppState", {
+    appId: ANDROID_APP_ID,
+  });
 }
 
 test("says why before Android's folder picker and leaves the app working when declined", async () => {

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, onTestFinished, test } from "vitest";
 
 import {
   ANDROID_APP_ID,
+  ANDROID_MAIN_ACTIVITY,
   adbShell,
   androidSetting,
 } from "./android-settings.ts";
@@ -158,7 +159,12 @@ describeOnEmulator("lock cover", (appSession) => {
       PROMPT_TIMEOUT_MS,
       "the app stopped behind a settled home screen",
     );
-    await adbShell("am", "start", "-n", `${ANDROID_APP_ID}/.MainActivity`);
+    await adbShell(
+      "am",
+      "start",
+      "-n",
+      `${ANDROID_APP_ID}/${ANDROID_MAIN_ACTIVITY}`,
+    );
     await appSession().inNativeContext(() =>
       appSession().waitFor(PIN_ENTRY, PROMPT_TIMEOUT_MS),
     );

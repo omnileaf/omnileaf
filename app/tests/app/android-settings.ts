@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-export const ANDROID_APP_ID = "app.omnileaf";
+export const ANDROID_APP_ID = "app.omnileaf.e2e";
+export const ANDROID_MAIN_ACTIVITY = "app.omnileaf.MainActivity";
 
 const ADB_TIMEOUT_MS = 30_000;
 const UNSET_SETTING = "null";

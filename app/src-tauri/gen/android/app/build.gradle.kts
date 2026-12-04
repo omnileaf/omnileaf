@@ -22,6 +22,12 @@ val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
 val isBuiltWithUpdateCheck = providers.environmentVariable("OMNILEAF_UPDATE_CHECK").orNull == "on"
 
+val isAppTestBuild = providers.environmentVariable("OMNILEAF_ANDROID_TEST_BUILD").orNull == "1"
+
+if (isAppTestBuild) {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("e2e-app"))
+}
+
 android {
     compileSdk = 37
     namespace = "app.omnileaf"
@@ -79,6 +85,18 @@ android {
     }
     lint {
         baseline = file("lint-baseline.xml")
+    }
+}
+
+/** Tauri rewrites the debug build type’s applicationIdSuffix before invoking Gradle. */
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (isAppTestBuild) {
+            variant.applicationId.set("app.omnileaf.e2e")
+            variant.outputs.forEach { output ->
+                output.outputFileName.set("omnileaf-e2e.apk")
+            }
+        }
     }
 }
 

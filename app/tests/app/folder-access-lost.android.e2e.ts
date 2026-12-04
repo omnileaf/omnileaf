@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { ANDROID_APP_ID } from "./android-settings.ts";
 import { mainNavigationLink, describeOnEmulator } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
@@ -14,7 +15,6 @@ import {
 import { SAMPLE_LIBRARY } from "./sample-library.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const MOVED_AWAY = `${SHARED_DOCUMENTS}/${SAMPLE_LIBRARY.name} moved away`;
 const ADB_TIMEOUT_MS = 30_000;
 const SETUP_TIMEOUT_MS = 180_000;
@@ -44,7 +44,7 @@ describeOnEmulator("folder access lost", (appSession) => {
 
   async function isInBackground(): Promise<true | undefined> {
     const state = await appSession().runMobileCommand("queryAppState", {
-      appId: APP_ID,
+      appId: ANDROID_APP_ID,
     });
     return state === IN_THE_BACKGROUND ? true : undefined;
   }
@@ -58,7 +58,9 @@ describeOnEmulator("folder access lost", (appSession) => {
       LEAVE_SCREEN_TIMEOUT_MS,
       "the app in the background",
     );
-    await appSession().runMobileCommand("activateApp", { appId: APP_ID });
+    await appSession().runMobileCommand("activateApp", {
+      appId: ANDROID_APP_ID,
+    });
   }
 
   beforeAll(async () => {
