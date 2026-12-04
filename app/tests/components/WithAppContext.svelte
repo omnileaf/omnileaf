@@ -13,6 +13,10 @@
   } from "#lib/crash-report/crash-reporting.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import {
+    LabelFailures,
+    setLabelFailures,
+  } from "#lib/library/label-failures.svelte.ts";
+  import {
     LibraryReturn,
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
@@ -44,7 +48,9 @@
   let { screenshotMode, page, pageProps }: Props = $props();
 
   setScreenshotMode(untrack(() => screenshotMode));
-  startUpdateCheck(setNotices(new Notices()));
+  const notices = setNotices(new Notices());
+  startUpdateCheck(notices);
+  setLabelFailures(new LabelFailures(notices));
   setCrashReporting(
     new CrashReporting(commands, new CrashReportSetting(undefined)),
   );
