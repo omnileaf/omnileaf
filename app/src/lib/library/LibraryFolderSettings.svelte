@@ -117,6 +117,12 @@
     (id) => folders.withId(id),
   );
 
+  $effect(() => {
+    if (folders.list.kind === "loaded") {
+      untrack(() => rescans.showPending());
+    }
+  });
+
   const homeChange = new HomeFolderChange(
     {
       choose: () => homeCommands.choose(),

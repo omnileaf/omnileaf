@@ -72,7 +72,7 @@ export function stepOf(count: ScanCount): ScanStep {
 }
 
 export class ShownScan {
-  #shown: FolderScanState | undefined;
+  #latest: FolderScanState | undefined;
   readonly #finishedShown: ScanId[] = [];
 
   get finishedShown(): readonly ScanId[] {
@@ -80,30 +80,33 @@ export class ShownScan {
   }
 
   get latest(): ScanId | undefined {
-    return this.#shown?.scan;
+    return this.#latest?.scan;
   }
 
   takes(state: FolderScanState): boolean {
-    if (hasEnded(state.task) && !this.#finishedShown.includes(state.scan)) {
-      this.#finishedShown.push(state.scan);
-    }
-    const shown = this.#shown;
+    const latest = this.#latest;
     const isNewer =
-      shown === undefined ||
-      state.scan > shown.scan ||
-      (state.scan === shown.scan && state.revision > shown.revision);
+      latest === undefined ||
+      state.scan > latest.scan ||
+      (state.scan === latest.scan && state.revision > latest.revision);
     if (isNewer) {
-      this.#shown = state;
+      this.#latest = state;
     }
     return isNewer;
   }
 
+  markFinishedShown(state: FolderScanState): void {
+    if (hasEnded(state.task) && !this.#finishedShown.includes(state.scan)) {
+      this.#finishedShown.push(state.scan);
+    }
+  }
+
   isRunningMissingFrom(states: readonly FolderScanState[]): boolean {
-    const shown = this.#shown;
+    const latest = this.#latest;
     return (
-      shown !== undefined &&
-      !hasEnded(shown.task) &&
-      !states.some((state) => state.scan === shown.scan)
+      latest !== undefined &&
+      !hasEnded(latest.task) &&
+      !states.some((state) => state.scan === latest.scan)
     );
   }
 }

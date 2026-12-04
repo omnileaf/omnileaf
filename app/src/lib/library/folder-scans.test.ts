@@ -111,7 +111,7 @@ class HeardStates implements FolderScanFollower {
   }
 }
 
-function rescansOf(...listed: LibraryFolder[]): Rescans {
+function rescansOf(listed: readonly LibraryFolder[] = []): Rescans {
   return new Rescans(
     () => new Promise(() => undefined),
     () => new Promise(() => undefined),
@@ -188,10 +188,11 @@ test("ends a rescan it showed once it ends, though its folder is gone from the l
   rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
 
   expect([rescans.status.kind, rescans.isBusy]).toEqual(["idle", false]);
+  expect(rescans.finishedShown).toEqual([]);
 });
 
 test("shows a rescan of another folder than the one it showed", () => {
-  const rescans = rescansOf(COMICS, MANGA);
+  const rescans = rescansOf([COMICS, MANGA]);
   rescans.follow(rescanOf(COMICS, 1, 1, UP_TO_DATE));
 
   rescans.follow(rescanOf(MANGA, 2, 2, READING));
@@ -205,7 +206,7 @@ test("shows a rescan of another folder than the one it showed", () => {
 });
 
 test("keeps a rescan's newer state over an older one heard after it", () => {
-  const rescans = rescansOf(COMICS);
+  const rescans = rescansOf([COMICS]);
 
   rescans.follow(rescanOf(COMICS, 1, 3, UP_TO_DATE));
   rescans.follow(rescanOf(COMICS, 1, 2, READING));
@@ -214,7 +215,7 @@ test("keeps a rescan's newer state over an older one heard after it", () => {
 });
 
 test("marks only the ended rescans it showed as shown", () => {
-  const rescans = rescansOf(COMICS);
+  const rescans = rescansOf([COMICS]);
 
   rescans.follow(rescanOf(COMICS, 1, 1, READING));
   rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
@@ -223,8 +224,45 @@ test("marks only the ended rescans it showed as shown", () => {
   expect(rescans.finishedShown).toEqual([1]);
 });
 
+test("shows the newer rescan state once its folder is listed", () => {
+  const listed: LibraryFolder[] = [];
+  const rescans = rescansOf(listed);
+  const older = rescanOf(COMICS, 1, 1, READING);
+  rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
+
+  rescans.follow(older);
+  rescans.heardAll([older]);
+  listed.push(COMICS);
+  rescans.showPending();
+
+  expect(rescans.status.kind).toBe("finished");
+  expect(rescans.finishedShown).toEqual([1]);
+});
+
+test("drops pending progress once a replacement no longer has the scan", () => {
+  const listed: LibraryFolder[] = [];
+  const rescans = rescansOf(listed);
+  rescans.follow(rescanOf(COMICS, 1, 1, READING));
+
+  rescans.heardAll([]);
+  listed.push(COMICS);
+  rescans.showPending();
+
+  expect(rescans.status.kind).toBe("idle");
+});
+
+test("acknowledges a superseded completion for a known folder", () => {
+  const rescans = rescansOf([COMICS, MANGA]);
+  rescans.follow(rescanOf(MANGA, 2, 2, READING));
+
+  rescans.follow(rescanOf(COMICS, 1, 3, UP_TO_DATE));
+
+  expect(rescans.status).toMatchObject({ kind: "reading", folder: MANGA });
+  expect(rescans.finishedShown).toEqual([1]);
+});
+
 test("ends a rescan it showed running once a full list no longer has it", () => {
-  const rescans = rescansOf(COMICS);
+  const rescans = rescansOf([COMICS]);
   rescans.follow(rescanOf(COMICS, 1, 1, READING));
 
   rescans.heardAll([]);
@@ -233,7 +271,7 @@ test("ends a rescan it showed running once a full list no longer has it", () => 
 });
 
 test("keeps a rescan it shows running while a full list still has it", () => {
-  const rescans = rescansOf(COMICS);
+  const rescans = rescansOf([COMICS]);
   const running = rescanOf(COMICS, 1, 1, READING);
   rescans.follow(running);
 

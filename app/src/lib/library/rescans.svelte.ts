@@ -48,6 +48,7 @@ export class Rescans implements FolderScanFollower {
 
   readonly #emptied = new SvelteMap<LibraryFolder["id"], EmptiedFolder>();
   readonly #shown = new ShownScan();
+  #pending: FolderScanState | undefined;
 
   constructor(
     private readonly rescanFolder: RescanFolder,
@@ -80,24 +81,54 @@ export class Rescans implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
-    if (state.task.kind !== "rescanning" || !this.#shown.takes(state)) {
+    if (state.task.kind !== "rescanning") {
       return;
+    }
+    if (!this.#shown.takes(state)) {
+      this.#acknowledgeSuperseded(state, state.task.folder);
+      return;
+    }
+    this.#pending = state;
+    if (!this.showPending()) {
+      this.#leave(state.task);
+    }
+  }
+
+  showPending(): boolean {
+    const state = this.#pending;
+    if (state?.task.kind !== "rescanning") {
+      return false;
     }
     const folder = this.folderOf(state.task.folder);
     if (folder === undefined) {
-      this.#leave(state.task);
-      return;
+      return false;
     }
+    this.#pending = undefined;
     this.#show(folder, state.task);
+    this.#shown.markFinishedShown(state);
+    return true;
   }
 
   heardAll(states: readonly FolderScanState[]): void {
+    if (!this.#shown.isRunningMissingFrom(states)) {
+      return;
+    }
+    this.#pending = undefined;
     const { status } = this;
-    if (
-      this.#shown.isRunningMissingFrom(states) &&
-      (status.kind === "finding" || status.kind === "reading")
-    ) {
+    if (status.kind === "finding" || status.kind === "reading") {
       this.status = { kind: "idle" };
+    }
+  }
+
+  #acknowledgeSuperseded(
+    state: FolderScanState,
+    folder: LibraryFolder["id"],
+  ): void {
+    if (
+      state.scan !== this.#shown.latest &&
+      this.folderOf(folder) !== undefined
+    ) {
+      this.#shown.markFinishedShown(state);
     }
   }
 

@@ -90,17 +90,31 @@ test.afterEach(() => {
 });
 
 test.describe("a folder rescanned from Settings › Library", () => {
+  let readReturningFolders: (() => Promise<undefined>) | undefined;
+  let scanTold = Promise.withResolvers<undefined>();
+  const rescanSampleComics = rescanning(async (_id, report) => {
+    await report(READ_SO_FAR);
+    return finishingWhenTold(UP_TO_DATE)();
+  });
+
   test.use({
     backend: {
       ...WITH_SAMPLE_COMICS,
-      rescanLibraryFolder: rescanning(async (_id, report) => {
-        await report(READ_SO_FAR);
-        return finishingWhenTold(UP_TO_DATE)();
-      }),
+      libraryFolders: async () => {
+        await readReturningFolders?.();
+        return { folders: [SAMPLE_COMICS], next: null };
+      },
+      rescanLibraryFolder: async (id, kept) => {
+        const ended = await rescanSampleComics(id, kept);
+        scanTold.resolve(undefined);
+        return ended;
+      },
     },
   });
 
   test.beforeEach(async ({ page }) => {
+    readReturningFolders = undefined;
+    scanTold = Promise.withResolvers<undefined>();
     await page.goto("/settings/library");
     await page.getByRole("button", { name: "Rescan Sample Comics" }).click();
     await expect(folders(page)).toContainText(CHECKING);
@@ -122,6 +136,29 @@ test.describe("a folder rescanned from Settings › Library", () => {
     await leave(page);
     await finishTheScan();
     await page.goBack();
+
+    await expect(folders(page)).toContainText(IS_UP_TO_DATE);
+  });
+
+  test("shows how it ended before the returning folders were listed", async ({
+    page,
+  }) => {
+    await leave(page);
+    const readAsked = Promise.withResolvers<undefined>();
+    const readHeld = Promise.withResolvers<undefined>();
+    readReturningFolders = () => {
+      readAsked.resolve(undefined);
+      return readHeld.promise;
+    };
+
+    try {
+      await page.goBack();
+      await readAsked.promise;
+      await finishTheScan();
+      await scanTold.promise;
+    } finally {
+      readHeld.resolve(undefined);
+    }
 
     await expect(folders(page)).toContainText(IS_UP_TO_DATE);
   });
