@@ -8,12 +8,15 @@
     look,
     bookCount,
     artwork,
+    blendsWithWindow = false,
   }: {
     look: CoverStackLook | null;
     bookCount: number;
     artwork?: CoverStackArtwork | undefined;
+    blendsWithWindow?: boolean;
   } = $props();
 
+  const SHEET_PAINT = "block block-full inline-full forced-colors:hidden";
   const swatch = $derived(artwork?.swatch);
 
   function paint(swatch: HTMLCanvasElement): Attachment<HTMLCanvasElement> {
@@ -30,21 +33,22 @@
       aria-hidden="true"
       class={[
         sheet.position,
-        swatch === undefined ? sheet.neutral : "overflow-hidden bg-background",
+        blendsWithWindow ? "overflow-hidden bg-background" : sheet.neutral,
       ]}
     >
-      {#if swatch !== undefined}
-        {#key swatch}
-          <canvas
-            width="1"
-            height="1"
-            class={[
-              "block block-full inline-full forced-colors:hidden",
-              sheet.tint,
-            ]}
-            {@attach paint(swatch)}
-          ></canvas>
-        {/key}
+      {#if blendsWithWindow}
+        {#if swatch === undefined}
+          <span class={[SHEET_PAINT, "bg-chip", sheet.tint]}></span>
+        {:else}
+          {#key swatch}
+            <canvas
+              width="1"
+              height="1"
+              class={[SHEET_PAINT, sheet.tint]}
+              {@attach paint(swatch)}
+            ></canvas>
+          {/key}
+        {/if}
       {/if}
     </span>
   {/each}

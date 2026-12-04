@@ -36,8 +36,13 @@ const CATALOG = sampleSeries(COVERS.length).map((series, index) => ({
 const FAR_MIX = 45;
 const NEAR_MIX = 70;
 const THUMBNAIL_WIDTH = 320;
-const REPLACEMENT = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/2";
-const BROKEN = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/3";
+const FIRST_BOOK = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1";
+const ORIGINAL = `${FIRST_BOOK}/1`;
+const REPLACEMENT = `${FIRST_BOOK}/2`;
+const BROKEN = `${FIRST_BOOK}/3`;
+const LANDSCAPE = `${FIRST_BOOK}/4`;
+const LANDSCAPE_WIDTH = 480;
+const FRAMED_ART = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="${COVERS[1]}"/><rect x="130" width="220" height="320" fill="${COVERS[0]}"/></svg>`;
 const SCREENSHOT_SHORTCUT = "Control+Shift+H";
 const STACKED_VIEW: LibraryView = {
   ...DEFAULT_LIBRARY_VIEW,
@@ -61,7 +66,13 @@ const test = base.extend<{ artRequests: ReadonlyMap<string, number> }>({
         path === REPLACEMENT
           ? COVERS[2]
           : COVERS[CATALOG.findIndex((series) => series.cover === path)];
-      if (art === undefined) {
+      const body =
+        path === LANDSCAPE
+          ? FRAMED_ART
+          : art === undefined
+            ? undefined
+            : coverArt(art);
+      if (body === undefined) {
         response.writeHead(404).end();
         return;
       }
@@ -70,7 +81,7 @@ const test = base.extend<{ artRequests: ReadonlyMap<string, number> }>({
           "content-type": "image/svg+xml",
           "cache-control": "public, max-age=31536000, immutable",
         })
-        .end(coverArt(art));
+        .end(body);
     });
     await once(server.listen(0, "127.0.0.1"), "listening");
     const address = server.address();
@@ -108,7 +119,10 @@ function sheets(tile: Locator): Locator {
   return tile.locator('[data-slot="cover-sheet"]');
 }
 
-async function expectArtwork(tile: Locator): Promise<void> {
+async function expectArtwork(
+  tile: Locator,
+  width = THUMBNAIL_WIDTH,
+): Promise<void> {
   const image = tile.locator("img");
   await expect(image).toHaveAttribute("loading", "lazy");
   await expect
@@ -117,7 +131,7 @@ async function expectArtwork(tile: Locator): Promise<void> {
         element instanceof HTMLImageElement ? element.naturalWidth : undefined,
       ),
     )
-    .toBe(THUMBNAIL_WIDTH);
+    .toBe(width);
 }
 
 async function expectNeutral(page: Page, tile: Locator): Promise<void> {
@@ -132,6 +146,14 @@ async function expectNeutral(page: Page, tile: Locator): Promise<void> {
     "background-color",
     await tokenColour(page, "--color-cover-sheet-near"),
   );
+}
+
+async function expectPlaceholderTint(page: Page, tile: Locator): Promise<void> {
+  const stack = sheets(tile);
+  const art = await tokenColour(page, "--color-chip");
+  await expect(stack.locator("canvas")).toHaveCount(0);
+  await expectTint(page, stack.first(), { art, percent: FAR_MIX });
+  await expectTint(page, stack.last(), { art, percent: NEAR_MIX });
 }
 
 async function drawnStrip(page: Page, sheet: Locator): Promise<number[][]> {
@@ -206,9 +228,40 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
         expect([...artRequests.entries()].sort()).toEqual(
           CATALOG.map(({ cover }) => [cover, 1]).sort(),
         );
+
+        await page.keyboard.press(SCREENSHOT_SHORTCUT);
+
+        await expectPlaceholderTint(page, tiles(page).first());
       });
     });
   }
+
+  test("samples the visible part of a landscape cover as its aspect ratio changes", async ({
+    page,
+    artRequests,
+  }) => {
+    catalog = catalog.map((one, index) =>
+      index === 0 ? { ...one, cover: LANDSCAPE } : one,
+    );
+    await page.goto("/");
+    const tile = tiles(page).first();
+    const image = tile.locator("img");
+    const far = sheets(tile).first();
+    await expectArtwork(tile, LANDSCAPE_WIDTH);
+    await expectTint(page, far, { art: COVERS[0], percent: FAR_MIX });
+    const portrait = (await drawnStrip(page, far))[0];
+
+    await image.locator("..").evaluate((well) => {
+      if (well instanceof HTMLElement) {
+        well.style.aspectRatio = "3 / 2";
+      }
+    });
+
+    await expect
+      .poll(async () => (await drawnStrip(page, far))[0])
+      .not.toEqual(portrait);
+    expect(artRequests.get(LANDSCAPE)).toBe(1);
+  });
 
   test("removes the shades while screenshot mode is on and restores them when it ends", async ({
     page,
@@ -225,8 +278,45 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await page.keyboard.press(SCREENSHOT_SHORTCUT);
 
     await expect(tile.locator("img")).toHaveCount(0);
-    await expectNeutral(page, tile);
+    await expectPlaceholderTint(page, tile);
     expect([...artRequests.entries()]).toEqual(requests);
+
+    await page.keyboard.press(SCREENSHOT_SHORTCUT);
+
+    await expectTint(page, sheets(tile).first(), {
+      art: COVERS[0],
+      percent: FAR_MIX,
+    });
+  });
+
+  test("keeps the sheets neutral when a held cover arrives in screenshot mode", async ({
+    page,
+    artRequests,
+  }) => {
+    const asked = Promise.withResolvers<undefined>();
+    const delivery = Promise.withResolvers<undefined>();
+    await page.route(`**/${ORIGINAL}`, async (route) => {
+      asked.resolve(undefined);
+      await delivery.promise;
+      await route.fallback();
+    });
+
+    const tile = tiles(page).first();
+    try {
+      await page.goto("/");
+      await asked.promise;
+      await page.keyboard.press(SCREENSHOT_SHORTCUT);
+
+      await expect(tile.locator("img")).toHaveCount(0);
+      await expectPlaceholderTint(page, tile);
+      expect(artRequests.has(ORIGINAL)).toBe(false);
+    } finally {
+      delivery.resolve(undefined);
+    }
+
+    await expect.poll(() => artRequests.get(ORIGINAL)).toBe(1);
+    await expect(tile.locator("img")).toHaveCount(0);
+    await expectPlaceholderTint(page, tile);
 
     await page.keyboard.press(SCREENSHOT_SHORTCUT);
 
@@ -246,7 +336,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await page.goto("/");
     const tile = tiles(page).first();
     await expectArtwork(tile);
-    await expectNeutral(page, tile);
+    await expectPlaceholderTint(page, tile);
     expect(artRequests.get(CATALOG[0]?.cover ?? "")).toBe(1);
 
     await tile.getByRole("button", { name: /^Show the cover of/ }).click();
@@ -269,7 +359,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
       art: COVERS[0],
       percent: FAR_MIX,
     });
-    const delivery = Promise.withResolvers<void>();
+    const delivery = Promise.withResolvers<undefined>();
     await page.route(`**/${REPLACEMENT}`, async (route) => {
       await delivery.promise;
       await route.fallback();
@@ -281,9 +371,9 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
       );
       await emitFakeEvent(page, "library-changed");
       await expect(image).toHaveAttribute("src", new RegExp(`${REPLACEMENT}$`));
-      await expectNeutral(page, tile);
+      await expectPlaceholderTint(page, tile);
     } finally {
-      delivery.resolve();
+      delivery.resolve(undefined);
     }
 
     await expectTint(page, sheets(tile).first(), {
@@ -296,7 +386,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await emitFakeEvent(page, "library-changed");
     await expect(image).toHaveAttribute("src", new RegExp(`${BROKEN}$`));
     await expect.poll(() => artRequests.get(BROKEN)).toBe(1);
-    await expectNeutral(page, tile);
+    await expectPlaceholderTint(page, tile);
 
     catalog = catalog.map((one, index) =>
       index === 0 ? { ...one, cover: null } : one,
@@ -304,7 +394,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await emitFakeEvent(page, "library-changed");
 
     await expect(image).toHaveCount(0);
-    await expectNeutral(page, tile);
+    await expectPlaceholderTint(page, tile);
   });
 
   test("keeps the system border in forced colours and returns to neutral sheets at tablet width", async ({

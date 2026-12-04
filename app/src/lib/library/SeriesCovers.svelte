@@ -143,6 +143,9 @@
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const canHover = new MediaQuery("(hover: hover)");
   const forcedColours = new MediaQuery("(forced-colors: active)");
+  const blendsWithWindow = $derived(
+    androidPhone.isOn && !forcedColours.current,
+  );
   const selection = seriesSelection();
   const isSelecting = $derived(selection?.isSelecting === true);
   const marksPicks = $derived(
@@ -395,12 +398,11 @@
     shown: ShownCover,
   ): CoverStackArtwork | undefined {
     if (
-      androidPhone.isOn &&
+      blendsWithWindow &&
       stack !== null &&
       one.bookCount > 1 &&
       shown.kind === "picture" &&
-      !isVeiled(one) &&
-      !forcedColours.current
+      !isVeiled(one)
     ) {
       return new CoverStackArtwork();
     }
@@ -456,7 +458,12 @@
             tile.captionedLink,
           ]}
         >
-          <CoverSheets look={stack} bookCount={one.bookCount} {artwork} />
+          <CoverSheets
+            look={stack}
+            bookCount={one.bookCount}
+            {artwork}
+            {blendsWithWindow}
+          />
           <div
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
@@ -571,7 +578,12 @@
       focusRing={tile.focusRing}
       class={["block min-inline-none", stack?.room, tile.link]}
     >
-      <CoverSheets look={stack} bookCount={one.bookCount} {artwork} />
+      <CoverSheets
+        look={stack}
+        bookCount={one.bookCount}
+        {artwork}
+        {blendsWithWindow}
+      />
       <div
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
