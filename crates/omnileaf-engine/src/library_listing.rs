@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use omnileaf_db::catalog::{
     FilterChoices, Inclusion as StoredInclusion, SeriesFilter, SeriesFormat as StoredFormat,
     SeriesListing, SeriesOrder, SeriesSort, SortDirection as StoredDirection,
@@ -110,6 +112,9 @@ pub struct LibraryFilterChoices {
     pub formats: Vec<SeriesFormat>,
     pub languages: Vec<String>,
     pub tags: Vec<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub tag_aliases: BTreeMap<String, String>,
     pub rates_adult: bool,
     pub keeps_bookmarks: bool,
     pub smart: Vec<SmartFilter>,
@@ -207,6 +212,7 @@ impl LibraryFilterChoices {
             formats: stored.formats.into_iter().map(SeriesFormat::from).collect(),
             languages: stored.languages,
             tags: stored.tags,
+            tag_aliases: stored.tag_aliases,
             rates_adult: !adult.in_screenshot_mode()
                 && adult
                     .setting()

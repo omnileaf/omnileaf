@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use omnileaf_sync_proto::norm;
 use rusqlite::Connection;
@@ -75,6 +75,7 @@ pub struct FilterChoices {
     pub formats: Vec<SeriesFormat>,
     pub languages: Vec<String>,
     pub tags: Vec<String>,
+    pub tag_aliases: BTreeMap<String, String>,
     /// Holds a listed series whose files rate a book 18+.
     pub holds_rated_adult: bool,
     pub holds_marked_adult: bool,
@@ -107,13 +108,25 @@ pub fn filter_choices(
             offered.push(format);
         }
     }
-    let mut offered_tags = BTreeSet::new();
-    let mut tags = names(connection, tags, hiding)?;
-    tags.retain(|tag| offered_tags.insert(norm(tag)));
+    let mut preferred = BTreeMap::<String, String>::new();
+    let mut tag_aliases = BTreeMap::new();
+    let mut distinct_tags = Vec::new();
+    for tag in names(connection, tags, hiding)? {
+        match preferred.entry(norm(&tag)) {
+            Entry::Occupied(display) => {
+                tag_aliases.insert(tag, display.get().clone());
+            }
+            Entry::Vacant(display) => {
+                display.insert(tag.clone());
+                distinct_tags.push(tag);
+            }
+        }
+    }
     Ok(FilterChoices {
         formats: offered,
         languages: names(connection, languages, hiding)?,
-        tags,
+        tags: distinct_tags,
+        tag_aliases,
         holds_rated_adult: connection.query_row(HOLDS_RATED_ADULT, [], |row| row.get(0))?,
         holds_marked_adult: connection.query_row(HOLDS_MARKED_ADULT, [], |row| row.get(0))?,
     })

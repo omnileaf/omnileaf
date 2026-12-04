@@ -758,6 +758,13 @@ async fn offers_one_tag_for_equivalent_file_and_personal_spellings() {
     let count = library.count(tagged(&["Harbour", "ｈａｒｂｏｕｒ"])).await;
 
     assert_eq!(
+        choices.tag_aliases,
+        ["harbour", "harbour\t", "ｈａｒｂｏｕｒ"]
+            .into_iter()
+            .map(|spelling| (spelling.to_owned(), "Harbour".to_owned()))
+            .collect(),
+    );
+    assert_eq!(
         (choices.tags, pages, count),
         (
             vec![
