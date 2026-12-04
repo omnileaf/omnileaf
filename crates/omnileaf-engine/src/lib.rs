@@ -206,8 +206,8 @@ pub use saved_report::{SavedPlace, SavedProblemReport, folder_shown};
 pub use scan::FolderScan;
 pub(crate) use scan::ScanProgress;
 pub use series_details::{
-    DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
-    SourcedLanguage, SourcedYear,
+    DetailEdits, DetailField, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails,
+    SeriesPerson, SourcedLanguage, SourcedYear,
 };
 pub use series_overview::{
     CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,

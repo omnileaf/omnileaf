@@ -1,14 +1,18 @@
 use std::collections::BTreeMap;
 
-use omnileaf_sync_proto::{BookId, CategoryId, MergeClass, ProfileId, Register, TagId, Value};
+use omnileaf_sync_proto::{
+    BookId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
+};
 
 use super::{CategoryRename, Writer};
 use crate::{
     Error,
+    catalog::series_overview,
     store::{
-        key::{Key, LabelKey, LatestKey},
+        key::{Key, LabelKey, LatestKey, SeriesEditKey},
         read_inheritance,
         register::{self, StoredRegister},
+        series_edit::SeriesEdits,
     },
 };
 
@@ -34,6 +38,7 @@ pub(super) enum PriorValue {
 #[derive(Clone)]
 enum UndoKind {
     ReadMarks,
+    SeriesDetails(SeriesId),
     Tag {
         source: TagId,
         target: TagId,
@@ -77,6 +82,28 @@ impl Writer<'_> {
                 .try_for_each(|&book| writer.set_read(book, is_read))
         })?;
         Ok(self.undo_with(fields, UndoKind::ReadMarks))
+    }
+
+    #[tracing::instrument(skip_all, fields(%series))]
+    pub fn edit_series_undoable(
+        &mut self,
+        series: SeriesId,
+        edits: SeriesEdits,
+        fields: &[SeriesEditKey],
+    ) -> Result<Option<LibraryUndo>, Error> {
+        if !self.holds_series_books(series)? {
+            return Ok(None);
+        }
+        let ((), written) = self.capture(|writer| {
+            writer.edit_series_fields(series, edits, |key| fields.contains(&key))
+        })?;
+        Ok(Some(
+            self.undo_with(written, UndoKind::SeriesDetails(series)),
+        ))
+    }
+
+    fn holds_series_books(&self, series: SeriesId) -> Result<bool, Error> {
+        Ok(series_overview(self.connection, series)?.is_some_and(|series| series.holds_books()))
     }
 
     #[tracing::instrument(skip_all, fields(%tag))]
@@ -226,6 +253,9 @@ impl Writer<'_> {
     fn restore_conflict(&self, kind: &UndoKind) -> Result<Option<RestoredChange>, Error> {
         Ok(match kind {
             UndoKind::ReadMarks => None,
+            UndoKind::SeriesDetails(series) => {
+                (!self.holds_series_books(*series)?).then_some(RestoredChange::Unavailable)
+            }
             UndoKind::Category { id, before } => {
                 if !self.has_category(*id)? {
                     return Ok(Some(RestoredChange::Unavailable));

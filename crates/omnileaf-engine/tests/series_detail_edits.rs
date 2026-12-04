@@ -12,9 +12,9 @@ mod support;
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, DetailEdits, Inclusion, Library, LibraryError,
-    LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries, LibrarySort, LibrarySortBy,
-    SeriesId, SeriesPerson, SortDirection,
+    AdultContent, AdultTreatment, CreatorRole, DetailEdits, DetailField, Inclusion, Library,
+    LibraryError, LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries, LibrarySort,
+    LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson, SortDirection,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -494,4 +494,78 @@ async fn says_a_series_it_does_not_hold_is_not_in_the_library() {
         .await;
 
     assert!(matches!(edited, Err(LibraryError::SeriesNotFound { .. })));
+}
+
+#[tokio::test]
+async fn undo_details_restores_only_fields_written_and_keeps_later_writes_on_retry() {
+    let scanned = two_series("detail-edits-undo").await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let title = DetailEdits {
+        title: Some("Edited\tTitle".into()),
+        ..nothing_edited()
+    };
+    let tags_changed_while_open = Some(vec!["Trains".to_owned(), "Light".to_owned()]);
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                tags: tags_changed_while_open.clone(),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+
+    let undo = library
+        .edit_series_details_undoable(series, title, vec![DetailField::Title])
+        .await
+        .unwrap()
+        .unwrap();
+    let saved = library.series_details(series).await.unwrap();
+    assert_eq!(saved.title.edited.as_deref(), Some("Edited Title"));
+    assert_eq!(saved.tags.edited, tags_changed_while_open);
+
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: saved.title.edited,
+                tags: Some(vec!["Light".into()]),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Restored
+    );
+    let restored = library.series_details(series).await.unwrap();
+    assert_eq!(restored.title.edited, None);
+    assert_eq!(restored.tags.edited, Some(vec!["Light".to_owned()]));
+
+    let later = DetailEdits {
+        title: Some("Edited Title".into()),
+        tags: Some(vec![]),
+        ..nothing_edited()
+    };
+    library
+        .edit_series_details(series, later.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Restored
+    );
+    let details = library.series_details(series).await.unwrap();
+    assert_eq!(details.title.edited, later.title);
+    assert_eq!(details.tags.edited, later.tags);
+    assert!(
+        library
+            .edit_series_details_undoable(series, later, vec![DetailField::Title])
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

@@ -1,11 +1,11 @@
 use omnileaf_db::{
     catalog::{self, PersonRole, SeriesFileDetails, SeriesPerson as StoredPerson, Sourced},
-    store::{EditedPerson, SeriesEdits},
+    store::{EditedPerson, SeriesEditKey, SeriesEdits},
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{CreatorRole, ValueSource};
+use crate::{CreatorRole, Library, LibraryError, LibraryUndoId, SeriesId, ValueSource};
 
 /// A series' details as its files give them, each with the edit kept over it, which is never written into the files.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -83,6 +83,50 @@ pub struct DetailEdits {
     pub tags: Option<Vec<String>>,
     pub summary: Option<String>,
     pub is_marked_adult: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DetailField {
+    Title,
+    People,
+    Tags,
+    Summary,
+    AdultMark,
+}
+
+impl DetailField {
+    const fn key(self, series: SeriesId) -> SeriesEditKey {
+        match self {
+            Self::Title => SeriesEditKey::Title(series.0),
+            Self::People => SeriesEditKey::People(series.0),
+            Self::Tags => SeriesEditKey::Tags(series.0),
+            Self::Summary => SeriesEditKey::Summary(series.0),
+            Self::AdultMark => SeriesEditKey::Adult(series.0),
+        }
+    }
+}
+
+impl Library {
+    #[tracing::instrument(skip_all, fields(%id))]
+    pub async fn edit_series_details_undoable(
+        &self,
+        id: SeriesId,
+        edits: DetailEdits,
+        fields: Vec<DetailField>,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
+        let fields: Vec<_> = fields.into_iter().map(|field| field.key(id)).collect();
+        let change = self
+            .store
+            .write(move |writer| writer.edit_series_undoable(id.0, edits.stored(), &fields))
+            .await?
+            .ok_or(LibraryError::SeriesNotFound { id })?;
+        if change.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.recent_undo.keep(change, session).await))
+    }
 }
 
 impl SeriesDetails {

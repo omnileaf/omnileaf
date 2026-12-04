@@ -63,6 +63,7 @@ const LISTED_SERIES = {
 
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
+let undoDetails: (() => void) | undefined;
 let shelf = new FakeShelf([
   { state: "notStarted" },
   { state: "notStarted" },
@@ -76,7 +77,10 @@ const EDITING_BACKEND: FakeBackend = {
   seriesLabels: () => ({
     keepsLabels: true,
     categories: [],
-    tags: [],
+    tags: (details.tags.edited ?? details.tags.fromFile).map((tag) => ({
+      tag,
+      holding: 1,
+    })),
     suggestedTags: [],
   }),
   seriesOverview: (id) => shelf.backend().seriesOverview(id),
@@ -84,9 +88,43 @@ const EDITING_BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
-  editSeriesDetails: (_, edits) => {
-    sent = [...sent, edits];
+  labelSeries: (_, changes) => {
+    const tags = details.tags.edited ?? details.tags.fromFile;
+    details = {
+      ...details,
+      tags: {
+        ...details.tags,
+        edited: tags.filter((tag) => !changes.tagsRemoved.includes(tag)),
+      },
+    };
     return null;
+  },
+  editSeriesDetailsUndoable: (_, edits, fields) => {
+    sent = [...sent, edits];
+    const before = details;
+    if (fields.includes("title")) {
+      details = {
+        ...details,
+        title: { ...details.title, edited: edits.title },
+      };
+    }
+    if (fields.includes("tags")) {
+      details = { ...details, tags: { ...details.tags, edited: edits.tags } };
+    }
+    undoDetails = () => {
+      if (fields.includes("title")) {
+        details = { ...details, title: before.title };
+      }
+      if (fields.includes("tags")) {
+        details = { ...details, tags: before.tags };
+      }
+    };
+    return 1;
+  },
+  undoLibraryChange: () => {
+    undoDetails?.();
+    undoDetails = undefined;
+    return "restored";
   },
 };
 
@@ -95,6 +133,7 @@ test.use({ backend: EDITING_BACKEND });
 test.beforeEach(() => {
   details = FROM_FILES;
   sent = [];
+  undoDetails = undefined;
   shelf = new FakeShelf([
     { state: "notStarted" },
     { state: "notStarted" },
@@ -288,15 +327,33 @@ test("says the details are saved, and Undo puts back what they were", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 
-  await expect
-    .poll(() => sent.at(-1))
-    .toEqual({
-      title: null,
-      people: null,
-      tags: ["Seinen"],
-      summary: null,
-      isMarkedAdult: false,
-    });
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test("keeps a tag removed after saving a title when undoing the title", async ({
+  page,
+}) => {
+  test.skip(!isWide(page), "uses the wide Tags dialog");
+  const shown = await openEditor(page);
+  await shown
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(TYPED_TITLE);
+  await save(shown);
+  await expect(page.getByText("Details saved")).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "About this series" })
+    .getByRole("button", { name: /^Tags/u })
+    .click();
+  const tags = page.getByRole("dialog", { name: "Categories and tags" });
+  await tags.getByRole("button", { name: "Remove Sea", exact: true }).click();
+  await tags.getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => details.tags.edited).toEqual(["Seinen"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
 });
 
 test("puts the title back to the file's, with Undo", async ({ page }) => {

@@ -377,7 +377,7 @@ test.describe("a back gesture the page keeps for itself", () => {
         shelf.backend().seriesBooks(id, listing, after),
       keepsDetailEdits: () => true,
       seriesDetails: () => SERIES_DETAILS,
-      editSeriesDetails: () => null,
+      editSeriesDetailsUndoable: () => null,
       watchBackSwipes: backSwipes.watch,
     },
   });

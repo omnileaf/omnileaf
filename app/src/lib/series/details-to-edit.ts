@@ -1,15 +1,18 @@
-import {
-  commands,
-  type DetailEdits,
-  type SeriesDetails,
-} from "#lib/ipc/bindings.ts";
+import { CircleCheck } from "@lucide/svelte";
+
+import { commands, type SeriesDetails } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
-import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 
-import { type DetailDraft, draftOf, editsOf } from "./detail-edits.ts";
+import {
+  changesBetween,
+  type DetailDraft,
+  draftOf,
+  editsOf,
+} from "./detail-edits.ts";
 import type { SeriesId } from "./series-id.ts";
 
 export interface DetailsBeingEdited {
@@ -46,34 +49,28 @@ export async function detailsToEdit(id: SeriesId): Promise<DetailsRead> {
   };
 }
 
-export function editsBefore(details: SeriesDetails): DetailEdits {
-  return {
-    title: details.title.edited,
-    people: details.people.edited,
-    tags: details.tags.edited,
-    summary: details.summary.edited,
-    isMarkedAdult: details.isMarkedAdult,
-  };
-}
-
 export async function saveDetails(
   id: SeriesId,
   editing: DetailsBeingEdited,
   notices: Notices,
 ): Promise<boolean> {
-  const saved = await commands.editSeriesDetails(
+  const saved = await commands.editSeriesDetailsUndoable(
     id,
     editsOf(editing.details, editing.draft),
+    changesBetween(editing.opened, editing.draft),
   );
   if (saved.status === "error") {
     noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
     return false;
   }
-  const before = editsBefore(editing.details);
-  notices.offerUndo({
+  const notice = {
     title: m.edit_details_saved(),
     body: m.edit_details_saved_note(),
-    undo: retryableUndo(notices, () => commands.editSeriesDetails(id, before)),
-  });
+  };
+  if (saved.data === null) {
+    notices.show({ ...notice, tone: "plain", icon: CircleCheck });
+  } else {
+    offerLibraryUndo(notices, notice, saved.data);
+  }
   return true;
 }

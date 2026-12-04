@@ -191,6 +191,12 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the library keeps no edits to series details yet",
     });
   },
+  editSeriesDetailsUndoable: () => {
+    throw new CommandFailure({
+      code: "detailsNotKept",
+      message: "the library keeps no edits to series details yet",
+    });
+  },
   libraryFilterChoices: () => ({
     formats: [],
     languages: [],

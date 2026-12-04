@@ -44,7 +44,7 @@ const BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => DETAILS,
-  editSeriesDetails: () => null,
+  editSeriesDetailsUndoable: () => null,
 };
 
 testOnlyInItsWebview("macos");

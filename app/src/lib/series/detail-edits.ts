@@ -1,5 +1,6 @@
 import type {
   DetailEdits,
+  DetailField,
   SeriesDetails,
   SeriesPerson,
 } from "#lib/ipc/bindings.ts";
@@ -7,7 +8,7 @@ import type {
 export type TextField = "title" | "summary";
 export type ListField = "people" | "tags";
 export type EditableField = TextField | ListField;
-export type ChangedField = EditableField | "adultMark";
+export type ChangedField = DetailField;
 
 export interface DetailDraft {
   readonly title: string;

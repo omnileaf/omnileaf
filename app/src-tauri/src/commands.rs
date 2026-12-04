@@ -6,10 +6,10 @@ use omnileaf_engine::BuildProfile;
 use omnileaf_engine::{
     AdultContent, AppInfo, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace,
     BookSessions, BooksRemoval, CategoryId, CategoryRename, ChapterCursor, ChapterHitPage,
-    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEdits, DropMode,
-    DropOutcome, DropSummary, FileFate, FileToRead, FileType, FolderCursor, FolderGroupCursor,
-    FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan, FolderScan,
-    FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
+    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEdits, DetailField,
+    DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType, FolderCursor,
+    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
+    FolderScan, FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
     HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory,
     LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
     LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, LocalDay, MissingFolder,
@@ -124,6 +124,7 @@ macro_rules! app_commands {
             keeps_detail_edits,
             series_details,
             edit_series_details,
+            edit_series_details_undoable,
             library_tags,
             rename_library_tag,
             rename_library_tag_undoable,
@@ -826,6 +827,19 @@ async fn edit_series_details(
     edits: DetailEdits,
 ) -> Result<(), IpcError> {
     Ok(library.edit_series_details(series, edits).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn edit_series_details_undoable(
+    library: State<'_, Library>,
+    series: SeriesId,
+    edits: DetailEdits,
+    fields: Vec<DetailField>,
+) -> Result<Option<LibraryUndoId>, IpcError> {
+    Ok(library
+        .edit_series_details_undoable(series, edits, fields)
+        .await?)
 }
 
 #[tauri::command]
