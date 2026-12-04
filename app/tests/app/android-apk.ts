@@ -8,7 +8,7 @@ import { ANDROID_APP_ID } from "./android-settings.ts";
 
 export const ANDROID_TEST_APK = fileURLToPath(
   new URL(
-    "../../src-tauri/gen/android/build/e2e-app/outputs/apk/universal/debug/omnileaf-e2e.apk",
+    "../../src-tauri/gen/android/build/test-apk/omnileaf-e2e.apk",
     import.meta.url,
   ),
 );

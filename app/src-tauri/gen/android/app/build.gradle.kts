@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -93,8 +94,20 @@ androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (isAppTestBuild) {
             variant.applicationId.set("app.omnileaf.e2e")
-            variant.outputs.forEach { output ->
-                output.outputFileName.set("omnileaf-e2e.apk")
+        }
+    }
+
+    onVariants(selector().withName("universalDebug")) { variant ->
+        if (isAppTestBuild) {
+            val exportTestApk = tasks.register<Copy>("exportAndroidTestApk") {
+                from(variant.artifacts.get(SingleArtifact.APK)) {
+                    include("*.apk")
+                    rename { "omnileaf-e2e.apk" }
+                }
+                into(rootProject.layout.buildDirectory.dir("test-apk"))
+            }
+            tasks.matching { it.name == "assembleUniversalDebug" }.configureEach {
+                finalizedBy(exportTestApk)
             }
         }
     }
