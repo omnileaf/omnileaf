@@ -8,7 +8,8 @@ use crate::{
     catalog::metadata_tags_of_series,
     store::{
         key::{Key, SeriesEditKey},
-        series_edit::{SeriesEdits, encode_people, encode_tags, series_edits},
+        metadata_tag_version,
+        series_edit::{SeriesEdits, clean_tags, encode_people, encode_tags, series_edits},
     },
 };
 
@@ -59,17 +60,25 @@ impl Writer<'_> {
         &mut self,
         series: SeriesId,
         removed: &BTreeSet<String>,
+        observed: &str,
     ) -> Result<(), Error> {
-        let mut tags = match series_edits(self.connection, series)?.tags {
-            Some(tags) => tags,
-            None => metadata_tags_of_series(self.connection, series)?,
-        };
+        let effective = metadata_tags_of_series(self.connection, series)?;
+        if metadata_tag_version(self.connection, series, &effective)? != observed {
+            return Ok(());
+        }
+        let mut tags = series_edits(self.connection, series)?
+            .tags
+            .unwrap_or(effective);
         let before = tags.len();
         tags.retain(|tag| !removed.contains(&norm(tag)));
         if tags.len() < before {
+            let cleaned = clean_tags(&tags);
+            if cleaned.len() < tags.iter().collect::<BTreeSet<_>>().len() {
+                return Err(Error::IndistinguishableMetadataTags { series });
+            }
             self.write_edit(
                 SeriesEditKey::Tags(series),
-                &Value::Text(encode_tags(&tags)),
+                &Value::Text(encode_tags(&cleaned)),
             )?;
         }
         Ok(())

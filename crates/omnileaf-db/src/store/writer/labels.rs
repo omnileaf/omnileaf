@@ -130,6 +130,21 @@ impl Writer<'_> {
             .optional()?)
     }
 
+    pub fn remove_observed_tag(
+        &mut self,
+        series: SeriesId,
+        name: &str,
+        version: &str,
+    ) -> Result<(), Error> {
+        if let Some(tag) = self.tag_named(name)?
+            && crate::store::personal_tag_version(self.connection, series, tag)?.as_deref()
+                == Some(version)
+        {
+            self.set_tag_members(tag, &[series], false)?;
+        }
+        Ok(())
+    }
+
     #[tracing::instrument(skip_all, fields(%tag, is_member))]
     pub fn set_tag_members(
         &mut self,

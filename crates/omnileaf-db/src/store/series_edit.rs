@@ -87,7 +87,7 @@ fn clean_people(people: Vec<EditedPerson>) -> Vec<EditedPerson> {
     cleaned
 }
 
-fn clean_tags(tags: &[String]) -> Vec<String> {
+pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
     let mut cleaned: Vec<String> = Vec::new();
     for tag in tags.iter().filter_map(|tag| clean(tag)) {
         if !cleaned.contains(&tag) {

@@ -1001,6 +1001,8 @@ impl Library {
             .store
             .database()
             .read(move |connection| {
+                let snapshot = connection.unchecked_transaction()?;
+                let connection = &snapshot;
                 let Some(overview) = series_overview(connection, series)? else {
                     return Ok(None);
                 };

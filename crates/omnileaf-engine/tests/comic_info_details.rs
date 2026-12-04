@@ -11,11 +11,13 @@ mod books;
 mod support;
 
 use books::write_book_with;
+use omnileaf_db::{Config, Database, store::Store};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, CreatorSeries, Inclusion, LabelChanges, Library,
-    LibraryFilter, LibraryListing, LibrarySeries, RelatedReason, SeriesBookListing, SeriesCreator,
-    SeriesFormat, SeriesId, SeriesPerson,
+    AdultContent, AdultTreatment, CreatorRole, CreatorSeries, DetailEdits, Inclusion, LabelChanges,
+    Library, LibraryError, LibraryFilter, LibraryListing, LibrarySeries, RelatedReason,
+    SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
 };
+use omnileaf_sync_proto::ProfileId;
 use support::{FixedClock, ScratchFolder};
 
 const SERIES_01: &str = "Sample Series 01";
@@ -52,7 +54,7 @@ const BY_THE_SAME_AUTHOR: &str = "<ComicInfo><Writer>Sample Author</Writer></Com
 struct Scanned {
     library: Library,
     _comics: ScratchFolder,
-    _home: ScratchFolder,
+    home: ScratchFolder,
 }
 
 impl Scanned {
@@ -73,7 +75,7 @@ impl Scanned {
         Self {
             library,
             _comics: comics,
-            _home: home,
+            home,
         }
     }
 
@@ -134,6 +136,7 @@ async fn labels_one_series_with_file_tags_without_editing_the_files_or_other_ser
             LabelChanges {
                 tags_added: vec!["lanterns".into()],
                 tags_removed: vec!["Harbour".into()],
+                tag_sources: before.tag_sources,
                 ..LabelChanges::default()
             },
         )
@@ -179,6 +182,239 @@ async fn labels_one_series_with_file_tags_without_editing_the_files_or_other_ser
             .map(|each| each.id)
             .collect::<Vec<_>>(),
         [series]
+    );
+}
+
+#[tokio::test]
+async fn suggests_unused_and_visible_personal_tags_in_screenshot_mode() {
+    let scanned = Scanned::with(
+        "suggested-personal-tags",
+        &[
+            (SERIES_01, EVERYONE_IN_ENGLISH),
+            (SERIES_02, ADULT_IN_JAPANESE),
+        ],
+    )
+    .await;
+    let library = &scanned.library;
+    let visible = scanned.series_named(SERIES_01).await;
+    let hidden = scanned.series_named(SERIES_02).await;
+    for (series, tags) in [
+        (vec![hidden], vec!["Dunes", "Pines"]),
+        (vec![visible], vec!["Footpath"]),
+    ] {
+        library
+            .label_series(
+                series,
+                LabelChanges {
+                    tags_added: tags.into_iter().map(str::to_owned).collect(),
+                    ..LabelChanges::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    library
+        .label_series(
+            vec![hidden],
+            LabelChanges {
+                tags_removed: vec!["Pines".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    library.set_screenshot_mode(true);
+    let visible_labels = library.series_labels(vec![visible]).await.unwrap();
+
+    assert_eq!(visible_labels.suggested_tags, ["Pines"]);
+}
+
+#[tokio::test]
+async fn removing_an_open_drafts_personal_tag_keeps_a_new_shared_tag_of_the_same_name() {
+    let scanned = Scanned::with("new-shared-tag", &[(SERIES_01, EVERYONE_IN_ENGLISH)]).await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let home = scanned.home.path();
+    let store = Store::new(
+        Database::open(&Config {
+            path: home.join("library.sqlite"),
+            backup_dir: home.join("backups"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap(),
+        FixedClock,
+    );
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_added: vec!["shore".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let opened = library.series_labels(vec![series]).await.unwrap();
+    assert!(opened.tags.iter().any(|held| held.tag == "shore"));
+    assert_eq!(
+        library.series_details(series).await.unwrap().tags.from_file,
+        ["storms"]
+    );
+    store
+        .switch_profile("0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d".parse().unwrap())
+        .await
+        .unwrap();
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: None,
+                people: None,
+                tags: Some(vec!["storms".into(), "shore".into()]),
+                summary: None,
+                is_marked_adult: false,
+            },
+        )
+        .await
+        .unwrap();
+    store
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["shore".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.series_overview(series).await.unwrap().tags,
+        ["storms", "shore"]
+    );
+    assert_eq!(library.tags().await.unwrap()[0].series_count, 0);
+}
+
+#[tokio::test]
+async fn removing_one_file_tag_keeps_a_multiline_tag_as_one_edited_name() {
+    let comic_info = "<ComicInfo><Tags>harbour, winter\nreading</Tags></ComicInfo>";
+    let scanned = Scanned::with("multiline-file-tag", &[(SERIES_01, comic_info)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+    let library = &scanned.library;
+    let opened = library.series_labels(vec![series]).await.unwrap();
+    assert!(opened.tags.iter().any(|held| held.tag == "winter\nreading"));
+
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["harbour".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.series_overview(series).await.unwrap().tags,
+        ["winter reading"]
+    );
+    let reopened = Library::open(scanned.home.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.series_overview(series).await.unwrap().tags,
+        ["winter reading"]
+    );
+    assert_eq!(
+        reopened
+            .series_details(series)
+            .await
+            .unwrap()
+            .tags
+            .from_file,
+        ["harbour", "winter\nreading"]
+    );
+    reopened
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: None,
+                people: None,
+                tags: None,
+                summary: None,
+                is_marked_adult: false,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.series_overview(series).await.unwrap().tags,
+        ["harbour", "winter\nreading"]
+    );
+    assert!(
+        reopened
+            .series_details(series)
+            .await
+            .unwrap()
+            .tags
+            .edited
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn removing_a_file_tag_rolls_back_when_retained_names_would_become_indistinguishable() {
+    let comic_info = "<ComicInfo><Tags>harbour, winter\nreading, winter reading</Tags></ComicInfo>";
+    let scanned = Scanned::with("colliding-file-tags", &[(SERIES_01, comic_info)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+    let library = &scanned.library;
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_added: vec!["dunes".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let opened = library.series_labels(vec![series]).await.unwrap();
+
+    let result = library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["harbour".into(), "dunes".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(LibraryError::Database(
+            omnileaf_db::Error::IndistinguishableMetadataTags { .. }
+        ))
+    ));
+    assert_eq!(library.tags().await.unwrap()[0].series_count, 1);
+    assert!(
+        library
+            .series_details(series)
+            .await
+            .unwrap()
+            .tags
+            .edited
+            .is_none()
     );
 }
 

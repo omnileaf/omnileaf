@@ -6,6 +6,7 @@ mod reading_state;
 mod register;
 mod series_edit;
 mod session;
+mod tag_versions;
 mod writer;
 
 use std::{collections::BTreeSet, sync::Arc};
@@ -16,6 +17,7 @@ use omnileaf_sync_proto::ProfileId;
 pub use reading_state::{ReadingState, reading_state};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
+pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
 use tokio::sync::broadcast;
 pub use writer::{CategoryRename, LibraryUndo, RemovedFromLibrary, RestoredChange, Writer};
 

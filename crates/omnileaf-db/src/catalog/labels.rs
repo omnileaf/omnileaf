@@ -1,9 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{CategoryId, SeriesId, TagId, norm};
-use rusqlite::Connection;
+use rusqlite::{Connection, named_params};
 
-use crate::{Error, adult_content::AdultHiding, catalog::stored_id::stored_id};
+use crate::{
+    Error,
+    adult_content::AdultHiding,
+    catalog::{staged_rows::snapshot, stored_id::stored_id},
+    store::{metadata_tag_version, personal_tag_version},
+};
 
 const SUGGESTED_TAGS: usize = 10;
 const CATEGORIES: &str =
@@ -32,9 +37,25 @@ const TAGS_OF_SERIES: &str = "SELECT tag_id AS label FROM series_label_tag WHERE
 const METADATA_TAGS_OF_SERIES: &str = "SELECT series_tag.name FROM series_tag
     JOIN series ON series.local_id = series_tag.series_local_id WHERE series.id = ?1
     ORDER BY series_tag.name COLLATE NOCASE, series_tag.name";
-const LABEL_TAGS_OF_SERIES: &str = "SELECT label_tag.name FROM series_label_tag
+const LABEL_TAGS_OF_SERIES: &str = "SELECT label_tag.tag_id, label_tag.name FROM series_label_tag
     JOIN label_tag ON label_tag.tag_id = series_label_tag.tag_id
     WHERE series_label_tag.series_id = ?1";
+const SUGGESTED_LABEL_TAGS: &str = concat!(
+    "SELECT label_tag.name, label_tag.norm_name FROM label_tag
+    WHERE NOT :leaves_out_adult
+        OR NOT EXISTS (
+            SELECT 1 FROM series_label_tag WHERE tag_id = label_tag.tag_id
+        )
+        OR EXISTS (
+            SELECT 1 FROM series_label_tag
+            JOIN series ON series.id = series_label_tag.series_id
+            WHERE series_label_tag.tag_id = label_tag.tag_id
+                AND series.reading_stage IS NOT NULL AND NOT ",
+    crate::adult_content::in_hidden_adult_series!("series"),
+    "
+        )
+    ORDER BY label_tag.name COLLATE NOCASE, label_tag.name"
+);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredCategory {
@@ -65,6 +86,13 @@ pub struct SeriesLabelHoldings {
     pub categories: Vec<CategoryHolding>,
     pub tags: Vec<TagHolding>,
     pub suggested_tags: Vec<String>,
+    pub tag_sources: Option<TagSources>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagSources {
+    pub metadata: String,
+    pub personal: BTreeMap<String, String>,
 }
 
 #[tracing::instrument(skip_all)]
@@ -123,6 +151,7 @@ pub fn series_labels(
         categories,
         tags,
         suggested_tags,
+        tag_sources: None,
     })
 }
 
@@ -131,19 +160,23 @@ pub fn labels_of_single_series(
     series: SeriesId,
     hiding: AdultHiding,
 ) -> Result<SeriesLabelHoldings, Error> {
+    let _snapshot = snapshot(connection)?;
     let categories = category_holdings(connection, &[series])?;
-    let tags = merge_series_tags(
-        connection,
-        series,
-        metadata_tags_of_series(connection, series)?,
-    )?;
+    let metadata = metadata_tags_of_series(connection, series)?;
+    let labels = personal_labels_of_series(connection, series)?;
+    let mut personal = BTreeMap::new();
+    for (id, name) in &labels {
+        if let Some(version) = personal_tag_version(connection, series, *id)? {
+            personal.insert(norm(name), version);
+        }
+    }
+    let tag_sources = TagSources {
+        metadata: metadata_tag_version(connection, series, &metadata)?,
+        personal,
+    };
+    let tags = merge_tags(metadata, labels);
     let names: BTreeSet<_> = tags.iter().map(|tag| norm(tag)).collect();
-    let suggested_tags = library_tags(connection, hiding)?
-        .into_iter()
-        .map(|tag| tag.name)
-        .filter(|name| !names.contains(&norm(name)))
-        .take(SUGGESTED_TAGS)
-        .collect();
+    let suggested_tags = suggest_label_tags(connection, hiding, &names)?;
     let tags = tags
         .into_iter()
         .map(|tag| TagHolding { tag, holding: 1 })
@@ -152,6 +185,7 @@ pub fn labels_of_single_series(
         categories,
         tags,
         suggested_tags,
+        tag_sources: Some(tag_sources),
     })
 }
 
@@ -201,9 +235,28 @@ pub fn merge_series_tags(
     series: SeriesId,
     metadata: Vec<String>,
 ) -> Result<Vec<String>, Error> {
-    let mut labels: BTreeMap<_, _> = tags_of_series(connection, LABEL_TAGS_OF_SERIES, series)?
+    Ok(merge_tags(
+        metadata,
+        personal_labels_of_series(connection, series)?,
+    ))
+}
+
+fn personal_labels_of_series(
+    connection: &Connection,
+    series: SeriesId,
+) -> Result<Vec<(TagId, String)>, Error> {
+    Ok(connection
+        .prepare_cached(LABEL_TAGS_OF_SERIES)?
+        .query_map([series.as_bytes()], |row| {
+            Ok((stored_id(row, "tag_id")?, row.get("name")?))
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+fn merge_tags(metadata: Vec<String>, labels: Vec<(TagId, String)>) -> Vec<String> {
+    let mut labels: BTreeMap<_, _> = labels
         .into_iter()
-        .map(|tag| (norm(&tag), tag))
+        .map(|(_, tag)| (norm(&tag), tag))
         .collect();
     let mut seen = BTreeSet::new();
     let mut tags = Vec::with_capacity(metadata.len() + labels.len());
@@ -214,7 +267,29 @@ pub fn merge_series_tags(
         }
     }
     tags.extend(labels.into_values());
-    Ok(tags)
+    tags
+}
+
+fn suggest_label_tags(
+    connection: &Connection,
+    hiding: AdultHiding,
+    carried: &BTreeSet<String>,
+) -> Result<Vec<String>, Error> {
+    let mut query = connection.prepare_cached(SUGGESTED_LABEL_TAGS)?;
+    let mut rows = query.query(named_params! {
+        ":leaves_out_adult": hiding.leaves_out_adult,
+        ":counts_age_ratings": hiding.counts_age_ratings,
+    })?;
+    let mut suggested = Vec::new();
+    while suggested.len() < SUGGESTED_TAGS {
+        let Some(row) = rows.next()? else {
+            break;
+        };
+        if !carried.contains(&row.get::<_, String>(1)?) {
+            suggested.push(row.get(0)?);
+        }
+    }
+    Ok(suggested)
 }
 
 fn tags_of_series(
@@ -254,4 +329,59 @@ fn suggested_tags(
         .take(SUGGESTED_TAGS)
         .map(|(name, _)| name)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use super::*;
+    use crate::{Database, scratch::ScratchLibrary};
+
+    #[test]
+    fn finds_ten_suggestions_without_counting_ten_thousand_tag_memberships() {
+        let scratch = ScratchLibrary::new("label-suggestions-work");
+        drop(Database::open(&scratch.config).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "WITH RECURSIVE tags(n) AS (
+                    VALUES(0) UNION ALL SELECT n + 1 FROM tags WHERE n < 99
+                )
+                INSERT INTO label_tag (tag_id, name, norm_name)
+                SELECT CAST(printf('%016d', n) AS BLOB), printf('tag %02d', n), printf('tag %02d', n)
+                FROM tags;
+                WITH RECURSIVE memberships(n) AS (
+                    VALUES(0) UNION ALL SELECT n + 1 FROM memberships WHERE n < 9999
+                )
+                INSERT INTO series_label_tag (series_id, tag_id)
+                SELECT CAST(printf('%016d', n) AS BLOB), CAST(printf('%016d', n % 100) AS BLOB)
+                FROM memberships;",
+            )
+            .unwrap();
+        let series = SeriesId::local("Sample Series").unwrap();
+        let steps = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&steps);
+        connection
+            .progress_handler(
+                100,
+                Some(move || {
+                    counted.fetch_add(100, Ordering::Relaxed);
+                    false
+                }),
+            )
+            .unwrap();
+
+        let labels = labels_of_single_series(&connection, series, AdultHiding::default()).unwrap();
+
+        assert_eq!(
+            labels.suggested_tags,
+            (0..10).map(|n| format!("tag {n:02}")).collect::<Vec<_>>()
+        );
+        let steps = steps.load(Ordering::Relaxed);
+        assert!(steps < 5_000, "suggested labels took {steps} SQLite steps");
+    }
 }

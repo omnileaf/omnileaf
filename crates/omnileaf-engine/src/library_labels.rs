@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::norm;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,14 @@ pub struct SeriesLabels {
     pub categories: Vec<CategoryHeld>,
     pub tags: Vec<TagHeld>,
     pub suggested_tags: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+pub struct LabelTagSources {
+    pub metadata: String,
+    pub personal: BTreeMap<String, String>,
 }
 
 /// How many of the series asked about are in the category.
@@ -58,6 +66,8 @@ pub struct LabelChanges {
     pub categories_created: Vec<String>,
     pub tags_added: Vec<String>,
     pub tags_removed: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
 }
 
 impl Library {
@@ -82,9 +92,12 @@ impl Library {
         let held = self
             .store
             .database()
-            .read(move |connection| match series.as_slice() {
-                [id] => labels_of_single_series(connection, *id, adult_seen.hiding(connection)?),
-                _ => stored_series_labels(connection, &series),
+            .read(move |connection| {
+                let snapshot = connection.unchecked_transaction()?;
+                match series.as_slice() {
+                    [id] => labels_of_single_series(&snapshot, *id, adult_seen.hiding(&snapshot)?),
+                    _ => stored_series_labels(&snapshot, &series),
+                }
             })
             .await?;
         Ok(SeriesLabels::from(held))
@@ -115,15 +128,21 @@ impl Library {
                     .filter_map(|name| named(name))
                     .map(norm)
                     .collect();
-                for name in &removed_tags {
-                    if let Some(tag) = writer.tag_named(name)? {
-                        writer.set_tag_members(tag, &series, false)?;
+                if let ([id], Some(sources)) = (series.as_slice(), changes.tag_sources) {
+                    for name in &removed_tags {
+                        if let Some(version) = sources.personal.get(name) {
+                            writer.remove_observed_tag(*id, name, version)?;
+                        }
                     }
-                }
-                if let [id] = series.as_slice()
-                    && !removed_tags.is_empty()
-                {
-                    writer.remove_metadata_tags(*id, &removed_tags)?;
+                    if !removed_tags.is_empty() {
+                        writer.remove_metadata_tags(*id, &removed_tags, &sources.metadata)?;
+                    }
+                } else {
+                    for name in &removed_tags {
+                        if let Some(tag) = writer.tag_named(name)? {
+                            writer.set_tag_members(tag, &series, false)?;
+                        }
+                    }
                 }
                 for name in changes
                     .categories_created
@@ -328,6 +347,10 @@ impl From<SeriesLabelHoldings> for SeriesLabels {
                 })
                 .collect(),
             suggested_tags: held.suggested_tags,
+            tag_sources: held.tag_sources.map(|sources| LabelTagSources {
+                metadata: sources.metadata,
+                personal: sources.personal,
+            }),
         }
     }
 }
