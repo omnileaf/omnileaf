@@ -28,6 +28,10 @@ export interface FolderScanFollower {
 
 export interface Following {
   readonly ready?: Promise<unknown>;
+  readonly onListenSettled?: (
+    status: "listening" | "failed",
+  ) => Promise<unknown>;
+  readonly onReplaced?: () => void;
   readonly onEnded?: (states: readonly FolderScanState[]) => void;
 }
 
@@ -37,13 +41,18 @@ export const CORE_FOLDER_SCANS: FolderScanSource = {
     const stopOne = await events.folderScanChanged.listen((event) => {
       onHeard({ kind: "one", state: event.payload });
     });
-    const stopAll = await events.folderScansReplaced.listen((event) => {
-      onHeard({ kind: "all", states: event.payload });
-    });
-    return () => {
+    try {
+      const stopAll = await events.folderScansReplaced.listen((event) => {
+        onHeard({ kind: "all", states: event.payload });
+      });
+      return () => {
+        stopOne();
+        stopAll();
+      };
+    } catch (error) {
       stopOne();
-      stopAll();
-    };
+      throw error;
+    }
   },
   forget: (scans) => commands.forgetFolderScans(scans),
 };
@@ -102,7 +111,12 @@ export class ShownScan {
 export function followFolderScans(
   source: FolderScanSource,
   followers: readonly FolderScanFollower[],
-  { ready = Promise.resolve(), onEnded }: Following = {},
+  {
+    ready = Promise.resolve(),
+    onListenSettled,
+    onReplaced,
+    onEnded,
+  }: Following = {},
 ): () => void {
   let wasStopped = false;
   const isStopped = (): boolean => wasStopped;
@@ -119,6 +133,9 @@ export function followFolderScans(
     for (const follower of followers) {
       follower.heardAll(states);
     }
+  }
+
+  function completedFrom(states: readonly FolderScanState[]): void {
     const ended = states.filter((state) => hasEnded(state.task));
     if (ended.length > 0) {
       onEnded?.(ended);
@@ -131,6 +148,11 @@ export function followFolderScans(
     }
     if (heard.kind === "all") {
       followAll(heard.states);
+      if (onReplaced === undefined) {
+        completedFrom(heard.states);
+      } else {
+        onReplaced();
+      }
       return;
     }
     follow(heard.state);
@@ -144,15 +166,28 @@ export function followFolderScans(
     if (isStopped()) {
       return;
     }
-    const stop = await source.listen(followLive);
+    let stop: () => void;
+    try {
+      stop = await source.listen(followLive);
+    } catch (error) {
+      if (!isStopped()) {
+        await onListenSettled?.("failed");
+      }
+      throw error;
+    }
     if (isStopped()) {
       stop();
       return;
     }
     stopListening = stop;
+    await onListenSettled?.("listening");
+    if (isStopped()) {
+      return;
+    }
     const states = await source.read();
     if (!isStopped()) {
       followAll(states);
+      completedFrom(states);
     }
   }
 

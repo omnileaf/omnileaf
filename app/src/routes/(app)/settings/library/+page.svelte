@@ -20,7 +20,6 @@
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { listenFor } from "#lib/ipc/listen-for.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     FLUSH_FOOTER,
@@ -43,27 +42,73 @@
   const android = androidListLook();
 
   let folderCountVisibility = $state(0);
-  const visibleFolderCounts = $derived.by(() => {
-    const isScreenshotMode = screenshotMode.isOn;
-    return {
-      isScreenshotMode,
-      visibility: folderCountVisibility,
-      ready: screenshotMode.engineReady,
-      count: commands.libraryFolderVisibleBookCount,
-    };
-  });
+  let countPolicy = $state<AdultContent>();
+  let listensForVisibility = $state(false);
+  let latestPolicyRead = 0;
 
-  onMount(() =>
-    data.appInfo.platform === "android"
-      ? listenFor(
-          events.folderCountVisibilityChanged.listen,
-          () => {
-            folderCountVisibility += 1;
-          },
-          reportFailure,
-        )
+  async function readAdultContent(): ReturnType<
+    typeof commands.libraryAdultContent
+  > {
+    const read = ++latestPolicyRead;
+    const result = await commands.libraryAdultContent();
+    if (read === latestPolicyRead) {
+      countPolicy = result.status === "ok" ? result.data : undefined;
+    }
+    return result;
+  }
+
+  function scanImpact(): "folder" | "library" {
+    return countPolicy === undefined ||
+      (countPolicy.countsAgeRatings &&
+        (screenshotMode.isOn || countPolicy.treatment === "hide"))
+      ? "library"
+      : "folder";
+  }
+
+  const visibleFolderCounts = $derived(
+    listensForVisibility
+      ? {
+          isScreenshotMode: screenshotMode.isOn,
+          visibility: folderCountVisibility,
+          ready: screenshotMode.engineReady,
+          scanImpact,
+          count: commands.libraryFolderVisibleBookCount,
+        }
       : undefined,
   );
+
+  onMount(() => {
+    if (data.appInfo.platform !== "android") {
+      return;
+    }
+    let active = true;
+    const listening = events.folderCountVisibilityChanged
+      .listen(() => {
+        if (active) {
+          folderCountVisibility += 1;
+          readAdultContent().catch(reportFailure);
+        }
+      })
+      .then(
+        (stop) => {
+          if (active) {
+            listensForVisibility = true;
+          }
+          return stop;
+        },
+        (error: unknown) => {
+          reportFailure(error);
+          return undefined;
+        },
+      );
+
+    return () => {
+      active = false;
+      void listening.then((stop) => {
+        stop?.();
+      });
+    };
+  });
 
   const TREATMENT_LABELS = {
     show: m.adult_content_show,
@@ -73,7 +118,7 @@
 
   const adultContent = new StoredChoice<AdultContent>(
     {
-      read: () => commands.libraryAdultContent(),
+      read: readAdultContent,
       store: libraryReturn.forgettingOnAdultContentChange(
         (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       ),

@@ -7,6 +7,7 @@ type FolderId = LibraryFolder["id"];
 
 export interface VisibleFolderCountSource {
   readonly ready: Promise<void>;
+  readonly scanImpact: () => "folder" | "library";
   readonly count: typeof commands.libraryFolderVisibleBookCount;
 }
 
@@ -70,6 +71,10 @@ export class VisibleFolderBookCounts {
     this.#drain();
   }
 
+  refreshAll(): void {
+    this.refresh(this.#folders.keys());
+  }
+
   #refresh(id: FolderId): void {
     if (this.#source === undefined || !this.#folders.has(id)) {
       return;
@@ -114,6 +119,9 @@ export class VisibleFolderBookCounts {
     } catch (error) {
       reportFailure(error);
     } finally {
+      if (ticket === this.#wanted.get(id)) {
+        this.#wanted.delete(id);
+      }
       this.#reading -= 1;
       this.#drain();
     }

@@ -5,7 +5,11 @@
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
   import ChangeHomeRow from "#lib/first-launch/ChangeHomeRow.svelte";
-  import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
+  import type {
+    FolderScanState,
+    LibraryFolder,
+    Platform,
+  } from "#lib/ipc/bindings.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPhone, phoneOf } from "#lib/page/platform.ts";
@@ -66,7 +70,7 @@
     listFolders: ListFolders;
     removeFolder: RemoveFolder;
     countFolderBooks: CountFolderBooks;
-    visibleFolderCounts?: VisibleFolderCountSource;
+    visibleFolderCounts?: VisibleFolderCountSource | undefined;
     addFolder: AddFolder;
     rescanFolder: RescanFolder;
     removeFolderBooks: RemoveFolderBooks;
@@ -88,8 +92,9 @@
     (id) => countFolderBooks(id),
   );
   const counts = new VisibleFolderBookCounts();
+  let receivesScans = $state(false);
   const countSource = $derived(
-    phoneOf(platform, width.current) === "android"
+    receivesScans && phoneOf(platform, width.current) === "android"
       ? visibleFolderCounts
       : undefined,
   );
@@ -131,17 +136,45 @@
 
   onMount(() =>
     followFolderScans(folderScans, [adding, rescans], {
-      ready: folders.load(),
-      onEnded: (ended) => {
-        counts.refresh(
-          ended.flatMap(({ task }) =>
-            task.kind === "rescanning" ? [task.folder] : [],
-          ),
-        );
-        void folders.load();
+      onListenSettled: (status) => {
+        receivesScans = status === "listening";
+        return folders.load();
+      },
+      onEnded: refreshCompletedScans,
+      onReplaced: () => {
+        if (receivesScans) {
+          counts.refreshAll();
+          void folders.load();
+        }
       },
     }),
   );
+
+  function refreshCompletedScans(ended: readonly FolderScanState[]): void {
+    if (!receivesScans) {
+      return;
+    }
+    const linked = folders.list.kind === "loaded" ? folders.list.linked : [];
+    const addingWithoutLocation = ended.some(
+      ({ task }) => task.kind === "adding" && task.beingAdded === null,
+    );
+    if (addingWithoutLocation || countSource?.scanImpact() === "library") {
+      counts.refreshAll();
+    } else {
+      counts.refresh(
+        ended.flatMap(({ task }) =>
+          task.kind === "rescanning"
+            ? [task.folder]
+            : linked
+                .filter(
+                  (folder) => folder.location === task.beingAdded?.location,
+                )
+                .map((folder) => folder.id),
+        ),
+      );
+    }
+    void folders.load();
+  }
 
   function homeHint(): string {
     switch (platform) {
