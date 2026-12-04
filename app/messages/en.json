@@ -2462,8 +2462,21 @@
   "series_detail_title": "Title",
   "series_detail_by": "By",
   "series_detail_format": "Format",
-  "series_detail_numbering_loading": "Loading volume and chapter numbers…",
-  "series_detail_numbering_failed": "Some numbering couldn’t be loaded.",
+  "series_detail_more_ranges": [
+    {
+      "declarations": [
+        "input ranges",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{ranges}, plus {formattedCount} more range",
+        "countPlural=other": "{ranges}, plus {formattedCount} more ranges"
+      }
+    }
+  ],
   "series_detail_missing_volumes": "{missing} not in the folder",
   "series_detail_volumes_with_missing": "{present} · {missing} not in the folder",
   "series_detail_chapters_after_volume": [

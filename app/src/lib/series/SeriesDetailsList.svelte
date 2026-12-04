@@ -12,12 +12,7 @@
   import { roleName } from "./creator-role.ts";
   import CreatorNames from "./CreatorNames.svelte";
   import { creatorsByRole } from "./credits.ts";
-  import {
-    type DetailNumbering,
-    detailedChapters,
-    detailedVolumes,
-    hasDetailNumbering,
-  } from "./detail-numbering.ts";
+  import { detailedChapters, detailedVolumes } from "./detail-numbering.ts";
   import { type SourceLine, sourceLine } from "./detail-source.ts";
 
   let {
@@ -25,7 +20,6 @@
     creators,
     usesStandIns,
     sourced,
-    numbering,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
@@ -33,7 +27,6 @@
     creators: readonly SeriesCreator[];
     usesStandIns: boolean;
     sourced?: SeriesDetails | undefined;
-    numbering?: DetailNumbering | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
   } = $props();
@@ -66,17 +59,14 @@
   );
 
   const volumes = $derived(
-    detailedVolumes(numbering?.volumes, overview.missingVolumes),
+    isAndroidPhone
+      ? detailedVolumes(overview.numbering?.volumes, overview.missingVolumes)
+      : undefined,
   );
   const chapters = $derived(
-    detailedChapters(numbering?.chapters, overview.lastVolume),
-  );
-  const isLoadingNumbering = $derived(
-    numbering === undefined && hasDetailNumbering(overview),
-  );
-  const hasUnavailableNumbering = $derived(
-    numbering !== undefined &&
-      (numbering.volumes === undefined || numbering.chapters === undefined),
+    isAndroidPhone
+      ? detailedChapters(overview.numbering?.looseChapters, overview.lastVolume)
+      : undefined,
   );
 
   const SOURCE_ICON_SIZE = 14;
@@ -150,13 +140,13 @@
     {#if !isAndroidPhone}
       {@render yearRow()}
     {/if}
-    {#if isAndroidPhone && volumes !== undefined}
+    {#if volumes !== undefined}
       <div class={ROW}>
         <dt class={TERM}>{m.series_section_volumes()}</dt>
         <dd class={["wrap-anywhere", VALUE]}>{volumes}</dd>
       </div>
     {/if}
-    {#if isAndroidPhone && chapters !== undefined}
+    {#if chapters !== undefined}
       <div class={ROW}>
         <dt class={TERM}>{m.series_section_chapters()}</dt>
         <dd class={["wrap-anywhere", VALUE]}>{chapters}</dd>
@@ -169,14 +159,4 @@
       </div>
     {/if}
   </dl>
-  {#if isAndroidPhone && (isLoadingNumbering || hasUnavailableNumbering)}
-    <p
-      class="ps-native-row-start pe-native-row-end text-native-row-subtitle text-muted"
-      role="status"
-    >
-      {isLoadingNumbering
-        ? m.series_detail_numbering_loading()
-        : m.series_detail_numbering_failed()}
-    </p>
-  {/if}
 </div>

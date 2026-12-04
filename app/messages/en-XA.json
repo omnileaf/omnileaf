@@ -2461,8 +2461,21 @@
   "series_detail_title": "⟦Ţíţļé··⟧",
   "series_detail_by": "⟦Ɓý·⟧",
   "series_detail_format": "⟦Ƒöŕɱáţ···⟧",
-  "series_detail_numbering_loading": "⟦Ļöáðíñĝ ṽöļûɱé áñð çĥáþţéŕ ñûɱƀéŕš…··············⟧",
-  "series_detail_numbering_failed": "⟦Šöɱé ñûɱƀéŕíñĝ çöûļðñ’ţ ƀé ļöáðéð.··············⟧",
+  "series_detail_more_ranges": [
+    {
+      "declarations": [
+        "input ranges",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{ranges}, þļûš {formattedCount} ɱöŕé ŕáñĝé·················⟧",
+        "countPlural=other": "⟦{ranges}, þļûš {formattedCount} ɱöŕé ŕáñĝéš··················⟧"
+      }
+    }
+  ],
   "series_detail_missing_volumes": "⟦{missing} ñöţ íñ ţĥé ƒöļðéŕ···········⟧",
   "series_detail_volumes_with_missing": "⟦{present} · {missing} ñöţ íñ ţĥé ƒöļðéŕ················⟧",
   "series_detail_chapters_after_volume": [
