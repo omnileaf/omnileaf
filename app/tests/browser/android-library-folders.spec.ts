@@ -1,4 +1,8 @@
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  emitFakeEvent,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   accessibilityViolations,
   adding,
@@ -35,13 +39,13 @@ const MANGA: WireFolder = {
   id: "3",
   kind: "linked",
   name: "Sample Manga",
-  location: "/storage/A123-B456/Sample Manga",
+  location: "SD card › Private Parent › Sample Manga",
   isAvailable: true,
 };
 const FOLDERS_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   libraryFolders: () => ({ folders: [HOME, COMICS, MANGA], next: null }),
-  libraryFolderBookCount: (id) => (id === COMICS.id ? 12 : 1),
+  libraryFolderVisibleBookCount: (id) => (id === COMICS.id ? 12 : 1),
 };
 
 const ICON_BUTTON = 40;
@@ -84,7 +88,7 @@ test.describe(
 
       await expect(folders.getByRole("listitem")).toHaveText([
         "Comics 12 books · Internal storage › Comics",
-        "Sample Manga 1 book · SD card › Sample Manga",
+        "Sample Manga 1 book · SD card › Private Parent › Sample Manga",
       ]);
       await expect(
         page.getByRole("region", { name: "Home folder" }),
@@ -102,8 +106,86 @@ test.describe(
 
       await expect(folders).toContainText(/12 books · \/Folder/);
       await expect(folders).not.toContainText(
-        /Comics|Sample Manga|emulated|A123-B456/,
+        /Comics|Private Parent|Sample Manga|emulated|A123-B456/,
       );
+    });
+
+    test.describe("when count visibility changes", () => {
+      let firstCount: PromiseWithResolvers<number>;
+      let modeStored: PromiseWithResolvers<undefined>;
+      let modeRequested: PromiseWithResolvers<undefined>;
+      let countCalls: number;
+      let isScreenshotMode: boolean;
+
+      test.use({
+        backend: {
+          ...FOLDERS_BACKEND,
+          libraryFolderVisibleBookCount: (id) => {
+            if (id !== COMICS.id) {
+              return 1;
+            }
+            countCalls += 1;
+            return countCalls === 1
+              ? firstCount.promise
+              : isScreenshotMode
+                ? 2
+                : 12;
+          },
+          setScreenshotMode: async (on) => {
+            modeRequested.resolve(undefined);
+            await modeStored.promise;
+            isScreenshotMode = on;
+          },
+        },
+      });
+
+      test.beforeEach(() => {
+        firstCount = Promise.withResolvers();
+        modeStored = Promise.withResolvers();
+        modeRequested = Promise.withResolvers();
+        countCalls = 0;
+        isScreenshotMode = false;
+      });
+
+      test("waits for Screenshot mode and ignores the earlier count", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const folders = page.getByRole("region", { name: "Folders" });
+        await expect.poll(() => countCalls).toBe(1);
+
+        await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+        await modeRequested.promise;
+        await expect(folders).not.toContainText("Private Parent");
+        firstCount.resolve(12);
+
+        await expect(folders).not.toContainText("12 books");
+        expect(countCalls).toBe(1);
+
+        modeStored.resolve(undefined);
+
+        await expect(folders).toContainText(/2 books · \/Folder/);
+        await expect(folders).not.toContainText("12 books");
+      });
+
+      test("invalidates populated counts when the engine signals a visibility change", async ({
+        page,
+      }) => {
+        firstCount.resolve(12);
+        await page.goto("/settings/library");
+        const folders = page.getByRole("region", { name: "Folders" });
+        await expect(folders).toContainText(
+          "12 books · Internal storage › Comics",
+        );
+
+        isScreenshotMode = true;
+        await emitFakeEvent(page, "folder-count-visibility-changed");
+
+        await expect(folders).toContainText(
+          "2 books · Internal storage › Comics",
+        );
+        await expect(folders).not.toContainText("12 books");
+      });
     });
 
     test("keeps counts off at Android tablet width", async ({ page }) => {
@@ -115,7 +197,7 @@ test.describe(
         page.getByRole("region", { name: "Folders" }).getByRole("listitem"),
       ).toHaveText([
         "Comics Internal storage › Comics",
-        "Sample Manga SD card › Sample Manga",
+        "Sample Manga SD card › Private Parent › Sample Manga",
       ]);
     });
 
@@ -130,6 +212,7 @@ test.describe(
       let comicsCount: PromiseWithResolvers<number>;
       let mangaCount: PromiseWithResolvers<number>;
       let mangaRequested: PromiseWithResolvers<undefined>;
+      let comicsReads: number;
 
       test.use({
         backend: {
@@ -138,8 +221,15 @@ test.describe(
             folders: [HOME, COMICS, MANGA, inaccessible],
             next: null,
           }),
-          libraryFolderBookCount: (id) => {
+          libraryFolderVisibleBookCount: (id) => {
             if (id === COMICS.id) {
+              comicsReads += 1;
+              if (comicsReads > 1) {
+                throw new CommandFailure({
+                  code: "internal",
+                  message: "Count unavailable",
+                });
+              }
               return comicsCount.promise;
             }
             if (id === MANGA.id) {
@@ -155,6 +245,7 @@ test.describe(
         comicsCount = Promise.withResolvers();
         mangaCount = Promise.withResolvers();
         mangaRequested = Promise.withResolvers();
+        comicsReads = 0;
       });
 
       test("shows zero only for a successful empty count and preserves unavailable status", async ({
@@ -167,23 +258,36 @@ test.describe(
         await mangaRequested.promise;
         await expect(rows).toHaveText([
           "Comics Internal storage › Comics",
-          "Sample Manga SD card › Sample Manga",
+          "Sample Manga SD card › Private Parent › Sample Manga",
           "Offline Not available · SD card › Offline",
         ]);
 
-        mangaCount.reject(
-          new CommandFailure({
-            code: "internal",
-            message: "Count unavailable",
-          }),
-        );
         comicsCount.resolve(0);
+        await expect(rows.first()).toHaveText(
+          "Comics 0 books · Internal storage › Comics",
+        );
+
+        await emitFakeEvent(page, "folder-scan-changed", {
+          scan: 21,
+          revision: 1,
+          task: {
+            kind: "rescanning",
+            folder: COMICS.id,
+            step: { kind: "failed", failure: "internal" },
+          },
+        });
+        await expect.poll(() => comicsReads).toBe(2);
 
         await expect(rows).toHaveText([
-          "Comics 0 books · Internal storage › Comics",
-          "Sample Manga SD card › Sample Manga",
+          "Comics Internal storage › Comics",
+          "Sample Manga SD card › Private Parent › Sample Manga",
           "Offline Not available · SD card › Offline",
         ]);
+
+        mangaCount.resolve(6);
+        await expect(rows.nth(1)).toHaveText(
+          "Sample Manga 6 books · SD card › Private Parent › Sample Manga",
+        );
       });
     });
 
@@ -191,32 +295,25 @@ test.describe(
       const relinked: WireFolder = { ...COMICS, id: "5" };
       let linked: WireFolder | undefined;
       let comicsCount = 0;
+      let countRequests: string[];
 
       test.use({
         backend: {
           ...FOLDERS_BACKEND,
           libraryFolders: () => ({
-            folders: linked === undefined ? [HOME] : [HOME, linked],
+            folders:
+              linked === undefined ? [HOME, MANGA] : [HOME, linked, MANGA],
             next: null,
           }),
-          libraryFolderBookCount: (id) => (id === COMICS.id ? comicsCount : 4),
-          rescanLibraryFolder: rescanning((id) => {
-            comicsCount += 3;
-            return {
-              id,
-              name: COMICS.name,
-              outcome: {
-                kind: "rescanned",
-                added: 3,
-                updated: 0,
-                moved: 0,
-                removed: 0,
-                unreadableBooks: 0,
-                unsupportedBooks: 0,
-                unreadableFolders: 0,
-              },
-            };
-          }),
+          libraryFolderVisibleBookCount: (id) => {
+            countRequests.push(id);
+            return id === COMICS.id ? comicsCount : 4;
+          },
+          rescanLibraryFolder: rescanning((id) => ({
+            id,
+            name: MANGA.name,
+            outcome: { kind: "foundEmpty" },
+          })),
           removeLibraryFolder: () => {
             linked = undefined;
             return null;
@@ -238,21 +335,72 @@ test.describe(
       test.beforeEach(() => {
         linked = COMICS;
         comicsCount = 12;
+        countRequests = [];
       });
 
-      test("refreshes the count after a rescan", async ({ page }) => {
+      test("refreshes only the count of the folder rescanned outside Settings", async ({
+        page,
+      }) => {
         await page.goto("/settings/library");
-        const row = page
-          .getByRole("region", { name: "Folders" })
-          .getByRole("listitem");
+        const folders = page.getByRole("region", { name: "Folders" });
+        const row = folders.getByRole("listitem").filter({ hasText: "Comics" });
         await expect(row).toHaveText(
           "Comics 12 books · Internal storage › Comics",
         );
+        await expect(folders).toContainText("4 books · SD card");
+        countRequests = [];
 
-        await row.getByRole("button", { name: "Rescan Comics" }).click();
+        comicsCount = 15;
+        await emitFakeEvent(page, "folder-scan-changed", {
+          scan: 21,
+          revision: 1,
+          task: {
+            kind: "rescanning",
+            folder: COMICS.id,
+            step: {
+              kind: "finished",
+              result: {
+                id: COMICS.id,
+                name: COMICS.name,
+                outcome: {
+                  kind: "rescanned",
+                  added: 3,
+                  updated: 0,
+                  moved: 0,
+                  removed: 0,
+                  unreadableBooks: 0,
+                  unsupportedBooks: 0,
+                  unreadableFolders: 0,
+                },
+                skippedTypes: [],
+              },
+            },
+          },
+        });
 
         await expect(row).toHaveText(
           "Comics 15 books · Internal storage › Comics",
+        );
+        await expect(folders).toContainText("4 books · SD card");
+        expect(countRequests).toEqual([COMICS.id]);
+      });
+
+      test("keeps the full provider path in the subtitle when the folder looks empty", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const folders = page.getByRole("region", { name: "Folders" });
+        const row = folders
+          .getByRole("listitem")
+          .filter({ hasText: MANGA.name });
+        await expect(row).toHaveText(
+          "Sample Manga 4 books · SD card › Private Parent › Sample Manga",
+        );
+
+        await row.getByRole("button", { name: "Rescan Sample Manga" }).click();
+
+        await expect(row).toHaveText(
+          "Sample Manga Looks empty · SD card › Private Parent › Sample Manga",
         );
       });
 
@@ -262,7 +410,7 @@ test.describe(
         await page.clock.install();
         await page.goto("/settings/library");
         const folders = page.getByRole("region", { name: "Folders" });
-        const row = folders.getByRole("listitem");
+        const row = folders.getByRole("listitem").filter({ hasText: "Comics" });
         const remove = folders.getByRole("button", { name: "Remove Comics" });
         await expect(row).toHaveText(
           "Comics 12 books · Internal storage › Comics",
@@ -286,6 +434,48 @@ test.describe(
       });
     });
 
+    test.describe("with many folders waiting for counts", () => {
+      const shelves = Array.from({ length: 6 }, (_, index): WireFolder => ({
+        ...COMICS,
+        id: String(index + 10),
+        name: `Sample shelf ${String(index)}`,
+        location: `/storage/emulated/0/Shelf${String(index)}`,
+      }));
+      let countRead: PromiseWithResolvers<number>;
+      let requested: number;
+
+      test.use({
+        backend: {
+          ...FOLDERS_BACKEND,
+          libraryFolders: () => ({ folders: [HOME, ...shelves], next: null }),
+          libraryFolderVisibleBookCount: () => {
+            requested += 1;
+            return countRead.promise;
+          },
+        },
+      });
+
+      test.beforeEach(() => {
+        countRead = Promise.withResolvers();
+        requested = 0;
+      });
+
+      test("limits concurrent reads and counts the remaining folders when slots open", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const folders = page.getByRole("region", { name: "Folders" });
+        await expect(folders.getByRole("listitem")).toHaveCount(shelves.length);
+
+        await expect.poll(() => requested).toBe(4);
+        countRead.resolve(3);
+
+        await expect(folders.getByText(/^3 books ·/)).toHaveCount(
+          shelves.length,
+        );
+      });
+    });
+
     test.describe("with a long storage path", () => {
       const parent = "GeneratedSampleCollectionWithAnUnbrokenDirectoryName";
       test.use({
@@ -299,7 +489,7 @@ test.describe(
             ],
             next: null,
           }),
-          libraryFolderBookCount: (id) => (id === COMICS.id ? 1234 : 1),
+          libraryFolderVisibleBookCount: (id) => (id === COMICS.id ? 1234 : 1),
         },
       });
 

@@ -6,6 +6,7 @@
     type AdultContent,
     type AdultTreatment,
     commands,
+    events,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
@@ -18,6 +19,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { listenFor } from "#lib/ipc/listen-for.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     FLUSH_FOOTER,
@@ -38,6 +41,29 @@
   const notices = getNotices();
   const scheduledRescans = getScheduledRescansSetting();
   const android = androidListLook();
+
+  let folderCountVisibility = $state(0);
+  const visibleFolderCounts = $derived.by(() => {
+    const isScreenshotMode = screenshotMode.isOn;
+    return {
+      isScreenshotMode,
+      visibility: folderCountVisibility,
+      ready: screenshotMode.engineReady,
+      count: commands.libraryFolderVisibleBookCount,
+    };
+  });
+
+  onMount(() =>
+    data.appInfo.platform === "android"
+      ? listenFor(
+          events.folderCountVisibilityChanged.listen,
+          () => {
+            folderCountVisibility += 1;
+          },
+          reportFailure,
+        )
+      : undefined,
+  );
 
   const TREATMENT_LABELS = {
     show: m.adult_content_show,
@@ -74,6 +100,7 @@
       commands.removeLibraryFolder,
     )}
     countFolderBooks={commands.libraryFolderBookCount}
+    {visibleFolderCounts}
     addFolder={addFolderKeepingResult}
     rescanFolder={rescanFolderKeepingResult}
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}

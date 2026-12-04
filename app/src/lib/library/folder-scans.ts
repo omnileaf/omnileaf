@@ -28,7 +28,7 @@ export interface FolderScanFollower {
 
 export interface Following {
   readonly ready?: Promise<unknown>;
-  readonly onEnded?: () => void;
+  readonly onEnded?: (states: readonly FolderScanState[]) => void;
 }
 
 export const CORE_FOLDER_SCANS: FolderScanSource = {
@@ -119,8 +119,9 @@ export function followFolderScans(
     for (const follower of followers) {
       follower.heardAll(states);
     }
-    if (states.some((state) => hasEnded(state.task))) {
-      onEnded?.();
+    const ended = states.filter((state) => hasEnded(state.task));
+    if (ended.length > 0) {
+      onEnded?.(ended);
     }
   }
 
@@ -134,7 +135,7 @@ export function followFolderScans(
     }
     follow(heard.state);
     if (hasEnded(heard.state.task)) {
-      onEnded?.();
+      onEnded?.([heard.state]);
     }
   }
 

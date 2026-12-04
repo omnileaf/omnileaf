@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
 
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
@@ -18,7 +18,6 @@
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
-  import { FolderBookCounts } from "./folder-book-counts.svelte";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
@@ -45,11 +44,16 @@
   } from "./rescans.svelte";
   import RescanStatus from "./RescanStatus.svelte";
   import UseFoundHomeDialog from "./UseFoundHomeDialog.svelte";
+  import {
+    VisibleFolderBookCounts,
+    type VisibleFolderCountSource,
+  } from "./visible-folder-book-counts.svelte";
 
   let {
     listFolders,
     removeFolder,
     countFolderBooks,
+    visibleFolderCounts,
     addFolder,
     rescanFolder,
     removeFolderBooks,
@@ -62,6 +66,7 @@
     listFolders: ListFolders;
     removeFolder: RemoveFolder;
     countFolderBooks: CountFolderBooks;
+    visibleFolderCounts?: VisibleFolderCountSource;
     addFolder: AddFolder;
     rescanFolder: RescanFolder;
     removeFolderBooks: RemoveFolderBooks;
@@ -82,24 +87,19 @@
     (id) => removeFolder(id),
     (id) => countFolderBooks(id),
   );
-  const linkedBookCounts = $derived(
-    phoneOf(platform, width.current) === "android" &&
-      folders.list.kind === "loaded"
-      ? {
-          linked: folders.list.linked,
-          counts: new FolderBookCounts((folder) => folders.countBooks(folder)),
-        }
+  const counts = new VisibleFolderBookCounts();
+  const countSource = $derived(
+    phoneOf(platform, width.current) === "android"
+      ? visibleFolderCounts
       : undefined,
   );
 
   $effect(() => {
-    if (linkedBookCounts !== undefined) {
-      linkedBookCounts.counts
-        .load(linkedBookCounts.linked.filter((folder) => folder.isAvailable))
-        .catch((error: unknown) => {
-          reportError(error);
-        });
-    }
+    const source = countSource;
+    const linked = folders.list.kind === "loaded" ? folders.list.linked : [];
+    untrack(() => {
+      counts.follow(source, linked);
+    });
   });
 
   const adding = new FolderAdding(
@@ -125,10 +125,19 @@
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
 
+  $effect(() => () => {
+    counts.follow(undefined, []);
+  });
+
   onMount(() =>
     followFolderScans(folderScans, [adding, rescans], {
       ready: folders.load(),
-      onEnded: () => {
+      onEnded: (ended) => {
+        counts.refresh(
+          ended.flatMap(({ task }) =>
+            task.kind === "rescanning" ? [task.folder] : [],
+          ),
+        );
         void folders.load();
       },
     }),
@@ -197,6 +206,7 @@
   ): Promise<void> {
     askingToRemoveBooks = undefined;
     const removed = await rescans.removeBooks(folder);
+    counts.refresh([folder.id]);
     await folders.load();
     await returnFocus(asker, folder);
     if (removed !== undefined) {
@@ -324,7 +334,7 @@
     {notices}
     {usesStandIns}
     rowAction={rescanButton}
-    bookCount={(folder: LibraryFolder) => linkedBookCounts?.counts.of(folder)}
+    bookCount={(folder: LibraryFolder) => counts.of(folder, countSource)}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
