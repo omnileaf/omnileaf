@@ -64,8 +64,9 @@ function shelfBackend(shelf: FakeShelf): FakeBackend {
 }
 
 for (const scale of [100, 130] as const) {
+  const percentage = `${String(scale)}%`;
   test.describe(
-    `the Android Series top bar at ${scale}% system text`,
+    `the Android Series top bar at ${percentage} system text`,
     { tag: "@native" },
     () => {
       test.use({
@@ -105,12 +106,12 @@ for (const scale of [100, 130] as const) {
                 String(scale / 100),
               );
               await page.addStyleTag({
-                content: `html { text-size-adjust: ${scale}%; }`,
+                content: `html { text-size-adjust: ${percentage}; }`,
               });
               if (placement === "folded") {
-                await page
-                  .getByRole("main")
-                  .evaluate((main) => main.scrollTo({ top: 600 }));
+                await page.getByRole("main").evaluate((main) => {
+                  main.scrollTo({ top: 600 });
+                });
               }
               const bar = page.locator("header").filter({ has: back });
               await expect(
