@@ -84,6 +84,8 @@
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
+  import type { LabelsFrom } from "#lib/library/series-selection.ts";
+  import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
@@ -251,8 +253,9 @@
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
-  const onLabel = $derived(
-    keepsLabels && found !== undefined ? openLabels : undefined,
+  let labelsFrom = $state<LabelsFrom>("categories");
+  const LabelEditor = $derived(
+    phone === "ios" ? IosLabelSeriesSheet : LabelSeriesDialog,
   );
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
@@ -350,8 +353,14 @@
     );
   }
 
-  function openLabels(): void {
-    isLabelling = true;
+  function labelAction(from: LabelsFrom): (() => void) | undefined {
+    if (!keepsLabels || found === undefined) {
+      return undefined;
+    }
+    return () => {
+      labelsFrom = from;
+      isLabelling = true;
+    };
   }
 
   function sayLabelsFailed(error: unknown): void {
@@ -555,7 +564,7 @@
       isLoading={shown === undefined}
       bind:height={barHeight}
       onMarkAll={found === undefined ? undefined : markAll}
-      {onLabel}
+      onLabel={labelAction("categories")}
       onEditDetails={keepsDetailEdits &&
       holdsBooks &&
       offersNameEditing(screenshotMode.isOn)
@@ -589,7 +598,7 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
-        {onLabel}
+        onLabel={labelAction("tags")}
         creators={found.overview.creators}
         usesStandIns={screenshotMode.isOn}
         editing={detailEditing(
@@ -747,10 +756,10 @@
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
 
 {#if foundId !== undefined}
-  <LabelSeriesDialog
+  <LabelEditor
     bind:isOpen={isLabelling}
     series={[foundId]}
-    from="categories"
+    from={labelsFrom}
     onApplied={readAgain}
     onFailed={sayLabelsFailed}
   />

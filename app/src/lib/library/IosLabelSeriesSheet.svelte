@@ -36,6 +36,7 @@
     onFailed: (error: unknown) => void;
   } = $props();
 
+  const suggestedLabelId = $props.id();
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
   const screenshotMode = getScreenshotMode();
@@ -227,20 +228,22 @@
             <ul class="flex flex-wrap gap-sm py-sm">
               {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
-                  class="flex items-center gap-2xs rounded-full bg-chip ps-md pe-xs text-small font-medium block-search-chip"
+                  class="flex items-center gap-2xs rounded-full bg-chip ps-md pe-xs text-small font-medium block-search-chip max-inline-full min-inline-none"
                 >
-                  {holding >= count
-                    ? names.tag(tag)
-                    : m.library_tag_on_some({
-                        tag: names.tag(tag),
-                        holding,
-                        count,
-                      })}
+                  <span class="truncate">
+                    {holding >= count
+                      ? names.tag(tag)
+                      : m.library_tag_on_some({
+                          tag: names.tag(tag),
+                          holding,
+                          count,
+                        })}
+                  </span>
                   <Button
                     type="button"
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
-                    class="block-chip-remove inline-chip-remove touch:touch-target-around"
+                    class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
                       draft.removeTag(tag);
                     }}
@@ -258,24 +261,33 @@
           {#if draft.suggested.length > 0}
             <div class="flex flex-col gap-sm py-sm">
               <span
+                id={suggestedLabelId}
                 class="text-native-group-footer/native-group-footer text-muted"
               >
                 {m.library_suggested_tags()}
               </span>
-              <div class="flex flex-wrap gap-sm">
+              <div
+                role="group"
+                aria-labelledby={suggestedLabelId}
+                class="flex flex-wrap gap-sm"
+              >
                 {#each draft.suggested as tag (tag)}
                   <Button
                     type="button"
                     aria-label={m.library_add_named_tag({
                       tag: names.tag(tag),
                     })}
-                    class="flex items-center gap-xs rounded-full bg-chip px-md text-small font-medium text-foreground block-search-chip touch:touch-target-around"
+                    class="flex items-center gap-xs rounded-full bg-chip px-md text-small font-medium text-foreground block-search-chip max-inline-full touch:touch-target-around"
                     onclick={() => {
                       draft.addTag(tag);
                     }}
                   >
-                    <Plus size={REMOVE_ICON_SIZE} aria-hidden="true" />
-                    {names.tag(tag)}
+                    <Plus
+                      size={REMOVE_ICON_SIZE}
+                      aria-hidden="true"
+                      class="shrink-0"
+                    />
+                    <span class="truncate">{names.tag(tag)}</span>
                   </Button>
                 {/each}
               </div>
