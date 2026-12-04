@@ -144,7 +144,12 @@ test.describe("a folder rescanned from Settings › Library", () => {
       asked.resolve(undefined);
       return held.promise;
     };
-    return { asked: asked.promise, release: () => held.resolve(undefined) };
+    return {
+      asked: asked.promise,
+      release: () => {
+        held.resolve(undefined);
+      },
+    };
   }
 
   test("shows its progress again on coming back while it runs", async ({

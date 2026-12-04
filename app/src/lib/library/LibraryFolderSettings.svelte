@@ -119,7 +119,9 @@
 
   $effect(() => {
     if (folders.list.kind === "loaded") {
-      untrack(() => rescans.showPending());
+      untrack(() => {
+        rescans.showPending();
+      });
     }
   });
 
