@@ -80,7 +80,7 @@
   );
   let scrollRules = $state<SheetScrollRules>({ above: false, below: false });
   const bar = commandBarLook(platform);
-  const filtersCount = $derived(filtersOn(listing.filter));
+  const filtersCount = $derived(filtersOn(listing.filter, choices.tagAliases));
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
   const buttonLabel = $derived(
     filtersCount === 0

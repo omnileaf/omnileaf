@@ -536,3 +536,26 @@ test("opens the app's own menu from the Sort by row on an Android tablet and sor
   await expect.element(menu).not.toBeInTheDocument();
   expect(document.querySelector("select")).toBeNull();
 });
+
+test.each(["ios", "android"] as const)(
+  "removes a tag selected under its alternate spelling on %s",
+  async (platform) => {
+    const choices = {
+      ...GROUPED_CHOICES,
+      tags: ["Sea", "Seinen", "Slice of life", "STRASSE"],
+      tagAliases: { Straße: "STRASSE" },
+    };
+    const listing = {
+      ...NEW_LIBRARY_LISTING,
+      filter: { ...NEW_LIBRARY_LISTING.filter, tags: ["Straße"] },
+    };
+    const picked: LibraryListing[] = [];
+    await openSheetOn(platform, choices, listing, (next) => picked.push(next));
+
+    const chip = page.getByRole("button", { name: "STRASSE", exact: true });
+    await expect.element(chip).toHaveAttribute("aria-pressed", "true");
+    await chip.click();
+
+    expect(picked.map(({ filter }) => filter.tags)).toEqual([[]]);
+  },
+);

@@ -90,6 +90,8 @@
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
     filtersOn,
+    selectedTags,
+    tagChoice,
     withoutFilters,
     NEW_LIBRARY_LISTING,
     NO_FILTER_CHOICES,
@@ -606,14 +608,15 @@
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
   );
-  const tagName = $derived(
-    screenshotMode.isOn
-      ? tagStandIns([
-          ...filterChoices.tags,
-          ...(chosenListing?.filter.tags ?? []),
-        ])
-      : OWN_NAME,
-  );
+  const tagName = $derived.by(() => {
+    if (!screenshotMode.isOn) {
+      return OWN_NAME;
+    }
+    const aliases = filterChoices.tagAliases;
+    const selected = selectedTags(chosenListing?.filter.tags ?? [], aliases);
+    const standIn = tagStandIns([...filterChoices.tags, ...selected.keys()]);
+    return (tag: string) => standIn(tagChoice(tag, aliases));
+  });
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
   const listedTabKey = $derived(
@@ -626,9 +629,12 @@
   }
 
   const listsNothing = $derived(listsNothingOn(chosenPage));
-  const isListingFiltered = $derived(
-    chosenListing !== undefined && filtersOn(chosenListing.filter) > 0,
+  const filtersCount = $derived(
+    chosenListing === undefined
+      ? 0
+      : filtersOn(chosenListing.filter, filterChoices.tagAliases),
   );
+  const isListingFiltered = $derived(filtersCount > 0);
   const emptyBesideTabs = $derived(
     shownTabs.filter(({ id }) =>
       pagerSlots.some(
@@ -1436,6 +1442,7 @@
     <NoMatches
       filter={chosenListing.filter}
       {tagName}
+      tagAliases={filterChoices.tagAliases}
       onClear={() => {
         chooseListing(withoutFilters(chosenListing));
       }}
@@ -1471,10 +1478,11 @@
 {/snippet}
 
 {#snippet activeFilters()}
-  {#if hasBooks && chosenListing !== undefined && filtersOn(chosenListing.filter) > 0 && !isDocked && !selection.isSelecting}
+  {#if hasBooks && chosenListing !== undefined && isListingFiltered && !isDocked && !selection.isSelecting}
     <ActiveFilters
       listing={chosenListing}
       {tagName}
+      tagAliases={filterChoices.tagAliases}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1640,7 +1648,7 @@
           bind:trigger={moreTrigger}
           folded={foldsIntoMore
             ? {
-                filtersCount: filtersOn(chosenListing.filter),
+                filtersCount,
                 onSortAndFilter: () => {
                   isFilterOpen = true;
                   isCountWanted = true;

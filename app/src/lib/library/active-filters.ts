@@ -16,7 +16,10 @@ import {
 } from "./filter-labels";
 import {
   readStateOf,
+  selectedTags,
+  type TagAliases,
   toggledIn,
+  toggledTag,
   withInclusion,
   withReadState,
 } from "./library-listing";
@@ -39,6 +42,7 @@ const BOOKMARKED_LABELS = {
 export function chipsOf(
   filter: LibraryFilter,
   tagName: NameOf,
+  aliases?: TagAliases,
 ): RemovableChip[] {
   const readState = readStateOf(filter);
   return [
@@ -61,10 +65,10 @@ export function chipsOf(
       label: languageName(language),
       remove: (from: LibraryListing) => toggledIn(from, "languages", language),
     })),
-    ...filter.tags.map((tag) => ({
-      id: `tag:${tag}`,
+    ...[...selectedTags(filter.tags, aliases)].map(([choice, tag]) => ({
+      id: `tag:${choice}`,
       label: tagName(tag),
-      remove: (from: LibraryListing) => toggledIn(from, "tags", tag),
+      remove: (from: LibraryListing) => toggledTag(from, tag, aliases),
     })),
     ...filter.smart.map((smart) => ({
       id: `smart:${smart}`,
