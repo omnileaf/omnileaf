@@ -20,6 +20,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const LIBRARY = sampleSeries(12);
 const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
@@ -536,12 +537,20 @@ test.describe("with an Android folder on a network share", () => {
   });
 
   test.describe("drawn as Android's sheet", () => {
-    async function openSheet(page: Page): Promise<Locator> {
+    async function openSheet(
+      page: Page,
+      textSize: "default" | "large" = "default",
+    ): Promise<Locator> {
       test.skip(
         viewportOf(page).width >= MEDIUM_MIN_WIDTH,
         "the bottom sheet is the phone's",
       );
       await page.goto("/");
+      if (textSize === "large") {
+        await page.addStyleTag({
+          content: ":root { --text-scale: 2 !important; }",
+        });
+      }
       await notice(page, "Omnileaf can’t open Manga")
         .getByRole("button", { name: "Choose it again" })
         .click();
@@ -598,22 +607,56 @@ test.describe("with an Android folder on a network share", () => {
       expect(asked).toEqual([]);
     });
 
-    test("keeps the picker actions reachable on a short phone at 200% text", async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 320, height: 460 });
-      const sheet = await openSheet(page);
-      await page.addStyleTag({
-        content: ":root { --text-scale: 2 !important; }",
+    for (const action of ["Continue", "Not now"] as const) {
+      test(`keeps ${action} tappable on a short phone at 200% text`, async ({
+        page,
+        hasTouch,
+      }) => {
+        test.skip(!hasTouch, "a phone has a touch screen");
+        await page.setViewportSize({ width: 320, height: 460 });
+        const sheet = await openSheet(page, "large");
+
+        const button = sheet.getByRole("button", { name: action });
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const box = await boxOf(button);
+        await page.touchscreen.tap(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+
+        await expect(sheet).toBeHidden();
+        expect(asked).toEqual(
+          action === "Continue" ? [`relocate ${FOLDER_ID}`] : [],
+        );
       });
+    }
 
-      const notNow = sheet.getByRole("button", { name: "Not now" });
-      await notNow.scrollIntoViewIfNeeded();
-      await expect(notNow).toBeInViewport({ ratio: 1 });
-      await notNow.click();
+    test("scrolls the picker instructions by touch without moving the actions", async ({
+      page,
+      browserName,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, "a phone has a touch screen");
+      test.skip(browserName !== "chromium", "trusted touch swipe requires CDP");
+      await page.setViewportSize({ width: 320, height: 460 });
+      const sheet = await openSheet(page, "large");
 
-      await expect(sheet).toBeHidden();
-      expect(asked).toEqual([]);
+      const title = sheet.getByRole("heading");
+      const go = sheet.getByRole("button", { name: "Continue" });
+      const titleY = (await boxOf(title)).y;
+      const footerY = (await boxOf(go)).y;
+      const finger = await devToolsFinger(
+        page,
+        { x: 160, y: footerY - 24 },
+        { steps: 8 },
+      );
+      await finger.to(0, -120);
+      await finger.release();
+
+      await expect
+        .poll(async () => (await boxOf(title)).y)
+        .toBeLessThan(titleY - 40);
+      expect((await boxOf(go)).y).toBe(footerY);
     });
 
     test("sets the title at title large with no badge and the lead under it at 14px", async ({

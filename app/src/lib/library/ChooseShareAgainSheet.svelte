@@ -42,6 +42,7 @@
     onCloseAutoFocus?: ((event: Event) => void) | undefined;
   } = $props();
 
+  const titleId = $props.id();
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
   const shown = lastShown(() => choosing);
@@ -94,35 +95,47 @@
     {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
   >
     {#if android.isOn}
-      <div class={ANDROID_FILTER_SHEET.header}>
-        <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-          {m.missing_choose_again_title({ name })}
-        </DialogTitle>
-      </div>
-      <Dialog.Description
-        class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
-      >
-        {picker.lead}
-      </Dialog.Description>
-      <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
-        {#each steps as step, index (index)}
-          <li class="flex items-start gap-lg">
-            <span
-              aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
-            >
-              {index + 1}
-            </span>
-            <span
-              class="text-native-row-title/native-row-title tracking-native-row-title"
-            >
-              {step}
-            </span>
-          </li>
-        {/each}
-      </ol>
       <div
-        class="flex flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
+        class="flex flex-1 touch-pan-y flex-col overflow-y-auto overscroll-contain wrap-anywhere min-block-none"
+        role="region"
+        aria-labelledby={titleId}
+        onpointerdown={(event) => {
+          const body = event.currentTarget;
+          if (body.scrollHeight > body.clientHeight) {
+            event.stopPropagation();
+          }
+        }}
+      >
+        <div class={ANDROID_FILTER_SHEET.header}>
+          <DialogTitle id={titleId} class={ANDROID_FILTER_SHEET.title}>
+            {m.missing_choose_again_title({ name })}
+          </DialogTitle>
+        </div>
+        <Dialog.Description
+          class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
+        >
+          {picker.lead}
+        </Dialog.Description>
+        <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
+          {#each steps as step, index (index)}
+            <li class="flex items-start gap-lg">
+              <span
+                aria-hidden="true"
+                class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
+              >
+                {index + 1}
+              </span>
+              <span
+                class="text-native-row-title/native-row-title tracking-native-row-title"
+              >
+                {step}
+              </span>
+            </li>
+          {/each}
+        </ol>
+      </div>
+      <div
+        class="flex shrink-0 flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
       >
         <Button
           type="button"
