@@ -584,10 +584,6 @@
     selection.end();
   }
 
-  function sayLabelsFailed(error: unknown): void {
-    noticeFailureOf(notices, error, m.library_labels_failed());
-  }
-
   function markPickedRead(): void {
     void markRead(selection.picked);
   }
@@ -1525,7 +1521,6 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onFailed={sayLabelsFailed}
   />
 {:else}
   <LabelSeriesDialog
@@ -1533,7 +1528,6 @@
     series={labelled}
     from={labelsFrom}
     onApplied={endSelecting}
-    onFailed={sayLabelsFailed}
   />
 {/if}
 

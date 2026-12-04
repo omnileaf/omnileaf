@@ -15,6 +15,7 @@
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import { LabelDraft } from "./label-draft.svelte";
+  import { getLabelFailures } from "./label-failures.svelte.ts";
   import { focusFieldWhenNothingToPick } from "./label-focus";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import type { LabelsFrom } from "./series-selection";
@@ -27,18 +28,17 @@
     series,
     from,
     onApplied,
-    onFailed,
   }: {
     isOpen?: boolean;
     series: readonly SeriesId[];
     from: LabelsFrom;
     onApplied?: () => void;
-    onFailed: (error: unknown) => void;
   } = $props();
 
   const suggestedLabelId = $props.id();
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const failures = getLabelFailures();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
     screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
@@ -49,15 +49,18 @@
   let tagField = $state<HTMLInputElement | null>(null);
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
+  let editorSession: AbortSignal | undefined;
 
   $effect(() => {
     if (!isOpen) {
       return;
     }
     const signal = getAbortSignal();
+    editorSession = signal;
     const picked = [...series];
     const openedFrom = from;
     untrack(() => {
+      failures.open(signal);
       draft.load(undefined);
       isSaving = false;
       clearFields();
@@ -86,13 +89,13 @@
       return;
     }
     if (loaded.status !== "ok") {
-      onFailed(loaded.error);
+      failures.report(loaded.error, signal);
       isOpen = false;
       return;
     }
     draft.load(loaded.data);
     focusFieldWhenNothingToPick(loaded.data, openedFrom, () =>
-      signal.aborted
+      signal.aborted || sheet !== document.activeElement
         ? { categories: null, tags: null }
         : {
             categories: categoryField,
@@ -106,25 +109,31 @@
     sheet?.focus();
   }
 
+  function isCurrentSession(session: AbortSignal): boolean {
+    return editorSession === session && !session.aborted;
+  }
+
   async function apply(): Promise<void> {
-    const labels = draft.labels;
-    if (labels === undefined || isSaving) {
+    const session = editorSession;
+    if (
+      session === undefined ||
+      !isCurrentSession(session) ||
+      draft.labels === undefined ||
+      isSaving
+    ) {
       return;
     }
     isSaving = true;
     try {
       const applied = await commands.labelSeries([...series], draft.changes());
-      if (!isOpen || draft.labels !== labels) {
-        return;
-      }
       if (applied.status !== "ok") {
-        onFailed(applied.error);
-        return;
+        failures.report(applied.error, session);
+      } else if (isOpen && isCurrentSession(session)) {
+        isOpen = false;
+        onApplied?.();
       }
-      isOpen = false;
-      onApplied?.();
     } finally {
-      if (draft.labels === labels) {
+      if (isCurrentSession(session)) {
         isSaving = false;
       }
     }
@@ -173,6 +182,7 @@
             {@const choice = draft.choiceOf(held)}
             <label class="flex items-center gap-md py-sm">
               <Checkbox
+                disabled={isSaving}
                 class={[
                   "rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary",
                   choice === "some" &&
@@ -208,6 +218,7 @@
           {#each draft.created as name (name)}
             <label class="flex items-center gap-md py-sm">
               <Checkbox
+                disabled={isSaving}
                 class="rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary"
                 bind:checked={
                   () => true,
@@ -230,7 +241,7 @@
             >
               <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
               <Input
-                disabled={draft.labels === undefined}
+                disabled={draft.labels === undefined || isSaving}
                 bind:ref={categoryField}
                 value={newCategory}
                 oninput={(
@@ -262,7 +273,7 @@
             >
               <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
               <Input
-                disabled={draft.labels === undefined}
+                disabled={draft.labels === undefined || isSaving}
                 bind:ref={tagField}
                 value={newTag}
                 oninput={(
@@ -300,6 +311,7 @@
                   </span>
                   <Button
                     type="button"
+                    disabled={isSaving}
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
@@ -333,6 +345,7 @@
                 {#each draft.suggested as tag (tag)}
                   <Button
                     type="button"
+                    disabled={isSaving}
                     aria-label={m.library_add_named_tag({
                       tag: names.tag(tag),
                     })}

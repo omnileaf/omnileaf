@@ -82,6 +82,7 @@ export class LabelDraft {
 
   changes(): LabelChanges {
     const held = this.labels?.categories ?? [];
+    const tagSources = this.labels?.tagSources;
     const count = this.#count();
     return {
       categoriesAdded: held
@@ -99,6 +100,7 @@ export class LabelDraft {
       categoriesCreated: this.created,
       tagsAdded: this.#tagsAdded,
       tagsRemoved: this.#tagsRemoved,
+      ...(tagSources == null ? {} : { tagSources }),
     };
   }
 

@@ -26,6 +26,7 @@
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { LabelDraft } from "./label-draft.svelte";
+  import { getLabelFailures } from "./label-failures.svelte.ts";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import { focusFieldWhenNothingToPick } from "./label-focus";
   import type { LabelsFrom } from "./series-selection";
@@ -44,22 +45,23 @@
     series,
     from,
     onApplied,
-    onFailed,
   }: {
     isOpen?: boolean;
     series: readonly SeriesId[];
     from: LabelsFrom;
     onApplied?: () => void;
-    onFailed: (error: unknown) => void;
   } = $props();
 
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const failures = getLabelFailures();
+  let isSaving = $state(false);
   let newCategory = $state("");
   let newTag = $state("");
   let tagField = $state<HTMLInputElement | null>(null);
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
+  let editorSession: AbortSignal | undefined;
 
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
@@ -94,10 +96,13 @@
       return;
     }
     const signal = getAbortSignal();
+    editorSession = signal;
     const picked = [...series];
     const openedFrom = from;
     untrack(() => {
+      failures.open(signal);
       draft.load(undefined);
+      isSaving = false;
       clearFields();
       void load(picked, openedFrom, signal);
     });
@@ -124,13 +129,13 @@
       return;
     }
     if (loaded.status !== "ok") {
-      onFailed(loaded.error);
+      failures.report(loaded.error, signal);
       isOpen = false;
       return;
     }
     draft.load(loaded.data);
     focusFieldWhenNothingToPick(loaded.data, openedFrom, () =>
-      signal.aborted
+      signal.aborted || sheet !== document.activeElement
         ? { categories: null, tags: null }
         : {
             categories: categoryField,
@@ -144,21 +149,34 @@
     sheet?.focus();
   }
 
+  function isCurrentSession(session: AbortSignal): boolean {
+    return editorSession === session && !session.aborted;
+  }
+
   async function apply(): Promise<void> {
-    const labels = draft.labels;
-    if (labels === undefined) {
+    const session = editorSession;
+    if (
+      session === undefined ||
+      !isCurrentSession(session) ||
+      draft.labels === undefined ||
+      isSaving
+    ) {
       return;
     }
-    const applied = await commands.labelSeries([...series], draft.changes());
-    if (!isOpen || draft.labels !== labels) {
-      return;
+    isSaving = true;
+    try {
+      const applied = await commands.labelSeries([...series], draft.changes());
+      if (applied.status !== "ok") {
+        failures.report(applied.error, session);
+      } else if (isOpen && isCurrentSession(session)) {
+        isOpen = false;
+        onApplied?.();
+      }
+    } finally {
+      if (isCurrentSession(session)) {
+        isSaving = false;
+      }
     }
-    if (applied.status !== "ok") {
-      onFailed(applied.error);
-      return;
-    }
-    isOpen = false;
-    onApplied?.();
   }
 </script>
 
@@ -226,6 +244,7 @@
               {@const choice = draft.choiceOf(held)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  disabled={isSaving}
                   bind:checked={
                     () => choice === "all",
                     (isChecked: boolean) => {
@@ -256,6 +275,7 @@
             {#each draft.created as name (name)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  disabled={isSaving}
                   bind:checked={
                     () => true,
                     () => {
@@ -278,7 +298,7 @@
                 <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
               {/if}
               <Input
-                disabled={draft.labels === undefined}
+                disabled={draft.labels === undefined || isSaving}
                 bind:ref={categoryField}
                 value={newCategory}
                 oninput={(
@@ -314,7 +334,7 @@
                 <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
               {/if}
               <Input
-                disabled={draft.labels === undefined}
+                disabled={draft.labels === undefined || isSaving}
                 bind:ref={tagField}
                 value={newTag}
                 oninput={(
@@ -371,6 +391,7 @@
                   </span>
                   <Button
                     type="button"
+                    disabled={isSaving}
                     look="icon"
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
@@ -413,6 +434,7 @@
                 {#each draft.suggested as tag (tag)}
                   <Button
                     type="button"
+                    disabled={isSaving}
                     look="outline"
                     aria-label={m.library_add_named_tag({
                       tag: names.tag(tag),
@@ -472,7 +494,7 @@
                 ? { variant: "primary", size: "large" }
                 : { look: "dialog-primary" }}
               class={view !== "wide" && android.isOn ? "inline-full" : "flex-1"}
-              disabled={draft.labels === undefined}
+              disabled={draft.labels === undefined || isSaving}
               onClickPromise={apply}
             >
               {m.library_labels_done()}

@@ -363,10 +363,6 @@
     };
   }
 
-  function sayLabelsFailed(error: unknown): void {
-    noticeFailureOf(notices, error, m.library_labels_failed());
-  }
-
   $effect(() => {
     const { id, shown: coming } = data;
     if (!(coming instanceof Promise)) {
@@ -761,6 +757,5 @@
     series={[foundId]}
     from={labelsFrom}
     onApplied={readAgain}
-    onFailed={sayLabelsFailed}
   />
 {/if}
