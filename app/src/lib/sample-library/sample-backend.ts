@@ -471,7 +471,11 @@ function passes(
     isOneOf(filter.formats, formatOf(series)) &&
     isOneOf(filter.languages, languageOf(series)) &&
     (filter.tags.length === 0 ||
-      tagsOf(series).some((tag) => filter.tags.includes(tag))) &&
+      tagsOf(series).some((tag) =>
+        filter.tags.some(
+          (chosen) => comparableTag(chosen) === comparableTag(tag),
+        ),
+      )) &&
     admits(filter.adult, isAdult(series)) &&
     admits(filter.bookmarked, isBookmarked(series)) &&
     filter.smart.every((smart) => SMART_FILTERS[smart](series))
@@ -729,6 +733,42 @@ function comparableTag(tag: string): string {
     .replace(/\s+/gu, " ");
 }
 
+function compareTagSpellings(left: string, right: string): number {
+  const asciiLower = (tag: string) =>
+    tag.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
+  const one = asciiLower(left);
+  const other = asciiLower(right);
+  if (one !== other) {
+    return one < other ? -1 : 1;
+  }
+  return left < right ? -1 : Number(left !== right);
+}
+
+type DetailSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
+
+interface DetailEditor {
+  readonly series: string;
+  latest?: {
+    readonly revision: number;
+    readonly contents: string;
+    readonly receipt: number | null;
+  };
+}
+
+const DETAIL_EDITOR_LIMIT = 32;
+const MAX_DETAIL_EDIT_NUMBER = 2 ** 32 - 1;
+
+function detailSubmissionContents({ edits, fields }: DetailSubmission): string {
+  return JSON.stringify([
+    fields,
+    edits.title,
+    edits.people?.map(({ name, role }) => [name, role]) ?? null,
+    edits.tags,
+    edits.summary,
+    edits.isMarkedAdult,
+  ]);
+}
+
 export function sampleBackend(
   scenario: SampleScenario,
   events: SampleEvents,
@@ -778,6 +818,10 @@ export function sampleBackend(
     }
   >();
   const tagNameVersions = new Map<string, number>();
+  const personalTagIds = new Map<string, number>();
+  let lastPersonalTagId = 0;
+  const detailEditors = new Map<number, DetailEditor>();
+  let lastDetailEditorId = 0;
   const detailEdits = new Map<number, DetailEdits>();
   const detailVersions = new Map<number, Map<keyof DetailEdits, number>>();
 
@@ -853,23 +897,35 @@ export function sampleBackend(
     ]);
   }
 
-  function personalTagVersion(
+  function personalTagObservation(
     series: number,
     name: string,
-  ): string | undefined {
+  ): [string, string] | undefined {
     const changes = tagChanges.get(series);
-    if (changes?.added.has(name) === true) {
-      return JSON.stringify([series, name, changes.versions.get(name)]);
+    const id = personalTagIds.get(name);
+    const tag = changes?.added.get(name);
+    if (id === undefined || tag === undefined) {
+      return undefined;
     }
-    return undefined;
+    return [
+      String(id),
+      JSON.stringify([series, id, tag, changes?.versions.get(name)]),
+    ];
+  }
+
+  function visibleMetadataTagsOf(series: SampleSeries): readonly string[] {
+    const removed = tagChanges.get(series.number)?.removed;
+    return metadataTagsOf(series).filter(
+      (tag) => removed?.has(comparableTag(tag)) !== true,
+    );
   }
 
   function tagsOf(series: SampleSeries): readonly string[] {
     const changes = tagChanges.get(series.number);
     const tags = new Map<string, string>();
-    for (const tag of metadataTagsOf(series)) {
+    for (const tag of visibleMetadataTagsOf(series)) {
       const name = comparableTag(tag);
-      if (!tags.has(name) && changes?.removed.has(name) !== true) {
+      if (!tags.has(name)) {
         tags.set(name, tag);
       }
     }
@@ -889,6 +945,10 @@ export function sampleBackend(
     const version = (versions.get(name) ?? 0) + 1;
     versions.set(name, version);
     if (isHeld) {
+      if (!personalTagIds.has(name)) {
+        lastPersonalTagId += 1;
+        personalTagIds.set(name, lastPersonalTagId);
+      }
       added.set(name, tag);
     } else {
       added.delete(name);
@@ -921,6 +981,15 @@ export function sampleBackend(
     changeTagName(from);
     if (holdersOf(to).length === 0) {
       changeTagName(to);
+    }
+    const source = comparableTag(from);
+    const target = comparableTag(to);
+    if (source !== target) {
+      const identity = personalTagIds.get(source);
+      personalTagIds.delete(source);
+      if (identity !== undefined && !personalTagIds.has(target)) {
+        personalTagIds.set(target, identity);
+      }
     }
     for (const series of holdersOf(from)) {
       setManagedTag(series.number, from, false);
@@ -1798,7 +1867,7 @@ export function sampleBackend(
     },
     seriesLabels: async (series) => {
       await libraryReady();
-      const chosen = series.map(seriesWith);
+      const chosen = [...new Set(series)].map(seriesWith);
       const single = chosen.length === 1 ? chosen[0] : undefined;
       const holding = (holds: (one: SampleSeries) => boolean) =>
         chosen.filter(holds).length;
@@ -1825,8 +1894,11 @@ export function sampleBackend(
                   [
                     ...(tagChanges.get(single.number)?.added.keys() ?? []),
                   ].flatMap((name) => {
-                    const version = personalTagVersion(single.number, name);
-                    return version === undefined ? [] : [[name, version]];
+                    const observation = personalTagObservation(
+                      single.number,
+                      name,
+                    );
+                    return observation === undefined ? [] : [observation];
                   }),
                 ),
               },
@@ -1874,8 +1946,44 @@ export function sampleBackend(
       events.emit("library-changed", null);
       return null;
     },
-    editSeriesDetailsUndoable: async (id, edits, fields) => {
+    beginDetailEdit: (id) => {
+      if (lastDetailEditorId >= MAX_DETAIL_EDIT_NUMBER) {
+        throw failure(
+          "detailSubmissionUnavailable",
+          "that details submission is no longer available",
+        );
+      }
+      const oldest = detailEditors.keys().next().value;
+      if (detailEditors.size >= DETAIL_EDITOR_LIMIT && oldest !== undefined) {
+        detailEditors.delete(oldest);
+      }
+      lastDetailEditorId += 1;
+      detailEditors.set(lastDetailEditorId, { series: id });
+      return lastDetailEditorId;
+    },
+    editSeriesDetailsUndoable: async (id, submission: DetailSubmission) => {
       await seriesReady();
+      const { editor, revision, edits, fields } = submission;
+      const session = detailEditors.get(editor);
+      const latest = session?.latest;
+      const contents = detailSubmissionContents(submission);
+      if (
+        session?.series !== id ||
+        !Number.isInteger(revision) ||
+        revision < 1 ||
+        revision > MAX_DETAIL_EDIT_NUMBER ||
+        (latest !== undefined &&
+          (revision < latest.revision ||
+            (revision === latest.revision && contents !== latest.contents)))
+      ) {
+        throw failure(
+          "detailSubmissionUnavailable",
+          "that details submission is no longer available",
+        );
+      }
+      if (latest !== undefined && revision === latest.revision) {
+        return latest.receipt;
+      }
       const series = seriesWith(id);
       if (booksOf(series).length === 0) {
         throw failure("seriesNotFound", "that series isn't in the library");
@@ -1887,6 +1995,7 @@ export function sampleBackend(
         fields.map((field) => DETAIL_KEYS[field]),
       );
       if (changed.size === 0) {
+        session.latest = { revision, contents, receipt: null };
         return null;
       }
       const receipt = keepUndo(() => {
@@ -1903,15 +2012,20 @@ export function sampleBackend(
         events.emit("library-changed", null);
         return "restored";
       });
+      session.latest = { revision, contents, receipt };
       events.emit("library-changed", null);
       return receipt;
     },
     labelSeries: async (series, changes) => {
       await libraryReady();
-      const chosen = series.map(seriesWith);
+      const selected = [...new Set(series)];
+      const sources = changes.tagSources;
+      if (sources != null && selected.length !== 1) {
+        throw failure("internal", "tag sources need one series");
+      }
+      const chosen = selected.map(seriesWith);
       const numbers = chosen.map(({ number }) => number);
       const [single] = chosen;
-      const sources = chosen.length === 1 ? changes.tagSources : null;
       const removed = new Set(
         changes.tagsRemoved.map(comparableTag).filter(Boolean),
       );
@@ -1974,10 +2088,11 @@ export function sampleBackend(
       }
       for (const number of numbers) {
         for (const name of removed) {
-          const version = personalTagVersion(number, name);
+          const observation = personalTagObservation(number, name);
           if (
-            version !== undefined &&
-            (sources == null || sources.personal[name] === version)
+            observation !== undefined &&
+            (sources == null ||
+              sources.personal[observation[0]] === observation[1])
           ) {
             setPersonalTag(number, name, false);
           }
@@ -2053,7 +2168,10 @@ export function sampleBackend(
       if (carrying.length === 0 || tag === to) {
         return null;
       }
-      if (holdersOf(to).length === 0) {
+      if (
+        comparableTag(tag) === comparableTag(to) ||
+        holdersOf(to).length === 0
+      ) {
         moveTag(tag, to);
         const renamed = tagNameVersions.get(to);
         return keepUndo(() => {
@@ -2070,6 +2188,8 @@ export function sampleBackend(
 
       changeTagName(tag);
       const targetVersion = tagNameVersions.get(to);
+      const sourceName = comparableTag(tag);
+      const sourceIdentity = personalTagIds.get(sourceName);
       const merged = carrying.map((series) => ({
         number: series.number,
         original: setManagedTag(series.number, tag, false),
@@ -2077,6 +2197,7 @@ export function sampleBackend(
           ? undefined
           : setManagedTag(series.number, to, true),
       }));
+      personalTagIds.delete(sourceName);
       events.emit("library-changed", null);
       return keepUndo(() => {
         if (
@@ -2095,6 +2216,9 @@ export function sampleBackend(
           return "nameTaken";
         }
         changeTagName(tag);
+        if (sourceIdentity !== undefined) {
+          personalTagIds.set(sourceName, sourceIdentity);
+        }
         for (const { number, added } of merged) {
           setManagedTag(number, tag, true);
           if (added !== undefined) {
@@ -2112,11 +2236,33 @@ export function sampleBackend(
       for (const series of carrying) {
         setManagedTag(series.number, tag, false);
       }
+      personalTagIds.delete(comparableTag(tag));
       events.emit("library-changed", null);
       return carrying.map((series) => sampleSeriesId(series.number));
     },
     libraryFilterChoices: async () => {
       await libraryReady();
+      const spellings = new Map<string, Set<string>>();
+      for (const series of shownLibrary()) {
+        const personal = tagChanges.get(series.number)?.added.values() ?? [];
+        for (const tag of [...visibleMetadataTagsOf(series), ...personal]) {
+          const name = comparableTag(tag);
+          const group = spellings.get(name) ?? new Set<string>();
+          group.add(tag);
+          spellings.set(name, group);
+        }
+      }
+      const tags: string[] = [];
+      const aliases = new Map<string, string>();
+      for (const group of spellings.values()) {
+        const [preferred, ...others] = [...group].toSorted(compareTagSpellings);
+        if (preferred !== undefined) {
+          tags.push(preferred);
+          for (const alias of others) {
+            aliases.set(alias, preferred);
+          }
+        }
+      }
       return {
         formats: FORMATS.filter((format) =>
           shownLibrary().some((series) => formatOf(series) === format),
@@ -2128,7 +2274,10 @@ export function sampleBackend(
               .flatMap((series) => languageOf(series) ?? []),
           ),
         ],
-        tags: [...new Set(shownLibrary().flatMap(tagsOf))],
+        tags,
+        ...(aliases.size > 0
+          ? { tagAliases: Object.fromEntries(aliases) }
+          : {}),
         ratesAdult: !screenshotMode && library.length > 0,
         keepsBookmarks: library.length > 0,
         smart: library.some((series) =>
