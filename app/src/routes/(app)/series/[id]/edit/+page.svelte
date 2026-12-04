@@ -10,7 +10,6 @@
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook } from "#lib/library/series-look.ts";
   import { resolvedPathOf } from "#lib/navigation/app-path.ts";
-  import { followsHistoryForBack } from "#lib/navigation/android-back.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { guardLeaving } from "#lib/navigation/leave-guard.ts";
   import {
@@ -65,10 +64,12 @@
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
   let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
+  let holdsBackHistory = $state(true);
   let scroller = $state<HTMLElement | null>(null);
   let isScrolled = $state(false);
   const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
+  let hasForwardHistory = false;
   let isLeavingForGood = false;
   let restoringEditor:
     | {
@@ -104,8 +105,9 @@
     });
   });
 
-  afterNavigate(({ from }) => {
-    hasPageBehind = from !== null;
+  afterNavigate((navigation) => {
+    hasPageBehind = navigation.from !== null;
+    hasForwardHistory = navigation.type === "popstate" && navigation.delta < 0;
   });
 
   beforeNavigate((navigation) => {
@@ -117,22 +119,23 @@
       return;
     }
     if (navigation.type === "popstate" && navigation.from !== null) {
-      const { delta, event, from, to } = navigation;
+      const { delta, event, from } = navigation;
       if (leaveAfterDiscard !== undefined && delta < 0) {
         keepEditing();
         return;
       }
+      hasForwardHistory ||= delta > 0;
       restoringEditor = {
         url: from.url.href,
         attempted: event,
-        leave: () => resumeTraversal(delta, to?.url),
+        leave: () => stepInHistory(delta),
       };
       return;
     }
     const { to } = navigation;
     if (to !== null) {
       const options = optionsToCarry(navigation, navigationStartedTo(to.url));
-      leaveAfterDiscard = () => navigateTo(resolvedPathOf(to.url), options);
+      askToDiscard(() => navigateTo(resolvedPathOf(to.url), options));
     }
   });
 
@@ -143,7 +146,7 @@
       event !== restoringEditor.attempted &&
       location.href === restoringEditor.url
     ) {
-      leaveAfterDiscard = restoringEditor.leave;
+      askToDiscard(restoringEditor.leave);
       restoringEditor = undefined;
     }
   }
@@ -187,18 +190,6 @@
     return Promise.resolve();
   }
 
-  /** The Android dialog adds an entry that clears Forward history, so resume a blocked Forward at its saved destination. */
-  function resumeTraversal(
-    delta: number,
-    target: URL | undefined,
-  ): Promise<void> {
-    return delta > 0 &&
-      target !== undefined &&
-      followsHistoryForBack(currentPlatform())
-      ? navigateTo(resolvedPathOf(target))
-      : stepInHistory(delta);
-  }
-
   function backToSeries(): Promise<void> {
     if (hasPageBehind) {
       return stepInHistory(-1);
@@ -210,10 +201,16 @@
 
   function requestClose(): void {
     if (changed.length > 0) {
-      leaveAfterDiscard = backToSeries;
+      askToDiscard(backToSeries);
       return;
     }
     void backToSeries();
+  }
+
+  /** A new history entry would erase the browser's existing Forward entries. */
+  function askToDiscard(leave: () => Promise<void>): void {
+    holdsBackHistory = !hasForwardHistory;
+    leaveAfterDiscard = leave;
   }
 
   function keepEditing(): void {
@@ -347,6 +344,7 @@
   {#if series !== undefined}
     <DiscardDetailsDialog
       isOpen={leaveAfterDiscard !== undefined}
+      {holdsBackHistory}
       {series}
       {changed}
       {coverUrl}

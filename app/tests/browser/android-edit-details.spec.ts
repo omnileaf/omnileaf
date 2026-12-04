@@ -97,44 +97,83 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     });
   }
 
-  test("discards to the original Forward destination and guards later edits", async ({
-    page,
-  }) => {
-    const editorUrl = `/series/${SERIES_ID}/edit`;
-    const seriesUrl = `/series/${SERIES_ID}`;
-    const title = page.getByRole("textbox", { name: "Title" });
-    await page.goto(editorUrl);
-    await expect(title).toHaveValue(SERIES_TITLE);
+  async function submitTo(page: Page, path: string): Promise<void> {
     await page.evaluate((url) => {
       const form = document.createElement("form");
       form.action = url;
       const submit = document.createElement("button");
-      submit.textContent = "Series from the editor";
+      submit.textContent = `Open ${url}`;
       form.append(submit);
       document.querySelector("main")?.append(form);
-    }, seriesUrl);
-    await page.getByRole("button", { name: "Series from the editor" }).click();
+    }, path);
+    await page
+      .getByRole("button", { name: `Open ${path}`, exact: true })
+      .click();
+    await expect(page).toHaveURL(path);
+  }
+
+  async function browserForward(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      history.forward();
+    });
+  }
+
+  test("preserves both Forward entries when keeping or discarding an editor draft", async ({
+    page,
+  }) => {
+    const seriesUrl = `/series/${SERIES_ID}`;
+    const editorUrl = `${seriesUrl}/edit`;
+    const title = page.getByRole("textbox", { name: "Title" });
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+    const keep = dialog.getByRole("button", { name: "Keep editing" });
+    await open(page);
+    await submitTo(page, seriesUrl);
+    const seriesEntry = await page.evaluate(() => navigation.currentEntry?.key);
+    await submitTo(page, "/settings");
+    const settingsEntry = await page.evaluate(
+      () => navigation.currentEntry?.key,
+    );
+    await systemBack(page);
     await expect(page).toHaveURL(seriesUrl);
     await systemBack(page);
     await expect(page).toHaveURL(editorUrl);
     await title.fill("The Harbour Gate");
 
-    await page.evaluate(() => {
-      history.forward();
-    });
-    const dialog = page.getByRole("alertdialog", {
-      name: "Discard your changes?",
-    });
+    await browserForward(page);
+    await expect(dialog).toBeVisible();
+    await keep.click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(editorUrl);
+    await expect(title).toHaveValue("The Harbour Gate");
+
+    await browserForward(page);
+    await expect(dialog).toBeVisible();
+    await systemBack(page);
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(editorUrl);
+    await systemBack(page);
+    await expect(dialog).toBeVisible();
+    await keep.click();
+    await expect(dialog).toBeHidden();
+
+    await browserForward(page);
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Discard", exact: true }).click();
 
     await expect(page).toHaveURL(seriesUrl);
-    await expect(
-      page.getByRole("button", {
-        name: `More for ${SERIES_TITLE}`,
-        exact: true,
-      }),
-    ).toBeVisible();
+    expect(await page.evaluate(() => navigation.currentEntry?.key)).toBe(
+      seriesEntry,
+    );
+    await browserForward(page);
+    await expect(page).toHaveURL("/settings");
+    expect(await page.evaluate(() => navigation.currentEntry?.key)).toBe(
+      settingsEntry,
+    );
+
+    await systemBack(page);
+    await expect(page).toHaveURL(seriesUrl);
     await systemBack(page);
     await expect(title).toHaveValue(SERIES_TITLE);
     await title.fill("A new draft");
