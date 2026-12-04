@@ -725,7 +725,10 @@ async fn offers_one_tag_for_equivalent_file_and_personal_spellings() {
     tag_the_books(&library, TAGGED_BOOKS).await;
     tag_the_books(
         &library,
-        &[("Sample Series 03", "Volume 02", "ｈａｒｂｏｕｒ")],
+        &[
+            ("Sample Series 03", "Volume 02", "ｈａｒｂｏｕｒ"),
+            ("Sample Series 04", "Volume 01", "harbour\t"),
+        ],
     )
     .await;
     library
@@ -762,8 +765,8 @@ async fn offers_one_tag_for_equivalent_file_and_personal_spellings() {
                 "storms".to_owned(),
                 "trains".to_owned()
             ],
-            vec![titles(&[1, 2]), titles(&[3, 5])],
-            4,
+            vec![titles(&[1, 2]), titles(&[3, 4]), titles(&[5])],
+            5,
         )
     );
 }

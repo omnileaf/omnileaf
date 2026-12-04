@@ -461,8 +461,12 @@ impl<'t> FilterParams<'t> {
     }
 }
 
-const FILE_TAG_SPELLINGS: &str = "SELECT name FROM search_name WHERE kind = 'tag'
-    AND fold_case(name) IN (SELECT value FROM json_each(?1))";
+const FILE_TAG_SPELLINGS: &str = "SELECT name FROM search_name INDEXED BY search_tag_by_ascii_name
+    WHERE kind = 'tag' AND ascii_tag_name IN (SELECT value FROM json_each(?1))
+    UNION ALL
+    SELECT name FROM search_name INDEXED BY search_tag_by_ascii_name
+    WHERE kind = 'tag' AND ascii_tag_name IS NULL
+        AND fold_case(name) IN (SELECT value FROM json_each(?1))";
 
 pub(crate) struct TagParams {
     pub(crate) normalized: Option<String>,
@@ -500,8 +504,14 @@ mod tests {
 
         let plan = scratch.query_plan(FILE_TAG_SPELLINGS);
 
-        assert!(plan.iter().any(|step| step
-            == "SEARCH search_name USING COVERING INDEX sqlite_autoindex_search_name_1 (kind=?)"));
+        let indexed_branches = plan
+            .iter()
+            .filter(|step| {
+                step.as_str()
+                    == "SEARCH search_name USING INDEX search_tag_by_ascii_name (ascii_tag_name=?)"
+            })
+            .count();
+        assert_eq!(indexed_branches, 2, "{plan:?}");
     }
 
     #[test]

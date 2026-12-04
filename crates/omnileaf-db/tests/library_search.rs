@@ -132,6 +132,21 @@ impl Library {
             .await;
     }
 
+    async fn set_file_tags(&self, series: SeriesId, tags: Option<Vec<String>>) {
+        self.store
+            .write(move |writer| {
+                writer.edit_series(
+                    series,
+                    SeriesEdits {
+                        tags,
+                        ..SeriesEdits::default()
+                    },
+                )
+            })
+            .await
+            .unwrap();
+    }
+
     async fn mark_read(&self, series: &'static str) {
         let book = BookId::local(&fingerprint(series, VOLUME_ONE));
         self.store
@@ -431,19 +446,7 @@ async fn finds_a_series_when_a_removed_file_tag_returns_as_a_personal_tag() {
         .credit("Écho du Port", "tag", "starlit lanterns")
         .await;
     let series = SeriesId::local("Écho du Port").unwrap();
-    library
-        .store
-        .write(move |writer| {
-            writer.edit_series(
-                series,
-                SeriesEdits {
-                    tags: Some(Vec::new()),
-                    ..SeriesEdits::default()
-                },
-            )
-        })
-        .await
-        .unwrap();
+    library.set_file_tags(series, Some(Vec::new())).await;
     assert!(library.finding("starlit lant").await.is_empty());
 
     library
@@ -485,6 +488,11 @@ async fn keeps_searching_a_shared_file_tag_after_renaming_and_deleting_a_persona
         library.finding("starlit lant").await,
         ["Écho du Port", "Market Lanterns"]
     );
+
+    let file_series = SeriesId::local("Écho du Port").unwrap();
+    library.set_file_tags(file_series, Some(Vec::new())).await;
+    assert_eq!(library.finding("starlit lant").await, ["Market Lanterns"]);
+    library.set_file_tags(file_series, None).await;
 
     let renamed = library
         .store

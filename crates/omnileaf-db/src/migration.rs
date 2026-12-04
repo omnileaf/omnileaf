@@ -343,14 +343,35 @@ mod tests {
         drop(Database::open(&scratch.config).unwrap());
 
         let connection = Connection::open(&scratch.config.path).unwrap();
-        let indexed: String = connection
+        let indexed: (String, String) = connection
             .query_row(
-                "SELECT name FROM search_name_fts WHERE search_name_fts MATCH 'lantern'",
+                "SELECT search_name.name, ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'lantern'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            indexed,
+            ("Storm lanterns".to_owned(), "storm lanterns".to_owned())
+        );
+        connection
+            .execute(
+                "UPDATE label_tag SET name = 'Straße', norm_name = 'strasse'",
+                [],
+            )
+            .unwrap();
+        let ascii_name: Option<String> = connection
+            .query_row(
+                "SELECT ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'straße'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(indexed, "Storm lanterns");
+        assert_eq!(ascii_name, None);
         assert!(scratch.backup_path(75).exists());
         assert!(matches!(
             Database::open_with(&scratch.config, earlier),

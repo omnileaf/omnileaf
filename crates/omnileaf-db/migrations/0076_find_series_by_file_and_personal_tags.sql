@@ -1,3 +1,14 @@
+ALTER TABLE search_name ADD COLUMN ascii_tag_name TEXT GENERATED ALWAYS AS (
+    CASE
+        WHEN length(CAST(name AS BLOB)) = length(name)
+            AND name NOT GLOB '*[^ -~]*'
+            AND name = trim(name)
+            AND instr(name, '  ') = 0
+        THEN lower(name)
+    END
+) VIRTUAL;
+
+CREATE INDEX search_tag_by_ascii_name ON search_name (ascii_tag_name, name) WHERE kind = 'tag';
 CREATE INDEX label_tag_by_name ON label_tag (name, tag_id);
 
 INSERT OR IGNORE INTO search_name (kind, name) SELECT 'tag', name FROM label_tag;
