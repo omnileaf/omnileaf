@@ -18,6 +18,7 @@
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
+  import { FolderBookCounts } from "./folder-book-counts.svelte";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
@@ -81,6 +82,26 @@
     (id) => removeFolder(id),
     (id) => countFolderBooks(id),
   );
+  const linkedBookCounts = $derived(
+    phoneOf(platform, width.current) === "android" &&
+      folders.list.kind === "loaded"
+      ? {
+          linked: folders.list.linked,
+          counts: new FolderBookCounts((folder) => folders.countBooks(folder)),
+        }
+      : undefined,
+  );
+
+  $effect(() => {
+    if (linkedBookCounts !== undefined) {
+      linkedBookCounts.counts
+        .load(linkedBookCounts.linked.filter((folder) => folder.isAvailable))
+        .catch((error: unknown) => {
+          reportError(error);
+        });
+    }
+  });
+
   const adding = new FolderAdding(
     () => addFolder(),
     () => notices,
@@ -303,6 +324,7 @@
     {notices}
     {usesStandIns}
     rowAction={rescanButton}
+    bookCount={(folder: LibraryFolder) => linkedBookCounts?.counts.of(folder)}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
