@@ -469,7 +469,7 @@ async fn finds_a_series_when_a_removed_file_tag_returns_as_a_personal_tag() {
 }
 
 #[tokio::test]
-async fn keeps_searching_a_shared_file_tag_after_renaming_and_deleting_a_personal_tag() {
+async fn keeps_searching_file_and_personal_tags_when_their_names_start_and_stop_matching() {
     let library = Library::with("rename-shared-tag-search", &SHELF).await;
     library
         .credit("Écho du Port", "tag", "starlit lanterns")
@@ -478,10 +478,15 @@ async fn keeps_searching_a_shared_file_tag_after_renaming_and_deleting_a_persona
     let tag = library
         .store
         .write(move |writer| {
-            let tag = writer.create_tag("starlit lanterns")?;
+            let tag = writer.create_tag("starlit window")?;
             writer.set_tag_members(tag, &[personal], true)?;
             Ok(tag)
         })
+        .await
+        .unwrap();
+    let tag = library
+        .store
+        .write(move |writer| writer.rename_tag(tag, "starlit lanterns"))
         .await
         .unwrap();
     assert_eq!(

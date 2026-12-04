@@ -372,6 +372,25 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ascii_name, None);
+        connection
+            .execute(
+                "INSERT INTO label_tag (tag_id, name, norm_name)
+                 VALUES (x'01000000000000000000000000000000', 'Straße', 'strasse')
+                 ON CONFLICT (tag_id) DO UPDATE SET name = excluded.name, norm_name = excluded.norm_name",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute("DELETE FROM label_tag WHERE tag_id = zeroblob(16)", [])
+            .unwrap();
+        let remaining: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM search_name_fts WHERE search_name_fts MATCH 'straße'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 1);
         assert!(scratch.backup_path(75).exists());
         assert!(matches!(
             Database::open_with(&scratch.config, earlier),
