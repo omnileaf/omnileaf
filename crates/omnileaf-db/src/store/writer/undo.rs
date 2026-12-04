@@ -1,0 +1,260 @@
+use std::collections::BTreeMap;
+
+use omnileaf_sync_proto::{BookId, CategoryId, MergeClass, ProfileId, Register, TagId, Value};
+
+use super::{CategoryRename, Writer};
+use crate::{
+    Error,
+    store::{
+        key::{Key, LabelKey, LatestKey},
+        read_inheritance,
+        register::{self, StoredRegister},
+    },
+};
+
+#[derive(Clone)]
+pub struct LibraryUndo {
+    profile: ProfileId,
+    fields: BTreeMap<Key, WrittenField>,
+    kind: UndoKind,
+}
+
+#[derive(Clone)]
+pub(super) struct WrittenField {
+    pub(super) before: PriorValue,
+    pub(super) after: Register,
+}
+
+#[derive(Clone)]
+pub(super) enum PriorValue {
+    Written(Value),
+    InheritedRead(BookId),
+}
+
+#[derive(Clone)]
+enum UndoKind {
+    ReadMarks,
+    Tag {
+        source: TagId,
+        target: TagId,
+        before: String,
+    },
+    Category {
+        id: CategoryId,
+        before: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestoredChange {
+    Restored,
+    NameTaken,
+    Unavailable,
+}
+
+impl LibraryUndo {
+    #[must_use]
+    pub fn affects_reading(&self) -> bool {
+        matches!(self.kind, UndoKind::ReadMarks)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+}
+
+impl Writer<'_> {
+    #[tracing::instrument(skip_all, fields(books = books.len(), is_read))]
+    pub fn mark_books_undoable(
+        &mut self,
+        books: &[BookId],
+        is_read: bool,
+    ) -> Result<LibraryUndo, Error> {
+        let ((), fields) = self.capture(|writer| {
+            books
+                .iter()
+                .try_for_each(|&book| writer.set_read(book, is_read))
+        })?;
+        Ok(self.undo_with(fields, UndoKind::ReadMarks))
+    }
+
+    #[tracing::instrument(skip_all, fields(%tag))]
+    pub fn rename_tag_undoable(&mut self, tag: TagId, to: &str) -> Result<LibraryUndo, Error> {
+        let before = self.connection.query_row(
+            "SELECT name FROM label_tag WHERE tag_id = ?1",
+            [tag.as_bytes()],
+            |row| row.get(0),
+        )?;
+        let (target, fields) = self.capture(|writer| writer.rename_tag(tag, to))?;
+        Ok(self.undo_with(
+            fields,
+            UndoKind::Tag {
+                source: tag,
+                target,
+                before,
+            },
+        ))
+    }
+
+    #[tracing::instrument(skip_all, fields(%category))]
+    pub fn rename_category_undoable(
+        &mut self,
+        category: CategoryId,
+        to: &str,
+    ) -> Result<Option<LibraryUndo>, Error> {
+        let before = self.connection.query_row(
+            "SELECT name FROM category WHERE category_id = ?1",
+            [category.as_bytes()],
+            |row| row.get(0),
+        )?;
+        let (renamed, fields) = self.capture(|writer| writer.rename_category(category, to))?;
+        Ok(match renamed {
+            CategoryRename::Renamed => Some(self.undo_with(
+                fields,
+                UndoKind::Category {
+                    id: category,
+                    before,
+                },
+            )),
+            CategoryRename::NameTaken => None,
+        })
+    }
+
+    fn capture<T>(
+        &mut self,
+        write: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<(T, BTreeMap<Key, WrittenField>), Error> {
+        self.captured = Some(BTreeMap::new());
+        let written = write(self);
+        let fields = self.captured.take().unwrap_or_default();
+        Ok((written?, fields))
+    }
+
+    fn undo_with(&self, fields: BTreeMap<Key, WrittenField>, kind: UndoKind) -> LibraryUndo {
+        LibraryUndo {
+            profile: self.local.profile(),
+            fields,
+            kind,
+        }
+    }
+
+    fn register_at(&self, key: Key) -> Result<Option<StoredRegister>, Error> {
+        register::read(self.connection, &key.address(self.local.profile()))
+    }
+
+    pub(super) fn value_before(&self, key: Key) -> Result<PriorValue, Error> {
+        let register = self.register_at(key)?;
+        let value = register
+            .as_ref()
+            .and_then(|register| Value::from_cbor(&register.value).ok());
+        if let Key::Latest(LatestKey::BookRead(book)) = key {
+            let profile = self.local.profile();
+            let reads_independently = matches!(value, Some(Value::Bool(_) | Value::Null));
+            if profile != ProfileId::shared()
+                && (!reads_independently
+                    || read_inheritance::matches(
+                        self.connection,
+                        profile,
+                        book,
+                        register.as_ref(),
+                    )?)
+            {
+                return Ok(PriorValue::InheritedRead(book));
+            }
+            return Ok(PriorValue::Written(match value {
+                Some(Value::Bool(is_read)) => Value::Bool(is_read),
+                _ => Value::Null,
+            }));
+        }
+        Ok(PriorValue::Written(value.unwrap_or(Value::Null)))
+    }
+
+    #[must_use]
+    pub fn is_in_undo_profile(&self, undo: &LibraryUndo) -> bool {
+        self.local.profile() == undo.profile
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub fn restore(&mut self, undo: &LibraryUndo) -> Result<RestoredChange, Error> {
+        if !self.is_in_undo_profile(undo) {
+            return Ok(RestoredChange::Unavailable);
+        }
+        for (&key, field) in &undo.fields {
+            if self
+                .register_at(key)?
+                .is_none_or(|register| !register.matches(&field.after))
+            {
+                return Ok(RestoredChange::Unavailable);
+            }
+        }
+        if let Some(refused) = self.restore_conflict(&undo.kind)? {
+            return Ok(refused);
+        }
+        for (&key, field) in &undo.fields {
+            match &field.before {
+                PriorValue::Written(value) => self.write(key, MergeClass::LastWriterWins, value)?,
+                PriorValue::InheritedRead(book) => {
+                    self.guarded(|writer| writer.restore_inherited_mark(*book, &field.after))?;
+                }
+            }
+        }
+        Ok(RestoredChange::Restored)
+    }
+
+    fn restore_inherited_mark(&mut self, book: BookId, undone: &Register) -> Result<(), Error> {
+        let key = LatestKey::BookRead(book);
+        let value = read_inheritance::shared_mark(self.connection, book)?;
+        self.set(key, &value)?;
+        let read = self
+            .register_at(key.into())?
+            .filter(|read| !read.matches(undone))
+            .ok_or(Error::ReadInheritanceNotKept { book })?;
+        let inherited = Register {
+            class: MergeClass::LastWriterWins,
+            stamp: self.local.stamp(self.now_unix_ms)?,
+            value: Value::Text(read.fingerprint()).to_cbor(),
+        };
+        let address = crate::store::key::read_inheritance_address(self.local.profile(), book);
+        if !register::upsert(self.connection, &address, &inherited, self.local.next_seq())? {
+            return Err(Error::ReadInheritanceNotKept { book });
+        }
+        self.local.advance_seq_saturating();
+        Ok(())
+    }
+
+    fn restore_conflict(&self, kind: &UndoKind) -> Result<Option<RestoredChange>, Error> {
+        Ok(match kind {
+            UndoKind::ReadMarks => None,
+            UndoKind::Category { id, before } => {
+                if !self.has_category(*id)? {
+                    return Ok(Some(RestoredChange::Unavailable));
+                }
+                self.category_named(before)?
+                    .is_some_and(|held| held != *id)
+                    .then_some(RestoredChange::NameTaken)
+            }
+            UndoKind::Tag {
+                source,
+                target,
+                before,
+            } => {
+                if !self.has_tag(*target)? || self.has_tag(*source)? != (source == target) {
+                    return Ok(Some(RestoredChange::Unavailable));
+                }
+                if source != target
+                    && self
+                        .register_at(LabelKey::TagName(*source).into())?
+                        .is_none_or(|register| {
+                            !matches!(Value::from_cbor(&register.value), Ok(Value::Text(kept)) if kept == *before)
+                        })
+                {
+                    return Ok(Some(RestoredChange::Unavailable));
+                }
+                self.tag_named(before)?
+                    .is_some_and(|held| held != *source)
+                    .then_some(RestoredChange::NameTaken)
+            }
+        })
+    }
+}

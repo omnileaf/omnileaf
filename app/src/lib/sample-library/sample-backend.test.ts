@@ -1261,6 +1261,66 @@ test("renames a tag on every series carrying it", async () => {
   ]);
 });
 
+test("carries memberships added after an in-place tag rename back under the original name on Undo", async () => {
+  const { backend } = backendFor();
+  const receipt = await backend.renameLibraryTagUndoable("Seinen", "Grown-up");
+  if (receipt === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.labelSeries([sampleSeriesId(3)], {
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsAdded: ["Grown-up"],
+    tagsRemoved: [],
+  });
+
+  expect(await backend.undoLibraryChange(receipt)).toBe("restored");
+
+  const tags = await backend.libraryTags();
+  expect(tags.find(({ name }) => name === "Seinen")?.seriesCount).toBe(2);
+  expect(tags.some(({ name }) => name === "Grown-up")).toBe(false);
+});
+
+test("refuses an old tag Undo after its name is merged away and given to a new tag", async () => {
+  const { backend } = backendFor();
+  const original = sampleSeriesId(3);
+  const other = sampleSeriesId(5);
+  const withoutOtherLabels = {
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsRemoved: [],
+  };
+  await backend.labelSeries([original], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Sea"],
+  });
+  await backend.labelSeries([original], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Letters"],
+  });
+  const first = await backend.renameLibraryTagUndoable("Sea", "Ocean");
+  if (first === null) {
+    throw new Error("expected the first Undo receipt");
+  }
+  await backend.renameLibraryTagUndoable("Ocean", "Letters");
+  await backend.labelSeries([other], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Ocean"],
+  });
+
+  expect(await backend.undoLibraryChange(first)).toBe("unavailable");
+
+  const originalLabels = (await backend.seriesLabels([original])).tags;
+  const otherLabels = (await backend.seriesLabels([other])).tags;
+  expect(originalLabels).toContainEqual({ tag: "Letters", holding: 1 });
+  expect(otherLabels).toContainEqual({ tag: "Ocean", holding: 1 });
+  expect((await backend.libraryTags()).some(({ name }) => name === "Sea")).toBe(
+    false,
+  );
+});
+
 test("removes a tag from every series, naming them so it can go back", async () => {
   const { backend } = backendFor();
 
@@ -1277,6 +1337,32 @@ test("removes a tag from every series, naming them so it can go back", async () 
     held,
     (await backend.libraryTags()).some((tag) => tag.name === "Seinen"),
   ]).toEqual([[sampleSeriesId(4)], true]);
+});
+
+test("refuses an old category Undo after two later renames return to the same name", async () => {
+  const { backend } = backendFor();
+  const category = (await backend.libraryCategories()).find(
+    ({ name }) => name === "Reading",
+  );
+  if (category === undefined) {
+    throw new Error("expected the Reading category");
+  }
+  const first = await backend.renameLibraryCategoryUndoable(
+    category.id,
+    "Fresh",
+  );
+  if (first.kind !== "renamed") {
+    throw new Error("expected the first Undo receipt");
+  }
+  await backend.renameLibraryCategory(category.id, "Newer");
+  await backend.renameLibraryCategoryUndoable(category.id, "Fresh");
+
+  expect(await backend.undoLibraryChange(first.undo)).toBe("unavailable");
+
+  expect(
+    (await backend.libraryCategories()).find(({ id }) => id === category.id)
+      ?.name,
+  ).toBe("Fresh");
 });
 
 test("renames a category, refusing a name another category has", async () => {
@@ -2130,6 +2216,44 @@ test("puts a started chapter back on its page when it is marked read, then unrea
     state: "started",
     page: 11,
   });
+});
+
+test("keeps the new page and refuses Undo once reading supersedes a mark", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const book = sampleBookId(21, 6);
+  await backend.readingRestored(book, 10, 0, "opened");
+  const undo = await backend.markBooksUndoable([book], "read");
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.pageShown(book, 13, 0);
+  await backend.closeBook(book);
+
+  const reopened = await backend.openBook(book, []);
+  expect(reopened.startPage).toBe(13);
+  expect(reopened.reading).toEqual({ state: "started", page: 14 });
+  expect(await backend.undoLibraryChange(undo)).toBe("unavailable");
+
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  expect(books.find((one) => one.id === book)?.reading).toEqual({
+    state: "started",
+    page: 14,
+  });
+  expect((await backend.openBook(book, [])).startPage).toBe(13);
+});
+
+test("does not replace the receipt from the first mark when the book is already marked read", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(21, 6);
+  const undo = await backend.markBooksUndoable([book], "read");
+
+  expect(await backend.markBooksUndoable([book], "read")).toBeNull();
+
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
 });
 
 test("leaves a started chapter on its page when it is marked unread", async () => {

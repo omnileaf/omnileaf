@@ -39,6 +39,7 @@
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
@@ -145,40 +146,50 @@
       return;
     }
     isRenaming = true;
-    const renamed = await commands.renameLibraryCategory(tab.id.id, to);
-    isRenaming = false;
-    if (renamed.status === "error") {
-      noticeFailureOf(
-        notices,
-        renamed.error,
-        m.library_tabs_rename_failed({
-          tab: tabNameShown(tab, screenshotMode.isOn),
-        }),
+    try {
+      const renamed = await commands.renameLibraryCategoryUndoable(
+        tab.id.id,
+        to,
       );
-      return;
-    }
-    await loadCategories();
-    switch (renamed.data.kind) {
-      case "renamed":
-        renaming = undefined;
-        announce((usesStandIns) =>
-          m.library_tabs_renamed({
-            tab: tabNameShown(tab, usesStandIns),
-            name: tabNameShown({ ...tab, name: to }, usesStandIns),
+      if (renamed.status === "error") {
+        noticeFailureOf(
+          notices,
+          renamed.error,
+          m.library_tabs_rename_failed({
+            tab: tabNameShown(tab, screenshotMode.isOn),
           }),
         );
         return;
-      case "gone":
-        renaming = undefined;
-        return;
-      case "nameTaken":
-        refused = { name: to, problem: "taken" };
-        return;
-      case "nameEmpty":
-        refused = { name: to, problem: "empty" };
-        return;
-      default:
-        assertNever(renamed.data);
+      }
+      switch (renamed.data.kind) {
+        case "renamed": {
+          const title = screenshotMode.isOn
+            ? m.library_tabs_rename_kept({ tab: tabNameShown(tab, true) })
+            : m.library_tabs_renamed({ tab: tab.name, name: to });
+          offerLibraryUndo(notices, title, renamed.data.undo, loadCategories);
+          try {
+            await loadCategories();
+          } finally {
+            renaming = undefined;
+          }
+          return;
+        }
+        case "gone":
+          renaming = undefined;
+          return;
+        case "nameTaken":
+          refused = { name: to, problem: "taken" };
+          return;
+        case "nameEmpty":
+          refused = { name: to, problem: "empty" };
+          return;
+        default:
+          assertNever(renamed.data);
+      }
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      isRenaming = false;
     }
   }
 

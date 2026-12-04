@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use omnileaf_db::{
     Error,
-    store::{Changed, Key, LatestKey, MaximumKey, Store},
+    store::{Changed, Key, LatestKey, MaximumKey, RestoredChange, Store},
 };
 use omnileaf_sync_proto::{BookId, ProfileId, Value};
 use proptest::{collection::vec, option, prelude::*};
@@ -132,6 +132,223 @@ async fn shows_the_shared_space_to_every_profile() {
 
     assert_eq!(in_the_default_profile, [read_only(book(2))]);
     assert_eq!(book_states(&store).await, [read_only(book(2))]);
+}
+
+#[tokio::test]
+async fn undo_of_a_personal_mark_leaves_the_book_following_shared_reading() {
+    let folder = ScratchFolder::new("undo-personal-mark");
+    let replica_folder = ScratchFolder::new("undo-personal-mark-replica");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let replica = open_store(&replica_folder, FakeClock::at(NOW_UNIX_MS + 1));
+    let book = book(2);
+    for store in [&store, &replica] {
+        insert_register(store, ProfileId::shared(), book, "read", Value::Bool(true)).await;
+        store.rebuild_projections().await.unwrap();
+    }
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[book], false))
+        .await
+        .unwrap();
+    assert_eq!(book_states(&store).await[0].is_read, Some(false));
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+
+    assert_eq!(book_states(&store).await, [read_only(book)]);
+    store.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&store).await, [read_only(book)]);
+
+    let personal = store.database().read(move |connection| {
+        let mut kept = connection.prepare(
+            "SELECT field, class, hlc, node, seq, rank, value, ext FROM sync_register WHERE profile = ?1 AND id = ?2 ORDER BY field",
+        )?;
+        Ok(kept.query_map((ProfileId::default_profile().as_bytes(), book.as_bytes()), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, u64>(2)?, row.get::<_, [u8; 16]>(3)?,
+                row.get::<_, u64>(4)?, row.get::<_, Option<u64>>(5)?, row.get::<_, Vec<u8>>(6)?, row.get::<_, Option<Vec<u8>>>(7)?))
+        })?.collect::<Result<Vec<_>, _>>()?)
+    }).await.unwrap();
+    replica.database().write(move |transaction| {
+        for (field, class, hlc, node, seq, rank, value, ext) in personal {
+            transaction.execute(
+                "INSERT INTO sync_register (profile, entity, id, field, class, hlc, node, seq, rank, value, ext)
+                 VALUES (?1, 'book', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                (ProfileId::default_profile().as_bytes(), book.as_bytes(), field, class, hlc, node, seq, rank, value, ext),
+            )?;
+        }
+        Ok(())
+    }).await.unwrap();
+    drop(replica);
+    let replica = open_store(&replica_folder, FakeClock::at(NOW_UNIX_MS + 1));
+    assert_eq!(book_states(&replica).await, [read_only(book)]);
+    replica.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&replica).await, [read_only(book)]);
+
+    replica.database().write(move |transaction| {
+        transaction.execute(
+            "UPDATE sync_register SET value = ?1, hlc = hlc + 1 WHERE profile = ?2 AND id = ?3 AND field = 'read'",
+            (Value::Bool(false).to_cbor(), ProfileId::shared().as_bytes(), book.as_bytes()),
+        )?;
+        Ok(())
+    }).await.unwrap();
+    replica.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&replica).await[0].is_read, Some(false));
+
+    replica.switch_profile(another_profile()).await.unwrap();
+    replica
+        .write(move |writer| writer.set_read(book, true))
+        .await
+        .unwrap();
+    replica
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+    assert_eq!(book_states(&replica).await[0].is_read, Some(false));
+    replica
+        .write(move |writer| writer.mark_books_undoable(&[book], true))
+        .await
+        .unwrap();
+    replica.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&replica).await, [read_only(book)]);
+}
+
+#[tokio::test]
+async fn undo_of_an_explicit_personal_clear_preserves_the_clear_and_its_extension() {
+    let folder = ScratchFolder::new("undo-personal-cleared-mark");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let book = book(1);
+    let extension = vec![0x81, 0x04];
+    insert_register(&store, ProfileId::shared(), book, "read", Value::Bool(true)).await;
+    insert_register(
+        &store,
+        ProfileId::default_profile(),
+        book,
+        "read",
+        Value::Null,
+    )
+    .await;
+    let carried = extension.clone();
+    store
+        .database()
+        .write(move |transaction| {
+            transaction.execute(
+            "UPDATE sync_register SET ext = ?1 WHERE profile = ?2 AND id = ?3 AND field = 'read'",
+            (carried, ProfileId::default_profile().as_bytes(), book.as_bytes()),
+        )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    store.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&store).await[0].is_read, None);
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[book], false))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+
+    store.rebuild_projections().await.unwrap();
+    assert_eq!(book_states(&store).await[0].is_read, None);
+    let kept = store
+        .database()
+        .read(move |connection| {
+            Ok(connection.query_row(
+                "SELECT ext FROM sync_register WHERE profile = ?1 AND id = ?2 AND field = 'read'",
+                (ProfileId::default_profile().as_bytes(), book.as_bytes()),
+                |row| row.get::<_, Vec<u8>>(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(kept, extension);
+}
+
+#[tokio::test]
+async fn mark_undo_keeps_a_register_that_wins_a_same_stamp_tie() {
+    for (class, rank, winning_value) in [("lww", None, true), ("max", Some(1), false)] {
+        let folder = ScratchFolder::new("undo-read-with-same-stamp-winner");
+        let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+        let book = book(2);
+        let change = store
+            .write(move |writer| writer.mark_books_undoable(&[book], false))
+            .await
+            .unwrap();
+        store.database().write(move |transaction| {
+            transaction.execute(
+                "UPDATE sync_register SET class = ?1, rank = ?2, value = ?3 WHERE id = ?4 AND field = 'read'",
+                (class, rank, Value::Bool(winning_value).to_cbor(), book.as_bytes()),
+            )?;
+            Ok(())
+        }).await.unwrap();
+
+        let result = store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap();
+
+        assert_eq!(result, RestoredChange::Unavailable);
+    }
+}
+
+#[tokio::test]
+async fn marks_books_with_unprojectable_prior_read_values_and_undoes_the_mix() {
+    let folder = ScratchFolder::new("undo-unprojectable-read-marks");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let wrong_type = book(1);
+    let malformed = book(2);
+    let normal = book(3);
+    let profile = ProfileId::default_profile();
+    for (book, value) in [
+        (wrong_type, Value::Unsigned(20).to_cbor()),
+        (malformed, vec![0xff]),
+    ] {
+        store.database().write(move |transaction| {
+            transaction.execute(
+                "INSERT INTO sync_register (profile, entity, id, field, class, hlc, node, seq, value)
+                 VALUES (?1, 'book', ?2, 'read', 'lww', 1, zeroblob(16), 1, ?3)",
+                (profile.as_bytes(), book.as_bytes(), value),
+            )?;
+            Ok(())
+        }).await.unwrap();
+    }
+    set_position(&store, normal, 7).await.unwrap();
+    store.rebuild_projections().await.unwrap();
+
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[wrong_type, malformed, normal], true))
+        .await
+        .unwrap();
+    assert_eq!(
+        book_states(&store)
+            .await
+            .iter()
+            .filter(|book| book.is_read == Some(true))
+            .count(),
+        3
+    );
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+    store.rebuild_projections().await.unwrap();
+
+    let states = book_states(&store).await;
+    assert!(states.iter().all(|state| state.is_read.is_none()));
+    assert!(states.contains(&position_only(normal, 7)));
 }
 
 #[tokio::test]

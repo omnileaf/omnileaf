@@ -98,6 +98,9 @@ const SHELF_BACKEND: FakeBackend = {
   seriesBooks: (id, listing, after) =>
     shelf.backend().seriesBooks(id, listing, after),
   markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+  markBooksUndoable: (books, mark) =>
+    shelf.backend().markBooksUndoable(books, mark),
+  undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
   bookmarkPages: (book, pages, isBookmarked) =>
     shelf.backend().bookmarkPages(book, pages, isBookmarked),
   clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
@@ -567,10 +570,7 @@ test("marks the books picked read", async ({ page }) => {
   await selectedBooks(page).getByRole("button", { name: "Mark read" }).click();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("status")
-      .filter({ hasText: "Marked 2 books read" }),
+    page.getByText("Marked 2 books read", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked).toEqual([
     { books: [shelf.books[4]?.id, shelf.books[5]?.id], mark: "read" },
@@ -685,7 +685,7 @@ test("marks every book picked when the library changes while picking", async ({
   await selectedBooks(page).getByRole("button", { name: "Mark read" }).click();
 
   await expect(
-    page.getByRole("status").filter({ hasText: "Marked 105 books read" }),
+    page.getByText("Marked 105 books read", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked.at(-1)?.books).toHaveLength(BOOKS_PER_PAGE + 5);
 });
@@ -1218,10 +1218,7 @@ test.describe("swiping a book in the list", () => {
     expect(shelf.marked).toEqual([{ books: [shelf.idOf(5)], mark: "read" }]);
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
     await page.getByRole("button", { name: "Undo" }).click();
-    expect(shelf.marked.at(-1)).toEqual({
-      books: [shelf.idOf(5)],
-      mark: "unread",
-    });
+    await expect.poll(() => shelf.books[5]?.reading).toEqual(NOT_STARTED);
   });
 
   test("marks a read book unread with a full swipe right", async ({ page }) => {
@@ -1396,7 +1393,7 @@ test.describe("when marking books fails", () => {
         overviewsRead += 1;
         return shelf.backend().seriesOverview(id);
       },
-      markBooks: () => {
+      markBooksUndoable: () => {
         throw new CommandFailure({
           code: "internal",
           message: "something went wrong inside the app",
@@ -1508,10 +1505,7 @@ test("marks every book picked, though another listing leaves some of them out", 
     .click();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("status")
-      .filter({ hasText: "Marked 2 books unread" }),
+    page.getByText("Marked 2 books unread", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked).toEqual([
     { books: [shelf.books[0]?.id, shelf.books[4]?.id], mark: "unread" },

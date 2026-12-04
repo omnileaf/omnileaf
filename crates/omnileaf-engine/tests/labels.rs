@@ -571,6 +571,72 @@ async fn merges_a_renamed_tag_into_the_tag_already_of_that_name() {
 }
 
 #[tokio::test]
+async fn replacing_the_document_revokes_an_outstanding_undo() {
+    let labelled = Labelled::open("labels-undo-ended-session").await;
+    labelled.label(2, tagging("storms")).await;
+    let old = labelled
+        .library
+        .rename_library_tag_undoable("storms".into(), "Weather".into())
+        .await
+        .unwrap()
+        .unwrap();
+
+    labelled.library.end_undo_session();
+
+    assert_eq!(
+        labelled.library.undo_library_change(old).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Unavailable
+    );
+    let recent = labelled
+        .library
+        .rename_library_tag_undoable("Weather".into(), "wind".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        labelled.library.undo_library_change(recent).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(labelled.tag("Weather").await.series_count, 2);
+}
+
+#[tokio::test]
+async fn repeating_an_undo_for_a_tag_merge_leaves_later_tag_edits_in_place() {
+    let labelled = Labelled::open("labels-tag-merge-undo").await;
+    labelled.label(2, tagging("storms")).await;
+    labelled
+        .library
+        .label_series(labelled.ids(3)[1..].to_vec(), tagging("weather"))
+        .await
+        .unwrap();
+    let undo = labelled
+        .library
+        .rename_library_tag_undoable("storms".into(), "Weather".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(labelled.tag("weather").await.series_count, 3);
+
+    assert_eq!(
+        labelled.library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+
+    assert_eq!(labelled.tag("weather").await.series_count, 2);
+    assert_eq!(labelled.tag("storms").await.series_count, 2);
+    labelled
+        .library
+        .rename_library_tag("storms".into(), "wind".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        labelled.library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(labelled.tag("wind").await.series_count, 2);
+}
+
+#[tokio::test]
 async fn removes_a_tag_and_gives_back_the_series_that_carried_it() {
     let labelled = Labelled::open("labels-tag-remove").await;
     labelled.label(2, tagging("storms")).await;

@@ -8,11 +8,83 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use omnileaf_db::store::{Changed, Key, LatestKey, MaximumKey, ReadingState, Store, reading_state};
+use omnileaf_db::store::{
+    Changed, Key, LatestKey, MaximumKey, ReadingState, RestoredChange, Store, reading_state,
+};
 use omnileaf_sync_proto::BookId;
 use store_support::{FakeClock, NOW_UNIX_MS, book, open_store, raise_furthest, set_position};
 use support::ScratchFolder;
 use tokio::sync::broadcast::error::TryRecvError;
+
+#[tokio::test]
+async fn undoes_mixed_read_marks_and_keeps_progress_made_since() {
+    let folder = ScratchFolder::new("undo-mixed-reading-marks");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let partial = book(1);
+    let unread = book(2);
+    let read = book(3);
+    set_position(&store, partial, 7).await.unwrap();
+    store
+        .write(move |writer| {
+            writer.set_read(unread, false)?;
+            writer.set_read(read, true)
+        })
+        .await
+        .unwrap();
+
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[partial, unread, read], true))
+        .await
+        .unwrap();
+    set_position(&store, partial, 9).await.unwrap();
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+
+    assert_eq!(
+        state_of(&store, partial).await,
+        Some(ReadingState {
+            position_page: Some(9),
+            ..ReadingState::default()
+        })
+    );
+    assert_eq!(state_of(&store, unread).await.unwrap().is_read, Some(false));
+    assert_eq!(state_of(&store, read).await.unwrap().is_read, Some(true));
+}
+
+#[tokio::test]
+async fn refuses_to_undo_over_an_intervening_read_mark() {
+    let folder = ScratchFolder::new("undo-intervening-reading-mark");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let first = book(1);
+    let second = book(2);
+    let change = store
+        .write(move |writer| writer.mark_books_undoable(&[first, second], true))
+        .await
+        .unwrap();
+    store
+        .write(move |writer| {
+            writer.set_read(second, false)?;
+            writer.set_read(second, true)
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Unavailable
+    );
+
+    assert_eq!(state_of(&store, first).await.unwrap().is_read, Some(true));
+    assert_eq!(state_of(&store, second).await.unwrap().is_read, Some(true));
+}
 
 #[tokio::test]
 async fn reads_no_state_for_a_book_nothing_was_read_in() {

@@ -45,6 +45,77 @@ const DATABASE_FILE: &str = "library.sqlite";
 const REFUSE_SAVES: &str = "CREATE TRIGGER refuse_saves BEFORE INSERT ON sync_register
     BEGIN SELECT RAISE(ABORT, 'saves refused'); END";
 
+#[tokio::test(start_paused = true)]
+async fn rejects_the_whole_undo_if_reading_finished_one_marked_book_whether_saved_or_pending() {
+    use omnileaf_engine::LibraryUndoOutcome;
+
+    for save_first in [false, true] {
+        let shelf = Shelf::with_two_books("undo-reading-ended").await;
+        let opened = shelf.restore(0).await;
+        let other = shelf.book(1).await;
+        let undo = shelf
+            .library
+            .mark_books_undoable(vec![opened.id, other], ReadMark::Read)
+            .await
+            .unwrap()
+            .unwrap();
+        shelf.show(&opened, LAST_PAGE).await;
+        if save_first {
+            shelf.close(&opened).await;
+        }
+
+        let outcome = shelf.library.undo_library_change(undo).await.unwrap();
+
+        assert_eq!(
+            outcome,
+            LibraryUndoOutcome::Unavailable,
+            "save first: {save_first}"
+        );
+        assert_eq!(shelf.reading(0).await, BookReading::Read);
+        assert_eq!(shelf.reading(1).await, BookReading::Read);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn undo_does_not_flush_pages_into_the_profile_that_replaced_its_own() {
+    use omnileaf_engine::LibraryUndoOutcome;
+    use omnileaf_sync_proto::ProfileId;
+
+    let shelf = Shelf::with_two_books("undo-only-in-origin-profile").await;
+    let book = shelf.restore(0).await.id;
+    let undo = shelf
+        .library
+        .mark_books_undoable(vec![book], ReadMark::Read)
+        .await
+        .unwrap()
+        .unwrap();
+    shelf
+        .library
+        .page_shown(book, 2, UtcOffset::UTC)
+        .await
+        .unwrap();
+    let other: ProfileId = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d".parse().unwrap();
+    let connection =
+        omnileaf_db::rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
+    connection
+        .execute("UPDATE sync_local SET profile = ?1", [other.as_bytes()])
+        .unwrap();
+
+    assert_eq!(
+        shelf.library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Unavailable
+    );
+
+    let written: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_register WHERE profile = ?1)",
+            [other.as_bytes()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(!written);
+}
+
 struct Shelf {
     library: Library,
     router: ResourceRouter,

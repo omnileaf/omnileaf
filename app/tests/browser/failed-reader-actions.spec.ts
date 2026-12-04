@@ -49,7 +49,7 @@ test.describe("a book in a library that refuses writes", () => {
     backend: {
       ...readerBackend(DEFAULT_BACKEND),
       openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
-      markBooks: refused,
+      markBooksUndoable: refused,
       bookmarkPages: refused,
       offerInterfaceErrorReport: reports.offer,
     },

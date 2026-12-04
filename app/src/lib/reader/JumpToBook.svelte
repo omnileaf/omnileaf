@@ -10,6 +10,8 @@
     DrawerContent,
     SheetHeader,
   } from "#lib/components/ui/drawer/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import type { OpenedBook, SeriesBook } from "#lib/ipc/bindings.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,7 +55,6 @@
   const shownBooks = $derived(
     books !== undefined && screenshotMode.isOn ? books.map(standInBook) : books,
   );
-  let isAsked = false;
 
   const subtitle = $derived(
     books === undefined
@@ -62,12 +63,28 @@
   );
 
   $effect(() => {
-    if (isOpen && !isAsked) {
-      isAsked = true;
-      void everyBookIn(book.series).then((found) => {
-        books = found ?? [];
-      });
+    if (!isOpen) {
+      return;
     }
+    const series = book.series;
+    let currentRead = 0;
+    let isOpenForThisSeries = true;
+    books = undefined;
+    function loadBooks(): void {
+      const read = currentRead + 1;
+      currentRead = read;
+      void everyBookIn(series).then((found) => {
+        if (isOpenForThisSeries && read === currentRead) {
+          books = found ?? [];
+        }
+      }, reportFailure);
+    }
+    const stopWatching = listenForLibraryChanges(loadBooks, reportFailure);
+    loadBooks();
+    return () => {
+      isOpenForThisSeries = false;
+      stopWatching();
+    };
   });
 </script>
 

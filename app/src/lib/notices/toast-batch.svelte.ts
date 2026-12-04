@@ -1,16 +1,16 @@
 /** Hides notice content before the toaster's exit animation finishes. */
 export class ToastBatch {
-  #cleared = $state<{ readonly kept: string | undefined }>();
+  #kept = $state.raw<ReadonlySet<string> | undefined>();
 
   get isCleared(): boolean {
-    return this.#cleared !== undefined;
+    return this.#kept !== undefined;
   }
 
-  clear(kept: string | undefined): void {
-    this.#cleared = { kept };
+  clear(kept: ReadonlySet<string>): void {
+    this.#kept = kept;
   }
 
   shows(id: string): boolean {
-    return this.#cleared === undefined || this.#cleared.kept === id;
+    return this.#kept === undefined || this.#kept.has(id);
   }
 }

@@ -19,6 +19,15 @@ pub enum CategoryRename {
     Gone,
 }
 
+#[derive(Clone, Copy, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum UndoableCategoryRename {
+    Renamed { undo: crate::LibraryUndoId },
+    NameEmpty,
+    NameTaken,
+    Gone,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CategoryId(String);

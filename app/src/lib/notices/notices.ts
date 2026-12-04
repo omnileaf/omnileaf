@@ -7,7 +7,9 @@ import { CircleCheck } from "@lucide/svelte";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { Glyph } from "#lib/page/glyph.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
+import { m } from "#lib/paraglide/messages.js";
 
+import { failureNotice } from "./notice-failure.ts";
 import NoticeToast from "./NoticeToast.svelte";
 import { ToastBatch } from "./toast-batch.svelte";
 import ToastContents from "./ToastContents.svelte";
@@ -45,6 +47,7 @@ export interface Notice {
   readonly title: string;
   readonly body?: string;
   readonly action?: NoticeAction;
+  readonly undoRetryExpired?: () => void;
 }
 
 export interface UndoOffer {
@@ -124,9 +127,30 @@ export class Notices {
       notice.tone === "warning" ? "assertive" : "polite",
     );
     this.#noticesShown.set(notice, shown);
-    if (notice.tone === "plain") {
+    if (notice.undoRetryExpired !== undefined) {
+      this.#setUndoWindow(shown);
+    } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
     }
+  }
+
+  showUndoRetry(run: () => void, expired: () => void): void {
+    let wasRun = false;
+    this.show({
+      ...failureNotice(m.undo_failed()),
+      action: {
+        label: m.undo_action(),
+        run: () => {
+          wasRun = true;
+          run();
+        },
+      },
+      undoRetryExpired: () => {
+        if (!wasRun) {
+          expired();
+        }
+      },
+    });
   }
 
   offerUndo(offer: UndoOffer): void {
@@ -158,6 +182,11 @@ export class Notices {
       "polite",
     );
     this.#undoShown = { ...shown, offer };
+    this.#setUndoWindow(shown);
+  }
+
+  #setUndoWindow(shown: Shown): void {
+    const rules = this.#undoRules();
     shown.toast.lapse(rules.windowSeconds * MS_PER_SECOND);
     if (rules.waitsForScreenReader) {
       void this.#keepWhileScreenReaderIsOn(shown.toast);
@@ -197,12 +226,23 @@ export class Notices {
   }
 
   clearForScreenshotMode(): void {
-    const kept = this.#undoShown?.id;
-    this.#waiting.length = 0;
+    const kept = new Set<string>();
+    if (this.#undoShown !== undefined) {
+      kept.add(this.#undoShown.id);
+    }
+    for (const [notice, shown] of this.#noticesShown) {
+      if (notice.undoRetryExpired !== undefined) {
+        kept.add(shown.id);
+      }
+    }
+    const waiting = this.#waiting.filter(
+      (notice) => notice.undoRetryExpired !== undefined,
+    );
+    this.#waiting.splice(0, this.#waiting.length, ...waiting);
     this.#toastBatch.clear(kept);
     this.#toastBatch = new ToastBatch();
-    for (const id of this.#shown.keys()) {
-      if (id !== kept) {
+    for (const id of [...this.#shown.keys()]) {
+      if (!kept.has(id)) {
         this.#forget(id);
         this.#takeAway(id);
       }
@@ -319,6 +359,9 @@ export class Notices {
     for (const [notice, shown] of this.#noticesShown) {
       if (shown.id === id) {
         this.#noticesShown.delete(notice);
+        if (notice.undoRetryExpired !== undefined) {
+          queueMicrotask(notice.undoRetryExpired);
+        }
       }
     }
     const undoShown = this.#undoShown;

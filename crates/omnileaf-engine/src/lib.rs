@@ -46,6 +46,7 @@ mod library_removal;
 mod library_search;
 mod library_series;
 mod library_tabs;
+mod library_undo;
 mod library_view;
 mod library_writer;
 mod linux_share;
@@ -142,7 +143,7 @@ pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
     SeriesBook, SeriesBookListing, SeriesBookPage,
 };
-pub use library_category::{CategoryId, CategoryRename, LibraryCategory};
+pub use library_category::{CategoryId, CategoryRename, LibraryCategory, UndoableCategoryRename};
 pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};
 pub use library_chapter_search::{ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource};
 pub use library_folder::{
@@ -163,6 +164,7 @@ pub use library_removal::{
 pub use library_search::{LibrarySearch, SpellingSuggestion};
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
+pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};
 pub use library_view::{
     CoversPerRow, CoversPerRowCount, CoversPerRowOutOfRange, CoversPerRowRange, CoversPerRowRanges,
     DesktopCoversPerRow, LibraryDisplay, LibraryGrouping, LibraryView, OnCovers, PhoneCoversPerRow,

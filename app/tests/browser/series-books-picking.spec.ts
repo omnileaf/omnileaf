@@ -81,6 +81,9 @@ test.use({
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    markBooksUndoable: (books, mark) =>
+      shelf.backend().markBooksUndoable(books, mark),
+    undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
     bookmarkPages: (book, pages, isBookmarked) => {
       if (refusesBookmarks) {
         throw BOOKMARKS_REFUSED;
@@ -726,6 +729,32 @@ test.describe(
       }).toPass({ timeout: 5_000 });
     });
 
+    test("restores each picked book's own reading state with Undo", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await startPickingFrom(page, 1);
+      await bookCheckbox(page, 0).check();
+      await bookCheckbox(page, 2).check();
+
+      await selectedBooks(page)
+        .getByRole("button", { name: "Mark read" })
+        .click();
+
+      await expect
+        .poll(() => shelf.books.slice(0, 3).map(({ reading }) => reading))
+        .toEqual([{ state: "read" }, { state: "read" }, { state: "read" }]);
+      await notices(page).getByRole("button", { name: "Undo" }).click();
+
+      await expect
+        .poll(() => shelf.books.slice(0, 3).map(({ reading }) => reading))
+        .toEqual([
+          { state: "read" },
+          { state: "started", page: 14 },
+          { state: "notStarted" },
+        ]);
+    });
+
     test.describe("when marking the books picked fails", () => {
       test.use({
         backend: {
@@ -733,7 +762,7 @@ test.describe(
           seriesOverview: (id) => shelf.backend().seriesOverview(id),
           seriesBooks: (id, listing, after) =>
             shelf.backend().seriesBooks(id, listing, after),
-          markBooks: () => {
+          markBooksUndoable: () => {
             throw new CommandFailure({
               code: "internal",
               message: "something went wrong inside the app",

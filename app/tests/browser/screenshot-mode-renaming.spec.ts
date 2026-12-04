@@ -109,6 +109,76 @@ function walkOn(platform: Platform): void {
     });
   });
 
+  test.describe("with a rename still pending", () => {
+    let started: PromiseWithResolvers<undefined>;
+    let delivered: PromiseWithResolvers<undefined>;
+    const chosenName = "Sample Private Name";
+
+    test.beforeEach(() => {
+      started = Promise.withResolvers();
+      delivered = Promise.withResolvers();
+    });
+
+    test.use({
+      backend: {
+        ...backendOn(platform),
+        renameLibraryTagUndoable: async () => {
+          started.resolve(undefined);
+          await delivered.promise;
+          return 1;
+        },
+        renameLibraryCategoryUndoable: async () => {
+          started.resolve(undefined);
+          await delivered.promise;
+          return { kind: "renamed", undo: 1 };
+        },
+      },
+    });
+
+    for (const kind of ["category", "tag"] as const) {
+      test(`offers Undo with stand-ins when a ${kind} rename finishes in Screenshot mode`, async ({
+        page,
+      }) => {
+        if (kind === "category") {
+          await openTabs(page);
+          await categoryMenu(page, SAMPLE_CATEGORY).click();
+          await page.getByRole("menuitem", { name: RENAME }).click();
+        } else {
+          await openTags(page);
+          await page
+            .getByRole("button", { name: `Rename ${SAMPLE_TAG}`, exact: true })
+            .first()
+            .click();
+        }
+        const dialog = page.getByRole("dialog");
+        await dialog
+          .getByRole("textbox", { name: kind === "tag" ? "Tag" : "Name" })
+          .fill(chosenName);
+        await dialog
+          .getByRole("button", { name: "Rename", exact: true })
+          .click();
+        await started.promise;
+
+        await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+        await expect(
+          page.getByText("Screenshot mode is on", { exact: true }),
+        ).toBeAttached();
+        delivered.resolve(undefined);
+
+        const offer = notices(page).filter({
+          has: page.getByRole("button", { name: "Undo" }),
+        });
+        await expect(offer).toContainText(
+          kind === "tag" ? /Tag \d+/u : /Category \d+/u,
+        );
+        await expect(offer).not.toContainText(chosenName);
+        await expect(offer).not.toContainText(
+          kind === "tag" ? SAMPLE_TAG : SAMPLE_CATEGORY,
+        );
+      });
+    }
+  });
+
   test.describe("when a name change fails after Screenshot mode turns on", () => {
     const reports = new ErrorReports();
     const chosenName = "Sample Chosen Name";
@@ -124,9 +194,9 @@ function walkOn(platform: Platform): void {
     test.use({
       backend: {
         ...backendOn(platform),
-        renameLibraryCategory: failWhenReleased,
+        renameLibraryCategoryUndoable: failWhenReleased,
         removeLibraryCategory: failWhenReleased,
-        renameLibraryTag: failWhenReleased,
+        renameLibraryTagUndoable: failWhenReleased,
         removeLibraryTag: failWhenReleased,
         offerInterfaceErrorReport: reports.offer,
       },

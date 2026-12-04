@@ -34,11 +34,6 @@
 
   type Outcome =
     | { readonly kind: "none" }
-    | {
-        readonly kind: "marked";
-        readonly mark: ReadMark;
-        readonly count: number;
-      }
     | { readonly kind: "failed" }
     | { readonly kind: "pickedAll"; readonly count: number };
 
@@ -190,7 +185,7 @@
       failMarking();
       return;
     }
-    outcome = { kind: "marked", mark: read, count: picked.length };
+    outcome = { kind: "none" };
     await end();
   }
 
@@ -207,10 +202,6 @@
     switch (shown.kind) {
       case "none":
         return "";
-      case "marked":
-        return shown.mark === "read"
-          ? m.series_marked_read({ count: shown.count })
-          : m.series_marked_unread({ count: shown.count });
       case "failed":
         return m.series_mark_failed();
       case "pickedAll":

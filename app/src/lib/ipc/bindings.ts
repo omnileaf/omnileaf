@@ -69,8 +69,10 @@ export const commands = {
 	editSeriesDetails: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits) => typedError<null, IpcError>(__TAURI_INVOKE("edit_series_details", { series, edits })),
 	libraryTags: () => typedError<LibraryTag[], IpcError>(__TAURI_INVOKE("library_tags")),
 	renameLibraryTag: (tag: string, to: string) => typedError<null, IpcError>(__TAURI_INVOKE("rename_library_tag", { tag, to })),
+	renameLibraryTagUndoable: (tag: string, to: string) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("rename_library_tag_undoable", { tag, to })),
 	removeLibraryTag: (tag: string) => typedError<(string & { readonly __brand: "SeriesId" })[], IpcError>(__TAURI_INVOKE("remove_library_tag", { tag })),
 	renameLibraryCategory: (category: string & { readonly __brand: "CategoryId" }, to: string) => typedError<CategoryRename, IpcError>(__TAURI_INVOKE("rename_library_category", { category, to })),
+	renameLibraryCategoryUndoable: (category: string & { readonly __brand: "CategoryId" }, to: string) => typedError<UndoableCategoryRename, IpcError>(__TAURI_INVOKE("rename_library_category_undoable", { category, to })),
 	removeLibraryCategory: (category: string & { readonly __brand: "CategoryId" }) => typedError<null, IpcError>(__TAURI_INVOKE("remove_library_category", { category })),
 	categorySeries: (category: string & { readonly __brand: "CategoryId" }, after: string & { readonly __brand: "SeriesCursor" } | null, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("category_series", { category, after, listing })),
 	categorySeriesCount: (category: string & { readonly __brand: "CategoryId" }, filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("category_series_count", { category, filter })),
@@ -123,6 +125,9 @@ export const commands = {
 	fileType: FileType | null,
 } | null, IpcError>(__TAURI_INVOKE("book_file", { book })),
 	markBooks: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<null, IpcError>(__TAURI_INVOKE("mark_books", { books, mark })),
+	markBooksUndoable: (books: (string & { readonly __brand: "BookId" })[], mark: ReadMark) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("mark_books_undoable", { books, mark })),
+	undoLibraryChange: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<LibraryUndoOutcome, IpcError>(__TAURI_INVOKE("undo_library_change", { id })),
+	dismissLibraryUndo: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_library_undo", { id })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
 	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
@@ -801,6 +806,8 @@ export type LibraryTag = {
 	seriesCount: number,
 };
 
+export type LibraryUndoOutcome = "restored" | "nameTaken" | "unavailable";
+
 export type LibraryView = {
 	display: LibraryDisplay,
 	coversPerRow: CoversPerRow,
@@ -1265,6 +1272,8 @@ export type TrayShortcut = {
 	letter: string,
 	shift: boolean,
 };
+
+export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
 
 export type UpdateNotice = "shown" | "snoozed" | "skipped";
 

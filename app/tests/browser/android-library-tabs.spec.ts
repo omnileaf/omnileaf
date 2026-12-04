@@ -343,9 +343,9 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     const page = await openFakeApp(context, {
       ...backend,
       appInfo: () => fakeAppInfo("android"),
-      renameLibraryCategory: () => {
+      renameLibraryCategoryUndoable: () => {
         renameRequests += 1;
-        return { kind: "renamed" };
+        return { kind: "renamed", undo: 1 };
       },
     });
     const screen = { width: 320, height: 450 };

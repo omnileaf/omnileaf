@@ -20,6 +20,7 @@
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -91,7 +92,7 @@
     const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
     isRenaming = true;
     try {
-      const renamed = await commands.renameLibraryTag(tag, to);
+      const renamed = await commands.renameLibraryTagUndoable(tag, to);
       if (renamed.status === "error") {
         noticeFailureOf(
           notices,
@@ -103,6 +104,15 @@
         return;
       }
       renaming = undefined;
+      if (renamed.data !== null) {
+        const title = screenshotMode.isOn ? standIn : tag;
+        offerLibraryUndo(
+          notices,
+          m.manage_tags_renamed({ tag: title }),
+          renamed.data,
+          loadTags,
+        );
+      }
       await loadTags();
     } catch (error) {
       reportFailure(error);

@@ -10,7 +10,7 @@ use omnileaf_db::{
 };
 
 use crate::{
-    Library, LibraryError, SeriesId,
+    Library, LibraryError, LibraryUndoId, SeriesId, UndoableCategoryRename,
     library_category::{CategoryId, CategoryRename, LibraryCategory},
 };
 
@@ -160,6 +160,38 @@ impl Library {
     }
 
     #[tracing::instrument(skip_all)]
+    pub async fn rename_library_category_undoable(
+        &self,
+        category: CategoryId,
+        to: String,
+    ) -> Result<UndoableCategoryRename, LibraryError> {
+        let session = self.recent_undo.session();
+        let Some(to) = named(&to).map(str::to_owned) else {
+            return Ok(UndoableCategoryRename::NameEmpty);
+        };
+        let Some(category) = category.stored() else {
+            return Ok(UndoableCategoryRename::Gone);
+        };
+        let renamed = self
+            .store
+            .write(move |writer| {
+                if !writer.has_category(category)? {
+                    return Ok(Err(UndoableCategoryRename::Gone));
+                }
+                Ok(writer
+                    .rename_category_undoable(category, &to)?
+                    .ok_or(UndoableCategoryRename::NameTaken))
+            })
+            .await?;
+        Ok(match renamed {
+            Err(refused) => refused,
+            Ok(change) => UndoableCategoryRename::Renamed {
+                undo: self.recent_undo.keep(change, session).await,
+            },
+        })
+    }
+
+    #[tracing::instrument(skip_all)]
     pub async fn remove_library_category(&self, category: CategoryId) -> Result<(), LibraryError> {
         let Some(category) = category.stored() else {
             return Ok(());
@@ -190,6 +222,32 @@ impl Library {
                 Ok(())
             })
             .await?)
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub async fn rename_library_tag_undoable(
+        &self,
+        tag: String,
+        to: String,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
+        let (Some(tag), Some(to)) = (named(&tag), named(&to)) else {
+            return Ok(None);
+        };
+        let (tag, to) = (tag.to_owned(), to.to_owned());
+        let renamed = self
+            .store
+            .write(move |writer| {
+                writer
+                    .tag_named(&tag)?
+                    .map(|tag| writer.rename_tag_undoable(tag, &to))
+                    .transpose()
+            })
+            .await?;
+        let Some(change) = renamed else {
+            return Ok(None);
+        };
+        Ok(Some(self.recent_undo.keep(change, session).await))
     }
 
     #[tracing::instrument(skip_all)]

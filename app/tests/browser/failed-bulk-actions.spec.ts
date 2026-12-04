@@ -44,6 +44,7 @@ function refusingWrites(): FakeBackend {
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     markBooks: refused,
+    markBooksUndoable: refused,
     markSeriesRead: refused,
     labelSeries: refused,
     offerInterfaceErrorReport: reports.offer,

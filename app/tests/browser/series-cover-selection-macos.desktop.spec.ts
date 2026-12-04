@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { notices } from "./failed-actions.ts";
 import { boxOf, expect, testOnlyInItsWebview, test } from "./fixtures.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
@@ -160,8 +161,10 @@ test.describe("marking the picked covers on macOS", () => {
     await toolbar(page).getByRole("button", { name: "Mark read" }).click();
 
     await expect(
-      page.getByRole("status").filter({ hasText: "Marked" }),
-    ).toHaveText("Marked 1 book read");
+      notices(page)
+        .filter({ hasText: "Marked 1 book read" })
+        .getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
     await expect(
       volumeCovers(page).getByRole("link", { name: "Volume 1" }),
     ).toHaveText(/Read$/);
@@ -174,8 +177,10 @@ test.describe("marking the picked covers on macOS", () => {
     await toolbar(page).getByRole("button", { name: "Mark unread" }).click();
 
     await expect(
-      page.getByRole("status").filter({ hasText: "Marked" }),
-    ).toHaveText("Marked 1 book unread");
+      notices(page)
+        .filter({ hasText: "Marked 1 book unread" })
+        .getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
     await expect(
       volumeCovers(page).getByRole("link", { name: "Volume 2" }),
     ).toHaveText(/Unread$/);

@@ -12,7 +12,7 @@ mod support;
 
 use omnileaf_db::{
     library_tabs::{StoredTab, TabPlace, library_tabs, set_library_tabs},
-    store::{CategoryRename, Changed, Key, LabelKey, Store},
+    store::{CategoryRename, Changed, Key, LabelKey, RestoredChange, Store},
 };
 use omnileaf_sync_proto::{CategoryId, ProfileId, SeriesId, TagId, Value};
 use proptest::{collection::vec, prelude::*, sample::select};
@@ -429,6 +429,96 @@ async fn keeps_a_tag_under_its_name_and_the_series_that_carry_it() {
         kept.with_tag,
         ids(vec![(series(1), sample), (series(2), sample)])
     );
+}
+
+#[tokio::test]
+async fn undoes_a_tag_merge_without_touching_later_members_elsewhere() {
+    let folder = ScratchFolder::new("undo-tag-merge");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let old = create_tag(&store, "Sample Tag").await;
+    let target = create_tag(&store, "Other Name").await;
+    let both = series(1);
+    let old_only = series(2);
+    let target_only = series(3);
+    let later = series(4);
+    put_with_tag(&store, old, vec![both, old_only], true).await;
+    put_with_tag(&store, target, vec![both, target_only], true).await;
+    let change = store
+        .write(move |writer| writer.rename_tag_undoable(old, "Other Name"))
+        .await
+        .unwrap();
+    put_with_tag(&store, target, vec![later], true).await;
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&change))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+
+    let kept = labels(&store).await;
+    assert_eq!(
+        kept.tags,
+        ids(vec![
+            (old, "Sample Tag".into()),
+            (target, "Other Name".into())
+        ])
+    );
+    assert_eq!(
+        kept.with_tag,
+        ids(vec![
+            (both, old),
+            (old_only, old),
+            (both, target),
+            (target_only, target),
+            (later, target)
+        ])
+    );
+}
+
+#[tokio::test]
+async fn wins_back_a_category_name_on_retry_after_the_name_is_freed() {
+    let folder = ScratchFolder::new("undo-category-rename");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    let original = create_category(&store, "Sample Shelf").await;
+    let member = series(1);
+    put_in_category(&store, original, vec![member], true).await;
+    let undo = store
+        .write(move |writer| writer.rename_category_undoable(original, "Reading Shelf"))
+        .await
+        .unwrap()
+        .unwrap();
+    let competing = create_category(&store, "Sample Shelf").await;
+    let first_try = undo.clone();
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&first_try))
+            .await
+            .unwrap(),
+        RestoredChange::NameTaken
+    );
+    store
+        .write(move |writer| writer.delete_category(competing))
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&undo))
+            .await
+            .unwrap(),
+        RestoredChange::Restored
+    );
+
+    let kept = labels(&store).await;
+    assert_eq!(kept.categories.len(), 1);
+    assert!(
+        kept.categories
+            .iter()
+            .any(|(id, name, _)| *id == original && name == "Sample Shelf")
+    );
+    assert_eq!(kept.in_category, [(member, original)]);
 }
 
 #[tokio::test]

@@ -1,6 +1,7 @@
 mod key;
 mod local;
 pub(crate) mod projector;
+mod read_inheritance;
 mod reading_state;
 mod register;
 mod series_edit;
@@ -16,7 +17,7 @@ pub use reading_state::{ReadingState, reading_state};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 use tokio::sync::broadcast;
-pub use writer::{CategoryRename, RemovedFromLibrary, Writer};
+pub use writer::{CategoryRename, LibraryUndo, RemovedFromLibrary, RestoredChange, Writer};
 
 pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Result<(), Error> {
     projector::reproject_series_edits(connection)
@@ -89,6 +90,19 @@ impl Store {
         T: Send + 'static,
         F: FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
     {
+        self.write_then(job, |_| {})
+    }
+
+    pub fn write_then<T, F, C>(
+        &self,
+        job: F,
+        committed: C,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F, C>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
+        C: FnOnce(&T) + Send + 'static,
+    {
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
         let written = self.database.write_then(
@@ -98,7 +112,10 @@ impl Store {
                 let changed = writer.finish()?;
                 Ok((value, changed))
             },
-            move |(_, changed)| announce(&subscribers, changed),
+            move |(value, changed)| {
+                committed(value);
+                announce(&subscribers, changed);
+            },
         );
         async move { Ok(written.await?.0) }
     }

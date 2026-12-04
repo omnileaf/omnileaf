@@ -292,6 +292,7 @@
   "library_tabs_rename_title": "Rename category",
   "library_tabs_name_empty": "Enter a name.",
   "library_tabs_name_taken": "{name} is already a category.",
+  "library_tabs_rename_kept": "Renamed {tab}",
   "library_tabs_renamed": "{tab} renamed to {name}",
   "library_tabs_delete_title": "Delete {tab}?",
   "library_tabs_delete_kept": [
@@ -643,6 +644,7 @@
   "manage_tags_rename": "Rename {tag}",
   "manage_tags_delete": "Delete {tag}",
   "manage_tags_deleted": "{tag} deleted",
+  "manage_tags_renamed": "Renamed {tag}",
   "manage_tags_rename_failed": "Couldn’t rename {tag}. Try again.",
   "manage_tags_delete_failed": "Couldn’t delete {tag}. Try again.",
   "manage_tags_tag": "Tag",
@@ -3385,6 +3387,7 @@
       }
     }
   ],
+  "undo_no_longer_available": "This change can no longer be undone.",
   "undo_failed": "Couldn’t undo. Try again.",
   "sheet_close": "Close"
 }

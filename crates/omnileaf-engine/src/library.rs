@@ -139,6 +139,7 @@ pub type OpenTree = Arc<dyn Fn(&AndroidTree) -> Arc<dyn omnileaf_formats::Storag
 pub struct Library {
     pub(crate) store: Arc<Store>,
     reading: ReadingProgress,
+    pub(crate) recent_undo: crate::library_undo::RecentUndo,
     catalog_change_lock: Mutex<()>,
     schedule: sync::Mutex<RescanSchedule>,
     schedule_gate: watch::Sender<ScheduleGate>,
@@ -277,6 +278,7 @@ impl Library {
         let store = Arc::new(Store::new(database, clock));
         let library = Self {
             reading: ReadingProgress::start(Arc::clone(&store)),
+            recent_undo: crate::library_undo::RecentUndo::default(),
             store,
             catalog_change_lock: Mutex::new(()),
             schedule: sync::Mutex::default(),
@@ -1348,6 +1350,44 @@ impl Library {
                     .try_for_each(|book| writer.set_read(book.0, is_read))
             })
             .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(books = books.len(), ?mark))]
+    pub async fn mark_books_undoable(
+        &self,
+        books: Vec<BookId>,
+        mark: ReadMark,
+    ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
+        self.reading.save_now().await?;
+        let books: Vec<_> = books.into_iter().map(|book| book.0).collect();
+        let is_read = matches!(mark, ReadMark::Read);
+        let change = self
+            .store
+            .write(move |writer| writer.mark_books_undoable(&books, is_read))
+            .await?;
+        if change.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.recent_undo.keep(change, session).await))
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub async fn undo_library_change(
+        &self,
+        id: crate::LibraryUndoId,
+    ) -> Result<crate::LibraryUndoOutcome, LibraryError> {
+        self.recent_undo
+            .restore(&self.store, &self.reading, id)
+            .await
+    }
+
+    pub fn end_undo_session(&self) {
+        self.recent_undo.end_session();
+    }
+
+    pub async fn dismiss_library_undo(&self, id: crate::LibraryUndoId) {
+        self.recent_undo.dismiss(id).await;
     }
 
     /// Bookmarks the pages of the book, or takes the bookmarks off them, in one write.

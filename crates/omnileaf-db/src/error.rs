@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf};
 
-use omnileaf_sync_proto::{ClockError, KeyError, SeriesId, Value};
+use omnileaf_sync_proto::{BookId, ClockError, KeyError, SeriesId, Value};
 
 use crate::{catalog::RootId, store::Key};
 
@@ -105,6 +105,8 @@ pub enum Error {
     Clock(#[from] ClockError),
     #[error("project register {key:?}, which holds {found:?} where its field holds another kind")]
     UnexpectedValue { key: Key, found: Value },
+    #[error("restore the inherited read mark for book {book}")]
+    ReadInheritanceNotKept { book: BookId },
     #[error("commit a synced write job that carried on after one of its writes failed")]
     FailedWriteIgnored,
     #[error("start a database thread")]
