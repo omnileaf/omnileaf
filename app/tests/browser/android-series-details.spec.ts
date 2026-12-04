@@ -60,6 +60,15 @@ function detailFor(page: Page, term: string): Locator {
     });
 }
 
+async function useScreenshotStandIns(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.screenshotMode",
+      JSON.stringify({ activity: { kind: "on" } }),
+    );
+  });
+}
+
 async function openDetails(page: Page): Promise<void> {
   await page.goto(SERIES);
   await about(page)
@@ -163,12 +172,7 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
   test("keeps creator and title stand-ins and hides the edit entry in Screenshot mode", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        "omnileaf.screenshotMode",
-        JSON.stringify({ activity: { kind: "on" } }),
-      );
-    });
+    await useScreenshotStandIns(page);
     await openDetails(page);
 
     await expect(detailFor(page, "Title")).toContainText(/^Title\s*Series \d+/);
@@ -339,6 +343,40 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("with mismatched details from an older backend", () => {
+    test.use({
+      backend: {
+        ...withDetails,
+        seriesDetails: () => ({
+          ...withDetails.seriesDetails(),
+          title: { fromFile: "An older title", source: "files", edited: null },
+          year: { fromFile: 1981, source: "files" },
+          people: {
+            fromFile: [{ name: "An older writer", role: "art" }],
+            edited: null,
+          },
+        }),
+      },
+    });
+
+    test("uses the overview values without attaching the other values' sources", async ({
+      page,
+    }) => {
+      await openDetails(page);
+      await framesPassed(page);
+
+      await expect(detailFor(page, "Title").getByRole("definition")).toHaveText(
+        SERIES_TITLE,
+      );
+      await expect(detailFor(page, "Year").getByRole("definition")).toHaveText(
+        String(YEAR),
+      );
+      await expect(
+        detailFor(page, "Story and art").getByRole("definition"),
+      ).toHaveText(AUTHOR);
+    });
+  });
+
   test.describe("with a rejected source transport", () => {
     test.use({
       backend: {
@@ -406,3 +444,185 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
     });
   });
 });
+
+test.describe(
+  "Details with sources in the overview",
+  { tag: "@native" },
+  () => {
+    let shelf: FakeShelf;
+    let overviewReads: number;
+    let sourceReads: number;
+    let sourcesEdited: boolean;
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Series details");
+      shelf = new FakeShelf([UNREAD], { creators: [CREATOR], format: "Manga" });
+      overviewReads = 0;
+      sourceReads = 0;
+      sourcesEdited = false;
+    });
+
+    test.use({
+      backend: {
+        ...withDetails,
+        seriesOverview: async (id) => {
+          overviewReads += 1;
+          return {
+            ...(await shelf.backend().seriesOverview(id)),
+            year: YEAR,
+            detailSources: {
+              title: sourcesEdited ? "edited" : "folderName",
+              year: sourcesEdited ? "files" : "folderName",
+              creators: sourcesEdited ? "edited" : "files",
+            },
+          };
+        },
+        seriesBooks: (id, listing, after) =>
+          shelf.backend().seriesBooks(id, listing, after),
+        bookmarkPages: (book, pages, isBookmarked) =>
+          shelf.backend().bookmarkPages(book, pages, isBookmarked),
+        seriesDetails: () => {
+          sourceReads += 1;
+          return {
+            ...withDetails.seriesDetails(),
+            title: {
+              fromFile: "Other edition",
+              source: "fileName",
+              edited: null,
+            },
+            year: { fromFile: 1981, source: "fileName" },
+            people: {
+              fromFile: [{ name: "Other Writer", role: "story" }],
+              edited: [{ name: "Other Writer", role: "art" }],
+            },
+          };
+        },
+      },
+    });
+
+    test("uses the overview for sources before opening Details and through a bookmark refresh", async ({
+      page,
+    }) => {
+      await page.goto(SERIES);
+      const details = about(page).getByRole("button", {
+        name: "Details",
+        exact: true,
+      });
+      await expect(details).toHaveAttribute("aria-expanded", "false");
+      await framesPassed(page);
+      const beforeOpen = sourceReads;
+
+      await details.click();
+      await expect(detailFor(page, "Year")).toBeVisible();
+      await framesPassed(page);
+      const afterOpen = sourceReads;
+      await details.click();
+
+      const beforeBookmark = overviewReads;
+      const book = shelf.titleOf(0);
+      await page.getByRole("button", { name: `More for ${book}` }).click();
+      await page
+        .getByRole("dialog", { name: book })
+        .getByRole("button", { name: "Bookmark", exact: true })
+        .click();
+      await expect(page.getByRole("img", { name: "Bookmarked" })).toBeVisible();
+      await expect.poll(() => overviewReads).toBeGreaterThan(beforeBookmark);
+      await framesPassed(page);
+      const afterBookmark = sourceReads;
+
+      await details.click();
+      await expect(detailFor(page, "Year")).toBeVisible();
+      expect({
+        beforeOpen,
+        afterOpen,
+        afterBookmark,
+        reopened: sourceReads,
+      }).toEqual({
+        beforeOpen: 0,
+        afterOpen: 0,
+        afterBookmark: 0,
+        reopened: 0,
+      });
+    });
+
+    test("uses the overview attribution even when the editor response disagrees", async ({
+      page,
+    }) => {
+      await openDetails(page);
+
+      await expect(detailFor(page, "Title")).toContainText(
+        /From the folder name/,
+      );
+      await expect(detailFor(page, "Year")).toContainText(
+        /2019.*From the folder name/s,
+      );
+      await expect(detailFor(page, "Story and art")).toContainText(
+        /Gale Rowan.*ComicInfo/s,
+      );
+      await expect(
+        about(page).getByText(/Other (edition|Writer)|1981/),
+      ).toHaveCount(0);
+      expect(sourceReads).toBe(0);
+    });
+
+    test("keeps aliases and their source lines without asking for the file values", async ({
+      page,
+    }) => {
+      await useScreenshotStandIns(page);
+      await openDetails(page);
+
+      await expect(detailFor(page, "Title")).toContainText(
+        /Series \d+.*From the folder name/s,
+      );
+      const creators = detailFor(page, "Story and art");
+      await expect(
+        creators.getByRole("link", { name: /^Writer / }),
+      ).toBeVisible();
+      await expect(creators).toContainText("ComicInfo");
+      await expect(
+        about(page).getByText(SERIES_TITLE, { exact: true }),
+      ).toHaveCount(0);
+      await expect(about(page).getByText(AUTHOR, { exact: true })).toHaveCount(
+        0,
+      );
+      await expect(
+        about(page).getByRole("button", { name: "Edit details" }),
+      ).toHaveCount(0);
+      expect(sourceReads).toBe(0);
+    });
+
+    test("reads the full editable details only on the editor route", async ({
+      page,
+    }) => {
+      await openDetails(page);
+      await expect(detailFor(page, "Year")).toBeVisible();
+      expect(sourceReads).toBe(0);
+
+      await about(page).getByRole("button", { name: "Edit details" }).click();
+      await expect(page).toHaveURL(new RegExp(`${EDIT}$`));
+      await expect(
+        page.getByRole("heading", { name: "Edit details" }),
+      ).toBeVisible();
+      await expect.poll(() => sourceReads).toBe(1);
+    });
+
+    test("refreshes attribution after a source-only change", async ({
+      page,
+    }) => {
+      await openDetails(page);
+
+      const title = detailFor(page, "Title");
+      const year = detailFor(page, "Year");
+      const creators = detailFor(page, "Story and art");
+      await expect(title).toContainText(SERIES_TITLE);
+      await expect(creators).toContainText(AUTHOR);
+      sourcesEdited = true;
+      await emitFakeEvent(page, "library-changed");
+
+      await expect(title).toContainText(/Edited by you/);
+      await expect(year).toContainText(/2019.*ComicInfo/s);
+      await expect(creators).toContainText(/Gale Rowan.*Edited by you/s);
+      expect(sourceReads).toBe(0);
+    });
+  },
+);

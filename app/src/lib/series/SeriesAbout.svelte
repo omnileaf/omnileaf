@@ -32,7 +32,7 @@
     Platform,
     ReadMark,
     SeriesCreator,
-    SeriesDetails,
+    SeriesDetailSources,
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
@@ -113,7 +113,7 @@
     overview,
     creators,
     usesStandIns = false,
-    details: sourced,
+    sources,
     cover,
     coverUrl,
     isWide,
@@ -125,7 +125,7 @@
     overview: SeriesOverview;
     creators?: readonly SeriesCreator[];
     usesStandIns?: boolean;
-    details?: SeriesDetails | undefined;
+    sources?: SeriesDetailSources | undefined;
     cover: ShownCover;
     coverUrl: CoverUrl;
     isWide: boolean;
@@ -295,7 +295,7 @@
           {overview}
           creators={credited}
           {usesStandIns}
-          {sourced}
+          {sources}
           hasOrderLineAbove={orderLinePlace === "aboveDetails"}
           bind:ref={details}
         />
@@ -347,7 +347,7 @@
             {overview}
             creators={credited}
             {usesStandIns}
-            {sourced}
+            {sources}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}
           />

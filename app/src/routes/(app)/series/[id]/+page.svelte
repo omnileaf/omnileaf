@@ -13,7 +13,7 @@
     type ReadMark,
     type SeriesBook,
     type SeriesBookListing,
-    type SeriesDetails,
+    type SeriesDetailSources,
     type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
@@ -82,6 +82,7 @@
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
+  import { legacyDetailSources } from "#lib/series/detail-source.ts";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
@@ -247,14 +248,15 @@
     listedBooks.startAgain();
   }
 
-  let readDetails = $state.raw<{
+  let legacySources = $state.raw<{
     overview: SeriesOverview;
-    details: SeriesDetails;
+    sources: SeriesDetailSources;
   }>();
-  const sourcedDetails = $derived(
-    readDetails !== undefined && readDetails.overview === found?.overview
-      ? readDetails.details
-      : undefined,
+  const detailSources = $derived(
+    found?.overview.detailSources ??
+      (legacySources !== undefined && legacySources.overview === found?.overview
+        ? legacySources.sources
+        : undefined),
   );
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
@@ -379,14 +381,17 @@
 
   $effect(() => {
     const current = found?.overview;
-    if (current === undefined) {
+    if (current === undefined || current.detailSources !== undefined) {
       return;
     }
     let isHere = true;
     void commands.seriesDetails(current.id).then(
       (read) => {
         if (isHere && read.status === "ok") {
-          readDetails = { overview: current, details: read.data };
+          legacySources = {
+            overview: current,
+            sources: legacyDetailSources(current, read.data),
+          };
         }
       },
       (cause: unknown) => {
@@ -595,7 +600,7 @@
       <SeriesAbout
         bind:heading
         {overview}
-        details={sourcedDetails}
+        sources={detailSources}
         {cover}
         {coverUrl}
         isWide={isWide.current}

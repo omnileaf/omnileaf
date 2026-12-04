@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {
     SeriesCreator,
-    SeriesDetails,
+    SeriesDetailSources,
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -19,14 +19,14 @@
     overview,
     creators,
     usesStandIns,
-    sourced,
+    sources,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
     overview: SeriesOverview;
     creators: readonly SeriesCreator[];
     usesStandIns: boolean;
-    sourced?: SeriesDetails | undefined;
+    sources?: SeriesDetailSources | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
   } = $props();
@@ -38,25 +38,9 @@
   );
 
   const credits = $derived(creatorsByRole(creators));
-  const titleSource = $derived(
-    sourced === undefined
-      ? undefined
-      : sourceLine(sourced.title.source, sourced.title.edited !== null),
-  );
-  const peopleSource = $derived(
-    sourced === undefined
-      ? undefined
-      : sourceLine(
-          sourced.people.fromFile.length > 0 ? "files" : null,
-          sourced.people.edited !== null,
-        ),
-  );
-  const year = $derived(
-    sourced?.year?.fromFile ?? (isAndroidPhone ? overview.year : null),
-  );
-  const yearSource = $derived(
-    sourced?.year == null ? undefined : sourceLine(sourced.year.source, false),
-  );
+  const titleSource = $derived(sourceLine(sources?.title));
+  const peopleSource = $derived(sourceLine(sources?.creators));
+  const yearSource = $derived(sourceLine(sources?.year));
 
   const volumes = $derived(
     isAndroidPhone
@@ -90,11 +74,11 @@
 {/snippet}
 
 {#snippet yearRow()}
-  {#if year !== null}
+  {#if overview.year !== null}
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_year()}</dt>
       <dd class={VALUE}>
-        {year}
+        {overview.year}
         {#if yearSource !== undefined}
           {@render source(yearSource)}
         {/if}
