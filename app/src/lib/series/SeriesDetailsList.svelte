@@ -32,7 +32,7 @@
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const hasSourceIcons = $derived(
+  const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
 
@@ -50,9 +50,11 @@
           sourced.people.edited !== null,
         ),
   );
-  const year = $derived(sourced?.year ?? null);
+  const year = $derived(
+    sourced?.year?.fromFile ?? (isAndroidPhone ? overview.year : null),
+  );
   const yearSource = $derived(
-    year === null ? undefined : sourceLine(year.source, false),
+    sourced?.year == null ? undefined : sourceLine(sourced.year.source, false),
   );
 
   const SOURCE_ICON_SIZE = 14;
@@ -68,11 +70,25 @@
   <span
     class="block text-caption text-muted android:max-medium:mbs-2xs android:max-medium:flex android:max-medium:items-center android:max-medium:gap-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
   >
-    {#if hasSourceIcons}
+    {#if isAndroidPhone}
       <Icon name={line.icon} size={SOURCE_ICON_SIZE} />
     {/if}
     {line.words}
   </span>
+{/snippet}
+
+{#snippet yearRow()}
+  {#if year !== null}
+    <div class={ROW}>
+      <dt class={TERM}>{m.series_detail_year()}</dt>
+      <dd class={VALUE}>
+        {year}
+        {#if yearSource !== undefined}
+          {@render source(yearSource)}
+        {/if}
+      </dd>
+    </div>
+  {/if}
 {/snippet}
 
 <div bind:this={ref} tabindex="-1" class="outline-none">
@@ -84,7 +100,7 @@
     </p>
   {/if}
   <dl
-    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small android:max-medium:flex android:max-medium:flex-col android:max-medium:gap-none"
+    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none"
   >
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_title()}</dt>
@@ -95,6 +111,9 @@
         {/if}
       </dd>
     </div>
+    {#if isAndroidPhone}
+      {@render yearRow()}
+    {/if}
     {#each credits as { role, creators: people } (role)}
       <div class={ROW}>
         <dt class={TERM}>{roleName(role)}</dt>
@@ -106,16 +125,8 @@
         </dd>
       </div>
     {/each}
-    {#if year !== null}
-      <div class={ROW}>
-        <dt class={TERM}>{m.series_detail_year()}</dt>
-        <dd class={VALUE}>
-          {year.fromFile}
-          {#if yearSource !== undefined}
-            {@render source(yearSource)}
-          {/if}
-        </dd>
-      </div>
+    {#if !isAndroidPhone}
+      {@render yearRow()}
     {/if}
     {#if overview.format !== null}
       <div class={ROW}>

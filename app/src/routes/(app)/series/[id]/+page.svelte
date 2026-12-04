@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto, invalidate } from "$app/navigation";
@@ -277,11 +277,6 @@
     readAgain();
   }
 
-  async function readSourcedDetails(id: SeriesOverview["id"]): Promise<void> {
-    const read = await commands.seriesDetails(id);
-    sourcedDetails = read.status === "ok" ? read.data : undefined;
-  }
-
   function readAgain(): void {
     void invalidate(SERIES_OVERVIEW);
     void books?.load();
@@ -376,12 +371,19 @@
 
   $effect(() => {
     const id = foundId;
+    sourcedDetails = undefined;
     if (id === undefined) {
       return;
     }
-    untrack(() => {
-      void readSourcedDetails(id);
+    let isHere = true;
+    void commands.seriesDetails(id).then((read) => {
+      if (isHere && read.status === "ok") {
+        sourcedDetails = read.data;
+      }
     });
+    return () => {
+      isHere = false;
+    };
   });
 
   $effect(() => {
@@ -593,7 +595,7 @@
             keepsEdits: keepsDetailEdits,
             usesStandIns: screenshotMode.isOn,
           },
-          editDetails,
+          editDetailsFromMenu,
         )}
         underHead={isAndroidPhone
           ? overview.bookCount > 0

@@ -5,6 +5,7 @@
   import { cn } from "#lib/components/cn.ts";
 
   import { resolve } from "$app/paths";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import {
     Card,
@@ -350,6 +351,18 @@
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}
           />
+          {#if isAndroidPhone && editing.kind === "offered"}
+            <div class="ps-native-row-start pe-native-row-end pbs-sm">
+              <Button
+                variant="secondary"
+                class="inline-full"
+                onclick={editing.onEdit}
+              >
+                <Icon name="pencil" />
+                {m.series_edit_details()}
+              </Button>
+            </div>
+          {/if}
         </Card>
       </CollapsibleContent>
     </Collapsible>
