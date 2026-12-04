@@ -23,7 +23,7 @@ const DISMISS_SIZE = 40;
 const DISMISS_INSET = 4;
 const TITLE_LINE = 20;
 const WORDS_GAP = 4;
-const WORDS_WIDTH = 286;
+const TEXT_WIDTH = 254;
 const TEXT_START = 56;
 const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 
@@ -161,7 +161,18 @@ test.describe(
         "color",
         await tokenColour(page, "--color-muted"),
       );
-      expect(bodyBox.width).toBe(WORDS_WIDTH);
+      for (const text of [title, body]) {
+        const contentWidth = await text.evaluate((node) => {
+          const { paddingInlineStart, paddingInlineEnd } =
+            getComputedStyle(node);
+          return (
+            node.clientWidth -
+            Number.parseFloat(paddingInlineStart) -
+            Number.parseFloat(paddingInlineEnd)
+          );
+        });
+        expect(contentWidth).toBe(TEXT_WIDTH);
+      }
       const alertBox = await boxOf(alert);
       const dismissBox = await boxOf(dismiss);
       expect(dismissBox.y - alertBox.y).toBe(DISMISS_INSET);
