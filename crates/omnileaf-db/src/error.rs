@@ -101,6 +101,8 @@ pub enum Error {
     StaleCursor,
     #[error("derive the id of a category or tag from its name")]
     LabelName(#[from] KeyError),
+    #[error("apply a tag snapshot to a selection that does not contain exactly one series")]
+    TagSourcesNeedOneSeries,
     #[error(
         "edit the tags of series {series}, whose retained tag names would become indistinguishable"
     )]

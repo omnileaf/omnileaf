@@ -88,6 +88,19 @@ impl Scanned {
             .id
     }
 
+    fn store(&self) -> Store {
+        let home = self.home.path();
+        Store::new(
+            Database::open(&Config {
+                path: home.join("library.sqlite"),
+                backup_dir: home.join("backups"),
+                mmap_size_bytes: 0,
+            })
+            .unwrap(),
+            FixedClock,
+        )
+    }
+
     async fn listed(&self) -> Vec<LibrarySeries> {
         self.library
             .series(LibraryListing::default(), None)
@@ -235,16 +248,7 @@ async fn removing_an_open_drafts_personal_tag_keeps_a_new_shared_tag_of_the_same
     let scanned = Scanned::with("new-shared-tag", &[(SERIES_01, EVERYONE_IN_ENGLISH)]).await;
     let library = &scanned.library;
     let series = scanned.series_named(SERIES_01).await;
-    let home = scanned.home.path();
-    let store = Store::new(
-        Database::open(&Config {
-            path: home.join("library.sqlite"),
-            backup_dir: home.join("backups"),
-            mmap_size_bytes: 0,
-        })
-        .unwrap(),
-        FixedClock,
-    );
+    let store = scanned.store();
     library
         .label_series(
             vec![series],
@@ -300,6 +304,179 @@ async fn removing_an_open_drafts_personal_tag_keeps_a_new_shared_tag_of_the_same
         ["storms", "shore"]
     );
     assert_eq!(library.tags().await.unwrap()[0].series_count, 0);
+}
+
+#[tokio::test]
+async fn a_duplicate_series_in_a_guarded_save_keeps_a_personal_tag_readded_after_opening() {
+    let scanned = Scanned::with("duplicate-series-tags", &[(SERIES_01, EVERYONE_IN_ENGLISH)]).await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let add_shore = LabelChanges {
+        tags_added: vec!["shore".into()],
+        ..LabelChanges::default()
+    };
+    library
+        .label_series(vec![series], add_shore.clone())
+        .await
+        .unwrap();
+    let opened = library.series_labels(vec![series]).await.unwrap();
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["shore".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    library.label_series(vec![series], add_shore).await.unwrap();
+
+    library
+        .label_series(
+            vec![series, series],
+            LabelChanges {
+                tags_removed: vec!["shore".into(), "storms".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.series_overview(series).await.unwrap().tags,
+        ["shore"]
+    );
+    let reopened = library.series_labels(vec![series, series]).await.unwrap();
+    assert!(reopened.tag_sources.is_some());
+    assert_eq!(reopened.tags[0].holding, 1);
+}
+
+#[tokio::test]
+async fn a_guarded_save_for_distinct_series_rejects_every_change() {
+    let scanned = Scanned::with(
+        "mixed-guarded-series",
+        &[
+            (SERIES_01, EVERYONE_IN_ENGLISH),
+            (SERIES_02, EVERYONE_IN_ENGLISH),
+        ],
+    )
+    .await;
+    let library = &scanned.library;
+    let first = scanned.series_named(SERIES_01).await;
+    let second = scanned.series_named(SERIES_02).await;
+    library
+        .label_series(
+            vec![first, second],
+            LabelChanges {
+                categories_created: vec!["Read later".into()],
+                tags_added: vec!["shore".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let opened = library.series_labels(vec![first]).await.unwrap();
+
+    let saved = library
+        .label_series(
+            vec![first, second],
+            LabelChanges {
+                categories_removed: opened
+                    .categories
+                    .into_iter()
+                    .map(|held| held.category.id)
+                    .collect(),
+                tags_removed: vec!["shore".into()],
+                tags_added: vec!["dunes".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await;
+
+    assert!(matches!(
+        saved,
+        Err(LibraryError::Database(
+            omnileaf_db::Error::TagSourcesNeedOneSeries
+        ))
+    ));
+    let held = library.series_labels(vec![first, second]).await.unwrap();
+    assert_eq!(held.categories[0].holding, 2);
+    assert_eq!(held.tags[0].tag, "shore");
+    assert_eq!(held.tags[0].holding, 2);
+    assert_eq!(held.tags.len(), 1);
+}
+
+async fn put_colliding_tag(store: &Store, series: SeriesId, label: &str, displayed: &str) {
+    let series = series.to_string().parse().unwrap();
+    let label = label.to_owned();
+    let tag = store
+        .write(move |writer| {
+            let tag = writer.create_tag(&label)?;
+            writer.set_tag_members(tag, &[series], true)?;
+            Ok(tag)
+        })
+        .await
+        .unwrap();
+    let displayed = displayed.to_owned();
+    let normal = omnileaf_sync_proto::norm(&displayed);
+    store
+        .database()
+        .write(move |transaction| {
+            transaction.execute(
+                "UPDATE label_tag SET name = ?1, norm_name = ?2 WHERE tag_id = ?3",
+                (&displayed, &normal, tag.as_bytes()),
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn removes_observed_personal_tags_with_the_same_name_and_keeps_an_unseen_membership() {
+    let scanned = Scanned::with(
+        "colliding-personal-tags",
+        &[(SERIES_01, EVERYONE_IN_ENGLISH)],
+    )
+    .await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let store = scanned.store();
+    put_colliding_tag(&store, series, "First fixture label", "Shore").await;
+    put_colliding_tag(&store, series, "Second fixture label", "SHORE").await;
+    let opened = library.series_labels(vec![series]).await.unwrap();
+    assert_eq!(
+        opened
+            .tags
+            .iter()
+            .filter(|held| held.tag.eq_ignore_ascii_case("shore"))
+            .count(),
+        1
+    );
+    put_colliding_tag(&store, series, "Third fixture label", "shore").await;
+
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["shore".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let tags = library.tags().await.unwrap();
+    assert_eq!(
+        tags.iter()
+            .map(|tag| (tag.name.as_str(), tag.series_count))
+            .collect::<Vec<_>>(),
+        [("SHORE", 0), ("Shore", 0), ("shore", 1)]
+    );
 }
 
 #[tokio::test]

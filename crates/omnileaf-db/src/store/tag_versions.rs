@@ -28,7 +28,7 @@ pub(crate) fn metadata_tag_version(
 pub(crate) fn personal_tag_version(
     connection: &Connection,
     series: SeriesId,
-    tag: TagId,
+    (tag, name): (TagId, &str),
 ) -> Result<Option<String>, Error> {
     let profile = current_profile(connection)?;
     let address = Key::from(LabelKey::SeriesTag { series, tag }).address(profile);
@@ -40,5 +40,6 @@ pub(crate) fn personal_tag_version(
     version.update(series.as_bytes());
     version.update(tag.as_bytes());
     version.update(membership.fingerprint().as_bytes());
+    version.update(name.as_bytes());
     Ok(Some(version.finalize().to_hex().to_string()))
 }

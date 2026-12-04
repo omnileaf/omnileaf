@@ -166,8 +166,8 @@ pub fn labels_of_single_series(
     let labels = personal_labels_of_series(connection, series)?;
     let mut personal = BTreeMap::new();
     for (id, name) in &labels {
-        if let Some(version) = personal_tag_version(connection, series, *id)? {
-            personal.insert(norm(name), version);
+        if let Some(version) = personal_tag_version(connection, series, (*id, name))? {
+            personal.insert(id.to_string(), version);
         }
     }
     let tag_sources = TagSources {
@@ -241,7 +241,7 @@ pub fn merge_series_tags(
     ))
 }
 
-fn personal_labels_of_series(
+pub(crate) fn personal_labels_of_series(
     connection: &Connection,
     series: SeriesId,
 ) -> Result<Vec<(TagId, String)>, Error> {

@@ -87,7 +87,7 @@ impl Library {
     }
 
     pub async fn series_labels(&self, series: Vec<SeriesId>) -> Result<SeriesLabels, LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
         let adult_seen = self.adult_seen();
         let held = self
             .store
@@ -109,7 +109,10 @@ impl Library {
         series: Vec<SeriesId>,
         changes: LabelChanges,
     ) -> Result<(), LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
+        if changes.tag_sources.is_some() && series.len() != 1 {
+            return Err(omnileaf_db::Error::TagSourcesNeedOneSeries.into());
+        }
         Ok(self
             .store
             .write(move |writer| {
@@ -129,12 +132,8 @@ impl Library {
                     .map(norm)
                     .collect();
                 if let ([id], Some(sources)) = (series.as_slice(), changes.tag_sources) {
-                    for name in &removed_tags {
-                        if let Some(version) = sources.personal.get(name) {
-                            writer.remove_observed_tag(*id, name, version)?;
-                        }
-                    }
                     if !removed_tags.is_empty() {
+                        writer.remove_observed_tags(*id, &removed_tags, &sources.personal)?;
                         writer.remove_metadata_tags(*id, &removed_tags, &sources.metadata)?;
                     }
                 } else {
@@ -301,6 +300,13 @@ impl Library {
             .await?;
         Ok(carried.into_iter().map(SeriesId).collect())
     }
+}
+
+fn distinct_series(series: Vec<SeriesId>) -> Vec<omnileaf_sync_proto::SeriesId> {
+    let mut ids: Vec<_> = series.into_iter().map(|id| id.0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 fn named(name: &str) -> Option<&str> {
