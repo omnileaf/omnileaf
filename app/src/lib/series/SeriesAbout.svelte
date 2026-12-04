@@ -117,6 +117,7 @@
     coverUrl,
     isWide,
     onMarkAll,
+    onLabel,
     editing,
     underHead,
     heading = $bindable(null),
@@ -129,6 +130,7 @@
     coverUrl: CoverUrl;
     isWide: boolean;
     onMarkAll: (mark: ReadMark) => Promise<void>;
+    onLabel?: (() => void) | undefined;
     editing: DetailEditing;
     underHead?: Snippet | undefined;
     heading?: HTMLHeadingElement | null;
@@ -224,7 +226,7 @@
     </div>
   {/if}
   {#if overview.bookCount > 0}
-    <SeriesActions {overview} {isWide} {onMarkAll} />
+    <SeriesActions {overview} {isWide} {onMarkAll} {onLabel} />
   {/if}
   {#if overview.bookCount > 0 && overview.summary !== null}
     <SeriesSummary summary={overview.summary} />

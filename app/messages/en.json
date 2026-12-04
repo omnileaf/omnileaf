@@ -2520,6 +2520,7 @@
   "edit_details_open_failed": "Couldn’t open the details. Try again.",
   "series_show_the_folder": "Show the folder",
   "series_reading_state": "Reading state: {state}",
+  "series_reading_state_trackers": "Reading state · set with Trackers, coming soon",
   "series_state_unread": "Unread",
   "series_state_reading": "Reading",
   "series_state_read": "Read",

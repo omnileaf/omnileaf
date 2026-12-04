@@ -251,6 +251,9 @@
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
+  const onLabel = $derived(
+    keepsLabels && found !== undefined ? openLabels : undefined,
+  );
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
   $effect(() => {
@@ -345,6 +348,10 @@
       },
       read,
     );
+  }
+
+  function openLabels(): void {
+    isLabelling = true;
   }
 
   function sayLabelsFailed(error: unknown): void {
@@ -548,11 +555,7 @@
       isLoading={shown === undefined}
       bind:height={barHeight}
       onMarkAll={found === undefined ? undefined : markAll}
-      onLabel={keepsLabels && found !== undefined
-        ? () => {
-            isLabelling = true;
-          }
-        : undefined}
+      {onLabel}
       onEditDetails={keepsDetailEdits &&
       holdsBooks &&
       offersNameEditing(screenshotMode.isOn)
@@ -586,6 +589,7 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
+        {onLabel}
         creators={found.overview.creators}
         usesStandIns={screenshotMode.isOn}
         editing={detailEditing(
@@ -747,6 +751,7 @@
     bind:isOpen={isLabelling}
     series={[foundId]}
     from="categories"
+    onApplied={readAgain}
     onFailed={sayLabelsFailed}
   />
 {/if}
