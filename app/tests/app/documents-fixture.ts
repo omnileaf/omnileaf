@@ -8,7 +8,7 @@ interface DocumentsFixture {
   readonly id: string;
   readonly name: string;
   readonly path: string;
-  remove(): Promise<void>;
+  readonly remove: () => Promise<void>;
 }
 
 type FixtureLabel = "Omnileaf E2E" | "Omnileaf Home Test";
