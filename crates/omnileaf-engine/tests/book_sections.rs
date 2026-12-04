@@ -130,7 +130,7 @@ async fn lists_only_the_books_of_the_section_asked_for() {
 }
 
 #[tokio::test]
-async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_volume() {
+async fn sums_up_a_series_by_its_year_sections_and_numbering() {
     let sample = Sample::scan("overview-book-sections", SERIES_04_BOOKS).await;
 
     let overview = sample
@@ -142,8 +142,14 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
 
     let served = serde_json::to_value(overview).unwrap();
     assert_eq!(
-        ["year", "sections", "missingVolumes", "lastVolume"]
-            .map(|field| served.get(field).cloned().unwrap()),
+        [
+            "year",
+            "sections",
+            "numbering",
+            "missingVolumes",
+            "lastVolume"
+        ]
+        .map(|field| served.get(field).cloned().unwrap()),
         [
             json!(2019),
             json!([
@@ -151,6 +157,21 @@ async fn sums_up_a_series_by_its_year_section_counts_missing_volumes_and_last_vo
                 {"section": "chapters", "bookCount": 1, "readCount": 0},
                 {"section": "specials", "bookCount": 1, "readCount": 0},
             ]),
+            json!({
+                "volumes": {
+                    "ranges": [
+                        {"first": 1.0, "last": 1.0},
+                        {"first": 3.0, "last": 3.0},
+                        {"first": 5.0, "last": 6.0},
+                        {"first": 9.5, "last": 9.5},
+                    ],
+                    "moreRanges": 0,
+                },
+                "looseChapters": {
+                    "ranges": [{"first": 20.0, "last": 22.0}],
+                    "moreRanges": 0,
+                },
+            }),
             json!([
                 {"first": 2.0, "last": 2.0},
                 {"first": 4.0, "last": 4.0},

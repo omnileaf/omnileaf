@@ -8,6 +8,7 @@ use specta::Type;
 
 use crate::{
     AdultContent, BookNumber, BookSection, CoverPath, NumberRange, SeriesBook, SeriesId,
+    SeriesNumbering,
     library_folder::root_folder,
     library_layout::folder_name,
     missing_volumes::{last_volume, missing_volumes},
@@ -39,6 +40,8 @@ pub struct SeriesOverview {
     /// The sections holding at least one book, in reading order.
     pub sections: Vec<SeriesSection>,
     pub missing_volumes: Vec<NumberRange>,
+    #[specta(optional)]
+    pub numbering: SeriesNumbering,
     pub volumes_read: Option<VolumesRead>,
     /// Absent when the series holds no volume and no chapter filed inside one.
     pub last_volume: Option<BookNumber>,
@@ -198,6 +201,7 @@ impl SeriesOverview {
             seconds_left,
             sections: Vec::new(),
             missing_volumes: Vec::new(),
+            numbering: SeriesNumbering::default(),
             volumes_read: None,
             last_volume: None,
         }
@@ -249,6 +253,7 @@ impl SeriesOverview {
         Self {
             sections: counted_sections(placed),
             missing_volumes: missing_volumes(placed),
+            numbering: SeriesNumbering::from_placed(placed),
             last_volume: last_volume(placed),
             ..self
         }
@@ -387,17 +392,122 @@ mod tests {
         Numbering::Special { number: None }
     }
 
-    fn volume() -> Numbering {
-        Numbering::Volume {
-            numbers: catalog::Sourced {
-                value: catalog::NumberRange::new(
-                    catalog::BookNumber::from_thousandths(1000),
-                    catalog::BookNumber::from_thousandths(1000),
-                )
-                .unwrap(),
-                source: catalog::ValueSource::FileName,
-            },
+    fn numbers(first: u32, last: u32) -> catalog::Sourced<catalog::NumberRange> {
+        catalog::Sourced {
+            value: catalog::NumberRange::new(
+                catalog::BookNumber::from_thousandths(first),
+                catalog::BookNumber::from_thousandths(last),
+            )
+            .unwrap(),
+            source: catalog::ValueSource::FileName,
         }
+    }
+
+    fn volume_range(first: u32, last: u32) -> Numbering {
+        Numbering::Volume {
+            numbers: numbers(first, last),
+        }
+    }
+
+    fn volume() -> Numbering {
+        volume_range(1000, 1000)
+    }
+
+    #[test]
+    fn reports_numbering_and_missing_volumes_from_the_same_placed_books() {
+        let placed = [
+            volume_range(5000, 6000),
+            Numbering::Chapter {
+                number: Some(numbers(100_000, 100_000)),
+                volume: Some(catalog::Sourced {
+                    value: catalog::BookNumber::from_thousandths(4000),
+                    source: catalog::ValueSource::FolderName,
+                }),
+            },
+            volume_range(1000, 2000),
+            volume_range(3500, 3500),
+            Numbering::Chapter {
+                number: Some(numbers(21_000, 24_000)),
+                volume: None,
+            },
+            Numbering::Chapter {
+                number: Some(numbers(20_000, 22_000)),
+                volume: None,
+            },
+            Numbering::Chapter {
+                number: Some(numbers(24_500, 24_500)),
+                volume: None,
+            },
+            Numbering::Chapter {
+                number: Some(numbers(26_000, 26_000)),
+                volume: None,
+            },
+            chapter(),
+            special(),
+        ];
+        let json = serde_json::to_value(sample_overview().numbered_by(&placed)).unwrap();
+
+        assert_eq!(
+            json["numbering"],
+            serde_json::json!({
+                "volumes": {
+                    "ranges": [
+                        { "first": 1.0, "last": 2.0 },
+                        { "first": 3.5, "last": 3.5 },
+                        { "first": 4.0, "last": 6.0 },
+                    ],
+                    "moreRanges": 0
+                },
+                "looseChapters": {
+                    "ranges": [
+                        { "first": 20.0, "last": 24.0 },
+                        { "first": 24.5, "last": 24.5 },
+                        { "first": 26.0, "last": 26.0 },
+                    ],
+                    "moreRanges": 0
+                }
+            })
+        );
+        assert_eq!(
+            json["missingVolumes"],
+            serde_json::json!([{ "first": 3.0, "last": 3.0 }])
+        );
+        assert_eq!(json["lastVolume"], serde_json::json!(6.0));
+    }
+
+    #[test]
+    fn reports_empty_numbering_for_unplaced_numbers() {
+        let overview = sample_overview().numbered_by(&[chapter(), special()]);
+        let json = serde_json::to_value(overview).unwrap();
+
+        assert_eq!(
+            json["numbering"],
+            serde_json::json!({
+                "volumes": { "ranges": [], "moreRanges": 0 },
+                "looseChapters": { "ranges": [], "moreRanges": 0 }
+            })
+        );
+    }
+
+    #[test]
+    fn limits_the_amount_of_sparse_numbering_sent_for_a_large_series() {
+        let placed: Vec<_> = (1..=2000)
+            .rev()
+            .map(|number| volume_range(number * 2000, number * 2000))
+            .collect();
+        let json = serde_json::to_value(sample_overview().numbered_by(&placed)).unwrap();
+
+        let volumes = &json["numbering"]["volumes"];
+        let ranges: Vec<_> = (1..=12)
+            .map(|number| {
+                let value = f64::from(number * 2);
+                serde_json::json!({ "first": value, "last": value })
+            })
+            .collect();
+        assert_eq!(
+            volumes,
+            &serde_json::json!({ "ranges": ranges, "moreRanges": 1988 })
+        );
     }
 
     #[test]

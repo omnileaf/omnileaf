@@ -87,6 +87,7 @@ mod scan;
 mod scan_target;
 mod series_details;
 mod series_naming;
+mod series_numbering;
 mod series_overview;
 mod series_volume;
 mod side_borders;
@@ -209,6 +210,7 @@ pub use series_details::{
     DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
     SourcedLanguage, SourcedYear,
 };
+pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{
     CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
     SeriesOverview, SeriesSection, VolumesRead,
