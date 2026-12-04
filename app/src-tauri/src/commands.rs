@@ -1933,8 +1933,16 @@ async fn make_omnileaf_the_comic_viewer(app: AppHandle) -> Result<(), IpcError> 
 
 #[tauri::command]
 #[specta::specta]
-async fn screen_reader_is_running() -> bool {
-    screen_reader::is_running().await
+async fn screen_reader_is_running(app: AppHandle) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        screen_reader::is_running(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        screen_reader::is_running().await
+    }
 }
 
 #[tauri::command]

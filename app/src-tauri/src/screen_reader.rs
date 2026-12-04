@@ -1,3 +1,71 @@
+#[cfg(target_os = "android")]
+pub(crate) use android::{is_running, plugin};
+
+#[cfg(target_os = "android")]
+mod android {
+    use std::time::Duration;
+
+    use serde::Deserialize;
+    use tauri::{
+        AppHandle, Manager, Wry,
+        plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
+    };
+
+    const PLUGIN_NAME: &str = "screen-reader";
+    const ANDROID_PACKAGE: &str = "app.omnileaf";
+    const ANDROID_PLUGIN_CLASS: &str = "ScreenReaderPlugin";
+    const READ: &str = "read";
+    const PLUGIN_TIMEOUT: Duration = Duration::from_secs(2);
+
+    struct ScreenReaderPlugin(PluginHandle<Wry>);
+
+    #[derive(Deserialize)]
+    struct ScreenReaderStatus {
+        running: bool,
+    }
+
+    #[derive(Debug, thiserror::Error)]
+    enum ScreenReaderError {
+        #[error("the screen reader plugin is not registered")]
+        NotRegistered,
+        #[error(transparent)]
+        Plugin(#[from] PluginInvokeError),
+        #[error("Android took too long to report the screen reader state")]
+        TimedOut,
+    }
+
+    pub(crate) fn plugin() -> TauriPlugin<Wry> {
+        Builder::new(PLUGIN_NAME)
+            .setup(|app, api| {
+                let handle = api.register_android_plugin(ANDROID_PACKAGE, ANDROID_PLUGIN_CLASS)?;
+                app.manage(ScreenReaderPlugin(handle));
+                Ok(())
+            })
+            .build()
+    }
+
+    pub(crate) async fn is_running(app: &AppHandle) -> bool {
+        match read(app).await {
+            Ok(status) => status.running,
+            Err(error) => {
+                tracing::debug!(%error, "read whether Android's screen reader is on");
+                false
+            }
+        }
+    }
+
+    async fn read(app: &AppHandle) -> Result<ScreenReaderStatus, ScreenReaderError> {
+        let plugin = app
+            .try_state::<ScreenReaderPlugin>()
+            .ok_or(ScreenReaderError::NotRegistered)?;
+        Ok(
+            tokio::time::timeout(PLUGIN_TIMEOUT, plugin.0.run_mobile_plugin_async(READ, ()))
+                .await
+                .map_err(|_elapsed| ScreenReaderError::TimedOut)??,
+        )
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod atspi {
     use zbus::connection;
@@ -133,11 +201,14 @@ pub(crate) async fn is_running() -> bool {
     objc2_ui_kit::UIAccessibilityIsVoiceOverRunning()
 }
 
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos", target_os = "ios")))]
-#[expect(
-    clippy::unused_async,
-    reason = "Android does not report a screen reader to Rust yet"
-)]
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "linux",
+    windows,
+    target_os = "macos",
+    target_os = "ios"
+)))]
+#[expect(clippy::unused_async, reason = "no platform probe is available")]
 pub(crate) async fn is_running() -> bool {
     false
 }
