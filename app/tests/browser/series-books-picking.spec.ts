@@ -405,7 +405,11 @@ test.describe(
       await expect(
         bar.getByRole("heading", { level: 2, name: "1 selected" }),
       ).toBeVisible();
-      await bar.getByRole("button", { name: "Clear the selection" }).click();
+      const clear = bar.getByRole("button", { name: "Clear the selection" });
+      await clear.hover();
+      await page.mouse.down();
+      await expect(clear).toHaveCSS("background-image", "none");
+      await page.mouse.up();
       await expect(bookCheckbox(page, 1)).toHaveCount(0);
     });
 

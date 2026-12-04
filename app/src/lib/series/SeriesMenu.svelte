@@ -23,7 +23,11 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { MarkAllWords } from "./mark-all-words.ts";
-  import { type BarPlacement, menuChip } from "./series-chip.ts";
+  import {
+    ANDROID_TOP_BAR_PRESS,
+    type BarPlacement,
+    menuChip,
+  } from "./series-chip.ts";
   import { showsTopBarTouchPress } from "./top-bar-press.ts";
 
   const ICON_SIZE = 20;
@@ -75,7 +79,10 @@
         {@attach isAndroidPhone && showsTopBarTouchPress}
         look="icon"
         aria-label={m.series_book_more({ title })}
-        class={menuChip(platform, width.current, placement)}
+        class={[
+          menuChip(platform, width.current, placement),
+          isAndroidPhone && ANDROID_TOP_BAR_PRESS[placement],
+        ]}
       >
         {#if isAndroidPhone}
           <Icon name="ellipsis" />

@@ -25,7 +25,12 @@
     type MarkAllWords,
     SERIES_MARK_ALL_WORDS,
   } from "./mark-all-words.ts";
-  import { backChip, type BarPlacement, menuChip } from "./series-chip.ts";
+  import {
+    ANDROID_TOP_BAR_PRESS,
+    backChip,
+    type BarPlacement,
+    menuChip,
+  } from "./series-chip.ts";
   import SeriesMenu from "./SeriesMenu.svelte";
   import { showsTopBarTouchPress } from "./top-bar-press.ts";
 
@@ -109,6 +114,7 @@
     class={cn(
       "flex items-center justify-center gap-2xs rounded-full",
       backChip(platform, width.current, placement),
+      isAndroidPhone && ANDROID_TOP_BAR_PRESS[placement],
       !isNative && "ios:ps-sm ios:pe-md ios:inline-auto",
     )}
   >
