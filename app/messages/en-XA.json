@@ -2229,6 +2229,22 @@
       }
     }
   ],
+  "series_book_just_read": "⟦Ĵûšţ ŕéáð····⟧",
+  "series_book_read_just_now": "⟦Ŕéáð ĵûšţ ñöŵ······⟧",
+  "series_book_read_just_now_pages": [
+    {
+      "declarations": [
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝé···············⟧",
+        "pagesPlural=other": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝéš················⟧"
+      }
+    }
+  ],
   "series_book_unread_pages": [
     {
       "declarations": [

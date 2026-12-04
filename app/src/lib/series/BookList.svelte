@@ -73,6 +73,8 @@
   const FITTED_WIDEST_SHARE = 0.5;
   const RUN_HEADING = `ps-native-row-start pbs-lg pbe-sm ${ANDROID_SUBHEADING}`;
 
+  const JUST_READ_ROW = "bg-native-row-current text-native-on-row-current";
+
   type SwipeOpening = "capsule" | "fitted" | "fixed";
 
   interface PhoneList {
@@ -120,6 +122,7 @@
   let {
     phone: phonePlatform,
     books,
+    justRead,
     rows,
     seriesTitle,
     hasTwoLineTitles,
@@ -139,6 +142,7 @@
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
+    justRead?: BookId | undefined;
     rows: BookRows;
     seriesTitle: string;
     hasTwoLineTitles: boolean;
@@ -412,11 +416,15 @@
 
 {#snippet row(book: SeriesBook)}
   {@const isPicked = selection.has(book.id)}
+  {@const isJustRead =
+    phonePlatform === "android" &&
+    book.id === justRead &&
+    book.reading.state === "read"}
   {#if selection.isSelecting && phone !== undefined}
     <Item
       look="row"
       data-picked={isPicked || undefined}
-      class={["cursor-pointer", phone.pickedRow]}
+      class={["cursor-pointer", phone.pickedRow, isJustRead && JUST_READ_ROW]}
     >
       {#snippet child({ props })}
         <label
@@ -446,6 +454,7 @@
           </span>
           <PhoneBookRowText
             {book}
+            {isJustRead}
             progress={phone.pickingProgress}
             hasTwoLineTitle={hasTwoLineTitles}
           />
@@ -596,7 +605,9 @@
           "relative flex touch-pan-y items-center select-none",
           phone === undefined
             ? "gap-xs bg-card py-sm ps-md pe-2xs min-block-book-row"
-            : phone.surface,
+            : isJustRead
+              ? JUST_READ_ROW
+              : phone.surface,
           isCapsule && "rounded-full",
           !swipe.isDragging &&
             "motion-safe:transition-transform motion-safe:duration-slide",
@@ -695,6 +706,7 @@
                 >
                   <PhoneBookRowText
                     {book}
+                    {isJustRead}
                     progress={phone.progress}
                     hasTwoLineTitle={hasTwoLineTitles}
                   />
@@ -709,6 +721,7 @@
                 >
                   <PhoneBookRowText
                     {book}
+                    {isJustRead}
                     progress={phone.progress}
                     hasTwoLineTitle={hasTwoLineTitles}
                     isNotConnected

@@ -3,7 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { goto, invalidate } from "$app/navigation";
+  import { afterNavigate, goto, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import {
@@ -63,6 +63,10 @@
     countedByVolumes,
     SERIES_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
+  import {
+    finishedReading,
+    type FinishedReading,
+  } from "#lib/reader/finished-reading.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -286,6 +290,30 @@
     void invalidate(SERIES_OVERVIEW);
     void books?.load();
   }
+
+  let finished = $state<FinishedReading>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      finished = finishedReading.get(complete);
+      finishedReading.delete(complete);
+    }
+  });
+
+  $effect(() => {
+    const reading = finished;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
+    }
+    let isHere = true;
+    void reading.reported.then(() => {
+      if (isHere) {
+        readAgain();
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
 
   const bookCommands = seriesBookCommands({
     listName: () => `series ${data.id}`,
@@ -636,6 +664,7 @@
                 {:else if books?.list.kind === "loaded"}
                   <SeriesBooks
                     books={loadedBooks}
+                    justRead={finished?.book}
                     {sections}
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)

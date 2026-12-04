@@ -39,6 +39,10 @@ export class ReadingReport {
     }
   }
 
+  get settled(): Promise<void> {
+    return this.#heard;
+  }
+
   close(): void {
     if (this.#isClosed) {
       return;

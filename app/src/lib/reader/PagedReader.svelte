@@ -5,7 +5,7 @@
   import { on } from "svelte/events";
   import { SvelteSet } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -29,6 +29,7 @@
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -1341,6 +1342,27 @@
   const pageReached = $derived(
     spread.includes(pageCount - 1) ? pageCount - 1 : turner.shown,
   );
+
+  const wasRead = untrack(() => book.reading.state === "read");
+
+  onNavigate(({ to, complete, shallow }) => {
+    if (
+      !shallow &&
+      platform === "android" &&
+      book.isInLibrary &&
+      !wasRead &&
+      pageReached === pageCount - 1 &&
+      to?.url.pathname === seriesHref
+    ) {
+      finishedReading.set(complete, {
+        book: book.id,
+        reported: complete.then(
+          () => report.settled,
+          () => undefined,
+        ),
+      });
+    }
+  });
 
   $effect(() => {
     report.show(pageReached);
