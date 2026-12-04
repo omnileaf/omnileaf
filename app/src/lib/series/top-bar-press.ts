@@ -3,11 +3,10 @@ import { on } from "svelte/events";
 
 const HELD_PRESS = "data-held-press";
 
+/** Android touch input can leave :active unset while a menu trigger waits for pointerup. */
 export const showsTopBarTouchPress: Attachment<HTMLElement> = (control) => {
   let heldPointer: number | undefined;
 
-  // Touch does not reliably set :active, and the menu trigger prevents
-  // pointerdown's default action before opening the menu on pointerup.
   const start = on(control, "pointerdown", (event) => {
     if (event.pointerType === "touch" && event.isPrimary) {
       heldPointer = event.pointerId;
