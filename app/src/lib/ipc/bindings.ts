@@ -67,6 +67,7 @@ export const commands = {
 	keepsDetailEdits: () => __TAURI_INVOKE<boolean>("keeps_detail_edits"),
 	seriesDetails: (series: string & { readonly __brand: "SeriesId" }) => typedError<SeriesDetails, IpcError>(__TAURI_INVOKE("series_details", { series })),
 	editSeriesDetails: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits) => typedError<null, IpcError>(__TAURI_INVOKE("edit_series_details", { series, edits })),
+	editSeriesDetailsUndoable: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits, fields: DetailField[]) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("edit_series_details_undoable", { series, edits, fields })),
 	libraryTags: () => typedError<LibraryTag[], IpcError>(__TAURI_INVOKE("library_tags")),
 	renameLibraryTag: (tag: string, to: string) => typedError<null, IpcError>(__TAURI_INVOKE("rename_library_tag", { tag, to })),
 	renameLibraryTagUndoable: (tag: string, to: string) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("rename_library_tag_undoable", { tag, to })),
@@ -487,6 +488,8 @@ export type DetailEdits = {
 	isMarkedAdult: boolean,
 };
 
+export type DetailField = "title" | "people" | "tags" | "summary" | "adultMark";
+
 export type DropMode = 
 /**  Opens the first file or folder without adding it. */
 "readNow" | 
@@ -693,6 +696,12 @@ export type LabelChanges = {
 	categoriesCreated: string[],
 	tagsAdded: string[],
 	tagsRemoved: string[],
+	tagSources?: LabelTagSources | null,
+};
+
+export type LabelTagSources = {
+	metadata: string,
+	personal: { [key in string]: string },
 };
 
 export type LastSeen = { kind: "firstInstall" } | { kind: "notRecorded" } | { kind: "version"; version: string };
@@ -1114,6 +1123,7 @@ export type SeriesLabels = {
 	categories: CategoryHeld[],
 	tags: TagHeld[],
 	suggestedTags: string[],
+	tagSources?: LabelTagSources | null,
 };
 
 export type SeriesNeighbour = {
