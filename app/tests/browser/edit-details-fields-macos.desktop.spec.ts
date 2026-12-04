@@ -70,7 +70,7 @@ const BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
-  editSeriesDetailsUndoable: (_, edits) => {
+  editSeriesDetailsUndoable: (_, { edits }) => {
     sent = [...sent, edits.isMarkedAdult];
     return null;
   },

@@ -198,8 +198,13 @@ impl Writer<'_> {
     }
 
     #[must_use]
+    pub const fn undo_profile(&self) -> ProfileId {
+        self.local.profile()
+    }
+
+    #[must_use]
     pub fn is_in_undo_profile(&self, undo: &LibraryUndo) -> bool {
-        self.local.profile() == undo.profile
+        self.undo_profile() == undo.profile
     }
 
     #[tracing::instrument(skip_all)]

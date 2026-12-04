@@ -20,6 +20,7 @@ import {
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 type WireEdits = Parameters<FakeBackend["editSeriesDetails"]>[1];
+type WireSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
 
 const FILE_TITLE = SERIES_TITLE;
 const TYPED_TITLE = "The Harbour Gate";
@@ -63,6 +64,7 @@ const LISTED_SERIES = {
 
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
+let submissions: WireSubmission[] = [];
 let undoDetails: (() => void) | undefined;
 let shelf = new FakeShelf([
   { state: "notStarted" },
@@ -99,7 +101,14 @@ const EDITING_BACKEND: FakeBackend = {
     };
     return null;
   },
-  editSeriesDetailsUndoable: (_, edits, fields) => {
+  editSeriesDetailsUndoable: (_, submission) => {
+    const previous = submissions.at(-1);
+    submissions.push(submission);
+    if (previous?.revision === submission.revision) {
+      expect(submission).toEqual(previous);
+      return 1;
+    }
+    const { edits, fields } = submission;
     sent = [...sent, edits];
     const before = details;
     if (fields.includes("title")) {
@@ -133,6 +142,7 @@ test.use({ backend: EDITING_BACKEND });
 test.beforeEach(() => {
   details = FROM_FILES;
   sent = [];
+  submissions = [];
   undoDetails = undefined;
   shelf = new FakeShelf([
     { state: "notStarted" },
@@ -354,6 +364,68 @@ test("keeps a tag removed after saving a title when undoing the title", async ({
 
   await expect.poll(() => details.title.edited).toBeNull();
   expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test.describe("a details save whose first reply is lost", () => {
+  test.use({
+    backend: {
+      ...EDITING_BACKEND,
+      editSeriesDetailsUndoable: (id, submission) => {
+        const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+        return submissions.length === 1 ? new Promise(() => undefined) : saved;
+      },
+    },
+  });
+
+  test("retries the committed save and keeps a later title", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const shown = await openEditor(page);
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => details.title.edited).toBe(TYPED_TITLE);
+
+    details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
+    await page.clock.fastForward(6_000);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toBeVisible();
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 1]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("saves a changed draft as a new submission after a lost reply", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => details.title.edited).toBe(TYPED_TITLE);
+
+    await page.clock.fastForward(6_000);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toBeVisible();
+    await title.fill(LONG_TITLE);
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 2]);
+    expect(sent).toHaveLength(2);
+  });
 });
 
 test("puts the title back to the file's, with Undo", async ({ page }) => {

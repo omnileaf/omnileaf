@@ -41,6 +41,7 @@ const SHOWN_ON_FAILURE = {
   bookmarksNotKept: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
+  detailSubmissionUnavailable: FAILED,
   reportNotSaved: FAILED,
   relayUnreachable: FAILED,
   relayRateLimited: FAILED,

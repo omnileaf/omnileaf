@@ -1,10 +1,17 @@
 import { CircleCheck } from "@lucide/svelte";
 
-import { commands, type SeriesDetails } from "#lib/ipc/bindings.ts";
+import {
+  commands,
+  type DetailSubmission,
+  type SeriesDetails,
+} from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { noticeFailure, noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
-import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
+import {
+  offerLibraryUndo,
+  replyWithinWindow,
+} from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import {
@@ -19,7 +26,13 @@ export interface DetailsBeingEdited {
   readonly details: SeriesDetails;
   readonly countsAgeRatings: boolean;
   readonly opened: DetailDraft;
+  readonly editor: DetailSubmission["editor"];
   draft: DetailDraft;
+  saving: boolean;
+  submission?: {
+    readonly fingerprint: string;
+    readonly request: DetailSubmission;
+  };
 }
 
 export type DetailsRead =
@@ -27,18 +40,24 @@ export type DetailsRead =
   | { readonly kind: "failed"; readonly error: unknown };
 
 export async function detailsToEdit(id: SeriesId): Promise<DetailsRead> {
-  const [read, adultContent] = await Promise.all([
+  const [read, adultContent, editor] = await Promise.all([
     commands.seriesDetails(id),
     commands.libraryAdultContent(),
+    commands.beginDetailEdit(id),
   ]);
   if (read.status !== "ok") {
     return { kind: "failed", error: read.error };
+  }
+  if (editor.status !== "ok") {
+    return { kind: "failed", error: editor.error };
   }
   const opened = draftOf(read.data);
   return {
     kind: "read",
     editing: {
       details: read.data,
+      editor: editor.data,
+      saving: false,
       countsAgeRatings: (adultContent.status === "ok"
         ? adultContent.data
         : NEW_ADULT_CONTENT
@@ -54,11 +73,30 @@ export async function saveDetails(
   editing: DetailsBeingEdited,
   notices: Notices,
 ): Promise<boolean> {
-  const saved = await commands.editSeriesDetailsUndoable(
-    id,
-    editsOf(editing.details, editing.draft),
-    changesBetween(editing.opened, editing.draft),
-  );
+  if (editing.saving) {
+    return false;
+  }
+  const draft = editing.draft;
+  const edits = editsOf(editing.details, draft);
+  const fields = changesBetween(editing.opened, draft);
+  const fingerprint = JSON.stringify({ edits, fields });
+  if (editing.submission?.fingerprint !== fingerprint) {
+    editing.submission = {
+      fingerprint,
+      request: {
+        editor: editing.editor,
+        revision: (editing.submission?.request.revision ?? 0) + 1,
+        edits,
+        fields,
+      },
+    };
+  }
+
+  const saved = await sendSubmission(id, editing, editing.submission.request);
+  if (saved === undefined) {
+    noticeFailure(notices, m.edit_details_save_failed());
+    return false;
+  }
   if (saved.status === "error") {
     noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
     return false;
@@ -72,5 +110,22 @@ export async function saveDetails(
   } else {
     offerLibraryUndo(notices, notice, saved.data);
   }
-  return true;
+  return changesBetween(draft, editing.draft).length === 0;
+}
+
+async function sendSubmission(
+  id: SeriesId,
+  editing: DetailsBeingEdited,
+  request: DetailSubmission,
+): Promise<
+  Awaited<ReturnType<typeof commands.editSeriesDetailsUndoable>> | undefined
+> {
+  editing.saving = true;
+  try {
+    return await replyWithinWindow(() =>
+      commands.editSeriesDetailsUndoable(id, request),
+    );
+  } finally {
+    editing.saving = false;
+  }
 }

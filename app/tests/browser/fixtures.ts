@@ -191,6 +191,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the library keeps no edits to series details yet",
     });
   },
+  beginDetailEdit: () => 1,
   editSeriesDetailsUndoable: () => {
     throw new CommandFailure({
       code: "detailsNotKept",

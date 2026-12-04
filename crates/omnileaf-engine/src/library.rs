@@ -216,6 +216,8 @@ pub enum LibraryError {
     FolderNotFound { id: FolderId },
     #[error("series {id} isn't in the library")]
     SeriesNotFound { id: SeriesId },
+    #[error("save a detail submission whose editor or revision is no longer available")]
+    DetailSubmissionUnavailable,
     #[error("book {id} isn't in the library")]
     BookNotFound { id: BookId },
     #[error("hide the files like book {id}, whose type the library reads")]

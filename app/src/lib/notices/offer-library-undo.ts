@@ -10,7 +10,7 @@ type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
 const REPLY_WINDOW_MS = 5_000;
 const DISMISS_ATTEMPTS = 3;
 
-async function replyWithinWindow<T>(
+export async function replyWithinWindow<T>(
   request: () => Promise<T>,
 ): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;

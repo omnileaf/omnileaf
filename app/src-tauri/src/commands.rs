@@ -6,20 +6,20 @@ use omnileaf_engine::BuildProfile;
 use omnileaf_engine::{
     AdultContent, AppInfo, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace,
     BookSessions, BooksRemoval, CategoryId, CategoryRename, ChapterCursor, ChapterHitPage,
-    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEdits, DetailField,
-    DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType, FolderCursor,
-    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
-    FolderScan, FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage,
-    HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory,
-    LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab,
-    LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, LocalDay, MissingFolder,
-    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
-    ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ResourceRouter, ResultKept, RootLocator,
-    SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
-    ShownOnDisk, SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
-    WhatsNewNotice, WriterCursor, WriterPage,
+    ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEditId, DetailEdits,
+    DetailSubmission, DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType,
+    FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage,
+    FolderRescan, FolderScan, FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf,
+    HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library,
+    LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing,
+    LibrarySearch, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView,
+    LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview,
+    ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest,
+    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
+    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
+    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
+    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse,
+    UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -124,6 +124,7 @@ macro_rules! app_commands {
             keeps_detail_edits,
             series_details,
             edit_series_details,
+            begin_detail_edit,
             edit_series_details_undoable,
             library_tags,
             rename_library_tag,
@@ -831,14 +832,22 @@ async fn edit_series_details(
 
 #[tauri::command]
 #[specta::specta]
+async fn begin_detail_edit(
+    library: State<'_, Library>,
+    series: SeriesId,
+) -> Result<DetailEditId, IpcError> {
+    Ok(library.begin_detail_edit(series).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn edit_series_details_undoable(
     library: State<'_, Library>,
     series: SeriesId,
-    edits: DetailEdits,
-    fields: Vec<DetailField>,
+    submission: DetailSubmission,
 ) -> Result<Option<LibraryUndoId>, IpcError> {
     Ok(library
-        .edit_series_details_undoable(series, edits, fields)
+        .edit_series_details_undoable(series, submission)
         .await?)
 }
 

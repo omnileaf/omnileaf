@@ -39,6 +39,7 @@ pub(crate) enum IpcErrorCode {
     )]
     DevelopmentBuildOnly,
     SeriesNotFound,
+    DetailSubmissionUnavailable,
     SearchTooLong,
     CursorForAnotherList,
     BookNotFound,
@@ -225,6 +226,10 @@ impl From<LibraryError> for IpcError {
             LibraryError::SeriesNotFound { .. } => (
                 IpcErrorCode::SeriesNotFound,
                 "that series isn't in the library",
+            ),
+            LibraryError::DetailSubmissionUnavailable => (
+                IpcErrorCode::DetailSubmissionUnavailable,
+                "that details submission is no longer available",
             ),
             LibraryError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
