@@ -157,6 +157,14 @@ function tileOf(root: HTMLElement, state: "true" | "false"): HTMLElement {
   return tile;
 }
 
+function coverOfBox(tile: HTMLElement): HTMLElement {
+  const cover = tile.querySelector<HTMLElement>(".aspect-cover");
+  if (cover === null) {
+    throw new Error("the tile drew no cover");
+  }
+  return cover;
+}
+
 function coverOf(tile: HTMLElement): HTMLElement {
   const cover = tile.querySelector("img")?.parentElement;
   if (!(cover instanceof HTMLElement)) {
@@ -546,6 +554,49 @@ test("dims a chosen Android cover's picture to 76% over the accent", async () =>
 
   expect(picture === null ? "" : getComputedStyle(picture).opacity).toBe(
     "0.76",
+  );
+  expect(getComputedStyle(cover).backgroundColor).toBe(CLEAR);
+});
+
+test("dims a chosen Android cover with no picture to 76% of its ground over the accent", async () => {
+  mockIPC(() => ({
+    series: [
+      {
+        id: "0190a3e4-0000-8000-8000-000000000001",
+        title: ONE_LINE,
+        bookCount: 1,
+        unreadCount: 1,
+        cover: null,
+        language: null,
+        hasDownloads: false,
+        isConnected: true,
+      },
+    ],
+    next: null,
+  }));
+  const listed = await commands.librarySeries(null, NEW_LIBRARY_LISTING);
+  if (listed.status !== "ok") {
+    throw new Error("the backend listed no series");
+  }
+  const [only] = listed.data.series;
+  const selection = new Selection<SeriesId>();
+  selection.begin(only?.id);
+  const screen = await render(SelectingCoversHarness, {
+    selection,
+    series: listed.data.series,
+    isComplete: true,
+    coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
+    view: DEFAULT_LIBRARY_VIEW,
+    usesStandIns: false,
+  });
+  await chosenCount(screen.container, 1);
+  const cover = coverOfBox(tileOf(screen.container, "true"));
+
+  expect(getComputedStyle(cover).backgroundColor).toBe(
+    resolvedColour(
+      "color-mix(in oklab, var(--color-chip) 76%, transparent)",
+      "backgroundColor",
+    ),
   );
 });
 
