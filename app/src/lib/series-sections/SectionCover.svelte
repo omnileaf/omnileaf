@@ -44,7 +44,7 @@
   const isPicked = $derived(selection?.has(book.id) === true);
 </script>
 
-<div data-pick-key={book.id}>
+<div data-pick-key={book.id} class={look.cell}>
   <PickableLink
     id={book.id}
     href={resolve("/read/[book]", { book: book.id })}

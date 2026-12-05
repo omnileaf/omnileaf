@@ -17,6 +17,13 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { Selection } from "#lib/page/selection.svelte.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 
+import {
+  boxesUnder,
+  COVER_INSIDE_TILE,
+  FRAME_BELOW_TILE,
+  FRAME_BESIDE_TILE,
+  frameOf,
+} from "../../../tests/components/picked-frame";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { CoverPath } from "./cover-url";
@@ -28,7 +35,6 @@ const LIGHT_ACCENT = "rgb(50, 106, 77)";
 const LIGHT_ON_ACCENT = "rgb(230, 255, 237)";
 const DARK_ACCENT = "rgb(120, 217, 159)";
 const CLEAR = "rgba(0, 0, 0, 0)";
-const FRAME_INSET_PX = 4;
 const FRAME_CORNER = "8px";
 const SUBPIXEL = 0.5;
 
@@ -128,17 +134,6 @@ async function choosing(
   return (await choosingIn(display, { onCovers })).root;
 }
 
-function frameOf(tile: HTMLElement): DOMRect {
-  const frame = getComputedStyle(tile, "::before");
-  const box = tile.getBoundingClientRect();
-  return new DOMRect(
-    box.left + Number.parseFloat(frame.left),
-    box.top + Number.parseFloat(frame.top),
-    Number.parseFloat(frame.width),
-    Number.parseFloat(frame.height),
-  );
-}
-
 function tilesIn(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>("[aria-checked]")];
 }
@@ -178,6 +173,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   clearMocks();
+  document.documentElement.style.removeProperty("--system-font-scale");
+  document.documentElement.style.removeProperty("font-size");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -194,28 +191,106 @@ test.each<LibraryDisplay>(["grid", "compact", "covers", "list"])(
   },
 );
 
-test("fills a chosen Android tile's own box with the accent and draws its cover 4px inside it", async () => {
-  const tile = tileOf(await choosing("grid"), "true");
+/** How many pixels one CSS pixel of the spacing scale takes at the page's text size. */
+function remScale(): number {
+  return (
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
+  );
+}
+
+function zoomText(scale: number): void {
+  const root = document.documentElement.style;
+  root.setProperty("--system-font-scale", String(scale));
+  root.fontSize = `${String(scale * 100)}%`;
+}
+
+function linesOf(title: Element | null | undefined): number {
+  if (!(title instanceof HTMLElement)) {
+    return 0;
+  }
+  return Math.round(
+    title.getBoundingClientRect().height /
+      Number.parseFloat(getComputedStyle(title).lineHeight),
+  );
+}
+
+async function chosenCount(root: HTMLElement, count: number): Promise<void> {
+  await vi.waitFor(() => {
+    if (root.querySelectorAll('[aria-checked="true"]').length !== count) {
+      throw new Error("the series are not chosen yet");
+    }
+  });
+}
+
+const TEXT_SCALES = [1, 1.3, 2] as const;
+const HALF_A_PIXEL = 0.5;
+
+test.each<[LibraryDisplay, boolean, number]>([
+  ["grid", true, 3],
+  ["grid", false, 3],
+  ["grid", true, 2],
+  ["grid", true, 4],
+  ["compact", true, 3],
+  ["compact", false, 3],
+])(
+  "frames a chosen Android %s tile (stacks %s, %i a row) 2px past it at the sides and top, its cover 2px inside",
+  async (display, stacks, perRow) => {
+    const { root } = await choosingIn(display, {
+      titles: [ONE_LINE, TWO_LINES],
+      stacks,
+      perRow,
+    });
+    const chosen = tileOf(root, "true");
+    const frame = frameOf(chosen);
+    const link = chosen.getBoundingClientRect();
+    const cover = coverOf(chosen).getBoundingClientRect();
+    const beside = coverOf(tileOf(root, "false")).getBoundingClientRect();
+    const below = FRAME_BELOW_TILE;
+    const fill = getComputedStyle(chosen, "::before");
+
+    expect([fill.backgroundColor, fill.borderTopLeftRadius]).toEqual([
+      LIGHT_ACCENT,
+      FRAME_CORNER,
+    ]);
+
+    expect(
+      [
+        link.left - frame.left,
+        frame.right - link.right,
+        beside.top - frame.top,
+        frame.bottom - link.bottom,
+      ].map(Math.round),
+    ).toEqual([FRAME_BESIDE_TILE, FRAME_BESIDE_TILE, FRAME_BESIDE_TILE, below]);
+    expect(
+      [
+        cover.left - link.left,
+        link.right - cover.right,
+        cover.top - beside.top,
+      ].map(Math.round),
+    ).toEqual([COVER_INSIDE_TILE, COVER_INSIDE_TILE, COVER_INSIDE_TILE]);
+  },
+);
+
+test("rings a chosen compact Android cover evenly when no progress bar is under it", async () => {
+  const tile = tileOf(
+    await choosing("compact", {
+      ...DEFAULT_LIBRARY_VIEW.onCovers,
+      showsReadingProgress: false,
+    }),
+    "true",
+  );
   const frame = frameOf(tile);
   const cover = coverOf(tile).getBoundingClientRect();
-  const tileBox = tile.getBoundingClientRect();
+  const ring = 2 * COVER_INSIDE_TILE;
 
-  expect(getComputedStyle(tile, "::before").backgroundColor).toBe(LIGHT_ACCENT);
-  expect(getComputedStyle(tile, "::before").borderTopLeftRadius).toBe(
-    FRAME_CORNER,
-  );
-  expect(
-    [frame.left, frame.top, frame.right, frame.bottom].map(Math.round),
-  ).toEqual(
-    [tileBox.left, tileBox.top, tileBox.right, tileBox.bottom].map(Math.round),
-  );
   expect(
     [
       cover.left - frame.left,
       frame.right - cover.right,
       cover.top - frame.top,
+      frame.bottom - cover.bottom,
     ].map(Math.round),
-  ).toEqual([FRAME_INSET_PX, FRAME_INSET_PX, FRAME_INSET_PX]);
+  ).toEqual([ring, ring, ring, ring]);
 });
 
 test("keeps a chosen Android cover's 2:3 shape", async () => {
@@ -225,161 +300,193 @@ test("keeps a chosen Android cover's 2:3 shape", async () => {
   expect(height / width).toBeCloseTo(3 / 2, 1);
 });
 
-test("leaves the grid's own column gap between two chosen Android neighbours, and its row gap between two chosen in one column", async () => {
+test.each(TEXT_SCALES)(
+  "leaves the column gap less 4px between chosen Android neighbours, and the row gap less 6px down, at %sx text",
+  async (scale) => {
+    zoomText(scale);
+    const { root } = await choosingIn("grid", {
+      titles: ["Harbour Lights", "Salt Roads", "Tide", "Gulls"],
+      picks: [0, 1, 3],
+      stacks: false,
+      perRow: 3,
+    });
+    const grid = gridOf(root);
+    const [first, second, , below] = tilesIn(root).map(frameOf);
+    const rem = remScale();
+
+    expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
+      Math.round(
+        Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE * rem,
+      ),
+    );
+    expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
+      Math.round(
+        Number.parseFloat(grid.rowGap) -
+          (FRAME_BESIDE_TILE + FRAME_BELOW_TILE) * rem,
+      ),
+    );
+    expect(
+      Math.round((second?.left ?? 0) - (first?.right ?? 0)),
+    ).toBeGreaterThan(0);
+    expect(
+      Math.round((below?.top ?? 0) - (first?.bottom ?? 0)),
+    ).toBeGreaterThan(0);
+  },
+);
+
+test("adds the stack's room to the gap below a chosen Android frame when covers stack", async () => {
   const { root } = await choosingIn("grid", {
     titles: ["Harbour Lights", "Salt Roads", "Tide", "Gulls"],
-    picks: [0, 1, 3],
+    picks: [0, 3],
+    stacks: true,
+    perRow: 3,
   });
   const grid = gridOf(root);
-  const [first, second, , below] = tilesIn(root).map(frameOf);
+  const [first, , , below] = tilesIn(root);
+  const room =
+    coverOf(tileOf(root, "false")).getBoundingClientRect().top -
+    tileOf(root, "false").getBoundingClientRect().top;
 
-  expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
-    Number.parseFloat(grid.columnGap),
-  );
-  expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
-    Number.parseFloat(grid.rowGap),
-  );
-});
-
-test("ends every chosen Android frame in a row on one line, with one-line and two-line titles", async () => {
-  const { root } = await choosingIn("grid", {
-    titles: [ONE_LINE, TWO_LINES, ONE_LINE],
-    picks: [0, 1, 2],
-  });
-  const title = tilesIn(root)[1]?.querySelector("p");
-  const lines =
-    title === null || title === undefined
-      ? 0
-      : Math.round(
-          title.getBoundingClientRect().height /
-            Number.parseFloat(getComputedStyle(title).lineHeight),
-        );
-
-  expect(lines).toBe(2);
   expect(
-    new Set(tilesIn(root).map((tile) => Math.round(frameOf(tile).bottom))).size,
-  ).toBe(1);
+    Math.round(
+      (below === undefined ? 0 : frameOf(below).top) -
+        (first === undefined ? 0 : frameOf(first).bottom),
+    ),
+  ).toBe(
+    Math.round(
+      Number.parseFloat(grid.rowGap) +
+        room -
+        FRAME_BESIDE_TILE -
+        FRAME_BELOW_TILE,
+    ),
+  );
 });
 
-test("sets a chosen Android tile's title, progress and count 4px inside its frame", async () => {
-  const { root } = await choosingIn("grid", {
-    titles: [ONE_LINE, TWO_LINES],
-    picks: [0, 1],
-    onCovers: WITH_COUNTS,
-  });
-
-  for (const tile of tilesIn(root)) {
-    const frame = frameOf(tile);
-    const parts = [
-      ...tile.querySelectorAll("p"),
-      ...tile.querySelectorAll('[role="progressbar"]'),
-    ].map((part) => {
-      const box = part.getBoundingClientRect();
-      const style = getComputedStyle(part);
-      return {
-        left: box.left + Number.parseFloat(style.paddingLeft),
-        right: box.right - Number.parseFloat(style.paddingRight),
-        bottom: box.bottom - Number.parseFloat(style.paddingBottom),
-      };
-    });
-    const last = Math.max(...parts.map((part) => part.bottom));
-
-    expect(parts.length).toBeGreaterThan(2);
-    for (const part of parts) {
-      expect(Math.round(part.left - frame.left)).toBe(FRAME_INSET_PX);
-      expect(Math.round(frame.right - part.right)).toBe(FRAME_INSET_PX);
-    }
-    expect(Math.round(frame.bottom - last)).toBeGreaterThanOrEqual(
-      FRAME_INSET_PX,
-    );
-  }
-});
-
-test.each<LibraryDisplay>(["grid", "compact", "covers"])(
-  "moves no Android %s tile when a series is chosen",
-  async (display) => {
-    const { root, selection, series } = await choosingIn(display, {
-      titles: [ONE_LINE, TWO_LINES, "Salt Roads", "Gulls"],
-      picks: [],
-    });
-    const boxes = () =>
-      [...root.querySelectorAll("[data-series-id]")].map((cell) => {
-        const box = cell.getBoundingClientRect();
-        return [box.x, box.y, box.width, box.height].map(Math.round);
-      });
-    const before = boxes();
-
-    for (const one of series.slice(0, 3)) {
-      selection.toggle(one.id);
-    }
-    await vi.waitFor(() => {
-      if (root.querySelectorAll('[aria-checked="true"]').length !== 3) {
-        throw new Error("the series are not chosen yet");
-      }
-    });
-
-    expect(boxes()).toEqual(before);
-  },
-);
-
-test.each<[LibraryDisplay, boolean, number]>([
-  ["grid", false, 3],
-  ["grid", true, 2],
-  ["grid", true, 4],
-  ["compact", true, 3],
-  ["compact", false, 3],
-  ["covers", true, 3],
-])(
-  "frames a chosen Android %s tile flush (stacks %s, %i a row), its cover 4px inside and unmoved neighbours",
-  async (display, stacks, perRow) => {
-    const { root } = await choosingIn(display, {
-      titles: [ONE_LINE, TWO_LINES, "Salt Roads", "Gulls"],
-      picks: [0, 1],
+test.each([true, false])(
+  "ends every chosen Android frame in a row on one line, with one-line and two-line titles (stacks %s)",
+  async (stacks) => {
+    const { root } = await choosingIn("grid", {
+      titles: [ONE_LINE, TWO_LINES, ONE_LINE],
+      picks: [0, 1, 2],
       stacks,
-      perRow,
     });
-    const [chosen] = tilesIn(root);
-    if (chosen === undefined) {
-      throw new Error("no tile is chosen");
+
+    expect(linesOf(tilesIn(root)[1]?.querySelector("p"))).toBe(2);
+    expect(
+      new Set(tilesIn(root).map((tile) => Math.round(frameOf(tile).bottom)))
+        .size,
+    ).toBe(1);
+  },
+);
+
+test.each<[LibraryDisplay, boolean, number]>(
+  (["grid", "compact"] as const).flatMap((display) =>
+    [true, false].flatMap((stacks) =>
+      TEXT_SCALES.map(
+        (scale) =>
+          [display, stacks, scale] as [LibraryDisplay, boolean, number],
+      ),
+    ),
+  ),
+)(
+  "moves nothing but the cover when an Android %s tile is chosen (stacks %s, %sx text)",
+  async (display, stacks, scale) => {
+    zoomText(scale);
+    const { root, selection, series } = await choosingIn(display, {
+      titles: [ONE_LINE, TWO_LINES, "Salt Roads", "Gulls", "Tide"],
+      picks: [],
+      stacks,
+      onCovers: WITH_COUNTS,
+    });
+    const before = boxesUnder(root);
+    const [first] = series;
+    if (first === undefined) {
+      throw new Error("no series to choose");
     }
-    const frame = frameOf(chosen);
-    const cell = chosen.closest("[data-series-id]")?.getBoundingClientRect();
-    const cover = coverOf(chosen).getBoundingClientRect();
-    const grid = gridOf(root);
-    const [first, second] = tilesIn(root).map(frameOf);
+
+    selection.toggle(first.id);
+    await chosenCount(root, 1);
+
+    const chosen = tileOf(root, "true");
+    const cover = coverOf(chosen);
+    const rem = remScale();
+    const inside = COVER_INSIDE_TILE * rem;
+    const list = root.querySelector("ul");
+    const moved = [...boxesUnder(root)].filter(
+      ([element, box]) =>
+        list?.contains(element) === true &&
+        element !== list &&
+        element !== chosen &&
+        !cover.contains(element) &&
+        (box[2] ?? 0) > 0 &&
+        before.get(element)?.join() !== box.join(),
+    );
+    const was = before.get(cover) ?? [];
+    const now = cover.getBoundingClientRect();
 
     expect(
+      moved.map(
+        ([element, box]) =>
+          `${element.tagName} ${String(before.get(element))} -> ${String(box)}`,
+      ),
+    ).toEqual([]);
+    expect([now.left, now.top, now.width].map(Math.round)).toEqual(
       [
-        cover.left - frame.left,
-        frame.right - cover.right,
-        cover.top - frame.top,
+        (was[0] ?? 0) + inside,
+        (was[1] ?? 0) + inside,
+        (was[2] ?? 0) - 2 * inside,
       ].map(Math.round),
-    ).toEqual([FRAME_INSET_PX, FRAME_INSET_PX, FRAME_INSET_PX]);
-    expect([frame.left, frame.top, frame.right].map(Math.round)).toEqual(
-      [cell?.left ?? 0, cell?.top ?? 0, cell?.right ?? 0].map(Math.round),
-    );
-    expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
-      Number.parseFloat(grid.columnGap),
     );
   },
 );
 
-test.each<LibraryDisplay>(["compact", "covers"])(
-  "frames a chosen Android %s tile flush, its cover 4px inside",
-  async (display) => {
-    const tile = tileOf(await choosing(display), "true");
-    const frame = frameOf(tile);
-    const cover = coverOf(tile).getBoundingClientRect();
+test("keeps a title that only just fits one line on one line when its Android tile is chosen, and its row's height", async () => {
+  const titles = ["Harbour Lights", ONE_LINE, "Gulls", "Tide"];
+  const first = await choosingIn("grid", { titles, picks: [], stacks: true });
+  const title = tileOf(first.root, "false").querySelector("p");
+  const text = title?.firstChild;
+  if (!(title instanceof HTMLElement) || text === null || text === undefined) {
+    throw new Error("the tile drew no title");
+  }
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const spare =
+    title.getBoundingClientRect().width - range.getBoundingClientRect().width;
+  document.body.replaceChildren();
+  clearMocks();
+  await page.viewport(
+    Math.round(PHONE.width + 3 * (HALF_A_PIXEL - spare)),
+    PHONE.height,
+  );
+  const { root, selection, series } = await choosingIn("grid", {
+    titles,
+    picks: [],
+    stacks: true,
+  });
+  const tight = tilesIn(root)[0]?.querySelector("p");
+  const rowsBefore = [...root.querySelectorAll("[data-series-id]")].map(
+    (cell) => Math.round(cell.getBoundingClientRect().bottom),
+  );
+  const tightRange = document.createRange();
+  if (tight?.firstChild) {
+    tightRange.selectNodeContents(tight.firstChild);
+  }
+  const fits =
+    (tight?.getBoundingClientRect().width ?? 0) -
+    tightRange.getBoundingClientRect().width;
 
-    expect(
-      [
-        cover.left - frame.left,
-        frame.right - cover.right,
-        cover.top - frame.top,
-      ].map(Math.round),
-    ).toEqual([FRAME_INSET_PX, FRAME_INSET_PX, FRAME_INSET_PX]);
-  },
-);
+  selection.toggle(series[0]?.id ?? ("" as SeriesId));
+  await chosenCount(root, 1);
+
+  expect(fits).toBeGreaterThanOrEqual(0);
+  expect(fits).toBeLessThanOrEqual(1);
+  expect(linesOf(tight)).toBe(1);
+  expect(
+    [...root.querySelectorAll("[data-series-id]")].map((cell) =>
+      Math.round(cell.getBoundingClientRect().bottom),
+    ),
+  ).toEqual(rowsBefore);
+});
 
 test.each<[string, Contrast | undefined]>([
   ["light", undefined],
@@ -412,14 +519,7 @@ function sheetsShownIn(tile: HTMLElement): number {
 
 test("draws no stack behind a chosen Android tile, nothing outside its frame", async () => {
   const tile = tileOf(await choosing("grid"), "true");
-  const frame = getComputedStyle(tile, "::before");
-  const tileBox = tile.getBoundingClientRect();
-  const frameBox = new DOMRect(
-    tileBox.left + Number.parseFloat(frame.left),
-    tileBox.top + Number.parseFloat(frame.top),
-    Number.parseFloat(frame.width),
-    Number.parseFloat(frame.height),
-  );
+  const frameBox = frameOf(tile);
   const outside = [...tile.querySelectorAll("*")]
     .flatMap((part) => [...part.getClientRects()])
     .filter(

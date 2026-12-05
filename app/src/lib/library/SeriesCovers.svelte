@@ -512,7 +512,7 @@
                 count: one.bookCount,
               })}
               value={share}
-              class={["block-xs", dimmed(one), tile.progress]}
+              class={["block-xs", dimmed(one)]}
             />
           {:else if view.onCovers.showsReadingProgress}
             <span
@@ -583,7 +583,12 @@
       title={shown.title}
       order={seriesOrder}
       focusRing={tile.focusRing}
-      class={["block min-inline-none", stack?.room, tile.link]}
+      class={[
+        "block min-inline-none",
+        stack?.room,
+        tile.link,
+        !view.onCovers.showsReadingProgress && tile.coverOnlyLink,
+      ]}
     >
       <CoverSheets
         look={stack}
@@ -645,13 +650,7 @@
         </div>
       </div>
       {#if view.onCovers.showsReadingProgress}
-        <div
-          class={[
-            "mbs-sm hidden block-xs",
-            tile.compactProgressRow,
-            tile.progress,
-          ]}
-        >
+        <div class={["mbs-sm hidden block-xs", tile.compactProgressRow]}>
           {#if share !== undefined}
             <Progress
               aria-label={m.library_books_read({

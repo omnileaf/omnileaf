@@ -37,7 +37,7 @@ export interface CoverTileLook {
   readonly compactTitle: string;
   readonly meta: string;
   readonly progressRoom: string;
-  readonly progress: string;
+  readonly coverOnlyLink: string;
   readonly compactProgressRow: string;
   readonly compactBand: string;
   readonly continueDisc: CoverContinueLook;
@@ -83,7 +83,7 @@ const COUNT_BADGE_ON_COVER = `${BADGE_PLACEMENT} ring-1 ring-background forced-c
 const BADGE_GEOMETRY = `${COUNT_BADGE_ON_COVER} px-badge-inline min-block-xl min-inline-xl`;
 
 export const ANDROID_PICKED_CAPTION =
-  "max-medium:in-aria-checked:px-xs max-medium:in-aria-checked:-translate-y-xs max-medium:in-aria-checked:text-native-on-cover-accent";
+  "max-medium:in-aria-checked:text-native-on-cover-accent";
 
 const ANDROID_TILE_TITLE = `max-medium:text-native-tile-title/native-tile-title! max-medium:font-native-tile-title! max-medium:tracking-native-tile-title! ${ANDROID_PICKED_CAPTION}`;
 
@@ -95,7 +95,9 @@ const ANDROID_GRID = "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!";
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 
 const ANDROID_PRESS_LAYER =
-  "max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed";
+  "max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:-inset-x-2xs max-medium:aria-checked:after:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:after:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:after:rounded-native-picked-tile";
+
+const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:0px]";
 
 export const ANDROID_LANGUAGE_TAG =
   "max-medium:inline-flex max-medium:items-center max-medium:rounded-native-cover max-medium:px-xs max-medium:py-none max-medium:text-native-count-badge/native-count-badge max-medium:font-medium max-medium:tracking-native-count-badge max-medium:min-block-native-cover-badge";
@@ -151,7 +153,7 @@ const TODAYS_LOOK: CoverTileLook = {
   compactTitle: "",
   meta: "",
   progressRoom: "",
-  progress: "",
+  coverOnlyLink: "",
   compactProgressRow: "",
   compactBand: "",
   continueDisc: TODAYS_CONTINUE,
@@ -192,7 +194,7 @@ const NATIVE_TILE = {
   compactTitle: "",
   meta: "",
   progressRoom: "",
-  progress: "",
+  coverOnlyLink: "",
   compactProgressRow: "",
   compactBand: "",
   continueDisc: TODAYS_CONTINUE,
@@ -208,13 +210,10 @@ const NATIVE_TILE = {
 
 const ANDROID_COVER = `${NATIVE_TILE.cover} max-medium:border-0`;
 
-export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:opacity-76 max-medium:mx-xs max-medium:mbs-[calc(var(--spacing-xs)-var(--picked-room,0px))] max-medium:mbe-[calc(var(--picked-room,0px)+var(--spacing-sm))]`;
-
-export const ANDROID_PICKED_PROGRESS =
-  "max-medium:in-aria-checked:mx-xs max-medium:in-aria-checked:-translate-y-xs";
+export const ANDROID_PICKED_COVER = `${NO_PICKED_RING_ON_PHONES} max-medium:opacity-76 max-medium:mx-2xs max-medium:mbs-2xs max-medium:mbe-xs`;
 
 export const ANDROID_PICKED_TILE =
-  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:before:absolute max-medium:aria-checked:before:inset-none max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
+  "max-medium:relative max-medium:isolate max-medium:aria-checked:grow max-medium:aria-checked:before:absolute max-medium:aria-checked:before:-inset-x-2xs max-medium:aria-checked:before:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:before:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:before:z-behind max-medium:aria-checked:before:rounded-native-picked-tile max-medium:aria-checked:before:bg-native-cover-accent";
 
 const NATIVE_DOWNLOADED =
   "max-medium:block-native-downloaded-mark max-medium:inline-native-downloaded-mark";
@@ -334,7 +333,7 @@ const COVER_TILE_LOOKS = {
     captionedLink: "max-medium:gap-sm",
     tags: "max-medium:inset-e-xs max-medium:inset-bs-xs",
     progressRoom: "max-medium:block",
-    progress: ANDROID_PICKED_PROGRESS,
+    coverOnlyLink: ANDROID_FRAME_ON_COVER,
     compactProgressRow: "max-medium:block",
     compactBand: "max-medium:px-sm max-medium:pbs-xl",
     continueDisc: ANDROID_PHONE_CONTINUE,

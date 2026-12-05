@@ -53,7 +53,7 @@
   const isPicked = $derived(selection?.has(key) === true);
 </script>
 
-<div data-pick-key={key}>
+<div data-pick-key={key} class={look.cell}>
   <PickableLink
     id={key}
     {href}
