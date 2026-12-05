@@ -19,7 +19,15 @@
 
   const look = welcomeStepLook(currentPlatform());
 
-  let { device, onNext }: { device: DeviceKind; onNext: () => void } = $props();
+  let {
+    device,
+    onNext,
+    onRestore,
+  }: {
+    device: DeviceKind;
+    onNext: () => void;
+    onRestore?: (() => void) | undefined;
+  } = $props();
 
   const BODY = {
     phone: {
@@ -120,5 +128,10 @@
     <StepButton kind="primary" onclick={onNext}>
       {m.first_launch_get_started()}
     </StepButton>
+    {#if onRestore !== undefined}
+      <StepButton kind="quiet" onclick={onRestore}>
+        {m.library_backup_choose()}
+      </StepButton>
+    {/if}
   {/snippet}
 </StepFrame>

@@ -11,6 +11,7 @@ declare global {
   namespace App {
     interface PageState {
       firstLaunchStep?: FirstLaunchStep;
+      libraryBackup?: boolean;
       folderGuide?: boolean;
       readerOpensAtEnd?: boolean;
       readerJumped?: boolean;

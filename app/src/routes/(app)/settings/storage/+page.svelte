@@ -1,11 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { resolve } from "$app/paths";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import {
+    Item,
+    ItemChevron,
+    ItemContent,
+    ItemTitle,
+  } from "#lib/components/ui/item/index.ts";
+
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
+  import { FLUSH_BLEED, FLUSH_LIST } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import { formatBytes } from "#lib/storage/bytes.ts";
   import CacheRow from "#lib/storage/CacheRow.svelte";
@@ -27,6 +37,7 @@
 
   const storage = getStorageCheck();
   const android = androidListLook();
+  const phone = new AndroidPhone();
   const card = $derived(android.isOn ? FLAT_CARD : CARD);
   const bleed = $derived(android.isOn && FLUSH_BLEED);
   const width = new WindowWidth();
@@ -102,4 +113,27 @@
       </p>
     </section>
   </div>
+{/if}
+
+{#if android.isOn}
+  <ul data-settings-group class={FLUSH_LIST}>
+    <li>
+      <Item look="row">
+        {#snippet child({ props })}
+          <a href={resolve("/(app)/settings/storage/backup")} {...props}>
+            <Icon
+              name="hard-drive"
+              class="shrink-0 android:max-medium:text-muted"
+            />
+            <ItemContent>
+              <ItemTitle>{m.library_backup_title()}</ItemTitle>
+            </ItemContent>
+            {#if phone.isOn}
+              <ItemChevron shownOn="everywhere" />
+            {/if}
+          </a>
+        {/snippet}
+      </Item>
+    </li>
+  </ul>
 {/if}

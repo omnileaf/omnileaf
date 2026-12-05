@@ -687,6 +687,8 @@ export function sampleBackend(
   let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
+  let backupTicket = 0;
+  let pendingBackup: string | undefined;
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
   const undo = new Map<number, () => UndoOutcome | Promise<UndoOutcome>>();
@@ -2634,6 +2636,32 @@ export function sampleBackend(
       }
       homeLocation = ANDROID_PICKED_HOME;
       return { kind: "moved", folder: HOME_FOLDER_ID };
+    },
+    exportLibraryBackup: () => scenario.platform === "android",
+    chooseLibraryBackup: () => {
+      if (scenario.platform !== "android") return null;
+      backupTicket += 1;
+      pendingBackup = String(backupTicket);
+      return {
+        ticket: pendingBackup,
+        preview: { books: 1, series: 0, bookmarks: 1, categories: 0 },
+      };
+    },
+    confirmLibraryBackupRestore: (ticket) => {
+      if (pendingBackup !== ticket)
+        throw failure("internal", "backup selection expired");
+      pendingBackup = undefined;
+      const series = library[0];
+      bookmarks.clear();
+      if (series?.books[0] !== undefined) {
+        bookmarks.set(bookIdIn(series, 0), new Set([0]));
+      }
+      events.emit("library-changed", null);
+      return null;
+    },
+    discardLibraryBackupRestore: (ticket) => {
+      if (pendingBackup === ticket) pendingBackup = undefined;
+      return null;
     },
     firstLaunchFinished: () => hasFinishedFirstLaunch,
     finishFirstLaunch: () => {

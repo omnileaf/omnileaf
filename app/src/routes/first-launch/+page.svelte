@@ -14,7 +14,9 @@
   import { usesSetupPages } from "#lib/first-launch/setup-pages.ts";
   import LinkStep from "#lib/first-launch/LinkStep.svelte";
   import { PickerQuestion } from "#lib/first-launch/picker-question.svelte.ts";
-  import { STEP_TOAST_ROOM } from "#lib/first-launch/StepFrame.svelte";
+  import StepFrame, {
+    STEP_TOAST_ROOM,
+  } from "#lib/first-launch/StepFrame.svelte";
   import ReadyStep, {
     type FinishOutcome,
   } from "#lib/first-launch/ReadyStep.svelte";
@@ -31,6 +33,7 @@
     type LibraryFolder,
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
+  import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
@@ -77,7 +80,11 @@
       : (resumingAt ?? page.state.firstLaunchStep ?? "welcome"),
   );
   const showsFolderGuide = $derived(page.state.folderGuide === true);
-  const view = $derived(showsFolderGuide ? "folder-guide" : step);
+  const canRestore = $derived(data.appInfo.platform === "android");
+  const showsBackup = $derived(canRestore && page.state.libraryBackup === true);
+  const view = $derived(
+    showsBackup ? "backup" : showsFolderGuide ? "folder-guide" : step,
+  );
 
   const folders = new LibraryFolders(
     commands.libraryFolders,
@@ -203,6 +210,26 @@
     await pushFirstLaunchState({ firstLaunchStep: step, folderGuide: true });
   }
 
+  function showBackup(): void {
+    void pushFirstLaunchState({
+      firstLaunchStep: "welcome",
+      libraryBackup: true,
+    });
+  }
+
+  async function relinkAfterRestore(): Promise<void> {
+    await replaceFirstLaunchState({ firstLaunchStep: "home" });
+    await pushFirstLaunchState({ firstLaunchStep: "link" });
+  }
+
+  async function readRestoredLibrary(): Promise<void> {
+    const [content] = await Promise.all([
+      commands.libraryAdultContent(),
+      folders.load(),
+    ]);
+    if (content.status === "ok") adultTreatment = content.data.treatment;
+  }
+
   async function next(): Promise<void> {
     const after = stepAfter(step);
     if (after !== undefined) {
@@ -313,10 +340,26 @@
         isSetupPage ? "min-block-none" : "pbs-safe-top expanded:pbs-none",
       ]}
     >
-      {#if showsFolderGuide}
+      {#if showsBackup}
+        <StepFrame title={m.library_backup_title()} onBack={back}>
+          <LibraryBackup
+            fresh
+            onRestored={() => {
+              void readRestoredLibrary().catch(reportError);
+            }}
+            onRelink={() => {
+              void relinkAfterRestore();
+            }}
+          />
+        </StepFrame>
+      {:else if showsFolderGuide}
         <FolderGuideStep onBack={back} />
       {:else if step === "welcome"}
-        <WelcomeStep {device} onNext={next} />
+        <WelcomeStep
+          {device}
+          onNext={next}
+          onRestore={canRestore ? showBackup : undefined}
+        />
       {:else if step === "home" && foundLibrary !== null}
         <FoundLibraryStep
           usesStandIns={screenshotMode.isOn}
