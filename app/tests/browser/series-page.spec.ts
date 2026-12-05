@@ -1900,15 +1900,12 @@ test.describe("swiping back from the edge on an iPhone", () => {
   }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
     await openFromTheLibrary(page);
-    const watchedBySeries = backSwipes.watchers;
     await books(page)
       .filter({ hasText: shelf.titleOf(5) })
       .getByRole("link")
       .click();
     await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(5)}$`));
-    await expect
-      .poll(() => backSwipes.watchers)
-      .toBeGreaterThan(watchedBySeries);
+    await expect.poll(() => backSwipes.watchers).toBe(1);
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
 
     await swipeBack();

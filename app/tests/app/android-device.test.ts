@@ -118,7 +118,7 @@ test("pins an emulator's session to it and installs the build as before", () => 
   });
 });
 
-test("pins a phone's session to it, keeps its data and installs nothing", () => {
+test("pins a phone's session to it, keeps its data, installs nothing and starts the app afresh", () => {
   const capabilities = appCapabilities(PHONE, APK);
 
   expect(capabilities).toEqual({
@@ -126,5 +126,6 @@ test("pins a phone's session to it, keeps its data and installs nothing", () => 
     "appium:appPackage": "app.omnileaf.e2e",
     "appium:appActivity": "app.omnileaf.MainActivity",
     "appium:noReset": true,
+    "appium:forceAppLaunch": true,
   });
 });

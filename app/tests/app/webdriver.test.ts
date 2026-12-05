@@ -144,6 +144,47 @@ test("reads the size the page draws an element at", async () => {
   expect(size).toEqual({ width: 280, height: 144 });
 });
 
+test("reads where the page draws an element", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const rect = await element.rect();
+
+  expect(rect).toEqual({ x: 12, y: 40, width: 280, height: 144 });
+});
+
+test("sends pointer actions to the driver as given", async () => {
+  const bodies: unknown[] = [];
+  const server = await serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "pointer" });
+    } else if (route === "POST /session/pointer/actions") {
+      bodies.push(JSON.parse(body));
+      reply(response, 200, null);
+    } else {
+      reply(response, 404, { error: "unknown command", message: "" });
+    }
+  });
+  const session = await Session.start(server, {});
+  const pen = {
+    type: "pointer",
+    id: "pen",
+    parameters: { pointerType: "pen" },
+    actions: [
+      { type: "pointerMove", duration: 0, x: 10, y: 20 },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerUp", button: 0 },
+    ],
+  } as const;
+
+  await session.perform([pen]);
+
+  expect(bodies).toEqual([{ actions: [pen] }]);
+});
+
 const SCRIPT_TIMED_OUT = {
   error: "script timeout",
   message: "Script execution timed out",
@@ -437,7 +478,7 @@ test("reports a click the page refused for a reason other than removing the matc
   const session = await Session.start(
     await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE, {
       "POST /session/duplicates/element/shown/click":
-        "element click intercepted",
+        "element not interactable",
     }),
     {},
   );
@@ -445,7 +486,90 @@ test("reports a click the page refused for a reason other than removing the matc
 
   const click = element.clickUnlessStale();
 
-  await expect(click).rejects.toThrow("element click intercepted");
+  await expect(click).rejects.toThrow("element not interactable");
+});
+
+const COVERED =
+  'Element <a href="/read/1"> is not clickable at point (61, 453). Other element would receive the click: <div class="notice">...</div>';
+
+function serverCoveringItsLinkFor(
+  refusals: number,
+  clicks: { count: number },
+): Promise<URL> {
+  return serve((route, response) => {
+    if (route === "POST /session/duplicates/element/shown/click") {
+      clicks.count += 1;
+      if (clicks.count <= refusals) {
+        reply(response, 400, {
+          error: "element click intercepted",
+          message: COVERED,
+        });
+      } else {
+        reply(response, 200, null);
+      }
+    } else if (route in PAGE_WITH_A_HIDDEN_DUPLICATE) {
+      reply(response, 200, PAGE_WITH_A_HIDDEN_DUPLICATE[route]);
+    } else {
+      reply(response, 404, { error: "no such element", message: "" });
+    }
+  });
+}
+
+test("clicks again once a notice that covered the match has gone", async () => {
+  const clicks = { count: 0 };
+  const session = await Session.start(
+    await serverCoveringItsLinkFor(2, clicks),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await element.click();
+
+  expect(clicks.count).toBe(3);
+});
+
+test("names what still covers the match when it never clears", async () => {
+  const clicks = { count: 0 };
+  const session = await Session.start(
+    await serverCoveringItsLinkFor(Number.POSITIVE_INFINITY, clicks),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const click = element.click(300);
+
+  await expect(click).rejects.toThrow(
+    /^element click intercepted: .*Other element would receive the click: <div class="notice">\.\.\.<\/div>; still covered after 300 ms$/,
+  );
+  expect(clicks.count).toBeGreaterThan(1);
+});
+
+test("reports another refusal of a click at once", async () => {
+  const requests: string[] = [];
+  const session = await Session.start(
+    await serve((route, response) => {
+      requests.push(route);
+      if (route === "POST /session/duplicates/element/shown/click") {
+        reply(response, 400, {
+          error: "element not interactable",
+          message: "",
+        });
+      } else if (route in PAGE_WITH_A_HIDDEN_DUPLICATE) {
+        reply(response, 200, PAGE_WITH_A_HIDDEN_DUPLICATE[route]);
+      } else {
+        reply(response, 404, { error: "no such element", message: "" });
+      }
+    }),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await expect(element.click()).rejects.toThrow("element not interactable");
+  expect(
+    requests.filter(
+      (route) => route === "POST /session/duplicates/element/shown/click",
+    ),
+  ).toHaveLength(1);
 });
 
 test("waits until a script run in the page says what it waits for holds", async () => {

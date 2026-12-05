@@ -7,16 +7,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { connect } from "node:net";
 import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TestProject } from "vitest/node";
 
 import { ANDROID_TEST_APK, STAGED_APK_PARENT } from "./android-apk.ts";
+import { adbRelayPort, webViewDump } from "./android-webview-fixtures.ts";
+import type { WebViewProxy } from "./android-webview-proxy.ts";
 import { setup } from "./android.ts";
+import { startAppium } from "./appium.ts";
 
-const { command } = vi.hoisted(() => ({
+const { command, startedProxies } = vi.hoisted(() => ({
   command: vi.fn<(program: string, args: readonly string[]) => string>(),
+  startedProxies: new Array<WebViewProxy>(),
 }));
 
 vi.mock("node:child_process", () => ({
@@ -39,6 +44,20 @@ vi.mock("node:fs/promises", async (original) => ({
   readdir: vi.fn().mockResolvedValue(["36.0.0", "37.0.0"]),
   writeFile: vi.fn(),
 }));
+
+vi.mock("./android-webview-proxy.ts", async (original) => {
+  const actual = await original<typeof import("./android-webview-proxy.ts")>();
+  return {
+    ...actual,
+    startWebViewProxy: async (
+      ...args: Parameters<typeof actual.startWebViewProxy>
+    ) => {
+      const proxy = await actual.startWebViewProxy(...args);
+      startedProxies.push(proxy);
+      return proxy;
+    },
+  };
+});
 
 vi.mock("./appium.ts", () => ({
   APPIUM_URL: new URL("http://localhost:4723"),
@@ -64,12 +83,16 @@ function stagedCopies(): string[] {
 }
 
 afterEach(() => {
+  startedProxies.length = 0;
   rmSync(fixtureDirectory, { recursive: true, force: true });
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
-function simulateDevice(packageId: string | Error): void {
+function simulateDevice(
+  packageId: string | Error,
+  webViewVersion = "141.0.7390.122",
+): void {
   writeFileSync(sourceApk, typeof packageId === "string" ? packageId : "");
   vi.stubEnv("ANDROID_HOME", "/sdk");
   vi.stubEnv("ANDROID_SERIAL", SERIAL);
@@ -83,6 +106,9 @@ function simulateDevice(packageId: string | Error): void {
     }
     if (args[0] === "devices") {
       return `List of devices attached\n${SERIAL}\tdevice\n`;
+    }
+    if (args[3] === "dumpsys") {
+      return webViewDump(webViewVersion);
     }
     return "Success\n";
   });
@@ -145,7 +171,9 @@ test.each([false, true])(
         ? [["-s", SERIAL, "shell", "pm", "clear", "app.omnileaf.e2e"]]
         : []),
       ["logcat", "-c"],
+      ["-s", SERIAL, "shell", "dumpsys", "webviewupdate"],
     ]);
+    expect(startedProxies).toEqual([]);
     expect(
       provide.mock.calls.find(([key]) => key === "appUnderTest"),
     ).toMatchObject([
@@ -158,8 +186,62 @@ test.each([false, true])(
         },
       },
     ]);
+    expect(
+      provide.mock.calls.find(([key]) => key === "appUnderTest")?.[1],
+    ).not.toHaveProperty(["capabilities", "appium:chromedriverArgs"]);
   },
 );
+
+function refusesConnections(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1");
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once("error", () => {
+      resolve(true);
+    });
+  });
+}
+
+test("routes chromedriver's adb through the WebView proxy when the phone's WebView has a five-part version, and stops it after", async () => {
+  simulateDevice("app.omnileaf.e2e", "158.0.8127.107.0");
+  vi.stubEnv("OMNILEAF_ANDROID_TEST_FRESH", "0");
+
+  const teardown = await setup(project, sourceApk);
+  const relayPort = adbRelayPort(startedProxies[0]);
+  try {
+    expect(startedProxies).toHaveLength(1);
+    expect(
+      provide.mock.calls.find(([key]) => key === "appUnderTest"),
+    ).toMatchObject([
+      "appUnderTest",
+      {
+        capabilities: {
+          "appium:chromedriverArgs": [`--adb-port=${String(relayPort)}`],
+          "appium:autoWebview": true,
+        },
+      },
+    ]);
+    expect(await refusesConnections(relayPort)).toBe(false);
+  } finally {
+    await teardown();
+  }
+  expect(await refusesConnections(relayPort)).toBe(true);
+});
+
+test("stops the WebView proxy when Appium fails to start", async () => {
+  simulateDevice("app.omnileaf.e2e", "158.0.8127.107.0");
+  vi.stubEnv("OMNILEAF_ANDROID_TEST_FRESH", "0");
+  vi.mocked(startAppium).mockRejectedValueOnce(new Error("appium failed"));
+
+  await expect(setup(project, sourceApk)).rejects.toThrow("appium failed");
+  expect(startedProxies).toHaveLength(1);
+  expect(await refusesConnections(adbRelayPort(startedProxies[0]))).toBe(true);
+  expect(stagedCopies()).toEqual([]);
+  expect(provide).not.toHaveBeenCalledWith("appUnderTest", expect.anything());
+});
 
 test("stops a fresh run if the phone refuses to install the test app", async () => {
   simulateDevice("app.omnileaf.e2e");
@@ -207,6 +289,13 @@ test("gives Appium the verified copy for later emulator sessions and reinstalls"
       "appUnderTest",
       { capabilities: { "appium:app": verifiedApk, "appium:noSign": true } },
     ]);
+    expect(
+      provide.mock.calls.find(([key]) => key === "appUnderTest")?.[1],
+    ).not.toHaveProperty(["capabilities", "appium:chromedriverArgs"]);
+    expect(command.mock.calls.map(([, args]) => args)).not.toContainEqual(
+      expect.arrayContaining(["dumpsys"]),
+    );
+    expect(startedProxies).toEqual([]);
   } finally {
     await teardown();
   }

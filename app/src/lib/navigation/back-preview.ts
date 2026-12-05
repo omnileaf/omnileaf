@@ -1,7 +1,7 @@
 import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
-import { watchBackSwipes } from "./back-swipe-allowance";
+import { watchBackSwipes } from "./back-swipe-watch";
 import { settlingOf } from "./back-spring";
 import { cssLinearEasing } from "./css-easing";
 import { easedBackProgress } from "./back-progress";
@@ -189,6 +189,14 @@ function stepOf(swipe: BackSwipe): BackGestureStep {
   }
 }
 
+export function watchBackGestureSteps(
+  follow: (step: BackGestureStep) => void,
+): () => void {
+  return watchBackSwipes((swipe) => {
+    follow(stepOf(swipe));
+  });
+}
+
 export interface BackTaker {
   readonly isTaking: () => boolean;
   readonly follow: (step: BackGestureStep) => void;
@@ -200,11 +208,10 @@ export function previewBackGestures(
   taker: BackTaker,
 ): () => void {
   let isHidden = false;
-  const stopWatching = watchBackSwipes((swipe) => {
-    if (swipe.kind === "started") {
+  const stopWatching = watchBackGestureSteps((step) => {
+    if (step.kind === "started") {
       isHidden = taker.isTaking();
     }
-    const step = stepOf(swipe);
     (isHidden ? taker.follow : follow)(step);
     if (step.kind === "ended") {
       isHidden = false;

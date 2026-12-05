@@ -93,6 +93,9 @@ export function chooseTestDevice(
   return device;
 }
 
+/** With `appium:noReset` Appium skips launching an app whose process already runs, which after an install can be a background process with no activity and so no WebView. */
+const RESTART_THE_APP = { "appium:forceAppLaunch": true } as const;
+
 /** On an emulator Appium would re-sign the APK in place when it does not accept the certificate, which changes the bytes that were verified, so `appium:noSign` stays on. */
 export function appCapabilities(
   device: AttachedDevice,
@@ -115,6 +118,7 @@ export function appCapabilities(
       return {
         ...target,
         "appium:noReset": true,
+        ...RESTART_THE_APP,
       };
   }
 }
