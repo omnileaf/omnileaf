@@ -77,7 +77,7 @@ const PAGE_LINES: readonly PageLines[] = [
   },
   { route: "/settings/privacy/screenshot-mode", lines: 1 },
   { route: "/settings/privacy/permissions", lines: 1 },
-  { route: "/settings/storage", lines: 1 },
+  { route: "/settings/storage", lines: 2 },
   { route: "/settings/advanced", lines: 2 },
   { route: "/settings/advanced/animations", lines: 0 },
   { route: "/settings/general/language", lines: 0 },

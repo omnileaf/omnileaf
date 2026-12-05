@@ -249,7 +249,9 @@ test.describe(
       await openFirstLaunch(page);
 
       expect(
-        await bottomOf(page.getByRole("button", { name: "Get started" })),
+        await bottomOf(
+          page.getByRole("button", { name: "Restore from a file" }),
+        ),
       ).toBe(BOTTOM_BUTTON_END);
       await leaveWith(page, "Get started");
       expect(

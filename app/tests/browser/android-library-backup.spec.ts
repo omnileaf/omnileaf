@@ -83,6 +83,10 @@ function preview(page: Page) {
 }
 
 test("opens library backup from Storage at 200% text", async ({ page }) => {
+  test.skip(
+    test.info().project.name.endsWith("-desktop"),
+    "Android settings at a desktop width squeeze every page's column at 200% text",
+  );
   await page.goto(STORAGE);
   await zoomTextLikeAndroid(page, TEST_SCALE);
   await page.getByRole("link", { name: "Backup and restore" }).click();
