@@ -34,6 +34,7 @@
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { forgetRestoredBackup } from "#lib/library-backup/backup-operation.svelte.ts";
   import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -126,6 +127,7 @@
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
+    void readAdultTreatment().catch(reportFailure);
     const loaded = folders.load();
     void loaded.then(showHomeArrival);
     return followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
@@ -219,16 +221,16 @@
   }
 
   async function relinkAfterRestore(): Promise<void> {
-    await replaceFirstLaunchState({ firstLaunchStep: "welcome" });
-    await pushFirstLaunchState({ firstLaunchStep: "home" });
+    await replaceFirstLaunchState({ firstLaunchStep: "home" });
+  }
+
+  async function readAdultTreatment(): Promise<void> {
+    const content = await commands.libraryAdultContent();
+    if (content.status === "ok") adultTreatment = content.data.treatment;
   }
 
   async function readRestoredLibrary(): Promise<void> {
-    const [content] = await Promise.all([
-      commands.libraryAdultContent(),
-      folders.load(),
-    ]);
-    if (content.status === "ok") adultTreatment = content.data.treatment;
+    await Promise.all([readAdultTreatment(), folders.load()]);
   }
 
   async function next(): Promise<void> {
@@ -304,6 +306,7 @@
     if (result.status === "error") {
       return "failed";
     }
+    forgetRestoredBackup();
     await whatsNewSeenForApp()
       .recordFirstInstall(data.appInfo.version, commands.whatsNewNotice)
       .catch((error: unknown) => {
