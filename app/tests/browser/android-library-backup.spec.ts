@@ -10,6 +10,7 @@ import {
   testOnlyInItsWebview,
   zoomTextLikeAndroid,
 } from "./fixtures.ts";
+import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 
 const PREVIEW = {
@@ -36,16 +37,29 @@ let picks = 0;
 let discarded: string[] = [];
 let exportAnswer: () => Promise<boolean> = () => Promise.resolve(true);
 let chooseAnswer: () => Promise<Selection> = () => Promise.resolve(PREVIEW);
-let confirmAnswer: () => Promise<null> = () => {
+let adultContent = NEW_ADULT_CONTENT;
+let confirmAnswer: () => Promise<null> = restoreHidingAdult;
+
+function restoreHidingAdult(): Promise<null> {
   progress = 12;
+  adultContent = { ...NEW_ADULT_CONTENT, treatment: "hide" };
   return Promise.resolve(null);
-};
+}
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("android"),
     firstLaunchFinished: () => !fresh,
+    finishFirstLaunch: () => {
+      fresh = false;
+      return null;
+    },
+    libraryAdultContent: () => adultContent,
+    setLibraryAdultContent: (content) => {
+      adultContent = content;
+      return null;
+    },
     exportLibraryBackup: () => exportAnswer(),
     chooseLibraryBackup: () => {
       picks += 1;
@@ -68,10 +82,8 @@ test.beforeEach(() => {
   discarded = [];
   exportAnswer = () => Promise.resolve(true);
   chooseAnswer = () => Promise.resolve(PREVIEW);
-  confirmAnswer = () => {
-    progress = 12;
-    return Promise.resolve(null);
-  };
+  adultContent = NEW_ADULT_CONTENT;
+  confirmAnswer = restoreHidingAdult;
 });
 
 function pageButton(page: Page, name: string): Locator {
@@ -271,13 +283,11 @@ test("a failed restore says nothing was changed and can be tried again", async (
   await expect(page.getByText(RESTORE_FAILED)).toBeVisible();
   expect(progress).toBe(8);
 
-  confirmAnswer = () => {
-    progress = 12;
-    return Promise.resolve(null);
-  };
+  confirmAnswer = restoreHidingAdult;
   await restoreButton(page).click();
   await confirmButton(page).click();
   await expect(page.getByText(RESTORED)).toBeVisible();
+  await expect(page.getByText(RESTORE_FAILED)).toHaveCount(0);
   expect(progress).toBe(12);
 });
 
@@ -297,15 +307,21 @@ test("shows the confirmation busy while restoring, then keeps the restored state
   page,
 }) => {
   const restoring = held<null>();
-  confirmAnswer = () => restoring.promise;
+  confirmAnswer = () => restoring.promise.then(restoreHidingAdult);
   await page.goto(STORAGE);
   await openBackupFromStorage(page);
   await restoreButton(page).click();
   await confirmButton(page).click();
 
-  await expect(confirmButton(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(exportButton(page)).toHaveAttribute("aria-disabled", "true");
-  progress = 12;
+  await expect(confirmButton(page)).toHaveAttribute("aria-busy", "true");
+  await expect(confirmButton(page).locator("[data-slot=spinner]")).toHaveCount(
+    1,
+  );
+  await expect(
+    preview(page).getByRole("button", { name: "Cancel" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(preview(page)).toBeVisible();
   restoring.resolve(null);
 
   const backup = page.locator("[data-library-backup]");
@@ -315,6 +331,10 @@ test("shows the confirmation busy while restoring, then keeps the restored state
     "Export",
     "Restore",
   ]);
+  await expect(pageButton(page, "Link folders")).toBeFocused();
+  await expect(pageButton(page, "Link folders")).toHaveAccessibleDescription(
+    RESTORED,
+  );
 
   await page.goBack();
   await openBackupFromStorage(page);
@@ -326,6 +346,55 @@ test("shows the confirmation busy while restoring, then keeps the restored state
   await page.goBack();
   await openBackupFromStorage(page);
   await expect(backup.locator("p")).toHaveText([SCOPE, EXCLUSIONS]);
+});
+
+test("shows only the latest result, withdrawing an earlier warning", async ({
+  page,
+}) => {
+  exportAnswer = () => Promise.reject(new CommandFailure("writeFailed"));
+  await page.goto(BACKUP);
+  await exportButton(page).click();
+  await expect(page.getByText("Couldn’t export the backup")).toBeVisible();
+
+  exportAnswer = () => Promise.resolve(true);
+  await exportButton(page).click();
+
+  await expect(page.getByText("Backup exported")).toBeVisible();
+  await expect(page.getByText("Couldn’t export the backup")).toHaveCount(0);
+});
+
+test("refusing a second file shows one warning, which Dismiss closes", async ({
+  page,
+}) => {
+  chooseAnswer = () => Promise.reject(new CommandFailure("invalidBackup"));
+  await page.goto(BACKUP);
+  const refused = page.getByText("That file isn’t an Omnileaf backup");
+  await restoreButton(page).click();
+  await expect(refused).toHaveCount(1);
+  await restoreButton(page).click();
+  await expect(refused).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Dismiss" }).click();
+
+  await expect(refused).toHaveCount(0);
+});
+
+test("keeps the other action looking unavailable and the busy one its width while exporting", async ({
+  page,
+}) => {
+  const writing = held<boolean>();
+  exportAnswer = () => writing.promise;
+  await page.goto(BACKUP);
+  const before = await exportButton(page).boundingBox();
+  const restoreBefore = await restoreButton(page).boundingBox();
+  await exportButton(page).click();
+
+  await expect(exportButton(page)).toHaveAttribute("aria-busy", "true");
+  await expect(restoreButton(page)).toBeDisabled();
+  expect(await exportButton(page).boundingBox()).toEqual(before);
+  expect(await restoreButton(page).boundingBox()).toEqual(restoreBefore);
+  writing.resolve(false);
+  await expect(restoreButton(page)).toBeEnabled();
 });
 
 test("discards a picker result that returns after leaving the page", async ({
@@ -376,6 +445,112 @@ test("restores from the Welcome step and continues to the Home step in order", a
   expect(progress).toBe(12);
   await page.goBack();
   await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+});
+
+async function restoreOnWelcome(page: Page): Promise<void> {
+  fresh = true;
+  progress = 0;
+  await page.goto("/");
+  await page.getByRole("button", { name: RESTORE_A_BACKUP }).click();
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+  await pageButton(page, "Link folders").click();
+  await expect(homeStep(page)).toBeVisible();
+}
+
+function homeStep(page: Page): Locator {
+  return page.getByRole("heading", {
+    level: 1,
+    name: "Where your library lives",
+  });
+}
+
+async function leaveStep(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click();
+}
+
+async function finishFromHome(page: Page): Promise<void> {
+  await leaveStep(page, "Continue");
+  await leaveStep(page, "Skip");
+  await leaveStep(page, "Continue");
+  await leaveStep(page, "Open my library");
+  await expect(page).toHaveURL(/\/$/);
+}
+
+async function backTwiceFromHome(page: Page): Promise<string> {
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
+  await page.goBack();
+  return page.url();
+}
+
+test("keeps a restored 18+ choice when the app restarts before Choices", async ({
+  page,
+}) => {
+  await restoreOnWelcome(page);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(homeStep(page)).toBeVisible();
+  await leaveStep(page, "Continue");
+  await leaveStep(page, "Skip");
+
+  await expect(page.getByRole("radio", { name: "Hide" })).toBeChecked();
+  await leaveStep(page, "Continue");
+  expect(adultContent.treatment).toBe("hide");
+});
+
+test("goes back from Home after a restore as it does in a first launch without one", async ({
+  page,
+}) => {
+  fresh = true;
+  await page.goto("/");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(homeStep(page)).toBeVisible();
+  const withoutRestore = await backTwiceFromHome(page);
+
+  await restoreOnWelcome(page);
+
+  expect(await backTwiceFromHome(page)).toBe(withoutRestore);
+});
+
+test("leaves first launch after a restore as it does without one", async ({
+  page,
+}) => {
+  fresh = true;
+  await page.goto("/");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await finishFromHome(page);
+  await page.goBack();
+  const withoutRestore = page.url();
+
+  await restoreOnWelcome(page);
+  await finishFromHome(page);
+  await page.goBack();
+
+  expect(page.url()).toBe(withoutRestore);
+});
+
+test("forgets the restored state once first launch finishes", async ({
+  page,
+}) => {
+  await restoreOnWelcome(page);
+  await finishFromHome(page);
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await page.getByRole("main").getByRole("link", { name: "Storage" }).click();
+  await openBackupFromStorage(page);
+
+  await expect(page.locator("[data-library-backup] p")).toHaveText([
+    SCOPE,
+    EXCLUSIONS,
+  ]);
 });
 
 test.describe("on other platforms", () => {
