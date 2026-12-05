@@ -303,7 +303,7 @@ impl Keeper {
     }
 
     async fn restore_backup(&mut self, backup: PortableBackup) -> Result<(), Error> {
-        if !self.page_counts.is_empty() || self.session.is_some() {
+        if self.session.is_some() {
             return Err(Error::PortableBackupReaderOpen);
         }
         self.save().await?;

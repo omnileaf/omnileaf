@@ -1271,6 +1271,15 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         .unwrap();
     assert_eq!(completed.reading, BookReading::Read);
 
+    fresh
+        .reading_restored(
+            reread.id,
+            reread.start_page,
+            UtcOffset::UTC,
+            ReadingArrival::Opened,
+        )
+        .await
+        .unwrap();
     let another = LibraryBackup::parse(&bytes).unwrap();
     assert!(matches!(
         fresh.restore_backup(another).await,
@@ -1278,4 +1287,22 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
             omnileaf_db::Error::PortableBackupReaderOpen
         ))
     ));
+}
+
+#[tokio::test]
+async fn a_book_left_while_it_was_still_opening_does_not_block_a_restore() {
+    use omnileaf_engine::LibraryBackup;
+
+    let shelf = Shelf::with_two_books("backup-abandoned-open").await;
+    let bytes = shelf.library.export_backup().await.unwrap();
+    let abandoned = shelf.open(0).await;
+
+    shelf
+        .library
+        .restore_backup(LibraryBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+
+    let reopened = shelf.restore(0).await;
+    assert_eq!(reopened.id, abandoned.id);
 }
