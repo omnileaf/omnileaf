@@ -4,8 +4,15 @@ import { settle } from "../browser/fixtures.ts";
 
 export const FIXED_NOW = new Date("2026-01-15T09:30:00Z");
 
+const TIMERS_DUE_WITHIN_MS = 60_000;
+
 export async function fixTheClock(page: Page): Promise<void> {
   await page.clock.setFixedTime(FIXED_NOW);
+}
+
+/** Playwright's fixed time pins only the date while the page's timers keep running in real time, so this fires every timer due within a minute once and then holds them all still. */
+export async function fireDueTimersThenHold(page: Page): Promise<void> {
+  await page.clock.pauseAt(FIXED_NOW.getTime() + TIMERS_DUE_WITHIN_MS);
 }
 
 async function imagesInViewNotDrawn(page: Page): Promise<string[]> {
@@ -53,6 +60,34 @@ export async function settleDrawing(subject: Locator): Promise<void> {
         .map((image) => image.decode()),
     );
   });
+}
+
+async function finiteAnimationsLeft(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const left: string[] = [];
+    for (const animation of document.getAnimations()) {
+      if (animation.effect?.getComputedTiming().endTime === Infinity) {
+        continue;
+      }
+      animation.finish();
+      if (animation.playState !== "finished") {
+        left.push(animation.id || animation.constructor.name);
+      }
+    }
+    if (document.querySelector("[data-starting-style]") !== null) {
+      left.push("a part still held in its starting style");
+    }
+    return left;
+  });
+}
+
+/** Settles what moves without the page's frames or timers, which a held clock stops. */
+export async function finishMovingWhileHeld(page: Page): Promise<void> {
+  await expect
+    .poll(() => finiteAnimationsLeft(page), {
+      message: "every finite animation has finished",
+    })
+    .toEqual([]);
 }
 
 export async function readyToShoot(subject: Locator): Promise<void> {

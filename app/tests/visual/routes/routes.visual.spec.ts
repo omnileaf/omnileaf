@@ -1,4 +1,6 @@
 import { sampleSeriesId } from "../../../src/lib/sample-library/sample-library.ts";
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, openFakeApp, test } from "../../browser/fixtures.ts";
 import {
   sampleLibraryOn,
@@ -8,12 +10,19 @@ import {
   visit,
 } from "../../browser/screens.ts";
 import { failUnlessServing } from "../pinned-container.ts";
-import { FIXED_NOW, fixTheClock, settleDrawing } from "../ready-to-shoot.ts";
+import {
+  finishMovingWhileHeld,
+  fireDueTimersThenHold,
+  FIXED_NOW,
+  fixTheClock,
+  settleDrawing,
+} from "../ready-to-shoot.ts";
 import { backendAtFixedTime } from "./backend-at-fixed-time.ts";
 
 interface RouteState {
   readonly baseline: string;
   readonly screen: Screen;
+  readonly reach?: (page: Page) => Promise<void>;
 }
 
 const THEMES = ["light", "dark"] as const;
@@ -27,7 +36,6 @@ const SWEPT_ROUTES = [
   ["series", "series"],
   ["series-edit", "series details"],
   ["creator", "creator"],
-  ["reader", "reader with a book open"],
   ["first-launch", "first launch welcome"],
   ["missing-page", "missing page"],
   ["settings", "settings"],
@@ -86,6 +94,45 @@ function sampleRoute(path: string): Screen {
   };
 }
 
+function controlBars(page: Page): Locator {
+  return page.locator("main > header, main > div:has(input[type=range])");
+}
+
+function restingCount(page: Page): Locator {
+  return page.locator("main [data-reader-resting-count]");
+}
+
+async function expectControls(
+  page: Page,
+  state: "shown" | "hidden",
+): Promise<void> {
+  const bars = await controlBars(page).all();
+  expect(bars).toHaveLength(2);
+  for (const bar of bars) {
+    await expect(bar).toHaveCSS("opacity", state === "shown" ? "1" : "0");
+  }
+  await expect(restingCount(page)).toBeVisible({ visible: state === "hidden" });
+}
+
+const READER_STATES: readonly RouteState[] = [
+  {
+    baseline: "reader",
+    screen: sweptScreen("reader with a book open"),
+    reach: async (page) => {
+      await expectControls(page, "hidden");
+      await page.getByRole("button", { name: "Show the controls" }).click();
+      await expectControls(page, "shown");
+    },
+  },
+  {
+    baseline: "reader-page",
+    screen: sweptScreen("reader with a book open"),
+    reach: async (page) => {
+      await expectControls(page, "hidden");
+    },
+  },
+];
+
 const ROUTE_STATES: readonly RouteState[] = [
   ...SWEPT_ROUTES.map(([baseline, name]) => ({
     baseline,
@@ -95,6 +142,7 @@ const ROUTE_STATES: readonly RouteState[] = [
     baseline,
     screen: sampleRoute(path),
   })),
+  ...READER_STATES,
 ];
 
 test.beforeEach(async ({ request, baseURL }) => {
@@ -105,7 +153,7 @@ for (const theme of THEMES) {
   test.describe(`in the ${theme} theme`, () => {
     test.use({ colorScheme: theme });
 
-    for (const { baseline, screen } of ROUTE_STATES) {
+    for (const { baseline, screen, reach } of ROUTE_STATES) {
       test(`draws ${baseline}`, async ({ browser, platform }) => {
         if (platform === undefined) {
           throw new Error("a route project names the platform it draws");
@@ -122,8 +170,10 @@ for (const theme of THEMES) {
             "data-theme",
             theme,
           );
-
           await settleDrawing(page.locator("body"));
+          await fireDueTimersThenHold(page);
+          await reach?.(page);
+          await finishMovingWhileHeld(page);
 
           await expect(page).toHaveScreenshot(`${baseline}-${theme}.png`);
         } finally {
