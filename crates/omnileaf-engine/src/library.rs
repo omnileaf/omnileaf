@@ -244,6 +244,14 @@ pub enum LibraryError {
 
 impl LibraryError {
     #[must_use]
+    pub const fn is_book_open(&self) -> bool {
+        matches!(
+            self,
+            Self::Database(omnileaf_db::Error::PortableBackupReaderOpen)
+        )
+    }
+
+    #[must_use]
     pub fn was_written_by_a_newer_version(&self) -> bool {
         matches!(self, Self::Database(omnileaf_db::Error::NewerSchema { .. }))
     }

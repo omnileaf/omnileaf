@@ -1281,12 +1281,8 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         .await
         .unwrap();
     let another = LibraryBackup::parse(&bytes).unwrap();
-    assert!(matches!(
-        fresh.restore_backup(another).await,
-        Err(omnileaf_engine::LibraryError::Database(
-            omnileaf_db::Error::PortableBackupReaderOpen
-        ))
-    ));
+    let refused = fresh.restore_backup(another).await.unwrap_err();
+    assert!(refused.is_book_open());
 }
 
 #[tokio::test]

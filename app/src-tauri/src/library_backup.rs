@@ -27,6 +27,7 @@ pub(crate) enum LibraryBackupCommandError {
     InvalidBackup,
     SelectionExpired,
     RestoreFailed,
+    BookOpen,
 }
 
 #[tauri::command]
@@ -127,6 +128,15 @@ fn transfer_outcome<E>(
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+fn restore_failure(error: &omnileaf_engine::LibraryError) -> LibraryBackupCommandError {
+    if error.is_book_open() {
+        LibraryBackupCommandError::BookOpen
+    } else {
+        LibraryBackupCommandError::RestoreFailed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +181,19 @@ mod tests {
                 "ticket": "ticket",
                 "preview": { "books": 1, "series": 2, "bookmarks": 3, "categories": 4 },
             })
+        );
+    }
+
+    #[test]
+    fn an_open_book_has_its_own_restore_failure() {
+        use omnileaf_engine::LibraryError;
+        assert_eq!(
+            restore_failure(&LibraryError::from(omnileaf_db::Error::PortableBackupReaderOpen)),
+            LibraryBackupCommandError::BookOpen
+        );
+        assert_eq!(
+            restore_failure(&LibraryError::from(omnileaf_db::Error::InvalidPortableBackup)),
+            LibraryBackupCommandError::RestoreFailed
         );
     }
 }

@@ -708,7 +708,7 @@ export type LabelChanges = {
 
 export type LastSeen = { kind: "firstInstall" } | { kind: "notRecorded" } | { kind: "version"; version: string };
 
-export type LibraryBackupCommandError = "unavailable" | "busy" | "readFailed" | "writeFailed" | "tooLarge" | "invalidBackup" | "selectionExpired" | "restoreFailed";
+export type LibraryBackupCommandError = "unavailable" | "busy" | "readFailed" | "writeFailed" | "tooLarge" | "invalidBackup" | "selectionExpired" | "restoreFailed" | "bookOpen";
 
 export type LibraryBackupPreview = {
 	books: number,

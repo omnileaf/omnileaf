@@ -156,7 +156,7 @@ pub(super) async fn confirm(window: &WebviewWindow, ticket: &str) -> Result<(), 
     library
         .restore_backup(backup)
         .await
-        .map_err(|_| Failure::RestoreFailed)
+        .map_err(|error| super::restore_failure(&error))
 }
 
 pub(super) fn discard(window: &WebviewWindow, ticket: &str) -> Result<(), Failure> {
