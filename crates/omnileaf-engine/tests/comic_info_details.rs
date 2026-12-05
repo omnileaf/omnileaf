@@ -524,6 +524,57 @@ async fn refuses_to_remove_a_personal_tag_when_an_unseen_one_of_the_same_name_ap
 }
 
 #[tokio::test]
+async fn removes_a_personal_tag_whose_membership_has_no_version_before_or_after_opening() {
+    let scanned = Scanned::with(
+        "unversioned-personal-tag",
+        &[(SERIES_01, EVERYONE_IN_ENGLISH)],
+    )
+    .await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let store = scanned.store();
+    let tag = store
+        .write(|writer| writer.create_tag("Drift"))
+        .await
+        .unwrap();
+    store
+        .database()
+        .write(move |transaction| {
+            transaction.execute(
+                "INSERT INTO series_label_tag (series_id, tag_id)
+                SELECT id, ?2 FROM series WHERE title = ?1",
+                (SERIES_01, tag.as_bytes()),
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let opened = library.series_labels(vec![series]).await.unwrap();
+    assert!(opened.tags.iter().any(|held| held.tag == "Drift"));
+    assert!(
+        opened
+            .tag_sources
+            .as_ref()
+            .is_some_and(|sources| sources.personal.is_empty())
+    );
+
+    library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                tags_removed: vec!["Drift".into()],
+                tag_sources: opened.tag_sources,
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let labels = library.series_labels(vec![series]).await.unwrap();
+    assert!(labels.tags.iter().all(|held| held.tag != "Drift"));
+}
+
+#[tokio::test]
 async fn removing_one_file_tag_keeps_a_multiline_tag_as_one_edited_name() {
     let comic_info = "<ComicInfo><Tags>harbour, winter\nreading</Tags></ComicInfo>";
     let scanned = Scanned::with("multiline-file-tag", &[(SERIES_01, comic_info)]).await;

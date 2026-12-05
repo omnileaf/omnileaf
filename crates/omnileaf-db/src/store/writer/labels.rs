@@ -146,7 +146,7 @@ impl Writer<'_> {
                 continue;
             }
             let current = personal_tag_version(self.connection, series, (tag, &name))?;
-            if current.is_none() || current.as_ref() != observed.get(&tag.to_string()) {
+            if current.as_ref() != observed.get(&tag.to_string()) {
                 return Err(Error::TagsChanged { series });
             }
             self.set_tag_members(tag, &[series], false)?;
