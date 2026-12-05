@@ -13,6 +13,8 @@ icu_locale_core.workspace = true
 icu_provider.workspace = true
 omnileaf-sync-proto.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true

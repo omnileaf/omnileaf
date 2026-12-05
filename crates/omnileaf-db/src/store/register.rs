@@ -99,6 +99,19 @@ pub(crate) fn upsert(
     Ok(changed > 0)
 }
 
+pub(crate) fn remove(connection: &Connection, address: &Address) -> Result<(), Error> {
+    connection.execute(
+        "DELETE FROM sync_register WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4",
+        (
+            address.profile.as_bytes(),
+            address.entity,
+            address.id,
+            &*address.field,
+        ),
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

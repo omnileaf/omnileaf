@@ -12,14 +12,16 @@ const FORGET_TAB: &str = "DELETE FROM library_tab WHERE tab = ?1";
 
 const PLACE_TAB: &str = "INSERT INTO library_tab (position, tab, is_hidden) VALUES (?1, ?2, ?3)";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum StoredTab {
     All,
     NewChapters,
     Category(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub struct TabPlace {
     pub tab: StoredTab,
     pub is_hidden: bool,
@@ -77,7 +79,7 @@ impl TryFrom<TabRow> for TabPlace {
 }
 
 impl StoredTab {
-    fn as_stored(&self) -> String {
+    pub(crate) fn as_stored(&self) -> String {
         match self {
             Self::All => "all".to_owned(),
             Self::NewChapters => "new_chapters".to_owned(),

@@ -36,11 +36,15 @@ const DIRECTIONS: [SortDirection; 2] = [SortDirection::Ascending, SortDirection:
 const INCLUSIONS: [Inclusion; 3] = [Inclusion::Any, Inclusion::Only, Inclusion::Hide];
 
 pub fn library_listing(connection: &Connection) -> Result<Option<SeriesListing>, Error> {
-    let row = connection
-        .prepare(STORED_LISTING)?
-        .query_row([THE_LISTING], ListingRow::read)
-        .optional()?;
+    let row = portable_listing(connection)?;
     row.map(SeriesListing::try_from).transpose()
+}
+
+pub(crate) fn portable_listing(connection: &Connection) -> Result<Option<PortableListing>, Error> {
+    Ok(connection
+        .prepare(STORED_LISTING)?
+        .query_row([THE_LISTING], PortableListing::read)
+        .optional()?)
 }
 
 pub fn set_library_listing(
@@ -59,7 +63,9 @@ pub fn set_library_listing(
     Ok(())
 }
 
-struct ListingRow {
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PortableListing {
     sort_order: String,
     sort_direction: String,
     unread: String,
@@ -67,7 +73,17 @@ struct ListingRow {
     finished: String,
 }
 
-impl ListingRow {
+impl PortableListing {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
+        SeriesListing::try_from(self.clone())
+            .map(drop)
+            .map_err(|_| Error::InvalidPortableBackup)
+    }
+
+    pub(crate) fn restore(self, transaction: &Transaction<'_>) -> Result<(), Error> {
+        set_library_listing(transaction, &self.try_into()?)
+    }
+
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             sort_order: row.get(0)?,
@@ -79,10 +95,10 @@ impl ListingRow {
     }
 }
 
-impl TryFrom<ListingRow> for SeriesListing {
+impl TryFrom<PortableListing> for SeriesListing {
     type Error = Error;
 
-    fn try_from(row: ListingRow) -> Result<Self, Self::Error> {
+    fn try_from(row: PortableListing) -> Result<Self, Self::Error> {
         Ok(Self {
             sort: SeriesSort {
                 order: stored(&ORDERS, order_name, row.sort_order)?,
