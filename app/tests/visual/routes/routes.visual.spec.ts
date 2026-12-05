@@ -116,6 +116,14 @@ async function expectControls(
   await expect(restingCount(page)).toBeVisible({ visible: state === "hidden" });
 }
 
+const CONTROLS_HIDE_AFTER_MS = 3_100;
+
+/** The reader arms its hide timer from two animation frames, and a held clock leaves that chain waiting when the frames had not run yet, so this runs the clock past the delay. */
+async function letTheControlsHide(page: Page): Promise<void> {
+  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS);
+  await expectControls(page, "hidden");
+}
+
 const READER = sweptScreen("reader with a book open");
 
 const ROUTE_STATES = {
@@ -130,16 +138,14 @@ const ROUTE_STATES = {
   reader: {
     screen: READER,
     reach: async (page) => {
-      await expectControls(page, "hidden");
+      await letTheControlsHide(page);
       await page.getByRole("button", { name: "Show the controls" }).click();
       await expectControls(page, "shown");
     },
   },
   "reader-page": {
     screen: READER,
-    reach: async (page) => {
-      await expectControls(page, "hidden");
-    },
+    reach: letTheControlsHide,
   },
   "first-launch": swept("first launch welcome"),
   "missing-page": swept("missing page"),
