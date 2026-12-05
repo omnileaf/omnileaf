@@ -225,6 +225,23 @@ test.describe(
       );
     });
 
+    test("docks the action bar to the screen's bottom edge over the system bar when every series fits on the screen", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty(
+          "--system-inset-bottom",
+          "24px",
+        );
+      });
+
+      await expect(async () => {
+        const bar = await boxOf(actionBar(page));
+        expect(bar.y + bar.height).toBeCloseTo(viewportOf(page).height, 0);
+      }).toPass({ timeout: 5_000 });
+    });
+
     test.describe("when marking the series fails", () => {
       test.use({
         backend: {

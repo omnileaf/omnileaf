@@ -234,5 +234,41 @@ test.describe(
       ).toBeLessThanOrEqual(barTop);
       await page.mouse.up();
     });
+
+    test("docks the selection bar to the screen's bottom edge at the end of the library", async ({
+      page,
+    }) => {
+      await setNavigationInset(page, GESTURE_INSET);
+      await startSelecting(page);
+
+      await holdAtTheEnd(page);
+      await page.mouse.up();
+      await expect(seriesList(page)).toContainText(LAST, { timeout: 15_000 });
+
+      const height = page.viewportSize()?.height ?? 0;
+      await expect(async () => {
+        expect(await bottomOf(actionBar(page))).toBeCloseTo(height, 0);
+      }).toPass({ timeout: 5_000 });
+      expect(
+        await page.evaluate(
+          (bottom) =>
+            document
+              .elementFromPoint(window.innerWidth / 2, bottom - 1)
+              ?.closest('[role="group"]')
+              ?.getAttribute("aria-label") ?? null,
+          height,
+        ),
+      ).toBe("Selected series");
+    });
+
+    test("docks the selection bar to the screen's bottom edge at the top of the library", async ({
+      page,
+    }) => {
+      await setNavigationInset(page, GESTURE_INSET);
+      await startSelecting(page);
+
+      const height = page.viewportSize()?.height ?? 0;
+      expect(await bottomOf(actionBar(page))).toBeCloseTo(height, 0);
+    });
   },
 );

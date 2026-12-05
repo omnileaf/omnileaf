@@ -84,7 +84,7 @@
     aria-label={m.library_selection_toolbar()}
     {@attach marksPickingBar}
     {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
+    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
   >
     <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
       {#each keptActions as { name, iconName, label, act } (name)}
