@@ -1,6 +1,6 @@
 use std::{
     ffi::OsStr,
-    fmt,
+    fmt, fs, io,
     path::Path,
     process::Stdio,
     thread,
@@ -20,6 +20,9 @@ pub(crate) const SIMULATOR_UDID: &str = "OMNILEAF_SIMULATOR_UDID";
 pub(crate) const ALLOWED_PHYSICAL_SERIAL: &str = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 pub(crate) const ALLOW_PHYSICAL_FLAG: &str = "--allow-physical-device";
 pub(crate) const ANDROID_TEST_FRESH: &str = "OMNILEAF_ANDROID_TEST_FRESH";
+pub(crate) const ANDROID_TEST_BUILD: &str = "OMNILEAF_ANDROID_TEST_BUILD";
+pub(crate) const ANDROID_TEST_APK: &str =
+    "app/src-tauri/gen/android/build/test-apk/omnileaf-e2e.apk";
 
 const BOOT_TIMEOUT: Duration = Duration::from_secs(300);
 const BOOT_POLL: Duration = Duration::from_secs(2);
@@ -351,15 +354,43 @@ pub(crate) fn boot_simulator(machine: &impl Machine, name: &str, udid: &str) -> 
     Ok(())
 }
 
-#[expect(clippy::print_stdout, reason = "progress output for the developer")]
 pub(crate) fn build_android_app(root: &Path, target: android::Target) -> anyhow::Result<()> {
+    export_fresh_apk(&root.join(ANDROID_TEST_APK), || {
+        run_android_test_build(root, target)
+    })
+}
+
+/// Removes the exported APK, runs the build, and fails unless the build exported a new one, so a stale file is never tested.
+pub(crate) fn export_fresh_apk(
+    apk: &Path,
+    build: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    match fs::remove_file(apk) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("remove the old Android test APK at {}", apk.display()));
+        }
+    }
+    build()?;
+    anyhow::ensure!(
+        apk.is_file(),
+        "the Android build did not export the test APK to {}; check that build.gradle.kts still reads {ANDROID_TEST_BUILD} and exports to that path",
+        apk.display()
+    );
+    Ok(())
+}
+
+#[expect(clippy::print_stdout, reason = "progress output for the developer")]
+fn run_android_test_build(root: &Path, target: android::Target) -> anyhow::Result<()> {
     println!("==> android build ({})", target.tauri_name());
     let status = command_for("pnpm")
         .args([
             "--dir", "app", "tauri", "android", "build", "--debug", "--apk", "--target",
         ])
         .arg(target.tauri_name())
-        .env("OMNILEAF_ANDROID_TEST_BUILD", "1")
+        .env(ANDROID_TEST_BUILD, "1")
         .current_dir(root)
         .status()
         .context("start the Android build")?;
@@ -786,6 +817,74 @@ mod tests {
                     (ANDROID_TEST_FRESH, "1".to_owned()),
                 ]
             )
+        );
+    }
+
+    fn scratch_folder(name: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!(
+            "omnileaf-xtask-test-apk-{name}-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn removes_a_stale_exported_apk_before_the_build_and_fails_when_the_build_exports_none() {
+        let folder = scratch_folder("stale");
+        let apk = folder.join("omnileaf-e2e.apk");
+        fs::write(&apk, "old build").unwrap();
+        let stale_when_building = std::cell::Cell::new(true);
+
+        let result = export_fresh_apk(&apk, || {
+            stale_when_building.set(apk.exists());
+            Ok(())
+        });
+
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(
+            (stale_when_building.get(), result.is_err()),
+            (false, true),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn accepts_a_build_that_exports_the_apk() {
+        let folder = scratch_folder("fresh");
+        let apk = folder.join("omnileaf-e2e.apk");
+        fs::write(&apk, "old build").unwrap();
+
+        let result = export_fresh_apk(&apk, || {
+            fs::write(&apk, "new build").unwrap();
+            Ok(())
+        });
+
+        let content = fs::read_to_string(&apk).unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((result.is_ok(), content.as_str()), (true, "new build"));
+    }
+
+    #[test]
+    fn the_gradle_file_reads_the_variable_and_exports_to_the_path_xtask_expects() {
+        let gradle = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../app/src-tauri/gen/android/app/build.gradle.kts"),
+        )
+        .unwrap();
+        let export = Path::new(ANDROID_TEST_APK);
+        let file = export.file_name().and_then(OsStr::to_str).unwrap();
+        let folder = export
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(OsStr::to_str)
+            .unwrap();
+
+        assert!(
+            [ANDROID_TEST_BUILD, file, folder]
+                .iter()
+                .all(|needle| gradle.contains(&format!("\"{needle}\""))),
+            "build.gradle.kts must contain {ANDROID_TEST_BUILD}, {folder} and {file}"
         );
     }
 }
