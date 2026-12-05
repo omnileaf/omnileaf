@@ -20,6 +20,8 @@
     onRestored: () => void;
   } = $props();
 
+  const WRAPPING_ACTION = "max-inline-full whitespace-normal text-center";
+
   const screenshot = getScreenshotMode();
   let chosen: PendingLibraryBackup | null = $state(null);
   let feedback: (() => string) | undefined = $state();
@@ -141,6 +143,7 @@
       {#if !fresh}
         <Button
           type="button"
+          class={WRAPPING_ACTION}
           variant="primary"
           aria-disabled={backupOperation.busy}
           onclick={exportBackup}
@@ -152,6 +155,7 @@
         <Button
           bind:ref={chooseButton}
           type="button"
+          class={WRAPPING_ACTION}
           variant={fresh ? "primary" : "outline"}
           aria-disabled={backupOperation.busy}
           onclick={chooseBackup}
@@ -162,6 +166,7 @@
       {#if restored}
         <Button
           type="button"
+          class={WRAPPING_ACTION}
           variant={fresh ? "primary" : "outline"}
           onclick={onRelink}
         >
