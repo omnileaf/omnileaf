@@ -5,7 +5,8 @@ import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
 import { directionOf, SETTLING_MOTION } from "./back-swipe";
-import { BackSwipeAllowance, watchBackSwipes } from "./back-swipe-allowance";
+import { BackSwipeAllowance } from "./back-swipe-allowance";
+import { watchBackSwipes } from "./back-swipe-watch";
 import { BackSwipeScreens } from "./back-swipe-screens.svelte";
 import { unlessTakenByScreen, willScreenTakeBack } from "./back-within-screen";
 import { getPreviousScreens, type ScreenCopy } from "./previous-screens";

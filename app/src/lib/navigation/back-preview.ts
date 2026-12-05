@@ -1,7 +1,7 @@
 import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
-import { watchBackSwipes } from "./back-swipe-allowance";
+import { watchBackSwipes } from "./back-swipe-watch";
 import { settlingOf } from "./back-spring";
 import { cssLinearEasing } from "./css-easing";
 import { easedBackProgress } from "./back-progress";

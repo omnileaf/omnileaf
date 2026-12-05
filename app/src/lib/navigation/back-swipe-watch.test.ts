@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { BackSwipe, commands } from "#lib/ipc/bindings.ts";
 
-import { backSwipeWatch } from "./back-swipe-allowance.ts";
+import { backSwipeWatch } from "./back-swipe-watch.ts";
 
 const CANCELLED: BackSwipe = { kind: "cancelled" };
 
