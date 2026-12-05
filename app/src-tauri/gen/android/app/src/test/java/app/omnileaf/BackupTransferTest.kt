@@ -59,4 +59,18 @@ class BackupTransferTest {
             transferBackup(3, { throw SecurityException("provider details") }, { ByteArrayOutputStream() }),
         )
     }
+
+    @Test
+    fun `an export that does not finish discards the chosen document`() {
+        var discarded = 0
+        val discard: () -> Unit = { discarded++ }
+        val source = byteArrayOf(1, 2, 3)
+
+        assertEquals(BackupTransfer.Copied, exportBackup(3, { source.inputStream() }, { ByteArrayOutputStream() }, discard))
+        assertEquals(0, discarded)
+        assertEquals(BackupTransfer.TooLarge, exportBackup(2, { source.inputStream() }, { ByteArrayOutputStream() }, discard))
+        assertEquals(1, discarded)
+        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { null }, discard))
+        assertEquals(2, discarded)
+    }
 }

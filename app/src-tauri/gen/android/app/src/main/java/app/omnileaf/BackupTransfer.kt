@@ -65,3 +65,10 @@ private fun copyBackup(
     }
     return if (Thread.currentThread().isInterrupted) BackupTransfer.Failed else BackupTransfer.TooLarge
 }
+
+internal fun exportBackup(
+    limit: Long,
+    source: () -> InputStream?,
+    destination: () -> OutputStream?,
+    discard: () -> Unit,
+): BackupTransfer = transferBackup(limit, source, destination).also { if (it != BackupTransfer.Copied) discard() }

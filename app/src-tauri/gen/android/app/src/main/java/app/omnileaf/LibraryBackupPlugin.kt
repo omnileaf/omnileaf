@@ -101,7 +101,12 @@ class LibraryBackupPlugin(
             thread(name = "library-backup-transfer") {
                 val transfer =
                     if (request.exporting) {
-                        transferBackup(request.limit, { request.file.inputStream() }, { resolver.openOutputStream(uri, "wt") })
+                        exportBackup(
+                            request.limit,
+                            { request.file.inputStream() },
+                            { resolver.openOutputStream(uri, "wt") },
+                            { discardIncompleteDocument(uri) },
+                        )
                     } else {
                         transferBackup(request.limit, { resolver.openInputStream(uri) }, { request.file.outputStream() })
                     }
@@ -111,7 +116,6 @@ class LibraryBackupPlugin(
                         BackupTransfer.TooLarge -> "tooLarge"
                         BackupTransfer.Failed -> "failed"
                     }
-                if (request.exporting && transfer != BackupTransfer.Copied) discardIncompleteDocument(uri)
                 request.host.runOnUiThread { finish(request, status) }
             }
     }
