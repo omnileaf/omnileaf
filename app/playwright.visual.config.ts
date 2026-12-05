@@ -38,6 +38,7 @@ export default defineConfig({
       caret: "hide",
       scale: "device",
       maxDiffPixels: 0,
+      threshold: 0,
     },
   },
   use: {
