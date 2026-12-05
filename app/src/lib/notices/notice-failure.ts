@@ -1,6 +1,7 @@
 import { CircleAlert } from "@lucide/svelte";
 
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
+import { m } from "#lib/paraglide/messages.js";
 
 import type { Notice, Notices } from "./notices.ts";
 
@@ -30,7 +31,7 @@ export function noticeFailureOf(
     reportError(error);
     return undefined;
   }
-  return noticeFailure(notices, title);
+  return noticeFailure(notices, lengthFailure(error.code) ?? title);
 }
 
 export function noticeIfFailed(
@@ -41,4 +42,15 @@ export function noticeIfFailed(
   return outcome.status === "error"
     ? noticeFailureOf(notices, outcome.error, title)
     : undefined;
+}
+
+function lengthFailure(code: string): string | undefined {
+  switch (code) {
+    case "nameTooLong":
+      return m.name_too_long();
+    case "textTooLong":
+      return m.text_too_long();
+    default:
+      return undefined;
+  }
 }

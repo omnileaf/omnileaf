@@ -296,6 +296,35 @@ test.describe("when the labels can't be saved", () => {
   });
 });
 
+test.describe("when a new label's name is too long", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: [...LIBRARY], next: null }),
+      librarySeriesCount: () => LIBRARY.length,
+      libraryCategories: () => [...CATEGORIES],
+      seriesLabels: (series) => labelsFor(series),
+      labelSeries: () => {
+        throw new CommandFailure({
+          code: "nameTooLong",
+          message: "that name is too long",
+        });
+      },
+    } satisfies FakeBackend,
+  });
+
+  test("says the name is too long", async ({ page }) => {
+    await pickTwo(page);
+    const dialog = await openLabels(page, "Categories");
+    await dialog.getByRole("checkbox", { name: "Comics" }).click();
+
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    await expect(page.getByText("That name is too long.")).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
+});
+
 test("the dialog has no accessibility violations", async ({ page }) => {
   await pickTwo(page);
   await openLabels(page, "Categories");

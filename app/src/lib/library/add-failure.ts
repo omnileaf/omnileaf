@@ -62,6 +62,8 @@ const FAILURES = {
   seriesNotFound: ADDING_FAILED,
   searchTooLong: ADDING_FAILED,
   cursorForAnotherList: ADDING_FAILED,
+  nameTooLong: ADDING_FAILED,
+  textTooLong: ADDING_FAILED,
   bookNotFound: ADDING_FAILED,
   bookUnreadable: ADDING_FAILED,
   bookNotConnected: ADDING_FAILED,

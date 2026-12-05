@@ -1548,6 +1548,8 @@
   "stand_in_category": "⟦Çáţéĝöŕý {number}·······⟧",
   "stand_in_server": "⟦Šéŕṽéŕ {number}······⟧",
   "notice_dismiss": "⟦Ðíšɱíšš···⟧",
+  "name_too_long": "⟦Ţĥáţ ñáɱé íš ţöö ļöñĝ.·········⟧",
+  "text_too_long": "⟦Ţĥáţ ţéẋţ íš ţöö ļöñĝ.·········⟧",
   "notice_region": "⟦Ñöţíƒíçáţíöñš······⟧",
   "notice_title_and_body": "⟦{title}. {body}······⟧",
   "notice_sentence_and_body": "⟦{title} {body}······⟧",

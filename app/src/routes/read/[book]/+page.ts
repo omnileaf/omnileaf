@@ -38,6 +38,8 @@ const SHOWN_ON_FAILURE = {
   seriesNotFound: FAILED,
   searchTooLong: FAILED,
   cursorForAnotherList: FAILED,
+  nameTooLong: FAILED,
+  textTooLong: FAILED,
   bookmarksNotKept: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,

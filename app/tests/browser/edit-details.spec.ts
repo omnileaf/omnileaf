@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -63,6 +63,7 @@ const LISTED_SERIES = {
 
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
+let refusal: CommandFailure | undefined;
 let shelf = new FakeShelf([
   { state: "notStarted" },
   { state: "notStarted" },
@@ -85,6 +86,7 @@ const EDITING_BACKEND: FakeBackend = {
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
   editSeriesDetails: (_, edits) => {
+    if (refusal !== undefined) throw refusal;
     sent = [...sent, edits];
     return null;
   },
@@ -95,6 +97,7 @@ test.use({ backend: EDITING_BACKEND });
 test.beforeEach(() => {
   details = FROM_FILES;
   sent = [];
+  refusal = undefined;
   shelf = new FakeShelf([
     { state: "notStarted" },
     { state: "notStarted" },
@@ -269,6 +272,28 @@ test("says an edited title is edited and saves it over the file's", async ({
       isMarkedAdult: false,
     },
   ]);
+});
+
+test("says a name or text is too long when the details can't be saved for that", async ({
+  page,
+}) => {
+  const shown = await openEditor(page);
+  await shown.getByRole("textbox", { name: "Title" }).fill(TYPED_TITLE);
+
+  refusal = new CommandFailure({
+    code: "nameTooLong",
+    message: "that name is too long",
+  });
+  await save(shown);
+  await expect(page.getByText("That name is too long.")).toBeVisible();
+
+  refusal = new CommandFailure({
+    code: "textTooLong",
+    message: "that text is too long",
+  });
+  await save(shown);
+  await expect(page.getByText("That text is too long.")).toBeVisible();
+  expect(sent).toEqual([]);
 });
 
 test("says the details are saved, and Undo puts back what they were", async ({

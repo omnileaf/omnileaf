@@ -53,6 +53,8 @@ const SEND_OUTCOMES = {
   seriesNotFound: "notSent",
   searchTooLong: "notSent",
   cursorForAnotherList: "notSent",
+  nameTooLong: "notSent",
+  textTooLong: "notSent",
   bookNotFound: "notSent",
   bookUnreadable: "notSent",
   bookNotConnected: "notSent",

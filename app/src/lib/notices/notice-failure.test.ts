@@ -81,3 +81,23 @@ test("shows the notice when the call came back as a core failure", () => {
 
   expect(shown).toHaveLength(1);
 });
+
+test("says a name or text is too long in place of the action's failure", () => {
+  const { notices, shown } = shownAndReported();
+
+  noticeFailureOf(
+    notices,
+    { code: "nameTooLong", message: "that name is too long" },
+    "Couldn’t save the details",
+  );
+  noticeFailureOf(
+    notices,
+    { code: "textTooLong", message: "that text is too long" },
+    "Couldn’t save the details",
+  );
+
+  expect(shown.map(({ title }) => title)).toEqual([
+    "That name is too long.",
+    "That text is too long.",
+  ]);
+});
