@@ -104,7 +104,7 @@ struct Visual {
     /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
     #[arg(long)]
     update: bool,
-    /// The CPUs the container may use, as Docker's `--cpus` takes them; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
+    /// The CPUs the container may use, as Docker's `--cpus` takes them, with a Playwright worker for each whole one; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
     #[arg(long)]
     cpus: Option<String>,
     /// The memory the container may use, as Docker's `--memory` takes it; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
@@ -116,8 +116,8 @@ struct Visual {
 }
 
 impl Visual {
-    fn into_request(self) -> visual::Request {
-        visual::Request {
+    fn into_request(self) -> anyhow::Result<visual::Request> {
+        Ok(visual::Request {
             surfaces: visual::Surface::chosen(self.surface),
             baselines: if self.update {
                 visual::Baselines::Update
@@ -126,9 +126,9 @@ impl Visual {
             },
             limits: visual::Limits::resolve(self.cpus, self.memory, |name| {
                 std::env::var(name).ok()
-            }),
+            })?,
             playwright_args: self.playwright_args,
-        }
+        })
     }
 }
 
@@ -382,7 +382,7 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
-        Command::Visual(visual) => run_visual_checks(&visual.into_request())?,
+        Command::Visual(visual) => run_visual_checks(&visual.into_request()?)?,
         Command::VisualImage => {
             print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());
         }
@@ -715,7 +715,7 @@ mod tests {
         let Command::Visual(visual) = cli.command else {
             panic!("parsed a command other than visual");
         };
-        let request = visual.into_request();
+        let request = visual.into_request().unwrap();
         assert_eq!(request.baselines, crate::visual::Baselines::Update);
         assert_eq!(request.surfaces, crate::visual::Surface::chosen(None));
         assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
@@ -729,7 +729,7 @@ mod tests {
             panic!("parsed a command other than visual");
         };
         assert_eq!(
-            visual.into_request().surfaces,
+            visual.into_request().unwrap().surfaces,
             [crate::visual::Surface::Kit]
         );
     }

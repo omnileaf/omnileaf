@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { KIT_THEMES, openKitPage } from "../../kit/kit-page.ts";
+import { failUnlessServing } from "../pinned-container.ts";
 import { fixTheClock, readyToShoot } from "../ready-to-shoot.ts";
 
 interface Overlay {
@@ -35,6 +36,10 @@ const OVERLAYS = [
 function baselineName(subject: string, theme: string): string {
   return `kit-${subject.toLowerCase().replaceAll(" ", "-")}-${theme}.png`;
 }
+
+test.beforeEach(async ({ request, baseURL }) => {
+  await failUnlessServing(request, baseURL);
+});
 
 for (const theme of KIT_THEMES) {
   for (const section of SECTIONS) {

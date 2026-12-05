@@ -27,6 +27,7 @@ const SHA256_HEX_LENGTH: usize = 64;
 const PACKAGES_KEY: &str = "packages:";
 const LIST_ITEM: &str = "- ";
 const UPDATE_SNAPSHOTS: &str = "--update-snapshots";
+const WORKERS_FLAG: &str = "--workers";
 const CONFIGS_VARIABLE: &str = "OMNILEAF_VISUAL_CONFIGS";
 const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile && status=0 && for config in $OMNILEAF_VISUAL_CONFIGS; do pnpm --dir app exec playwright test --config \"$config\" \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
@@ -123,6 +124,7 @@ impl Engine {
 pub(crate) struct Limits {
     cpus: String,
     memory: String,
+    workers: u32,
 }
 
 impl Limits {
@@ -130,16 +132,41 @@ impl Limits {
         cpus: Option<String>,
         memory: Option<String>,
         variable: impl Fn(&str) -> Option<String>,
-    ) -> Self {
-        Self {
-            cpus: cpus
-                .or_else(|| variable(CPUS_VARIABLE))
-                .unwrap_or_else(|| DEFAULT_CPUS.to_owned()),
+    ) -> anyhow::Result<Self> {
+        let cpus = cpus
+            .or_else(|| variable(CPUS_VARIABLE))
+            .unwrap_or_else(|| DEFAULT_CPUS.to_owned());
+        Ok(Self {
+            workers: workers_for(&cpus)?,
+            cpus,
             memory: memory
                 .or_else(|| variable(MEMORY_VARIABLE))
                 .unwrap_or_else(|| DEFAULT_MEMORY.to_owned()),
-        }
+        })
     }
+}
+
+fn workers_for(cpus: &str) -> anyhow::Result<u32> {
+    let is_digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let (whole, fraction) = cpus
+        .split_once('.')
+        .map_or((cpus, None), |(whole, fraction)| (whole, Some(fraction)));
+    let is_number = is_digits(whole)
+        && fraction.map_or(!whole.is_empty(), |fraction| {
+            !fraction.is_empty() && is_digits(fraction)
+        });
+    anyhow::ensure!(
+        is_number,
+        "the CPU limit must be a number such as 4 or 2.5, got {cpus:?}"
+    );
+    let whole_cpus = if whole.is_empty() {
+        0
+    } else {
+        whole
+            .parse::<u32>()
+            .with_context(|| format!("{cpus:?} is more CPUs than a container can use"))?
+    };
+    Ok(whole_cpus.max(1))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +290,7 @@ impl Run<'_> {
             self.image.reference.clone().into(),
         ]);
         args.extend(["sh", "-c", INSTALL_AND_TEST, SCRIPT_NAME].map(OsString::from));
+        args.push(format!("{WORKERS_FLAG}={}", self.limits.workers).into());
         if self.baselines == Baselines::Update {
             args.push(UPDATE_SNAPSHOTS.into());
         }
@@ -432,7 +460,7 @@ mod tests {
     fn args_passing(playwright_args: &[String], change: impl FnOnce(&mut Run<'_>)) -> Vec<String> {
         let image = PinnedImage::parse(IMAGE).unwrap();
         let packages = ["app".to_owned(), "branding".to_owned()];
-        let limits = Limits::resolve(None, None, no_variables);
+        let limits = Limits::resolve(None, None, no_variables).unwrap();
         let mut run = Run {
             engine: Engine::Docker,
             image: &image,
@@ -574,7 +602,7 @@ mod tests {
     fn creates_every_mount_point_and_cache_folder_before_the_engine_can() {
         let image = PinnedImage::parse(IMAGE).unwrap();
         let packages = ["app".to_owned()];
-        let limits = Limits::resolve(None, None, no_variables);
+        let limits = Limits::resolve(None, None, no_variables).unwrap();
         let run = Run {
             engine: Engine::Docker,
             image: &image,
@@ -607,7 +635,7 @@ mod tests {
     fn creates_the_source_and_the_checkout_mount_point_of_every_mount() {
         let image = PinnedImage::parse(IMAGE).unwrap();
         let packages = ["app".to_owned(), "site".to_owned()];
-        let limits = Limits::resolve(None, None, no_variables);
+        let limits = Limits::resolve(None, None, no_variables).unwrap();
         let run = Run {
             engine: Engine::Docker,
             image: &image,
@@ -723,29 +751,63 @@ mod tests {
             CPUS_VARIABLE => Some("8".to_owned()),
             MEMORY_VARIABLE => Some("10g".to_owned()),
             _ => None,
-        });
+        })
+        .unwrap();
 
-        assert_eq!(
-            limits,
-            Limits {
-                cpus: "8".to_owned(),
-                memory: "10g".to_owned()
-            }
-        );
+        assert_eq!((limits.cpus.as_str(), limits.memory.as_str()), ("8", "10g"));
     }
 
     #[test]
     fn prefers_the_flags_limits_to_the_environments() {
         let limits = Limits::resolve(Some("2".to_owned()), Some("3g".to_owned()), |_| {
             Some("16".to_owned())
-        });
+        })
+        .unwrap();
+
+        assert_eq!((limits.cpus.as_str(), limits.memory.as_str()), ("2", "3g"));
+    }
+
+    #[test]
+    fn runs_one_playwright_worker_for_each_cpu_the_container_may_use() {
+        let args = args_of(|_| {});
 
         assert_eq!(
-            limits,
-            Limits {
-                cpus: "2".to_owned(),
-                memory: "3g".to_owned()
-            }
+            command_after_image(&args)
+                .iter()
+                .skip_while(|arg| *arg != SCRIPT_NAME)
+                .nth(1)
+                .map(String::as_str),
+            Some("--workers=4")
+        );
+    }
+
+    #[test]
+    fn counts_only_the_whole_cpus_of_a_limit_and_keeps_one_worker_at_least() {
+        for (cpus, workers) in [("8", 8), ("2.5", 2), ("1", 1), ("0.5", 1), (".5", 1)] {
+            let limits = Limits::resolve(Some(cpus.to_owned()), None, no_variables).unwrap();
+
+            assert_eq!(limits.workers, workers, "{cpus}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_cpu_limit_that_is_not_a_number() {
+        for cpus in ["lots", "", "2,5", "1.", "-1", "1.5.2"] {
+            let limits = Limits::resolve(Some(cpus.to_owned()), None, no_variables);
+
+            assert!(limits.is_err(), "{cpus:?}");
+        }
+    }
+
+    #[test]
+    fn lets_playwright_arguments_choose_other_workers() {
+        let passed = ["--workers=1".to_owned()];
+
+        let args = args_passing(&passed, |_| {});
+
+        assert_eq!(
+            command_after_image(&args).last().map(String::as_str),
+            Some("--workers=1")
         );
     }
 
