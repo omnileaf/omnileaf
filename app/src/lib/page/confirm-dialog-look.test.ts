@@ -558,6 +558,7 @@ test("holds a busy dialog open with a spinner only when asked, leaving other bus
   await expect.element(confirm).toHaveAttribute("aria-busy", "true");
   expect(confirm.element().querySelector("[data-slot=spinner]")).not.toBeNull();
   await expect.element(cancel).toBeDisabled();
+  expect(getComputedStyle(cancel.element()).opacity).toBe("0.6");
   await userEvent.keyboard("{Escape}");
 
   await expect

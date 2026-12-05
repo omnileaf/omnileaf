@@ -182,7 +182,7 @@
                 bind:ref={buttons.cancel}
                 type="button"
                 {...alert.buttons.cancel}
-                class={alert.cancel}
+                class={cn(alert.cancel, isHeld && "opacity-60")}
                 disabled={isHeld}
                 onclick={cancel}
               >
