@@ -1,5 +1,6 @@
 use std::{collections::HashMap, future, sync::Arc};
 
+use omnileaf_db::store::portable_backup::PortableBackup;
 use omnileaf_db::{
     Error,
     store::{Continuity, ReadingState, RestoredChange, Store, Writer, reading_state},
@@ -64,6 +65,10 @@ enum Report {
         saved: Saved,
     },
     SaveNow {
+        saved: Saved,
+    },
+    RestoreBackup {
+        backup: Box<PortableBackup>,
         saved: Saved,
     },
     Undo {
@@ -154,6 +159,14 @@ impl ReadingProgress {
 
     pub(crate) async fn save_now(&self) -> Result<(), LibraryError> {
         self.ask(|saved| Report::SaveNow { saved }).await
+    }
+
+    pub(crate) async fn restore_backup(&self, backup: PortableBackup) -> Result<(), LibraryError> {
+        self.ask(|saved| Report::RestoreBackup {
+            backup: Box::new(backup),
+            saved,
+        })
+        .await
     }
 
     pub(crate) async fn restore_undo(
@@ -277,6 +290,9 @@ impl Keeper {
             }
             Report::Closed { book, saved } => answer(Some(saved), self.closed(book).await),
             Report::SaveNow { saved } => answer(Some(saved), self.save().await),
+            Report::RestoreBackup { backup, saved } => {
+                answer(Some(saved), self.restore_backup(*backup).await);
+            }
             Report::Undo { write, saved } => answer(Some(saved), self.restore_undo(write).await),
             Report::PutAway { saved } => answer(Some(saved), self.stop_reading().await),
             Report::SaveBeforeOpening { book, unsaved } => {
@@ -284,6 +300,14 @@ impl Keeper {
                 answer(Some(unsaved), self.unsaved_in(book));
             }
         }
+    }
+
+    async fn restore_backup(&mut self, backup: PortableBackup) -> Result<(), Error> {
+        if !self.page_counts.is_empty() || self.session.is_some() {
+            return Err(Error::PortableBackupReaderOpen);
+        }
+        self.save().await?;
+        self.store.restore_backup(backup).await
     }
 
     fn unsaved_in(&self, book: BookId) -> Option<ReachedPage> {
