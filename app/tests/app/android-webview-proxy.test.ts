@@ -68,9 +68,16 @@ function listening<T extends Server | HttpServer>(
   });
 }
 
-async function fakeDevtools(): Promise<{ port: number; upgrades: string[] }> {
+async function fakeDevtools(
+  cutsReplies = false,
+): Promise<{ port: number; upgrades: string[] }> {
   const upgrades: string[] = [];
   const server = createHttpServer((request, reply) => {
+    if (cutsReplies) {
+      reply.writeHead(200, { "Content-Length": 1000 });
+      reply.write(VERSION_BODY.slice(0, 20), () => reply.destroy());
+      return;
+    }
     if (request.url === "/json/version") {
       const body = VERSION_BODY.replace("HOST", request.headers.host ?? "");
       reply.writeHead(200, {
@@ -274,6 +281,11 @@ function get(port: number, path: string): Promise<Reply> {
         let body = "";
         answer.setEncoding("utf8");
         answer.on("data", (chunk: string) => (body += chunk));
+        answer.on("close", () => {
+          if (!answer.complete) {
+            reject(new Error("the reply was cut short"));
+          }
+        });
         answer.on("end", () => {
           resolve({
             status: answer.statusCode,
@@ -614,3 +626,14 @@ test("closes relayed adb server connections when stopped", async () => {
     .poll(() => adbServer.connections.map(({ closed }) => closed))
     .toEqual([true]);
 });
+
+test.each(["/json/version", "/json/list"])(
+  "ends the reply when the WebView drops %s partway",
+  async (path) => {
+    const devtools = await fakeDevtools(true);
+    const { relayPort } = await started(fakePhone(devtools.port));
+    const port = await devtoolsPortOf(relayPort);
+
+    await expect(get(port, path)).rejects.toThrow();
+  },
+);

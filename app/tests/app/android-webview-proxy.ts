@@ -273,6 +273,16 @@ export async function startWebViewProxy(
         agent: false,
       },
       (answer) => {
+        answer.on("error", () => reply.destroy());
+        answer.on("close", () => {
+          if (!answer.complete) {
+            report(
+              "the test app's WebView dropped a reply",
+              `${incoming.method ?? ""} ${incoming.url ?? ""}`,
+            );
+            reply.destroy();
+          }
+        });
         if (!isVersion) {
           reply.writeHead(
             answer.statusCode ?? BAD_GATEWAY,
