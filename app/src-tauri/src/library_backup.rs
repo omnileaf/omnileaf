@@ -188,11 +188,15 @@ mod tests {
     fn an_open_book_has_its_own_restore_failure() {
         use omnileaf_engine::LibraryError;
         assert_eq!(
-            restore_failure(&LibraryError::from(omnileaf_db::Error::PortableBackupReaderOpen)),
+            restore_failure(&LibraryError::from(
+                omnileaf_db::Error::PortableBackupReaderOpen
+            )),
             LibraryBackupCommandError::BookOpen
         );
         assert_eq!(
-            restore_failure(&LibraryError::from(omnileaf_db::Error::InvalidPortableBackup)),
+            restore_failure(&LibraryError::from(
+                omnileaf_db::Error::InvalidPortableBackup
+            )),
             LibraryBackupCommandError::RestoreFailed
         );
     }
