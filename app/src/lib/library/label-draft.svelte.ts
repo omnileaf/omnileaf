@@ -53,6 +53,27 @@ export class LabelDraft {
     this.#tagsRemoved = [];
   }
 
+  reload(labels: SeriesLabels): void {
+    const chosen = this.#chosenCategories();
+    const created = this.created;
+    const added = this.#tagsAdded;
+    const removed = this.#tagsRemoved;
+    this.load(labels);
+    const categoryNames = labels.categories.map(
+      ({ category }) => category.name,
+    );
+    const tags = labels.tags.map(({ tag }) => tag);
+    this.choices = {
+      ...this.choices,
+      ...Object.fromEntries(
+        Object.entries(chosen).filter(([id]) => id in this.choices),
+      ),
+    };
+    this.created = created.filter((name) => !hasLabel(categoryNames, name));
+    this.#tagsAdded = added.filter((tag) => !hasLabel(tags, tag));
+    this.#tagsRemoved = removed.filter((tag) => hasLabel(tags, tag));
+  }
+
   choiceOf({ category }: CategoryHeld): CategoryChoice {
     return this.choices[category.id] ?? "none";
   }
@@ -111,6 +132,14 @@ export class LabelDraft {
       tagsRemoved: this.#tagsRemoved,
       ...(tagSources == null ? {} : { tagSources }),
     };
+  }
+
+  #chosenCategories(): Record<string, CategoryChoice> {
+    return Object.fromEntries(
+      (this.labels?.categories ?? [])
+        .filter((held) => this.choiceOf(held) !== this.#startingChoice(held))
+        .map((held) => [held.category.id, this.choiceOf(held)]),
+    );
   }
 
   #startingChoice({ holding }: CategoryHeld): CategoryChoice {

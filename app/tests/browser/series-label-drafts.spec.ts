@@ -21,6 +21,8 @@ const FILE_TAG = "Sample Shore";
 const SAVE_FAILED = "Couldn’t change the categories and tags. Try again.";
 const TAGS_CHANGED = "The tags changed. Check them and save again.";
 const CHANGED_FILE_TAG = "Sample Squall";
+const GONE_TAG = "Sample Gale";
+const STAGED_TAG = "Sample Swell";
 
 type Labels = Awaited<ReturnType<FakeBackend["seriesLabels"]>>;
 const LABELS: Labels = {
@@ -102,43 +104,84 @@ test(
 );
 
 test(
-  "keeps the Series editor open with the reloaded tags when they changed before a save",
+  "keeps the Series editor open with the reloaded tags and what was staged when they changed before a save",
   { tag: "@native" },
   async ({ page }) => {
-    const changed: Labels = {
+    const opened: Labels = {
       ...LABELS,
-      tags: [...LABELS.tags, { tag: CHANGED_FILE_TAG, holding: 1 }],
+      categories: [
+        { category: { id: "reading", name: "Reading" }, holding: 0 },
+      ] as Labels["categories"],
+      tags: [...LABELS.tags, { tag: GONE_TAG, holding: 1 }],
+    };
+    const changed: Labels = {
+      ...opened,
+      tags: [
+        { tag: FILE_TAG, holding: 1 },
+        { tag: CHANGED_FILE_TAG, holding: 1 },
+        { tag: STAGED_TAG, holding: 1 },
+      ],
+      tagSources: { metadata: "after the change", personal: {} },
     };
     let loads = 0;
     loadLabels = () => {
       loads += 1;
-      return loads === 1 ? LABELS : changed;
+      return loads === 1 ? opened : changed;
     };
     saveLabels = (_series, changes) => {
       applied.push(changes);
-      throw new CommandFailure({
-        code: "tagsChanged",
-        message: "the series' tags changed since they were read",
-      });
+      if (applied.length === 1) {
+        throw new CommandFailure({
+          code: "tagsChanged",
+          message: "the series' tags changed since they were read",
+        });
+      }
+      return null;
     };
     await page.goto(`/series/${SERIES_ID}`);
     const dialog = await openLabels(page);
 
+    await dialog.getByRole("checkbox", { name: "Reading" }).check();
     await dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }).click();
+    await dialog.getByRole("button", { name: `Remove ${GONE_TAG}` }).click();
+    const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+    for (const added of [STAGED_TAG, PRIVATE_TAG]) {
+      await tag.fill(added);
+      await tag.press("Enter");
+    }
     await dialog.getByRole("button", { name: "Done" }).press("Enter");
 
     await expect(notices(page).filter({ hasText: TAGS_CHANGED })).toHaveCount(
       1,
     );
     await expect(dialog).toBeVisible();
+    for (const shown of [CHANGED_FILE_TAG, STAGED_TAG, PRIVATE_TAG]) {
+      await expect(
+        dialog.getByRole("button", { name: `Remove ${shown}` }),
+      ).toBeVisible();
+    }
+    for (const hidden of [FILE_TAG, GONE_TAG]) {
+      await expect(
+        dialog.getByRole("button", { name: `Remove ${hidden}` }),
+      ).toHaveCount(0);
+    }
     await expect(
-      dialog.getByRole("button", { name: `Remove ${CHANGED_FILE_TAG}` }),
-    ).toBeVisible();
-    await expect(
-      dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }),
-    ).toBeVisible();
+      dialog.getByRole("checkbox", { name: "Reading" }),
+    ).toBeChecked();
     await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(0);
-    expect({ loads, saves: applied.length }).toEqual({ loads: 2, saves: 1 });
+    expect(loads).toBe(2);
+
+    await dialog.getByRole("button", { name: "Done" }).press("Enter");
+
+    await expect(dialog).toBeHidden();
+    expect(applied.at(-1)).toEqual({
+      categoriesAdded: ["reading"],
+      categoriesRemoved: [],
+      categoriesCreated: [],
+      tagsAdded: [PRIVATE_TAG],
+      tagsRemoved: [FILE_TAG],
+      tagSources: changed.tagSources,
+    });
   },
 );
 

@@ -11,7 +11,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import {
     ROW_SUBTITLE_MUTED_TYPE,
     ROW_TITLE_TYPE,
@@ -119,22 +119,33 @@
     newTag = "";
   }
 
+  async function read(
+    picked: SeriesId[],
+    signal: AbortSignal,
+  ): Promise<SeriesLabels | undefined> {
+    const loaded = await commands.seriesLabels(picked);
+    if (signal.aborted) {
+      return undefined;
+    }
+    if (loaded.status !== "ok") {
+      failures.report(loaded.error, signal);
+      isOpen = false;
+      return undefined;
+    }
+    return loaded.data;
+  }
+
   async function load(
     picked: SeriesId[],
     openedFrom: LabelsFrom,
     signal: AbortSignal,
   ): Promise<void> {
-    const loaded = await commands.seriesLabels(picked);
-    if (signal.aborted) {
+    const labels = await read(picked, signal);
+    if (labels === undefined) {
       return;
     }
-    if (loaded.status !== "ok") {
-      failures.report(loaded.error, signal);
-      isOpen = false;
-      return;
-    }
-    draft.load(loaded.data);
-    focusFieldWhenNothingToPick(loaded.data, openedFrom, () =>
+    draft.load(labels);
+    focusFieldWhenNothingToPick(labels, openedFrom, () =>
       signal.aborted || sheet !== document.activeElement
         ? { categories: null, tags: null }
         : {
@@ -169,8 +180,10 @@
       if (applied.status !== "ok") {
         failures.report(applied.error, session);
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
-          draft.load(undefined);
-          void load([...series], from, session);
+          const labels = await read([...series], session);
+          if (labels !== undefined) {
+            draft.reload(labels);
+          }
         }
       } else if (isOpen && isCurrentSession(session)) {
         isOpen = false;

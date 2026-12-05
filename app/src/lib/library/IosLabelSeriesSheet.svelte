@@ -8,7 +8,7 @@
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
@@ -79,22 +79,33 @@
     newTag = "";
   }
 
+  async function read(
+    picked: SeriesId[],
+    signal: AbortSignal,
+  ): Promise<SeriesLabels | undefined> {
+    const loaded = await commands.seriesLabels(picked);
+    if (signal.aborted) {
+      return undefined;
+    }
+    if (loaded.status !== "ok") {
+      failures.report(loaded.error, signal);
+      isOpen = false;
+      return undefined;
+    }
+    return loaded.data;
+  }
+
   async function load(
     picked: SeriesId[],
     openedFrom: LabelsFrom,
     signal: AbortSignal,
   ): Promise<void> {
-    const loaded = await commands.seriesLabels(picked);
-    if (signal.aborted) {
+    const labels = await read(picked, signal);
+    if (labels === undefined) {
       return;
     }
-    if (loaded.status !== "ok") {
-      failures.report(loaded.error, signal);
-      isOpen = false;
-      return;
-    }
-    draft.load(loaded.data);
-    focusFieldWhenNothingToPick(loaded.data, openedFrom, () =>
+    draft.load(labels);
+    focusFieldWhenNothingToPick(labels, openedFrom, () =>
       signal.aborted || sheet !== document.activeElement
         ? { categories: null, tags: null }
         : {
@@ -129,8 +140,10 @@
       if (applied.status !== "ok") {
         failures.report(applied.error, session);
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
-          draft.load(undefined);
-          void load([...series], from, session);
+          const labels = await read([...series], session);
+          if (labels !== undefined) {
+            draft.reload(labels);
+          }
         }
       } else if (isOpen && isCurrentSession(session)) {
         isOpen = false;
