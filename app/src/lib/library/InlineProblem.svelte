@@ -13,7 +13,7 @@
     class: className,
   }: {
     message: string;
-    class?: ClassValue;
+    class?: ClassValue | undefined;
   } = $props();
 
   const showsIcon = isPointer(currentPlatform());
