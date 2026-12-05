@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { refreshAll } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
@@ -14,7 +15,7 @@
 
   function refreshLibrary(): void {
     libraryReturn.forgetForChosenListing();
-    void invalidateAll().catch(reportError);
+    void refreshAll().catch(reportFailure);
   }
 
   function relink(): void {

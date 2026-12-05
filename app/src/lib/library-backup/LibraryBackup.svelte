@@ -44,7 +44,7 @@
     const revision = selection;
     try {
       const succeeded = await action(revision).catch(() => false);
-      if (succeeded === false && isCurrent(revision)) {
+      if (!succeeded && isCurrent(revision)) {
         feedback = failure;
         failed = true;
       }
@@ -54,9 +54,7 @@
   }
 
   async function discard(ticket: string): Promise<void> {
-    await commands
-      .discardLibraryBackupRestore(ticket)
-      .catch(() => undefined);
+    await commands.discardLibraryBackupRestore(ticket).catch(() => undefined);
   }
 
   function cancel(): void {

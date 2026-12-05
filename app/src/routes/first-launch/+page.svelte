@@ -33,6 +33,7 @@
     type LibraryFolder,
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -345,7 +346,7 @@
           <LibraryBackup
             fresh
             onRestored={() => {
-              void readRestoredLibrary().catch(reportError);
+              void readRestoredLibrary().catch(reportFailure);
             }}
             onRelink={() => {
               void relinkAfterRestore();
