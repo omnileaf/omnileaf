@@ -4,11 +4,19 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { commands, type PendingLibraryBackup } from "#lib/ipc/bindings.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
+  import { WRAPPING_ACTION } from "#lib/page/wrapping-action.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { backupOperation } from "./backup-operation.svelte.ts";
+  import {
+    chooseFailedNotice,
+    exportedNotice,
+    exportFailedNotice,
+    restoreFailedNotice,
+  } from "./backup-notices.ts";
 
   let {
     fresh = false,
@@ -20,46 +28,22 @@
     onRestored: () => void;
   } = $props();
 
-  const WRAPPING_ACTION = "max-inline-full whitespace-normal text-center";
-
+  const notices = getNotices();
   const screenshot = getScreenshotMode();
   let chosen: PendingLibraryBackup | null = $state(null);
-  let feedback: (() => string) | undefined = $state();
-  let failed = $state(false);
-  let restored = $state(false);
+  let isRestoring = $state(false);
   let closed = false;
   let selection = 0;
-  let chooseButton: HTMLButtonElement | null = $state(null);
+  let restoreButton: HTMLButtonElement | null = $state(null);
 
-  function isCurrent(revision: number): boolean {
-    return !closed && !screenshot.isOn && revision === selection;
-  }
-
-  async function run(
-    action: (revision: number) => Promise<boolean>,
-    failure: () => string,
-  ): Promise<void> {
-    if (backupOperation.busy || screenshot.isOn || closed) return;
-    backupOperation.busy = true;
-    feedback = undefined;
-    failed = false;
-    const revision = selection;
-    try {
-      const succeeded = await action(revision).catch(() => false);
-      if (!succeeded && isCurrent(revision)) {
-        feedback = failure;
-        failed = true;
-      }
-    } finally {
-      backupOperation.busy = false;
-    }
-  }
+  const isUnavailable = $derived(backupOperation.busy || screenshot.isOn);
 
   async function discard(ticket: string): Promise<void> {
     await commands.discardLibraryBackupRestore(ticket).catch(() => undefined);
   }
 
   function cancel(): void {
+    if (isRestoring) return;
     const ticket = chosen?.ticket;
     chosen = null;
     selection += 1;
@@ -68,52 +52,70 @@
     }
   }
 
-  function exportBackup(): void {
-    void run(async (revision) => {
+  async function exportBackup(): Promise<void> {
+    if (isUnavailable) return;
+    backupOperation.busy = true;
+    try {
       const result = await commands.exportLibraryBackup();
-      if (result.status === "error") return false;
-      if (result.data && isCurrent(revision))
-        feedback = m.library_backup_exported;
-      return true;
-    }, m.library_backup_export_failed);
-  }
-
-  function chooseBackup(): void {
-    void run(async (revision) => {
-      const result = await commands.chooseLibraryBackup();
-      if (result.status === "error") return false;
-      if (result.data === null) return true;
-      if (isCurrent(revision)) {
-        chosen = result.data;
-      } else {
-        await discard(result.data.ticket);
+      if (result.status === "error") {
+        notices.show(exportFailedNotice());
+      } else if (result.data) {
+        notices.show(exportedNotice());
       }
-      return true;
-    }, m.library_backup_choose_failed);
+    } finally {
+      backupOperation.busy = false;
+    }
   }
 
-  function restoreBackup(): void {
+  async function chooseBackup(): Promise<void> {
+    if (isUnavailable) return;
+    backupOperation.busy = true;
+    const revision = selection;
+    try {
+      const result = await commands.chooseLibraryBackup();
+      if (result.status === "error") {
+        notices.show(chooseFailedNotice(result.error));
+      } else if (result.data !== null) {
+        if (!closed && !screenshot.isOn && revision === selection) {
+          chosen = result.data;
+        } else {
+          await discard(result.data.ticket);
+        }
+      }
+    } finally {
+      backupOperation.busy = false;
+    }
+  }
+
+  async function restoreBackup(): Promise<void> {
     const ticket = chosen?.ticket;
-    if (ticket === undefined) return;
-    void run(async (revision) => {
-      chosen = null;
+    if (ticket === undefined || isRestoring) return;
+    isRestoring = true;
+    backupOperation.busy = true;
+    try {
       const result = await commands.confirmLibraryBackupRestore(ticket);
       if (result.status === "error") {
         await discard(ticket);
-        return false;
+        notices.show(restoreFailedNotice(result.error));
+      } else {
+        backupOperation.restored = true;
+        onRestored();
       }
-      onRestored();
-      if (isCurrent(revision)) {
-        restored = true;
-        feedback = m.library_backup_restored;
-      }
-      return true;
-    }, m.library_backup_restore_failed);
+    } finally {
+      backupOperation.busy = false;
+      isRestoring = false;
+      chosen = null;
+    }
+  }
+
+  function relink(): void {
+    backupOperation.restored = false;
+    onRelink();
   }
 
   function returnFocus(event: Event): void {
     event.preventDefault();
-    chooseButton?.focus();
+    restoreButton?.focus();
   }
 
   $effect(() => {
@@ -130,49 +132,44 @@
   {#if screenshot.isOn}
     <p class="text-body text-muted">{m.library_backup_screenshot_mode()}</p>
   {:else}
-    <p class="text-body">{m.library_backup_scope()}</p>
-    <p class="text-body text-muted">{m.library_backup_exclusions()}</p>
-    {#if failed}
-      <p role="alert" class="text-body">{feedback?.()}</p>
+    {#if backupOperation.restored}
+      <p class="text-body">{m.library_backup_restored()}</p>
     {:else}
-      <p role="status" class="text-body">
-        {#if backupOperation.busy}{m.library_backup_working()}{:else}{feedback?.()}{/if}
-      </p>
+      <p class="text-body">{m.library_backup_scope()}</p>
+      <p class="text-body text-muted">{m.library_backup_exclusions()}</p>
     {/if}
     <div class="flex flex-wrap gap-sm">
-      {#if !fresh}
+      {#if backupOperation.restored}
         <Button
           type="button"
           class={WRAPPING_ACTION}
           variant="primary"
-          aria-disabled={backupOperation.busy}
-          onclick={exportBackup}
-        >
-          {m.library_backup_export()}
-        </Button>
-      {/if}
-      {#if !fresh || !restored}
-        <Button
-          bind:ref={chooseButton}
-          type="button"
-          class={WRAPPING_ACTION}
-          variant={fresh ? "primary" : "outline"}
-          aria-disabled={backupOperation.busy}
-          onclick={chooseBackup}
-        >
-          {m.library_backup_choose()}
-        </Button>
-      {/if}
-      {#if restored}
-        <Button
-          type="button"
-          class={WRAPPING_ACTION}
-          variant={fresh ? "primary" : "outline"}
-          onclick={onRelink}
+          onclick={relink}
         >
           {m.library_backup_relink()}
         </Button>
       {/if}
+      {#if !fresh}
+        <Button
+          type="button"
+          class={WRAPPING_ACTION}
+          variant={backupOperation.restored ? "outline" : "primary"}
+          aria-disabled={isUnavailable}
+          onClickPromise={exportBackup}
+        >
+          {m.library_backup_export()}
+        </Button>
+      {/if}
+      <Button
+        bind:ref={restoreButton}
+        type="button"
+        class={WRAPPING_ACTION}
+        variant={fresh && !backupOperation.restored ? "primary" : "outline"}
+        aria-disabled={isUnavailable}
+        onClickPromise={chooseBackup}
+      >
+        {m.library_backup_choose()}
+      </Button>
     </div>
   {/if}
 </div>
@@ -183,7 +180,10 @@
   title={m.library_backup_confirm_title()}
   confirmLabel={m.library_backup_confirm()}
   cancelLabel={m.library_cancel()}
-  onConfirm={restoreBackup}
+  isBusy={isRestoring}
+  onConfirm={() => {
+    void restoreBackup();
+  }}
   onCancel={cancel}
   onCloseAutoFocus={returnFocus}
 >

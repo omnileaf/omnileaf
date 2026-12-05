@@ -130,7 +130,7 @@
     </StepButton>
     {#if onRestore !== undefined}
       <StepButton kind="quiet" onclick={onRestore}>
-        {m.library_backup_choose()}
+        {m.library_backup_restore_a_backup()}
       </StepButton>
     {/if}
   {/snippet}
