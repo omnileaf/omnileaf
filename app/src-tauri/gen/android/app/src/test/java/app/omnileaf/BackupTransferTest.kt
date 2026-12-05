@@ -70,7 +70,36 @@ class BackupTransferTest {
         assertEquals(0, discarded)
         assertEquals(BackupTransfer.TooLarge, exportBackup(2, { source.inputStream() }, { ByteArrayOutputStream() }, discard))
         assertEquals(1, discarded)
-        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { null }, discard))
+        val brokenWrite =
+            object : OutputStream() {
+                override fun write(value: Int) = throw IOException("provider details")
+            }
+        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { brokenWrite }, discard))
         assertEquals(2, discarded)
+    }
+
+    @Test
+    fun `a provider throwing any runtime exception on read or write reports failure`() {
+        val thrown = listOf(UnsupportedOperationException("provider"), NullPointerException("provider"), RuntimeException("provider"))
+        for (exception in thrown) {
+            assertEquals(BackupTransfer.Failed, transferBackup(3, { throw exception }, { ByteArrayOutputStream() }))
+            assertEquals(BackupTransfer.Failed, transferBackup(3, { byteArrayOf(1).inputStream() }, { throw exception }))
+            val failingWrite =
+                object : OutputStream() {
+                    override fun write(value: Int) = throw exception
+                }
+            assertEquals(BackupTransfer.Failed, transferBackup(3, { byteArrayOf(1).inputStream() }, { failingWrite }))
+        }
+    }
+
+    @Test
+    fun `an export keeps the chosen document when it never opened for writing`() {
+        var discarded = 0
+        val discard: () -> Unit = { discarded++ }
+        val source = byteArrayOf(1, 2, 3)
+
+        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { throw SecurityException("refused") }, discard))
+        assertEquals(BackupTransfer.Failed, exportBackup(3, { null }, { ByteArrayOutputStream() }, discard))
+        assertEquals(0, discarded)
     }
 }

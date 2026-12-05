@@ -130,18 +130,13 @@ class LibraryBackupPlugin(
         request.invoke.resolve(JSObject().put("status", status))
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun discardIncompleteDocument(uri: Uri) {
         try {
             DocumentsContract.deleteDocument(resolver, uri)
         } catch (_: FileNotFoundException) {
             Unit
-        } catch (_: SecurityException) {
-            Unit
-        } catch (_: IllegalArgumentException) {
-            Unit
-        } catch (_: UnsupportedOperationException) {
-            Unit
-        } catch (_: IllegalStateException) {
+        } catch (_: RuntimeException) {
             Unit
         }
     }

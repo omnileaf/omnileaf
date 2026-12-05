@@ -27,6 +27,8 @@ internal enum class BackupTransfer {
     Failed,
 }
 
+/** A document provider can throw any runtime exception, which must never escape the transfer thread. */
+@Suppress("TooGenericExceptionCaught")
 internal fun transferBackup(
     limit: Long,
     source: () -> InputStream?,
@@ -38,11 +40,7 @@ internal fun transferBackup(
         } ?: BackupTransfer.Failed
     } catch (_: IOException) {
         BackupTransfer.Failed
-    } catch (_: SecurityException) {
-        BackupTransfer.Failed
-    } catch (_: IllegalArgumentException) {
-        BackupTransfer.Failed
-    } catch (_: IllegalStateException) {
+    } catch (_: RuntimeException) {
         BackupTransfer.Failed
     }
 
@@ -71,4 +69,9 @@ internal fun exportBackup(
     source: () -> InputStream?,
     destination: () -> OutputStream?,
     discard: () -> Unit,
-): BackupTransfer = transferBackup(limit, source, destination).also { if (it != BackupTransfer.Copied) discard() }
+): BackupTransfer {
+    var opened = false
+    val transfer = transferBackup(limit, source) { destination()?.also { opened = true } }
+    if (opened && transfer != BackupTransfer.Copied) discard()
+    return transfer
+}
