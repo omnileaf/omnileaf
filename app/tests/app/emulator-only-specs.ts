@@ -29,6 +29,9 @@ const CHANGES_WHAT_A_PHONE_HOLDS = [
   /\bfullReset\b/,
   /\blocksettings\b/,
   /\brm -\w*/,
+  /\bmkdir\b/,
+  /\bmv\b/,
+  /\bpush\b/,
   /\binstall -r\b/,
 ];
 
@@ -95,23 +98,41 @@ function reachableText(
   file: string,
   files: ReadonlyMap<string, string>,
 ): string {
-  const source = files.get(file) ?? "";
-  const imported = localImports(source).map((name) => files.get(name) ?? "");
-  return normalized([source, ...imported].join("\n"));
+  const visited = new Set<string>();
+  const pending = [file];
+  const texts: string[] = [];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (visited.has(next)) {
+      continue;
+    }
+    visited.add(next);
+    const source = files.get(next) ?? "";
+    texts.push(source);
+    pending.push(...localImports(source));
+  }
+  return normalized(texts.join("\n"));
+}
+
+export function specsConsidered(
+  files: ReadonlyMap<string, string>,
+): readonly string[] {
+  return [...files.keys()]
+    .filter(
+      (file) => SPEC_FILE.test(file) && !SPEC_FOR_OTHER_PLATFORMS.test(file),
+    )
+    .filter((file) =>
+      CHANGES_WHAT_A_PHONE_HOLDS.some((pattern) =>
+        pattern.test(reachableText(file, files)),
+      ),
+    );
 }
 
 export function unguardedSpecs(
   files: ReadonlyMap<string, string>,
 ): readonly Violation[] {
+  const considered = new Set(specsConsidered(files));
   return [...files.entries()]
-    .filter(
-      ([file]) => SPEC_FILE.test(file) && !SPEC_FOR_OTHER_PLATFORMS.test(file),
-    )
-    .filter(([file]) =>
-      CHANGES_WHAT_A_PHONE_HOLDS.some((pattern) =>
-        pattern.test(reachableText(file, files)),
-      ),
-    )
+    .filter(([file]) => considered.has(file))
     .map(([file, source]) => ({ file, reasons: guardFaults(source) }))
     .filter(({ reasons }) => reasons.length > 0);
 }

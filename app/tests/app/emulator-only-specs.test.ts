@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { unguardedSpecs } from "./emulator-only-specs.ts";
+import { specsConsidered, unguardedSpecs } from "./emulator-only-specs.ts";
 
 const SPECS = fileURLToPath(new URL(".", import.meta.url));
 
@@ -83,6 +83,45 @@ test("reads", async () => {
 });
 `;
 
+const FIXTURE_THAT_REMOVES = `
+import { adbShell } from "./settings.ts";
+
+export async function removeFixture(path: string): Promise<void> {
+  await adbShell("rm", "-rf", path);
+}
+`;
+
+const FIXTURE_HELPER = `
+import { removeFixture } from "./fixture-remover.ts";
+
+export function useFixture(): void {
+  afterAll(() => removeFixture("x"));
+}
+`;
+
+const FIXTURE_HELPER_CYCLE = `
+import { useFixture } from "./fixture-helper.ts";
+
+export const again = useFixture;
+`;
+
+const USES_THE_FIXTURE_HELPER = (guarded: boolean): string => `
+import { useFixture } from "./fixture-helper.ts";
+import { describeOnEmulator, useAppSession } from "./app-session.ts";
+
+${
+  guarded
+    ? 'describeOnEmulator("a spec", () => { useFixture(); });'
+    : "const appSession = useAppSession();\nuseFixture();"
+}
+`;
+
+const FIXTURE_FILES = {
+  "fixture-helper.ts": FIXTURE_HELPER,
+  "fixture-remover.ts": FIXTURE_THAT_REMOVES,
+  "settings.ts": "export const adbShell = async () => {};",
+};
+
 function violationsIn(
   spec: string,
   extra: Readonly<Record<string, string>> = {},
@@ -130,6 +169,45 @@ test("ignores specs that run on other platforms", () => {
   ]);
 
   expect(unguardedSpecs(files)).toEqual([]);
+});
+
+test("rejects a spec that reaches a removal two imports away and sits outside the emulator-only helper", () => {
+  expect(violationsIn(USES_THE_FIXTURE_HELPER(false), FIXTURE_FILES)).toEqual([
+    "a.android.e2e.ts",
+  ]);
+});
+
+test("accepts a spec that reaches a removal two imports away inside the emulator-only helper", () => {
+  expect(violationsIn(USES_THE_FIXTURE_HELPER(true), FIXTURE_FILES)).toEqual(
+    [],
+  );
+});
+
+test("follows imports that loop back without running forever", () => {
+  expect(
+    violationsIn(USES_THE_FIXTURE_HELPER(false), {
+      ...FIXTURE_FILES,
+      "fixture-remover.ts": `${FIXTURE_THAT_REMOVES}\nimport "./fixture-cycle.ts";`,
+      "fixture-cycle.ts": FIXTURE_HELPER_CYCLE,
+    }),
+  ).toEqual(["a.android.e2e.ts"]);
+});
+
+test("the guard covers every spec that uses the sample library on a phone", () => {
+  const files = new Map(
+    readdirSync(SPECS)
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+      .map((file) => [file, readFileSync(`${SPECS}${file}`, "utf8")] as const),
+  );
+  const considered = new Set(specsConsidered(files));
+
+  expect([...considered]).toEqual(
+    expect.arrayContaining([
+      "series.android.e2e.ts",
+      "continue-reading-shortcut.android.e2e.ts",
+      "folder-access-lost.android.e2e.ts",
+    ]),
+  );
 });
 
 test("every android spec that could change what a phone holds runs only on an emulator", () => {
