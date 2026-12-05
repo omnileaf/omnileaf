@@ -40,6 +40,7 @@ pub(crate) enum IpcErrorCode {
     DevelopmentBuildOnly,
     SeriesNotFound,
     DetailSubmissionUnavailable,
+    TagsChanged,
     SearchTooLong,
     CursorForAnotherList,
     BookNotFound,
@@ -231,6 +232,10 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::DetailSubmissionUnavailable,
                 "that details submission is no longer available",
             ),
+            LibraryError::TagsChanged { .. } => (
+                IpcErrorCode::TagsChanged,
+                "the series' tags changed since they were read",
+            ),
             LibraryError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
             }
@@ -417,6 +422,9 @@ mod tests {
                 max: 200,
             }),
             code_for(LibraryError::from(omnileaf_db::Error::CursorForAnotherList)),
+            code_for(LibraryError::from(omnileaf_db::Error::TagsChanged {
+                series: "0190a3e4-0000-8000-8000-000000000001".parse().unwrap(),
+            })),
             code_for(LibraryError::CreateFolder {
                 path: PathBuf::from("/data/Omnileaf"),
                 source: io::Error::from(io::ErrorKind::StorageFull),
@@ -432,6 +440,7 @@ mod tests {
                 IpcErrorCode::SeriesNotFound,
                 IpcErrorCode::SearchTooLong,
                 IpcErrorCode::CursorForAnotherList,
+                IpcErrorCode::TagsChanged,
                 IpcErrorCode::Internal,
             ]
         );

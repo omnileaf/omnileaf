@@ -42,6 +42,7 @@ const SHOWN_ON_FAILURE = {
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
   detailSubmissionUnavailable: FAILED,
+  tagsChanged: FAILED,
   reportNotSaved: FAILED,
   relayUnreachable: FAILED,
   relayRateLimited: FAILED,

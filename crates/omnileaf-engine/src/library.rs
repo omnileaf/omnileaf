@@ -220,6 +220,8 @@ pub enum LibraryError {
     SeriesNotFound { id: SeriesId },
     #[error("save a detail submission whose editor or revision is no longer available")]
     DetailSubmissionUnavailable,
+    #[error("remove tags from series {id}, whose tags changed since the editor read them")]
+    TagsChanged { id: SeriesId },
     #[error("book {id} isn't in the library")]
     BookNotFound { id: BookId },
     #[error("hide the files like book {id}, whose type the library reads")]
@@ -2808,6 +2810,9 @@ impl From<omnileaf_db::Error> for LibraryError {
             omnileaf_db::Error::HomeRoot { id } => Self::HomeFolderKept { id: FolderId(id) },
             omnileaf_db::Error::SearchTooLong { chars, max } => Self::SearchTooLong { chars, max },
             omnileaf_db::Error::CursorForAnotherList => Self::CursorForAnotherList,
+            omnileaf_db::Error::TagsChanged { series } => Self::TagsChanged {
+                id: SeriesId(series),
+            },
             other => Self::Database(other),
         }
     }

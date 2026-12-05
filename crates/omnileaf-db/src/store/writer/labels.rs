@@ -142,13 +142,14 @@ impl Writer<'_> {
         observed: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
         for (tag, name) in personal_labels_of_series(self.connection, series)? {
-            if removed.contains(&norm(&name))
-                && let Some(version) = observed.get(&tag.to_string())
-                && personal_tag_version(self.connection, series, (tag, &name))?.as_ref()
-                    == Some(version)
-            {
-                self.set_tag_members(tag, &[series], false)?;
+            if !removed.contains(&norm(&name)) {
+                continue;
             }
+            let current = personal_tag_version(self.connection, series, (tag, &name))?;
+            if current.is_none() || current.as_ref() != observed.get(&tag.to_string()) {
+                return Err(Error::TagsChanged { series });
+            }
+            self.set_tag_members(tag, &[series], false)?;
         }
         Ok(())
     }

@@ -62,6 +62,7 @@ const SEND_OUTCOMES = {
   labelsNotKept: "notSent",
   detailsNotKept: "notSent",
   detailSubmissionUnavailable: "notSent",
+  tagsChanged: "notSent",
   reportNotSaved: "notSent",
   relayUnreachable: "notSent",
   relayRateLimited: "notSent",

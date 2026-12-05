@@ -64,7 +64,7 @@ impl Writer<'_> {
     ) -> Result<(), Error> {
         let effective = metadata_tags_of_series(self.connection, series)?;
         if metadata_tag_version(self.connection, series, &effective)? != observed {
-            return Ok(());
+            return Err(Error::TagsChanged { series });
         }
         let mut tags = series_edits(self.connection, series)?
             .tags
