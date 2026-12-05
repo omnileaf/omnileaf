@@ -84,7 +84,7 @@ pub(crate) fn upsert(
         MergeClass::LastWriterWins => (LAST_WRITER_WINS, None),
         MergeClass::Maximum { rank } => (MAXIMUM, Some(rank)),
     };
-    let changed = connection.prepare(UPSERT)?.execute((
+    let changed = connection.prepare_cached(UPSERT)?.execute((
         address.profile.as_bytes(),
         address.entity,
         address.id,
