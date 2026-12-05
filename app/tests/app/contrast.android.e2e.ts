@@ -1,17 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { androidSetting, ANDROID_APP_ID } from "./android-settings.ts";
+import { androidSetting, ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import {
   openSettingsPage,
   SHOWN_PATH,
   shownPage,
   describeOnEmulator,
 } from "./app-session.ts";
-import {
-  addSampleLibraryFromFiles,
-  putSampleLibraryOnTheDevice,
-  removeSampleLibraryFromTheDevice,
-} from "./files-sample-library.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { followRecreatedScreen } from "./recreated-screen.ts";
 import {
   ON_THE_BOOK,
@@ -21,7 +17,6 @@ import {
 } from "./sample-book.ts";
 import { ELEMENT_TIMEOUT_MS } from "./webdriver.ts";
 
-const SETUP_TIMEOUT_MS = 180_000;
 const STANDARD_CONTRAST = "0";
 const HIGH_CONTRAST = "1";
 const SAMPLE_SERIES = "Sample Series 01";
@@ -36,17 +31,14 @@ describeOnEmulator("contrast", (appSession) => {
 
   beforeAll(async () => {
     contrastBefore = await contrastLevel.read();
-    await putSampleLibraryOnTheDevice();
-    await addSampleLibraryFromFiles(appSession());
-  }, SETUP_TIMEOUT_MS);
+  });
+  useSampleLibraryFromFiles(appSession);
 
   afterAll(async () => {
     if (contrastBefore !== undefined) {
       await contrastLevel.restore(contrastBefore);
     }
   });
-
-  afterAll(removeSampleLibraryFromTheDevice);
 
   function contrastOtherThan(level: string): string {
     return Number(level) >= Number(HIGH_CONTRAST)
@@ -67,7 +59,7 @@ describeOnEmulator("contrast", (appSession) => {
 
   async function appState(): Promise<unknown> {
     return appSession().runMobileCommand("queryAppState", {
-      appId: ANDROID_APP_ID,
+      appId: ANDROID_TEST_APP_ID,
     });
   }
 

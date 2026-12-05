@@ -103,7 +103,7 @@ test("refuses a chosen serial that is not attached", () => {
   ).toThrow(/not attached/);
 });
 
-const APK = "/work/app-universal-debug.apk";
+const APK = "/work/omnileaf-e2e.apk";
 
 test("pins an emulator's session to it and installs the build as before", () => {
   const capabilities = appCapabilities(EMULATOR, APK);
@@ -111,7 +111,10 @@ test("pins an emulator's session to it and installs the build as before", () => 
   expect(capabilities).toEqual({
     "appium:udid": EMULATOR.serial,
     "appium:app": APK,
+    "appium:appPackage": "app.omnileaf.e2e",
+    "appium:appActivity": "app.omnileaf.MainActivity",
     "appium:enforceAppInstall": true,
+    "appium:noSign": true,
   });
 });
 
@@ -120,8 +123,8 @@ test("pins a phone's session to it, keeps its data and installs nothing", () => 
 
   expect(capabilities).toEqual({
     "appium:udid": PHONE.serial,
-    "appium:appPackage": "app.omnileaf",
-    "appium:appActivity": ".MainActivity",
+    "appium:appPackage": "app.omnileaf.e2e",
+    "appium:appActivity": "app.omnileaf.MainActivity",
     "appium:noReset": true,
   });
 });

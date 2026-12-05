@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { ANDROID_APP_ID, adbShell } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID, adbShell } from "./android-settings.ts";
 import {
   clickWhenShown,
   mainNavigationLink,
@@ -36,14 +36,14 @@ async function localeCommand(...args: readonly string[]): Promise<string> {
 }
 
 async function appLanguages(): Promise<string> {
-  const listed = await localeCommand("get-app-locales", ANDROID_APP_ID);
+  const listed = await localeCommand("get-app-locales", ANDROID_TEST_APP_ID);
   return /\[(.*)\]/.exec(listed)?.[1] ?? "";
 }
 
 async function setAppLanguages(languages: string): Promise<void> {
   await localeCommand(
     "set-app-locales",
-    ANDROID_APP_ID,
+    ANDROID_TEST_APP_ID,
     ...(languages === "" ? [] : ["--locales", languages]),
   );
 }

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 
 import { afterAll, expect, test } from "vitest";
 
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import type { LockAfter } from "../../src/lib/ipc/bindings.ts";
 
 import {
@@ -13,7 +14,6 @@ import {
 import { followRestartedApp } from "./restarted-app.ts";
 import { xpath } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const LOCK_CHOICES = "shared_prefs/app_lock.xml";
 const ADB_TIMEOUT_MS = 30_000;
 const READ_LOCK_AFTER = `return window.__TAURI_INTERNALS__.invoke("app_lock").then((lock) => lock.lockAfter);`;
@@ -31,13 +31,17 @@ const run = promisify(execFile);
 
 describeOnEmulator("app lock", (appSession) => {
   async function asTheApp(command: string): Promise<void> {
-    await run("adb", ["shell", "run-as", APP_ID, "sh", "-c", `'${command}'`], {
-      timeout: ADB_TIMEOUT_MS,
-    });
+    await run(
+      "adb",
+      ["shell", "run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`],
+      {
+        timeout: ADB_TIMEOUT_MS,
+      },
+    );
   }
 
   async function stopTheApp(): Promise<void> {
-    await run("adb", ["shell", "am", "force-stop", APP_ID], {
+    await run("adb", ["shell", "am", "force-stop", ANDROID_TEST_APP_ID], {
       timeout: ADB_TIMEOUT_MS,
     });
   }
@@ -56,7 +60,9 @@ describeOnEmulator("app lock", (appSession) => {
   async function reopenWithLockAfter(id: string): Promise<void> {
     await stopTheApp();
     await storeLockAfter(id);
-    await appSession().runMobileCommand("activateApp", { appId: APP_ID });
+    await appSession().runMobileCommand("activateApp", {
+      appId: ANDROID_TEST_APP_ID,
+    });
     await followRestartedApp(appSession());
     await openLibraryPage(appSession());
   }

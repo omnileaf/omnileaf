@@ -13,11 +13,6 @@ use crate::{
 
 pub(crate) trait Machine {
     fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String>;
-
-    fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
-        self.stdout_of(program, args)
-            .ok_or_else(|| "the command failed".to_owned())
-    }
 }
 
 pub(crate) struct Process {
@@ -42,6 +37,15 @@ impl Process {
     pub(crate) fn with_step_env(mut self, key: &'static str, value: impl Into<OsString>) -> Self {
         self.env.push((key, value.into()));
         self
+    }
+
+    pub(crate) fn with_step_envs(
+        self,
+        entries: impl IntoIterator<Item = (&'static str, String)>,
+    ) -> Self {
+        entries.into_iter().fold(self, |process, (key, value)| {
+            process.with_step_env(key, value)
+        })
     }
 
     pub(crate) fn with_test_partition(mut self, partition: Option<String>) -> Self {
@@ -80,28 +84,6 @@ impl Machine for Process {
             .ok()
             .filter(|output| output.status.success())?;
         Some(String::from_utf8_lossy(&output.stdout).into_owned())
-    }
-
-    fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
-        let output = command_for(program)
-            .args(args)
-            .current_dir(&self.root)
-            .output()
-            .map_err(|error| error.to_string())?;
-        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
-        if output.status.success() {
-            return Ok(text(&output.stdout));
-        }
-        let reason = [text(&output.stderr), text(&output.stdout)]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        Err(if reason.is_empty() {
-            output.status.to_string()
-        } else {
-            reason
-        })
     }
 }
 
@@ -250,6 +232,30 @@ mod tests {
                 .file_name()
                 .is_some_and(|name| name.eq_ignore_ascii_case(wrapper))
         );
+    }
+
+    #[test]
+    fn forwards_fresh_mode_to_the_android_test_command() {
+        use crate::{devices::Kind, test_device};
+
+        let step = check::STEPS
+            .iter()
+            .find(|step| step.name == "android tests")
+            .unwrap();
+
+        for (fresh, expected) in [(false, "0"), (true, "1")] {
+            let process = Process::in_workspace().with_step_envs(test_device::session_env(
+                Kind::AndroidDevice,
+                "test-serial",
+                fresh,
+            ));
+            let command = process.command(step);
+            let forwarded = command
+                .get_envs()
+                .find(|(key, _)| *key == test_device::ANDROID_TEST_FRESH)
+                .and_then(|(_, value)| value);
+            assert_eq!(forwarded, Some(OsStr::new(expected)));
+        }
     }
 
     #[test]

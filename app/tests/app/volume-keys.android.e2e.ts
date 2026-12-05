@@ -1,18 +1,14 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
 import {
   mainNavigationLink,
   openLibraryPage,
   describeOnEmulator,
 } from "./app-session.ts";
-import {
-  addSampleLibraryFromFiles,
-  putSampleLibraryOnTheDevice,
-  removeSampleLibraryFromTheDevice,
-} from "./files-sample-library.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { pageShownScript } from "./page-shown.ts";
 import { FIRST_SERIES_COVER } from "./sample-book.ts";
 import { type Locator, xpath } from "./webdriver.ts";
@@ -23,7 +19,6 @@ const VOLUME_DOWN_KEY = 25;
 const MUSIC_STREAM = "3";
 const ADB_TIMEOUT_MS = 30_000;
 const LOOK_ONCE_MS = 0;
-const SETUP_TIMEOUT_MS = 180_000;
 const PAGE_TURN_TIMEOUT_MS = 10_000;
 const AUDIO_ANSWER = /-> (\d+)/;
 const MEDIA_SESSION_ANSWER = /volume is (\d+) in range \[(\d+)\.\.(\d+)\]/;
@@ -57,12 +52,7 @@ interface MusicVolume {
 }
 
 describeOnEmulator("volume keys", (appSession) => {
-  beforeAll(async () => {
-    await putSampleLibraryOnTheDevice();
-    await addSampleLibraryFromFiles(appSession());
-  }, SETUP_TIMEOUT_MS);
-
-  afterAll(removeSampleLibraryFromTheDevice);
+  useSampleLibraryFromFiles(appSession);
 
   async function adbShell(...args: string[]): Promise<string> {
     const { stdout } = await run("adb", ["shell", ...args], {
