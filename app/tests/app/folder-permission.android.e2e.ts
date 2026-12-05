@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, expect, inject, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
+import { onPhysicalDevice } from "./app-session.ts";
 import { Session, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
@@ -30,60 +31,65 @@ const USE_THIS_FOLDER = xpath(
   "//*[@text='Use this folder' or @text='USE THIS FOLDER']",
 );
 
-let session: Session | undefined;
+describe.skipIf(onPhysicalDevice())(
+  "the why-sheet on the first launch's folder step",
+  () => {
+    let session: Session | undefined;
 
-function appSession(): Session {
-  if (session === undefined) {
-    throw new Error("the WebDriver session did not start");
-  }
-  return session;
-}
+    function appSession(): Session {
+      if (session === undefined) {
+        throw new Error("the WebDriver session did not start");
+      }
+      return session;
+    }
 
-beforeAll(async () => {
-  const app = inject("appUnderTest");
-  session = await Session.start(new URL(app.server), app.capabilities);
-  await (await appSession().waitFor(GET_STARTED)).click();
-  await (await appSession().waitFor(WELCOME_CONTINUE)).click();
-  await appSession().waitFor(LINK_STEP);
-});
+    beforeAll(async () => {
+      const app = inject("appUnderTest");
+      session = await Session.start(new URL(app.server), app.capabilities);
+      await (await appSession().waitFor(GET_STARTED)).click();
+      await (await appSession().waitFor(WELCOME_CONTINUE)).click();
+      await appSession().waitFor(LINK_STEP);
+    });
 
-afterAll(async () => {
-  await session?.end();
-});
+    afterAll(async () => {
+      await session?.end();
+    });
 
-async function appState(): Promise<unknown> {
-  return appSession().runMobileCommand("queryAppState", {
-    appId: ANDROID_TEST_APP_ID,
-  });
-}
+    async function appState(): Promise<unknown> {
+      return appSession().runMobileCommand("queryAppState", {
+        appId: ANDROID_TEST_APP_ID,
+      });
+    }
 
-test("says why before Android's folder picker and leaves the app working when declined", async () => {
-  await (await appSession().waitFor(ADD_A_FOLDER)).click();
-  await appSession().waitFor(WHY_SHEET);
+    test("says why before Android's folder picker and leaves the app working when declined", async () => {
+      await (await appSession().waitFor(ADD_A_FOLDER)).click();
+      await appSession().waitFor(WHY_SHEET);
 
-  await (await appSession().waitFor(NOT_NOW)).click();
+      await (await appSession().waitFor(NOT_NOW)).click();
 
-  await appSession().waitUntil(SHEET_CLOSED, "the why-sheet to close");
-  expect(await appState()).toBe(RUNNING_IN_FOREGROUND);
-  await (await appSession().waitFor(SKIP)).click();
-  expect(await (await appSession().waitFor(NEXT_STEP)).text()).toBe(
-    "A few choices",
-  );
-  await appSession().back();
-  await appSession().waitFor(LINK_STEP);
-});
+      await appSession().waitUntil(SHEET_CLOSED, "the why-sheet to close");
+      expect(await appState()).toBe(RUNNING_IN_FOREGROUND);
+      await (await appSession().waitFor(SKIP)).click();
+      expect(await (await appSession().waitFor(NEXT_STEP)).text()).toBe(
+        "A few choices",
+      );
+      await appSession().back();
+      await appSession().waitFor(LINK_STEP);
+    });
 
-test("opens Android's picker after Continue and returns to the step when the picker is backed out of", async () => {
-  await (await appSession().waitFor(ADD_A_FOLDER)).click();
-  await appSession().waitFor(WHY_SHEET);
+    test("opens Android's picker after Continue and returns to the step when the picker is backed out of", async () => {
+      await (await appSession().waitFor(ADD_A_FOLDER)).click();
+      await appSession().waitFor(WHY_SHEET);
 
-  await (await appSession().waitFor(CONTINUE)).click();
-  await appSession().inNativeContext(async () => {
-    await appSession().waitFor(USE_THIS_FOLDER, PICKER_TIMEOUT_MS);
-    await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
-  });
+      await (await appSession().waitFor(CONTINUE)).click();
+      await appSession().inNativeContext(async () => {
+        await appSession().waitFor(USE_THIS_FOLDER, PICKER_TIMEOUT_MS);
+        await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
+      });
 
-  await appSession().waitUntil(SHEET_CLOSED, "the why-sheet to close");
-  await expect.poll(appState).toBe(RUNNING_IN_FOREGROUND);
-  await appSession().waitFor(ADD_A_FOLDER);
-});
+      await appSession().waitUntil(SHEET_CLOSED, "the why-sheet to close");
+      await expect.poll(appState).toBe(RUNNING_IN_FOREGROUND);
+      await appSession().waitFor(ADD_A_FOLDER);
+    });
+  },
+);
