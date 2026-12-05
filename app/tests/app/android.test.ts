@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TestProject } from "vitest/node";
 
-import { STAGED_APK_PARENT } from "./android-apk.ts";
+import { ANDROID_TEST_APK, STAGED_APK_PARENT } from "./android-apk.ts";
 import { setup } from "./android.ts";
 
 const { command } = vi.hoisted(() => ({
@@ -126,6 +126,10 @@ test.each([false, true])(
     const verifiedApk = command.mock.calls[0]?.[1][2] ?? "";
     try {
       expect(dirname(dirname(verifiedApk))).toBe(STAGED_APK_PARENT);
+      expect(dirname(STAGED_APK_PARENT)).toBe(
+        dirname(dirname(ANDROID_TEST_APK)),
+      );
+      expect(STAGED_APK_PARENT).not.toBe(dirname(ANDROID_TEST_APK));
       expect(readFileSync(verifiedApk, "utf8").trim()).toBe("app.omnileaf.e2e");
       expect(readFileSync(sourceApk, "utf8")).toBe("app.omnileaf");
     } finally {

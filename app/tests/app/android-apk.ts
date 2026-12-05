@@ -13,8 +13,11 @@ export const ANDROID_TEST_APK = fileURLToPath(
   ),
 );
 
-/** The Android build folder is on disk and git-ignored, while the system temporary folder can be memory-backed and too small for a 500 MB APK. */
-export const STAGED_APK_PARENT = dirname(ANDROID_TEST_APK);
+/** A sibling of the export folder, because Gradle may delete anything else in a copy task's output folder, and on disk because the system temporary folder can be memory-backed and too small for a 500 MB APK. */
+export const STAGED_APK_PARENT = join(
+  dirname(dirname(ANDROID_TEST_APK)),
+  "test-apk-staged",
+);
 
 const run = promisify(execFile);
 
