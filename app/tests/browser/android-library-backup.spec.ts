@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -18,41 +18,40 @@ const PREVIEW = {
 };
 const STORAGE = "/settings/storage";
 const BACKUP = "/settings/storage/backup";
-const RESTORE = "Restore from a file";
+const BACKUP_ROW = "Backup and restore";
+const RESTORE_A_BACKUP = "Restore a backup";
+const SCOPE =
+  "Saves your reading progress, bookmarks, categories, tags, series edits and Library settings.";
+const EXCLUSIONS = "Book files aren’t included. The file isn’t encrypted.";
+const RESTORED =
+  "Library restored. Link the same book folders to bring your books back.";
+const RESTORE_FAILED = "Couldn’t restore the backup. Nothing was changed.";
 const TEST_SCALE = 2;
 
 type Selection = Awaited<ReturnType<FakeBackend["chooseLibraryBackup"]>>;
 
 let fresh = false;
 let progress = 8;
-let failRestore = false;
 let picks = 0;
-let exports = 0;
 let discarded: string[] = [];
-let selection: Promise<Selection>;
-let exported: Promise<boolean> | undefined;
-let refusesChoice = false;
+let exportAnswer: () => Promise<boolean> = () => Promise.resolve(true);
+let chooseAnswer: () => Promise<Selection> = () => Promise.resolve(PREVIEW);
+let confirmAnswer: () => Promise<null> = () => {
+  progress = 12;
+  return Promise.resolve(null);
+};
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("android"),
     firstLaunchFinished: () => !fresh,
-    exportLibraryBackup: () => {
-      exports += 1;
-      return exported ?? exports > 1;
-    },
+    exportLibraryBackup: () => exportAnswer(),
     chooseLibraryBackup: () => {
       picks += 1;
-      if (refusesChoice) throw new Error("invalidBackup");
-      return selection;
+      return chooseAnswer();
     },
-    confirmLibraryBackupRestore: (ticket) => {
-      if (ticket !== PREVIEW.ticket || failRestore)
-        throw new Error("restore failed");
-      progress = 12;
-      return null;
-    },
+    confirmLibraryBackupRestore: () => confirmAnswer(),
     discardLibraryBackupRestore: (ticket) => {
       discarded.push(ticket);
       return null;
@@ -65,21 +64,43 @@ testOnlyInItsWebview("android");
 test.beforeEach(() => {
   fresh = false;
   progress = 8;
-  failRestore = false;
   picks = 0;
-  exports = 0;
   discarded = [];
-  selection = Promise.resolve(PREVIEW);
-  exported = undefined;
-  refusesChoice = false;
+  exportAnswer = () => Promise.resolve(true);
+  chooseAnswer = () => Promise.resolve(PREVIEW);
+  confirmAnswer = () => {
+    progress = 12;
+    return Promise.resolve(null);
+  };
 });
 
-function choose(page: Page): Promise<void> {
-  return page.getByRole("button", { name: RESTORE }).click();
+function pageButton(page: Page, name: string): Locator {
+  return page.getByRole("main").getByRole("button", { name, exact: true });
 }
 
-function preview(page: Page) {
+function exportButton(page: Page): Locator {
+  return pageButton(page, "Export");
+}
+
+function restoreButton(page: Page): Locator {
+  return pageButton(page, "Restore");
+}
+
+function preview(page: Page): Locator {
   return page.getByRole("alertdialog", { name: "Restore this backup?" });
+}
+
+function confirmButton(page: Page): Locator {
+  return preview(page).getByRole("button", { name: "Restore", exact: true });
+}
+
+function held<T>(): PromiseWithResolvers<T> {
+  return Promise.withResolvers<T>();
+}
+
+async function openBackupFromStorage(page: Page): Promise<void> {
+  await page.getByRole("link", { name: BACKUP_ROW }).click();
+  await expect(restoreButton(page)).toBeVisible();
 }
 
 test("opens library backup from Storage at 200% text", async ({ page }) => {
@@ -89,156 +110,272 @@ test("opens library backup from Storage at 200% text", async ({ page }) => {
   );
   await page.goto(STORAGE);
   await zoomTextLikeAndroid(page, TEST_SCALE);
-  await page.getByRole("link", { name: "Backup and restore" }).click();
+  await openBackupFromStorage(page);
 
-  await expect(
-    page.getByRole("button", { name: "Export backup" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: RESTORE })).toBeVisible();
+  await expect(exportButton(page)).toBeVisible();
   expect(await sidewaysOverflow(page, "[data-library-backup]")).toEqual([]);
 
-  await choose(page);
-  await expect(preview(page)).toContainText(
-    "Books with progress or bookmarks: 12",
-  );
-  await expect(
-    preview(page).getByRole("button", { name: "Cancel" }),
-  ).toBeVisible();
+  await restoreButton(page).click();
+  await expect(preview(page)).toBeVisible();
   expect(await sidewaysOverflow(page, "[role=alertdialog]")).toEqual([]);
 });
 
-test("a cancelled export can be retried", async ({ page }) => {
-  await page.goto(BACKUP);
-  const save = page.getByRole("button", { name: "Export backup" });
-  await save.click();
-  await expect(save).toBeEnabled();
-  await expect(page.getByText("Backup saved.")).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
-
-  await save.click();
-  await expect(page.getByText("Backup saved.")).toBeVisible();
-});
-
-test("shows working while an export runs, then its own failure", async ({
+test("shows what a backup holds and two actions, and nothing else at rest", async ({
   page,
 }) => {
-  const waiting = Promise.withResolvers<boolean>();
-  exported = waiting.promise;
   await page.goto(BACKUP);
-  const save = page.getByRole("button", { name: "Export backup" });
-  await save.click();
 
-  await expect(page.getByRole("status")).toHaveText("Working…");
-  await expect(save).toBeDisabled();
-  await expect(page.getByRole("button", { name: RESTORE })).toBeDisabled();
-  waiting.reject(new Error("write failed"));
-
-  await expect(page.getByRole("alert")).toHaveText(
-    "Couldn’t save the backup. Try again.",
-  );
-  await expect(save).toBeEnabled();
-  await expect(page.getByText("Backup saved.")).toHaveCount(0);
+  const backup = page.locator("[data-library-backup]");
+  await expect(backup.locator("p")).toHaveText([SCOPE, EXCLUSIONS]);
+  await expect(backup.getByRole("button")).toHaveText(["Export", "Restore"]);
+  await expect(page.getByRole("status")).toHaveCount(0);
 });
 
-test("refuses a file that is not a backup and keeps the library", async ({
+test("a cancelled export says nothing, and a finished one says so", async ({
   page,
 }) => {
-  refusesChoice = true;
+  exportAnswer = () => Promise.resolve(false);
   await page.goto(BACKUP);
-  await choose(page);
+  await exportButton(page).click();
+  await expect(exportButton(page)).not.toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText("Backup exported")).toHaveCount(0);
 
-  await expect(page.getByRole("alert")).toHaveText(
-    "Couldn’t open this file as a backup.",
+  exportAnswer = () => Promise.resolve(true);
+  await exportButton(page).click();
+
+  await expect(page.getByText("Backup exported")).toBeVisible();
+});
+
+test("marks the pressed button busy and both unavailable while exporting, then says it failed", async ({
+  page,
+}) => {
+  const writing = held<boolean>();
+  exportAnswer = () => writing.promise;
+  await page.goto(BACKUP);
+  await exportButton(page).click();
+
+  await expect(exportButton(page)).toHaveAttribute("aria-busy", "true");
+  await expect(restoreButton(page)).toHaveAttribute("aria-disabled", "true");
+  writing.reject(new CommandFailure("writeFailed"));
+
+  await expect(page.getByText("Couldn’t export the backup")).toBeVisible();
+  await expect(restoreButton(page)).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
   );
+  await expect(page.locator("[data-library-backup] p")).toHaveText([
+    SCOPE,
+    EXCLUSIONS,
+  ]);
+});
+
+test("still says an export finished after the page was left while it ran", async ({
+  page,
+}) => {
+  const writing = held<boolean>();
+  exportAnswer = () => writing.promise;
+  await page.goto(STORAGE);
+  await openBackupFromStorage(page);
+  await exportButton(page).click();
+
+  await page.goBack();
+  writing.resolve(true);
+
+  await expect(page.getByText("Backup exported")).toBeVisible();
+});
+
+test("refuses a file that isn't a backup and keeps the library", async ({
+  page,
+}) => {
+  chooseAnswer = () => Promise.reject(new CommandFailure("invalidBackup"));
+  await page.goto(BACKUP);
+  await restoreButton(page).click();
+
+  await expect(
+    page.getByText("That file isn’t an Omnileaf backup"),
+  ).toBeVisible();
   await expect(preview(page)).toHaveCount(0);
   expect(progress).toBe(8);
 });
 
-test("cancellation and failed restore preserve the old reading progress", async ({
+test("cancelling the file picker changes nothing and says nothing", async ({
+  page,
+}) => {
+  chooseAnswer = () => Promise.resolve(null);
+  await page.goto(BACKUP);
+  await restoreButton(page).click();
+
+  await expect(restoreButton(page)).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(preview(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(progress).toBe(8);
+});
+
+test("previews the four counts and what a restore replaces", async ({
   page,
 }) => {
   await page.goto(BACKUP);
-  selection = Promise.resolve(null);
-  await choose(page);
-  await expect(page.getByRole("button", { name: RESTORE })).toBeEnabled();
-  expect(progress).toBe(8);
+  await restoreButton(page).click();
 
-  selection = Promise.resolve(PREVIEW);
-  await choose(page);
-  await expect(preview(page)).toContainText("This replaces reading progress");
+  await expect(preview(page).getByRole("listitem")).toHaveText([
+    "Books: 12",
+    "Series: 4",
+    "Bookmarks: 3",
+    "Categories: 2",
+  ]);
+  await expect(preview(page)).toContainText(
+    "This replaces your reading progress, bookmarks, categories, tags, series edits and Library settings on this phone.",
+  );
+  expect(progress).toBe(8);
+});
+
+test("cancelling the confirmation discards the chosen backup", async ({
+  page,
+}) => {
+  await page.goto(BACKUP);
+  await restoreButton(page).click();
+
   await preview(page).getByRole("button", { name: "Cancel" }).click();
+
   await expect(preview(page)).toHaveCount(0);
   await expect.poll(() => discarded).toEqual([PREVIEW.ticket]);
   expect(progress).toBe(8);
+});
 
-  await choose(page);
+test("leaving the page with the confirmation open discards the chosen backup", async ({
+  page,
+}) => {
+  await page.goto(STORAGE);
+  await openBackupFromStorage(page);
+  await restoreButton(page).click();
+  await expect(preview(page)).toBeVisible();
+
   await page.goBack();
+
   await expect(preview(page)).toHaveCount(0);
-  await expect.poll(() => discarded).toEqual([PREVIEW.ticket, PREVIEW.ticket]);
+  await expect.poll(() => discarded).toEqual([PREVIEW.ticket]);
+  expect(progress).toBe(8);
+});
+
+test("a failed restore says nothing was changed and can be tried again", async ({
+  page,
+}) => {
+  confirmAnswer = () => Promise.reject(new CommandFailure("restoreFailed"));
+  await page.goto(BACKUP);
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+
+  await expect(page.getByText(RESTORE_FAILED)).toBeVisible();
   expect(progress).toBe(8);
 
-  await choose(page);
-  failRestore = true;
-  await preview(page).getByRole("button", { name: "Restore backup" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Couldn’t restore the backup",
-  );
-  expect(progress).toBe(8);
-
-  await choose(page);
-  failRestore = false;
-  await preview(page).getByRole("button", { name: "Restore backup" }).click();
-  await expect(page.getByText(/^Library restored/)).toBeVisible();
+  confirmAnswer = () => {
+    progress = 12;
+    return Promise.resolve(null);
+  };
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+  await expect(page.getByText(RESTORED)).toBeVisible();
   expect(progress).toBe(12);
+});
+
+test("asks to close an open book before restoring", async ({ page }) => {
+  confirmAnswer = () => Promise.reject(new CommandFailure("bookOpen"));
+  await page.goto(BACKUP);
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+
+  await expect(
+    page.getByText("Close the book you’re reading, then restore."),
+  ).toBeVisible();
+  expect(progress).toBe(8);
+});
+
+test("shows the confirmation busy while restoring, then keeps the restored state until folders are linked", async ({
+  page,
+}) => {
+  const restoring = held<null>();
+  confirmAnswer = () => restoring.promise;
+  await page.goto(STORAGE);
+  await openBackupFromStorage(page);
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+
+  await expect(confirmButton(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(exportButton(page)).toHaveAttribute("aria-disabled", "true");
+  progress = 12;
+  restoring.resolve(null);
+
+  const backup = page.locator("[data-library-backup]");
+  await expect(backup.locator("p")).toHaveText([RESTORED]);
+  await expect(backup.getByRole("button")).toHaveText([
+    "Link folders",
+    "Export",
+    "Restore",
+  ]);
+
+  await page.goBack();
+  await openBackupFromStorage(page);
+  await expect(backup.locator("p")).toHaveText([RESTORED]);
+
+  await pageButton(page, "Link folders").click();
+  await expect(page).toHaveURL(/\/settings\/library$/);
+  await page.goBack();
+  await page.goBack();
+  await openBackupFromStorage(page);
+  await expect(backup.locator("p")).toHaveText([SCOPE, EXCLUSIONS]);
 });
 
 test("discards a picker result that returns after leaving the page", async ({
   page,
 }) => {
-  const waiting = Promise.withResolvers<Selection>();
-  selection = waiting.promise;
+  const choosing = held<Selection>();
+  chooseAnswer = () => choosing.promise;
   await page.goto(STORAGE);
-  await page.getByRole("link", { name: "Backup and restore" }).click();
-  await choose(page);
+  await openBackupFromStorage(page);
+  await restoreButton(page).click();
   await expect.poll(() => picks).toBe(1);
 
   await page.goBack();
-  await page.getByRole("link", { name: "Backup and restore" }).click();
-  await expect(page.getByRole("button", { name: RESTORE })).toBeDisabled();
-  waiting.resolve(PREVIEW);
+  await openBackupFromStorage(page);
+  await expect(restoreButton(page)).toHaveAttribute("aria-disabled", "true");
+  choosing.resolve(PREVIEW);
 
   await expect.poll(() => discarded).toEqual([PREVIEW.ticket]);
   await expect(preview(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: RESTORE })).toBeEnabled();
+  await expect(restoreButton(page)).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   expect(picks).toBe(1);
   expect(progress).toBe(8);
 });
 
-test("restores on a fresh launch and continues to folder linking", async ({
+test("restores from the Welcome step and continues to the Home step in order", async ({
   page,
 }) => {
   fresh = true;
   progress = 0;
   await page.goto("/");
-  await choose(page);
+  await page.getByRole("button", { name: RESTORE_A_BACKUP }).click();
   await expect(
     page.getByRole("heading", { name: "Backup and restore" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Export backup" })).toHaveCount(
-    0,
-  );
+  await expect(exportButton(page)).toHaveCount(0);
   expect(picks).toBe(0);
 
-  await page.goBack();
-  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
-  await choose(page);
-  await choose(page);
-  await preview(page).getByRole("button", { name: "Restore backup" }).click();
-  await page.getByRole("button", { name: "Link book folders" }).click();
+  await restoreButton(page).click();
+  await confirmButton(page).click();
+  await pageButton(page, "Link folders").click();
+
   await expect(
-    page.getByRole("button", { name: "Add a folder" }),
+    page.getByRole("heading", { level: 1, name: "Where your library lives" }),
   ).toBeVisible();
   expect(progress).toBe(12);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
 });
 
 test.describe("on other platforms", () => {
@@ -253,16 +390,23 @@ test.describe("on other platforms", () => {
   test("offers no backup in Storage or on first launch", async ({ page }) => {
     await page.goto(STORAGE);
     await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Backup and restore" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("link", { name: BACKUP_ROW })).toHaveCount(0);
 
     fresh = true;
     await page.goto("/");
     await expect(
       page.getByRole("button", { name: "Get started" }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: RESTORE })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: RESTORE_A_BACKUP }),
+    ).toHaveCount(0);
+  });
+
+  test("sends the backup address to Storage", async ({ page }) => {
+    await page.goto(BACKUP);
+
+    await expect(page).toHaveURL(/\/settings\/storage$/);
+    await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
   });
 });
 
@@ -273,9 +417,7 @@ test.describe("backup during Screenshot mode", () => {
     await expect(
       page.getByText("Turn off Screenshot mode to back up or restore."),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: RESTORE })).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Export backup" }),
-    ).toHaveCount(0);
+    await expect(restoreButton(page)).toHaveCount(0);
+    await expect(exportButton(page)).toHaveCount(0);
   });
 });
