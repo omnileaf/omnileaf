@@ -74,6 +74,13 @@ pub(crate) async fn confirm_library_backup_restore(
 
 #[tauri::command]
 #[specta::specta]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        clippy::needless_pass_by_value,
+        reason = "Tauri hands command arguments over by value"
+    )
+)]
 pub(crate) fn discard_library_backup_restore(
     window: WebviewWindow,
     ticket: String,
