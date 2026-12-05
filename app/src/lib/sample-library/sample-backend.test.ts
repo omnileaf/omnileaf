@@ -1133,6 +1133,27 @@ test("undoes only changed detail fields and replays a successful undo without wr
   expect((await backend.seriesDetails(id)).title.edited).toBe("Later title");
 });
 
+test("wakes folder counts when a details save marks a series adult and when it is undone", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+
+  const receipt = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, isMarkedAdult: true },
+    ["adultMark"],
+  );
+  const marked = emitted.filter(
+    (event) => event === "folder-count-visibility-changed",
+  ).length;
+  await backend.undoLibraryChange(receipt ?? 0);
+
+  expect(marked).toBe(1);
+  expect(
+    emitted.filter((event) => event === "folder-count-visibility-changed"),
+  ).toHaveLength(2);
+});
+
 test("returns no detail Undo receipt for empty and normalized unchanged edits", async () => {
   const { backend, emitted } = backendFor();
   const id = sampleSeriesId(4);

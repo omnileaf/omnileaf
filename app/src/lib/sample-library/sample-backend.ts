@@ -832,6 +832,7 @@ export function sampleBackend(
     keys: Iterable<keyof DetailEdits>,
   ) {
     const kept = detailEdits.get(series) ?? NO_DETAIL_EDITS;
+    const wasAdult = isAdultNumbered(series);
     const versions =
       detailVersions.get(series) ?? new Map<keyof DetailEdits, number>();
     let next = kept;
@@ -848,6 +849,9 @@ export function sampleBackend(
     if (changed.size > 0) {
       detailEdits.set(series, next);
       detailVersions.set(series, versions);
+    }
+    if (wasAdult !== isAdultNumbered(series)) {
+      events.emit("folder-count-visibility-changed", null);
     }
     return changed;
   }
@@ -1069,9 +1073,11 @@ export function sampleBackend(
   let libraryTabs: Parameters<FakeBackend["setLibraryTabs"]>[0] = [
     ...NEW_LIBRARY_TABS,
   ];
+  const isAdultNumbered = (series: number): boolean =>
+    (adultContent.countsAgeRatings && ADULT_SERIES.has(series)) ||
+    detailEdits.get(series)?.isMarkedAdult === true;
   const isAdult = (series: SampleSeries): boolean =>
-    (adultContent.countsAgeRatings && ADULT_SERIES.has(series.number)) ||
-    detailEdits.get(series.number)?.isMarkedAdult === true;
+    isAdultNumbered(series.number);
   let screenshotMode = false;
   let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
@@ -1942,16 +1948,11 @@ export function sampleBackend(
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
-      const series = seriesWith(id);
-      const wasAdult = isAdult(series);
       writeDetails(
-        series.number,
+        seriesWith(id).number,
         cleanedDetails(edits),
         Object.values(DETAIL_KEYS),
       );
-      if (wasAdult !== isAdult(series)) {
-        events.emit("folder-count-visibility-changed", null);
-      }
       events.emit("library-changed", null);
       return null;
     },
