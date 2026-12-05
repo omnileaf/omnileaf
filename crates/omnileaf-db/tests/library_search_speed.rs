@@ -19,6 +19,7 @@ use omnileaf_db::{
         search_count, search_page,
     },
 };
+use omnileaf_sync_proto::norm;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use speed::add_generated_series;
 use support::{ScratchFolder, library_config};
@@ -46,6 +47,26 @@ const EVERY_TWENTIETH_CREDITED: u32 = 20;
 const EVERY_FIVE_HUNDREDTH_BOOKMARKED: u32 = 500;
 const LONE_TAG: &str = "Lone Tag";
 const SERIES_HOLDING_THE_LONE_TAG: u32 = 7_777;
+
+struct PersonalTag {
+    id: [u8; 16],
+    name: &'static str,
+    held_by_one_series_in: u32,
+}
+
+/// Named so the searched words "special" and "volume" find a tenth and a fifth of the library by a personal tag.
+const PERSONAL_TAGS: [PersonalTag; 2] = [
+    PersonalTag {
+        id: [1; 16],
+        name: "Special Picks",
+        held_by_one_series_in: 10,
+    },
+    PersonalTag {
+        id: [2; 16],
+        name: "Volume Club",
+        held_by_one_series_in: 5,
+    },
+];
 
 const LONG_SERIES: &str = "Long Series";
 const LONG_TAG: &str = "Long Tag";
@@ -237,6 +258,7 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
     let folder = ScratchFolder::new("search-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
+    assert_personal_tags_found(&database).await;
 
     let mut over_budget = Vec::new();
     for target in Target::ALL {
@@ -283,6 +305,32 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn assert_personal_tags_found(database: &Database) {
+    for (word, tag) in ["special", "volume"].into_iter().zip(&PERSONAL_TAGS) {
+        let search = SeriesSearch {
+            text: SearchText::parse(word).unwrap().unwrap(),
+            filter: SeriesFilter::NONE,
+        };
+        let tag_id = tag.id;
+        let (found, carrying) = database
+            .read(move |connection| {
+                let carrying: u32 = connection.query_row(
+                    "SELECT count(*) FROM series_label_tag WHERE tag_id = ?1",
+                    [tag_id],
+                    |row| row.get(0),
+                )?;
+                Ok((search_count(connection, &search)?, carrying))
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            found, carrying,
+            "{word:?} finds the series tagged {:?}",
+            tag.name
+        );
+    }
 }
 
 fn long_series_title(number: u32) -> String {
@@ -492,6 +540,17 @@ async fn add_generated_library(database: &Database) {
                 WHERE series.added_at_ms = ?2",
                 (LONG_TAG, LONG_SERIES_ADDED_AT_MS),
             )?;
+            for tag in &PERSONAL_TAGS {
+                transaction.execute(
+                    "INSERT INTO label_tag (tag_id, name, norm_name) VALUES (?1, ?2, ?3)",
+                    (tag.id, tag.name, norm(tag.name)),
+                )?;
+                transaction.execute(
+                    "INSERT INTO series_label_tag (series_id, tag_id)
+                    SELECT series.id, ?1 FROM series WHERE series.added_at_ms % ?2 = 0",
+                    (tag.id, tag.held_by_one_series_in),
+                )?;
+            }
             Ok(())
         })
         .await
