@@ -487,6 +487,13 @@ mod tests {
             .collect()
     }
 
+    /// A folder under the cache as the host writes it, since Windows joins with its own separator.
+    fn cached(parts: &[&str]) -> String {
+        let mut path = Path::new(ROOT).join(CACHE);
+        path.extend(parts);
+        path.display().to_string()
+    }
+
     fn value_after(args: &[String], flag: &str) -> Vec<String> {
         args.windows(2)
             .filter(|pair| pair[0] == flag)
@@ -672,15 +679,18 @@ mod tests {
             [
                 format!("type=bind,src={ROOT},dst=/omnileaf"),
                 format!(
-                    "type=bind,src={ROOT}/target/visual/modules/node_modules,dst=/omnileaf/node_modules"
+                    "type=bind,src={},dst=/omnileaf/node_modules",
+                    cached(&["modules", "node_modules"])
                 ),
                 format!(
-                    "type=bind,src={ROOT}/target/visual/modules/app/node_modules,dst=/omnileaf/app/node_modules"
+                    "type=bind,src={},dst=/omnileaf/app/node_modules",
+                    cached(&["modules", "app", "node_modules"])
                 ),
                 format!(
-                    "type=bind,src={ROOT}/target/visual/modules/branding/node_modules,dst=/omnileaf/branding/node_modules"
+                    "type=bind,src={},dst=/omnileaf/branding/node_modules",
+                    cached(&["modules", "branding", "node_modules"])
                 ),
-                format!("type=bind,src={ROOT}/target/visual/home,dst=/home/visual"),
+                format!("type=bind,src={},dst=/home/visual", cached(&["home"])),
             ]
         );
         assert_eq!(value_after(&args, "--workdir"), ["/omnileaf"]);
