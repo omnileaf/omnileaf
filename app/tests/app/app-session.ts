@@ -146,11 +146,15 @@ export function useAppSession(): () => Session {
   return appSession;
 }
 
+export function onPhysicalDevice(): boolean {
+  return inject("androidDeviceKind") === "physical";
+}
+
 export function describeOnEmulator(
   name: string,
   body: (appSession: () => Session) => void,
 ): void {
-  describe.skipIf(inject("androidDeviceKind") === "physical")(name, () => {
+  describe.skipIf(onPhysicalDevice())(name, () => {
     body(useAppSession());
   });
 }
