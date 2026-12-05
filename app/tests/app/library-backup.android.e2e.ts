@@ -120,6 +120,8 @@ const SEED_LIBRARY = `return (async () => {
   await invoke("set_library_listing", {
     listing: { ...listing, sort: { by: "lastRead", direction: "descending" } },
   });
+  const adult = await invoke("library_adult_content");
+  await invoke("set_library_adult_content", { content: { ...adult, treatment: "hide" } });
   return series.id;
 })();`;
 
@@ -138,9 +140,10 @@ function readLibrary(series: string): string {
     const categories = (await invoke("library_categories")).map(({ name }) => name);
     const tags = (await invoke("library_tags")).map(({ name }) => name);
     const listing = await invoke("library_listing");
+    const adult = (await invoke("library_adult_content")).treatment;
     const listed = await invoke("library_series", { after: null, listing });
     if (!listed.series.some(({ id }) => id === "${series}")) {
-      return JSON.stringify({ categories, tags, sort: listing.sort });
+      return JSON.stringify({ categories, tags, sort: listing.sort, adult });
     }
     const labels = await invoke("series_labels", { series: ["${series}"] });
     const details = await invoke("series_details", { series: "${series}" });
@@ -153,6 +156,7 @@ function readLibrary(series: string): string {
       categories,
       tags,
       sort: listing.sort,
+      adult,
       labelled: {
         categories: labels.categories.map(({ category }) => category.name),
         tags: labels.tags.map(({ tag }) => tag),
@@ -452,6 +456,7 @@ describeOnEmulator("library backup", (appSession) => {
         categories: CATEGORIES,
         tags: [TAG],
         sort: { by: "lastRead", direction: "descending" },
+        adult: "hide",
         labelled: { categories: CATEGORIES, tags: [TAG] },
         title: EDITED_TITLE,
         reading: { state: "started", page: READ_PAGE + 1 },
