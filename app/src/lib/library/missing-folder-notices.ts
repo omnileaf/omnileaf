@@ -12,7 +12,7 @@ import MissingFolderToast from "./MissingFolderToast.svelte";
 
 export interface MissingFolderActions {
   readonly showAnyway: (missing: MissingFolder) => void;
-  readonly find: (missing: MissingFolder) => void;
+  readonly find: (missing: MissingFolder, opener?: HTMLElement) => void;
   readonly unlink: (missing: MissingFolder) => void;
   readonly signIn: (missing: MissingFolder) => void;
   readonly tryAgain: (missing: MissingFolder) => void;

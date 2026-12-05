@@ -20,6 +20,10 @@ const AWAY = sampleSeries(AWAY_COUNT).map((series) => ({
   isConnected: false,
 }));
 const DISMISS_SIZE = 40;
+const DISMISS_INSET = 4;
+const TITLE_LINE = 20;
+const WORDS_GAP = 4;
+const TEXT_WIDTH = 254;
 const TEXT_START = 56;
 const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 
@@ -126,6 +130,101 @@ test.describe(
       const title = await boxOf(card.getByText("Comics isn’t there"));
       const cardBox = await boxOf(alert);
       expect(title.x - cardBox.x).toBe(TEXT_START);
+    });
+
+    test("aligns the dismiss target beside the title and keeps the full text column", async ({
+      page,
+    }) => {
+      const comics = comicsGone();
+      missing = [
+        {
+          ...comics,
+          folder: { ...comics.folder, name: "Manga" },
+          problem: { kind: "lostAccess" },
+        },
+      ];
+      await page.goto("/");
+      const card = page.getByRole("status").filter({
+        hasText: "Omnileaf can’t open Manga",
+      });
+      const alert = card.locator("[data-slot=alert]");
+      const title = alert.getByText("Omnileaf can’t open Manga");
+      const body = alert.getByText(/^Android took away access to this folder/);
+      const dismiss = alert.getByRole("button", { name: "Dismiss" });
+
+      await expect(title).toHaveCSS("line-height", `${String(TITLE_LINE)}px`);
+      const titleBox = await boxOf(title);
+      const bodyBox = await boxOf(body);
+      expect(titleBox.height).toBe(TITLE_LINE);
+      expect(bodyBox.y - titleBox.y - titleBox.height).toBe(WORDS_GAP);
+      await expect(dismiss).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+      for (const text of [title, body]) {
+        const contentWidth = await text.evaluate((node) => {
+          const { paddingInlineStart, paddingInlineEnd } =
+            getComputedStyle(node);
+          return (
+            node.clientWidth -
+            Number.parseFloat(paddingInlineStart) -
+            Number.parseFloat(paddingInlineEnd)
+          );
+        });
+        expect(contentWidth).toBe(TEXT_WIDTH);
+      }
+      const alertBox = await boxOf(alert);
+      const dismissBox = await boxOf(dismiss);
+      expect(dismissBox.y - alertBox.y).toBe(DISMISS_INSET);
+      expect(
+        alertBox.x + alertBox.width - dismissBox.x - dismissBox.width,
+      ).toBe(DISMISS_INSET);
+
+      await page.touchscreen.tap(
+        dismissBox.x - 2,
+        dismissBox.y + dismissBox.height / 2,
+      );
+      await expect(card).toHaveCount(0);
+    });
+
+    test("wraps long names, body text and actions on a narrow phone at 200% text", async ({
+      page,
+    }) => {
+      missing = [
+        {
+          ...comicsGone(),
+          folder: {
+            ...comicsGone().folder,
+            name: "SampleComicsFromAFolderWithAnUnbrokenName",
+          },
+        },
+      ];
+      await page.setViewportSize({ width: 320, height: 620 });
+      await page.goto("/");
+      await page.addStyleTag({
+        content: ":root { --text-scale: 2 !important; }",
+      });
+
+      const card = page.getByRole("status").filter({
+        hasText: "SampleComicsFromAFolderWithAnUnbrokenName",
+      });
+      await expect(card.getByText(/^Its folder or drive/)).toBeVisible();
+      const alert = card.locator("[data-slot=alert]");
+      const alertBox = await boxOf(alert);
+      const titleBox = await boxOf(alert.locator("[data-slot=alert-title]"));
+      expect(titleBox.height).toBeGreaterThan(TITLE_LINE * 2);
+      for (const name of ["Show them anyway", "Find the folder", "Dismiss"]) {
+        const button = await boxOf(card.getByRole("button", { name }));
+        expect(button.x).toBeGreaterThanOrEqual(alertBox.x);
+        expect(button.x + button.width).toBeLessThanOrEqual(
+          alertBox.x + alertBox.width,
+        );
+      }
+
+      await card.getByRole("button", { name: "Show them anyway" }).click();
+      await expect(
+        card.getByRole("button", { name: "Hide them again" }),
+      ).toBeVisible();
     });
 
     test("offers Show them anyway and Find the folder as text buttons, and a Dismiss", async ({
