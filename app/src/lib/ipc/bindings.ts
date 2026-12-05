@@ -869,6 +869,11 @@ export type NumberRange = {
 	last: number,
 };
 
+export type NumberRangeSummary = {
+	ranges: NumberRange[],
+	moreRanges: number,
+};
+
 export type OnCovers = {
 	showsUnreadCount: boolean,
 	showsVolumeAndChapterCounts: boolean,
@@ -1097,6 +1102,14 @@ export type SeriesCreator = {
 	seriesCount: number,
 };
 
+export type SeriesDetailSource = "folderName" | "fileName" | "files" | "edited";
+
+export type SeriesDetailSources = {
+	title: SeriesDetailSource | null,
+	year: SeriesDetailSource | null,
+	creators: SeriesDetailSource | null,
+};
+
 /**  A series' details as its files give them, each with the edit kept over it, which is never written into the files. */
 export type SeriesDetails = {
 	title: EditedTitle,
@@ -1130,10 +1143,16 @@ export type SeriesNeighbour = {
 	pageCount: number | null,
 };
 
+export type SeriesNumbering = {
+	volumes: NumberRangeSummary,
+	looseChapters: NumberRangeSummary,
+};
+
 export type SeriesOverview = {
 	id: string & { readonly __brand: "SeriesId" },
 	title: string,
 	year: number | null,
+	detailSources?: SeriesDetailSources,
 	bookCount: number,
 	readCount: number,
 	bookmarkCount: number,
@@ -1154,6 +1173,7 @@ export type SeriesOverview = {
 	/**  The sections holding at least one book, in reading order. */
 	sections: SeriesSection[],
 	missingVolumes: NumberRange[],
+	numbering?: SeriesNumbering,
 	volumesRead: VolumesRead | null,
 	/**  Absent when the series holds no volume and no chapter filed inside one. */
 	lastVolume: number | null,

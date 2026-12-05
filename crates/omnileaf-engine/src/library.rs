@@ -95,6 +95,7 @@ use crate::{
     scan::{find_books_in, scan, walk},
     scan_target::Target,
     series_details::shown_details,
+    series_overview::SeriesDetailSources,
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -1016,17 +1017,20 @@ impl Library {
             .store
             .database()
             .read(move |connection| {
+                let snapshot = connection.unchecked_transaction()?;
+                let connection = &snapshot;
                 let Some(overview) = series_overview(connection, series)? else {
                     return Ok(None);
                 };
+                let files = series_file_details(connection, series)?;
+                let edits = series_edits(connection, series)?;
+                let sources = SeriesDetailSources::of(&overview, &files, &edits);
+                let details = shown_details(files, series_people(connection, series)?, &edits);
                 Ok(Some((
                     overview,
                     up_next(connection, series)?,
-                    shown_details(
-                        series_file_details(connection, series)?,
-                        series_people(connection, series)?,
-                        &series_edits(connection, series)?,
-                    ),
+                    details,
+                    sources,
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
                     series_sections_read(connection, series)?,
@@ -1034,11 +1038,11 @@ impl Library {
                 )))
             })
             .await?;
-        let (overview, up_next, details, placed, read, sections_read, related) =
+        let (overview, up_next, details, sources, placed, read, sections_read, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
         Ok(
             SeriesOverview::new(overview, up_next, self.seconds_per_page().await?)
-                .described_by(details)
+                .described_by(details, sources)
                 .numbered_by(&placed)
                 .with_volumes_read(read)
                 .with_sections_read(&sections_read)

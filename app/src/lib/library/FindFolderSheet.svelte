@@ -4,13 +4,21 @@
   import ChooseShareAgainSheet from "./ChooseShareAgainSheet.svelte";
   import type { FolderFinder } from "./folder-finder.svelte";
 
-  let { finder, platform }: { finder: FolderFinder; platform: Platform } =
-    $props();
+  let {
+    finder,
+    platform,
+    onCloseAutoFocus,
+  }: {
+    finder: FolderFinder;
+    platform: Platform;
+    onCloseAutoFocus?: ((event: Event) => void) | undefined;
+  } = $props();
 </script>
 
 <ChooseShareAgainSheet
   choosing={finder.shareToChoose}
   {platform}
+  {onCloseAutoFocus}
   onContinue={() => {
     finder.continueChoosing();
   }}

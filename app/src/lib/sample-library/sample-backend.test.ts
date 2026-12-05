@@ -490,6 +490,53 @@ test("sums up each series by its year, the books in each section, the volumes it
   ]);
 });
 
+test("keeps demo provenance with the values it displays after a source-only edit", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await backend.seriesOverview(id);
+  expect(before).toMatchObject({
+    detailSources: { title: "folderName", year: "files", creators: "files" },
+  });
+
+  await backend.editSeriesDetails(id, {
+    title: before.title,
+    people: before.creators.map(({ name, role }) => ({ name, role })),
+    tags: null,
+    summary: null,
+    isMarkedAdult: false,
+  });
+
+  expect(await backend.seriesOverview(id)).toMatchObject({
+    title: before.title,
+    year: before.year,
+    creators: before.creators,
+    detailSources: { title: "edited", year: "files", creators: "edited" },
+  });
+});
+
+test("includes the held ranges in the same overview that names missing volumes", async () => {
+  const { backend } = backendFor();
+
+  await expect(
+    backend.seriesOverview(sampleSeriesId(4)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [{ first: 1, last: 8 }], moreRanges: 0 },
+      looseChapters: { ranges: [], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+  await expect(
+    backend.seriesOverview(sampleSeriesId(11)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [], moreRanges: 0 },
+      looseChapters: { ranges: [{ first: 1, last: 154 }], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+});
+
 test("lists each series book with its own cover, and none for a book whose file is missing", async () => {
   const { backend } = backendFor();
 

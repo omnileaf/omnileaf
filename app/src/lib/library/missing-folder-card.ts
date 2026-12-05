@@ -9,7 +9,7 @@ export const ALERT_TEXT_BUTTON =
 
 export interface CardAction {
   readonly label: string;
-  readonly run: () => void;
+  readonly run: (event?: MouseEvent) => void;
 }
 
 export interface MissingFolderCardContent {
@@ -54,8 +54,12 @@ export function missingFolderCardOf({
         actions: [
           {
             label: m.missing_choose_again(),
-            run: () => {
-              handlers.find(missing);
+            run: (event) => {
+              const opener = event?.currentTarget;
+              handlers.find(
+                missing,
+                opener instanceof HTMLElement ? opener : undefined,
+              );
             },
           },
           {

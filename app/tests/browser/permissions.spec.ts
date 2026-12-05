@@ -163,24 +163,60 @@ test.describe("when the settings can't be opened", () => {
 test.describe("on Android", () => {
   test.use({ backend: backendOn("android") });
 
-  test("counts the folders without naming them", async ({ page }) => {
-    await openPermissions(page);
-
-    await expect(rows(page).first()).toHaveText("Folders 2 folders Allowed");
-  });
-
-  test("ends with Open Android settings, in a list of its own", async ({
+  test("shows folders and notifications in Privacy permissions", async ({
     page,
   }) => {
+    await page.goto("/settings/privacy");
+    const permissions = page
+      .getByRole("main")
+      .getByRole("link", { name: /^Permissions/ });
+    await expect(permissions).toHaveAccessibleName(
+      "Permissions Folders allowed; nothing else asked yet",
+    );
+    await permissions.click();
+
+    await expect(rows(page)).toHaveText([
+      "Folders 2 folders Allowed",
+      "Notifications For finished downloads. Not asked yet",
+    ]);
+    await expect(page.getByText("Comics", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Manga", { exact: true })).toHaveCount(0);
+  });
+
+  test("opens Android settings from its own list", async ({ page }) => {
     await openPermissions(page);
-    const settingsRows = rows(page).filter({
-      hasText: "Open Android settings",
+    const settings = page.getByRole("button", {
+      name: "Open Android settings",
     });
 
     await expect(
       page.getByRole("main").getByRole("listitem").last(),
     ).toContainText("Open Android settings");
-    await expect(settingsRows).toHaveCount(0);
+    await expect(rows(page).getByRole("button")).toHaveCount(0);
+    await settings.click();
+
+    await expect.poll(() => settingsOpened).toBe(1);
+  });
+});
+
+test.describe("on Android with update checks", () => {
+  test.use({
+    backend: {
+      ...backendOn("android"),
+      appInfo: () => ({ ...fakeAppInfo("android"), checksForUpdates: true }),
+      updateNotices: () => ({ isOn: true, canShow: true, access: "allowed" }),
+    },
+  });
+
+  test("shows the Android notification state and what it covers", async ({
+    page,
+  }) => {
+    await openPermissions(page);
+
+    await expect(rows(page)).toHaveText([
+      "Folders 2 folders Allowed",
+      "Notifications For updates and finished downloads. Allowed",
+    ]);
   });
 });
 

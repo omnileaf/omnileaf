@@ -285,20 +285,27 @@ function walkOn(platform: Platform): void {
     await showDetails(page);
     const edit = page.getByRole("button", { name: EDIT_DETAILS });
     test.skip(
-      (await edit.count()) === 0,
+      platform !== "android" && (await edit.count()) === 0,
       "this screen edits a series' details from its menu",
     );
     await edit.first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const editor =
+      platform === "android"
+        ? page.getByRole("heading", { level: 1, name: "Edit details" })
+        : page.getByRole("dialog");
+    await expect(editor).toBeVisible();
 
     await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
 
     await expectNothingReal(
       page,
-      "the Edit details dialog while closing",
+      "the Edit details editor while closing",
       NAMES_AND_TAGS,
     );
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      STAND_IN_SERIES,
+    );
     await expectNothingReal(page, "the series once turned on", NAMES_AND_TAGS);
   });
 
