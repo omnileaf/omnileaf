@@ -11,18 +11,22 @@ import {
   mainNavigationLink,
   openLibraryPage,
 } from "./app-session.ts";
+import { adbShell, ANDROID_TEST_APP_ID } from "./android-settings.ts";
+import {
+  createDocumentsFixture,
+  type DocumentsFixture,
+} from "./documents-fixture.ts";
 import {
   addSampleLibraryFromFiles,
-  putSampleLibraryOnTheDevice,
-  removeSampleLibraryFromTheDevice,
-  SHARED_DOCUMENTS,
+  createSampleLibraryOnDevice,
+  type SampleLibraryFixture,
 } from "./files-sample-library.ts";
-import { type Session, xpath } from "./webdriver.ts";
+import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { followRestartedApp } from "./restarted-app.ts";
+import { type Locator, type Session, xpath } from "./webdriver.ts";
 
 const BACKUP_NAME = "Omnileaf Library.omnileaf-backup";
-const BACKUP_ON_DEVICE = `${SHARED_DOCUMENTS}/${BACKUP_NAME}`;
 const NOT_A_BACKUP_NAME = "Not a backup.omnileaf-backup";
-const NOT_A_BACKUP_ON_DEVICE = `${SHARED_DOCUMENTS}/${NOT_A_BACKUP_NAME}`;
 const BACKUP_MAGIC = "OMNILEAF-BACKUP";
 const CATEGORY = "Backup shelf";
 const TAG = "Backup tag";
@@ -35,8 +39,8 @@ const SETUP_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 180_000;
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
-const STORAGE_ROW = xpath("//main//a[@href='/settings/storage']");
-const BACKUP_ROW = xpath("//main//a[@href='/settings/storage/backup']");
+const STORAGE_PAGE = "/settings/storage";
+const BACKUP_PAGE = "/settings/storage/backup";
 const EXPORT = xpath("//main//button[normalize-space()='Export backup']");
 const RESTORE_FROM_FILE = xpath(
   "//main//button[normalize-space()='Restore from a file']",
@@ -102,11 +106,11 @@ function readLibrary(series: string): string {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     const categories = (await invoke("library_categories")).map(({ name }) => name);
     const tags = (await invoke("library_tags")).map(({ name }) => name);
-    const listing = await invoke("library_series", {
+    const listed = await invoke("library_series", {
       after: null,
       listing: await invoke("library_listing"),
     });
-    if (!listing.series.some(({ id }) => id === "${series}")) {
+    if (!listed.series.some(({ id }) => id === "${series}")) {
       return JSON.stringify({ categories, tags });
     }
     const labels = await invoke("series_labels", { series: ["${series}"] });
@@ -130,45 +134,38 @@ function readLibrary(series: string): string {
 
 const run = promisify(execFile);
 
-async function adb(...args: string[]): Promise<string> {
-  const { stdout } = await run("adb", args, { timeout: ADB_TIMEOUT_MS });
-  return stdout;
-}
-
-async function removeBackupFiles(): Promise<void> {
-  await adb("shell", "rm", "-f", `'${BACKUP_ON_DEVICE}'`);
-  await adb("shell", "rm", "-f", `'${NOT_A_BACKUP_ON_DEVICE}'`);
-}
-
-async function putNotABackupOnTheDevice(): Promise<void> {
-  const folder = await mkdtemp(join(tmpdir(), "omnileaf-not-a-backup-"));
+async function putNotABackupIn(folder: DocumentsFixture): Promise<void> {
+  const local = await mkdtemp(join(tmpdir(), "omnileaf-not-a-backup-"));
   try {
-    const file = join(folder, NOT_A_BACKUP_NAME);
+    const file = join(local, NOT_A_BACKUP_NAME);
     await writeFile(file, "These are not the bytes of a library backup.\n");
-    await adb("push", file, SHARED_DOCUMENTS);
+    await run("adb", ["push", file, folder.path], { timeout: ADB_TIMEOUT_MS });
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await rm(local, { recursive: true, force: true });
   }
 }
 
-async function backupFileStart(): Promise<string> {
-  return adb(
-    "shell",
-    `head -c ${String(BACKUP_MAGIC.length)} '${BACKUP_ON_DEVICE}' 2>/dev/null`,
+async function backupFileStart(folder: DocumentsFixture): Promise<string> {
+  return adbShell(
+    `head -c ${String(BACKUP_MAGIC.length)} '${folder.path}/${BACKUP_NAME}' 2>/dev/null || true`,
   );
 }
 
-function inDocuments(name: string): ReturnType<typeof xpath> {
+function listedInPicker(name: string): Locator {
   return xpath(
     `//*[@resource-id='com.android.documentsui:id/dir_list']//*[@resource-id='android:id/title'][@text='${name}']`,
   );
 }
 
 /** The system picker reopens wherever it was last left, so each pick starts from the device's own storage. */
-async function openSharedDocuments(session: Session): Promise<void> {
+async function openFolderInPicker(
+  session: Session,
+  folder: DocumentsFixture,
+): Promise<void> {
   await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
   await (await session.waitFor(DEVICE_STORAGE_ROOT)).click();
-  await (await session.waitFor(inDocuments("Documents"))).click();
+  await (await session.waitFor(listedInPicker("Documents"))).click();
+  await (await session.waitFor(listedInPicker(folder.name))).click();
 }
 
 async function backOutOfThePicker(session: Session): Promise<void> {
@@ -178,28 +175,39 @@ async function backOutOfThePicker(session: Session): Promise<void> {
   });
 }
 
-async function pickFromDocuments(
+async function pickFile(
   session: Session,
+  folder: DocumentsFixture,
   name: string,
 ): Promise<void> {
   await session.inNativeContext(async () => {
-    await openSharedDocuments(session);
-    await (await session.waitFor(inDocuments(name))).click();
+    await openFolderInPicker(session, folder);
+    await (await session.waitFor(listedInPicker(name))).click();
   });
 }
 
-async function saveInDocuments(session: Session): Promise<void> {
+async function saveIn(
+  session: Session,
+  folder: DocumentsFixture,
+): Promise<void> {
   await session.inNativeContext(async () => {
-    await openSharedDocuments(session);
+    await openFolderInPicker(session, folder);
     await (await session.waitFor(SAVE)).click();
   });
+}
+
+async function followLink(session: Session, href: string): Promise<void> {
+  await session.waitFor(xpath(`//main//a[@href='${href}']`));
+  await session.run(
+    `document.querySelector("main a[href='${href}']").click(); return true;`,
+  );
 }
 
 async function openBackupPage(session: Session): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();
-  await (await session.waitFor(STORAGE_ROW)).click();
-  await (await session.waitFor(BACKUP_ROW)).click();
+  await followLink(session, STORAGE_PAGE);
+  await followLink(session, BACKUP_PAGE);
   await session.waitFor(RESTORE_FROM_FILE);
 }
 
@@ -210,18 +218,43 @@ async function shownLibrary(
   return JSON.parse(String(await session.run(readLibrary(series))));
 }
 
-let backedUpSeries = "";
-let backedUpLibrary: unknown;
+async function settled(session: Session): Promise<void> {
+  await session.waitUntil(NOTHING_SAID, "the backup page to settle");
+}
 
-describeOnEmulator("library backup: export and refusals", (appSession) => {
+describeOnEmulator("library backup", (appSession) => {
+  let backups: DocumentsFixture | undefined;
+  let sample: SampleLibraryFixture | undefined;
+  let series = "";
+  let library: unknown;
+
+  function backupFolder(): DocumentsFixture {
+    if (backups === undefined) {
+      throw new Error("the backup folder was not made");
+    }
+    return backups;
+  }
+
+  function sampleLibrary(): SampleLibraryFixture {
+    if (sample === undefined) {
+      throw new Error("the sample library was not put on the device");
+    }
+    return sample;
+  }
+
   beforeAll(async () => {
-    await removeBackupFiles();
-    await putNotABackupOnTheDevice();
-    await putSampleLibraryOnTheDevice();
-    await addSampleLibraryFromFiles(appSession());
-    backedUpSeries = String(await appSession().run(SEED_LIBRARY));
-    backedUpLibrary = await shownLibrary(appSession(), backedUpSeries);
+    backups = await createDocumentsFixture("Omnileaf E2E");
+    await putNotABackupIn(backups);
+    sample = await createSampleLibraryOnDevice();
+    await addSampleLibraryFromFiles(appSession(), sample);
+    series = String(await appSession().run(SEED_LIBRARY));
+    library = await shownLibrary(appSession(), series);
   }, SETUP_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await sample?.remove();
+    await backups?.remove();
+  });
 
   test(
     "cancelling the save picker writes no file and says nothing",
@@ -232,9 +265,8 @@ describeOnEmulator("library backup: export and refusals", (appSession) => {
 
       await backOutOfThePicker(appSession());
 
-      await appSession().waitFor(RESTORE_FROM_FILE);
-      expect(await appSession().run(NOTHING_SAID)).toBe(true);
-      expect(await backupFileStart()).toBe("");
+      await settled(appSession());
+      expect(await backupFileStart(backupFolder())).toBe("");
     },
   );
 
@@ -245,10 +277,10 @@ describeOnEmulator("library backup: export and refusals", (appSession) => {
       await openBackupPage(appSession());
       await (await appSession().waitFor(EXPORT)).click();
 
-      await saveInDocuments(appSession());
+      await saveIn(appSession(), backupFolder());
 
       await appSession().waitFor(SAVED, PICKER_TIMEOUT_MS);
-      expect(await backupFileStart()).toBe(BACKUP_MAGIC);
+      expect(await backupFileStart(backupFolder())).toBe(BACKUP_MAGIC);
     },
   );
 
@@ -261,12 +293,9 @@ describeOnEmulator("library backup: export and refusals", (appSession) => {
 
       await backOutOfThePicker(appSession());
 
-      await appSession().waitFor(RESTORE_FROM_FILE);
+      await settled(appSession());
       expect(await appSession().run(NO_PREVIEW)).toBe(true);
-      expect(await appSession().run(NOTHING_SAID)).toBe(true);
-      expect(await shownLibrary(appSession(), backedUpSeries)).toEqual(
-        backedUpLibrary,
-      );
+      expect(await shownLibrary(appSession(), series)).toEqual(library);
     },
   );
 
@@ -277,65 +306,59 @@ describeOnEmulator("library backup: export and refusals", (appSession) => {
       await openBackupPage(appSession());
       await (await appSession().waitFor(RESTORE_FROM_FILE)).click();
 
-      await pickFromDocuments(appSession(), NOT_A_BACKUP_NAME);
+      await pickFile(appSession(), backupFolder(), NOT_A_BACKUP_NAME);
 
       await appSession().waitFor(REFUSED, PICKER_TIMEOUT_MS);
       expect(await appSession().run(NO_PREVIEW)).toBe(true);
-      expect(await shownLibrary(appSession(), backedUpSeries)).toEqual(
-        backedUpLibrary,
+      expect(await shownLibrary(appSession(), series)).toEqual(library);
+    },
+  );
+
+  test(
+    "after the app's data is cleared, previews the backup, replaces nothing before Restore, then brings the library back once its folder is granted again",
+    { timeout: SETUP_TIMEOUT_MS },
+    async () => {
+      expect(await adbShell("pm", "clear", ANDROID_TEST_APP_ID)).toBe(
+        "Success",
       );
+      await appSession().runMobileCommand("activateApp", {
+        appId: ANDROID_TEST_APP_ID,
+      });
+      await followRestartedApp(appSession());
+      await finishFirstLaunchIfShown(appSession());
+      expect(await shownLibrary(appSession(), series)).toEqual({
+        categories: [],
+        tags: [],
+      });
+      await openBackupPage(appSession());
+      await (await appSession().waitFor(RESTORE_FROM_FILE)).click();
+
+      await pickFile(appSession(), backupFolder(), BACKUP_NAME);
+
+      const preview = await appSession().waitFor(PREVIEW, PICKER_TIMEOUT_MS);
+      const counts = await preview.text();
+      expect(counts).toContain("Books with progress or bookmarks: 1");
+      expect(counts).toContain("Series with edits or labels: 1");
+      expect(counts).toContain("Bookmarks: 1");
+      expect(counts).toContain("Categories: 1");
+      expect(await shownLibrary(appSession(), series)).toEqual({
+        categories: [],
+        tags: [],
+      });
+
+      await (await appSession().waitFor(CONFIRM)).click();
+      await appSession().waitFor(RESTORED);
+      await appSession().waitFor(LINK_FOLDERS);
+      await addSampleLibraryFromFiles(appSession(), sampleLibrary());
+
+      expect(await shownLibrary(appSession(), series)).toEqual(library);
+      expect(library).toMatchObject({
+        categories: [CATEGORY],
+        tags: [TAG],
+        labelled: { categories: [CATEGORY], tags: [TAG] },
+        reading: { state: "started", page: READ_PAGE + 1 },
+        isBookmarked: true,
+      });
     },
   );
 });
-
-describeOnEmulator(
-  "library backup: restore on a fresh install",
-  (appSession) => {
-    afterAll(async () => {
-      await removeBackupFiles();
-      await removeSampleLibraryFromTheDevice();
-    });
-
-    test(
-      "previews the backup, replaces nothing before Restore, then brings the library back once its folder is granted again",
-      { timeout: SETUP_TIMEOUT_MS },
-      async () => {
-        expect(await shownLibrary(appSession(), backedUpSeries)).toEqual({
-          categories: [],
-          tags: [],
-        });
-        await openBackupPage(appSession());
-        await (await appSession().waitFor(RESTORE_FROM_FILE)).click();
-
-        await pickFromDocuments(appSession(), BACKUP_NAME);
-
-        const preview = await appSession().waitFor(PREVIEW, PICKER_TIMEOUT_MS);
-        const counts = await preview.text();
-        expect(counts).toContain("Books with progress or bookmarks: 1");
-        expect(counts).toContain("Series with edits or labels: 1");
-        expect(counts).toContain("Bookmarks: 1");
-        expect(counts).toContain("Categories: 1");
-        expect(await shownLibrary(appSession(), backedUpSeries)).toEqual({
-          categories: [],
-          tags: [],
-        });
-
-        await (await appSession().waitFor(CONFIRM)).click();
-        await appSession().waitFor(RESTORED);
-        await appSession().waitFor(LINK_FOLDERS);
-        await addSampleLibraryFromFiles(appSession());
-
-        expect(await shownLibrary(appSession(), backedUpSeries)).toEqual(
-          backedUpLibrary,
-        );
-        expect(backedUpLibrary).toMatchObject({
-          categories: [CATEGORY],
-          tags: [TAG],
-          labelled: { categories: [CATEGORY], tags: [TAG] },
-          reading: { state: "started", page: READ_PAGE + 1 },
-          isBookmarked: true,
-        });
-      },
-    );
-  },
-);

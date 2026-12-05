@@ -44,7 +44,7 @@ function pickerFolder(name: string): Locator {
   return xpath(`//*[@resource-id='android:id/title'][@text='${name}']`);
 }
 
-interface SampleLibraryFixture {
+export interface SampleLibraryFixture {
   readonly name: string;
   readonly parent: string;
   moveAway(): Promise<void>;
@@ -72,7 +72,7 @@ async function fillSampleLibrary(
   };
 }
 
-async function createSampleLibraryOnDevice(): Promise<SampleLibraryFixture> {
+export async function createSampleLibraryOnDevice(): Promise<SampleLibraryFixture> {
   const fixture = await createDocumentsFixture("Omnileaf E2E");
   try {
     return await fillSampleLibrary(fixture);
