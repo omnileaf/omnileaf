@@ -4,4 +4,4 @@ area: settings
 credit: [kaiserbh]
 ---
 
-On Android, export a library backup from Settings and restore it there or during first launch. Book files aren’t included.
+On Android, export a library backup from Settings, then restore it from Settings or on first launch.
