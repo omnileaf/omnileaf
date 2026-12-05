@@ -30,6 +30,17 @@ const LIST_ITEM: &str = "- ";
 const UPDATE_SNAPSHOTS: &str = "--update-snapshots";
 const WORKERS_FLAG: &str = "--workers";
 const PROJECT_FLAG: &str = "--project";
+const GIBIBYTE: u128 = 1 << 30;
+const SERVERS_MEMORY: u128 = 2 * GIBIBYTE;
+const WORKER_MEMORY: u128 = GIBIBYTE;
+const MEMORY_UNITS: [(&str, u128); 6] = [
+    ("", 1),
+    ("k", 1 << 10),
+    ("m", 1 << 20),
+    ("g", GIBIBYTE),
+    ("t", 1 << 40),
+    ("p", 1 << 50),
+];
 const CONFIGS_VARIABLE: &str = "OMNILEAF_VISUAL_CONFIGS";
 const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile && status=0 && for config in $OMNILEAF_VISUAL_CONFIGS; do pnpm --dir app exec playwright test --config \"$config\" \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
@@ -99,7 +110,23 @@ impl Engine {
     pub(crate) fn choose(
         asked: Option<&str>,
         is_on_path: impl Fn(&str) -> bool,
+        docker_version: impl FnOnce() -> Option<String>,
     ) -> anyhow::Result<Self> {
+        let named = Self::named(asked, is_on_path)?;
+        let is_podman_behind_docker = named == Self::Docker
+            && docker_version().is_some_and(|version| {
+                version
+                    .to_ascii_lowercase()
+                    .contains(Self::Podman.program())
+            });
+        Ok(if is_podman_behind_docker {
+            Self::Podman
+        } else {
+            named
+        })
+    }
+
+    fn named(asked: Option<&str>, is_on_path: impl Fn(&str) -> bool) -> anyhow::Result<Self> {
         match asked {
             Some(asked) => Self::ALL
                 .into_iter()
@@ -138,37 +165,83 @@ impl Limits {
         let cpus = cpus
             .or_else(|| variable(CPUS_VARIABLE))
             .unwrap_or_else(|| DEFAULT_CPUS.to_owned());
+        let memory = memory
+            .or_else(|| variable(MEMORY_VARIABLE))
+            .unwrap_or_else(|| DEFAULT_MEMORY.to_owned());
         Ok(Self {
-            workers: workers_for(&cpus)?,
+            workers: workers_for(&cpus)?.min(workers_within(&memory)?),
             cpus,
-            memory: memory
-                .or_else(|| variable(MEMORY_VARIABLE))
-                .unwrap_or_else(|| DEFAULT_MEMORY.to_owned()),
+            memory,
         })
     }
 }
 
+struct Decimal<'a> {
+    whole: &'a str,
+    fraction: &'a str,
+}
+
+impl<'a> Decimal<'a> {
+    fn parse(text: &'a str) -> Option<Self> {
+        let is_digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+        let (whole, fraction) = text
+            .split_once('.')
+            .map_or((text, None), |(whole, fraction)| (whole, Some(fraction)));
+        let is_number = is_digits(whole)
+            && fraction.map_or(!whole.is_empty(), |fraction| {
+                !fraction.is_empty() && is_digits(fraction)
+            });
+        is_number.then_some(Self {
+            whole,
+            fraction: fraction.unwrap_or_default(),
+        })
+    }
+
+    fn times(&self, unit: u128) -> Option<u128> {
+        let whole = if self.whole.is_empty() {
+            0
+        } else {
+            self.whole.parse::<u128>().ok()?
+        };
+        let fraction = if self.fraction.is_empty() {
+            0
+        } else {
+            let scale = 10_u128.checked_pow(u32::try_from(self.fraction.len()).ok()?)?;
+            self.fraction.parse::<u128>().ok()?.checked_mul(unit)? / scale
+        };
+        whole.checked_mul(unit)?.checked_add(fraction)
+    }
+}
+
+fn workers_within(memory: &str) -> anyhow::Result<u32> {
+    let lowered = memory.to_ascii_lowercase();
+    let amount_end = lowered
+        .find(|character: char| !character.is_ascii_digit() && character != '.')
+        .unwrap_or(lowered.len());
+    let (amount, unit) = lowered.split_at(amount_end);
+    let unit = unit.strip_suffix('b').unwrap_or(unit);
+    let unit = unit.strip_suffix('i').unwrap_or(unit);
+    let unit_bytes = MEMORY_UNITS
+        .iter()
+        .find(|(name, _)| *name == unit)
+        .map(|(_, bytes)| *bytes);
+    let bytes = Decimal::parse(amount)
+        .zip(unit_bytes)
+        .and_then(|(amount, unit_bytes)| amount.times(unit_bytes))
+        .with_context(|| {
+            format!("the memory limit must be an amount such as 6g or 6144m, got {memory:?}")
+        })?;
+    let workers = bytes.saturating_sub(SERVERS_MEMORY) / WORKER_MEMORY;
+    Ok(u32::try_from(workers).unwrap_or(u32::MAX).max(1))
+}
+
 fn workers_for(cpus: &str) -> anyhow::Result<u32> {
-    let is_digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-    let (whole, fraction) = cpus
-        .split_once('.')
-        .map_or((cpus, None), |(whole, fraction)| (whole, Some(fraction)));
-    let is_number = is_digits(whole)
-        && fraction.map_or(!whole.is_empty(), |fraction| {
-            !fraction.is_empty() && is_digits(fraction)
-        });
-    anyhow::ensure!(
-        is_number,
-        "the CPU limit must be a number such as 4 or 2.5, got {cpus:?}"
-    );
-    let whole_cpus = if whole.is_empty() {
-        0
-    } else {
-        whole
-            .parse::<u32>()
-            .with_context(|| format!("{cpus:?} is more CPUs than a container can use"))?
-    };
-    Ok(whole_cpus.max(1))
+    let whole_cpus = Decimal::parse(cpus)
+        .and_then(|cpus| cpus.times(1))
+        .with_context(|| {
+            format!("the CPU limit must be a number such as 4 or 2.5, got {cpus:?}")
+        })?;
+    Ok(u32::try_from(whole_cpus).unwrap_or(u32::MAX).max(1))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -409,7 +482,11 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
     let root = fs::canonicalize(root).context("find the checkout")?;
     let image = pinned_image(&root)?;
     let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
-    let engine = Engine::choose(std::env::var(ENGINE_VARIABLE).ok().as_deref(), is_on_path)?;
+    let engine = Engine::choose(
+        std::env::var(ENGINE_VARIABLE).ok().as_deref(),
+        is_on_path,
+        docker_version,
+    )?;
     #[cfg(unix)]
     let owner = Some(checkout_owner(&root)?);
     #[cfg(not(unix))]
@@ -438,6 +515,14 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
 
 fn read(root: &Path, file: &str) -> anyhow::Result<String> {
     fs::read_to_string(root.join(file)).with_context(|| format!("read {file}"))
+}
+
+fn docker_version() -> Option<String> {
+    let output = command_for(Engine::Docker.program())
+        .arg("--version")
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn docker_is_rootless() -> bool {
@@ -939,7 +1024,9 @@ mod tests {
     #[test]
     fn counts_only_the_whole_cpus_of_a_limit_and_keeps_one_worker_at_least() {
         for (cpus, workers) in [("8", 8), ("2.5", 2), ("1", 1), ("0.5", 1), (".5", 1)] {
-            let limits = Limits::resolve(Some(cpus.to_owned()), None, no_variables).unwrap();
+            let limits =
+                Limits::resolve(Some(cpus.to_owned()), Some("64g".to_owned()), no_variables)
+                    .unwrap();
 
             assert_eq!(limits.workers, workers, "{cpus}");
         }
@@ -955,6 +1042,43 @@ mod tests {
     }
 
     #[test]
+    fn keeps_two_gibibytes_for_the_servers_and_one_for_each_worker() {
+        for (memory, workers) in [
+            ("6g", 4),
+            ("16g", 14),
+            ("6144m", 4),
+            ("6GB", 4),
+            ("6gib", 4),
+            ("6442450944", 4),
+            ("6.5g", 4),
+            ("3g", 1),
+            ("512m", 1),
+        ] {
+            let limits =
+                Limits::resolve(Some("64".to_owned()), Some(memory.to_owned()), no_variables)
+                    .unwrap();
+
+            assert_eq!(limits.workers, workers, "{memory}");
+        }
+    }
+
+    #[test]
+    fn takes_the_fewer_workers_of_the_cpu_and_memory_limits() {
+        let limits = Limits::resolve(Some("16".to_owned()), None, no_variables).unwrap();
+
+        assert_eq!(limits.workers, 4);
+    }
+
+    #[test]
+    fn refuses_a_memory_limit_docker_would_not_take() {
+        for memory in ["lots", "", "6x", "6.g", "-6g", "g"] {
+            let limits = Limits::resolve(None, Some(memory.to_owned()), no_variables);
+
+            assert!(limits.is_err(), "{memory:?}");
+        }
+    }
+
+    #[test]
     fn lets_playwright_arguments_choose_other_workers() {
         let passed = ["--workers=1".to_owned()];
 
@@ -966,37 +1090,67 @@ mod tests {
         );
     }
 
+    const DOCKER_VERSION: &str = "Docker version 27.3.1, build ce12230";
+    const PODMAN_VERSION: &str = "podman version 5.2.1";
+
+    fn docker_reporting(version: &str) -> impl FnOnce() -> Option<String> {
+        move || Some(version.to_owned())
+    }
+
+    #[test]
+    fn treats_a_docker_that_reports_podman_as_podman() {
+        let engine = Engine::choose(None, |_| true, docker_reporting(PODMAN_VERSION)).unwrap();
+
+        assert_eq!(engine, Engine::Podman);
+    }
+
+    #[test]
+    fn treats_a_docker_asked_for_that_reports_podman_as_podman() {
+        let engine =
+            Engine::choose(Some("docker"), |_| true, docker_reporting(PODMAN_VERSION)).unwrap();
+
+        assert_eq!(engine, Engine::Podman);
+    }
+
+    #[test]
+    fn keeps_docker_when_it_cannot_say_its_version() {
+        let engine = Engine::choose(None, |_| true, || None).unwrap();
+
+        assert_eq!(engine, Engine::Docker);
+    }
+
     #[test]
     fn picks_docker_when_both_engines_are_installed() {
-        let engine = Engine::choose(None, |_| true).unwrap();
+        let engine = Engine::choose(None, |_| true, docker_reporting(DOCKER_VERSION)).unwrap();
 
         assert_eq!(engine, Engine::Docker);
     }
 
     #[test]
     fn picks_podman_when_only_podman_is_installed() {
-        let engine = Engine::choose(None, |program| program == "podman").unwrap();
+        let engine = Engine::choose(None, |program| program == "podman", || None).unwrap();
 
         assert_eq!(engine, Engine::Podman);
     }
 
     #[test]
     fn picks_the_engine_the_environment_asks_for() {
-        let engine = Engine::choose(Some("podman"), |_| true).unwrap();
+        let engine =
+            Engine::choose(Some("podman"), |_| true, docker_reporting(DOCKER_VERSION)).unwrap();
 
         assert_eq!(engine, Engine::Podman);
     }
 
     #[test]
     fn refuses_an_engine_it_does_not_know() {
-        let engine = Engine::choose(Some("nerdctl"), |_| true);
+        let engine = Engine::choose(Some("nerdctl"), |_| true, docker_reporting(DOCKER_VERSION));
 
         assert!(engine.is_err());
     }
 
     #[test]
     fn refuses_to_run_without_any_engine() {
-        let engine = Engine::choose(None, |_| false);
+        let engine = Engine::choose(None, |_| false, || None);
 
         assert!(engine.is_err());
     }
