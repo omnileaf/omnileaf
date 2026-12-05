@@ -29,6 +29,7 @@ const PACKAGES_KEY: &str = "packages:";
 const LIST_ITEM: &str = "- ";
 const UPDATE_SNAPSHOTS: &str = "--update-snapshots";
 const WORKERS_FLAG: &str = "--workers";
+const PROJECT_FLAG: &str = "--project";
 const CONFIGS_VARIABLE: &str = "OMNILEAF_VISUAL_CONFIGS";
 const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile && status=0 && for config in $OMNILEAF_VISUAL_CONFIGS; do pnpm --dir app exec playwright test --config \"$config\" \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
@@ -221,8 +222,24 @@ pub(crate) enum Surface {
 impl Surface {
     const ALL: [Self; 2] = [Self::Kit, Self::Routes];
 
-    pub(crate) fn chosen(asked: Option<Self>) -> Vec<Self> {
-        asked.map_or_else(|| Self::ALL.to_vec(), |surface| vec![surface])
+    pub(crate) fn chosen(
+        asked: Option<Self>,
+        playwright_args: &[String],
+    ) -> anyhow::Result<Vec<Self>> {
+        if let Some(surface) = asked {
+            return Ok(vec![surface]);
+        }
+        let names_a_project = playwright_args.iter().any(|arg| {
+            arg == PROJECT_FLAG
+                || arg
+                    .strip_prefix(PROJECT_FLAG)
+                    .is_some_and(|rest| rest.starts_with('='))
+        });
+        anyhow::ensure!(
+            !names_a_project,
+            "pass --surface kit or --surface routes with --project: the kit's projects are ios and android, the routes' ios-phone and android-phone"
+        );
+        Ok(Self::ALL.to_vec())
     }
 
     const fn config(self) -> &'static str {
@@ -764,14 +781,45 @@ mod tests {
 
     #[test]
     fn runs_every_surface_when_none_is_asked_for() {
-        let surfaces = Surface::chosen(None);
+        let surfaces = Surface::chosen(None, &[]).unwrap();
+
+        assert_eq!(surfaces, Surface::ALL);
+    }
+
+    #[test]
+    fn refuses_a_project_without_the_surface_it_belongs_to() {
+        for passed in [
+            ["--project".to_owned(), "ios".to_owned()],
+            ["--project=ios".to_owned(), "--headed".to_owned()],
+        ] {
+            let surfaces = Surface::chosen(None, &passed);
+
+            let error = surfaces.unwrap_err().to_string();
+            assert!(error.contains("--surface"), "{error}");
+        }
+    }
+
+    #[test]
+    fn passes_a_project_on_to_the_surface_asked_for() {
+        let passed = ["--project".to_owned(), "ios-phone".to_owned()];
+
+        let surfaces = Surface::chosen(Some(Surface::Routes), &passed).unwrap();
+
+        assert_eq!(surfaces, [Surface::Routes]);
+    }
+
+    #[test]
+    fn runs_every_surface_for_arguments_that_name_no_project() {
+        let passed = ["--grep".to_owned(), "reader".to_owned()];
+
+        let surfaces = Surface::chosen(None, &passed).unwrap();
 
         assert_eq!(surfaces, Surface::ALL);
     }
 
     #[test]
     fn runs_only_the_surface_asked_for() {
-        let surfaces = Surface::chosen(Some(Surface::Routes));
+        let surfaces = Surface::chosen(Some(Surface::Routes), &[]).unwrap();
 
         assert_eq!(surfaces, [Surface::Routes]);
     }

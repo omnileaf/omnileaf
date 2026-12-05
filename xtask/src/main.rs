@@ -118,7 +118,7 @@ struct Visual {
 impl Visual {
     fn into_request(self) -> anyhow::Result<visual::Request> {
         Ok(visual::Request {
-            surfaces: visual::Surface::chosen(self.surface),
+            surfaces: visual::Surface::chosen(self.surface, &self.playwright_args)?,
             baselines: if self.update {
                 visual::Baselines::Update
             } else {
@@ -705,6 +705,8 @@ mod tests {
             "xtask",
             "visual",
             "--update",
+            "--surface",
+            "kit",
             "--",
             "--project",
             "ios",
@@ -717,7 +719,7 @@ mod tests {
         };
         let request = visual.into_request().unwrap();
         assert_eq!(request.baselines, crate::visual::Baselines::Update);
-        assert_eq!(request.surfaces, crate::visual::Surface::chosen(None));
+        assert_eq!(request.surfaces, [crate::visual::Surface::Kit]);
         assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
     }
 
