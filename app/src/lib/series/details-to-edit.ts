@@ -32,6 +32,8 @@ export interface DetailsBeingEdited {
   };
 }
 
+export type DetailsSaved = "failed" | "saved" | "savedEarlierDraft";
+
 export type DetailsRead =
   | { readonly kind: "read"; readonly editing: DetailsBeingEdited }
   | { readonly kind: "failed"; readonly error: unknown };
@@ -69,9 +71,9 @@ export async function saveDetails(
   id: SeriesId,
   editing: DetailsBeingEdited,
   notices: Notices,
-): Promise<boolean> {
+): Promise<DetailsSaved> {
   if (editing.saving) {
-    return false;
+    return "failed";
   }
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
@@ -92,7 +94,7 @@ export async function saveDetails(
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
     noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
-    return false;
+    return "failed";
   }
   const notice = {
     title: m.edit_details_saved(),
@@ -103,7 +105,9 @@ export async function saveDetails(
   } else {
     offerLibraryUndo(notices, notice, saved.data);
   }
-  return changesBetween(draft, editing.draft).length === 0;
+  return changesBetween(draft, editing.draft).length === 0
+    ? "saved"
+    : "savedEarlierDraft";
 }
 
 async function sendSubmission(

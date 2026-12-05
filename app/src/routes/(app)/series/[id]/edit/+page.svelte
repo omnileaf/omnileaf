@@ -231,7 +231,7 @@
     if (series === undefined || editing === undefined) {
       return;
     }
-    if (!(await saveDetails(series.id, editing, notices))) {
+    if ((await saveDetails(series.id, editing, notices)) !== "saved") {
       return;
     }
     isLeavingForGood = true;
@@ -295,6 +295,7 @@
           type="button"
           look={isIosPhone ? "header-control" : "filled"}
           disabled={editing === undefined}
+          isBusy={editing?.saving === true}
           class={isIosPhone
             ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
             : isAndroidPhone

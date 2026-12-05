@@ -63,6 +63,13 @@ const LISTED_SERIES = {
   continuesFrom: null,
 };
 
+const OTHER_SERIES_TITLE = "Harbour Lights";
+const OTHER_LISTED_SERIES = {
+  ...LISTED_SERIES,
+  id: "0190a3e4-0000-8000-8000-0000000000b7",
+  title: OTHER_SERIES_TITLE,
+};
+
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
 let submissions: WireSubmission[] = [];
@@ -258,6 +265,17 @@ async function openEditor(page: Page, platform?: Platform): Promise<Locator> {
   return shown;
 }
 
+async function editFromCover(page: Page, title: string): Promise<Locator> {
+  await page
+    .getByRole("list", { name: "Series" })
+    .getByRole("link", { name: title })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit details…" }).click();
+  const shown = editor(page);
+  await expect(shown.getByRole("textbox", { name: "Title" })).toBeVisible();
+  return shown;
+}
+
 async function leave(page: Page, shown: Locator): Promise<void> {
   await shown
     .getByRole("button", { name: isWide(page) ? "Cancel" : "Close" })
@@ -377,6 +395,11 @@ test.describe("a details save whose reply is late", () => {
   test.use({
     backend: {
       ...EDITING_BACKEND,
+      librarySeries: () => ({
+        series: [LISTED_SERIES, OTHER_LISTED_SERIES],
+        next: null,
+      }),
+      librarySeriesCount: () => 2,
       editSeriesDetailsUndoable: async (id, submission) => {
         asked += 1;
         await reply.promise;
@@ -384,6 +407,17 @@ test.describe("a details save whose reply is late", () => {
       },
     },
   });
+
+  async function saveThenDiscard(page: Page, shown: Locator): Promise<void> {
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+    await leave(page, shown);
+    await discardConfirm(page).getByRole("button", { name: "Discard" }).click();
+    await expect(editor(page)).toHaveCount(0);
+  }
 
   test("keeps saving without a failure, then closes and offers Undo when it succeeds", async ({
     page,
@@ -396,7 +430,13 @@ test.describe("a details save whose reply is late", () => {
     await expect.poll(() => asked).toBe(1);
 
     await page.clock.fastForward(6_000);
-    await save(shown);
+    const saving = shown.getByRole("button", { name: "Save" });
+    await expect(saving).toHaveAttribute("aria-busy", "true");
+    await expect(saving).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      shown.getByRole("button", { name: isWide(page) ? "Cancel" : "Close" }),
+    ).not.toHaveAttribute("aria-disabled");
+    await saving.dispatchEvent("click");
     await framesPassed(page);
     await expect(
       page.getByText("Couldn’t save the details. Try again."),
@@ -411,6 +451,77 @@ test.describe("a details save whose reply is late", () => {
     ).toBeVisible();
     await expect(title).toBeHidden();
     expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+  test("leaves another series' editor open with what was typed when a discarded save lands", async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(
+      hasTouch || !isWide(page),
+      "a pointer opens the Library's dialog",
+    );
+    await page.goto("/");
+    await saveThenDiscard(page, await editFromCover(page, SERIES_TITLE));
+
+    const other = await editFromCover(page, OTHER_SERIES_TITLE);
+    const title = other.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(LONG_TITLE);
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+
+  test("keeps the reopened editor open and shows the saved details when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
+    });
+    await expect(title).toHaveValue(FILE_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(title).toHaveValue(TYPED_TITLE);
+    await expect(editor(page).getByText("Edited")).toBeVisible();
+    await leave(page, editor(page));
+    await expect(discardConfirm(page)).toHaveCount(0);
+    await expect(editor(page)).toHaveCount(0);
+  });
+
+  test("keeps what was typed in the reopened editor when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
+    });
+    await title.fill(LONG_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
   });
 });
 
