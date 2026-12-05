@@ -19,7 +19,7 @@ const FILE_TAG = "Sample Shore";
 const SUGGESTED_TAG = "Sample Letters";
 const TYPED_TAG = "Sample Winter";
 const CATEGORY = { id: "holiday", name: "Sample Holiday" };
-const READING_STATE_NOTICE = "Reading state · set with Trackers, coming soon";
+const READING_STATE_NOTICE = "Coming with Trackers";
 
 let shelf: FakeShelf;
 let fileTags: string[];
