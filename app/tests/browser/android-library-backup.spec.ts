@@ -10,6 +10,7 @@ import {
   testOnlyInItsWebview,
   zoomTextLikeAndroid,
 } from "./fixtures.ts";
+import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
 
 const PREVIEW = {
   ticket: "picked-backup",
@@ -30,6 +31,7 @@ let exports = 0;
 let discarded: string[] = [];
 let selection: Promise<Selection>;
 let exported: Promise<boolean> | undefined;
+let refusesChoice = false;
 
 test.use({
   backend: {
@@ -42,6 +44,7 @@ test.use({
     },
     chooseLibraryBackup: () => {
       picks += 1;
+      if (refusesChoice) throw new Error("invalidBackup");
       return selection;
     },
     confirmLibraryBackupRestore: (ticket) => {
@@ -68,6 +71,7 @@ test.beforeEach(() => {
   discarded = [];
   selection = Promise.resolve(PREVIEW);
   exported = undefined;
+  refusesChoice = false;
 });
 
 function choose(page: Page): Promise<void> {
@@ -135,7 +139,7 @@ test("shows working while an export runs, then its own failure", async ({
 test("refuses a file that is not a backup and keeps the library", async ({
   page,
 }) => {
-  selection = Promise.reject(new Error("invalidBackup"));
+  refusesChoice = true;
   await page.goto(BACKUP);
   await choose(page);
 
@@ -259,15 +263,8 @@ test.describe("on other platforms", () => {
 });
 
 test.describe("backup during Screenshot mode", () => {
-  test.use({
-    backend: {
-      ...DEFAULT_BACKEND,
-      appInfo: () => fakeAppInfo("android"),
-      getScreenshotMode: () => true,
-    },
-  });
-
   test("hides backup operations", async ({ page }) => {
+    await turnOnScreenshotMode(page);
     await page.goto(BACKUP);
     await expect(
       page.getByText("Turn off Screenshot mode to back up or restore."),
