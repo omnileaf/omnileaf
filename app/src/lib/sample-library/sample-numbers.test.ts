@@ -23,6 +23,18 @@ test("merges the volumes missing up to the highest into runs", () => {
   ]);
 });
 
+test("does not call whole volumes covered by a fractional range missing", () => {
+  const books = [
+    { ...numberingOf("Volume 1"), numbers: { first: 1.5, last: 4.5 } },
+    numberingOf("Volume 6"),
+  ];
+
+  expect(missingVolumes(books)).toEqual([
+    { first: 1, last: 1 },
+    { first: 5, last: 5 },
+  ]);
+});
+
 test("counts the books in each section a series' books fall in, and those read, in reading order", () => {
   const books = [
     ["Chapter 2", true],

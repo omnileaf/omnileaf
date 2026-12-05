@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { afterNavigate, goto, invalidate } from "$app/navigation";
@@ -13,7 +13,7 @@
     type ReadMark,
     type SeriesBook,
     type SeriesBookListing,
-    type SeriesDetails,
+    type SeriesDetailSources,
     type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
@@ -86,6 +86,7 @@
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
+  import { legacyDetailSources } from "#lib/series/detail-source.ts";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
@@ -251,7 +252,16 @@
     listedBooks.startAgain();
   }
 
-  let sourcedDetails: SeriesDetails | undefined = $state();
+  let legacySources = $state.raw<{
+    overview: SeriesOverview;
+    sources: SeriesDetailSources;
+  }>();
+  const detailSources = $derived(
+    found?.overview.detailSources ??
+      (legacySources !== undefined && legacySources.overview === found?.overview
+        ? legacySources.sources
+        : undefined),
+  );
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
@@ -279,11 +289,6 @@
       noticeFailure(notices, m.library_rescan_all_failed());
     }
     readAgain();
-  }
-
-  async function readSourcedDetails(id: SeriesOverview["id"]): Promise<void> {
-    const read = await commands.seriesDetails(id);
-    sourcedDetails = read.status === "ok" ? read.data : undefined;
   }
 
   function readAgain(): void {
@@ -424,13 +429,27 @@
   });
 
   $effect(() => {
-    const id = foundId;
-    if (id === undefined) {
+    const current = found?.overview;
+    if (current === undefined || current.detailSources !== undefined) {
       return;
     }
-    untrack(() => {
-      void readSourcedDetails(id);
-    });
+    let isHere = true;
+    void commands.seriesDetails(current.id).then(
+      (read) => {
+        if (isHere && read.status === "ok") {
+          legacySources = {
+            overview: current,
+            sources: legacyDetailSources(current, read.data),
+          };
+        }
+      },
+      (cause: unknown) => {
+        console.warn("Could not load series metadata sources.", cause);
+      },
+    );
+    return () => {
+      isHere = false;
+    };
   });
 
   $effect(() => {
@@ -630,7 +649,7 @@
       <SeriesAbout
         bind:heading
         {overview}
-        details={sourcedDetails}
+        sources={detailSources}
         {cover}
         {coverUrl}
         isWide={isWide.current}
@@ -642,7 +661,7 @@
             keepsEdits: keepsDetailEdits,
             usesStandIns: screenshotMode.isOn,
           },
-          editDetails,
+          editDetailsFromMenu,
         )}
         underHead={isAndroidPhone
           ? overview.bookCount > 0

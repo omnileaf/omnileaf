@@ -351,9 +351,16 @@ test.describe("a series with one creator, a summary and tags", () => {
   });
 
   test.describe("with the details' sources known", () => {
+    const shelf = shelfBackend(
+      new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT),
+    );
     test.use({
       backend: {
-        ...shelfBackend(new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT)),
+        ...shelf,
+        seriesOverview: async (id) => ({
+          ...(await shelf.seriesOverview(id)),
+          year: 2019,
+        }),
         seriesDetails: () => ({
           title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
           people: { fromFile: [], edited: null },
