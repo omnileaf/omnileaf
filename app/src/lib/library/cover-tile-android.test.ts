@@ -540,11 +540,56 @@ test("keeps the stack behind an unchosen Android tile", async () => {
   expect(sheetsShownIn(tile)).toBe(2);
 });
 
-test("dims a chosen Android cover to 76% over the accent", async () => {
+test("dims a chosen Android cover's picture to 76% over the accent", async () => {
   const cover = coverOf(tileOf(await choosing("grid"), "true"));
+  const picture = cover.querySelector("img");
 
-  expect(getComputedStyle(cover).opacity).toBe("0.76");
+  expect(picture === null ? "" : getComputedStyle(picture).opacity).toBe(
+    "0.76",
+  );
 });
+
+function badgeOf(tile: HTMLElement): HTMLElement {
+  const badge = tile.querySelector<HTMLElement>('[data-slot="badge"]');
+  if (badge === null) {
+    throw new Error("the tile drew no count badge");
+  }
+  return badge;
+}
+
+/** The opacity a part is drawn at, multiplying its own and every ancestor's up to the tile. */
+function drawnOpacity(part: HTMLElement, tile: HTMLElement): number {
+  let opacity = 1;
+  for (
+    let at: HTMLElement | null = part;
+    at !== null && at !== tile.parentElement;
+    at = at.parentElement
+  ) {
+    opacity *= Number.parseFloat(getComputedStyle(at).opacity);
+  }
+  return opacity;
+}
+
+test.each(["light", "dark"])(
+  "draws the count badge on a chosen Android cover as on any other in the %s theme",
+  async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    const root = await choosing("grid");
+    const looks = (["true", "false"] as const).map((state) => {
+      const tile = tileOf(root, state);
+      const badge = badgeOf(tile);
+      const style = getComputedStyle(badge);
+      return [
+        style.backgroundColor,
+        style.color,
+        drawnOpacity(badge, tile),
+      ] as const;
+    });
+
+    expect(looks[0]).toEqual(looks[1]);
+    expect(looks[0]?.[2]).toBe(1);
+  },
+);
 
 test("sets a chosen Android tile's title and book count on the accent's text colour", async () => {
   const tile = tileOf(await choosing("grid", WITH_COUNTS), "true");
