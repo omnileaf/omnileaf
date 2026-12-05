@@ -7,13 +7,15 @@ import {
   expect,
   selectByLongPress,
   test,
+  literalColour,
   tokenColour,
 } from "./fixtures.ts";
 import { touch } from "./library-frames.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
-const PICKED_COVER_OPACITY = "0.76";
+const PICKED_COVER_GROUND =
+  "color-mix(in oklab, var(--color-chip) 76%, transparent)";
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const FINGER_ID = 1;
@@ -161,7 +163,10 @@ test.describe(
       expect(await frameOf(1)).not.toBe(accent);
       await expect(
         cover(page, 0).locator("[data-pickable-link] > span").first(),
-      ).toHaveCSS("opacity", PICKED_COVER_OPACITY);
+      ).toHaveCSS(
+        "background-color",
+        await literalColour(page, PICKED_COVER_GROUND),
+      );
       await expect(
         covers(page).locator('[data-slot="selection-mark"]'),
       ).toHaveCount(0);
