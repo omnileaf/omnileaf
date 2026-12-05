@@ -16,9 +16,9 @@ import {
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import {
   type WebViewProxy,
-  needsWebViewProxy,
   startWebViewProxy,
 } from "./android-webview-proxy.ts";
+import { needsWebViewProxy } from "./android-webview-version.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
 const DEVICE_LOG = fileURLToPath(
@@ -82,7 +82,7 @@ async function prepareDevice(
   }
 }
 
-async function inTurn(
+async function runAll(
   ...steps: readonly (() => Promise<void>)[]
 ): Promise<void> {
   const [step, ...rest] = steps;
@@ -92,7 +92,7 @@ async function inTurn(
   try {
     await step();
   } finally {
-    await inTurn(...rest);
+    await runAll(...rest);
   }
 }
 
@@ -125,7 +125,7 @@ export async function setup(
       },
     });
   } catch (error) {
-    await inTurn(
+    await runAll(
       async () => stopAppium?.(),
       async () => webViewProxy?.stop(),
       () => staged.remove(),
@@ -134,7 +134,7 @@ export async function setup(
   }
 
   return () =>
-    inTurn(
+    runAll(
       async () => {
         await stopAppium();
         await saveDeviceLog();

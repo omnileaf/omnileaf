@@ -8,19 +8,13 @@ import { type Server, type Socket, connect, createServer } from "node:net";
 
 import { afterEach, expect, test } from "vitest";
 
-import type { AttachedDevice } from "./android-device.ts";
+import { adbRelayPort } from "./android-webview-fixtures.ts";
 import {
   type WebViewProxy,
-  currentWebViewVersion,
-  fourPartBrowser,
-  needsWebViewProxy,
   startWebViewProxy,
-  testAppSocket,
 } from "./android-webview-proxy.ts";
 
 const SERIAL = "phone-serial";
-const PHONE: AttachedDevice = { serial: SERIAL, kind: "physical" };
-const EMULATOR: AttachedDevice = { serial: "emulator-5554", kind: "emulator" };
 const TEST_PID = "4242";
 const TEST_SOCKET = `webview_devtools_remote_${TEST_PID}`;
 const UNIX_SOCKETS = [
@@ -32,14 +26,6 @@ const UNIX_SOCKETS = [
   "0000000000000000: 00000003 00000000 00000000 0001 03 81238 /dev/socket/zygote",
 ].join("\n");
 const VERSION_BODY = `{\n   "Android-Package": "app.omnileaf.e2e",\n   "Browser": "Chrome/158.0.8127.107.0",\n   "Protocol-Version": "1.3",\n   "webSocketDebuggerUrl": "ws://HOST/devtools/browser"\n}\n`;
-
-function webViewDump(version: string): string {
-  return [
-    "Current WebView Update Service state",
-    `  Current WebView package (name, version): (app.vanadium.webview, ${version})`,
-    "  Minimum targetSdkVersion: 33",
-  ].join("\n");
-}
 
 interface FakePhone {
   readonly adb: (args: readonly string[]) => Promise<string>;
@@ -162,12 +148,7 @@ async function started(
 }> {
   const proxy = await startWebViewProxy(phone.adb, SERIAL, adbServerPort);
   proxies.push(proxy);
-  const args: unknown = proxy.capabilities["appium:chromedriverArgs"];
-  const argument: unknown = Array.isArray(args) ? args[0] : undefined;
-  return {
-    proxy,
-    relayPort: Number(String(argument).replace("--adb-port=", "")),
-  };
+  return { proxy, relayPort: adbRelayPort(proxy) };
 }
 
 function adbRequest(port: number, request: string): Promise<string> {
@@ -227,54 +208,6 @@ function get(port: number, path: string): Promise<Reply> {
 function forwardsMade(phone: FakePhone): string[][] {
   return phone.calls.filter((args) => args[3] === "tcp:0");
 }
-
-test("reads the current WebView version from the update service", () => {
-  expect(currentWebViewVersion(webViewDump("158.0.8127.107.0"))).toBe(
-    "158.0.8127.107.0",
-  );
-  expect(currentWebViewVersion("Current WebView Update Service state\n")).toBe(
-    undefined,
-  );
-});
-
-test("cuts a five-part browser version to four parts and leaves four parts alone", () => {
-  expect(fourPartBrowser("Chrome/158.0.8127.107.0")).toBe(
-    "Chrome/158.0.8127.107",
-  );
-  expect(fourPartBrowser("Chrome/158.0.8127.107")).toBe(
-    "Chrome/158.0.8127.107",
-  );
-});
-
-test("picks only the test app's own devtools socket", () => {
-  expect(testAppSocket(`${TEST_PID}\n`, UNIX_SOCKETS)).toBe(TEST_SOCKET);
-  expect(testAppSocket("999\n", UNIX_SOCKETS.replace("_999", "_1000"))).toBe(
-    undefined,
-  );
-  expect(testAppSocket("", UNIX_SOCKETS)).toBe(undefined);
-});
-
-test.each([
-  ["an emulator", EMULATOR, "158.0.8127.107.0", false],
-  ["a phone with a four-part WebView", PHONE, "141.0.7390.122", false],
-  ["a phone with a five-part WebView", PHONE, "158.0.8127.107.0", true],
-] as const)(
-  "decides whether the proxy is needed on %s",
-  async (_, device, version, needed) => {
-    const calls: string[] = [];
-    const adb = (args: readonly string[]): Promise<string> => {
-      calls.push(args.join(" "));
-      return Promise.resolve(webViewDump(version));
-    };
-
-    expect(await needsWebViewProxy(adb, device)).toBe(needed);
-    expect(calls).toEqual(
-      device.kind === "emulator"
-        ? []
-        : [`-s ${SERIAL} shell dumpsys webviewupdate`],
-    );
-  },
-);
 
 test("answers the version with four parts and changes nothing else", async () => {
   const devtools = await fakeDevtools();

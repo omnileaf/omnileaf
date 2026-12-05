@@ -7,8 +7,12 @@ import {
 import { type Server, type Socket, connect, createServer } from "node:net";
 import type { Duplex } from "node:stream";
 
-import type { Adb, AttachedDevice } from "./android-device.ts";
+import type { Adb } from "./android-device.ts";
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
+import {
+  testAppSocket,
+  trimmedVersionReply,
+} from "./android-webview-version.ts";
 
 export interface WebViewProxy {
   readonly capabilities: Readonly<Record<string, unknown>>;
@@ -19,93 +23,10 @@ const LOOPBACK = "127.0.0.1";
 const DEFAULT_ADB_SERVER_PORT = 5037;
 const ADB_LENGTH_DIGITS = 4;
 const ADB_OKAY = "OKAY";
-const CHROME_VERSION_PARTS = 4;
 const VERSION_PATH = "/json/version";
-const DEVTOOLS_SOCKET_PREFIX = "webview_devtools_remote_";
 const BAD_GATEWAY = 502;
 const BAD_GATEWAY_UPGRADE =
   "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n";
-const CURRENT_WEBVIEW =
-  /Current WebView package \(name, version\): \(([^,]+), ([^)]+)\)/;
-
-export function currentWebViewVersion(dump: string): string | undefined {
-  return CURRENT_WEBVIEW.exec(dump)?.[2]?.trim();
-}
-
-function isNumericPart(part: string): boolean {
-  return /^\d+$/.test(part);
-}
-
-export function hasFourPartVersion(version: string): boolean {
-  const parts = version.split(".");
-  return parts.length === CHROME_VERSION_PARTS && parts.every(isNumericPart);
-}
-
-export function fourPartBrowser(browser: string): string {
-  const slash = browser.indexOf("/");
-  const parts = browser.slice(slash + 1).split(".");
-  const leading = parts.slice(0, CHROME_VERSION_PARTS);
-  if (
-    slash < 0 ||
-    parts.length <= CHROME_VERSION_PARTS ||
-    !leading.every(isNumericPart)
-  ) {
-    return browser;
-  }
-  return `${browser.slice(0, slash + 1)}${leading.join(".")}`;
-}
-
-function browserOf(body: string): string | undefined {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (typeof parsed === "object" && parsed !== null && "Browser" in parsed) {
-      return typeof parsed.Browser === "string" ? parsed.Browser : undefined;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-export function trimmedVersionReply(body: string): string {
-  const browser = browserOf(body);
-  if (browser === undefined) {
-    return body;
-  }
-  return body.replace(
-    JSON.stringify(browser),
-    JSON.stringify(fourPartBrowser(browser)),
-  );
-}
-
-export function testAppSocket(
-  pids: string,
-  unixSockets: string,
-): string | undefined {
-  const listening = new Set(
-    unixSockets.split("\n").map((line) => line.trim().split(/\s+/).at(-1)),
-  );
-  return pids
-    .trim()
-    .split(/\s+/)
-    .filter(isNumericPart)
-    .map((pid) => `${DEVTOOLS_SOCKET_PREFIX}${pid}`)
-    .find((socket) => listening.has(`@${socket}`));
-}
-
-export async function needsWebViewProxy(
-  adb: Adb,
-  device: AttachedDevice,
-): Promise<boolean> {
-  if (device.kind === "emulator") {
-    return false;
-  }
-  const version = currentWebViewVersion(
-    await adb(["-s", device.serial, "shell", "dumpsys", "webviewupdate"]),
-  );
-  return version !== undefined && !hasFourPartVersion(version);
-}
-
 function adbMessage(text: string): string {
   return `${text.length.toString(16).padStart(ADB_LENGTH_DIGITS, "0")}${text}`;
 }
@@ -359,16 +280,16 @@ export async function startWebViewProxy(
     },
   );
 
-  let devtoolsPort = "";
   const forwardPrefix = `host-serial:${serial}:forward:tcp:0;localabstract:`;
   const interceptedForward = (request: string): string | undefined =>
     request.startsWith(forwardPrefix)
       ? request.slice(forwardPrefix.length)
       : undefined;
-  const ownKillForward = (request: string): boolean =>
-    request === `host-serial:${serial}:killforward:tcp:${devtoolsPort}`;
 
-  async function serveAdbClient(client: Socket): Promise<void> {
+  async function serveAdbClient(
+    client: Socket,
+    devtoolsPort: string,
+  ): Promise<void> {
     const first = await readAdbRequest(client);
     if (first === undefined) {
       return;
@@ -378,7 +299,9 @@ export async function startWebViewProxy(
       client.end(`${ADB_OKAY}${ADB_OKAY}${adbMessage(devtoolsPort)}`);
       return;
     }
-    if (ownKillForward(first.request)) {
+    if (
+      first.request === `host-serial:${serial}:killforward:tcp:${devtoolsPort}`
+    ) {
       client.end(`${ADB_OKAY}${ADB_OKAY}`);
       return;
     }
@@ -389,25 +312,28 @@ export async function startWebViewProxy(
     upstream.once("error", () => client.destroy());
   }
 
-  const adbRelay = createServer((client) => {
-    openSockets.add(client);
-    client.once("close", () => openSockets.delete(client));
-    client.on("error", () => client.destroy());
-    void serveAdbClient(client).catch(() => client.destroy());
-  });
+  const adbRelayTo = (devtoolsPort: string): Server =>
+    createServer((client) => {
+      openSockets.add(client);
+      client.once("close", () => openSockets.delete(client));
+      client.on("error", () => client.destroy());
+      void serveAdbClient(client, devtoolsPort).catch(() => client.destroy());
+    });
 
+  const servers: Server[] = [devtools];
   async function stop(): Promise<void> {
     stopped = true;
     for (const socket of openSockets) {
       socket.destroy();
     }
-    await Promise.all([closeServer(devtools), closeServer(adbRelay)]);
+    await Promise.all(servers.map(closeServer));
     await Promise.allSettled([...openings]);
     await Promise.all([...forwards].map(removeForward));
   }
 
   try {
-    devtoolsPort = String(await listen(devtools));
+    const adbRelay = adbRelayTo(String(await listen(devtools)));
+    servers.push(adbRelay);
     const relayPort = await listen(adbRelay);
     return {
       capabilities: {

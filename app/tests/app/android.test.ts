@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TestProject } from "vitest/node";
 
 import { ANDROID_TEST_APK, STAGED_APK_PARENT } from "./android-apk.ts";
+import { adbRelayPort, webViewDump } from "./android-webview-fixtures.ts";
 import type { WebViewProxy } from "./android-webview-proxy.ts";
 import { setup } from "./android.ts";
 import { startAppium } from "./appium.ts";
@@ -87,10 +88,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
-
-function webViewDump(version: string): string {
-  return `Current WebView Update Service state\n  Current WebView package (name, version): (app.vanadium.webview, ${version})\n`;
-}
 
 function simulateDevice(
   packageId: string | Error,
@@ -208,18 +205,12 @@ function refusesConnections(port: number): Promise<boolean> {
   });
 }
 
-function relayPortOf(proxy: WebViewProxy | undefined): number {
-  const args: unknown = proxy?.capabilities["appium:chromedriverArgs"];
-  const argument: unknown = Array.isArray(args) ? args[0] : undefined;
-  return Number(String(argument).replace("--adb-port=", ""));
-}
-
 test("routes chromedriver's adb through the WebView proxy when the phone's WebView has a five-part version, and stops it after", async () => {
   simulateDevice("app.omnileaf.e2e", "158.0.8127.107.0");
   vi.stubEnv("OMNILEAF_ANDROID_TEST_FRESH", "0");
 
   const teardown = await setup(project, sourceApk);
-  const relayPort = relayPortOf(startedProxies[0]);
+  const relayPort = adbRelayPort(startedProxies[0]);
   try {
     expect(startedProxies).toHaveLength(1);
     expect(
@@ -247,7 +238,7 @@ test("stops the WebView proxy when Appium fails to start", async () => {
 
   await expect(setup(project, sourceApk)).rejects.toThrow("appium failed");
   expect(startedProxies).toHaveLength(1);
-  expect(await refusesConnections(relayPortOf(startedProxies[0]))).toBe(true);
+  expect(await refusesConnections(adbRelayPort(startedProxies[0]))).toBe(true);
   expect(stagedCopies()).toEqual([]);
   expect(provide).not.toHaveBeenCalledWith("appUnderTest", expect.anything());
 });
