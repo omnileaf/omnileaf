@@ -530,3 +530,38 @@ test("only fades a dialog in on Linux", async () => {
 
   expect(getComputedStyle(dialog).transitionProperty).toBe("opacity");
 });
+
+test("holds a busy dialog open with a spinner only when asked, leaving other busy dialogs as they were", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  let cancels = 0;
+  const shown = await render(ConfirmDialogHarness, {
+    isBusy: true,
+    onCancel: () => {
+      cancels += 1;
+    },
+  });
+  const confirm = page.getByRole("button", { name: "Delete" });
+  const cancel = page.getByRole("button", { name: "Cancel" });
+  await expect.element(confirm).toHaveAttribute("aria-disabled", "true");
+  await expect.element(confirm).not.toHaveAttribute("aria-busy");
+  await expect.element(cancel).toBeEnabled();
+  await shown.unmount();
+
+  await render(ConfirmDialogHarness, {
+    isBusy: true,
+    holdsWhileBusy: true,
+    onCancel: () => {
+      cancels += 1;
+    },
+  });
+  await expect.element(confirm).toHaveAttribute("aria-busy", "true");
+  expect(confirm.element().querySelector("[data-slot=spinner]")).not.toBeNull();
+  await expect.element(cancel).toBeDisabled();
+  await userEvent.keyboard("{Escape}");
+
+  await expect
+    .element(page.getByRole("alertdialog", { name: "Delete downloads?" }))
+    .toBeVisible();
+  expect(cancels).toBe(0);
+});

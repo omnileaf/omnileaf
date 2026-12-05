@@ -12,12 +12,16 @@
     phoneLook = "sheet",
     tone = "danger",
     isBusy = false,
+    holdsWhileBusy = false,
+    onCancel = () => {},
     iosPhoneLook,
     androidPhoneLook,
   }: {
     phoneLook?: "sheet" | "dialog";
     tone?: "danger" | "accent";
     isBusy?: boolean;
+    holdsWhileBusy?: boolean;
+    onCancel?: () => void;
     iosPhoneLook?: IosPhoneConfirmLook | undefined;
     androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
   } = $props();
@@ -30,10 +34,11 @@
   confirmLabel="Delete"
   cancelLabel="Cancel"
   onConfirm={() => {}}
-  onCancel={() => {}}
+  {onCancel}
   {phoneLook}
   {tone}
   {isBusy}
+  {holdsWhileBusy}
   {iosPhoneLook}
   {androidPhoneLook}
 >

@@ -4,6 +4,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Spinner } from "#lib/components/ui/spinner/index.ts";
   import {
     ACCENT_CONFIRM_FILL,
     type AlertAction,
@@ -50,6 +51,7 @@
     androidPhoneLook,
     tone = "danger",
     isBusy = false,
+    holdsWhileBusy = false,
     holdsBackHistory,
     onCloseAutoFocus = () => undefined,
     children,
@@ -67,6 +69,7 @@
     androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
     tone?: AlertTone;
     isBusy?: boolean;
+    holdsWhileBusy?: boolean;
     holdsBackHistory?: boolean | undefined;
     onCloseAutoFocus?: (event: Event) => void;
     children: Snippet;
@@ -86,6 +89,8 @@
     isAlert ? alertLook(currentPlatform(), looks) : TODAYS_ALERT_LOOK,
   );
 
+  const BUSY_ICON_SIZE = 18;
+
   const buttons: Record<AlertAction, HTMLButtonElement | null> = $state({
     cancel: null,
     confirm: null,
@@ -96,9 +101,17 @@
     buttons[alert.defaultAction[tone]]?.focus();
   }
 
+  const isHeld = $derived(holdsWhileBusy && isBusy);
+
   function confirm(): void {
     if (!isBusy) {
       onConfirm();
+    }
+  }
+
+  function cancel(): void {
+    if (!isHeld) {
+      onCancel();
     }
   }
 </script>
@@ -108,7 +121,7 @@
     () => isOpen,
     (open: boolean) => {
       if (!open) {
-        onCancel();
+        cancel();
       }
     }
   }
@@ -122,7 +135,7 @@
     phoneOverlayClass={alert.scrim}
     wideOverlayClass={alert.scrim}
     {holdsBackHistory}
-    onDismiss={onCancel}
+    onDismiss={cancel}
     onOpenAutoFocus={focusDefaultButton}
     {onCloseAutoFocus}
   >
@@ -170,7 +183,8 @@
                 type="button"
                 {...alert.buttons.cancel}
                 class={alert.cancel}
-                onclick={onCancel}
+                disabled={isHeld}
+                onclick={cancel}
               >
                 {cancelLabel}
               </Button>
@@ -180,10 +194,18 @@
               bind:ref={buttons.confirm}
               type="button"
               {...alert.buttons.confirm}
-              class={cn(CONFIRM_FILLS[tone], alert.confirm)}
+              class={cn(
+                CONFIRM_FILLS[tone],
+                alert.confirm,
+                isHeld && "inline-flex items-center justify-center gap-sm",
+              )}
               aria-disabled={isBusy || undefined}
+              aria-busy={isHeld || undefined}
               onclick={confirm}
             >
+              {#if isHeld}
+                <Spinner size={BUSY_ICON_SIZE} class="shrink-0" />
+              {/if}
               {confirmLabel}
             </Button>
           {/if}
