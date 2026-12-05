@@ -15,6 +15,7 @@
     actionLabel,
     isActionPrimary = false,
     isActionDisabled = false,
+    isActionBusy = false,
     onClose,
     onAction,
   }: {
@@ -25,6 +26,7 @@
     actionLabel?: string;
     isActionPrimary?: boolean;
     isActionDisabled?: boolean;
+    isActionBusy?: boolean;
     onClose: () => void;
     onAction?: () => void;
   } = $props();
@@ -61,6 +63,7 @@
       type="button"
       look="header-control"
       disabled={isActionDisabled}
+      isBusy={isActionBusy}
       class={[
         "col-start-3 row-start-1 justify-self-end px-md ios:backdrop-blur-none",
         isActionPrimary &&
