@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, expect, inject, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, inject, test } from "vitest";
 
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
+import { onPhysicalDevice } from "./app-session.ts";
 import { Session, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
@@ -40,11 +41,18 @@ function appSession(): Session {
 }
 
 beforeAll(async () => {
+  if (onPhysicalDevice()) {
+    return;
+  }
   const app = inject("appUnderTest");
   session = await Session.start(new URL(app.server), app.capabilities);
   await (await appSession().waitFor(GET_STARTED)).click();
   await (await appSession().waitFor(WELCOME_CONTINUE)).click();
   await appSession().waitFor(LINK_STEP);
+});
+
+beforeEach((context) => {
+  context.skip(onPhysicalDevice(), "a phone has finished its first launch");
 });
 
 afterAll(async () => {

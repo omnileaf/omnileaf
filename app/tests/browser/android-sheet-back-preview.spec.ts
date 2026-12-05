@@ -753,3 +753,27 @@ test.describe("what Sort and filter is on a tablet", () => {
     await expect(sheet).toBeHidden();
   });
 });
+
+test("leaves a sheet a back gesture holds where it is when it is dragged down", async ({
+  page,
+}) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  const sheet = await openViewOptions(page);
+  const rest = await boxOf(sheet);
+  await backSwipes.send(started(), moved(HALFWAY));
+  await expect(sheet).toHaveAttribute("data-back", "held");
+  await settle(sheet);
+  const held = await boxOf(sheet);
+  const title = await boxOf(sheet.getByRole("heading").first());
+  const x = title.x + title.width / 2;
+  const y = title.y + title.height / 2;
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + rest.height / 2, { steps: 8 });
+
+  expect((await boxOf(sheet)).y).toBeCloseTo(held.y, 0);
+  await page.mouse.up();
+  await backSwipes.send({ kind: "cancelled" });
+  await expectSheetAtRest(sheet, rest);
+});

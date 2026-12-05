@@ -1,6 +1,6 @@
-import type { Channel } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import type { BackSwipe } from "#lib/ipc/bindings.ts";
 
@@ -12,6 +12,33 @@ import {
   leavingTarget,
   previewBackGestures,
 } from "./back-preview";
+
+let channel: Channel | undefined;
+
+beforeAll(() => {
+  mockIPC((command, args) => {
+    if (
+      command === "watch_back_swipes" &&
+      typeof args === "object" &&
+      "onSwipe" in args &&
+      args.onSwipe instanceof Channel
+    ) {
+      channel = args.onSwipe;
+    }
+    return null;
+  });
+});
+
+afterAll(clearMocks);
+
+function sendSwipes(...swipes: BackSwipe[]): void {
+  if (channel === undefined) {
+    throw new Error("Back gestures are not registered");
+  }
+  for (const swipe of swipes) {
+    channel.onmessage(swipe);
+  }
+}
 
 const SCREEN = { width: 400, height: 800 };
 const FREE_BACK: BackTaker = { isTaking: () => false, follow: () => undefined };
@@ -103,92 +130,51 @@ test("neither scales nor moves either page with reduced motion", () => {
   );
 });
 
-test("reports where a gesture starts and moves, and its end once it is cancelled", async () => {
-  const shown: BackGestureStep[] = [];
-  mockIPC((command, args) => {
-    if (command === "watch_back_swipes") {
-      const channel = (args as { onSwipe: Channel<BackSwipe> }).onSwipe;
-      channel.onmessage({
-        kind: "started",
-        progress: 0,
-        edge: "right",
-        touchY: 0.3,
-        corner: 32,
-      });
-      channel.onmessage({
-        kind: "moved",
-        progress: 0.4,
-        edge: "right",
-        touchY: 0.3,
-        corner: 32,
-      });
-      channel.onmessage({ kind: "cancelled" });
-    }
-    return null;
-  });
+test("reports where a gesture starts and moves, and its end once it is cancelled", () => {
+  const { shown, stop } = previewOnce(true);
 
-  previewBackGestures(
-    (step) => {
-      shown.push(step);
-    },
-    () => true,
-    FREE_BACK,
+  sendSwipes(
+    { kind: "started", progress: 0, edge: "right", touchY: 0.3, corner: 32 },
+    { kind: "moved", progress: 0.4, edge: "right", touchY: 0.3, corner: 32 },
+    { kind: "cancelled" },
   );
 
-  await expect
-    .poll(() => shown)
-    .toEqual([
-      {
-        kind: "started",
-        at: { progress: 0, edge: "right", touchY: 0.3, cornerPx: 32 },
-      },
-      {
-        kind: "moved",
-        at: { progress: 0.4, edge: "right", touchY: 0.3, cornerPx: 32 },
-      },
-      { kind: "ended" },
-    ]);
-  clearMocks();
+  expect(shown).toEqual([
+    {
+      kind: "started",
+      at: { progress: 0, edge: "right", touchY: 0.3, cornerPx: 32 },
+    },
+    {
+      kind: "moved",
+      at: { progress: 0.4, edge: "right", touchY: 0.3, cornerPx: 32 },
+    },
+    { kind: "ended" },
+  ]);
+  stop();
 });
 
-test("takes a gesture that says nothing of its edge, finger or corner as one from the left, halfway down, on a square screen", async () => {
-  const shown: BackGestureStep[] = [];
-  mockIPC((command, args) => {
-    if (command === "watch_back_swipes") {
-      const channel = (args as { onSwipe: Channel<BackSwipe> }).onSwipe;
-      channel.onmessage({
-        kind: "moved",
-        progress: 0.4,
-        edge: null,
-        touchY: null,
-        corner: null,
-      });
-    }
-    return null;
+test("takes a gesture that says nothing of its edge, finger or corner as one from the left, halfway down, on a square screen", () => {
+  const { shown, stop } = previewOnce(true);
+
+  sendSwipes({
+    kind: "moved",
+    progress: 0.4,
+    edge: null,
+    touchY: null,
+    corner: null,
   });
 
-  previewBackGestures(
-    (step) => {
-      shown.push(step);
+  expect(shown).toEqual([
+    {
+      kind: "moved",
+      at: { progress: 0.4, edge: null, touchY: 0.5, cornerPx: 0 },
     },
-    () => true,
-    FREE_BACK,
-  );
-
-  await expect
-    .poll(() => shown)
-    .toEqual([
-      {
-        kind: "moved",
-        at: { progress: 0.4, edge: null, touchY: 0.5, cornerPx: 0 },
-      },
-    ]);
-  clearMocks();
+  ]);
+  stop();
 });
 
 function previewOnce(isScreenKept: boolean) {
   const shown: BackGestureStep[] = [];
-  mockIPC(() => null);
   const stop = previewBackGestures(
     (step) => {
       shown.push(step);
@@ -206,7 +192,6 @@ test("ends the preview when the page steps back and keeps its screen", () => {
 
   expect(shown).toEqual([{ kind: "ended" }]);
   stop();
-  clearMocks();
 });
 
 test("leaves the preview to the next screen when the page's step back changes the screen", () => {
@@ -216,7 +201,6 @@ test("leaves the preview to the next screen when the page's step back changes th
 
   expect(shown).toEqual([]);
   stop();
-  clearMocks();
 });
 
 test("stops ending the preview once it stops watching", () => {
@@ -226,38 +210,15 @@ test("stops ending the preview once it stops watching", () => {
   dispatchEvent(new PopStateEvent("popstate"));
 
   expect(shown).toEqual([]);
-  clearMocks();
 });
 
-test("hands the preview nothing more once it stops watching", async () => {
-  let channel: Channel<BackSwipe> | undefined;
-  mockIPC((command, args) => {
-    if (command === "watch_back_swipes") {
-      channel = (args as { onSwipe: Channel<BackSwipe> }).onSwipe;
-    }
-    return null;
-  });
-  const shown: BackGestureStep[] = [];
-  const stop = previewBackGestures(
-    (step) => {
-      shown.push(step);
-    },
-    () => true,
-    FREE_BACK,
-  );
-  await expect.poll(() => channel).toBeDefined();
+test("hands the preview nothing more once it stops watching", () => {
+  const { shown, stop } = previewOnce(true);
 
   stop();
-  channel?.onmessage({
-    kind: "started",
-    progress: 0,
-    edge: "left",
-    touchY: 0.5,
-    corner: 32,
-  });
+  sendSwipes(START_SWIPE);
 
   expect(shown).toEqual([]);
-  clearMocks();
 });
 
 const START_SWIPE: BackSwipe = {
@@ -274,17 +235,10 @@ const RELEASE_SWIPE: BackSwipe = {
   velocity: 0,
 };
 
-async function watchedGestures(
+function watchedGestures(
   isBackTaken: () => boolean,
   followTaken: (step: BackGestureStep) => void = () => undefined,
 ) {
-  let channel: Channel<BackSwipe> | undefined;
-  mockIPC((command, args) => {
-    if (command === "watch_back_swipes") {
-      channel = (args as { onSwipe: Channel<BackSwipe> }).onSwipe;
-    }
-    return null;
-  });
   const shown: BackGestureStep[] = [];
   const stop = previewBackGestures(
     (step) => {
@@ -293,31 +247,21 @@ async function watchedGestures(
     () => true,
     { isTaking: isBackTaken, follow: followTaken },
   );
-  await expect.poll(() => channel).toBeDefined();
-  return {
-    shown,
-    stop,
-    swipe: (...swipes: BackSwipe[]) => {
-      for (const swipe of swipes) {
-        channel?.onmessage(swipe);
-      }
-    },
-  };
+  return { shown, stop, swipe: sendSwipes };
 }
 
-test("shows nothing of a gesture that starts while back belongs to an overlay", async () => {
-  const { shown, stop, swipe } = await watchedGestures(() => true);
+test("shows nothing of a gesture that starts while back belongs to an overlay", () => {
+  const { shown, stop, swipe } = watchedGestures(() => true);
 
   swipe(START_SWIPE, MOVE_SWIPE, RELEASE_SWIPE);
 
   expect(shown).toEqual([]);
   stop();
-  clearMocks();
 });
 
-test("shows the next gesture once the overlay is gone", async () => {
+test("shows the next gesture once the overlay is gone", () => {
   const taken = { isBySheet: true };
-  const { shown, stop, swipe } = await watchedGestures(() => taken.isBySheet);
+  const { shown, stop, swipe } = watchedGestures(() => taken.isBySheet);
   swipe(START_SWIPE, MOVE_SWIPE, RELEASE_SWIPE);
   taken.isBySheet = false;
 
@@ -325,12 +269,11 @@ test("shows the next gesture once the overlay is gone", async () => {
 
   expect(shown.map((step) => step.kind)).toEqual(["started", "moved", "ended"]);
   stop();
-  clearMocks();
 });
 
-test("decides when a gesture starts, so an overlay opening mid-gesture does not cut its preview short", async () => {
+test("decides when a gesture starts, so an overlay opening mid-gesture does not cut its preview short", () => {
   const taken = { isBySheet: false };
-  const { shown, stop, swipe } = await watchedGestures(() => taken.isBySheet);
+  const { shown, stop, swipe } = watchedGestures(() => taken.isBySheet);
   swipe(START_SWIPE);
 
   taken.isBySheet = true;
@@ -338,12 +281,11 @@ test("decides when a gesture starts, so an overlay opening mid-gesture does not 
 
   expect(shown.map((step) => step.kind)).toEqual(["started", "moved", "ended"]);
   stop();
-  clearMocks();
 });
 
-test("keeps a gesture hidden when its overlay closes mid-gesture", async () => {
+test("keeps a gesture hidden when its overlay closes mid-gesture", () => {
   const taken = { isBySheet: true };
-  const { shown, stop, swipe } = await watchedGestures(() => taken.isBySheet);
+  const { shown, stop, swipe } = watchedGestures(() => taken.isBySheet);
   swipe(START_SWIPE);
 
   taken.isBySheet = false;
@@ -351,12 +293,11 @@ test("keeps a gesture hidden when its overlay closes mid-gesture", async () => {
 
   expect(shown).toEqual([]);
   stop();
-  clearMocks();
 });
 
-test("hands the steps of a gesture that starts while back belongs to an overlay to what takes it", async () => {
+test("hands the steps of a gesture that starts while back belongs to an overlay to what takes it", () => {
   const taken: BackGestureStep[] = [];
-  const { shown, stop, swipe } = await watchedGestures(
+  const { shown, stop, swipe } = watchedGestures(
     () => true,
     (step) => {
       taken.push(step);
@@ -368,12 +309,11 @@ test("hands the steps of a gesture that starts while back belongs to an overlay 
   expect(shown).toEqual([]);
   expect(taken.map((step) => step.kind)).toEqual(["started", "moved", "ended"]);
   stop();
-  clearMocks();
 });
 
-test("hands what takes back nothing of a gesture that shows the page", async () => {
+test("hands what takes back nothing of a gesture that shows the page", () => {
   const taken: BackGestureStep[] = [];
-  const { stop, swipe } = await watchedGestures(
+  const { stop, swipe } = watchedGestures(
     () => false,
     (step) => {
       taken.push(step);
@@ -384,5 +324,4 @@ test("hands what takes back nothing of a gesture that shows the page", async () 
 
   expect(taken).toEqual([]);
   stop();
-  clearMocks();
 });
