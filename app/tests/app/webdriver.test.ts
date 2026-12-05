@@ -156,12 +156,12 @@ test("reads where the page draws an element", async () => {
   expect(rect).toEqual({ x: 12, y: 40, width: 280, height: 144 });
 });
 
-test("sends a finger's moves to the driver as one touch pointer", async () => {
+test("sends pointer actions to the driver as given", async () => {
   const bodies: unknown[] = [];
   const server = await serve((route, response, body) => {
     if (route === "POST /session") {
-      reply(response, 200, { sessionId: "touch" });
-    } else if (route === "POST /session/touch/actions") {
+      reply(response, 200, { sessionId: "pointer" });
+    } else if (route === "POST /session/pointer/actions") {
       bodies.push(JSON.parse(body));
       reply(response, 200, null);
     } else {
@@ -169,26 +169,20 @@ test("sends a finger's moves to the driver as one touch pointer", async () => {
     }
   });
   const session = await Session.start(server, {});
-  const moves = [
-    { type: "pointerMove", duration: 0, x: 10, y: 20 },
-    { type: "pointerDown", button: 0 },
-    { type: "pointerUp", button: 0 },
-  ] as const;
+  const pen = {
+    type: "pointer",
+    id: "pen",
+    parameters: { pointerType: "pen" },
+    actions: [
+      { type: "pointerMove", duration: 0, x: 10, y: 20 },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerUp", button: 0 },
+    ],
+  } as const;
 
-  await session.touch(moves);
+  await session.perform([pen]);
 
-  expect(bodies).toEqual([
-    {
-      actions: [
-        {
-          type: "pointer",
-          id: "finger",
-          parameters: { pointerType: "touch" },
-          actions: moves,
-        },
-      ],
-    },
-  ]);
+  expect(bodies).toEqual([{ actions: [pen] }]);
 });
 
 const SCRIPT_TIMED_OUT = {

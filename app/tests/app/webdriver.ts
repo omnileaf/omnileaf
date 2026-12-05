@@ -52,7 +52,7 @@ export interface ElementRect extends ElementSize {
   readonly y: number;
 }
 
-export type FingerAction =
+export type PointerAction =
   | {
       readonly type: "pointerMove";
       readonly duration: number;
@@ -61,6 +61,13 @@ export type FingerAction =
     }
   | { readonly type: "pointerDown" | "pointerUp"; readonly button: 0 }
   | { readonly type: "pause"; readonly duration: number };
+
+export interface PointerSource {
+  readonly type: "pointer";
+  readonly id: string;
+  readonly parameters: { readonly pointerType: string };
+  readonly actions: readonly PointerAction[];
+}
 
 export class WebDriverError extends Error {
   constructor(
@@ -389,17 +396,8 @@ export class Session {
     );
   }
 
-  async touch(moves: readonly FingerAction[]): Promise<void> {
-    await send(`${this.endpoint}/actions`, "POST", {
-      actions: [
-        {
-          type: "pointer",
-          id: "finger",
-          parameters: { pointerType: "touch" },
-          actions: moves,
-        },
-      ],
-    });
+  async perform(sources: readonly PointerSource[]): Promise<void> {
+    await send(`${this.endpoint}/actions`, "POST", { actions: sources });
   }
 
   async back(): Promise<void> {
