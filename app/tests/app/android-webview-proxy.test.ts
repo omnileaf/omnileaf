@@ -79,7 +79,10 @@ async function fakeDevtools(
       return;
     }
     if (request.url === "/json/version") {
-      const body = VERSION_BODY.replace("host.test", request.headers.host ?? "");
+      const body = VERSION_BODY.replace(
+        "host.test",
+        request.headers.host ?? "",
+      );
       reply.writeHead(200, {
         "Content-Length": Buffer.byteLength(body),
         "Content-Type": "application/json; charset=UTF-8",
