@@ -2,6 +2,7 @@ import { isRecord, listOf } from "./json.ts";
 
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 const STALE_ELEMENT = "stale element reference";
+const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
 const NATIVE_CONTEXT = "NATIVE_APP";
@@ -36,7 +37,7 @@ export interface Locator {
 export interface WebElement {
   /** Collapses whitespace, since the desktop driver returns raw `textContent` where the standard returns rendered text. */
   text(): Promise<string>;
-  click(): Promise<void>;
+  click(timeoutMs?: number): Promise<void>;
   clickUnlessStale(): Promise<void>;
   size(): Promise<ElementSize>;
 }
@@ -49,9 +50,9 @@ export interface ElementSize {
 export class WebDriverError extends Error {
   constructor(
     readonly code: string,
-    message: string,
+    readonly detail: string,
   ) {
-    super(`${code}: ${message}`);
+    super(`${code}: ${detail}`);
     this.name = "WebDriverError";
   }
 }
@@ -470,7 +471,7 @@ export class Session {
     };
     return {
       text: () => use((element) => this.textOf(element)),
-      click: () => use((element) => this.clickOn(element)),
+      click: (timeoutMs) => use((element) => this.clickOn(element, timeoutMs)),
       clickUnlessStale: () => this.clickUnlessStale(id),
       size: () => use((element) => this.sizeOf(element)),
     };
@@ -515,8 +516,32 @@ export class Session {
     }
   }
 
-  private async clickOn(element: string): Promise<void> {
-    await send(`${this.endpoint}/element/${element}/click`, "POST", {});
+  /** A notice can slide over the element and the driver then refuses the click, so the click is tried again until the notice leaves. */
+  private async clickOn(
+    element: string,
+    timeoutMs = ELEMENT_TIMEOUT_MS,
+  ): Promise<void> {
+    const deadline = performance.now() + timeoutMs;
+    for (;;) {
+      try {
+        await send(`${this.endpoint}/element/${element}/click`, "POST", {});
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof WebDriverError) ||
+          error.code !== CLICK_INTERCEPTED
+        ) {
+          throw error;
+        }
+        if (performance.now() > deadline) {
+          throw new WebDriverError(
+            error.code,
+            `${error.detail}; still covered after ${String(timeoutMs)} ms`,
+          );
+        }
+      }
+      await delay(POLL_INTERVAL_MS);
+    }
   }
 
   private async sizeOf(element: string): Promise<ElementSize> {
