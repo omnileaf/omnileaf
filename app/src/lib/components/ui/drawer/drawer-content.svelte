@@ -46,6 +46,7 @@
     children: Snippet;
   } = $props();
 
+  const DRAG_ZONES = "[data-sheet-handle], [data-sheet-drag]";
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
 
@@ -154,7 +155,7 @@
     }
     if (
       event.target instanceof Element &&
-      event.target.closest("[data-sheet-handle], [data-sheet-drag]") !== null
+      event.target.closest(DRAG_ZONES) !== null
     ) {
       drag.pressed(
         event,
@@ -164,20 +165,22 @@
     }
   }
 
-  /** Chromium starts a fling from a fast swipe that touch-action: none blocks and then swallows the next tap anywhere on the page for about a second, so the sheet consumes the moves of a touch on its drag zones. */
+  function consumeTouchMove(event: TouchEvent): void {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+  }
+
+  /** Chromium starts a fling from a fast swipe that touch-action: none blocks and then swallows the next tap anywhere on the page for about a second, so each drag zone consumes the moves of a touch that starts on it. */
   function consumesDragZoneMoves(sheet: HTMLElement): () => void {
-    const consume = (event: TouchEvent) => {
-      if (
-        event.cancelable &&
-        event.target instanceof Element &&
-        event.target.closest("[data-sheet-handle], [data-sheet-drag]") !== null
-      ) {
-        event.preventDefault();
-      }
-    };
-    sheet.addEventListener("touchmove", consume, { passive: false });
+    const zones = [...sheet.querySelectorAll<HTMLElement>(DRAG_ZONES)];
+    for (const zone of zones) {
+      zone.addEventListener("touchmove", consumeTouchMove, { passive: false });
+    }
     return () => {
-      sheet.removeEventListener("touchmove", consume);
+      for (const zone of zones) {
+        zone.removeEventListener("touchmove", consumeTouchMove);
+      }
     };
   }
 

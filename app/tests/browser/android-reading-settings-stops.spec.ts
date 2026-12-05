@@ -131,6 +131,36 @@ test.describe(
         }
       });
 
+      test("blocks touch moves on its drag zones only, so its list scrolls without waiting", async ({
+        page,
+      }) => {
+        await openSettings(page);
+        const session = await page.context().newCDPSession(page);
+        async function blockingTouchMoves(selector: string): Promise<number> {
+          const { result } = await session.send("Runtime.evaluate", {
+            expression: `document.querySelector(${JSON.stringify(selector)})`,
+          });
+          if (result.objectId === undefined) {
+            throw new Error(`nothing matches ${selector}`);
+          }
+          const { listeners } = await session.send(
+            "DOMDebugger.getEventListeners",
+            { objectId: result.objectId },
+          );
+          return listeners.filter(
+            (listener) => listener.type === "touchmove" && !listener.passive,
+          ).length;
+        }
+
+        const sheet = "[role=dialog][data-dialog-content]";
+        expect(await blockingTouchMoves(sheet)).toBe(0);
+        expect(await blockingTouchMoves(`${sheet} [data-sheet-handle]`)).toBe(
+          1,
+        );
+        expect(await blockingTouchMoves(`${sheet} [data-sheet-drag]`)).toBe(1);
+        await session.detach();
+      });
+
       test("expands on a handle tap that wavers within the touch slop", async ({
         page,
       }) => {
