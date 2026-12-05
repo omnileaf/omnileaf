@@ -151,7 +151,7 @@ enum Command {
         /// Let `--only android` install on and test a physical phone named by its serial with `--android-device`; the tests are written for emulators.
         #[arg(long)]
         allow_physical_device: bool,
-        /// Start Android app tests with empty test app data.
+        /// Start the Android app tests with the test app `app.omnileaf.e2e` cleared; the `app.omnileaf` app is left alone.
         #[arg(long)]
         fresh: bool,
         /// The iOS Simulator `--only ios` tests on, by name; it picks one when left out.
@@ -172,7 +172,7 @@ enum Command {
         /// The Android device or emulator to run on, by name.
         #[arg(long)]
         android_device: Option<String>,
-        /// Start the app with no data: remove it from the phones, emulators and Simulators, and give the desktop app a new data folder under `target/dev-data`.
+        /// Start the app with no data: remove `app.omnileaf` from the phones, emulators and Simulators, and give the desktop app a new data folder under `target/dev-data`.
         #[arg(long)]
         fresh: bool,
         /// Let `--fresh` remove the app from a physical Android phone named by its serial with `--android-device`, which deletes its data.
@@ -653,6 +653,29 @@ mod tests {
         });
 
         assert_eq!(refused, [true; 3]);
+    }
+
+    #[test]
+    fn each_fresh_flag_names_the_package_it_acts_on() {
+        use clap::CommandFactory;
+
+        let help_of = |subcommand: &str| {
+            Cli::command()
+                .find_subcommand_mut(subcommand)
+                .unwrap()
+                .render_long_help()
+                .to_string()
+        };
+
+        let (check, dev) = (help_of("check"), help_of("dev"));
+
+        assert_eq!(
+            (
+                check.contains("`app.omnileaf.e2e`"),
+                dev.contains("remove `app.omnileaf`")
+            ),
+            (true, true)
+        );
     }
 
     #[test]
