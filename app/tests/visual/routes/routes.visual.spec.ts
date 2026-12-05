@@ -157,7 +157,13 @@ const ROUTE_STATES = {
   "settings-library-folders": swept("folder guide"),
   "settings-appearance": swept("appearance settings"),
   "settings-reading": swept("reading settings"),
-  "settings-accessibility": sampleRoute("/settings/accessibility"),
+  "settings-accessibility": {
+    ...sampleRoute("/settings/accessibility"),
+    onlyOn: {
+      platform: "android",
+      reason: "accessibility settings are offered on Android only",
+    },
+  },
   "settings-general": swept("general settings"),
   "settings-general-language": swept("language settings"),
   "settings-general-opens-on": sampleRoute("/settings/general/opens-on"),
