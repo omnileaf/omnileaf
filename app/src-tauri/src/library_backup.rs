@@ -140,7 +140,7 @@ mod tests {
             ("tooLarge", Err(LibraryBackupCommandError::TooLarge)),
             ("failed", Err(LibraryBackupCommandError::ReadFailed)),
             (
-                "content://private/uri",
+                "anUnknownStatus",
                 Err(LibraryBackupCommandError::ReadFailed),
             ),
         ] {
