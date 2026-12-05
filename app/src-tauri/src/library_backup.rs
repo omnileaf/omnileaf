@@ -31,10 +31,6 @@ pub(crate) enum LibraryBackupCommandError {
 
 #[tauri::command]
 #[specta::specta]
-#[cfg_attr(
-    not(target_os = "android"),
-    expect(clippy::unused_async, reason = "only Android opens a backup picker")
-)]
 pub(crate) async fn export_library_backup(
     window: WebviewWindow,
 ) -> Result<bool, LibraryBackupCommandError> {
@@ -49,10 +45,6 @@ pub(crate) async fn export_library_backup(
 
 #[tauri::command]
 #[specta::specta]
-#[cfg_attr(
-    not(target_os = "android"),
-    expect(clippy::unused_async, reason = "only Android opens a backup picker")
-)]
 pub(crate) async fn choose_library_backup(
     window: WebviewWindow,
 ) -> Result<Option<PendingLibraryBackup>, LibraryBackupCommandError> {
@@ -67,10 +59,6 @@ pub(crate) async fn choose_library_backup(
 
 #[tauri::command]
 #[specta::specta]
-#[cfg_attr(
-    not(target_os = "android"),
-    expect(clippy::unused_async, reason = "only Android restores a backup")
-)]
 pub(crate) async fn confirm_library_backup_restore(
     window: WebviewWindow,
     ticket: String,
@@ -118,7 +106,7 @@ enum TransferReply {
 
 #[cfg(any(target_os = "android", test))]
 fn transfer_outcome<E>(
-    result: Result<TransferReply, E>,
+    result: &Result<TransferReply, E>,
     exporting: bool,
 ) -> Result<bool, LibraryBackupCommandError> {
     use LibraryBackupCommandError as Failure;
@@ -150,10 +138,10 @@ mod tests {
             ),
         ] {
             let reply = serde_json::from_value(serde_json::json!({ "status": status }));
-            assert_eq!(transfer_outcome(reply, false), expected);
+            assert_eq!(transfer_outcome(&reply, false), expected);
         }
         assert_eq!(
-            transfer_outcome(Err("private provider error"), true),
+            transfer_outcome(&Err::<TransferReply, _>("private provider error"), true),
             Err(LibraryBackupCommandError::WriteFailed)
         );
     }

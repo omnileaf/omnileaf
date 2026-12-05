@@ -187,7 +187,7 @@ async fn transfer(
             },
         )
         .await;
-    super::transfer_outcome(result, exporting)
+    super::transfer_outcome(&result, exporting)
 }
 
 struct StagedBackup {

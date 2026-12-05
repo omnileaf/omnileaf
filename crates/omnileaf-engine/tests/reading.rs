@@ -14,8 +14,8 @@ use std::{fs, path::Path, sync::mpsc, thread, time::Duration};
 
 use omnileaf_engine::{
     BookId, BookReading, LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanged, LibraryChanges,
-    LibraryListing, LibrarySeries, OpenedBook, ProbedFormat, READING_SAVE_DELAY, ReadMark,
-    ReadingArrival, ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
+    LibraryListing, LibrarySeries, LibraryView, OpenedBook, ProbedFormat, READING_SAVE_DELAY,
+    ReadMark, ReadingArrival, ReadingSaved, ResourceRouter, SeriesBookListing, SeriesId, UtcOffset,
 };
 use omnileaf_testkit::{
     ArchiveEntry, CapturedLog, Compression, PageShape, cbz, page_jpeg, strip_jpeg,
@@ -115,6 +115,87 @@ async fn undo_does_not_flush_pages_into_the_profile_that_replaced_its_own() {
         )
         .unwrap();
     assert!(!written);
+}
+
+async fn shelf_with_a_series_named_in_its_files() -> (Shelf, SeriesId, SeriesId) {
+    let comics = ScratchFolder::new("backup-original-comics");
+    let shelf = comics.path().join(FOLDER);
+    write_book(&shelf.join(SERIES).join(format!("{FIRST_BOOK}.cbz")), SEED);
+    write_book(
+        &shelf.join(SERIES).join(format!("{SECOND_BOOK}.cbz")),
+        SEED + 1,
+    );
+    let mut named = (0..PAGES)
+        .map(|index| ArchiveEntry {
+            name: format!("{:03}.jpg", index + 1),
+            bytes: page_jpeg(SEED + 2, index, PageShape::Portrait).unwrap(),
+        })
+        .collect::<Vec<_>>();
+    named.push(ArchiveEntry {
+        name: "ComicInfo.xml".into(),
+        bytes: format!("<ComicInfo><Series>{NAMED_SERIES}</Series></ComicInfo>").into_bytes(),
+    });
+    write_entries(&shelf.join("Loose Files").join("v01.cbz"), &named);
+    let source = Shelf::on("backup-original", comics).await;
+    let listed = source
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    let id_of = |title: &str| {
+        listed
+            .iter()
+            .find(|series| series.title == title)
+            .unwrap()
+            .id
+    };
+    let series = id_of(SERIES);
+    let named_series = id_of(NAMED_SERIES);
+    (source, series, named_series)
+}
+
+async fn label_edit_and_arrange(
+    library: &Library,
+    series: SeriesId,
+    named_series: SeriesId,
+) -> (LibraryListing, LibraryView) {
+    use omnileaf_engine::{DetailEdits, LabelChanges, LibrarySortBy, SortDirection};
+
+    library
+        .label_series(
+            vec![series, named_series],
+            LabelChanges {
+                categories_created: vec!["読みかけ".into(), "Archive".into()],
+                tags_added: vec!["Évasion".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    for (edited, title) in [(series, "星々の本"), (named_series, "Named again")] {
+        library
+            .edit_series_details(
+                edited,
+                DetailEdits {
+                    title: Some(title.into()),
+                    people: None,
+                    tags: None,
+                    summary: Some("もう一度読む".into()),
+                    is_marked_adult: false,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let mut listing = library.listing().await.unwrap();
+    listing.sort.by = LibrarySortBy::DateAdded;
+    listing.sort.direction = SortDirection::Descending;
+    library.set_listing(listing.clone()).await.unwrap();
+    let mut view = library.view().await.unwrap();
+    view.shows_item_counts = !view.shows_item_counts;
+    library.set_view(view).await.unwrap();
+    (listing, view)
 }
 
 struct Shelf {
@@ -1100,45 +1181,9 @@ async fn tells_of_no_save_when_no_page_was_left_to_save() {
 
 #[tokio::test]
 async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit_relink() {
-    use omnileaf_engine::{
-        DetailEdits, LabelChanges, LibraryBackup, LibraryBackupPreview, LibrarySortBy,
-        SortDirection,
-    };
+    use omnileaf_engine::{LibraryBackup, LibraryBackupPreview};
 
-    let comics = ScratchFolder::new("backup-original-comics");
-    let shelf = comics.path().join(FOLDER);
-    write_book(&shelf.join(SERIES).join(format!("{FIRST_BOOK}.cbz")), SEED);
-    write_book(
-        &shelf.join(SERIES).join(format!("{SECOND_BOOK}.cbz")),
-        SEED + 1,
-    );
-    let mut named = (0..PAGES)
-        .map(|index| ArchiveEntry {
-            name: format!("{:03}.jpg", index + 1),
-            bytes: page_jpeg(SEED + 2, index, PageShape::Portrait).unwrap(),
-        })
-        .collect::<Vec<_>>();
-    named.push(ArchiveEntry {
-        name: "ComicInfo.xml".into(),
-        bytes: format!("<ComicInfo><Series>{NAMED_SERIES}</Series></ComicInfo>").into_bytes(),
-    });
-    write_entries(&shelf.join("Loose Files").join("v01.cbz"), &named);
-    let source = Shelf::on("backup-original", comics).await;
-    let listed = source
-        .library
-        .series(LibraryListing::default(), None)
-        .await
-        .unwrap()
-        .series;
-    let id_of = |title: &str| {
-        listed
-            .iter()
-            .find(|series| series.title == title)
-            .unwrap()
-            .id
-    };
-    let series = id_of(SERIES);
-    let named_series = id_of(NAMED_SERIES);
+    let (source, series, named_series) = shelf_with_a_series_named_in_its_files().await;
     let opened = source.restore(0).await;
     source.show(&opened, 2).await;
     source.close(&opened).await;
@@ -1153,41 +1198,7 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         .bookmark_pages(opened.id, vec![1, 3], true)
         .await
         .unwrap();
-    source
-        .library
-        .label_series(
-            vec![series, named_series],
-            LabelChanges {
-                categories_created: vec!["読みかけ".into(), "Archive".into()],
-                tags_added: vec!["Évasion".into()],
-                ..LabelChanges::default()
-            },
-        )
-        .await
-        .unwrap();
-    for (edited, title) in [(series, "星々の本"), (named_series, "Named again")] {
-        source
-            .library
-            .edit_series_details(
-                edited,
-                DetailEdits {
-                    title: Some(title.into()),
-                    people: None,
-                    tags: None,
-                    summary: Some("もう一度読む".into()),
-                    is_marked_adult: false,
-                },
-            )
-            .await
-            .unwrap();
-    }
-    let mut listing = source.library.listing().await.unwrap();
-    listing.sort.by = LibrarySortBy::DateAdded;
-    listing.sort.direction = SortDirection::Descending;
-    source.library.set_listing(listing.clone()).await.unwrap();
-    let mut view = source.library.view().await.unwrap();
-    view.shows_item_counts = !view.shows_item_counts;
-    source.library.set_view(view).await.unwrap();
+    let (listing, view) = label_edit_and_arrange(&source.library, series, named_series).await;
     let categories = source.library.categories().await.unwrap();
 
     let bytes = source.library.export_backup().await.unwrap();

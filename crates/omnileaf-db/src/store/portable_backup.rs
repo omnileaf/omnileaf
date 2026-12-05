@@ -529,7 +529,7 @@ fn restore_registers(
         )?;
         set(
             LabelKey::CategoryOrder(category).into(),
-            Value::Unsigned(order.into()),
+            Value::Unsigned(order),
         )?;
     }
     for &(id, ref name) in &snapshot.tags {
