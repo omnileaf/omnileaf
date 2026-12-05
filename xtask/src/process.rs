@@ -103,6 +103,17 @@ pub(crate) fn command_for(program: impl AsRef<OsStr>) -> Command {
     }
 }
 
+pub(crate) fn is_on_path(program: &str) -> bool {
+    is_on(program, &env::var_os("PATH").unwrap_or_default())
+}
+
+fn is_on(program: &str, path: &OsStr) -> bool {
+    let bare_name_then_extensions: Vec<String> = std::iter::once(String::new())
+        .chain(program_extensions())
+        .collect();
+    find_on_path(program, path, &bare_name_then_extensions).is_some()
+}
+
 fn command_in_workspace(root: &Path, program: &Program) -> Command {
     match program {
         Program::OnPath(name) => command_for(name),
@@ -194,6 +205,17 @@ mod tests {
 
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(program, root.join("android").join("gradlew.bat"));
+    }
+
+    #[test]
+    fn finds_a_program_named_as_this_platform_names_it() {
+        let name = if cfg!(windows) { "tool.exe" } else { "tool" };
+        let directory = directory_with("bare", &[name]);
+
+        let found = is_on("tool", directory.as_os_str());
+
+        fs::remove_dir_all(&directory).unwrap();
+        assert!(found);
     }
 
     #[test]

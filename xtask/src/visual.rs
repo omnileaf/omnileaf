@@ -1,0 +1,658 @@
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::Context;
+
+use crate::process::{command_for, is_on_path};
+
+pub(crate) const PINNED_IMAGE_FILE: &str = "app/tests/visual/container-image.txt";
+pub(crate) const WORKSPACE_FILE: &str = "pnpm-workspace.yaml";
+pub(crate) const ENGINE_VARIABLE: &str = "OMNILEAF_CONTAINER_ENGINE";
+pub(crate) const CPUS_VARIABLE: &str = "OMNILEAF_VISUAL_CPUS";
+pub(crate) const MEMORY_VARIABLE: &str = "OMNILEAF_VISUAL_MEMORY";
+const DIGEST_VARIABLE: &str = "OMNILEAF_VISUAL_IMAGE_DIGEST";
+const DEFAULT_CPUS: &str = "4";
+const DEFAULT_MEMORY: &str = "6g";
+const PLATFORM: &str = "linux/amd64";
+const CONTAINER_ROOT: &str = "/omnileaf";
+const CONTAINER_HOME: &str = "/home/visual";
+const CACHE: &str = "target/visual";
+const NODE_MODULES: &str = "node_modules";
+const PLAYWRIGHT_TAG_PREFIX: &str = ":v";
+const DIGEST_PREFIX: &str = "sha256:";
+const SHA256_HEX_LENGTH: usize = 64;
+const PACKAGES_KEY: &str = "packages:";
+const LIST_ITEM: &str = "- ";
+const UPDATE_SNAPSHOTS: &str = "--update-snapshots";
+const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && pnpm install --frozen-lockfile && exec pnpm --dir app exec playwright test --config playwright.visual.config.ts \"$@\"";
+const SCRIPT_NAME: &str = "visual";
+const CONTAINER_ENVIRONMENT: [(&str, &str); 4] = [
+    ("HOME", CONTAINER_HOME),
+    ("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0"),
+    ("npm_config_update_notifier", "false"),
+    ("npm_config_store_dir", "/omnileaf/node_modules/.pnpm-store"),
+];
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PinnedImage {
+    reference: String,
+    digest: String,
+}
+
+impl PinnedImage {
+    pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
+        let reference = text.trim();
+        let (tagged, digest) = reference
+            .split_once('@')
+            .with_context(|| format!("pin the image {reference:?} by its digest"))?;
+        let hex = digest
+            .strip_prefix(DIGEST_PREFIX)
+            .filter(|hex| {
+                hex.len() == SHA256_HEX_LENGTH && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            .with_context(|| format!("{digest:?} is not a sha256 digest"))?;
+        tagged_playwright_version(tagged)
+            .with_context(|| format!("{tagged:?} has no tag naming its Playwright version"))?;
+        Ok(Self {
+            reference: reference.to_owned(),
+            digest: format!("{DIGEST_PREFIX}{hex}"),
+        })
+    }
+
+    #[cfg(test)]
+    fn playwright_version(&self) -> Option<&str> {
+        tagged_playwright_version(&self.reference)
+    }
+}
+
+fn tagged_playwright_version(reference: &str) -> Option<&str> {
+    reference
+        .rsplit_once(PLAYWRIGHT_TAG_PREFIX)
+        .and_then(|(_, tag)| tag.split_once('-'))
+        .map(|(version, _)| version)
+        .filter(|version| !version.is_empty())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Engine {
+    Docker,
+    Podman,
+}
+
+impl Engine {
+    const ALL: [Self; 2] = [Self::Docker, Self::Podman];
+
+    pub(crate) fn choose(
+        asked: Option<&str>,
+        is_on_path: impl Fn(&str) -> bool,
+    ) -> anyhow::Result<Self> {
+        match asked {
+            Some(asked) => Self::ALL
+                .into_iter()
+                .find(|engine| engine.program() == asked)
+                .with_context(|| {
+                    format!("{ENGINE_VARIABLE} must be docker or podman, got {asked:?}")
+                }),
+            None => Self::ALL
+                .into_iter()
+                .find(|engine| is_on_path(engine.program()))
+                .context("install Docker or Podman to run the visual checks"),
+        }
+    }
+
+    pub(crate) const fn program(self) -> &'static str {
+        match self {
+            Self::Docker => "docker",
+            Self::Podman => "podman",
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Limits {
+    cpus: String,
+    memory: String,
+}
+
+impl Limits {
+    pub(crate) fn resolve(
+        cpus: Option<String>,
+        memory: Option<String>,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        Self {
+            cpus: cpus
+                .or_else(|| variable(CPUS_VARIABLE))
+                .unwrap_or_else(|| DEFAULT_CPUS.to_owned()),
+            memory: memory
+                .or_else(|| variable(MEMORY_VARIABLE))
+                .unwrap_or_else(|| DEFAULT_MEMORY.to_owned()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HostUser {
+    pub(crate) uid: u32,
+    pub(crate) gid: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Baselines {
+    Compare,
+    Update,
+}
+
+pub(crate) struct Run<'a> {
+    pub(crate) engine: Engine,
+    pub(crate) image: &'a PinnedImage,
+    pub(crate) root: &'a Path,
+    pub(crate) owner: Option<HostUser>,
+    pub(crate) packages: &'a [String],
+    pub(crate) limits: &'a Limits,
+    pub(crate) baselines: Baselines,
+    pub(crate) playwright_args: &'a [String],
+}
+
+struct Mount {
+    host: PathBuf,
+    container: String,
+}
+
+impl Mount {
+    fn arg(&self) -> OsString {
+        let mut arg = OsString::from("type=bind,src=");
+        arg.push(&self.host);
+        arg.push(",dst=");
+        arg.push(&self.container);
+        arg
+    }
+}
+
+impl Run<'_> {
+    pub(crate) fn args(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = [
+            "run",
+            "--rm",
+            "--init",
+            "--platform",
+            PLATFORM,
+            "--cpus",
+            &self.limits.cpus,
+            "--memory",
+            &self.limits.memory,
+        ]
+        .map(OsString::from)
+        .into();
+        args.extend(self.identity().into_iter().map(OsString::from));
+        for mount in self.mounts() {
+            args.extend([OsString::from("--mount"), mount.arg()]);
+        }
+        args.extend(["--workdir", CONTAINER_ROOT].map(OsString::from));
+        for (name, value) in CONTAINER_ENVIRONMENT {
+            args.extend([OsString::from("--env"), format!("{name}={value}").into()]);
+        }
+        args.extend([
+            OsString::from("--env"),
+            format!("{DIGEST_VARIABLE}={}", self.image.digest).into(),
+            self.image.reference.clone().into(),
+        ]);
+        args.extend(["sh", "-c", INSTALL_AND_TEST, SCRIPT_NAME].map(OsString::from));
+        if self.baselines == Baselines::Update {
+            args.push(UPDATE_SNAPSHOTS.into());
+        }
+        args.extend(self.playwright_args.iter().map(OsString::from));
+        args
+    }
+
+    pub(crate) fn host_folders(&self) -> Vec<PathBuf> {
+        let mut folders = Vec::new();
+        for package in self.package_folders() {
+            folders.push(self.root.join(&package).join(NODE_MODULES));
+            folders.push(self.module_cache(&package));
+        }
+        folders.push(self.home());
+        folders
+    }
+
+    fn identity(&self) -> Vec<String> {
+        match (self.engine, self.owner) {
+            (Engine::Podman, _) => vec!["--userns".to_owned(), "keep-id".to_owned()],
+            (Engine::Docker, Some(owner)) => {
+                vec!["--user".to_owned(), format!("{}:{}", owner.uid, owner.gid)]
+            }
+            (Engine::Docker, None) => Vec::new(),
+        }
+    }
+
+    fn mounts(&self) -> Vec<Mount> {
+        let checkout = Mount {
+            host: self.root.to_path_buf(),
+            container: CONTAINER_ROOT.to_owned(),
+        };
+        let modules = self.package_folders().into_iter().map(|package| Mount {
+            host: self.module_cache(&package),
+            container: container_path(&package),
+        });
+        let home = Mount {
+            host: self.home(),
+            container: CONTAINER_HOME.to_owned(),
+        };
+        std::iter::once(checkout)
+            .chain(modules)
+            .chain(std::iter::once(home))
+            .collect()
+    }
+
+    fn package_folders(&self) -> Vec<String> {
+        std::iter::once(String::new())
+            .chain(self.packages.iter().cloned())
+            .collect()
+    }
+
+    fn module_cache(&self, package: &str) -> PathBuf {
+        self.root
+            .join(CACHE)
+            .join("modules")
+            .join(package)
+            .join(NODE_MODULES)
+    }
+
+    fn home(&self) -> PathBuf {
+        self.root.join(CACHE).join("home")
+    }
+}
+
+fn container_path(package: &str) -> String {
+    if package.is_empty() {
+        format!("{CONTAINER_ROOT}/{NODE_MODULES}")
+    } else {
+        format!("{CONTAINER_ROOT}/{package}/{NODE_MODULES}")
+    }
+}
+
+pub(crate) struct Request {
+    pub(crate) baselines: Baselines,
+    pub(crate) limits: Limits,
+    pub(crate) playwright_args: Vec<String>,
+}
+
+pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
+    let root = fs::canonicalize(root).context("find the checkout")?;
+    let image = PinnedImage::parse(&read(&root, PINNED_IMAGE_FILE)?)?;
+    let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
+    let engine = Engine::choose(std::env::var(ENGINE_VARIABLE).ok().as_deref(), is_on_path)?;
+    let run = Run {
+        engine,
+        image: &image,
+        root: &root,
+        owner: checkout_owner(&root)?,
+        packages: &packages,
+        limits: &request.limits,
+        baselines: request.baselines,
+        playwright_args: &request.playwright_args,
+    };
+    for folder in run.host_folders() {
+        fs::create_dir_all(&folder).with_context(|| format!("create {}", folder.display()))?;
+    }
+    let status = command_for(engine.program())
+        .args(run.args())
+        .status()
+        .with_context(|| format!("start {}", engine.program()))?;
+    status
+        .code()
+        .with_context(|| format!("the visual checks stopped with {status}"))
+}
+
+fn read(root: &Path, file: &str) -> anyhow::Result<String> {
+    fs::read_to_string(root.join(file)).with_context(|| format!("read {file}"))
+}
+
+#[cfg(unix)]
+fn checkout_owner(root: &Path) -> anyhow::Result<Option<HostUser>> {
+    use std::os::unix::fs::MetadataExt;
+
+    let metadata = fs::metadata(root).context("read the checkout's owner")?;
+    Ok(Some(HostUser {
+        uid: metadata.uid(),
+        gid: metadata.gid(),
+    }))
+}
+
+/// Docker Desktop on Windows gives files written through a bind mount to the host user whatever the container's user is.
+#[cfg(not(unix))]
+fn checkout_owner(_root: &Path) -> anyhow::Result<Option<HostUser>> {
+    Ok(None)
+}
+
+pub(crate) fn workspace_packages(workspace_file: &str) -> Vec<String> {
+    workspace_file
+        .lines()
+        .skip_while(|line| line.trim() != PACKAGES_KEY)
+        .skip(1)
+        .map(str::trim)
+        .take_while(|line| line.starts_with(LIST_ITEM))
+        .filter_map(|line| line.strip_prefix(LIST_ITEM))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{ffi::OsString, fs, path::Path};
+
+    use super::*;
+    use crate::workspace;
+
+    const IMAGE: &str = "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf";
+    const DIGEST: &str = "sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf";
+    const ROOT: &str = "/work/omnileaf";
+
+    fn no_variables(_: &str) -> Option<String> {
+        None
+    }
+
+    fn texts(args: &[OsString]) -> Vec<String> {
+        args.iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn value_after(args: &[String], flag: &str) -> Vec<String> {
+        args.windows(2)
+            .filter(|pair| pair[0] == flag)
+            .map(|pair| pair[1].clone())
+            .collect()
+    }
+
+    fn args_of(change: impl FnOnce(&mut Run<'_>)) -> Vec<String> {
+        args_passing(&[], change)
+    }
+
+    fn args_passing(playwright_args: &[String], change: impl FnOnce(&mut Run<'_>)) -> Vec<String> {
+        let image = PinnedImage::parse(IMAGE).unwrap();
+        let packages = ["app".to_owned(), "branding".to_owned()];
+        let limits = Limits::resolve(None, None, no_variables);
+        let mut run = Run {
+            engine: Engine::Docker,
+            image: &image,
+            root: Path::new(ROOT),
+            owner: Some(HostUser {
+                uid: 1000,
+                gid: 1001,
+            }),
+            packages: &packages,
+            limits: &limits,
+            baselines: Baselines::Compare,
+            playwright_args,
+        };
+        change(&mut run);
+        texts(&run.args())
+    }
+
+    fn command_after_image(args: &[String]) -> Vec<String> {
+        args.iter()
+            .skip_while(|arg| *arg != IMAGE)
+            .skip(1)
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn reads_the_playwright_version_from_the_image_tag() {
+        let image = PinnedImage::parse(&format!("{IMAGE}\n")).unwrap();
+
+        assert_eq!(image.playwright_version(), Some("1.64.1"));
+    }
+
+    #[test]
+    fn refuses_an_image_that_is_not_pinned_by_digest() {
+        let parsed = PinnedImage::parse("mcr.microsoft.com/playwright:v1.64.1-noble");
+
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn refuses_an_image_whose_tag_names_no_playwright_version() {
+        let parsed = PinnedImage::parse(&IMAGE.replace(":v1.64.1-noble", ":noble"));
+
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn refuses_a_digest_that_is_not_a_full_sha256() {
+        let parsed = PinnedImage::parse(&IMAGE.replace("bbf", ""));
+
+        assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn the_pinned_image_carries_the_playwright_version_the_app_tests_with() {
+        let root = workspace::root();
+        let pinned = fs::read_to_string(root.join(PINNED_IMAGE_FILE)).unwrap();
+        let package: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(root.join("app/package.json")).unwrap())
+                .unwrap();
+
+        let image = PinnedImage::parse(&pinned).unwrap();
+
+        assert_eq!(
+            image.playwright_version(),
+            package["devDependencies"]["@playwright/test"].as_str(),
+            "bump the image in {PINNED_IMAGE_FILE} with @playwright/test in app/package.json"
+        );
+    }
+
+    #[test]
+    fn runs_the_image_by_its_digest_for_amd64() {
+        let args = args_of(|_| {});
+
+        assert_eq!(args.first().map(String::as_str), Some("run"));
+        assert!(args.contains(&IMAGE.to_owned()));
+        assert_eq!(value_after(&args, "--platform"), ["linux/amd64"]);
+    }
+
+    #[test]
+    fn tells_the_tests_which_image_digest_they_run_in() {
+        let args = args_of(|_| {});
+
+        assert!(value_after(&args, "--env").contains(&format!("{DIGEST_VARIABLE}={DIGEST}")));
+    }
+
+    #[test]
+    fn runs_docker_as_the_checkout_owner() {
+        let args = args_of(|_| {});
+
+        assert_eq!(value_after(&args, "--user"), ["1000:1001"]);
+    }
+
+    #[test]
+    fn runs_podman_in_the_callers_own_user_namespace() {
+        let args = args_of(|run| run.engine = Engine::Podman);
+
+        assert_eq!(value_after(&args, "--userns"), ["keep-id"]);
+        assert!(value_after(&args, "--user").is_empty());
+    }
+
+    #[test]
+    fn mounts_the_checkout_and_its_own_node_modules_over_the_hosts() {
+        let args = args_of(|_| {});
+
+        let mounts = value_after(&args, "--mount");
+
+        assert_eq!(
+            mounts,
+            [
+                format!("type=bind,src={ROOT},dst=/omnileaf"),
+                format!(
+                    "type=bind,src={ROOT}/target/visual/modules/node_modules,dst=/omnileaf/node_modules"
+                ),
+                format!(
+                    "type=bind,src={ROOT}/target/visual/modules/app/node_modules,dst=/omnileaf/app/node_modules"
+                ),
+                format!(
+                    "type=bind,src={ROOT}/target/visual/modules/branding/node_modules,dst=/omnileaf/branding/node_modules"
+                ),
+                format!("type=bind,src={ROOT}/target/visual/home,dst=/home/visual"),
+            ]
+        );
+        assert_eq!(value_after(&args, "--workdir"), ["/omnileaf"]);
+    }
+
+    #[test]
+    fn creates_every_mount_point_and_cache_folder_before_the_engine_can() {
+        let image = PinnedImage::parse(IMAGE).unwrap();
+        let packages = ["app".to_owned()];
+        let limits = Limits::resolve(None, None, no_variables);
+        let run = Run {
+            engine: Engine::Docker,
+            image: &image,
+            root: Path::new(ROOT),
+            owner: None,
+            packages: &packages,
+            limits: &limits,
+            baselines: Baselines::Compare,
+            playwright_args: &[],
+        };
+
+        let folders = run.host_folders();
+
+        let root = Path::new(ROOT);
+        assert_eq!(
+            folders,
+            [
+                root.join("node_modules"),
+                root.join("target/visual/modules/node_modules"),
+                root.join("app/node_modules"),
+                root.join("target/visual/modules/app/node_modules"),
+                root.join("target/visual/home"),
+            ]
+        );
+    }
+
+    #[test]
+    fn compares_against_the_baselines_by_default() {
+        let args = args_of(|_| {});
+
+        assert!(!args.contains(&"--update-snapshots".to_owned()));
+    }
+
+    #[test]
+    fn rewrites_the_baselines_when_asked_to_update() {
+        let args = args_of(|run| run.baselines = Baselines::Update);
+
+        assert_eq!(
+            command_after_image(&args).last().map(String::as_str),
+            Some("--update-snapshots")
+        );
+    }
+
+    #[test]
+    fn passes_playwright_arguments_through_after_its_own() {
+        let passed = ["--project".to_owned(), "ios".to_owned()];
+
+        let args = args_passing(&passed, |run| run.baselines = Baselines::Update);
+
+        let command = command_after_image(&args);
+        assert_eq!(
+            command.get(command.len() - 3..),
+            Some(
+                &[
+                    "--update-snapshots".to_owned(),
+                    "--project".to_owned(),
+                    "ios".to_owned()
+                ][..]
+            )
+        );
+        assert!(command.iter().any(|arg| arg.contains(
+            "pnpm --dir app exec playwright test --config playwright.visual.config.ts \"$@\""
+        )));
+    }
+
+    #[test]
+    fn limits_cpus_and_memory_modestly_by_default() {
+        let args = args_of(|_| {});
+
+        assert_eq!(value_after(&args, "--cpus"), ["4"]);
+        assert_eq!(value_after(&args, "--memory"), ["6g"]);
+    }
+
+    #[test]
+    fn takes_limits_from_the_environment_when_no_flag_sets_them() {
+        let limits = Limits::resolve(None, None, |name| match name {
+            CPUS_VARIABLE => Some("8".to_owned()),
+            MEMORY_VARIABLE => Some("10g".to_owned()),
+            _ => None,
+        });
+
+        assert_eq!(
+            limits,
+            Limits {
+                cpus: "8".to_owned(),
+                memory: "10g".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn prefers_the_flags_limits_to_the_environments() {
+        let limits = Limits::resolve(Some("2".to_owned()), Some("3g".to_owned()), |_| {
+            Some("16".to_owned())
+        });
+
+        assert_eq!(
+            limits,
+            Limits {
+                cpus: "2".to_owned(),
+                memory: "3g".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn picks_docker_when_both_engines_are_installed() {
+        let engine = Engine::choose(None, |_| true).unwrap();
+
+        assert_eq!(engine, Engine::Docker);
+    }
+
+    #[test]
+    fn picks_podman_when_only_podman_is_installed() {
+        let engine = Engine::choose(None, |program| program == "podman").unwrap();
+
+        assert_eq!(engine, Engine::Podman);
+    }
+
+    #[test]
+    fn picks_the_engine_the_environment_asks_for() {
+        let engine = Engine::choose(Some("podman"), |_| true).unwrap();
+
+        assert_eq!(engine, Engine::Podman);
+    }
+
+    #[test]
+    fn refuses_an_engine_it_does_not_know() {
+        let engine = Engine::choose(Some("nerdctl"), |_| true);
+
+        assert!(engine.is_err());
+    }
+
+    #[test]
+    fn refuses_to_run_without_any_engine() {
+        let engine = Engine::choose(None, |_| false);
+
+        assert!(engine.is_err());
+    }
+
+    #[test]
+    fn lists_the_workspace_packages_pnpm_installs_into() {
+        let packages = workspace_packages(
+            "packages:\n  - admin-ui\n  - app\n\nverifyDepsBeforeRun: install\n",
+        );
+
+        assert_eq!(packages, ["admin-ui", "app"]);
+    }
+}

@@ -33,6 +33,7 @@ mod screenshot;
 mod test_device;
 mod vendor;
 mod vendor_manifest;
+mod visual;
 mod workspace;
 
 use std::{
@@ -92,6 +93,38 @@ impl Narrowing {
             "--partition only applies when the test step runs"
         );
         Ok(steps)
+    }
+}
+
+#[derive(clap::Args)]
+struct Visual {
+    /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
+    #[arg(long)]
+    update: bool,
+    /// The CPUs the container may use, as Docker's `--cpus` takes them; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
+    #[arg(long)]
+    cpus: Option<String>,
+    /// The memory the container may use, as Docker's `--memory` takes it; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
+    #[arg(long)]
+    memory: Option<String>,
+    /// Arguments for Playwright, after `--`, such as `-- --project ios`.
+    #[arg(last = true)]
+    playwright_args: Vec<String>,
+}
+
+impl Visual {
+    fn into_request(self) -> visual::Request {
+        visual::Request {
+            baselines: if self.update {
+                visual::Baselines::Update
+            } else {
+                visual::Baselines::Compare
+            },
+            limits: visual::Limits::resolve(self.cpus, self.memory, |name| {
+                std::env::var(name).ok()
+            }),
+            playwright_args: self.playwright_args,
+        }
     }
 }
 
@@ -241,6 +274,8 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
     },
+    /// Compare the interface with its screenshot baselines in the pinned Playwright container, the only place they are taken.
+    Visual(Visual),
     /// Check that the vendored libarchive files match their MANIFEST, offline unless asked to compare with upstream.
     VendorCheck {
         /// Also download the pinned upstream tarball and check the vendored files against it.
@@ -341,6 +376,15 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
+        Command::Visual(visual) => compare_visuals(&visual.into_request())?,
+    }
+    Ok(())
+}
+
+fn compare_visuals(request: &visual::Request) -> anyhow::Result<()> {
+    let code = visual::run(&workspace::root(), request)?;
+    if code != 0 {
+        std::process::exit(code);
     }
     Ok(())
 }
@@ -644,6 +688,27 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn hands_playwright_the_arguments_after_the_visual_flags() {
+        let cli = Cli::try_parse_from([
+            "xtask",
+            "visual",
+            "--update",
+            "--",
+            "--project",
+            "ios",
+            "--update",
+        ])
+        .unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        let request = visual.into_request();
+        assert_eq!(request.baselines, crate::visual::Baselines::Update);
+        assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
     }
 
     #[test]
