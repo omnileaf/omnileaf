@@ -215,10 +215,11 @@ pub(crate) fn reports_rootless(security_options: &str) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum Surface {
     Kit,
+    Routes,
 }
 
 impl Surface {
-    const ALL: [Self; 1] = [Self::Kit];
+    const ALL: [Self; 2] = [Self::Kit, Self::Routes];
 
     pub(crate) fn chosen(asked: Option<Self>) -> Vec<Self> {
         asked.map_or_else(|| Self::ALL.to_vec(), |surface| vec![surface])
@@ -227,6 +228,7 @@ impl Surface {
     const fn config(self) -> &'static str {
         match self {
             Self::Kit => "playwright.visual-kit.config.ts",
+            Self::Routes => "playwright.visual-routes.config.ts",
         }
     }
 }
@@ -769,9 +771,18 @@ mod tests {
 
     #[test]
     fn runs_only_the_surface_asked_for() {
-        let surfaces = Surface::chosen(Some(Surface::Kit));
+        let surfaces = Surface::chosen(Some(Surface::Routes));
 
-        assert_eq!(surfaces, [Surface::Kit]);
+        assert_eq!(surfaces, [Surface::Routes]);
+    }
+
+    #[test]
+    fn runs_the_kit_page_before_the_routes() {
+        let args = args_of(|run| run.surfaces = &Surface::ALL);
+
+        assert!(value_after(&args, "--env").contains(&format!(
+            "{CONFIGS_VARIABLE}=playwright.visual-kit.config.ts playwright.visual-routes.config.ts"
+        )));
     }
 
     #[test]
