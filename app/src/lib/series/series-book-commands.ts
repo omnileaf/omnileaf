@@ -53,11 +53,17 @@ export function seriesBookCommands({
   listed,
   notices,
   readAgain,
+  onMarked,
 }: {
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
   readAgain: () => void;
+  onMarked?: (
+    books: readonly BookId[],
+    mark: ReadMark,
+    before: ListState<SeriesBook> | undefined,
+  ) => void;
 }): SeriesBookCommands {
   function sayBookmarkFailed(): void {
     notices.show({
@@ -69,10 +75,12 @@ export function seriesBookCommands({
   }
 
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
+    const before = listed();
     const marked = await commands.markBooks(picked, read);
     if (marked.status === "error") {
       return false;
     }
+    onMarked?.(picked, read, before);
     readAgain();
     return true;
   }
@@ -82,12 +90,14 @@ export function seriesBookCommands({
     read: ReadMark,
     title?: () => string,
   ): Promise<boolean> {
+    const before = listed();
     try {
       const marked = await commands.markBooksUndoable(picked, read);
       if (marked.status === "error") {
         return false;
       }
       if (marked.data !== null) {
+        onMarked?.(picked, read, before);
         const count = picked.length;
         const message =
           title?.() ??

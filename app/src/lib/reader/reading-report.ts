@@ -13,7 +13,8 @@ export interface ReadingCore {
 export class ReadingReport {
   #isRestored = false;
   #isClosed = false;
-  #heard: Promise<void> = Promise.resolve();
+  #hasTurnedPastEnd = false;
+  #heard = Promise.resolve(true);
 
   constructor(
     readonly book: BookId,
@@ -35,8 +36,17 @@ export class ReadingReport {
 
   turnedPastEnd(): void {
     if (this.#isRestored && !this.#isClosed) {
+      this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
     }
+  }
+
+  get hasTurnedPastEnd(): boolean {
+    return this.#hasTurnedPastEnd;
+  }
+
+  get settled(): Promise<boolean> {
+    return this.#heard;
   }
 
   close(): void {
@@ -49,15 +59,19 @@ export class ReadingReport {
 
   /** Sends the report once the core has heard the one before, since commands sent at once may reach it in any order. */
   #send(report: () => Heard): void {
-    this.#heard = this.#heard.then(report).then(
-      (answer) => {
-        if (answer.status === "error") {
-          this.onFailure(answer.error);
-        }
-      },
-      (error: unknown) => {
+    this.#heard = this.#heard.then(async (wasHeard) => {
+      let answer: Awaited<Heard>;
+      try {
+        answer = await report();
+      } catch (error) {
         this.onFailure(error);
-      },
-    );
+        return false;
+      }
+      if (answer.status === "error") {
+        this.onFailure(answer.error);
+        return false;
+      }
+      return wasHeard;
+    });
   }
 }

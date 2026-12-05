@@ -161,6 +161,15 @@ export class SectionShelf {
     return volumes.length === 0 ? null : Math.max(...volumes);
   }
 
+  finishReading(id: string): boolean {
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book === undefined || book.reading.state === "read") {
+      return false;
+    }
+    book.reading = { state: "read" };
+    return true;
+  }
+
   backend(): FakeBackend {
     return {
       ...DEFAULT_BACKEND,
