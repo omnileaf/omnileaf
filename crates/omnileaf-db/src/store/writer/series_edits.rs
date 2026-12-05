@@ -13,6 +13,9 @@ impl Writer<'_> {
     #[tracing::instrument(skip_all, fields(%series))]
     pub fn edit_series(&mut self, series: SeriesId, edits: SeriesEdits) -> Result<(), Error> {
         let wanted = edits.normalized();
+        if !wanted.is_within_limits() {
+            return Err(Error::SeriesEditTooLarge);
+        }
         let kept = series_edits(self.connection, series)?;
         if wanted.title != kept.title {
             self.write_edit(SeriesEditKey::Title(series), &optional_text(wanted.title))?;

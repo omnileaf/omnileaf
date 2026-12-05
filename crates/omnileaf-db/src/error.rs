@@ -16,6 +16,10 @@ pub enum Error {
     PortableBackupProfile,
     #[error("close the reader before restoring the library backup")]
     PortableBackupReaderOpen,
+    #[error("keep a series edit within its length limits")]
+    SeriesEditTooLarge,
+    #[error("name a category or tag with trimmed text of limited length and no control characters")]
+    InvalidLabelName,
     #[error("open database {}", path.display())]
     Open {
         path: PathBuf,

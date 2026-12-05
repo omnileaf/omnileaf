@@ -1,7 +1,11 @@
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, catalog::PersonRole};
+use crate::{
+    Error,
+    catalog::PersonRole,
+    limits::{MAX_LISTED_NAMES, MAX_SUMMARY_BYTES, is_clean_name},
+};
 
 const LINE_BREAK: char = '\n';
 const ROLE_SEPARATOR: char = '\t';
@@ -37,6 +41,21 @@ impl SeriesEdits {
             tags: self.tags.as_deref().map(clean_tags),
             is_adult: self.is_adult,
         }
+    }
+
+    pub(crate) fn is_within_limits(&self) -> bool {
+        self.title.as_deref().is_none_or(is_clean_name)
+            && self
+                .summary
+                .as_ref()
+                .is_none_or(|summary| summary.len() <= MAX_SUMMARY_BYTES)
+            && self.people.as_ref().is_none_or(|people| {
+                people.len() <= MAX_LISTED_NAMES
+                    && people.iter().all(|person| is_clean_name(&person.name))
+            })
+            && self.tags.as_ref().is_none_or(|tags| {
+                tags.len() <= MAX_LISTED_NAMES && tags.iter().all(|tag| is_clean_name(tag))
+            })
     }
 
     pub(crate) const fn is_empty(&self) -> bool {

@@ -2,6 +2,7 @@ use omnileaf_db::library_view::{
     LibraryDisplay as StoredDisplay, LibraryGrouping as StoredGrouping, OnCovers as StoredOnCovers,
     StoredLibraryView,
 };
+use omnileaf_db::limits;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
@@ -70,9 +71,18 @@ pub struct CoversPerRow {
     pub desktop: DesktopCoversPerRow,
 }
 
-pub type PhoneCoversPerRow = CoversPerRowCount<2, 5>;
-pub type TabletCoversPerRow = CoversPerRowCount<3, 8>;
-pub type DesktopCoversPerRow = CoversPerRowCount<4, 12>;
+pub type PhoneCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_PHONE_COVERS_PER_ROW },
+    { limits::MOST_PHONE_COVERS_PER_ROW },
+>;
+pub type TabletCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_TABLET_COVERS_PER_ROW },
+    { limits::MOST_TABLET_COVERS_PER_ROW },
+>;
+pub type DesktopCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_DESKTOP_COVERS_PER_ROW },
+    { limits::MOST_DESKTOP_COVERS_PER_ROW },
+>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "u8", try_from = "u8")]
