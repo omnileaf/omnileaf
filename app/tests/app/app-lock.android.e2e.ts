@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 import { afterAll, expect, test } from "vitest";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import type { LockAfter } from "../../src/lib/ipc/bindings.ts";
 
 import {
@@ -33,7 +33,7 @@ describeOnEmulator("app lock", (appSession) => {
   async function asTheApp(command: string): Promise<void> {
     await run(
       "adb",
-      ["shell", "run-as", ANDROID_APP_ID, "sh", "-c", `'${command}'`],
+      ["shell", "run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`],
       {
         timeout: ADB_TIMEOUT_MS,
       },
@@ -41,7 +41,7 @@ describeOnEmulator("app lock", (appSession) => {
   }
 
   async function stopTheApp(): Promise<void> {
-    await run("adb", ["shell", "am", "force-stop", ANDROID_APP_ID], {
+    await run("adb", ["shell", "am", "force-stop", ANDROID_TEST_APP_ID], {
       timeout: ADB_TIMEOUT_MS,
     });
   }
@@ -61,7 +61,7 @@ describeOnEmulator("app lock", (appSession) => {
     await stopTheApp();
     await storeLockAfter(id);
     await appSession().runMobileCommand("activateApp", {
-      appId: ANDROID_APP_ID,
+      appId: ANDROID_TEST_APP_ID,
     });
     await followRestartedApp(appSession());
     await openLibraryPage(appSession());

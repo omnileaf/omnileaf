@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 
 export const ANDROID_TEST_APK = fileURLToPath(
   new URL(
@@ -49,9 +49,9 @@ export async function verifyTestApk(apk: string): Promise<void> {
       cause,
     });
   }
-  if (packageId !== ANDROID_APP_ID) {
+  if (packageId !== ANDROID_TEST_APP_ID) {
     throw new Error(
-      `refusing Android test APK at ${apk}: expected ${ANDROID_APP_ID}, found ${packageId || "no package ID"}`,
+      `refusing Android test APK at ${apk}: expected ${ANDROID_TEST_APP_ID}, found ${packageId || "no package ID"}`,
     );
   }
 }

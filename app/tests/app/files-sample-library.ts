@@ -16,6 +16,7 @@ import { type Locator, type Session, xpath } from "./webdriver.ts";
 const ADB_TIMEOUT_MS = 30_000;
 const PICKER_APPEARS_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
+const SETUP_TIMEOUT_MS = 180_000;
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
@@ -94,7 +95,7 @@ export function useSampleLibraryFromFiles(appSession: () => Session): void {
       await fixture.remove();
       throw error;
     }
-  }, 180_000);
+  }, SETUP_TIMEOUT_MS);
   afterAll(async () => {
     await sample?.remove();
   });

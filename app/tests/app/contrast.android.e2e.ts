@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { androidSetting, ANDROID_APP_ID } from "./android-settings.ts";
+import { androidSetting, ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import {
   openSettingsPage,
   SHOWN_PATH,
@@ -59,7 +59,7 @@ describeOnEmulator("contrast", (appSession) => {
 
   async function appState(): Promise<unknown> {
     return appSession().runMobileCommand("queryAppState", {
-      appId: ANDROID_APP_ID,
+      appId: ANDROID_TEST_APP_ID,
     });
   }
 

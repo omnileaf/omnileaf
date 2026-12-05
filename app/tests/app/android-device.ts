@@ -1,4 +1,7 @@
-import { ANDROID_APP_ID, ANDROID_MAIN_ACTIVITY } from "./android-settings.ts";
+import {
+  ANDROID_TEST_APP_ID,
+  ANDROID_MAIN_ACTIVITY,
+} from "./android-settings.ts";
 
 export const ALLOWED_PHYSICAL_SERIAL = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 
@@ -96,7 +99,7 @@ export function appCapabilities(
 ): Readonly<Record<string, unknown>> {
   const target = {
     "appium:udid": device.serial,
-    "appium:appPackage": ANDROID_APP_ID,
+    "appium:appPackage": ANDROID_TEST_APP_ID,
     "appium:appActivity": ANDROID_MAIN_ACTIVITY,
   };
   switch (device.kind) {

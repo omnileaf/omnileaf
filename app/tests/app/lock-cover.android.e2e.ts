@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, onTestFinished, test } from "vitest";
 
 import {
-  ANDROID_APP_ID,
-  ANDROID_MAIN_ACTIVITY,
+  ANDROID_TEST_APP_ID,
+  ANDROID_TEST_MAIN_COMPONENT,
   adbShell,
   androidSetting,
 } from "./android-settings.ts";
@@ -137,7 +137,11 @@ describeOnEmulator("lock cover", (appSession) => {
   }
 
   async function isAppStopped(): Promise<boolean> {
-    const activities = await adbShell("dumpsys", "activity", ANDROID_APP_ID);
+    const activities = await adbShell(
+      "dumpsys",
+      "activity",
+      ANDROID_TEST_APP_ID,
+    );
     return STOPPED_APP.test(activities);
   }
 
@@ -159,12 +163,7 @@ describeOnEmulator("lock cover", (appSession) => {
       PROMPT_TIMEOUT_MS,
       "the app stopped behind a settled home screen",
     );
-    await adbShell(
-      "am",
-      "start",
-      "-n",
-      `${ANDROID_APP_ID}/${ANDROID_MAIN_ACTIVITY}`,
-    );
+    await adbShell("am", "start", "-n", ANDROID_TEST_MAIN_COMPONENT);
     await appSession().inNativeContext(() =>
       appSession().waitFor(PIN_ENTRY, PROMPT_TIMEOUT_MS),
     );

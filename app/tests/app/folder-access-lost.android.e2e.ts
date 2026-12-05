@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { mainNavigationLink, describeOnEmulator } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
@@ -25,7 +25,7 @@ const CHOOSE_IT_AGAIN = xpath(
 describeOnEmulator("folder access lost", (appSession) => {
   async function isInBackground(): Promise<true | undefined> {
     const state = await appSession().runMobileCommand("queryAppState", {
-      appId: ANDROID_APP_ID,
+      appId: ANDROID_TEST_APP_ID,
     });
     return state === IN_THE_BACKGROUND ? true : undefined;
   }
@@ -40,7 +40,7 @@ describeOnEmulator("folder access lost", (appSession) => {
       "the app in the background",
     );
     await appSession().runMobileCommand("activateApp", {
-      appId: ANDROID_APP_ID,
+      appId: ANDROID_TEST_APP_ID,
     });
   }
 

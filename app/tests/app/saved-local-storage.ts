@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { pollUntil } from "./webdriver.ts";
 
 const SAVED_LOCAL_STORAGE = "app_webview/Default/Local Storage/leveldb";
@@ -74,7 +74,7 @@ async function savedOnThePhone(key: string): Promise<string | undefined> {
     [
       "exec-out",
       "run-as",
-      ANDROID_APP_ID,
+      ANDROID_TEST_APP_ID,
       "sh",
       "-c",
       `cat '${SAVED_LOCAL_STORAGE}'/*.log`,

@@ -1,4 +1,4 @@
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 
 /** Android's ShortcutInfo dump includes the owning package and short label on each record. */
 const SHORTCUT_RECORD =
@@ -10,7 +10,7 @@ export function hasTestShortcutLabels(
 ): boolean {
   const published = new Set(
     [...dump.matchAll(SHORTCUT_RECORD)]
-      .filter(([, publisher]) => publisher === ANDROID_APP_ID)
+      .filter(([, publisher]) => publisher === ANDROID_TEST_APP_ID)
       .map(([, , label]) => label),
   );
   return labels.every((label) => published.has(label));

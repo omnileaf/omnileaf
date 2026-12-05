@@ -13,7 +13,7 @@ import {
   type AttachedDevice,
   appCapabilities,
 } from "./android-device.ts";
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
 const DEVICE_LOG = fileURLToPath(
@@ -66,11 +66,11 @@ async function prepareDevice(
         "shell",
         "pm",
         "clear",
-        ANDROID_APP_ID,
+        ANDROID_TEST_APP_ID,
       ]);
       if (result.trim() !== "Success") {
         throw new Error(
-          `could not clear ${ANDROID_APP_ID} on ${device.serial}: ${result.trim()}`,
+          `could not clear ${ANDROID_TEST_APP_ID} on ${device.serial}: ${result.trim()}`,
         );
       }
     }

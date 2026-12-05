@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { hasTestShortcutLabels } from "./android-shortcuts.ts";
 import {
   openSettingsPage,
@@ -84,11 +84,17 @@ describeOnEmulator("icon actions", (appSession) => {
   }
 
   async function stopTheApp(): Promise<void> {
-    await adb(["shell", "am", "force-stop", ANDROID_APP_ID]);
+    await adb(["shell", "am", "force-stop", ANDROID_TEST_APP_ID]);
   }
 
   async function isRunning(): Promise<boolean> {
-    const pids = await adb(["shell", "pidof", ANDROID_APP_ID, "||", "true"]);
+    const pids = await adb([
+      "shell",
+      "pidof",
+      ANDROID_TEST_APP_ID,
+      "||",
+      "true",
+    ]);
     return pids.trim() !== "";
   }
 
@@ -97,7 +103,7 @@ describeOnEmulator("icon actions", (appSession) => {
     await adb(["shell", "input", "keyevent", HOME_KEY]);
     await pollUntil(
       async () => {
-        await adb(["shell", "am", "kill", ANDROID_APP_ID]);
+        await adb(["shell", "am", "kill", ANDROID_TEST_APP_ID]);
         return (await isRunning()) ? undefined : true;
       },
       RESTART_TIMEOUT_MS,

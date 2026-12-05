@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { useAppSession } from "./app-session.ts";
 import { ELEMENT_TIMEOUT_MS, xpath } from "./webdriver.ts";
 
@@ -12,7 +12,7 @@ const appSession = useAppSession();
 
 async function appState(): Promise<unknown> {
   return appSession().runMobileCommand("queryAppState", {
-    appId: ANDROID_APP_ID,
+    appId: ANDROID_TEST_APP_ID,
   });
 }
 

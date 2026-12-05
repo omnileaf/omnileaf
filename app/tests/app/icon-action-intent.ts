@@ -1,9 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { ANDROID_APP_ID, ANDROID_MAIN_ACTIVITY } from "./android-settings.ts";
+import { ANDROID_TEST_MAIN_COMPONENT } from "./android-settings.ts";
 
-const MAIN_ACTIVITY = `${ANDROID_APP_ID}/${ANDROID_MAIN_ACTIVITY}`;
 const OPEN_ICON_ACTION = "app.omnileaf.OPEN_ICON_ACTION";
 const CHOSEN_ICON_ACTION = "app.omnileaf.CHOSEN_ICON_ACTION";
 const LAUNCH = "android.intent.action.MAIN";
@@ -27,7 +26,7 @@ export async function chooseOnTheIcon(
       "start",
       "-W",
       "-n",
-      MAIN_ACTIVITY,
+      ANDROID_TEST_MAIN_COMPONENT,
       "-f",
       `0x${flags.toString(16)}`,
       "-a",
@@ -49,7 +48,7 @@ export async function openFromTheLauncher(): Promise<void> {
       "start",
       "-W",
       "-n",
-      MAIN_ACTIVITY,
+      ANDROID_TEST_MAIN_COMPONENT,
       "-a",
       LAUNCH,
       "-c",

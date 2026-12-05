@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { verifyTestApk } from "./android-apk.ts";
-import { ANDROID_APP_ID } from "./android-settings.ts";
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { openSettingsPage, describeOnEmulator } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
 import { openFromTheLauncher } from "./icon-action-intent.ts";
@@ -20,7 +20,7 @@ const ADB_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
 const NIGHT_MODE_ANSWER = "Night mode: ";
 const PHONE_NIGHT_MODES = ["yes", "no", "auto"] as const;
 const NIGHT_QUALIFIER = /\snight\s/;
-const APP_PROCESS_RECORD = `:${ANDROID_APP_ID}/u`;
+const APP_PROCESS_RECORD = `:${ANDROID_TEST_APP_ID}/u`;
 const PROCESS_RECORD_SEPARATOR = "*APP*";
 const CONFIGURATION_LINE = "Configuration={";
 const THEME_KEY = "omnileaf.theme";
@@ -95,7 +95,7 @@ describeOnEmulator("starting theme", (appSession) => {
       "dumpsys",
       "activity",
       "processes",
-      ANDROID_APP_ID,
+      ANDROID_TEST_APP_ID,
     ]);
     const configuration = processes
       .split(PROCESS_RECORD_SEPARATOR)
