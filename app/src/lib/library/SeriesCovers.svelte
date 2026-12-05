@@ -42,6 +42,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
@@ -120,6 +121,8 @@
   );
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
+  const textScale = new TextScale();
+  const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
   const width = new WindowWidth();
   const stack = $derived(view.stacksSeriesCovers ? tile.stack : null);
@@ -448,7 +451,10 @@
             <NotConnectedDim isOn={away}>
               <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
               {#if veiled}
-                <AdultVeil onPointer={canHover.current} />
+                <AdultVeil
+                  onPointer={canHover.current}
+                  showsHint={showsRevealHint}
+                />
               {:else}
                 <CoverBadges series={one} onCovers={view.onCovers} />
               {/if}
@@ -655,7 +661,10 @@
         <NotConnectedDim isOn={away}>
           <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
           {#if veiled}
-            <AdultVeil onPointer={canHover.current} />
+            <AdultVeil
+              onPointer={canHover.current}
+              showsHint={showsRevealHint}
+            />
           {:else}
             <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}

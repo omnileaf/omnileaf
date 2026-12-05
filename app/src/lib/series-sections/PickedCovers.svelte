@@ -45,6 +45,7 @@
     ...covers
   }: {
     tiles: readonly SectionTile[];
+    justRead?: BookId | undefined;
     label: string;
     isComplete: boolean;
     onNearEnd: () => void;

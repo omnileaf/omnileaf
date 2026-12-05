@@ -144,7 +144,9 @@ pub use library_book::{
     SeriesBook, SeriesBookListing, SeriesBookPage,
 };
 pub use library_category::{CategoryId, CategoryRename, LibraryCategory, UndoableCategoryRename};
-pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};
+pub use library_changes::{
+    LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges, changes_folder_count_visibility,
+};
 pub use library_chapter_search::{ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource};
 pub use library_folder::{
     FolderCursor, FolderId, FolderKind, FolderPage, LibraryFolder, home_location,

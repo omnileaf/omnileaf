@@ -952,7 +952,7 @@ async fn leaves_out_a_cover_image_beside_the_books_of_a_series() {
 }
 
 #[tokio::test]
-async fn counts_only_the_series_that_hold_the_books_found() {
+async fn counts_the_catalog_books_and_series_when_files_are_copies() {
     let comics = ScratchFolder::new("scan-duplicate-book");
     for series in ["Sample Series 01", "Sample Series 02"] {
         write_book(&comics.path().join(series).join("v01.cbz"), 1);
@@ -962,6 +962,36 @@ async fn counts_only_the_series_that_hold_the_books_found() {
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
     assert_eq!(scan.series, 1);
+    assert_eq!(scan.books, 1);
+}
+
+#[tokio::test]
+async fn counts_the_same_pages_once_across_batches_and_keeps_every_file() {
+    let comics = ScratchFolder::new("scan-duplicate-pages");
+    let series = comics.path().join("Sample Series 01");
+    for index in 0..40 {
+        let seed = if index == 39 { 2 } else { 1 };
+        let metadata = format!("<ComicInfo><Title>Sample {index}</Title></ComicInfo>");
+        write_book_with(
+            &series.join(format!("book-{index:02}.cbz")),
+            seed,
+            Some(&metadata),
+        );
+    }
+
+    let (scanned, scan, _) = Scanned::folder("scan-duplicate-pages", comics.path()).await;
+
+    assert_eq!(scan.books, 2);
+    assert_eq!(
+        scanned.library.folder_book_count(scanned.id).await.unwrap(),
+        2
+    );
+    assert_eq!(scanned.series(), owned(&[("Sample Series 01", 2)]));
+    let files: u32 = scanned
+        .connection()
+        .query_row("SELECT count(*) FROM book_file", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(files, 40);
 }
 
 #[tokio::test]

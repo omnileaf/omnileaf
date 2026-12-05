@@ -44,6 +44,7 @@
     notices,
     rowAction,
     rowDetail,
+    bookCount,
     rowNotice,
     listNotice,
     isFoundEmpty,
@@ -60,6 +61,7 @@
     notices: Notices;
     rowAction?: Snippet<[LibraryFolder]>;
     rowDetail?: Snippet<[LibraryFolder]>;
+    bookCount?: (folder: LibraryFolder) => number | undefined;
     rowNotice?: Snippet<[LibraryFolder]> | undefined;
     listNotice?: Snippet<[readonly LibraryFolder[]]> | undefined;
     isFoundEmpty?: (folder: LibraryFolder) => boolean;
@@ -223,14 +225,23 @@
 
 {#snippet linkedRow(folder: LibraryFolder)}
   {@const shown = libraryFolderShown(folder, usesStandIns)}
+  {@const foundEmpty = isFoundEmpty?.(folder) ?? false}
+  {@const count =
+    folder.isAvailable && !foundEmpty ? bookCount?.(folder) : undefined}
   <FolderRow
     folder={shown}
     isOwnCard={!isInCard}
-    isFoundEmpty={isFoundEmpty?.(folder) ?? false}
+    isFoundEmpty={foundEmpty}
     detail={rowDetail}
   >
     {#snippet location()}
-      {folderLocation(shown, platform)}
+      {@const path = folderLocation(shown, platform)}
+      {count === undefined
+        ? path
+        : m.settings_summary_pair({
+            first: m.library_series_books({ count }),
+            second: path,
+          })}
     {/snippet}
     {#snippet action()}
       {@render rowAction?.(folder)}

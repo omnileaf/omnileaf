@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 
 use omnileaf_sync_proto::BookId;
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, named_params};
 
 use crate::{
     Error,
+    adult_content::{AdultHiding, in_hidden_adult_series},
     catalog::{
         RootId,
         emptied_series_place::{RemovedFile, remember_emptied_places},
@@ -20,6 +21,13 @@ const FILES_IN_ROOT: &str = "SELECT book_file.book_id, location, size_bytes, mod
     LEFT JOIN book_details ON book_details.book_id = book_file.book_id
     WHERE root_id = ?1";
 const BOOKS_IN_ROOT: &str = "SELECT count(DISTINCT book_id) FROM book_file WHERE root_id = ?1";
+const VISIBLE_BOOKS_IN_ROOT: &str = concat!(
+    "SELECT count(DISTINCT book_file.book_id) FROM book_file
+    JOIN book ON book.id = book_file.book_id
+    JOIN series ON series.local_id = book.series_local_id
+    WHERE book_file.root_id = :root AND NOT ",
+    in_hidden_adult_series!("series"),
+);
 const REMOVE_FILE: &str = "DELETE FROM book_file
     WHERE root_id = ?1 AND location = ?2
     RETURNING book_id";
@@ -46,6 +54,24 @@ pub fn root_book_count(connection: &Connection, root: RootId) -> Result<u32, Err
     Ok(connection
         .prepare(BOOKS_IN_ROOT)?
         .query_row([root.0], |row| row.get(0))?)
+}
+
+pub fn visible_root_book_count(
+    connection: &Connection,
+    root: RootId,
+    hiding: AdultHiding,
+) -> Result<u32, Error> {
+    if !hiding.leaves_out_adult {
+        return root_book_count(connection, root);
+    }
+    Ok(connection.prepare(VISIBLE_BOOKS_IN_ROOT)?.query_row(
+        named_params! {
+            ":root": root.0,
+            ":leaves_out_adult": hiding.leaves_out_adult,
+            ":counts_age_ratings": hiding.counts_age_ratings,
+        },
+        |row| row.get(0),
+    )?)
 }
 
 #[tracing::instrument(skip_all, fields(%root, files = locations.len()))]
@@ -121,6 +147,19 @@ mod tests {
                 "USE TEMP B-TREE FOR count(DISTINCT)",
                 "SEARCH book_file USING INDEX sqlite_autoindex_book_file_1 (root_id=?)"
             ]
+        );
+    }
+
+    #[test]
+    fn counts_visible_books_through_the_folder_location_index() {
+        let scratch = ScratchLibrary::new("visible-root-book-count-plan");
+
+        let plan = scratch.query_plan(VISIBLE_BOOKS_IN_ROOT);
+
+        assert!(
+            plan.iter()
+                .any(|step| step.starts_with("SEARCH book_file ") && step.ends_with("(root_id=?)")),
+            "{plan:?}"
         );
     }
 

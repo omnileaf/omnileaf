@@ -214,6 +214,35 @@ test("says the library changed when screenshot mode turns on or off, and not whe
   ]).toEqual([0, 2]);
 });
 
+test("counts the books of each sample folder after reconnecting and removing a book", async () => {
+  const { backend, emitted } = backendFor("missing=folder");
+  const { folders } = await backend.libraryFolders(null);
+  const linked = folders.filter((folder) => folder.kind === "linked");
+  const reconnected = linked.find((folder) => folder.name === "Comics");
+  const primary = linked.find((folder) => folder.name !== "Comics");
+  if (primary === undefined || reconnected === undefined) {
+    throw new Error("expected both sample folders");
+  }
+  const total = await backend.libraryFolderBookCount(primary.id);
+  await backend.relocateLibraryFolder(reconnected.id);
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(102);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+
+  await backend.removeFromLibrary(
+    [{ kind: "book", id: sampleBookId(3, 1) }],
+    false,
+  );
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(101);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+  expect(emitted).toContain("folder-count-visibility-changed");
+});
+
 test("shows an empty library when asked for one", async () => {
   const { backend } = backendFor("library=empty");
 
@@ -2596,7 +2625,7 @@ test("brings removed books back with their reading when the folder is added agai
   expect(await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter)).toBe(21);
 });
 
-test("wakes library changes when it removes", async () => {
+test("wakes library and folder count changes when it removes a book", async () => {
   const { backend, emitted } = backendFor();
 
   await backend.removeFromLibrary(
@@ -2604,7 +2633,10 @@ test("wakes library changes when it removes", async () => {
     false,
   );
 
-  expect(emitted).toEqual(["library-changed"]);
+  expect(emitted).toEqual([
+    "library-changed",
+    "folder-count-visibility-changed",
+  ]);
 });
 
 test("keeps the art of the books after a removed one where it was", async () => {

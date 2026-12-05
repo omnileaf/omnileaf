@@ -81,6 +81,7 @@
 
   let {
     books,
+    justRead,
     sections,
     seriesTitle,
     heading: shownHeading,
@@ -106,6 +107,7 @@
     hasShownChoices = true,
   }: {
     books: readonly SeriesBook[];
+    justRead?: SeriesBook["id"] | undefined;
     sections: readonly BookSection[];
     seriesTitle: string;
     heading: BooksHeading;
@@ -766,6 +768,7 @@
     <BookList
       phone={phonePlatform}
       books={shownBooks}
+      {justRead}
       {rows}
       {seriesTitle}
       hasTwoLineTitles={isShownCrowded}

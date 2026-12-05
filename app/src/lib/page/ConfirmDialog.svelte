@@ -50,6 +50,7 @@
     androidPhoneLook,
     tone = "danger",
     isBusy = false,
+    holdsBackHistory,
     onCloseAutoFocus = () => undefined,
     children,
   }: {
@@ -66,6 +67,7 @@
     androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
     tone?: AlertTone;
     isBusy?: boolean;
+    holdsBackHistory?: boolean | undefined;
     onCloseAutoFocus?: (event: Event) => void;
     children: Snippet;
   } = $props();
@@ -119,6 +121,7 @@
       : "gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit"}
     phoneOverlayClass={alert.scrim}
     wideOverlayClass={alert.scrim}
+    {holdsBackHistory}
     onDismiss={onCancel}
     onOpenAutoFocus={focusDefaultButton}
     {onCloseAutoFocus}

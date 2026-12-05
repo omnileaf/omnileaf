@@ -210,6 +210,7 @@ export const commands = {
 	previewRemoval: (targets: RemovalTarget[]) => typedError<RemovalPreview, IpcError>(__TAURI_INVOKE("preview_removal", { targets })),
 	removeFromLibrary: (targets: RemovalTarget[], deleteFiles: boolean) => typedError<RemovalReport, IpcError>(__TAURI_INVOKE("remove_from_library", { targets, deleteFiles })),
 	libraryFolderBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_book_count", { id })),
+	libraryFolderVisibleBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_visible_book_count", { id })),
 	rescanLibraryFolder: (id: string & { readonly __brand: "FolderId" }, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("rescan_library_folder", { id, kept })),
 	rescanLibraryFolders: () => typedError<FolderRescan[], IpcError>(__TAURI_INVOKE("rescan_library_folders")),
 	libraryFolderScans: () => __TAURI_INVOKE<FolderScanState[]>("library_folder_scans"),
@@ -272,6 +273,7 @@ export const commands = {
 /** Events */
 export const events = {
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
+	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
 	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
@@ -562,6 +564,8 @@ export type FolderBeingAdded = {
 	name: string,
 	location: string,
 };
+
+export type FolderCountVisibilityChanged = null;
 
 export type FolderGroupPage = {
 	groups: LibraryFolderGroup[],

@@ -2230,6 +2230,22 @@
       }
     }
   ],
+  "series_book_just_read": "Just read",
+  "series_book_read_just_now": "Read just now",
+  "series_book_read_just_now_pages": [
+    {
+      "declarations": [
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "Read just now · {formattedPages} page",
+        "pagesPlural=other": "Read just now · {formattedPages} pages"
+      }
+    }
+  ],
   "series_book_unread_pages": [
     {
       "declarations": [

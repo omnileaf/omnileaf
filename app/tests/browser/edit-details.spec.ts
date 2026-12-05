@@ -401,6 +401,25 @@ test("Discard leaves without saving", async ({ page }) => {
   expect(sent).toEqual([]);
 });
 
+test("dismisses the discard prompt with a second Back on narrow Linux", async ({
+  page,
+  platform,
+}) => {
+  test.skip(platform !== undefined || isWide(page), "Linux's compact page");
+  const shown = await openEditor(page);
+  const title = shown.getByRole("textbox", { name: "Title" });
+  await title.fill(TYPED_TITLE);
+  const dialog = discardConfirm(page);
+
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(`/series/${SERIES_ID}/edit`);
+  await expect(title).toHaveValue(TYPED_TITLE);
+});
+
 test("leaves at once with nothing changed", async ({ page }) => {
   const shown = await openEditor(page);
 

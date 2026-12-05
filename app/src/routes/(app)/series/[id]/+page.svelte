@@ -3,7 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { goto, invalidate } from "$app/navigation";
+  import { afterNavigate, goto, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import {
@@ -63,6 +63,10 @@
     countedByVolumes,
     SERIES_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
+  import {
+    finishedReading,
+    type FinishedReading,
+  } from "#lib/reader/finished-reading.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -287,11 +291,56 @@
     void books?.load();
   }
 
+  let finished = $state<FinishedReading>();
+  let justRead = $state<SeriesBook["id"]>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      justRead = undefined;
+      finished = finishedReading.get(complete);
+      finishedReading.delete(complete);
+    }
+  });
+
+  $effect(() => {
+    const reading = finished;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
+    }
+    let isHere = true;
+    void reading.reported.then((saved) => {
+      if (isHere && saved && finished === reading) {
+        justRead = reading.book;
+        readAgain();
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
+
   const bookCommands = seriesBookCommands({
     listName: () => `series ${data.id}`,
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked, mark, before) => {
+      const book = finished?.book;
+      if (book === undefined || !picked.includes(book)) {
+        return;
+      }
+      const prior =
+        before?.kind === "loaded"
+          ? before.items.find(({ id }) => id === book)
+          : undefined;
+      const wasRead =
+        prior === undefined
+          ? justRead === book
+          : prior.reading.state === "read";
+      if (wasRead !== (mark === "read")) {
+        finished = undefined;
+        justRead = undefined;
+      }
+    },
   });
 
   function findFolder(): void {
@@ -624,6 +673,7 @@
               listing={listed}
               onListing={choose}
               {books}
+              {justRead}
               usesStandIns={screenshotMode.isOn}
               onMark={bookCommands.markWithUndo}
               onPickedCount={(count: number | undefined) => {
@@ -636,6 +686,7 @@
                 {:else if books?.list.kind === "loaded"}
                   <SeriesBooks
                     books={loadedBooks}
+                    {justRead}
                     {sections}
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)

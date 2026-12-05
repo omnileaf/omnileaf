@@ -71,6 +71,10 @@ const test = base.extend<{ detailEdits: { details: SeriesDetails } }>({
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   async function open(page: Page, words = english) {
     await page.goto(`/series/${SERIES_ID}`);
+    await openFromSeries(page, words);
+  }
+
+  async function openFromSeries(page: Page, words: typeof english) {
     await page
       .getByRole("button", {
         name: words.series_book_more.replace("{title}", SERIES_TITLE),
@@ -85,6 +89,223 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(
       page.getByRole("textbox", { name: words.edit_details_title }),
     ).toBeVisible();
+  }
+
+  async function systemBack(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      history.back();
+    });
+  }
+
+  async function submitTo(page: Page, path: string): Promise<void> {
+    await page.evaluate((url) => {
+      const form = document.createElement("form");
+      form.action = url;
+      const submit = document.createElement("button");
+      submit.textContent = `Open ${url}`;
+      form.append(submit);
+      document.querySelector("main")?.append(form);
+    }, path);
+    await page
+      .getByRole("button", { name: `Open ${path}`, exact: true })
+      .click();
+    await expect(page).toHaveURL(path);
+  }
+
+  async function browserForward(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      history.forward();
+    });
+  }
+
+  test("preserves both Forward entries when keeping or discarding an editor draft", async ({
+    page,
+  }) => {
+    const seriesUrl = `/series/${SERIES_ID}`;
+    const editorUrl = `${seriesUrl}/edit`;
+    const title = page.getByRole("textbox", { name: "Title" });
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+    const keep = dialog.getByRole("button", { name: "Keep editing" });
+    await open(page);
+    await submitTo(page, seriesUrl);
+    const seriesEntry = await page.evaluate(() => navigation.currentEntry?.key);
+    await submitTo(page, "/settings");
+    const settingsEntry = await page.evaluate(
+      () => navigation.currentEntry?.key,
+    );
+    await systemBack(page);
+    await expect(page).toHaveURL(seriesUrl);
+    await systemBack(page);
+    await expect(page).toHaveURL(editorUrl);
+    await title.fill("The Harbour Gate");
+
+    await browserForward(page);
+    await expect(dialog).toBeVisible();
+    await keep.click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(editorUrl);
+    await expect(title).toHaveValue("The Harbour Gate");
+
+    await browserForward(page);
+    await expect(dialog).toBeVisible();
+    await systemBack(page);
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(editorUrl);
+    await systemBack(page);
+    await expect(dialog).toBeVisible();
+    await keep.click();
+    await expect(dialog).toBeHidden();
+
+    await browserForward(page);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+
+    await expect(page).toHaveURL(seriesUrl);
+    expect(await page.evaluate(() => navigation.currentEntry?.key)).toBe(
+      seriesEntry,
+    );
+    await browserForward(page);
+    await expect(page).toHaveURL("/settings");
+    expect(await page.evaluate(() => navigation.currentEntry?.key)).toBe(
+      settingsEntry,
+    );
+
+    await systemBack(page);
+    await expect(page).toHaveURL(seriesUrl);
+    await systemBack(page);
+    await expect(title).toHaveValue(SERIES_TITLE);
+    await title.fill("A new draft");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeVisible();
+  });
+
+  async function editFromSettings(page: Page): Promise<Locator> {
+    await page.goto("/settings");
+    await page.goto(`/series/${SERIES_ID}/edit`);
+    const title = page.getByRole("textbox", { name: "Title" });
+    await title.fill("The Harbour Gate");
+    return title;
+  }
+
+  test("warns before document Back after Keep editing on a direct entry", async ({
+    page,
+  }) => {
+    const title = await editFromSettings(page);
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toBeHidden();
+
+    const warning = page.waitForEvent("dialog", { timeout: 5000 });
+    const back = systemBack(page);
+    const nativeDialog = await warning;
+    await nativeDialog.dismiss();
+    await back;
+
+    expect(nativeDialog.type()).toBe("beforeunload");
+    await expect(page).toHaveURL(`/series/${SERIES_ID}/edit`);
+    await expect(title).toHaveValue("The Harbour Gate");
+  });
+
+  test("Discard replaces a direct editor entry so Back returns to Settings", async ({
+    page,
+  }) => {
+    await editFromSettings(page);
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(
+      page.getByRole("button", {
+        name: `More for ${SERIES_TITLE}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.goBack();
+
+    await expect(page).toHaveURL("/settings");
+  });
+
+  for (const { mode, words, activate } of [
+    {
+      mode: "a touch on a narrow phone with 200% localized text",
+      words: pseudo,
+      activate: (button: Locator) => button.tap(),
+    },
+    {
+      mode: "the keyboard at ordinary text size",
+      words: english,
+      activate: (button: Locator) => button.press("Enter"),
+    },
+    {
+      mode: "a pointer at ordinary text size",
+      words: english,
+      activate: (button: Locator) => button.click(),
+    },
+  ]) {
+    test(`keeps the draft and asks again on Back after Keep editing with ${mode}`, async ({
+      page,
+    }) => {
+      if (words === pseudo) {
+        await page.setViewportSize({ width: 320, height: 844 });
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await page.addInitScript(() => {
+          localStorage.setItem("omnileaf.language", "en-XA");
+        });
+      }
+      await open(page, words);
+      const draft = "The Harbour Gate";
+      const title = page.getByRole("textbox", {
+        name: words.edit_details_title,
+      });
+      await title.fill(draft);
+      const editorUrl = page.url();
+      const close = page.getByRole("button", {
+        name: words.edit_details_close,
+      });
+      const dialog = page.getByRole("alertdialog", {
+        name: words.edit_details_discard_title,
+      });
+      const keep = dialog.getByRole("button", {
+        name: words.edit_details_keep_editing,
+      });
+      const discard = dialog.getByRole("button", {
+        name: words.edit_details_discard,
+        exact: true,
+      });
+
+      await activate(close);
+      await expect(dialog).toBeVisible();
+      await activate(keep);
+
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(editorUrl);
+      await expect(title).toHaveValue(draft);
+
+      await systemBack(page);
+      await expect(dialog).toBeVisible();
+      await expect(page).toHaveURL(editorUrl);
+
+      await systemBack(page);
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(editorUrl);
+      await expect(title).toHaveValue(draft);
+
+      await systemBack(page);
+      await expect(dialog).toBeVisible();
+      await activate(discard);
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`, "u"));
+      await expect(dialog).toBeHidden();
+      await openFromSeries(page, words);
+      await expect(title).toHaveValue(SERIES_TITLE);
+    });
   }
 
   test("sets Save as an accent text button with no fill", async ({ page }) => {
