@@ -144,6 +144,53 @@ test("reads the size the page draws an element at", async () => {
   expect(size).toEqual({ width: 280, height: 144 });
 });
 
+test("reads where the page draws an element", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const rect = await element.rect();
+
+  expect(rect).toEqual({ x: 12, y: 40, width: 280, height: 144 });
+});
+
+test("sends a finger's moves to the driver as one touch pointer", async () => {
+  const bodies: unknown[] = [];
+  const server = await serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "touch" });
+    } else if (route === "POST /session/touch/actions") {
+      bodies.push(JSON.parse(body));
+      reply(response, 200, null);
+    } else {
+      reply(response, 404, { error: "unknown command", message: "" });
+    }
+  });
+  const session = await Session.start(server, {});
+  const moves = [
+    { type: "pointerMove", duration: 0, x: 10, y: 20 },
+    { type: "pointerDown", button: 0 },
+    { type: "pointerUp", button: 0 },
+  ] as const;
+
+  await session.touch(moves);
+
+  expect(bodies).toEqual([
+    {
+      actions: [
+        {
+          type: "pointer",
+          id: "finger",
+          parameters: { pointerType: "touch" },
+          actions: moves,
+        },
+      ],
+    },
+  ]);
+});
+
 const SCRIPT_TIMED_OUT = {
   error: "script timeout",
   message: "Script execution timed out",
