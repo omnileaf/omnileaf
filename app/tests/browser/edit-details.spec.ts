@@ -368,10 +368,10 @@ test("keeps a tag removed after saving a title when undoing the title", async ({
 });
 
 test.describe("a details save whose reply is late", () => {
-  let reply: PromiseWithResolvers<void>;
+  let reply: PromiseWithResolvers<null>;
   let asked = 0;
   test.beforeEach(() => {
-    reply = Promise.withResolvers<void>();
+    reply = Promise.withResolvers<null>();
     asked = 0;
   });
   test.use({
@@ -403,7 +403,7 @@ test.describe("a details save whose reply is late", () => {
     ).toHaveCount(0);
     await expect(title).toBeVisible();
     expect(asked).toBe(1);
-    reply.resolve();
+    reply.resolve(null);
 
     await expect(page.getByText("Details saved")).toBeVisible();
     await expect(
