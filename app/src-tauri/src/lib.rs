@@ -26,6 +26,7 @@ mod full_screen;
 mod home_folder;
 mod icon_actions;
 mod ipc_error;
+mod library_backup;
 mod library_events;
 mod library_problem;
 mod main_window;
@@ -211,6 +212,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(app_lock::plugin())
         .plugin(system_settings::plugin())
         .plugin(report_downloads::plugin())
+        .plugin(library_backup::plugin())
         .plugin(icon_actions::plugin())
         .plugin(volume_keys::plugin())
         .plugin(open_with::plugin())
