@@ -1,7 +1,12 @@
 import { sampleSeriesId } from "../../../src/lib/sample-library/sample-library.ts";
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, openFakeApp, test } from "../../browser/fixtures.ts";
+import {
+  expect,
+  FAKE_APP_VERSION,
+  openFakeApp,
+  test,
+} from "../../browser/fixtures.ts";
 import {
   sampleLibraryOn,
   SCREENS,
@@ -9,6 +14,7 @@ import {
   serveSampleArt,
   visit,
 } from "../../browser/screens.ts";
+import type { Platform, WhatsNew } from "../../../src/lib/ipc/bindings.ts";
 import { failUnlessServing } from "../pinned-container.ts";
 import {
   finishMovingWhileHeld,
@@ -18,61 +24,42 @@ import {
   settleDrawing,
 } from "../ready-to-shoot.ts";
 import { backendAtFixedTime } from "./backend-at-fixed-time.ts";
+import {
+  type Baseline,
+  MISSING_PAGE_HEADING,
+  SHOT_ROUTES,
+} from "./route-table.ts";
+import {
+  SAMPLE_CRATE_LICENCE,
+  SAMPLE_CRATE_NAME,
+  serveSampleLicences,
+} from "./sample-licences.ts";
 
 interface RouteState {
-  readonly baseline: string;
   readonly screen: Screen;
   readonly reach?: (page: Page) => Promise<void>;
+  readonly onlyOn?: { readonly platform: Platform; readonly reason: string };
 }
 
 const THEMES = ["light", "dark"] as const;
 const EARLIER_VERSION = "1.2.2";
 
-const SWEPT_ROUTES = [
-  ["library", "library"],
-  ["browse", "browse"],
-  ["history", "history"],
-  ["search", "search results"],
-  ["series", "series"],
-  ["series-edit", "series details"],
-  ["creator", "creator"],
-  ["first-launch", "first launch welcome"],
-  ["missing-page", "missing page"],
-  ["settings", "settings"],
-  ["settings-library", "library settings"],
-  ["settings-library-adult-content", "adult content settings"],
-  ["settings-library-tabs", "library tab settings"],
-  ["settings-library-tags", "tag settings"],
-  ["settings-library-folders", "folder guide"],
-  ["settings-appearance", "appearance settings"],
-  ["settings-reading", "reading settings"],
-  ["settings-general", "general settings"],
-  ["settings-general-language", "language settings"],
-  ["settings-advanced", "advanced settings"],
-  ["settings-advanced-animations", "animation settings"],
-  ["settings-storage", "storage settings"],
-  ["settings-about", "about"],
-  ["settings-about-licences", "licences"],
-  ["settings-about-licence", "licence of the longest package name"],
-  ["settings-about-report", "problem report"],
-  ["settings-about-reports", "your reports with two kept"],
-  ["settings-privacy", "privacy settings"],
-  ["settings-privacy-permissions", "permissions"],
-  ["settings-privacy-screenshot-mode", "screenshot mode settings"],
-] as const;
-
-const UNSWEPT_ROUTES = [
-  ["series-volume", `/series/${sampleSeriesId(4)}/volume/2`],
-  ["settings-accessibility", "/settings/accessibility"],
-  ["settings-general-opens-on", "/settings/general/opens-on"],
-  ["settings-general-time-format", "/settings/general/time-format"],
-  ["settings-privacy-app-lock", "/settings/privacy/app-lock"],
-  ["settings-about-whats-new", "/settings/about/whats-new"],
-  [
-    "settings-about-whats-new-version",
-    `/settings/about/whats-new/${EARLIER_VERSION}`,
+const SAMPLE_NOTES: WhatsNew = {
+  installed: {
+    version: FAKE_APP_VERSION,
+    entries: [
+      { kind: "feat", summary: "A sample feature note" },
+      { kind: "fix", summary: "A sample fix note" },
+      { kind: "perf", summary: "A sample speed note" },
+    ],
+  },
+  earlier: [
+    {
+      version: EARLIER_VERSION,
+      entries: [{ kind: "fix", summary: "An earlier sample fix note" }],
+    },
   ],
-] as const;
+};
 
 function sweptScreen(name: string): Screen {
   const screen = SCREENS.find((swept) => swept.name === name);
@@ -82,16 +69,31 @@ function sweptScreen(name: string): Screen {
   return screen;
 }
 
-function sampleRoute(path: string): Screen {
+function swept(name: string): RouteState {
+  return { screen: sweptScreen(name) };
+}
+
+function sampleRoute(
+  path: string,
+  changes: Partial<Pick<Screen, "backend" | "prepare" | "shows">> = {},
+): RouteState {
   return {
-    name: path,
-    backend: sampleLibraryOn,
-    prepare: serveSampleArt,
-    open: async (page) => {
-      await page.goto(path);
+    screen: {
+      name: path,
+      backend: sampleLibraryOn,
+      prepare: serveSampleArt,
+      open: async (page) => {
+        await page.goto(path);
+      },
+      shows: [],
+      ...changes,
     },
-    shows: [(page) => page.getByRole("heading", { level: 1 }).first()],
   };
+}
+
+async function serveSampleArtAndLicences(page: Page): Promise<void> {
+  await serveSampleArt(page);
+  await serveSampleLicences(page);
 }
 
 function controlBars(page: Page): Locator {
@@ -114,36 +116,85 @@ async function expectControls(
   await expect(restingCount(page)).toBeVisible({ visible: state === "hidden" });
 }
 
-const READER_STATES: readonly RouteState[] = [
-  {
-    baseline: "reader",
-    screen: sweptScreen("reader with a book open"),
+const READER = sweptScreen("reader with a book open");
+
+const ROUTE_STATES = {
+  library: swept("library"),
+  browse: swept("browse"),
+  history: swept("history"),
+  search: swept("search results"),
+  series: swept("series"),
+  "series-edit": swept("series details"),
+  "series-volume": sampleRoute(`/series/${sampleSeriesId(21)}/volume/1`),
+  creator: swept("creator"),
+  reader: {
+    screen: READER,
     reach: async (page) => {
       await expectControls(page, "hidden");
       await page.getByRole("button", { name: "Show the controls" }).click();
       await expectControls(page, "shown");
     },
   },
-  {
-    baseline: "reader-page",
-    screen: sweptScreen("reader with a book open"),
+  "reader-page": {
+    screen: READER,
     reach: async (page) => {
       await expectControls(page, "hidden");
     },
   },
-];
-
-const ROUTE_STATES: readonly RouteState[] = [
-  ...SWEPT_ROUTES.map(([baseline, name]) => ({
-    baseline,
-    screen: sweptScreen(name),
-  })),
-  ...UNSWEPT_ROUTES.map(([baseline, path]) => ({
-    baseline,
-    screen: sampleRoute(path),
-  })),
-  ...READER_STATES,
-];
+  "first-launch": swept("first launch welcome"),
+  "missing-page": swept("missing page"),
+  settings: swept("settings"),
+  "settings-library": swept("library settings"),
+  "settings-library-adult-content": swept("adult content settings"),
+  "settings-library-tabs": swept("library tab settings"),
+  "settings-library-tags": swept("tag settings"),
+  "settings-library-folders": swept("folder guide"),
+  "settings-appearance": swept("appearance settings"),
+  "settings-reading": swept("reading settings"),
+  "settings-accessibility": sampleRoute("/settings/accessibility"),
+  "settings-general": swept("general settings"),
+  "settings-general-language": swept("language settings"),
+  "settings-general-opens-on": sampleRoute("/settings/general/opens-on"),
+  "settings-general-time-format": sampleRoute("/settings/general/time-format"),
+  "settings-advanced": swept("advanced settings"),
+  "settings-advanced-animations": swept("animation settings"),
+  "settings-storage": swept("storage settings"),
+  "settings-about": swept("about"),
+  "settings-about-whats-new": sampleRoute("/settings/about/whats-new", {
+    backend: (platform) => ({
+      ...sampleLibraryOn(platform),
+      whatsNew: () => SAMPLE_NOTES,
+    }),
+  }),
+  "settings-about-whats-new-version": sampleRoute(
+    `/settings/about/whats-new/${EARLIER_VERSION}`,
+    {
+      backend: (platform) => ({
+        ...sampleLibraryOn(platform),
+        whatsNew: () => SAMPLE_NOTES,
+      }),
+    },
+  ),
+  "settings-about-licences": sampleRoute("/settings/about/licences", {
+    prepare: serveSampleArtAndLicences,
+    shows: [(page) => page.getByText(SAMPLE_CRATE_NAME, { exact: true })],
+  }),
+  "settings-about-licence": sampleRoute(SAMPLE_CRATE_LICENCE, {
+    prepare: serveSampleArtAndLicences,
+  }),
+  "settings-about-report": swept("problem report"),
+  "settings-about-reports": swept("your reports with two kept"),
+  "settings-privacy": swept("privacy settings"),
+  "settings-privacy-app-lock": {
+    ...sampleRoute("/settings/privacy/app-lock"),
+    onlyOn: {
+      platform: "android",
+      reason: "the app lock is offered on Android only",
+    },
+  },
+  "settings-privacy-permissions": swept("permissions"),
+  "settings-privacy-screenshot-mode": swept("screenshot mode settings"),
+} as const satisfies Record<Baseline, RouteState>;
 
 test.beforeEach(async ({ request, baseURL }) => {
   await failUnlessServing(request, baseURL);
@@ -153,11 +204,16 @@ for (const theme of THEMES) {
   test.describe(`in the ${theme} theme`, () => {
     test.use({ colorScheme: theme });
 
-    for (const { baseline, screen, reach } of ROUTE_STATES) {
+    for (const { baseline, heading } of SHOT_ROUTES) {
+      const { screen, reach, onlyOn }: RouteState = ROUTE_STATES[baseline];
       test(`draws ${baseline}`, async ({ browser, platform }) => {
         if (platform === undefined) {
           throw new Error("a route project names the platform it draws");
         }
+        test.skip(
+          onlyOn !== undefined && onlyOn.platform !== platform,
+          onlyOn?.reason,
+        );
         const context = await browser.newContext();
         try {
           const page = await openFakeApp(
@@ -166,6 +222,14 @@ for (const theme of THEMES) {
           );
           await fixTheClock(page);
           await visit(page, screen, platform);
+          await expect(
+            page.getByRole("heading", { level: 1, name: heading, exact: true }),
+          ).toBeVisible();
+          if (heading !== MISSING_PAGE_HEADING) {
+            await expect(
+              page.getByRole("heading", { name: MISSING_PAGE_HEADING }),
+            ).toHaveCount(0);
+          }
           await expect(page.locator("html")).toHaveAttribute(
             "data-theme",
             theme,
