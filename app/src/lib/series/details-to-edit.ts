@@ -6,12 +6,9 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-import { noticeFailure, noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
-import {
-  offerLibraryUndo,
-  replyWithinWindow,
-} from "#lib/notices/offer-library-undo.ts";
+import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import {
@@ -93,10 +90,6 @@ export async function saveDetails(
   }
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
-  if (saved === undefined) {
-    noticeFailure(notices, m.edit_details_save_failed());
-    return false;
-  }
   if (saved.status === "error") {
     noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
     return false;
@@ -117,14 +110,10 @@ async function sendSubmission(
   id: SeriesId,
   editing: DetailsBeingEdited,
   request: DetailSubmission,
-): Promise<
-  Awaited<ReturnType<typeof commands.editSeriesDetailsUndoable>> | undefined
-> {
+): ReturnType<typeof commands.editSeriesDetailsUndoable> {
   editing.saving = true;
   try {
-    return await replyWithinWindow(() =>
-      commands.editSeriesDetailsUndoable(id, request),
-    );
+    return await commands.editSeriesDetailsUndoable(id, request);
   } finally {
     editing.saving = false;
   }

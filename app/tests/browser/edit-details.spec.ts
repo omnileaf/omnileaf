@@ -1,13 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
+  framesPassed,
   lengthOf,
   MEDIUM_MIN_WIDTH,
   onPlatform,
@@ -366,13 +367,66 @@ test("keeps a tag removed after saving a title when undoing the title", async ({
   expect(details.tags.edited).toEqual(["Seinen"]);
 });
 
-test.describe("a details save whose first reply is lost", () => {
+test.describe("a details save whose reply is late", () => {
+  let reply: PromiseWithResolvers<void>;
+  let asked = 0;
+  test.beforeEach(() => {
+    reply = Promise.withResolvers<void>();
+    asked = 0;
+  });
+  test.use({
+    backend: {
+      ...EDITING_BACKEND,
+      editSeriesDetailsUndoable: async (id, submission) => {
+        asked += 1;
+        await reply.promise;
+        return EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+      },
+    },
+  });
+
+  test("keeps saving without a failure, then closes and offers Undo when it succeeds", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+
+    await page.clock.fastForward(6_000);
+    await save(shown);
+    await framesPassed(page);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toHaveCount(0);
+    await expect(title).toBeVisible();
+    expect(asked).toBe(1);
+    reply.resolve();
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await expect(title).toBeHidden();
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+});
+
+test.describe("a details save whose first reply fails after it is kept", () => {
   test.use({
     backend: {
       ...EDITING_BACKEND,
       editSeriesDetailsUndoable: (id, submission) => {
         const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
-        return submissions.length === 1 ? new Promise(() => undefined) : saved;
+        if (submissions.length === 1) {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the reply to the save was lost",
+          });
+        }
+        return saved;
       },
     },
   });
@@ -380,19 +434,17 @@ test.describe("a details save whose first reply is lost", () => {
   test("retries the committed save and keeps a later title", async ({
     page,
   }) => {
-    await page.clock.install();
     const shown = await openEditor(page);
     await shown
       .getByRole("textbox", { name: "Title", exact: true })
       .fill(TYPED_TITLE);
     await save(shown);
-    await expect.poll(() => details.title.edited).toBe(TYPED_TITLE);
-
-    details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
-    await page.clock.fastForward(6_000);
     await expect(
       page.getByText("Couldn’t save the details. Try again."),
     ).toBeVisible();
+    expect(details.title.edited).toBe(TYPED_TITLE);
+
+    details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
     await save(shown);
 
     await expect(page.getByText("Details saved")).toBeVisible();
@@ -404,20 +456,17 @@ test.describe("a details save whose first reply is lost", () => {
     expect(sent).toHaveLength(1);
   });
 
-  test("saves a changed draft as a new submission after a lost reply", async ({
+  test("saves a changed draft as a new submission after a failed reply", async ({
     page,
   }) => {
-    await page.clock.install();
     const shown = await openEditor(page);
     const title = shown.getByRole("textbox", { name: "Title", exact: true });
     await title.fill(TYPED_TITLE);
     await save(shown);
-    await expect.poll(() => details.title.edited).toBe(TYPED_TITLE);
-
-    await page.clock.fastForward(6_000);
     await expect(
       page.getByText("Couldn’t save the details. Try again."),
     ).toBeVisible();
+
     await title.fill(LONG_TITLE);
     await save(shown);
 
