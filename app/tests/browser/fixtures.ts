@@ -271,10 +271,18 @@ export const DEFAULT_BACKEND: FakeBackend = {
   chooseHomeFolder: () => null,
   useFoundLibrary: () => null,
   moveHomeFolder: () => ({ kind: "restarting" }),
-  exportLibraryBackup: () => false,
-  chooseLibraryBackup: () => null,
-  confirmLibraryBackupRestore: () => null,
-  discardLibraryBackupRestore: () => null,
+  exportLibraryBackup: () => {
+    throw new CommandFailure("unavailable");
+  },
+  chooseLibraryBackup: () => {
+    throw new CommandFailure("unavailable");
+  },
+  confirmLibraryBackupRestore: () => {
+    throw new CommandFailure("unavailable");
+  },
+  discardLibraryBackupRestore: () => {
+    throw new CommandFailure("unavailable");
+  },
   firstLaunchFinished: () => true,
   finishFirstLaunch: () => null,
   setAppLanguage: () => null,

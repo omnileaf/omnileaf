@@ -69,7 +69,11 @@ async function failureOf<Result>(
   try {
     return await read();
   } catch (error) {
-    if (error instanceof CommandFailure && isScanFailure(error.error.code)) {
+    if (
+      error instanceof CommandFailure &&
+      typeof error.error !== "string" &&
+      isScanFailure(error.error.code)
+    ) {
       return error.error.code;
     }
     throw error;

@@ -3257,3 +3257,33 @@ test("counts the volumes of each sample series as its series page does, and its 
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
 });
+
+test("answers library backups as the core does on and off Android", async () => {
+  const { backend: desktop } = backendFor("platform=linux");
+  for (const answer of [
+    async (): Promise<unknown> => desktop.exportLibraryBackup(),
+    async (): Promise<unknown> => desktop.chooseLibraryBackup(),
+    async (): Promise<unknown> => desktop.confirmLibraryBackupRestore("1"),
+    async (): Promise<unknown> => desktop.discardLibraryBackupRestore("1"),
+  ]) {
+    await expect(Promise.resolve().then(answer)).rejects.toMatchObject({
+      error: "unavailable",
+    });
+  }
+
+  const { backend: android } = backendFor("platform=android");
+  expect(await android.exportLibraryBackup()).toBe(true);
+  const chosen = await android.chooseLibraryBackup();
+  if (chosen === null) throw new Error("expected a chosen backup");
+  await expect(
+    Promise.resolve().then(() =>
+      android.confirmLibraryBackupRestore(`${chosen.ticket} stale`),
+    ),
+  ).rejects.toMatchObject({ error: "selectionExpired" });
+  expect(await android.confirmLibraryBackupRestore(chosen.ticket)).toBeNull();
+  await expect(
+    Promise.resolve().then(() =>
+      android.confirmLibraryBackupRestore(chosen.ticket),
+    ),
+  ).rejects.toMatchObject({ error: "selectionExpired" });
+});

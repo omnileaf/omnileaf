@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 
-import type { IpcError } from "../../src/lib/ipc/bindings.ts";
 import {
   bindingName,
+  type CommandError,
   CommandFailure,
   type FakeBackend,
   type FakeChannel,
@@ -17,7 +17,7 @@ export {
 
 type CommandArguments = Record<string, unknown>;
 
-type Reply = { readonly value: unknown } | { readonly failure: IpcError };
+type Reply = { readonly value: unknown } | { readonly failure: CommandError };
 
 export interface CommandsAsked {
   readonly asked: number;

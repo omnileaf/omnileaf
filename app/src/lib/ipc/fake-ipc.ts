@@ -1,6 +1,6 @@
-import type { IpcError } from "./bindings.ts";
 import {
   bindingName,
+  type CommandError,
   CommandFailure,
   type FakeBackend,
   type FakeChannel,
@@ -25,7 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Rejects as Tauri does, with the command's plain error value, which the bindings turn into an error result. */
-function rejectWith(error: IpcError): never {
+function rejectWith(error: CommandError): never {
   // eslint-disable-next-line @typescript-eslint/only-throw-error -- the bindings expect a failed command's plain value, not an Error
   throw error;
 }

@@ -1,6 +1,10 @@
 import type { Channel } from "@tauri-apps/api/core";
 
-import type { commands, IpcError } from "./bindings.ts";
+import type {
+  commands,
+  IpcError,
+  LibraryBackupCommandError,
+} from "./bindings.ts";
 
 type Commands = typeof commands;
 
@@ -36,9 +40,11 @@ export type FakeBackend = {
   ) => Answer<Name> | Promise<Answer<Name>>;
 };
 
+export type CommandError = IpcError | LibraryBackupCommandError;
+
 export class CommandFailure extends Error {
-  constructor(readonly error: IpcError) {
-    super(error.message);
+  constructor(readonly error: CommandError) {
+    super(typeof error === "string" ? error : error.message);
   }
 }
 

@@ -690,6 +690,10 @@ export function sampleBackend(
   const progress = new SampleReadingProgress();
   let backupTicket = 0;
   let pendingBackup: string | undefined;
+  function requireBackups(): void {
+    if (scenario.platform !== "android")
+      throw new CommandFailure("unavailable");
+  }
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
   const undo = new Map<number, () => UndoOutcome | Promise<UndoOutcome>>();
@@ -2673,9 +2677,12 @@ export function sampleBackend(
       homeLocation = ANDROID_PICKED_HOME;
       return { kind: "moved", folder: HOME_FOLDER_ID };
     },
-    exportLibraryBackup: () => scenario.platform === "android",
+    exportLibraryBackup: () => {
+      requireBackups();
+      return true;
+    },
     chooseLibraryBackup: () => {
-      if (scenario.platform !== "android") return null;
+      requireBackups();
       backupTicket += 1;
       pendingBackup = String(backupTicket);
       return {
@@ -2684,8 +2691,9 @@ export function sampleBackend(
       };
     },
     confirmLibraryBackupRestore: (ticket) => {
+      requireBackups();
       if (pendingBackup !== ticket)
-        throw failure("internal", "backup selection expired");
+        throw new CommandFailure("selectionExpired");
       pendingBackup = undefined;
       const series = library[0];
       bookmarks.clear();
@@ -2696,6 +2704,7 @@ export function sampleBackend(
       return null;
     },
     discardLibraryBackupRestore: (ticket) => {
+      requireBackups();
       if (pendingBackup === ticket) pendingBackup = undefined;
       return null;
     },
