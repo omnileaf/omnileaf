@@ -15,6 +15,7 @@
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import { LabelDraft } from "./label-draft.svelte";
+  import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { focusFieldWhenNothingToPick } from "./label-focus";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
@@ -50,6 +51,16 @@
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
   let editorSession: AbortSignal | undefined;
+  let tagsChangedAt = $state<string | undefined>();
+  const editorState = $derived(
+    JSON.stringify([draft.changes(), newCategory, newTag]),
+  );
+
+  $effect(() => {
+    if (tagsChangedAt !== undefined && tagsChangedAt !== editorState) {
+      tagsChangedAt = undefined;
+    }
+  });
 
   $effect(() => {
     if (!isOpen) {
@@ -61,6 +72,7 @@
     const openedFrom = from;
     untrack(() => {
       failures.open(signal);
+      tagsChangedAt = undefined;
       draft.load(undefined);
       isSaving = false;
       clearFields();
@@ -120,6 +132,10 @@
     sheet?.focus();
   }
 
+  function sayTagsChanged(): void {
+    tagsChangedAt = editorState;
+  }
+
   function isCurrentSession(session: AbortSignal): boolean {
     return editorSession === session && !session.aborted;
   }
@@ -135,15 +151,18 @@
       return;
     }
     isSaving = true;
+    tagsChangedAt = undefined;
     try {
       const applied = await commands.labelSeries([...series], draft.changes());
       if (applied.status !== "ok") {
-        failures.report(applied.error, session);
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
           if (labels !== undefined) {
             draft.reload(labels);
+            sayTagsChanged();
           }
+        } else {
+          failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
         isOpen = false;
@@ -192,6 +211,11 @@
           {m.library_labels_for({ count })}
         </span>
       </Dialog.Description>
+      {#if tagsChangedAt !== undefined}
+        <div class={GROUPED_GROUP_LOOK.section}>
+          <InlineProblem message={m.library_tags_changed()} class="ps-lg" />
+        </div>
+      {/if}
       <section class={["flex flex-col", GROUPED_GROUP_LOOK.section]}>
         <h3 class={GROUPED_GROUP_LOOK.heading}>{m.library_categories()}</h3>
         <div class={GROUPED_GROUP_LOOK.group}>

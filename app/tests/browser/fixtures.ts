@@ -655,6 +655,14 @@ async function drewTwoFramesWithin(
   }
 }
 
+export async function isUncovered(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const found = document.elementFromPoint(left + width / 2, top + height / 2);
+    return found !== null && element.contains(found);
+  });
+}
+
 export async function framesPassed(page: Page): Promise<void> {
   if (!(await drewTwoFramesWithin(page, FRAME_LIMIT_MS))) {
     throw new Error(

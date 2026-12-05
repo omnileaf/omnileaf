@@ -10,11 +10,13 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  isUncovered,
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(4);
+const TAGS_CHANGED = "The tags changed. Check them and save again.";
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
   { id: "manga", name: "Manga" },
@@ -290,6 +292,52 @@ test.describe("when the labels can't be saved", () => {
     ).toBeVisible();
     await expect(dialog).toBeVisible();
     await expect(selectionBar(page)).toBeVisible();
+    await expect(
+      seriesList(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(2);
+  });
+});
+
+test.describe("when the tags change before a save", () => {
+  let saves = 0;
+  test.beforeEach(() => {
+    saves = 0;
+  });
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: [...LIBRARY], next: null }),
+      librarySeriesCount: () => LIBRARY.length,
+      libraryCategories: () => [...CATEGORIES],
+      seriesLabels: (series) => labelsFor(series),
+      labelSeries: () => {
+        saves += 1;
+        if (saves === 1) {
+          throw new CommandFailure({
+            code: "tagsChanged",
+            message: "the series' tags changed since they were read",
+          });
+        }
+        return null;
+      },
+    } satisfies FakeBackend,
+  });
+
+  test("says so inside the dialog where a person sees it, keeping the series chosen", async ({
+    page,
+  }) => {
+    await pickTwo(page);
+    const dialog = await openLabels(page, "Categories");
+    await dialog.getByRole("checkbox", { name: "Comics" }).click();
+
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText(TAGS_CHANGED);
+    await expect(alert).toBeInViewport();
+    await framesPassed(page);
+    expect(await isUncovered(alert)).toBe(true);
+    await expect(page.getByText(TAGS_CHANGED)).toHaveCount(1);
     await expect(
       seriesList(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(2);

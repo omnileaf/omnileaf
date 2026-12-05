@@ -6,13 +6,22 @@ import {
   commandsAsked,
   type FakeBackend,
 } from "./fake-backend.ts";
-import { expect, framesPassed, test } from "./fixtures.ts";
+import {
+  expect,
+  framesPassed,
+  isUncovered,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  sidewaysOverflow,
+  test,
+} from "./fixtures.ts";
 import {
   expectNothingReal,
   SCREENSHOT_MODE_SHORTCUT,
 } from "./screenshot-mode-names.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import { textClippedUnmarked } from "./text-fit.ts";
 
 const PRIVATE_CATEGORY = "Sample Draft Category";
 const PRIVATE_TAG = "Sample Draft Tag";
@@ -103,57 +112,65 @@ test(
   },
 );
 
+const OPENED_BEFORE_THE_CHANGE: Labels = {
+  ...LABELS,
+  categories: [
+    { category: { id: "reading", name: "Reading" }, holding: 0 },
+  ] as Labels["categories"],
+  tags: [...LABELS.tags, { tag: GONE_TAG, holding: 1 }],
+};
+const CHANGED_SINCE_OPENING: Labels = {
+  ...OPENED_BEFORE_THE_CHANGE,
+  tags: [
+    { tag: FILE_TAG, holding: 1 },
+    { tag: CHANGED_FILE_TAG, holding: 1 },
+    { tag: STAGED_TAG, holding: 1 },
+  ],
+  tagSources: { metadata: "after the change", personal: {} },
+};
+
+function changeTheTagsBeforeTheFirstSave(): { readonly loads: () => number } {
+  let loads = 0;
+  loadLabels = () => {
+    loads += 1;
+    return loads === 1 ? OPENED_BEFORE_THE_CHANGE : CHANGED_SINCE_OPENING;
+  };
+  saveLabels = (_series, changes) => {
+    applied.push(changes);
+    if (applied.length === 1) {
+      throw new CommandFailure({
+        code: "tagsChanged",
+        message: "the series' tags changed since they were read",
+      });
+    }
+    return null;
+  };
+  return { loads: () => loads };
+}
+
+async function stageThenSave(page: Page): Promise<Locator> {
+  await page.goto(`/series/${SERIES_ID}`);
+  const dialog = await openLabels(page);
+  await dialog.getByRole("checkbox", { name: "Reading" }).check();
+  await dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }).click();
+  await dialog.getByRole("button", { name: `Remove ${GONE_TAG}` }).click();
+  const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+  for (const added of [STAGED_TAG, PRIVATE_TAG]) {
+    await tag.fill(added);
+    await tag.press("Enter");
+  }
+  await dialog.getByRole("button", { name: "Done" }).press("Enter");
+  return dialog;
+}
+
 test(
   "keeps the Series editor open with the reloaded tags and what was staged when they changed before a save",
   { tag: "@native" },
   async ({ page }) => {
-    const opened: Labels = {
-      ...LABELS,
-      categories: [
-        { category: { id: "reading", name: "Reading" }, holding: 0 },
-      ] as Labels["categories"],
-      tags: [...LABELS.tags, { tag: GONE_TAG, holding: 1 }],
-    };
-    const changed: Labels = {
-      ...opened,
-      tags: [
-        { tag: FILE_TAG, holding: 1 },
-        { tag: CHANGED_FILE_TAG, holding: 1 },
-        { tag: STAGED_TAG, holding: 1 },
-      ],
-      tagSources: { metadata: "after the change", personal: {} },
-    };
-    let loads = 0;
-    loadLabels = () => {
-      loads += 1;
-      return loads === 1 ? opened : changed;
-    };
-    saveLabels = (_series, changes) => {
-      applied.push(changes);
-      if (applied.length === 1) {
-        throw new CommandFailure({
-          code: "tagsChanged",
-          message: "the series' tags changed since they were read",
-        });
-      }
-      return null;
-    };
-    await page.goto(`/series/${SERIES_ID}`);
-    const dialog = await openLabels(page);
+    const changing = changeTheTagsBeforeTheFirstSave();
+    const dialog = await stageThenSave(page);
 
-    await dialog.getByRole("checkbox", { name: "Reading" }).check();
-    await dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }).click();
-    await dialog.getByRole("button", { name: `Remove ${GONE_TAG}` }).click();
-    const tag = dialog.getByRole("textbox", { name: "Add a tag" });
-    for (const added of [STAGED_TAG, PRIVATE_TAG]) {
-      await tag.fill(added);
-      await tag.press("Enter");
-    }
-    await dialog.getByRole("button", { name: "Done" }).press("Enter");
-
-    await expect(notices(page).filter({ hasText: TAGS_CHANGED })).toHaveCount(
-      1,
-    );
+    await expect(dialog.getByRole("alert")).toHaveText(TAGS_CHANGED);
     await expect(dialog).toBeVisible();
     for (const shown of [CHANGED_FILE_TAG, STAGED_TAG, PRIVATE_TAG]) {
       await expect(
@@ -169,7 +186,7 @@ test(
       dialog.getByRole("checkbox", { name: "Reading" }),
     ).toBeChecked();
     await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(0);
-    expect(loads).toBe(2);
+    expect(changing.loads()).toBe(2);
 
     await dialog.getByRole("button", { name: "Done" }).press("Enter");
 
@@ -180,10 +197,70 @@ test(
       categoriesCreated: [],
       tagsAdded: [PRIVATE_TAG],
       tagsRemoved: [FILE_TAG],
-      tagSources: changed.tagSources,
+      tagSources: CHANGED_SINCE_OPENING.tagSources,
     });
   },
 );
+
+test(
+  "says the tags changed inside the Series editor, where a person sees it, and nowhere else",
+  { tag: "@native" },
+  async ({ page }) => {
+    changeTheTagsBeforeTheFirstSave();
+    const dialog = await stageThenSave(page);
+
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText(TAGS_CHANGED);
+    await expect(alert).toBeInViewport();
+    await framesPassed(page);
+    expect(await isUncovered(alert)).toBe(true);
+    await expect(notices(page).filter({ hasText: TAGS_CHANGED })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(TAGS_CHANGED)).toHaveCount(1);
+  },
+);
+
+test(
+  "clears the tags-changed line at the next change in the Series editor",
+  { tag: "@native" },
+  async ({ page }) => {
+    changeTheTagsBeforeTheFirstSave();
+    const dialog = await stageThenSave(page);
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText(TAGS_CHANGED);
+
+    await dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }).click();
+
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByText(TAGS_CHANGED)).toHaveCount(0);
+  },
+);
+
+test.describe("on a short screen at the largest text", () => {
+  test.use({ viewport: { width: 390, height: 560 } });
+
+  test(
+    "keeps the tags-changed line and Done in view, the line's words whole",
+    { tag: "@native" },
+    async ({ page }) => {
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      changeTheTagsBeforeTheFirstSave();
+      const dialog = await stageThenSave(page);
+
+      const alert = dialog.getByRole("alert");
+      await expect(alert).toHaveText(TAGS_CHANGED);
+      await expect(alert).toBeInViewport();
+      await expect(
+        dialog.getByRole("button", { name: "Done" }),
+      ).toBeInViewport();
+      await framesPassed(page);
+      expect(await isUncovered(alert)).toBe(true);
+      expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+      expect(await textClippedUnmarked(page)).toEqual([]);
+    },
+  );
+});
 
 test(
   "an asynchronously loaded empty draft leaves the Close button focused",

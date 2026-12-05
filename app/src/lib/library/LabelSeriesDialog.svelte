@@ -26,6 +26,7 @@
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { LabelDraft } from "./label-draft.svelte";
+  import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import { focusFieldWhenNothingToPick } from "./label-focus";
@@ -62,6 +63,16 @@
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
   let editorSession: AbortSignal | undefined;
+  let tagsChangedAt = $state<string | undefined>();
+  const editorState = $derived(
+    JSON.stringify([draft.changes(), newCategory, newTag]),
+  );
+
+  $effect(() => {
+    if (tagsChangedAt !== undefined && tagsChangedAt !== editorState) {
+      tagsChangedAt = undefined;
+    }
+  });
 
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
@@ -101,6 +112,7 @@
     const openedFrom = from;
     untrack(() => {
       failures.open(signal);
+      tagsChangedAt = undefined;
       draft.load(undefined);
       isSaving = false;
       clearFields();
@@ -160,6 +172,10 @@
     sheet?.focus();
   }
 
+  function sayTagsChanged(): void {
+    tagsChangedAt = editorState;
+  }
+
   function isCurrentSession(session: AbortSignal): boolean {
     return editorSession === session && !session.aborted;
   }
@@ -175,15 +191,18 @@
       return;
     }
     isSaving = true;
+    tagsChangedAt = undefined;
     try {
       const applied = await commands.labelSeries([...series], draft.changes());
       if (applied.status !== "ok") {
-        failures.report(applied.error, session);
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
           if (labels !== undefined) {
             draft.reload(labels);
+            sayTagsChanged();
           }
+        } else {
+          failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
         isOpen = false;
@@ -241,6 +260,12 @@
               </Dialog.Description>
             </div>
           </div>
+        {/if}
+        {#if tagsChangedAt !== undefined}
+          <InlineProblem
+            message={m.library_tags_changed()}
+            class={android.isOn && view !== "wide" && "ps-lg pe-lg"}
+          />
         {/if}
         <section class="flex flex-col">
           <h3
