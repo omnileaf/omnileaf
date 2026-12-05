@@ -21,6 +21,7 @@ export interface AdbServer {
 
 export interface WebViewProxyOptions {
   readonly adbServer?: AdbServer;
+  readonly log?: (message: string) => void;
 }
 
 export interface WebViewProxy {
@@ -29,6 +30,7 @@ export interface WebViewProxy {
 }
 
 const LOOPBACK = "127.0.0.1";
+const DEVICE = "<device>";
 const DEFAULT_ADB_SERVER_PORT = 5037;
 const ADB_LENGTH_DIGITS = 4;
 const ADB_OKAY = "OKAY";
@@ -36,6 +38,10 @@ const VERSION_PATH = "/json/version";
 const BAD_GATEWAY = 502;
 const BAD_GATEWAY_UPGRADE =
   "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n";
+function writeToStandardError(message: string): void {
+  process.stderr.write(`[webview-proxy] ${message}\n`);
+}
+
 function adbServerFromEnvironment(): AdbServer {
   return {
     host: process.env.ANDROID_ADB_SERVER_ADDRESS ?? LOOPBACK,
@@ -135,7 +141,10 @@ function pipeTogether(client: Duplex, upstream: Socket): void {
 export async function startWebViewProxy(
   adb: Adb,
   serial: string,
-  { adbServer = adbServerFromEnvironment() }: WebViewProxyOptions = {},
+  {
+    adbServer = adbServerFromEnvironment(),
+    log = writeToStandardError,
+  }: WebViewProxyOptions = {},
 ): Promise<WebViewProxy> {
   const forwards = new Set<string>();
   const openSockets = new Set<Socket>();
@@ -145,18 +154,46 @@ export async function startWebViewProxy(
 
   const adbOnDevice = (...args: readonly string[]): Promise<string> =>
     adb(["-s", serial, ...args]);
-
-  async function currentSocket(): Promise<string | undefined> {
-    let pids: string;
+  const report = (what: string, error: unknown): void => {
+    const reason = error instanceof Error ? error.message : String(error);
+    log(`${what}: ${reason.replaceAll(serial, DEVICE)}`);
+  };
+  async function attempt(
+    what: string,
+    ...args: readonly string[]
+  ): Promise<string | undefined> {
     try {
-      pids = await adbOnDevice("shell", "pidof", ANDROID_TEST_APP_ID);
-    } catch {
+      return await adbOnDevice(...args);
+    } catch (error) {
+      report(what, error);
       return undefined;
     }
-    return testAppSocket(
-      pids,
-      await adbOnDevice("shell", "cat", "/proc/net/unix"),
+  }
+
+  async function currentSocket(): Promise<string | undefined> {
+    const pids = await attempt(
+      `the test app is not running on ${DEVICE}`,
+      "shell",
+      "pidof",
+      ANDROID_TEST_APP_ID,
     );
+    if (pids === undefined) {
+      return undefined;
+    }
+    const unixSockets = await attempt(
+      `could not list the sockets on ${DEVICE}`,
+      "shell",
+      "cat",
+      "/proc/net/unix",
+    );
+    if (unixSockets === undefined) {
+      return undefined;
+    }
+    const socket = testAppSocket(pids, unixSockets);
+    if (socket === undefined) {
+      log(`the test app has no WebView devtools socket on ${DEVICE} yet`);
+    }
+    return socket;
   }
 
   async function removeForward(port: string): Promise<void> {
@@ -167,6 +204,7 @@ export async function startWebViewProxy(
       await adbOnDevice("forward", "--remove", `tcp:${port}`);
     } catch (error) {
       if (!(error instanceof Error && error.message.includes("not found"))) {
+        report(`forward tcp:${port} on ${DEVICE} is left behind`, error);
         throw error;
       }
     }
@@ -178,9 +216,16 @@ export async function startWebViewProxy(
     if (socket === undefined) {
       return undefined;
     }
-    const port = (
-      await adbOnDevice("forward", "tcp:0", `localabstract:${socket}`)
-    ).trim();
+    const opened = await attempt(
+      `could not forward to the test app's WebView on ${DEVICE}`,
+      "forward",
+      "tcp:0",
+      `localabstract:${socket}`,
+    );
+    if (opened === undefined) {
+      return undefined;
+    }
+    const port = opened.trim();
     forwards.add(port);
     if (stopped) {
       await removeForward(port);
@@ -247,7 +292,8 @@ export async function startWebViewProxy(
         });
       },
     );
-    outgoing.on("error", () => {
+    outgoing.on("error", (error) => {
+      report("could not reach the test app's WebView", error);
       if (reply.headersSent) {
         reply.destroy();
       } else {
@@ -291,7 +337,10 @@ export async function startWebViewProxy(
           upstream.write(head);
           pipeTogether(client, upstream);
         });
-        upstream.once("error", () => client.destroy());
+        upstream.once("error", (error) => {
+          report("could not reach the test app's WebView", error);
+          client.destroy();
+        });
       });
     },
   );
@@ -325,7 +374,13 @@ export async function startWebViewProxy(
       upstream.write(first.bytes);
       pipeTogether(client, upstream);
     });
-    upstream.once("error", () => client.destroy());
+    upstream.once("error", (error) => {
+      report(
+        `could not reach the adb server at ${adbServer.host}:${String(adbServer.port)}`,
+        error,
+      );
+      client.destroy();
+    });
   }
 
   const adbRelayTo = (devtoolsPort: string): Server =>
@@ -333,7 +388,10 @@ export async function startWebViewProxy(
       openSockets.add(client);
       client.once("close", () => openSockets.delete(client));
       client.on("error", () => client.destroy());
-      void serveAdbClient(client, devtoolsPort).catch(() => client.destroy());
+      void serveAdbClient(client, devtoolsPort).catch((error: unknown) => {
+        report("the adb relay failed a request", error);
+        client.destroy();
+      });
     });
 
   const servers: Server[] = [devtools];

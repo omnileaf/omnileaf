@@ -31,6 +31,7 @@ interface FakePhone {
   readonly adb: (args: readonly string[]) => Promise<string>;
   readonly calls: string[][];
   readonly forwardsOpen: () => string[];
+  readonly failing: Set<string>;
   running: boolean;
   unixSockets: string;
 }
@@ -97,6 +98,7 @@ function fakePhone(devtoolsPort: number): FakePhone {
   const forwarders = new Map<string, Server>();
   const phone: FakePhone = {
     calls: [],
+    failing: new Set(),
     running: true,
     unixSockets: UNIX_SOCKETS,
     forwardsOpen: () => [...forwarders.keys()],
@@ -105,6 +107,9 @@ function fakePhone(devtoolsPort: number): FakePhone {
       const [, serial, ...command] = args;
       expect(serial).toBe(SERIAL);
       const line = command.join(" ");
+      if ([...phone.failing].some((failing) => line.startsWith(failing))) {
+        throw new Error(`Command failed: adb -s ${SERIAL} ${line}`);
+      }
       if (line === `shell pidof app.omnileaf.e2e`) {
         if (!phone.running) {
           throw new Error("Command failed: adb shell pidof");
@@ -149,12 +154,15 @@ async function started(
 ): Promise<{
   proxy: WebViewProxy;
   relayPort: number;
+  messages: string[];
 }> {
+  const messages: string[] = [];
   const proxy = await startWebViewProxy(phone.adb, SERIAL, {
     adbServer: { host: "127.0.0.1", port: adbServerPort },
+    log: (message) => messages.push(message),
   });
   proxies.push(proxy);
-  return { proxy, relayPort: adbRelayPort(proxy) };
+  return { proxy, relayPort: adbRelayPort(proxy), messages };
 }
 
 function adbRequest(port: number, request: string): Promise<string> {
@@ -448,4 +456,67 @@ test("relays to the adb server that ANDROID_ADB_SERVER_ADDRESS and ANDROID_ADB_S
   expect(adbServer.connections.map(({ received }) => received)).toEqual([
     adbMessage("host:devices"),
   ]);
+});
+
+test.each([
+  ["the test app is not running", "shell pidof", /not running/],
+  ["its sockets cannot be listed", "shell cat", /sockets/],
+  ["the forward cannot be opened", "forward tcp:0", /forward/],
+])(
+  "says why it answers 502 when %s, without naming the device",
+  async (_, failing, message) => {
+    const devtools = await fakeDevtools();
+    const phone = fakePhone(devtools.port);
+    const { relayPort, messages } = await started(phone);
+    const port = await devtoolsPortOf(relayPort);
+    phone.failing.add(failing);
+
+    expect((await get(port, "/json/list")).status).toBe(502);
+    expect(messages).toEqual([expect.stringMatching(message)]);
+    expect(messages.join("")).not.toContain(SERIAL);
+    expect(messages.join("")).toContain("<device>");
+  },
+);
+
+test("says when the test app has no devtools socket yet", async () => {
+  const devtools = await fakeDevtools();
+  const phone = fakePhone(devtools.port);
+  const { relayPort, messages } = await started(phone);
+  const port = await devtoolsPortOf(relayPort);
+  phone.unixSockets = UNIX_SOCKETS.replace(`@${TEST_SOCKET}`, "@other");
+
+  await get(port, "/json/list");
+
+  expect(messages).toEqual([
+    expect.stringMatching(/no WebView devtools socket/),
+  ]);
+});
+
+test("says when a forward is left behind, without naming the device", async () => {
+  const devtools = await fakeDevtools();
+  const phone = fakePhone(devtools.port);
+  const { relayPort, messages } = await started(phone);
+  const port = await devtoolsPortOf(relayPort);
+  phone.failing.add("forward --remove");
+
+  await get(port, "/json/list");
+
+  await expect
+    .poll(() => messages)
+    .toEqual([expect.stringMatching(/left behind/)]);
+  expect(messages.join("")).not.toContain(SERIAL);
+  phone.failing.clear();
+});
+
+test("says when the adb server cannot be reached", async () => {
+  const devtools = await fakeDevtools();
+  const { relayPort, messages } = await started(fakePhone(devtools.port));
+
+  await expect(
+    firstReply(relayPort, adbMessage("host:devices")),
+  ).rejects.toThrow();
+
+  await expect
+    .poll(() => messages)
+    .toEqual([expect.stringMatching(/adb server/)]);
 });
