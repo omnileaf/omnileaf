@@ -42,6 +42,8 @@ jobs:
       dependencies: ${{ steps.areas.outputs.dependencies }}
       browser-suite: ${{ steps.suite.outputs.suite }}
       screens: ${{ steps.suite.outputs.screens }}
+      visual-image: ${{ steps.visual-image.outputs.image }}
+      visual-digest: ${{ steps.visual-image.outputs.digest }}
     steps:
       - name: Read the pull request's labels as they are now
         id: labels
@@ -64,6 +66,12 @@ jobs:
       - name: Fetch the commit the merge queue starts from
         if: github.event_name == 'merge_group'
         run: git fetch --no-tags --depth=1 origin "$BASE"
+
+      - name: Read the pinned Playwright image the visual checks run in
+        id: visual-image
+        run: |
+          image=$(cat app/tests/visual/container-image.txt)
+          printf 'image=%s\ndigest=%s\n' "$image" "${image#*@}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Install the pinned toolchain
         run: rustup toolchain install
@@ -561,6 +569,43 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kit-page-test-traces
+          path: app/test-results/
+          retention-days: 7
+
+  visual-baselines:
+    name: visual baselines
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ${{ needs.changes.outputs.visual-image }}
+      options: --platform linux/amd64
+    env:
+      OMNILEAF_VISUAL_IMAGE_DIGEST: ${{ needs.changes.outputs.visual-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Cache the interface dependencies for the image's own Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          cache: pnpm
+
+      - name: Install interface dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compare the kit page with its screenshot baselines
+        run: pnpm --dir app exec playwright test --config playwright.visual.config.ts
+
+      - name: Keep the expected, actual and difference images
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-differences
           path: app/test-results/
           retention-days: 7
 
