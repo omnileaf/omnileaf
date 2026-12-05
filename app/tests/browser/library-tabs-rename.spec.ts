@@ -371,18 +371,20 @@ test("shows a renamed category's new name in the library's tabs", async ({
   await expect(strip.getByRole("tab", { name: "Manga" })).toHaveCount(0);
 });
 
-test("shows the core's refusal of a name only the core folds to another's", async ({
+test("shows the core's refusal of a name taken after the dialog opened", async ({
   page,
 }) => {
-  categories = [...categories, categoryNamed("strasse", "Strasse")];
   await page.goto("/settings/library/tabs");
   await chooseFromMenu(page, "Manga", "Rename…");
   const dialog = page.getByRole("dialog", { name: "Rename category" });
+  categories = [...categories, categoryNamed("strasse", "Strasse")];
 
-  await dialog.getByRole("textbox", { name: "Name" }).fill("Straße");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("STRASSE");
   await dialog.getByRole("button", { name: "Rename", exact: true }).click();
 
-  await expect(dialog.getByText("Straße is already a category.")).toBeVisible();
+  await expect(
+    dialog.getByText("STRASSE is already a category."),
+  ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Rename", exact: true }),
   ).toHaveAttribute("aria-disabled", "true");
