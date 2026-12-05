@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, type Project } from "@playwright/test";
 
 import { SCREENS } from "./playwright.config.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
@@ -9,8 +9,20 @@ const DEV_PORT =
   process.env.OMNILEAF_PREVIEW_PORT === undefined
     ? DEFAULT_DEV_PORT
     : previewPortFromEnvironment(process.env.OMNILEAF_PREVIEW_PORT);
-const DEV_URL = `http://localhost:${String(DEV_PORT)}`;
-const FIRST_COMPILE_MS = 30_000;
+export const KIT_PAGE_URL = `http://localhost:${String(DEV_PORT)}`;
+export const FIRST_COMPILE_MS = 30_000;
+
+export const KIT_PROJECTS = [
+  { name: "ios", use: { browserName: "webkit", ...SCREENS.phone } },
+  { name: "android", use: { browserName: "chromium", ...SCREENS.phone } },
+] as const satisfies Project[];
+
+export const KIT_PAGE_SERVER = {
+  command: `pnpm dev --port ${String(DEV_PORT)} --strictPort`,
+  env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
+  url: KIT_PAGE_URL,
+  reuseExistingServer: false,
+};
 
 export default defineConfig({
   testDir: "tests/kit",
@@ -20,17 +32,9 @@ export default defineConfig({
   expect: { timeout: FIRST_COMPILE_MS },
   use: {
     ...TEST_BROWSER_CONTEXT,
-    baseURL: DEV_URL,
+    baseURL: KIT_PAGE_URL,
     trace: "retain-on-failure",
   },
-  projects: [
-    { name: "ios", use: { browserName: "webkit", ...SCREENS.phone } },
-    { name: "android", use: { browserName: "chromium", ...SCREENS.phone } },
-  ],
-  webServer: {
-    command: `pnpm dev --port ${String(DEV_PORT)} --strictPort`,
-    env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
-    url: DEV_URL,
-    reuseExistingServer: false,
-  },
+  projects: [...KIT_PROJECTS],
+  webServer: KIT_PAGE_SERVER,
 });
