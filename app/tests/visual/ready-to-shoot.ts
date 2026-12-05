@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { settle } from "../browser/fixtures.ts";
+import { brokenImages } from "./drawn-images.ts";
 
 export const FIXED_NOW = new Date("2026-01-15T09:30:00Z");
 
@@ -52,6 +53,18 @@ export async function settleDrawing(subject: Locator): Promise<void> {
       message: "every image in view has drawn",
     })
     .toEqual([]);
+  const broken = brokenImages(
+    await page.evaluate(() =>
+      Array.from(document.images, ({ src, complete, naturalWidth }) => ({
+        src,
+        complete,
+        naturalWidth,
+      })),
+    ),
+  );
+  if (broken.length > 0) {
+    throw new Error(`these images failed to load: ${broken.join(", ")}`);
+  }
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(
