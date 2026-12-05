@@ -11,7 +11,7 @@
 
     <application
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
         tools:targetApi="tiramisu"
         android:theme="@style/Theme.omnileaf_app"
@@ -19,7 +19,7 @@
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|fontWeightAdjustment|fontScale|density"
             android:launchMode="singleTask"
-            android:label="@string/main_activity_title"
+            android:label="${activityLabel}"
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">

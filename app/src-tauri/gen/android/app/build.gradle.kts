@@ -34,6 +34,8 @@ android {
     namespace = "app.omnileaf"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["activityLabel"] = "@string/main_activity_title"
         applicationId = "app.omnileaf"
         minSdk = 31
         targetSdk = 37
@@ -89,11 +91,13 @@ android {
     }
 }
 
-/** Tauri rewrites the debug build type’s applicationIdSuffix before invoking Gradle. */
+/** Tauri’s CLI rewrites an `applicationIdSuffix` line in the debug build type, so the test ID is set on the variant instead. */
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         if (isAppTestBuild) {
             variant.applicationId.set("app.omnileaf.e2e")
+            variant.manifestPlaceholders.put("appLabel", "Omnileaf Test")
+            variant.manifestPlaceholders.put("activityLabel", "Omnileaf Test")
         }
     }
 
