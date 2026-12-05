@@ -339,29 +339,55 @@ mod tests {
     };
 
     use super::*;
-    use crate::{Database, scratch::ScratchLibrary};
+    use crate::{
+        Database,
+        scratch::ScratchLibrary,
+        store::{Clock, Store},
+    };
+
+    const TAGS: usize = 100;
+    const MEMBERS_PER_TAG: usize = 100;
+
+    struct StoppedClock;
+
+    impl Clock for StoppedClock {
+        fn now_unix_ms(&self) -> u64 {
+            0
+        }
+    }
+
+    fn put_tag_memberships(scratch: &ScratchLibrary) {
+        let store = Store::new(Database::open(&scratch.config).unwrap(), StoppedClock);
+        let written = store.write(|writer| {
+            for tag in 0..TAGS {
+                let id = writer.create_tag(&format!("tag {tag:02}"))?;
+                let members: Vec<SeriesId> = (0..MEMBERS_PER_TAG)
+                    .map(|member| {
+                        SeriesId::local(&format!("Sample Series {tag:02} {member:02}")).unwrap()
+                    })
+                    .collect();
+                writer.set_tag_members(id, &members, true)?;
+            }
+            Ok(())
+        });
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(written)
+            .unwrap();
+    }
 
     #[test]
     fn finds_ten_suggestions_without_counting_ten_thousand_tag_memberships() {
         let scratch = ScratchLibrary::new("label-suggestions-work");
-        drop(Database::open(&scratch.config).unwrap());
+        put_tag_memberships(&scratch);
         let mut connection = Connection::open(&scratch.config.path).unwrap();
-        connection
-            .execute_batch(
-                "WITH RECURSIVE tags(n) AS (
-                    VALUES(0) UNION ALL SELECT n + 1 FROM tags WHERE n < 99
-                )
-                INSERT INTO label_tag (tag_id, name, norm_name)
-                SELECT CAST(printf('%016d', n) AS BLOB), printf('tag %02d', n), printf('tag %02d', n)
-                FROM tags;
-                WITH RECURSIVE memberships(n) AS (
-                    VALUES(0) UNION ALL SELECT n + 1 FROM memberships WHERE n < 9999
-                )
-                INSERT INTO series_label_tag (series_id, tag_id)
-                SELECT CAST(printf('%016d', n) AS BLOB), CAST(printf('%016d', n % 100) AS BLOB)
-                FROM memberships;",
-            )
+        let memberships: usize = connection
+            .query_row("SELECT count(*) FROM series_label_tag", [], |row| {
+                row.get(0)
+            })
             .unwrap();
+        assert_eq!(memberships, TAGS * MEMBERS_PER_TAG);
         let series = SeriesId::local("Sample Series").unwrap();
         let steps = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&steps);
