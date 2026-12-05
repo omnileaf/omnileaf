@@ -4,4 +4,4 @@ area: reader
 credit: [kaiserbh]
 ---
 
-Reading settings open partway on Android phones so you can see changes on the page. Drag the handle up for more room, or tap the page to close settings and stay where you were.
+Reading settings on Android phones now open partway so you can see the page, and tapping the page closes them.
