@@ -3,6 +3,7 @@ import type {
   FolderScanState,
   IpcErrorCode,
 } from "#lib/ipc/bindings.ts";
+import { forgetRestoredBackup } from "#lib/library-backup/backup-operation.svelte.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
@@ -85,7 +86,9 @@ export class FolderAdding implements FolderScanFollower {
     }
     if (result.data !== null) {
       const { scan, failure } = result.data;
-      if (failure !== null) {
+      if (failure === null) {
+        forgetRestoredBackup();
+      } else {
         this.#fail(failure);
       }
       this.#awaited =

@@ -5,6 +5,7 @@ import type {
   FolderScanState,
   ScanTask,
 } from "#lib/ipc/bindings.ts";
+import { backupOperation } from "#lib/library-backup/backup-operation.svelte.ts";
 import { Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
@@ -190,4 +191,17 @@ test("ends an add it showed running once a full list no longer has it", () => {
   adding.heardAll([]);
 
   expect([adding.outcome.kind, adding.isAdding]).toEqual(["idle", false]);
+});
+
+test("forgets a restored backup once a folder is added", async () => {
+  backupOperation.restored = true;
+  const adding = new FolderAdding(
+    startedScan(1),
+    () => new Notices(),
+    () => Promise.resolve(true),
+  );
+
+  await adding.add();
+
+  expect(backupOperation.restored).toBe(false);
 });
