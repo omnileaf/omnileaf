@@ -17,6 +17,8 @@ export const KIT_PROJECTS = [
   { name: "android", use: { browserName: "chromium", ...SCREENS.phone } },
 ] as const satisfies Project[];
 
+export const KIT_PAGE_WARM_UP = "./tests/kit/warm-kit-page.ts";
+
 export const KIT_PAGE_SERVER = {
   command: `pnpm dev --port ${String(DEV_PORT)} --strictPort`,
   env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
@@ -37,4 +39,5 @@ export default defineConfig({
   },
   projects: [...KIT_PROJECTS],
   webServer: KIT_PAGE_SERVER,
+  globalSetup: KIT_PAGE_WARM_UP,
 });

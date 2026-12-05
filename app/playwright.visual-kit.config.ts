@@ -4,6 +4,7 @@ import {
   FIRST_COMPILE_MS,
   KIT_PAGE_SERVER,
   KIT_PAGE_URL,
+  KIT_PAGE_WARM_UP,
   KIT_PROJECTS,
 } from "./playwright.kit.config.ts";
 import {
@@ -25,4 +26,5 @@ export default defineConfig({
   use: { ...PINNED_SURFACE_BASE.use, baseURL: KIT_PAGE_URL },
   projects: [...KIT_PROJECTS],
   webServer: KIT_PAGE_SERVER,
+  globalSetup: KIT_PAGE_WARM_UP,
 });
