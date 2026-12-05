@@ -16,8 +16,9 @@ export async function openKitPageFor(
   page: Page,
   platform: string,
   theme: KitTheme,
+  settings: readonly string[] = [],
 ): Promise<void> {
-  await page.goto(kitPageFor(platform, [`theme=${theme}`]));
+  await page.goto(kitPageFor(platform, [`theme=${theme}`, ...settings]));
   const series = page.getByRole("list", { name: "Series" });
   await series.scrollIntoViewIfNeeded();
   await expect(series.locator('[aria-checked="true"]')).not.toHaveCount(0);
