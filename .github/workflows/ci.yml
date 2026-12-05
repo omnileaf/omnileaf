@@ -595,6 +595,9 @@ jobs:
         with:
           cache: pnpm
 
+      - name: Show the Node the image brings
+        run: echo "Node $(node --version)"
+
       - name: Install interface dependencies
         run: pnpm install --frozen-lockfile
 
