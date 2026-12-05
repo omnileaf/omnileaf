@@ -157,17 +157,44 @@ pub(crate) struct Run<'a> {
     pub(crate) playwright_args: &'a [String],
 }
 
+enum MountPoint {
+    Checkout,
+    InCheckout(String),
+    Home,
+}
+
+impl MountPoint {
+    fn in_container(&self) -> String {
+        match self {
+            Self::Checkout => CONTAINER_ROOT.to_owned(),
+            Self::InCheckout(relative) => format!("{CONTAINER_ROOT}/{relative}"),
+            Self::Home => CONTAINER_HOME.to_owned(),
+        }
+    }
+
+    fn on_host(&self, root: &Path) -> Option<PathBuf> {
+        match self {
+            Self::InCheckout(relative) => Some(
+                relative
+                    .split('/')
+                    .fold(root.to_path_buf(), |path, part| path.join(part)),
+            ),
+            Self::Checkout | Self::Home => None,
+        }
+    }
+}
+
 struct Mount {
-    host: PathBuf,
-    container: String,
+    source: PathBuf,
+    point: MountPoint,
 }
 
 impl Mount {
     fn arg(&self) -> OsString {
         let mut arg = OsString::from("type=bind,src=");
-        arg.push(&self.host);
+        arg.push(&self.source);
         arg.push(",dst=");
-        arg.push(&self.container);
+        arg.push(self.point.in_container());
         arg
     }
 }
@@ -209,13 +236,13 @@ impl Run<'_> {
     }
 
     pub(crate) fn host_folders(&self) -> Vec<PathBuf> {
-        let mut folders = Vec::new();
-        for package in self.package_folders() {
-            folders.push(self.root.join(&package).join(NODE_MODULES));
-            folders.push(self.module_cache(&package));
-        }
-        folders.push(self.home());
-        folders
+        self.mounts()
+            .into_iter()
+            .flat_map(|mount| {
+                let point = mount.point.on_host(self.root);
+                point.into_iter().chain(std::iter::once(mount.source))
+            })
+            .collect()
     }
 
     fn identity(&self) -> Vec<String> {
@@ -230,16 +257,21 @@ impl Run<'_> {
 
     fn mounts(&self) -> Vec<Mount> {
         let checkout = Mount {
-            host: self.root.to_path_buf(),
-            container: CONTAINER_ROOT.to_owned(),
+            source: self.root.to_path_buf(),
+            point: MountPoint::Checkout,
         };
+        let cache = self.root.join(CACHE);
         let modules = self.package_folders().into_iter().map(|package| Mount {
-            host: self.module_cache(&package),
-            container: container_path(&package),
+            source: cache.join("modules").join(&package).join(NODE_MODULES),
+            point: MountPoint::InCheckout(if package.is_empty() {
+                NODE_MODULES.to_owned()
+            } else {
+                format!("{package}/{NODE_MODULES}")
+            }),
         });
         let home = Mount {
-            host: self.home(),
-            container: CONTAINER_HOME.to_owned(),
+            source: cache.join("home"),
+            point: MountPoint::Home,
         };
         std::iter::once(checkout)
             .chain(modules)
@@ -251,26 +283,6 @@ impl Run<'_> {
         std::iter::once(String::new())
             .chain(self.packages.iter().cloned())
             .collect()
-    }
-
-    fn module_cache(&self, package: &str) -> PathBuf {
-        self.root
-            .join(CACHE)
-            .join("modules")
-            .join(package)
-            .join(NODE_MODULES)
-    }
-
-    fn home(&self) -> PathBuf {
-        self.root.join(CACHE).join("home")
-    }
-}
-
-fn container_path(package: &str) -> String {
-    if package.is_empty() {
-        format!("{CONTAINER_ROOT}/{NODE_MODULES}")
-    } else {
-        format!("{CONTAINER_ROOT}/{package}/{NODE_MODULES}")
     }
 }
 
@@ -342,7 +354,11 @@ pub(crate) fn workspace_packages(workspace_file: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::{ffi::OsString, fs, path::Path};
+    use std::{
+        ffi::OsString,
+        fs,
+        path::{Path, PathBuf},
+    };
 
     use super::*;
     use crate::workspace;
@@ -524,6 +540,7 @@ mod tests {
         assert_eq!(
             folders,
             [
+                root.to_path_buf(),
                 root.join("node_modules"),
                 root.join("target/visual/modules/node_modules"),
                 root.join("app/node_modules"),
@@ -531,6 +548,38 @@ mod tests {
                 root.join("target/visual/home"),
             ]
         );
+    }
+
+    #[test]
+    fn creates_the_source_and_the_checkout_mount_point_of_every_mount() {
+        let image = PinnedImage::parse(IMAGE).unwrap();
+        let packages = ["app".to_owned(), "site".to_owned()];
+        let limits = Limits::resolve(None, None, no_variables);
+        let run = Run {
+            engine: Engine::Docker,
+            image: &image,
+            root: Path::new(ROOT),
+            owner: None,
+            packages: &packages,
+            limits: &limits,
+            baselines: Baselines::Compare,
+            playwright_args: &[],
+        };
+
+        let folders = run.host_folders();
+
+        let mounts = value_after(&texts(&run.args()), "--mount");
+        assert_eq!(mounts.len(), 5);
+        for mount in mounts {
+            let (source, point) = mount
+                .strip_prefix("type=bind,src=")
+                .and_then(|rest| rest.split_once(",dst="))
+                .unwrap();
+            assert!(folders.contains(&PathBuf::from(source)), "{source}");
+            if let Some(relative) = point.strip_prefix("/omnileaf/") {
+                assert!(folders.contains(&Path::new(ROOT).join(relative)), "{point}");
+            }
+        }
     }
 
     #[test]
