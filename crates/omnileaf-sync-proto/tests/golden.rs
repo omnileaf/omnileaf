@@ -38,6 +38,25 @@ fn norm_matches_the_golden_vectors() {
 }
 
 #[derive(Deserialize)]
+struct NormMatches {
+    same: Vec<(String, String)>,
+    apart: Vec<(String, String)>,
+}
+
+#[test]
+fn norm_joins_and_keeps_apart_the_names_the_interface_matches() {
+    let matches: NormMatches =
+        serde_json::from_str(include_str!("golden/norm_matches.json")).unwrap();
+
+    for (one, other) in matches.same {
+        assert_eq!(norm(&one), norm(&other), "{one:?} and {other:?}");
+    }
+    for (one, other) in matches.apart {
+        assert_ne!(norm(&one), norm(&other), "{one:?} and {other:?}");
+    }
+}
+
+#[derive(Deserialize)]
 struct IdVector {
     key: String,
     input: Option<String>,

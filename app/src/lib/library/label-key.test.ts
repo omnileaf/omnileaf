@@ -1,17 +1,16 @@
 import { expect, test } from "vitest";
 
+import matches from "../../../../crates/omnileaf-sync-proto/tests/golden/norm_matches.json";
+
 import { labelKey } from "./label-key.ts";
 
-test("joins spellings that differ by width, case or runs of space", () => {
-  expect(labelKey(" Ｓｅａ \t Shore ")).toBe(labelKey("sea shore"));
+test.each(matches.same)("joins %j and %j as the core does", (one, other) => {
+  expect(labelKey(one)).toBe(labelKey(other));
 });
 
-test("folds letters whose lowercase alone keeps them apart", () => {
-  expect(labelKey("Straße")).toBe(labelKey("STRASSE"));
-  expect(labelKey("STRAẞE")).toBe(labelKey("strasse"));
-  expect(labelKey("λόγοσ")).toBe(labelKey("ΛΌΓΟΣ"));
-});
-
-test("keeps the dotless i apart from the dotted one", () => {
-  expect(labelKey("sınıf")).not.toBe(labelKey("sinif"));
-});
+test.each(matches.apart)(
+  "keeps %j and %j apart as the core does",
+  (one, other) => {
+    expect(labelKey(one)).not.toBe(labelKey(other));
+  },
+);

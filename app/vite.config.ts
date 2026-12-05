@@ -28,6 +28,8 @@ const SLOW_ANDROID_APP_SPECS = "tests/app/**/*.android.slow.e2e.ts";
 const HARNESS_TESTS = "tests/app/**/*.test.ts";
 const NODE_SCRIPT_TESTS = "scripts/**/*.node.test.ts";
 const BRANDING = "../branding";
+const NAME_MATCHES =
+  "../crates/omnileaf-sync-proto/tests/golden/norm_matches.json";
 /** The interface ships inside the app, so no newer version can appear while it runs. */
 const NO_VERSION_POLLING = 0;
 
@@ -74,7 +76,7 @@ export default defineConfig({
     strictPort: true,
     ...phoneAccess,
     watch: { ignored: ["**/src-tauri/**"] },
-    fs: { allow: [BRANDING] },
+    fs: { allow: [BRANDING, NAME_MATCHES] },
   },
   plugins: [
     tailwindcss(),
