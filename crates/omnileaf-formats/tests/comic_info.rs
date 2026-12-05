@@ -57,6 +57,15 @@ fn reads_the_details_of_a_full_comic_info() {
 }
 
 #[test]
+fn reads_each_tag_without_the_whitespace_around_it() {
+    let xml = "<ComicInfo><Tags>Action ,  Action,&#160;Action&#160;,\tRomance\n</Tags></ComicInfo>";
+
+    let info = parse_comic_info(xml.as_bytes()).unwrap();
+
+    assert_eq!(info.tags, ["Action", "Action", "Action", "Romance"]);
+}
+
+#[test]
 fn reads_each_pages_details() {
     let info = parse_comic_info(FULL.as_bytes()).unwrap();
 
