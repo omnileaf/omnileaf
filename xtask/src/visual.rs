@@ -391,10 +391,14 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
     let image = pinned_image(&root)?;
     let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
     let engine = Engine::choose(std::env::var(ENGINE_VARIABLE).ok().as_deref(), is_on_path)?;
+    #[cfg(unix)]
+    let owner = Some(checkout_owner(&root)?);
+    #[cfg(not(unix))]
+    let owner = WINDOWS_CHECKOUT_OWNER;
     let run = Run {
         image: &image,
         root: &root,
-        identity: Identity::choose(engine, checkout_owner(&root)?, docker_is_rootless),
+        identity: Identity::choose(engine, owner, docker_is_rootless),
         packages: &packages,
         limits: &request.limits,
         surfaces: &request.surfaces,
@@ -425,21 +429,19 @@ fn docker_is_rootless() -> bool {
 }
 
 #[cfg(unix)]
-fn checkout_owner(root: &Path) -> anyhow::Result<Option<HostUser>> {
+fn checkout_owner(root: &Path) -> anyhow::Result<HostUser> {
     use std::os::unix::fs::MetadataExt;
 
     let metadata = fs::metadata(root).context("read the checkout's owner")?;
-    Ok(Some(HostUser {
+    Ok(HostUser {
         uid: metadata.uid(),
         gid: metadata.gid(),
-    }))
+    })
 }
 
 /// Docker Desktop on Windows gives files written through a bind mount to the host user whatever the container's user is.
 #[cfg(not(unix))]
-fn checkout_owner(_root: &Path) -> anyhow::Result<Option<HostUser>> {
-    Ok(None)
-}
+const WINDOWS_CHECKOUT_OWNER: Option<HostUser> = None;
 
 pub(crate) fn workspace_packages(workspace_file: &str) -> Vec<String> {
     workspace_file
