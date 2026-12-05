@@ -8,10 +8,6 @@
     reason = "these tests write books with ComicInfo, so the other kinds of book go unused"
 )]
 mod books;
-#[expect(
-    dead_code,
-    reason = "these tests step their own clock, so the fixed one goes unused"
-)]
 mod support;
 
 use std::sync::{
@@ -72,7 +68,7 @@ struct Scanned {
     library: Library,
     router: ResourceRouter,
     clock: SteppedClock,
-    _comics: ScratchFolder,
+    comics: ScratchFolder,
     _home: ScratchFolder,
     _cache: ScratchFolder,
 }
@@ -105,7 +101,7 @@ impl Scanned {
             library,
             router,
             clock,
-            _comics: comics,
+            comics,
             _home: home,
             _cache: cache,
         };
@@ -438,6 +434,99 @@ async fn counts_exactly_the_series_each_hidden_list_shows() {
             .sum::<u32>(),
         hidden.series_count
     );
+}
+
+#[tokio::test]
+async fn counts_each_visible_book_once_in_its_folder() {
+    let scanned = Scanned::read_in_every_series("visible-folder-books").await;
+    let folder = scanned.linked_folder().await;
+    std::fs::copy(
+        scanned.comics.path().join(SHOWN).join("v01.cbz"),
+        scanned.comics.path().join(SHOWN).join("copy.cbz"),
+    )
+    .unwrap();
+    scanned.library.rescan_folder(folder).await.unwrap();
+
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        4
+    );
+    scanned.library.set_screenshot_mode(true);
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(scanned.library.folder_book_count(folder).await.unwrap(), 4);
+
+    scanned.library.set_screenshot_mode(false);
+    scanned
+        .library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            counts_age_ratings: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        scanned
+            .library
+            .folder_visible_book_count(folder)
+            .await
+            .unwrap(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn an_adult_rating_found_in_one_folder_hides_books_in_another() {
+    let shelf = ScratchFolder::new("rated-folder-scan");
+    let first = shelf.path().join("First Shelf");
+    let second = shelf.path().join("Second Shelf");
+    let plain = "<ComicInfo><Series>Sample Shared Series</Series></ComicInfo>";
+    let rated =
+        "<ComicInfo><Series>Sample Shared Series</Series><AgeRating>R18+</AgeRating></ComicInfo>";
+    write_book_with(&first.join("v01.cbz"), 1, Some(plain));
+    write_book_with(&second.join("v02.cbz"), 2, Some(plain));
+    let home = ScratchFolder::new("rated-folder-scan-home");
+    let library = Library::open(home.path().to_path_buf(), support::FixedClock)
+        .await
+        .unwrap();
+    library.add_folder(first).await.unwrap();
+    library.add_folder(second.clone()).await.unwrap();
+    library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            counts_age_ratings: true,
+        })
+        .await
+        .unwrap();
+    let page = library.folders(None).await.unwrap();
+    let first = page
+        .folders
+        .iter()
+        .find(|folder| folder.name == "First Shelf")
+        .unwrap()
+        .id;
+    let rechecked = page
+        .folders
+        .iter()
+        .find(|folder| folder.name == "Second Shelf")
+        .unwrap()
+        .id;
+    assert_eq!(library.folder_visible_book_count(first).await.unwrap(), 1);
+
+    write_book_with(&second.join("v03.cbz"), 3, Some(rated));
+    library.rescan_folder(rechecked).await.unwrap();
+
+    assert_eq!(library.folder_visible_book_count(first).await.unwrap(), 0);
 }
 
 #[tokio::test]

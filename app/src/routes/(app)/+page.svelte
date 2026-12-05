@@ -357,6 +357,7 @@
   );
   let unlinking = $state<LibraryFolder | undefined>();
   let unlinkingBooks = $state<number | undefined>();
+  let sharePickerOpener: HTMLElement | undefined;
   const folderHandlers: MissingFolderActions = {
     showAnyway: ({ folder }) => {
       void commands
@@ -372,8 +373,12 @@
         })
         .then(loadMissingFolders);
     },
-    find: (missing) => {
+    find: (missing, opener) => {
       folderFinder.find(missing);
+      sharePickerOpener =
+        androidPhone.isOn && folderFinder.isChoosingFolder(missing.folder.id)
+          ? opener
+          : undefined;
     },
     unlink: ({ folder }) => {
       unlinking = folder;
@@ -410,6 +415,22 @@
       onSettled: loadMissingFolders,
     },
   );
+
+  function returnFocusFromSharePicker(event: Event): void {
+    const opener = sharePickerOpener;
+    sharePickerOpener = undefined;
+    if (opener === undefined) {
+      return;
+    }
+    event.preventDefault();
+    void tick().then(() => {
+      if (opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      } else {
+        returnFocusFromNotice();
+      }
+    });
+  }
 
   async function signInTo(missing: MissingFolder): Promise<void> {
     const signedIn = await commands.signInToLibraryFolder(missing.folder.id);
@@ -1517,7 +1538,11 @@
   }}
 />
 
-<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+<FindFolderSheet
+  finder={folderFinder}
+  platform={data.appInfo.platform}
+  onCloseAutoFocus={returnFocusFromSharePicker}
+/>
 
 {#if isIosPhone}
   <IosLabelSeriesSheet
@@ -1796,7 +1821,11 @@
       </EmptyState>
     {:else}
       {#each cardedFolders as card (card.folder.id)}
-        <div class="mbs-sm ios:mbs-none">
+        <div
+          class="mbs-sm ios:mbs-none"
+          hidden={androidPhone.isOn &&
+            folderFinder.isChoosingFolder(card.folder.id)}
+        >
           <MissingFolderCard
             missing={card}
             isStillFailing={stillFailing.includes(card.folder.id)}

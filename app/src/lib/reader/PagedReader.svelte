@@ -5,7 +5,7 @@
   import { on } from "svelte/events";
   import { SvelteSet } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -31,6 +31,7 @@
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -560,14 +561,36 @@
     untrack(() => (saysWhereABookOpened(platform) ? pageLine : "")),
   );
 
-  async function markRead(): Promise<void> {
+  const manualReadMarks = new SvelteSet<
+    Parameters<typeof offerLibraryUndo>[2]
+  >();
+  let manualMarking = Promise.resolve(true);
+
+  function markRead(): void {
+    const placed = writeManualRead().then(
+      () => true,
+      (error: unknown) => {
+        reportFailure(error);
+        return false;
+      },
+    );
+    manualMarking = Promise.all([manualMarking, placed]).then(
+      ([earlier, latest]) => earlier && latest,
+    );
+  }
+
+  async function writeManualRead(): Promise<void> {
     const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
       noticeFailureOf(notices, marked.error, m.reader_mark_failed());
       return;
     }
     if (marked.data !== null) {
-      offerLibraryUndo(notices, m.reader_marked_read(), marked.data);
+      const mark = marked.data;
+      manualReadMarks.add(mark);
+      offerLibraryUndo(notices, m.reader_marked_read(), mark, () => {
+        manualReadMarks.delete(mark);
+      });
     }
   }
 
@@ -1359,8 +1382,48 @@
     spread.includes(pageCount - 1) ? pageCount - 1 : turner.shown,
   );
 
+  const openingReading = untrack(() => book.reading);
+  let showedEarlierPage = false;
+
+  function justFinished(): boolean {
+    if (openingReading.state === "read" || pageReached !== pageCount - 1) {
+      return false;
+    }
+    const hadNoPosition =
+      openingReading.state === "notStarted" || openingReading.page === null;
+    return (
+      showedEarlierPage ||
+      (arrival === "opened" && (hadNoPosition || report.hasTurnedPastEnd))
+    );
+  }
+
+  async function savedByReading(): Promise<boolean> {
+    const [reported, manualWritesResolved] = await Promise.all([
+      report.settled,
+      manualMarking,
+    ]);
+    return reported && manualWritesResolved && manualReadMarks.size === 0;
+  }
+
+  onNavigate(({ to, complete, shallow }) => {
+    if (
+      !shallow &&
+      platform === "android" &&
+      book.isInLibrary &&
+      justFinished() &&
+      to?.url.pathname === seriesHref
+    ) {
+      finishedReading.set(complete, {
+        book: book.id,
+        reported: complete.then(savedByReading, () => false),
+      });
+    }
+  });
+
   $effect(() => {
-    report.show(pageReached);
+    const reached = pageReached;
+    showedEarlierPage ||= reached < pageCount - 1;
+    report.show(reached);
   });
 
   $effect(() => {
@@ -1520,9 +1583,7 @@
     {pageNumber}
     {pageCount}
     {platform}
-    onMarkRead={() => {
-      void markRead();
-    }}
+    onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
     }}

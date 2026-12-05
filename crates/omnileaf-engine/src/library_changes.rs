@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use omnileaf_db::store::{Changed, Key};
+use omnileaf_db::store::{Changed, Key, SeriesEditKey};
 use tokio::sync::broadcast::{
     self,
     error::{RecvError, TryRecvError},
@@ -55,6 +55,19 @@ impl LibraryChanges {
     }
 }
 
+#[must_use]
+pub fn changes_folder_count_visibility(changed: &Changed) -> bool {
+    match changed {
+        Changed::Registers { keys, .. } => keys.iter().any(|key| {
+            matches!(
+                key,
+                Key::SeriesEdit(SeriesEditKey::Adult(_)) | Key::Removal(_)
+            )
+        }),
+        Changed::TitleOrder => false,
+    }
+}
+
 fn heard_catalog(written: &Result<CatalogWritten, RecvError>) -> Heard {
     match written {
         Ok(CatalogWritten) | Err(RecvError::Lagged(_)) => Heard::Change,
@@ -95,6 +108,16 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+
+    #[test]
+    fn leaves_folder_counts_alone_when_reading_changes_recount_projections() {
+        let recount = Changed::Registers {
+            keys: BTreeSet::new(),
+            recounted: true,
+        };
+
+        assert!(!changes_folder_count_visibility(&recount));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn wakes_the_library_when_a_removal_arrives_from_another_device() {

@@ -3,7 +3,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 #[cfg(target_os = "android")]
-pub(crate) use android::plugin;
+pub(crate) use android::{plugin, read_screen_reader};
 
 #[cfg(target_os = "macos")]
 const SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy";
@@ -104,8 +104,10 @@ mod android {
     pub(crate) enum AppSettingsError {
         #[error("the app settings plugin is not registered")]
         NotRegistered,
-        #[error("ask Android to show its settings")]
+        #[error("call the Android settings plugin")]
         Open(#[from] PluginInvokeError),
+        #[error("Android took too long to report the screen reader state")]
+        ProbeTimedOut,
     }
 
     pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
@@ -116,6 +118,26 @@ mod android {
                 Ok(())
             })
             .build()
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ScreenReaderStatus {
+        running: bool,
+    }
+
+    pub(crate) async fn read_screen_reader<R: Runtime>(
+        app: &AppHandle<R>,
+    ) -> Result<bool, AppSettingsError> {
+        let plugin = app
+            .try_state::<AppSettingsPlugin<R>>()
+            .ok_or(AppSettingsError::NotRegistered)?;
+        let status: ScreenReaderStatus = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            plugin.0.run_mobile_plugin_async("readScreenReader", ()),
+        )
+        .await
+        .map_err(|_elapsed| AppSettingsError::ProbeTimedOut)??;
+        Ok(status.running)
     }
 
     pub(super) fn open_app_settings<R: Runtime>(

@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import type {
   FolderProblem,
-  MissingFolder,
   SignInOutcome,
 } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
@@ -21,6 +20,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const LIBRARY = sampleSeries(12);
 const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
@@ -30,14 +30,18 @@ const ACTION_EDGE_SHARE = 45;
 const NAS_MANGA = { server: "nas", name: "nas/manga" };
 const GVFS_MANGA = "/run/user/1000/gvfs/smb-share:server=nas,share=manga";
 
-let missing: MissingFolder[] = [];
+type WireMissingFolder = Awaited<
+  ReturnType<FakeBackend["missingLibraryFolders"]>
+>[number];
+
+let missing: WireMissingFolder[] = [];
 let asked: string[] = [];
 
 function missingFolder(
   problem: FolderProblem,
   name: string,
   location: string,
-): MissingFolder {
+): WireMissingFolder {
   return {
     folder: {
       id: FOLDER_ID,
@@ -49,10 +53,10 @@ function missingFolder(
     problem,
     hiddenSeries: 41,
     isShownAnyway: false,
-  } as MissingFolder;
+  };
 }
 
-function backendMissing(folder: MissingFolder): FakeBackend {
+function backendMissing(folder: WireMissingFolder): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
     librarySeries: pagedSeries(() => LIBRARY),
@@ -458,7 +462,7 @@ test.describe("with a network share the system mounts", () => {
 });
 
 function relocatedTo(
-  folder: MissingFolder,
+  folder: WireMissingFolder,
   outcome: "rescanned" | "unreachable",
 ): FakeBackend["relocateLibraryFolder"] {
   return (id) => {
@@ -533,12 +537,20 @@ test.describe("with an Android folder on a network share", () => {
   });
 
   test.describe("drawn as Android's sheet", () => {
-    async function openSheet(page: Page): Promise<Locator> {
+    async function openSheet(
+      page: Page,
+      textSize: "default" | "large" = "default",
+    ): Promise<Locator> {
       test.skip(
         viewportOf(page).width >= MEDIUM_MIN_WIDTH,
         "the bottom sheet is the phone's",
       );
       await page.goto("/");
+      if (textSize === "large") {
+        await page.addStyleTag({
+          content: ":root { --text-scale: 2 !important; }",
+        });
+      }
       await notice(page, "Omnileaf can’t open Manga")
         .getByRole("button", { name: "Choose it again" })
         .click();
@@ -547,6 +559,147 @@ test.describe("with an Android folder on a network share", () => {
       await settle(sheet);
       return sheet;
     }
+
+    test("hides the originating notice behind the sheet and restores its action on cancel", async ({
+      page,
+    }) => {
+      test.skip(
+        viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+        "the bottom sheet is the phone's",
+      );
+      const other = missingFolder(
+        { kind: "missing" },
+        "Comics",
+        "/media/Comics",
+      );
+      missing = [
+        folder,
+        {
+          ...other,
+          folder: {
+            ...other.folder,
+            id: "5a4d1e00-0000-4000-8002-000000000003",
+          },
+        },
+      ];
+      await page.goto("/");
+      const card = page.locator("[data-slot=alert]").filter({
+        hasText: "Omnileaf can’t open Manga",
+      });
+      const choose = card.getByRole("button", { name: "Choose it again" });
+      await choose.focus();
+      await choose.press("Enter");
+
+      const sheet = page.getByRole("dialog", { name: "Choose Manga again" });
+      await expect(sheet).toBeVisible();
+      await expect(card).toBeHidden();
+      await expect(
+        page
+          .locator("[data-slot=alert]")
+          .filter({ hasText: "Comics isn’t there" }),
+      ).toBeVisible();
+
+      await sheet.getByRole("button", { name: "Not now" }).click();
+
+      await expect(sheet).toBeHidden();
+      await expect(card).toBeVisible();
+      await expect(choose).toBeFocused();
+      expect(asked).toEqual([]);
+    });
+
+    for (const action of ["Continue", "Not now"] as const) {
+      test(`keeps ${action} tappable on a short phone at 200% text`, async ({
+        page,
+        hasTouch,
+      }) => {
+        test.skip(!hasTouch, "a phone has a touch screen");
+        await page.setViewportSize({ width: 320, height: 460 });
+        const sheet = await openSheet(page, "large");
+
+        const button = sheet.getByRole("button", { name: action });
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const box = await boxOf(button);
+        await page.touchscreen.tap(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+
+        await expect(sheet).toBeHidden();
+        expect(asked).toEqual(
+          action === "Continue" ? [`relocate ${FOLDER_ID}`] : [],
+        );
+      });
+    }
+
+    test("dismisses the picker when swiping down from the title at normal text size", async ({
+      page,
+      browserName,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, "a phone has a touch screen");
+      test.skip(browserName !== "chromium", "trusted touch swipe requires CDP");
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = await openSheet(page);
+      const title = await boxOf(sheet.getByRole("heading"));
+
+      const finger = await devToolsFinger(
+        page,
+        { x: title.x + title.width / 2, y: title.y + title.height / 2 },
+        { steps: 8 },
+      );
+      await finger.to(0, 180);
+      await finger.release();
+
+      await expect(sheet).toBeHidden();
+      await expect(
+        notice(page, "Omnileaf can’t open Manga").getByRole("button", {
+          name: "Choose it again",
+        }),
+      ).toBeFocused();
+      expect(asked).toEqual([]);
+    });
+
+    test("scrolls the picker instructions by touch without moving the actions", async ({
+      page,
+      browserName,
+      hasTouch,
+    }) => {
+      test.skip(!hasTouch, "a phone has a touch screen");
+      test.skip(browserName !== "chromium", "trusted touch swipe requires CDP");
+      await page.setViewportSize({ width: 390, height: 844 });
+      const sheet = await openSheet(page);
+      await page.setViewportSize({ width: 320, height: 460 });
+      const textScale = await page.addStyleTag({
+        content: ":root { --text-scale: 2 !important; }",
+      });
+      const instructions = sheet.getByRole("region", {
+        name: "Choose Manga again",
+      });
+      await expect(instructions).toHaveCSS("touch-action", "pan-y");
+
+      const title = sheet.getByRole("heading");
+      const go = sheet.getByRole("button", { name: "Continue" });
+      const titleY = (await boxOf(title)).y;
+      const footerY = (await boxOf(go)).y;
+      const finger = await devToolsFinger(
+        page,
+        { x: 160, y: footerY - 24 },
+        { steps: 8 },
+      );
+      await finger.to(0, -120);
+      await finger.release();
+
+      await expect
+        .poll(async () => (await boxOf(title)).y)
+        .toBeLessThan(titleY - 40);
+      expect((await boxOf(go)).y).toBe(footerY);
+
+      await textScale.evaluate((style) => {
+        style.parentNode?.removeChild(style);
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(instructions).toHaveCSS("touch-action", "none");
+    });
 
     test("sets the title at title large with no badge and the lead under it at 14px", async ({
       page,

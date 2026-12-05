@@ -1256,6 +1256,9 @@ export function sampleBackend(
       });
     }
     removedBooks.clear();
+    if (restored.length > 0) {
+      events.emit("folder-count-visibility-changed", null);
+    }
     return { series: restoredSeries, books: restored.length };
   }
 
@@ -1715,7 +1718,12 @@ export function sampleBackend(
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
-      detailEdits.set(seriesWith(id).number, edits);
+      const series = seriesWith(id);
+      const wasAdult = isAdult(series);
+      detailEdits.set(series.number, edits);
+      if (wasAdult !== isAdult(series)) {
+        events.emit("folder-count-visibility-changed", null);
+      }
       events.emit("library-changed", null);
       return null;
     },
@@ -2511,6 +2519,7 @@ export function sampleBackend(
     libraryAdultContent: () => adultContent,
     setLibraryAdultContent: (chosen) => {
       adultContent = chosen;
+      events.emit("folder-count-visibility-changed", null);
       return null;
     },
     libraryView: () => view,
@@ -2565,6 +2574,7 @@ export function sampleBackend(
       }
       if (doomed.size > 0) {
         events.emit("library-changed", null);
+        events.emit("folder-count-visibility-changed", null);
       }
       return {
         removedSeries: heldSeries.size,
@@ -2573,11 +2583,25 @@ export function sampleBackend(
       };
     },
     libraryFolderBookCount: () => bookCount(library),
+    libraryFolderVisibleBookCount: (id) =>
+      bookCount(
+        library.filter((series) => {
+          const folder =
+            scenario.missing !== "none" &&
+            MISSING_FOLDER_SERIES.has(series.number)
+              ? MISSING_FOLDER_ID
+              : LIBRARY_FOLDER_ID;
+          return folder === id && (!hidesAdult() || !isAdult(series));
+        }),
+      ),
     rescanLibraryFolder: (id, kept) =>
       scans.rescan(id, kept, () =>
         Promise.resolve({
-          id: LIBRARY_FOLDER_ID,
-          name: LIBRARY_FOLDER_NAME,
+          id,
+          name:
+            id === MISSING_FOLDER_ID && scenario.missing !== "none"
+              ? MISSING_FOLDERS[scenario.missing].name
+              : LIBRARY_FOLDER_NAME,
           outcome: {
             kind: "rescanned",
             added: 0,

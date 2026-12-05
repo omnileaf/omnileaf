@@ -78,7 +78,7 @@ class Library {
             return Promise.resolve({ ...RESCANNED, id });
           }),
       commands.removeBooksOfEmptiedFolder,
-      (id) => this.folders.withId(id),
+      () => this.folders.list,
     );
     stopFollowing = followFolderScans(this.#scans, [this.rescans]);
     mockIPC((command) => {

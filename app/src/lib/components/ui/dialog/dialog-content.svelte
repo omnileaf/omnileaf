@@ -12,11 +12,13 @@
     ref = $bindable(null),
     class: className,
     overlayClass,
+    holdsBackHistory = true,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
     children: Snippet;
     overlayClass?: string | undefined;
+    holdsBackHistory?: boolean | undefined;
   } = $props();
 </script>
 
@@ -26,7 +28,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
-    {@attach closesOnBack}
+    {@attach holdsBackHistory ? closesOnBack : undefined}
     class={cn("fixed z-dialog", className)}
     {...restProps}
   >

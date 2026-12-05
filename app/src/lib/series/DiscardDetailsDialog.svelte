@@ -16,6 +16,7 @@
     series,
     changed,
     coverUrl,
+    holdsBackHistory,
     onDiscard,
     onKeepEditing,
   }: {
@@ -23,6 +24,7 @@
     series: EditedSeries;
     changed: readonly ChangedField[];
     coverUrl: CoverUrl;
+    holdsBackHistory?: boolean | undefined;
     onDiscard: () => void;
     onKeepEditing: () => void;
   } = $props();
@@ -32,6 +34,7 @@
 
 <ConfirmDialog
   {isOpen}
+  {holdsBackHistory}
   icon={Eraser}
   title={m.edit_details_discard_title()}
   confirmLabel={m.edit_details_discard()}

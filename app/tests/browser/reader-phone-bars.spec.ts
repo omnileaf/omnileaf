@@ -255,8 +255,17 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       "data-icon",
       platform === "ios" ? "chevron-left" : "arrow-left",
     );
-    const side = platform === "ios" ? IOS_BAR_BUTTON_PX : ANDROID_TARGET_PX;
+    const side = platform === "ios" ? IOS_BAR_BUTTON_PX : ANDROID_BUTTON_PX;
     expect([box.width, box.height]).toEqual([side, side]);
+    if (platform === "android") {
+      expect(await targetOf(back)).toEqual({
+        width: ANDROID_TARGET_PX,
+        height: ANDROID_TARGET_PX,
+      });
+      const padding = (ANDROID_TARGET_PX - ANDROID_BUTTON_PX) / 2;
+      await page.touchscreen.tap(box.x - padding + 1, box.y + box.height / 2);
+      await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
+    }
   });
 
   test("floats the iPhone's title between the back circle and one glass capsule of actions", async ({

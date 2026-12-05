@@ -27,8 +27,9 @@ use omnileaf_db::{
         remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
         series_count, series_file_details, series_numberings, series_overview, series_page,
         series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, store_page_dimensions, unread_books, up_next, writer_series_count,
-        writer_series_page, writerless_series_count, writerless_series_page, writers,
+        show_root_while_missing, store_page_dimensions, unread_books, up_next,
+        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
+        writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -770,6 +771,20 @@ impl Library {
             .store
             .database()
             .read(move |connection| root_book_count(connection, id.0))
+            .await?)
+    }
+
+    pub async fn folder_visible_book_count(&self, id: FolderId) -> Result<u32, LibraryError> {
+        let adult_seen = self.adult_seen();
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| {
+                let hiding = adult_seen
+                    .view(connection)?
+                    .hiding_every_hidden_adult_series();
+                visible_root_book_count(connection, id.0, hiding)
+            })
             .await?)
     }
 
@@ -2508,6 +2523,11 @@ impl Library {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Changed> {
         self.store.subscribe()
+    }
+
+    #[must_use]
+    pub fn subscribe_to_profile_changes(&self) -> watch::Receiver<()> {
+        self.store.subscribe_to_profile_changes()
     }
 
     #[must_use]

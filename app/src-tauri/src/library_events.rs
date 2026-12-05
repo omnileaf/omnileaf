@@ -1,12 +1,21 @@
-use omnileaf_engine::{BookId, FolderScanState, FolderScans, Library, LibraryChanges, SeriesId};
+use omnileaf_engine::{
+    BookId, Changed, FolderScanState, FolderScans, Library, LibraryChanges, SeriesId,
+    changes_folder_count_visibility,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, async_runtime::JoinHandle};
 use tauri_specta::Event;
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::{
+    broadcast::{self, error::RecvError},
+    watch,
+};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Type, Event)]
 pub(crate) struct LibraryChanged;
+
+#[derive(Clone, Serialize, Type, Event)]
+pub(crate) struct FolderCountVisibilityChanged;
 
 #[derive(Clone, Debug, Serialize, Type, Event)]
 #[serde(transparent)]
@@ -32,6 +41,7 @@ pub(crate) struct LibraryChangesForwarding {
     _changes: JoinHandle<()>,
     _saves: JoinHandle<()>,
     _scans: JoinHandle<()>,
+    _count_visibility: JoinHandle<()>,
 }
 
 impl LibraryChangesForwarding {
@@ -39,11 +49,47 @@ impl LibraryChangesForwarding {
         let changes = library.changes();
         let saves = library.reading_saved();
         let scans = library.folder_scans().clone();
+        let visibility = library.subscribe();
+        let profiles = library.subscribe_to_profile_changes();
         Self {
             _changes: tauri::async_runtime::spawn(forward(app.clone(), changes)),
             _saves: tauri::async_runtime::spawn(forward_saves(app.clone(), saves)),
-            _scans: tauri::async_runtime::spawn(forward_scans(app, scans)),
+            _scans: tauri::async_runtime::spawn(forward_scans(app.clone(), scans)),
+            _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
+                app, visibility, profiles,
+            )),
         }
+    }
+}
+
+async fn forward_count_visibility(
+    app: AppHandle,
+    mut updates: broadcast::Receiver<Changed>,
+    mut profiles: watch::Receiver<()>,
+) {
+    loop {
+        let should_refresh = tokio::select! {
+            received = updates.recv() => match received {
+                Ok(change) => changes_folder_count_visibility(&change),
+                Err(RecvError::Lagged(_)) => true,
+                Err(RecvError::Closed) => return,
+            },
+            switched = profiles.changed() => {
+                if switched.is_err() {
+                    return;
+                }
+                true
+            }
+        };
+        if should_refresh {
+            tell_folder_count_visibility(&app);
+        }
+    }
+}
+
+pub(crate) fn tell_folder_count_visibility(app: &AppHandle) {
+    if let Err(error) = FolderCountVisibilityChanged.emit(app) {
+        tracing::warn!(%error, "tell the interface which folder books are visible");
     }
 }
 
