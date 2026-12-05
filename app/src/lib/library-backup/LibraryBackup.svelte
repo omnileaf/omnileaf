@@ -1,6 +1,6 @@
 <script lang="ts">
   import { TriangleAlert } from "@lucide/svelte";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { commands, type PendingLibraryBackup } from "#lib/ipc/bindings.ts";
@@ -10,7 +10,13 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
-  import { backupOperation } from "./backup-operation.svelte.ts";
+  import {
+    type BackupAction,
+    backupOperation,
+    forgetRestoredBackup,
+    showBackupNotice,
+    withdrawBackupNotice,
+  } from "./backup-operation.svelte.ts";
   import {
     chooseFailedNotice,
     exportedNotice,
@@ -30,13 +36,21 @@
 
   const notices = getNotices();
   const screenshot = getScreenshotMode();
+  const restoredId = $props.id();
   let chosen: PendingLibraryBackup | null = $state(null);
-  let isRestoring = $state(false);
   let closed = false;
   let selection = 0;
   let restoreButton: HTMLButtonElement | null = $state(null);
+  let linkButton: HTMLButtonElement | null = $state(null);
 
-  const isUnavailable = $derived(backupOperation.busy || screenshot.isOn);
+  const isUnavailable = $derived(
+    backupOperation.running !== undefined || screenshot.isOn,
+  );
+  const isRestoring = $derived(backupOperation.running === "restore");
+
+  function looksUnavailable(action: BackupAction): boolean {
+    return isUnavailable && backupOperation.running !== action;
+  }
 
   async function discard(ticket: string): Promise<void> {
     await commands.discardLibraryBackupRestore(ticket).catch(() => undefined);
@@ -52,29 +66,34 @@
     }
   }
 
+  function begin(action: BackupAction): boolean {
+    if (isUnavailable) return false;
+    withdrawBackupNotice(notices);
+    backupOperation.running = action;
+    return true;
+  }
+
   async function exportBackup(): Promise<void> {
-    if (isUnavailable) return;
-    backupOperation.busy = true;
+    if (!begin("export")) return;
     try {
       const result = await commands.exportLibraryBackup();
       if (result.status === "error") {
-        notices.show(exportFailedNotice());
+        showBackupNotice(notices, exportFailedNotice());
       } else if (result.data) {
-        notices.show(exportedNotice());
+        showBackupNotice(notices, exportedNotice());
       }
     } finally {
-      backupOperation.busy = false;
+      backupOperation.running = undefined;
     }
   }
 
   async function chooseBackup(): Promise<void> {
-    if (isUnavailable) return;
-    backupOperation.busy = true;
+    if (!begin("choose")) return;
     const revision = selection;
     try {
       const result = await commands.chooseLibraryBackup();
       if (result.status === "error") {
-        notices.show(chooseFailedNotice(result.error));
+        showBackupNotice(notices, chooseFailedNotice(result.error));
       } else if (result.data !== null) {
         if (!closed && !screenshot.isOn && revision === selection) {
           chosen = result.data;
@@ -83,39 +102,46 @@
         }
       }
     } finally {
-      backupOperation.busy = false;
+      backupOperation.running = undefined;
     }
   }
 
   async function restoreBackup(): Promise<void> {
     const ticket = chosen?.ticket;
     if (ticket === undefined || isRestoring) return;
-    isRestoring = true;
-    backupOperation.busy = true;
+    withdrawBackupNotice(notices);
+    backupOperation.running = "restore";
+    let restored = false;
     try {
       const result = await commands.confirmLibraryBackupRestore(ticket);
       if (result.status === "error") {
         await discard(ticket);
-        notices.show(restoreFailedNotice(result.error));
+        showBackupNotice(notices, restoreFailedNotice(result.error));
       } else {
         backupOperation.restored = true;
+        restored = true;
         onRestored();
       }
     } finally {
-      backupOperation.busy = false;
-      isRestoring = false;
+      backupOperation.running = undefined;
       chosen = null;
+    }
+    if (restored && !closed) {
+      await tick();
+      linkButton?.focus();
     }
   }
 
   function relink(): void {
-    backupOperation.restored = false;
+    forgetRestoredBackup();
     onRelink();
   }
 
   function returnFocus(event: Event): void {
     event.preventDefault();
-    restoreButton?.focus();
+    if (!backupOperation.restored) {
+      restoreButton?.focus();
+    }
   }
 
   $effect(() => {
@@ -133,17 +159,19 @@
     <p class="text-body text-muted">{m.library_backup_screenshot_mode()}</p>
   {:else}
     {#if backupOperation.restored}
-      <p class="text-body">{m.library_backup_restored()}</p>
+      <p id={restoredId} class="text-body">{m.library_backup_restored()}</p>
     {:else}
       <p class="text-body">{m.library_backup_scope()}</p>
       <p class="text-body text-muted">{m.library_backup_exclusions()}</p>
     {/if}
-    <div class="flex flex-wrap gap-sm">
+    <div class="grid grid-cols-2 gap-sm">
       {#if backupOperation.restored}
         <Button
+          bind:ref={linkButton}
           type="button"
-          class={WRAPPING_ACTION}
+          class={[WRAPPING_ACTION, "col-span-2"]}
           variant="primary"
+          aria-describedby={restoredId}
           onclick={relink}
         >
           {m.library_backup_relink()}
@@ -154,7 +182,8 @@
           type="button"
           class={WRAPPING_ACTION}
           variant={backupOperation.restored ? "outline" : "primary"}
-          aria-disabled={isUnavailable}
+          disabled={looksUnavailable("export")}
+          aria-disabled={isUnavailable || undefined}
           onClickPromise={exportBackup}
         >
           {m.library_backup_export()}
@@ -163,9 +192,10 @@
       <Button
         bind:ref={restoreButton}
         type="button"
-        class={WRAPPING_ACTION}
+        class={[WRAPPING_ACTION, fresh && "col-span-2"]}
         variant={fresh && !backupOperation.restored ? "primary" : "outline"}
-        aria-disabled={isUnavailable}
+        disabled={looksUnavailable("choose")}
+        aria-disabled={isUnavailable || undefined}
         onClickPromise={chooseBackup}
       >
         {m.library_backup_choose()}
@@ -181,6 +211,7 @@
   confirmLabel={m.library_backup_confirm()}
   cancelLabel={m.library_cancel()}
   isBusy={isRestoring}
+  holdsWhileBusy
   onConfirm={() => {
     void restoreBackup();
   }}
