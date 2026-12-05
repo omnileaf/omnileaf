@@ -1,6 +1,6 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { CommandFailure } from "./fake-backend.ts";
+import { CommandFailure, fakeProtocolRoute } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -435,6 +435,58 @@ test.describe(
       expect(shelf.marked[0]?.mark).toBe("read");
       expect(shelf.marked[0]?.books).toHaveLength(2);
       await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    });
+  },
+);
+
+const PICTURED_COVER = "thumb/v1/0190a3e4-0000-8000-8000-000000000001/1/1";
+const PICTURED_ART = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#1f6f8b"/></svg>`;
+const PICKED_PICTURE_OPACITY = "0.76";
+
+test.describe(
+  "picking a series' cover with a picture on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        seriesOverview: (id) => shelf.backend().seriesOverview(id),
+        seriesBooks: async (id, listing, after) => {
+          const listed = await shelf.backend().seriesBooks(id, listing, after);
+          return {
+            ...listed,
+            books: listed.books.map((book, index) =>
+              index === 0 ? { ...book, cover: PICTURED_COVER } : book,
+            ),
+          };
+        },
+      },
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's chosen cover");
+      await page.route(fakeProtocolRoute("omni"), (route) =>
+        route.fulfill({ contentType: "image/svg+xml", body: PICTURED_ART }),
+      );
+    });
+
+    test("dims the held cover's picture over the accent, with no ground of its own", async ({
+      page,
+    }) => {
+      await holdFirstCover(page);
+      await expect(pickBox(page, "Volume 1")).toBeChecked();
+      const coverBox = cover(page, 0)
+        .locator("[data-pickable-link] > span")
+        .first();
+      const picture = coverBox.locator("img");
+
+      await expect
+        .poll(() =>
+          picture.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await expect(picture).toHaveCSS("opacity", PICKED_PICTURE_OPACITY);
+      await expect(coverBox).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
   },
 );
