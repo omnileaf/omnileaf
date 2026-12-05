@@ -1,7 +1,22 @@
+import type { Platform } from "../../../src/lib/ipc/bindings.ts";
+
+export const ROUTE_PLATFORMS = [
+  "ios",
+  "android",
+  "windows",
+] as const satisfies readonly Platform[];
+
+export type RoutePlatform = (typeof ROUTE_PLATFORMS)[number];
+
 export interface ShotRoute {
   readonly baseline: string;
   readonly route: string | null;
   readonly heading: string;
+  readonly headingOn?: Partial<Record<RoutePlatform, string>>;
+  readonly shownOn?: {
+    readonly platforms: readonly RoutePlatform[];
+    readonly reason: string;
+  };
 }
 
 export interface UnshotRoute {
@@ -48,7 +63,12 @@ export const SHOT_ROUTES = [
     heading: "Welcome to Omnileaf",
   },
   { baseline: "missing-page", route: null, heading: MISSING_PAGE_HEADING },
-  { baseline: "settings", route: "/(app)/settings", heading: "Settings" },
+  {
+    baseline: "settings",
+    route: "/(app)/settings",
+    heading: "Settings",
+    headingOn: { windows: "General" },
+  },
   {
     baseline: "settings-library",
     route: "/(app)/settings/library",
@@ -168,6 +188,10 @@ export const SHOT_ROUTES = [
     baseline: "settings-privacy-app-lock",
     route: "/(app)/settings/privacy/app-lock",
     heading: "App lock",
+    shownOn: {
+      platforms: ["android"],
+      reason: "the app lock is offered on Android only",
+    },
   },
   {
     baseline: "settings-privacy-permissions",
@@ -180,6 +204,25 @@ export const SHOT_ROUTES = [
     heading: "Screenshot mode",
   },
 ] as const satisfies readonly ShotRoute[];
+
+export function isRoutePlatform(
+  platform: Platform | undefined,
+): platform is RoutePlatform {
+  return ROUTE_PLATFORMS.some((drawn) => drawn === platform);
+}
+
+export function headingOn(shot: ShotRoute, platform: RoutePlatform): string {
+  return shot.headingOn?.[platform] ?? shot.heading;
+}
+
+export function leftOutOn(
+  shot: ShotRoute,
+  platform: RoutePlatform,
+): string | undefined {
+  return shot.shownOn === undefined || shot.shownOn.platforms.includes(platform)
+    ? undefined
+    : shot.shownOn.reason;
+}
 
 export type Baseline = (typeof SHOT_ROUTES)[number]["baseline"];
 

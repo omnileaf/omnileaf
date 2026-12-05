@@ -14,7 +14,7 @@ import {
   serveSampleArt,
   visit,
 } from "../../browser/screens.ts";
-import type { Platform, WhatsNew } from "../../../src/lib/ipc/bindings.ts";
+import type { WhatsNew } from "../../../src/lib/ipc/bindings.ts";
 import { failUnlessServing } from "../pinned-container.ts";
 import {
   finishMovingWhileHeld,
@@ -26,6 +26,9 @@ import {
 import { backendAtFixedTime } from "./backend-at-fixed-time.ts";
 import {
   type Baseline,
+  headingOn,
+  isRoutePlatform,
+  leftOutOn,
   MISSING_PAGE_HEADING,
   SHOT_ROUTES,
 } from "./route-table.ts";
@@ -38,7 +41,6 @@ import {
 interface RouteState {
   readonly screen: Screen;
   readonly reach?: (page: Page) => Promise<void>;
-  readonly onlyOn?: { readonly platform: Platform; readonly reason: string };
 }
 
 const THEMES = ["light", "dark"] as const;
@@ -197,13 +199,7 @@ const ROUTE_STATES = {
   "settings-about-report": swept("problem report"),
   "settings-about-reports": swept("your reports with two kept"),
   "settings-privacy": swept("privacy settings"),
-  "settings-privacy-app-lock": {
-    ...sampleRoute("/settings/privacy/app-lock"),
-    onlyOn: {
-      platform: "android",
-      reason: "the app lock is offered on Android only",
-    },
-  },
+  "settings-privacy-app-lock": sampleRoute("/settings/privacy/app-lock"),
   "settings-privacy-permissions": swept("permissions"),
   "settings-privacy-screenshot-mode": swept("screenshot mode settings"),
 } as const satisfies Record<Baseline, RouteState>;
@@ -216,16 +212,18 @@ for (const theme of THEMES) {
   test.describe(`in the ${theme} theme`, () => {
     test.use({ colorScheme: theme });
 
-    for (const { baseline, heading } of SHOT_ROUTES) {
-      const { screen, reach, onlyOn }: RouteState = ROUTE_STATES[baseline];
+    for (const shot of SHOT_ROUTES) {
+      const { baseline } = shot;
+      const { screen, reach }: RouteState = ROUTE_STATES[baseline];
       test(`draws ${baseline}`, async ({ browser, platform }) => {
-        if (platform === undefined) {
-          throw new Error("a route project names the platform it draws");
+        if (!isRoutePlatform(platform)) {
+          throw new Error(
+            `a route project draws one of the route table's platforms, not ${String(platform)}`,
+          );
         }
-        test.skip(
-          onlyOn !== undefined && onlyOn.platform !== platform,
-          onlyOn?.reason,
-        );
+        const reason = leftOutOn(shot, platform);
+        test.skip(reason !== undefined, reason);
+        const heading = headingOn(shot, platform);
         const context = await browser.newContext();
         try {
           const page = await openFakeApp(
