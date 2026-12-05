@@ -27,8 +27,9 @@ use omnileaf_db::{
         remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
         series_count, series_file_details, series_numberings, series_overview, series_page,
         series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, store_page_dimensions, unread_books, up_next, writer_series_count,
-        writer_series_page, writerless_series_count, writerless_series_page, writers,
+        show_root_while_missing, store_page_dimensions, unread_books, up_next,
+        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
+        writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -94,6 +95,7 @@ use crate::{
     scan::{find_books_in, scan, walk},
     scan_target::Target,
     series_details::shown_details,
+    series_overview::SeriesDetailSources,
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -775,6 +777,20 @@ impl Library {
             .await?)
     }
 
+    pub async fn folder_visible_book_count(&self, id: FolderId) -> Result<u32, LibraryError> {
+        let adult_seen = self.adult_seen();
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| {
+                let hiding = adult_seen
+                    .view(connection)?
+                    .hiding_every_hidden_adult_series();
+                visible_root_book_count(connection, id.0, hiding)
+            })
+            .await?)
+    }
+
     pub async fn filter_choices(&self) -> Result<LibraryFilterChoices, LibraryError> {
         let adult_seen = self.adult_seen();
         let pace_seen = self.pace_seen();
@@ -1008,17 +1024,17 @@ impl Library {
                 let Some(overview) = series_overview(connection, series)? else {
                     return Ok(None);
                 };
-                let mut details = shown_details(
-                    series_file_details(connection, series)?,
-                    series_people(connection, series)?,
-                    &series_edits(connection, series)?,
-                );
+                let files = series_file_details(connection, series)?;
+                let edits = series_edits(connection, series)?;
+                let sources = SeriesDetailSources::of(&overview, &files, &edits);
+                let mut details = shown_details(files, series_people(connection, series)?, &edits);
                 details.tags =
                     omnileaf_db::catalog::merge_series_tags(connection, series, details.tags)?;
                 Ok(Some((
                     overview,
                     up_next(connection, series)?,
                     details,
+                    sources,
                     series_numberings(connection, series)?,
                     series_volumes_read(connection, series)?,
                     series_sections_read(connection, series)?,
@@ -1026,11 +1042,11 @@ impl Library {
                 )))
             })
             .await?;
-        let (overview, up_next, details, placed, read, sections_read, related) =
+        let (overview, up_next, details, sources, placed, read, sections_read, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
         Ok(
             SeriesOverview::new(overview, up_next, self.seconds_per_page().await?)
-                .described_by(details)
+                .described_by(details, sources)
                 .numbered_by(&placed)
                 .with_volumes_read(read)
                 .with_sections_read(&sections_read)
@@ -2515,6 +2531,11 @@ impl Library {
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<Changed> {
         self.store.subscribe()
+    }
+
+    #[must_use]
+    pub fn subscribe_to_profile_changes(&self) -> watch::Receiver<()> {
+        self.store.subscribe_to_profile_changes()
     }
 
     #[must_use]

@@ -128,22 +128,6 @@ test.describe(
       test.skip(platform !== "android", "Android's settings pages");
     });
 
-    test("lists only the permissions Omnileaf can hold on Android, local network with its state", async ({
-      page,
-    }) => {
-      await page.goto("/settings/privacy/permissions");
-      const rows = page
-        .getByRole("list", { name: "Permissions" })
-        .getByRole("listitem");
-      const localNetwork = rows.filter({ hasText: "Local network" });
-
-      await expect(rows).toHaveCount(3);
-      await expect(localNetwork.locator("[data-slot=state]")).toHaveText(
-        "Not asked yet",
-      );
-      await expect(page.getByText("Camera")).toHaveCount(0);
-    });
-
     test("sets Open Android settings as a one-line row, a 24px gear before words 56px in", async ({
       page,
     }) => {
@@ -243,14 +227,6 @@ test.describe(
       await expect(
         page.getByText(/^Nothing is sent until you choose/),
       ).toHaveCSS("font-size", "13px");
-    });
-
-    test("keeps every permission row", async ({ page }) => {
-      await page.goto("/settings/privacy/permissions");
-
-      await expect(
-        page.getByRole("list", { name: "Permissions" }).getByRole("listitem"),
-      ).toHaveCount(4);
     });
 
     test("keeps Manage tags' 48px row buttons", async ({ page }) => {

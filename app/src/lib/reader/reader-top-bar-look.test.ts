@@ -13,7 +13,8 @@ const PHONE = { width: 400, height: 800 };
 const CHEVRON_PX = 16;
 const SERIES = "Sample Series";
 const BAR_EDGE = 4;
-const BACK_TARGET = 48;
+const BACK_FACE = 40;
+const BACK_HIT_OUTSET = 4;
 const ACTION_GAP = 8;
 
 async function openBar(platform: Platform): Promise<void> {
@@ -98,18 +99,31 @@ function boxNamed(role: "link" | "button", name: string): DOMRect {
   return element.getBoundingClientRect();
 }
 
-test("leads Android's top bar with its 48 back target 4 in, in the strong ink, the title straight after it", async () => {
+test("leads Android's top bar with a 40px back face inside a 48px target, followed by the title", async () => {
   await openBar("android");
   const back = boxNamed("link", "Back to Sample Series");
   const backLink = page
     .getByRole("link", { name: "Back to Sample Series" })
     .element();
 
-  expect([back.left, back.width]).toEqual([BAR_EDGE, BACK_TARGET]);
+  expect([back.left, back.width, back.height]).toEqual([
+    BAR_EDGE + BACK_HIT_OUTSET,
+    BACK_FACE,
+    BACK_FACE,
+  ]);
+  const midY = back.top + back.height / 2;
+  expect(backLink.contains(document.elementFromPoint(BAR_EDGE, midY))).toBe(
+    true,
+  );
+  expect(backLink.contains(document.elementFromPoint(BAR_EDGE - 1, midY))).toBe(
+    false,
+  );
   expect(getComputedStyle(backLink).color).toBe(
     getComputedStyle(textOf(SERIES)).color,
   );
-  expect(jumpTrigger().getBoundingClientRect().left).toBe(back.right);
+  expect(jumpTrigger().getBoundingClientRect().left).toBe(
+    back.right + BACK_HIT_OUTSET,
+  );
 });
 
 test("runs Android's title up to the actions, which sit 8 apart and 4 from the end", async () => {

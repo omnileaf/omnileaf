@@ -2230,6 +2230,22 @@
       }
     }
   ],
+  "series_book_just_read": "Just read",
+  "series_book_read_just_now": "Read just now",
+  "series_book_read_just_now_pages": [
+    {
+      "declarations": [
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "Read just now · {formattedPages} page",
+        "pagesPlural=other": "Read just now · {formattedPages} pages"
+      }
+    }
+  ],
   "series_book_unread_pages": [
     {
       "declarations": [
@@ -2462,6 +2478,35 @@
   "series_detail_title": "Title",
   "series_detail_by": "By",
   "series_detail_format": "Format",
+  "series_detail_more_ranges": [
+    {
+      "declarations": [
+        "input ranges",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{ranges}, plus {formattedCount} more range",
+        "countPlural=other": "{ranges}, plus {formattedCount} more ranges"
+      }
+    }
+  ],
+  "series_detail_missing_volumes": "{missing} not in the folder",
+  "series_detail_volumes_with_missing": "{present} · {missing} not in the folder",
+  "series_detail_chapters_after_volume": [
+    {
+      "declarations": [
+        "input chapters",
+        "input volume",
+        "local formattedVolume = volume: number"
+      ],
+      "match": {
+        "*": "{chapters}, after Volume {formattedVolume}"
+      }
+    }
+  ],
   "series_detail_year": "Year",
   "series_detail_from_folder_name": "From the folder name",
   "series_detail_from_file_names": "From the file names",

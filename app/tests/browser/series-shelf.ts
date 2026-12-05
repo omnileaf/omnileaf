@@ -142,6 +142,15 @@ export class FakeShelf {
     return book;
   }
 
+  finishReading(id: string): boolean {
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book === undefined || book.reading.state === "read") {
+      return false;
+    }
+    book.reading = { state: "read" };
+    return true;
+  }
+
   backend(): FakeBackend {
     return {
       ...DEFAULT_BACKEND,

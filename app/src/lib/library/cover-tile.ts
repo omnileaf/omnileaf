@@ -112,24 +112,25 @@ const SHEET =
 
 const LINUX_STACK: CoverStackLook = {
   room: "pbs-cover-stack-room",
-  farSheet: `${SHEET} inset-x-cover-sheet-far inset-bs-none bg-cover-sheet-far`,
-  nearSheet: `${SHEET} inset-x-cover-sheet-near inset-bs-cover-sheet-near-top bg-cover-sheet-near`,
+  farSheet: `${SHEET} inset-x-cover-sheet-far inset-bs-none`,
+  nearSheet: `${SHEET} inset-x-cover-sheet-near inset-bs-cover-sheet-near-top`,
   continueAt: "inset-e-sm inset-bs-stacked-cover-end",
 };
 
 const PHONE_STACK: CoverStackLook = {
   room: "pbs-cover-stack-room-phone",
-  farSheet: `${SHEET} inset-x-cover-sheet-far-phone inset-bs-none bg-cover-sheet-far`,
-  nearSheet: `${SHEET} inset-x-cover-sheet-near-phone inset-bs-cover-sheet-near-top-phone bg-cover-sheet-near`,
+  farSheet: `${SHEET} inset-x-cover-sheet-far-phone inset-bs-none`,
+  nearSheet: `${SHEET} inset-x-cover-sheet-near-phone inset-bs-cover-sheet-near-top-phone`,
   continueAt: "inset-e-sm inset-bs-phone-stacked-cover-end",
 };
 
-const HIDDEN_WHILE_CHOSEN = "max-medium:in-aria-checked:hidden";
+const ANDROID_SHEET =
+  "max-medium:in-aria-checked:hidden max-medium:not-forced-colors:border-0";
 
 const ANDROID_PHONE_STACK: CoverStackLook = {
   ...PHONE_STACK,
-  farSheet: `${PHONE_STACK.farSheet} ${HIDDEN_WHILE_CHOSEN}`,
-  nearSheet: `${PHONE_STACK.nearSheet} ${HIDDEN_WHILE_CHOSEN}`,
+  farSheet: `${PHONE_STACK.farSheet} ${ANDROID_SHEET}`,
+  nearSheet: `${PHONE_STACK.nearSheet} ${ANDROID_SHEET}`,
   room: `${PHONE_STACK.room} max-medium:aria-checked:before:inset-bs-[calc(var(--spacing-cover-stack-room-phone)-var(--spacing-xs))]`,
   continueAt: `${PHONE_STACK.continueAt} max-medium:inset-e-xs max-medium:inset-bs-phone-stacked-cover-corner`,
 };

@@ -268,6 +268,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   previewRemoval: () => ({ books: 0, files: 0, folders: 0 }),
   removeFromLibrary: () => ({ removedSeries: 0, removedBooks: 0, files: [] }),
   libraryFolderBookCount: () => 0,
+  libraryFolderVisibleBookCount: () => 0,
   rescanLibraryFolder: rescanning(() => "folderNotFound"),
   rescanLibraryFolders: () => [],
   libraryFolderScans: folderScans.list,

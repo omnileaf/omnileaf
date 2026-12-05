@@ -212,6 +212,7 @@ export const commands = {
 	previewRemoval: (targets: RemovalTarget[]) => typedError<RemovalPreview, IpcError>(__TAURI_INVOKE("preview_removal", { targets })),
 	removeFromLibrary: (targets: RemovalTarget[], deleteFiles: boolean) => typedError<RemovalReport, IpcError>(__TAURI_INVOKE("remove_from_library", { targets, deleteFiles })),
 	libraryFolderBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_book_count", { id })),
+	libraryFolderVisibleBookCount: (id: string & { readonly __brand: "FolderId" }) => typedError<number, IpcError>(__TAURI_INVOKE("library_folder_visible_book_count", { id })),
 	rescanLibraryFolder: (id: string & { readonly __brand: "FolderId" }, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("rescan_library_folder", { id, kept })),
 	rescanLibraryFolders: () => typedError<FolderRescan[], IpcError>(__TAURI_INVOKE("rescan_library_folders")),
 	libraryFolderScans: () => __TAURI_INVOKE<FolderScanState[]>("library_folder_scans"),
@@ -274,6 +275,7 @@ export const commands = {
 /** Events */
 export const events = {
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
+	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
 	folderScansReplaced: makeEvent<FolderScansReplaced>("folder-scans-replaced"),
 	libraryChanged: makeEvent<LibraryChanged>("library-changed"),
@@ -573,6 +575,8 @@ export type FolderBeingAdded = {
 	name: string,
 	location: string,
 };
+
+export type FolderCountVisibilityChanged = null;
 
 export type FolderGroupPage = {
 	groups: LibraryFolderGroup[],
@@ -883,6 +887,11 @@ export type NumberRange = {
 	last: number,
 };
 
+export type NumberRangeSummary = {
+	ranges: NumberRange[],
+	moreRanges: number,
+};
+
 export type OnCovers = {
 	showsUnreadCount: boolean,
 	showsVolumeAndChapterCounts: boolean,
@@ -1111,6 +1120,14 @@ export type SeriesCreator = {
 	seriesCount: number,
 };
 
+export type SeriesDetailSource = "folderName" | "fileName" | "files" | "edited";
+
+export type SeriesDetailSources = {
+	title: SeriesDetailSource | null,
+	year: SeriesDetailSource | null,
+	creators: SeriesDetailSource | null,
+};
+
 /**  A series' details as its files give them, each with the edit kept over it, which is never written into the files. */
 export type SeriesDetails = {
 	title: EditedTitle,
@@ -1145,10 +1162,16 @@ export type SeriesNeighbour = {
 	pageCount: number | null,
 };
 
+export type SeriesNumbering = {
+	volumes: NumberRangeSummary,
+	looseChapters: NumberRangeSummary,
+};
+
 export type SeriesOverview = {
 	id: string & { readonly __brand: "SeriesId" },
 	title: string,
 	year: number | null,
+	detailSources?: SeriesDetailSources,
 	bookCount: number,
 	readCount: number,
 	bookmarkCount: number,
@@ -1169,6 +1192,7 @@ export type SeriesOverview = {
 	/**  The sections holding at least one book, in reading order. */
 	sections: SeriesSection[],
 	missingVolumes: NumberRange[],
+	numbering?: SeriesNumbering,
 	volumesRead: VolumesRead | null,
 	/**  Absent when the series holds no volume and no chapter filed inside one. */
 	lastVolume: number | null,

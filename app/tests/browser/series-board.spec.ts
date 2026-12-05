@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  DEFAULT_BACKEND,
   boxOf,
   expect,
   EXPANDED_MIN_WIDTH,
@@ -60,6 +61,133 @@ const NARROW_DESKTOP = { width: 1024, height: 800 };
 
 function shelfBackend(shelf: FakeShelf): FakeBackend {
   return shelf.backend();
+}
+
+for (const scale of [100, 130] as const) {
+  const percentage = `${String(scale)}%`;
+  test.describe(
+    `the Android Series top bar at ${percentage} system text`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          ...shelfBackend(new FakeShelf(EIGHT_BOOKS)),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(scale);
+            return null;
+          },
+        },
+      });
+
+      for (const placement of ["band", "folded"] as const) {
+        for (const name of ["Back", "More"] as const) {
+          test(`keeps ${name} pressed until touch release or cancellation in the ${placement}`, async ({
+            page,
+            platform,
+          }) => {
+            test.skip(platform !== "android", "Android's top bar");
+            const isBack = name === "Back";
+            const back = page.getByRole("link", {
+              name: "Back to the library",
+            });
+            const control = isBack
+              ? back
+              : page.getByRole("button", {
+                  name: `More for ${SERIES_TITLE}`,
+                  exact: true,
+                });
+            const menu = page.getByRole("menu");
+
+            const openBar = async (): Promise<void> => {
+              await openSeries(page);
+              await expect(page.locator("html")).toHaveCSS(
+                "--shown-text-scale",
+                String(scale / 100),
+              );
+              await page.addStyleTag({
+                content: `html { text-size-adjust: ${percentage}; }`,
+              });
+              if (placement === "folded") {
+                await page.getByRole("main").evaluate((main) => {
+                  main.scrollTo({ top: 600 });
+                });
+              }
+              const bar = page.locator("header").filter({ has: back });
+              await expect(
+                bar.locator('span[aria-hidden="true"]').filter({
+                  hasText: SERIES_TITLE,
+                }),
+              ).toHaveCSS("opacity", placement === "folded" ? "1" : "0");
+            };
+
+            const expectActivated = async (): Promise<void> => {
+              if (isBack) {
+                await expect(page).toHaveURL(/\/$/);
+              } else {
+                await expect(menu).toHaveCount(1);
+                await expect(menu).toBeVisible();
+                await expect(control).toHaveCSS("background-image", "none");
+              }
+            };
+
+            await openBar();
+            const seriesUrl = page.url();
+            const box = await boxOf(control);
+            expect([box.width, box.height]).toEqual([40, 40]);
+            const touch = {
+              x: isBack ? box.x - 3 : box.x + box.width + 3,
+              y: middleOf(box),
+            };
+            expect(
+              await control.evaluate(
+                (element, { x, y }) =>
+                  element.contains(document.elementFromPoint(x, y)),
+                touch,
+              ),
+            ).toBe(true);
+
+            const session = await page.context().newCDPSession(page);
+            const hold = async (): Promise<void> => {
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: [touch],
+              });
+              await expect(control).not.toHaveCSS("background-image", "none");
+              await expect(control).toHaveCSS("border-top-left-radius", "8px");
+              await expect(menu).toHaveCount(0);
+              await expect(page).toHaveURL(seriesUrl);
+            };
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchCancel",
+              touchPoints: [],
+            });
+            await expect(control).toHaveCSS("background-image", "none");
+            await expect(menu).toHaveCount(0);
+            await expect(page).toHaveURL(seriesUrl);
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchEnd",
+              touchPoints: [],
+            });
+            await expectActivated();
+            await session.detach();
+
+            await openBar();
+            await control.press("Enter");
+            await expectActivated();
+
+            await openBar();
+            await control.click();
+            await expectActivated();
+          });
+        }
+      }
+    },
+  );
 }
 
 function hasToolbar(page: Page): boolean {
@@ -223,9 +351,16 @@ test.describe("a series with one creator, a summary and tags", () => {
   });
 
   test.describe("with the details' sources known", () => {
+    const shelf = shelfBackend(
+      new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT),
+    );
     test.use({
       backend: {
-        ...shelfBackend(new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT)),
+        ...shelf,
+        seriesOverview: async (id) => ({
+          ...(await shelf.seriesOverview(id)),
+          year: 2019,
+        }),
         seriesDetails: () => ({
           title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
           people: { fromFile: [], edited: null },

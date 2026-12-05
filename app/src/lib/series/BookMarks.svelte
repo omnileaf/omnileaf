@@ -7,7 +7,13 @@
 
   const ICON_SIZE = 14;
 
-  let { book }: { book: SeriesBook } = $props();
+  let {
+    book,
+    isJustRead = false,
+  }: {
+    book: SeriesBook;
+    isJustRead?: boolean;
+  } = $props();
 </script>
 
 {#if book.isBookmarked}
@@ -16,7 +22,10 @@
     fill="currentColor"
     role="img"
     aria-label={m.series_book_bookmarked()}
-    class="shrink-0 text-foreground"
+    class={[
+      "shrink-0",
+      isJustRead ? "text-native-on-row-current" : "text-foreground",
+    ]}
   />
 {/if}
 {#if book.isNew}

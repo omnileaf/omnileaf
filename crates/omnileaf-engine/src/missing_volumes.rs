@@ -37,7 +37,9 @@ pub(crate) fn last_volume(placed: &[Numbering]) -> Option<BookNumber> {
         .max()
 }
 
-fn volumes_held(numbering: &Numbering) -> Option<(catalog::BookNumber, catalog::BookNumber)> {
+pub(crate) fn volumes_held(
+    numbering: &Numbering,
+) -> Option<(catalog::BookNumber, catalog::BookNumber)> {
     match *numbering {
         Numbering::Volume { numbers } => Some((numbers.value.first(), numbers.value.last())),
         Numbering::Chapter {

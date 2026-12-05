@@ -42,6 +42,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
@@ -70,11 +71,12 @@
   import SeriesLink from "./SeriesLink.svelte";
   import { crossesTabSwipeSlop } from "./tab-swipe.ts";
   import { coverLook } from "./cover-look";
+  import { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import { coverTileLook } from "./cover-tile";
   import { seriesCountLine, showsCountUnderCover } from "./series-count-line";
   import { SCREEN_SIZES, viewDrawn } from "./library-view";
   import type { CoverUrl } from "./cover-url";
-  import { realLook, standInLook } from "./series-look";
+  import { realLook, standInLook, type ShownCover } from "./series-look";
   import UnreadCount from "./UnreadCount.svelte";
 
   let {
@@ -120,6 +122,8 @@
   );
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
+  const textScale = new TextScale();
+  const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
   const width = new WindowWidth();
   const stack = $derived(view.stacksSeriesCovers ? tile.stack : null);
@@ -141,6 +145,10 @@
   ).join("; ");
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const canHover = new MediaQuery("(hover: hover)");
+  const forcedColours = new MediaQuery("(forced-colors: active)");
+  const blendsWithWindow = $derived(
+    androidPhone.isOn && !forcedColours.current,
+  );
   const selection = seriesSelection();
   const isSelecting = $derived(selection?.isSelecting === true);
   const marksPicks = $derived(
@@ -388,6 +396,22 @@
     };
   }
 
+  function stackArtwork(
+    one: LibrarySeries,
+    shown: ShownCover,
+  ): CoverStackArtwork | undefined {
+    if (
+      blendsWithWindow &&
+      stack !== null &&
+      one.bookCount > 1 &&
+      shown.kind === "picture" &&
+      !isVeiled(one)
+    ) {
+      return new CoverStackArtwork();
+    }
+    return undefined;
+  }
+
   function readShare(one: LibrarySeries): number | undefined {
     const read = one.bookCount - one.unreadCount;
     return view.onCovers.showsReadingProgress &&
@@ -406,6 +430,7 @@
 
 {#snippet gridCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const artwork = stackArtwork(one, shown.cover)}
   {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
@@ -436,7 +461,13 @@
             tile.captionedLink,
           ]}
         >
-          <CoverSheets look={stack} bookCount={one.bookCount} />
+          <CoverSheets
+            look={stack}
+            bookCount={one.bookCount}
+            {artwork}
+            {blendsWithWindow}
+            isDimmed={away}
+          />
           <div
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
@@ -446,9 +477,17 @@
             ]}
           >
             <NotConnectedDim isOn={away}>
-              <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+              <CoverImage
+                cover={shown.cover}
+                {coverUrl}
+                isBlurred={veiled}
+                {artwork}
+              />
               {#if veiled}
-                <AdultVeil onPointer={canHover.current} />
+                <AdultVeil
+                  onPointer={canHover.current}
+                  showsHint={showsRevealHint}
+                />
               {:else}
                 <CoverBadges series={one} onCovers={view.onCovers} />
               {/if}
@@ -527,6 +566,7 @@
 
 {#snippet compactCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const artwork = stackArtwork(one, shown.cover)}
   {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
@@ -545,7 +585,13 @@
       focusRing={tile.focusRing}
       class={["block min-inline-none", stack?.room, tile.link]}
     >
-      <CoverSheets look={stack} bookCount={one.bookCount} />
+      <CoverSheets
+        look={stack}
+        bookCount={one.bookCount}
+        {artwork}
+        {blendsWithWindow}
+        isDimmed={away}
+      />
       <div
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
@@ -555,7 +601,12 @@
         ]}
       >
         <NotConnectedDim isOn={away}>
-          <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+          <CoverImage
+            cover={shown.cover}
+            {coverUrl}
+            isBlurred={veiled}
+            {artwork}
+          />
           {#if veiled}
             <AdultVeil onPointer={canHover.current} showsHint={false} />
           {:else}
@@ -655,7 +706,10 @@
         <NotConnectedDim isOn={away}>
           <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
           {#if veiled}
-            <AdultVeil onPointer={canHover.current} />
+            <AdultVeil
+              onPointer={canHover.current}
+              showsHint={showsRevealHint}
+            />
           {:else}
             <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}

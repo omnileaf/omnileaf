@@ -5,6 +5,7 @@
   import { cn } from "#lib/components/cn.ts";
 
   import { resolve } from "$app/paths";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import {
     Card,
@@ -31,7 +32,7 @@
     Platform,
     ReadMark,
     SeriesCreator,
-    SeriesDetails,
+    SeriesDetailSources,
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
@@ -112,7 +113,7 @@
     overview,
     creators,
     usesStandIns = false,
-    details: sourced,
+    sources,
     cover,
     coverUrl,
     isWide,
@@ -125,7 +126,7 @@
     overview: SeriesOverview;
     creators?: readonly SeriesCreator[];
     usesStandIns?: boolean;
-    details?: SeriesDetails | undefined;
+    sources?: SeriesDetailSources | undefined;
     cover: ShownCover;
     coverUrl: CoverUrl;
     isWide: boolean;
@@ -296,7 +297,7 @@
           {overview}
           creators={credited}
           {usesStandIns}
-          {sourced}
+          {sources}
           hasOrderLineAbove={orderLinePlace === "aboveDetails"}
           bind:ref={details}
         />
@@ -348,10 +349,22 @@
             {overview}
             creators={credited}
             {usesStandIns}
-            {sourced}
+            {sources}
             hasOrderLineAbove={orderLinePlace === "aboveDetails"}
             bind:ref={details}
           />
+          {#if isAndroidPhone && editing.kind === "offered"}
+            <div class="ps-native-row-start pe-native-row-end pbs-sm">
+              <Button
+                variant="secondary"
+                class="inline-full"
+                onclick={editing.onEdit}
+              >
+                <Icon name="pencil" />
+                {m.series_edit_details()}
+              </Button>
+            </div>
+          {/if}
         </Card>
       </CollapsibleContent>
     </Collapsible>

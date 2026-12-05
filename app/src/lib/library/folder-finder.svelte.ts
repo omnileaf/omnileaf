@@ -41,6 +41,10 @@ export class FolderFinder {
       : undefined;
   }
 
+  isChoosingFolder(id: MissingFolder["folder"]["id"]): boolean {
+    return this.#choosingAgain?.folder.id === id;
+  }
+
   find(missing: MissingFolder): void {
     if (missing.problem.kind === "shareUnreachable") {
       this.#choosingAgain = missing;

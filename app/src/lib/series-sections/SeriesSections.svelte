@@ -57,6 +57,7 @@
     listing,
     onListing,
     books,
+    justRead,
     usesStandIns,
     onMark,
     onPickedCount,
@@ -71,6 +72,7 @@
     listing: SeriesBookListing;
     onListing: (change: ListingChange) => void;
     books: ListedBooks | undefined;
+    justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
@@ -208,6 +210,7 @@
     shown: listing.shown,
     search,
     books: books?.list === staleList ? undefined : books,
+    justRead,
     usesStandIns,
     onMark,
     onPickedCount,

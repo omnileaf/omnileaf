@@ -331,6 +331,47 @@ test.describe(
       ).toHaveText("+1");
     });
 
+    test.describe("with a long tag", () => {
+      const longTag =
+        "Sample tag with a long name from the reading collection".repeat(3);
+
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: pagedSeries(() => LIBRARY),
+          librarySeriesCount: () => LIBRARY.length,
+          libraryFilterChoices: () => ({ ...CHOICES, tags: [longTag] }),
+          libraryListing: () => ({
+            ...FILTERED,
+            filter: { ...FILTERED.filter, languages: [], tags: [longTag] },
+          }),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(130);
+            return null;
+          },
+        },
+      });
+
+      test("keeps the Library from scrolling sideways when a long tag is folded", async ({
+        page,
+      }) => {
+        const chips = await openLibrary(page);
+        await page.addStyleTag({ content: "html { text-size-adjust: 130%; }" });
+        const folded = chips.getByRole("button", { name: /^2 more:/ });
+        await expect(folded).toHaveAttribute("aria-label", new RegExp(longTag));
+
+        const sideways = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollWidth - main.clientWidth);
+
+        expect(sideways).toBe(0);
+        await folded.tap();
+        await expect(
+          page.getByRole("dialog", { name: "Sort and filter" }),
+        ).toBeVisible();
+      });
+    });
+
     test("counts the filters on in Material's 16px error badge, 4px in from the button's end and 6px down from its top", async ({
       page,
     }) => {

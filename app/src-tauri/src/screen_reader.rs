@@ -1,3 +1,19 @@
+#[cfg(target_os = "android")]
+pub(crate) async fn is_running(app: &tauri::AppHandle) -> bool {
+    android_screen_reader_running(crate::system_settings::read_screen_reader(app).await)
+}
+
+#[cfg(any(target_os = "android", test))]
+fn android_screen_reader_running(status: Result<bool, impl std::fmt::Display>) -> bool {
+    match status {
+        Ok(running) => running,
+        Err(error) => {
+            tracing::debug!(%error, "read whether Android's screen reader is on");
+            false
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod atspi {
     use zbus::connection;
@@ -133,11 +149,14 @@ pub(crate) async fn is_running() -> bool {
     objc2_ui_kit::UIAccessibilityIsVoiceOverRunning()
 }
 
-#[cfg(not(any(target_os = "linux", windows, target_os = "macos", target_os = "ios")))]
-#[expect(
-    clippy::unused_async,
-    reason = "Android does not report a screen reader to Rust yet"
-)]
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "linux",
+    windows,
+    target_os = "macos",
+    target_os = "ios"
+)))]
+#[expect(clippy::unused_async, reason = "no platform probe is available")]
 pub(crate) async fn is_running() -> bool {
     false
 }
@@ -150,5 +169,17 @@ mod macos_tests {
         let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace().isVoiceOverEnabled();
 
         assert_eq!(asked, workspace);
+    }
+}
+
+#[cfg(test)]
+mod android_tests {
+    #[test]
+    fn treats_a_failed_android_probe_as_no_screen_reader() {
+        let status = Err("Android did not answer");
+
+        let running = super::android_screen_reader_running(status);
+
+        assert!(!running);
     }
 }

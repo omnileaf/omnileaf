@@ -33,13 +33,21 @@
     platform,
     onContinue,
     onClose,
+    onCloseAutoFocus,
   }: {
     choosing: ShareToChoose | undefined;
     platform: Platform;
     onContinue: () => void;
     onClose: () => void;
+    onCloseAutoFocus?: ((event: Event) => void) | undefined;
   } = $props();
 
+  const titleId = $props.id();
+  let instructionHeight = $state(0);
+  let instructionViewportHeight = $state(0);
+  const scrollsInstructions = $derived(
+    instructionHeight > instructionViewportHeight,
+  );
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
   const shown = lastShown(() => choosing);
@@ -89,37 +97,55 @@
       ? "max-block-dialog-limit"
       : "gap-lg px-sheet-inline pbs-md pbe-sheet-bottom max-block-dialog-limit"}
     onDismiss={onClose}
+    {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
   >
     {#if android.isOn}
-      <div class={ANDROID_FILTER_SHEET.header}>
-        <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-          {m.missing_choose_again_title({ name })}
-        </DialogTitle>
-      </div>
-      <Dialog.Description
-        class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
-      >
-        {picker.lead}
-      </Dialog.Description>
-      <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
-        {#each steps as step, index (index)}
-          <li class="flex items-start gap-lg">
-            <span
-              aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
-            >
-              {index + 1}
-            </span>
-            <span
-              class="text-native-row-title/native-row-title tracking-native-row-title"
-            >
-              {step}
-            </span>
-          </li>
-        {/each}
-      </ol>
       <div
-        class="flex flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
+        class={[
+          "flex-1 overflow-y-auto overscroll-contain wrap-anywhere min-block-none",
+          scrollsInstructions ? "touch-pan-y" : "touch-none",
+        ]}
+        bind:clientHeight={instructionViewportHeight}
+        role="region"
+        aria-labelledby={titleId}
+        onpointerdown={(event) => {
+          if (scrollsInstructions) {
+            event.stopPropagation();
+          }
+        }}
+      >
+        <div class="flex flex-col" bind:clientHeight={instructionHeight}>
+          <div class={ANDROID_FILTER_SHEET.header}>
+            <DialogTitle id={titleId} class={ANDROID_FILTER_SHEET.title}>
+              {m.missing_choose_again_title({ name })}
+            </DialogTitle>
+          </div>
+          <Dialog.Description
+            class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
+          >
+            {picker.lead}
+          </Dialog.Description>
+          <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
+            {#each steps as step, index (index)}
+              <li class="flex items-start gap-lg">
+                <span
+                  aria-hidden="true"
+                  class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
+                >
+                  {index + 1}
+                </span>
+                <span
+                  class="text-native-row-title/native-row-title tracking-native-row-title"
+                >
+                  {step}
+                </span>
+              </li>
+            {/each}
+          </ol>
+        </div>
+      </div>
+      <div
+        class="flex shrink-0 flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
       >
         <Button
           type="button"

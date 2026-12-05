@@ -45,7 +45,10 @@ use crate::{
     home_folder::{self, ChosenHome, ChosenHomeFolder, HomeMoved},
     icon_actions::{self, IconActionsMenu},
     ipc_error::IpcError,
-    library_events::{FolderScanChanged, FolderScansReplaced, LibraryChanged, ReadingSaved},
+    library_events::{
+        FolderCountVisibilityChanged, FolderScanChanged, FolderScansReplaced, LibraryChanged,
+        ReadingSaved, tell_folder_count_visibility,
+    },
     library_problem::{LibraryAtLaunch, LibraryProblem},
     open_with,
     problem_reporting::{self, ShownProblemReport},
@@ -218,6 +221,7 @@ macro_rules! app_commands {
             preview_removal,
             remove_from_library,
             library_folder_book_count,
+            library_folder_visible_book_count,
             rescan_library_folder,
             rescan_library_folders,
             library_folder_scans,
@@ -272,6 +276,7 @@ pub(crate) fn builder() -> Builder<Wry> {
         .commands(registered_commands())
         .events(collect_events![
             FileOpenRequested,
+            FolderCountVisibilityChanged,
             FolderScanChanged,
             FolderScansReplaced,
             LibraryChanged,
@@ -1558,10 +1563,13 @@ async fn library_adult_content(library: State<'_, Library>) -> Result<AdultConte
 #[tauri::command]
 #[specta::specta]
 async fn set_library_adult_content(
+    app: AppHandle,
     library: State<'_, Library>,
     content: AdultContent,
 ) -> Result<(), IpcError> {
-    Ok(library.set_adult_content(content).await?)
+    library.set_adult_content(content).await?;
+    tell_folder_count_visibility(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1638,6 +1646,15 @@ async fn library_folder_book_count(
     id: FolderId,
 ) -> Result<u32, IpcError> {
     Ok(library.folder_book_count(id).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_folder_visible_book_count(
+    library: State<'_, Library>,
+    id: FolderId,
+) -> Result<u32, IpcError> {
+    Ok(library.folder_visible_book_count(id).await?)
 }
 
 #[tauri::command]
@@ -1956,8 +1973,16 @@ async fn make_omnileaf_the_comic_viewer(app: AppHandle) -> Result<(), IpcError> 
 
 #[tauri::command]
 #[specta::specta]
-async fn screen_reader_is_running() -> bool {
-    screen_reader::is_running().await
+async fn screen_reader_is_running(app: AppHandle) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        screen_reader::is_running(&app).await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        screen_reader::is_running().await
+    }
 }
 
 #[tauri::command]

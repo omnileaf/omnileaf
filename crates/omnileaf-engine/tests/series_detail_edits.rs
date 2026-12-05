@@ -207,6 +207,48 @@ async fn shows_the_series_page_the_edited_people_tags_and_summary() {
 }
 
 #[tokio::test]
+async fn reports_sources_for_the_displayed_title_year_and_creators_in_one_overview() {
+    let scanned = Scanned::with(
+        "detail-sources-overview",
+        &[("Sample Series 01 (2019)", WRITTEN_AND_TAGGED)],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+    let overview = scanned.library.series_overview(series).await.unwrap();
+    let before = serde_json::to_value(&overview).unwrap();
+
+    assert_eq!(
+        before["detailSources"],
+        serde_json::json!({ "title": "folderName", "year": "folderName", "creators": "files" })
+    );
+    assert_eq!(overview.year, Some(2019));
+    assert_eq!(overview.creators[0].name, "File Writer");
+
+    scanned
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: Some(overview.title.clone()),
+                people: Some(vec![person("File Writer", Some(CreatorRole::Story))]),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+    let refreshed = scanned.library.series_overview(series).await.unwrap();
+    let after = serde_json::to_value(&refreshed).unwrap();
+
+    assert_eq!(refreshed.title, overview.title);
+    assert_eq!(refreshed.year, overview.year);
+    assert_eq!(refreshed.creators, overview.creators);
+    assert_eq!(
+        after["detailSources"],
+        serde_json::json!({ "title": "edited", "year": "folderName", "creators": "edited" })
+    );
+}
+
+#[tokio::test]
 async fn finds_and_sorts_a_series_by_its_edited_title() {
     let scanned = two_series("detail-edits-title").await;
     let series = scanned.series_named(SERIES_01).await;

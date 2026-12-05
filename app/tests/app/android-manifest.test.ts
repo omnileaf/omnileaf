@@ -7,6 +7,10 @@ const MANIFEST = resolve(
   import.meta.dirname,
   "../../src-tauri/gen/android/app/src/main/AndroidManifest.xml",
 );
+const DEBUG_MANIFEST = resolve(
+  import.meta.dirname,
+  "../../src-tauri/gen/android/app/src/debug/AndroidManifest.xml",
+);
 const COMIC_EXTENSIONS = ["cbz", "cb7", "cbr"];
 const COMIC_MIME_TYPES = [
   "application/vnd.comicbook+zip",
@@ -123,6 +127,19 @@ test("offers generic rar types where a provider or a share may report a comic ar
       expect.arrayContaining(GENERIC_RAR_MIME_TYPES),
     );
   }
+});
+
+test("declares local network access only for the Android development server", async () => {
+  const permissions = /<uses-permission android:name="([^"]*)"/g;
+  const main = attributeValues(await readManifest(), permissions);
+  const debug = attributeValues(
+    await readFile(DEBUG_MANIFEST, "utf8"),
+    permissions,
+  );
+
+  expect(main).toContain("android.permission.INTERNET");
+  expect(main).not.toContain("android.permission.ACCESS_LOCAL_NETWORK");
+  expect(debug).toContain("android.permission.ACCESS_LOCAL_NETWORK");
 });
 
 test("keeps the daily update check scheduled after the phone restarts", async () => {
