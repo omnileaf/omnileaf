@@ -34,7 +34,9 @@
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { backupOperation } from "#lib/library-backup/backup-operation.svelte.ts";
   import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
+  import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
@@ -119,6 +121,7 @@
   const foundLibrary = $derived(homeChange.found?.library ?? data.foundLibrary);
 
   let adultTreatment: AdultTreatment = $state("blur");
+  let asksToReplaceRestored = $state(false);
   let card: HTMLElement | undefined = $state();
   let shownView: typeof view | undefined;
 
@@ -189,6 +192,16 @@
       void next();
       return;
     }
+    if (backupOperation.restored) {
+      asksToReplaceRestored = true;
+      return;
+    }
+    void homeChange.use();
+  }
+
+  function useFoundOverRestored(): void {
+    asksToReplaceRestored = false;
+    backupOperation.restored = false;
     void homeChange.use();
   }
 
@@ -219,8 +232,8 @@
   }
 
   async function relinkAfterRestore(): Promise<void> {
-    await replaceFirstLaunchState({ firstLaunchStep: "home" });
-    await pushFirstLaunchState({ firstLaunchStep: "link" });
+    await replaceFirstLaunchState({ firstLaunchStep: "welcome" });
+    await pushFirstLaunchState({ firstLaunchStep: "home" });
   }
 
   async function readRestoredLibrary(): Promise<void> {
@@ -428,6 +441,19 @@
     </main>
   </div>
 </div>
+<ConfirmDialog
+  isOpen={asksToReplaceRestored}
+  icon={TriangleAlert}
+  title={m.library_backup_use_found_title()}
+  confirmLabel={m.library_backup_use_found()}
+  cancelLabel={m.library_cancel()}
+  onConfirm={useFoundOverRestored}
+  onCancel={() => {
+    asksToReplaceRestored = false;
+  }}
+>
+  <p>{m.library_backup_use_found_body()}</p>
+</ConfirmDialog>
 <div class="fixed inset-x-none inset-be-none z-notice">
   <Toasts
     {notices}
