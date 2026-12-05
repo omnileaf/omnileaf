@@ -208,16 +208,16 @@ test("cleans up a partially pushed sample before the test runs", async () => {
 });
 
 test("a setup that never finishes still has its fixture removed by the after hook", async () => {
-  useSampleLibraryFromFiles(() => ({}) as Session);
+  useSampleLibraryFromFiles(vi.fn<() => Session>());
   const [setup] = hooks.beforeAll;
   const [teardown] = hooks.afterAll;
 
   void setup?.();
-  await vi.waitFor(() =>
+  await vi.waitFor(() => {
     expect(deviceCommand).toHaveBeenCalledWith(
       expect.arrayContaining(["push"]),
-    ),
-  );
+    );
+  });
   await teardown?.();
 
   expectOnlyExistingLibraries();
