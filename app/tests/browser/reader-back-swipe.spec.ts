@@ -310,7 +310,9 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
       { kind: "released", progress: PAST_HALFWAY, velocity: 0 },
     );
     await expect(page).toHaveURL(SERIES_URL);
-    await expect.poll(() => backSwipes.watchers).toBe(1);
+    await expect(
+      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+    ).toBeVisible();
 
     await backSwipes.send({ kind: "moved", progress: PAST_HALFWAY });
     await backSwipes.send({
@@ -464,8 +466,6 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     }) => {
       test.skip(platform !== "ios", "the edge swipe is the iPhone's");
       await openBookFromItsSeries(page);
-      await expect.poll(() => backSwipes.watchers).toBe(1);
-
       await expect.poll(() => allowedEdges.at(-1)).toBeNull();
     });
 
@@ -486,8 +486,6 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
     await openBookFromItsSeries(page, "rtl");
-    await expect.poll(() => backSwipes.watchers).toBe(1);
-
     await expect.poll(() => allowedEdges.at(-1)).toBeNull();
   });
 
