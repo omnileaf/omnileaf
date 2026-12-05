@@ -164,6 +164,23 @@
     }
   }
 
+  /** Chromium starts a fling from a fast swipe that touch-action: none blocks and then swallows the next tap anywhere on the page for about a second, so the sheet consumes the moves of a touch on its drag zones. */
+  function consumesDragZoneMoves(sheet: HTMLElement): () => void {
+    const consume = (event: TouchEvent) => {
+      if (
+        event.cancelable &&
+        event.target instanceof Element &&
+        event.target.closest("[data-sheet-handle], [data-sheet-drag]") !== null
+      ) {
+        event.preventDefault();
+      }
+    };
+    sheet.addEventListener("touchmove", consume, { passive: false });
+    return () => {
+      sheet.removeEventListener("touchmove", consume);
+    };
+  }
+
   function move(event: PointerEvent): void {
     const sheet = sheetOf(event);
     if (sheet !== undefined) {
@@ -190,6 +207,7 @@
     data-ground={ground === "grouped" ? "grouped" : undefined}
     {@attach resolveFirstStyle}
     {@attach closesOnBackFollowedBy(back)}
+    {@attach stopSizes === undefined ? undefined : consumesDragZoneMoves}
     data-back={back.phase}
     class={cn(
       "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",

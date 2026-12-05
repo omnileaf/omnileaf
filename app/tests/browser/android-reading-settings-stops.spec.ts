@@ -110,6 +110,42 @@ test.describe(
         await expect(sheet).toBeHidden();
       });
 
+      test("reopens on a tap right after a flick closes it from either drag zone", async ({
+        page,
+      }) => {
+        for (const zone of ["[data-sheet-handle]", "[data-sheet-drag]"]) {
+          const sheet = await openSettings(page);
+          const box = await boxOf(sheet.locator(zone));
+          const flick = await devToolsFinger(
+            page,
+            { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+            { steps: 4 },
+          );
+          await flick.to(0, 560);
+          await flick.release();
+          await expect(sheet).toBeHidden();
+          await expect(settingsButton(page)).toBeFocused();
+          await expectTop(await openSettings(page), PAGED_TOP);
+          await page.keyboard.press("Escape");
+          await expect(sheet).toBeHidden();
+        }
+      });
+
+      test("expands on a handle tap that wavers within the touch slop", async ({
+        page,
+      }) => {
+        const sheet = await openSettings(page);
+        const handle = await boxOf(sheet.locator("[data-sheet-handle]"));
+        const tap = await devToolsFinger(
+          page,
+          { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 },
+          { steps: 1 },
+        );
+        await tap.to(0, 3);
+        await tap.release();
+        await expectTop(sheet, FULL_TOP);
+      });
+
       test("owns a mouse drag that crosses the sheet edge in a single move", async ({
         page,
       }) => {
