@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { CommandFailure } from "./fake-backend.ts";
+import { inflateSync } from "node:zlib";
+
+import {
+  CommandFailure,
+  fakeProtocolPath,
+  fakeProtocolRoute,
+} from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -462,6 +468,129 @@ test.describe(
 
       expect(row.y - barBottom).toBeCloseTo(COVERS_UNDER_BAR, 0);
       expect(picked.frame.top).toBeGreaterThanOrEqual(barBottom);
+    });
+  },
+);
+
+const OPAQUE_ART = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#c0392b"/></svg>`;
+const PICTURES = ["loaded", "missing", "loading", "none"] as const;
+const PICTURE_SERIES = sampleSeries(PICTURES.length).map((one, index) => ({
+  ...one,
+  unreadCount: 0,
+  cover:
+    PICTURES[index] === "none" ? null : `thumb/v1/${PICTURES[index] ?? ""}/1/1`,
+}));
+const SAME_COLOUR = 2;
+
+/** The colour of one screen pixel, read from a 1px screenshot's only scanline. */
+async function pixelAt(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<readonly number[]> {
+  const png = await page.screenshot({
+    clip: { x, y, width: 1, height: 1 },
+    animations: "disabled",
+  });
+  const chunks: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    if (png.toString("ascii", at + 4, at + 8) === "IDAT") {
+      chunks.push(png.subarray(at + 8, at + 8 + length));
+    }
+    at += length + 12;
+  }
+  const line = inflateSync(Buffer.concat(chunks));
+  return [...line.subarray(1, 4)];
+}
+
+async function coverMiddle(
+  page: Page,
+  index: number,
+): Promise<readonly number[]> {
+  const cover = await boxOf(
+    seriesList(page)
+      .getByRole("checkbox")
+      .nth(index)
+      .locator(":scope > div")
+      .first(),
+  );
+  return pixelAt(
+    page,
+    Math.round(cover.x + cover.width / 2),
+    Math.round(cover.y + cover.height / 2),
+  );
+}
+
+function isSameColour(a: readonly number[], b: readonly number[]): boolean {
+  return a.every(
+    (value, channel) => Math.abs(value - (b[channel] ?? 0)) <= SAME_COLOUR,
+  );
+}
+
+test.describe(
+  "a chosen cover whose picture has not drawn on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: () => ({ series: PICTURE_SERIES, next: null }),
+        librarySeriesCount: () => PICTURE_SERIES.length,
+      },
+    });
+
+    test.beforeEach(async ({ page }, testInfo) => {
+      test.skip(
+        !["android-phone", "webkit-phone"].includes(testInfo.project.name),
+        "the Android look in Chromium and in WebKit",
+      );
+      await page.route(fakeProtocolRoute("omni"), (route) => {
+        const path = fakeProtocolPath(route.request().url(), "omni");
+        if (path.includes("/loaded/")) {
+          return route.fulfill({
+            contentType: "image/svg+xml",
+            body: OPAQUE_ART,
+          });
+        }
+        if (path.includes("/missing/")) {
+          return route.fulfill({ status: 404 });
+        }
+        return new Promise<void>(() => undefined);
+      });
+    });
+
+    test("draws a missing or still-loading picture as the dimmed ground a cover with no picture shows, and dims a loaded one over the accent", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(seriesList(page).getByRole("listitem")).toHaveCount(
+        PICTURES.length,
+      );
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      await topBar(page).getByRole("button", { name: "Select all" }).click();
+      await expect(
+        seriesList(page).getByRole("checkbox", { checked: true }),
+      ).toHaveCount(PICTURES.length);
+      await expect
+        .poll(() =>
+          seriesList(page)
+            .locator("img")
+            .first()
+            .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page.mouse.move(0, 0);
+
+      const [loaded, missing, loading, none] = await Promise.all(
+        PICTURES.map((_, index) => coverMiddle(page, index)),
+      );
+
+      expect(isSameColour(missing ?? [], none ?? [])).toBe(true);
+      expect(isSameColour(loading ?? [], none ?? [])).toBe(true);
+      expect(isSameColour(loaded ?? [], none ?? [])).toBe(false);
     });
   },
 );
