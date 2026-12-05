@@ -32,6 +32,7 @@ interface FakePhone {
   readonly calls: string[][];
   readonly forwardsOpen: () => string[];
   readonly failing: Set<string>;
+  lookup: Promise<void>;
   running: boolean;
   unixSockets: string;
 }
@@ -99,6 +100,7 @@ function fakePhone(devtoolsPort: number): FakePhone {
   const phone: FakePhone = {
     calls: [],
     failing: new Set(),
+    lookup: Promise.resolve(),
     running: true,
     unixSockets: UNIX_SOCKETS,
     forwardsOpen: () => [...forwarders.keys()],
@@ -111,6 +113,7 @@ function fakePhone(devtoolsPort: number): FakePhone {
         throw new Error(`Command failed: adb -s ${SERIAL} ${line}`);
       }
       if (line === `shell pidof app.omnileaf.e2e`) {
+        await phone.lookup;
         if (!phone.running) {
           throw new Error("Command failed: adb shell pidof");
         }
@@ -178,6 +181,18 @@ function adbRequest(port: number, request: string): Promise<string> {
     });
     socket.on("error", reject);
   });
+}
+
+function held(): { promise: Promise<void>; release: () => void } {
+  let release = (): void => undefined;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+function nextTurns(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 50));
 }
 
 interface FakeAdbServer {
@@ -519,4 +534,39 @@ test("says when the adb server cannot be reached", async () => {
   await expect
     .poll(() => messages)
     .toEqual([expect.stringMatching(/adb server/)]);
+});
+
+test("survives a WebSocket upgrade reset while it looks up the test app", async () => {
+  const devtools = await fakeDevtools();
+  const phone = fakePhone(devtools.port);
+  const { relayPort, messages } = await started(phone);
+  const port = await devtoolsPortOf(relayPort);
+  const lookup = held();
+  phone.lookup = lookup.promise;
+  phone.running = false;
+  const pidofCalls = (): number =>
+    phone.calls.filter((args) => args[3] === "pidof").length;
+  const before = pidofCalls();
+  const uncaught = vi.fn();
+  process.on("uncaughtException", uncaught);
+  try {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(
+        "GET /devtools/browser HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+      );
+    });
+    const closed = new Promise((resolve) => socket.once("close", resolve));
+    await expect.poll(pidofCalls).toBe(before + 1);
+    socket.resetAndDestroy();
+    await closed;
+    lookup.release();
+    await expect
+      .poll(() => messages)
+      .toEqual([expect.stringMatching(/not running/)]);
+    await nextTurns();
+
+    expect(uncaught).not.toHaveBeenCalled();
+  } finally {
+    process.off("uncaughtException", uncaught);
+  }
 });

@@ -319,6 +319,7 @@ export async function startWebViewProxy(
   devtools.on(
     "upgrade",
     (incoming: IncomingMessage, client: Duplex, head: Buffer) => {
+      client.on("error", () => client.destroy());
       void upstreamFor(client).then((port) => {
         if (port === undefined) {
           client.end(BAD_GATEWAY_UPGRADE);
