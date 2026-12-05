@@ -144,3 +144,95 @@ test.describe(
     });
   },
 );
+
+function actionBar(page: Page): Locator {
+  return page.getByRole("group", { name: "Selected series" });
+}
+
+async function setNavigationInset(page: Page, inset: number): Promise<void> {
+  await page.evaluate((bottom) => {
+    document.documentElement.style.setProperty(
+      "--system-inset-bottom",
+      `${String(bottom)}px`,
+    );
+  }, inset);
+}
+
+async function startSelecting(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More for the library" }).click();
+  await page.getByRole("menuitem", { name: "Select series" }).click();
+  await seriesList(page).getByRole("checkbox").first().click();
+  await expect(page.getByText("1 selected").first()).toBeVisible();
+}
+
+async function holdAtTheEnd(page: Page): Promise<void> {
+  const box = await boxOf(handle(page));
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2,
+    (page.viewportSize()?.height ?? 800) - 1,
+    { steps: 12 },
+  );
+  await expect(page.locator("[data-fast-scroll-letter]")).toHaveText("Z");
+}
+
+async function bottomOf(locator: Locator): Promise<number> {
+  const box = await boxOf(locator);
+  return box.y + box.height;
+}
+
+const GESTURE_INSET = 24;
+const THREE_BUTTON_INSET = 48;
+
+test.describe(
+  "the fast-scroll handle beside Android's docked bars",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendWith(THOUSANDS) });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's docked bars");
+      await page.goto("/");
+      await expect(handle(page)).toBeVisible();
+    });
+
+    for (const inset of [GESTURE_INSET, THREE_BUTTON_INSET]) {
+      test(`keeps the thumb and its letter above the selection bar, held at the end, over a ${String(inset)}px system bar`, async ({
+        page,
+      }) => {
+        await setNavigationInset(page, inset);
+        await startSelecting(page);
+
+        await holdAtTheEnd(page);
+
+        const barTop = (await boxOf(actionBar(page))).y;
+        expect(await bottomOf(handle(page))).toBeLessThanOrEqual(barTop);
+        expect(
+          await bottomOf(page.locator("[data-fast-scroll-letter]")),
+        ).toBeLessThanOrEqual(barTop);
+        await page.mouse.up();
+        await expect(seriesList(page)).toContainText(LAST, { timeout: 15_000 });
+        expect(await bottomOf(handle(page))).toBeLessThanOrEqual(
+          (await boxOf(actionBar(page))).y,
+        );
+      });
+    }
+
+    test("keeps the thumb and its letter above the navigation bar, held at the end", async ({
+      page,
+    }) => {
+      await setNavigationInset(page, GESTURE_INSET);
+
+      await holdAtTheEnd(page);
+
+      const navigation = page.getByRole("navigation", { name: "Main" });
+      const barTop = (await boxOf(navigation)).y;
+      expect(await bottomOf(handle(page))).toBeLessThanOrEqual(barTop);
+      expect(
+        await bottomOf(page.locator("[data-fast-scroll-letter]")),
+      ).toBeLessThanOrEqual(barTop);
+      await page.mouse.up();
+    });
+  },
+);
