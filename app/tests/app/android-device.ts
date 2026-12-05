@@ -93,6 +93,7 @@ export function chooseTestDevice(
   return device;
 }
 
+/** On an emulator Appium would re-sign the APK in place when it does not accept the certificate, which changes the bytes that were verified, so `appium:noSign` stays on. */
 export function appCapabilities(
   device: AttachedDevice,
   apk: string,
