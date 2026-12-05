@@ -7,7 +7,9 @@ import {
   expect,
   fakeAppInfo,
   framesPassed,
+  MEDIUM_MIN_WIDTH,
   test,
+  viewportOf,
 } from "./fixtures.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -108,6 +110,7 @@ test("previews a back gesture again on the series after coming back from the rea
 test("reuses the Back channel across books, Reading settings and the shell", async ({
   page,
 }) => {
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
   await servePages(page);
   await page.goto("/");
   await page
