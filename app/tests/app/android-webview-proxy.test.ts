@@ -6,7 +6,7 @@ import {
 } from "node:http";
 import { type Server, type Socket, connect, createServer } from "node:net";
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { adbRelayPort } from "./android-webview-fixtures.ts";
 import {
@@ -39,6 +39,7 @@ const servers: { close(): unknown }[] = [];
 const proxies: WebViewProxy[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(proxies.splice(0).map((proxy) => proxy.stop()));
   for (const server of servers.splice(0)) {
     server.close();
@@ -53,10 +54,13 @@ function portOf(server: Server | HttpServer): number {
   return address.port;
 }
 
-function listening<T extends Server | HttpServer>(server: T): Promise<T> {
+function listening<T extends Server | HttpServer>(
+  server: T,
+  host = "127.0.0.1",
+): Promise<T> {
   servers.push(server);
   return new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, host, () => {
       resolve(server);
     });
   });
@@ -146,7 +150,9 @@ async function started(
   proxy: WebViewProxy;
   relayPort: number;
 }> {
-  const proxy = await startWebViewProxy(phone.adb, SERIAL, adbServerPort);
+  const proxy = await startWebViewProxy(phone.adb, SERIAL, {
+    adbServer: { host: "127.0.0.1", port: adbServerPort },
+  });
   proxies.push(proxy);
   return { proxy, relayPort: adbRelayPort(proxy) };
 }
@@ -161,6 +167,58 @@ function adbRequest(port: number, request: string): Promise<string> {
     socket.on("data", (chunk: string) => (reply += chunk));
     socket.on("end", () => {
       resolve(reply);
+    });
+    socket.on("error", reject);
+  });
+}
+
+interface FakeAdbServer {
+  readonly port: number;
+  readonly connections: { received: string; closed: boolean }[];
+}
+
+async function fakeAdbServer(host = "127.0.0.1"): Promise<FakeAdbServer> {
+  const connections: FakeAdbServer["connections"] = [];
+  const server = await listening(
+    createServer((socket) => {
+      const connection = { received: "", closed: false };
+      connections.push(connection);
+      socket.setEncoding("latin1");
+      socket.on("data", (chunk: string) => {
+        connection.received += chunk;
+        socket.write("OKAY");
+      });
+      socket.on("close", () => {
+        connection.closed = true;
+      });
+      socket.on("error", () => socket.destroy());
+    }),
+    host,
+  );
+  return { port: portOf(server), connections };
+}
+
+function adbMessage(request: string): string {
+  return `${request.length.toString(16).padStart(4, "0")}${request}`;
+}
+
+function firstReply(
+  port: number,
+  ...chunks: readonly string[]
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      for (const chunk of chunks) {
+        socket.write(chunk, "latin1");
+      }
+    });
+    socket.setEncoding("latin1");
+    socket.once("data", (reply: string) => {
+      socket.destroy();
+      resolve(reply);
+    });
+    socket.once("close", () => {
+      reject(new Error("the relay closed without a reply"));
     });
     socket.on("error", reject);
   });
@@ -374,4 +432,20 @@ test("removes open forwards and closes both servers when stopped", async () => {
   await expect(closed).resolves.toBe(false);
   await expect(get(port, "/json/version")).rejects.toThrow();
   await expect(adbRequest(relayPort, "host:devices")).rejects.toThrow();
+});
+
+test("relays to the adb server that ANDROID_ADB_SERVER_ADDRESS and ANDROID_ADB_SERVER_PORT name", async () => {
+  const adbServer = await fakeAdbServer("127.0.0.2");
+  vi.stubEnv("ANDROID_ADB_SERVER_ADDRESS", "127.0.0.2");
+  vi.stubEnv("ANDROID_ADB_SERVER_PORT", String(adbServer.port));
+  const devtools = await fakeDevtools();
+  const proxy = await startWebViewProxy(fakePhone(devtools.port).adb, SERIAL);
+  proxies.push(proxy);
+
+  expect(
+    await firstReply(adbRelayPort(proxy), adbMessage("host:devices")),
+  ).toBe("OKAY");
+  expect(adbServer.connections.map(({ received }) => received)).toEqual([
+    adbMessage("host:devices"),
+  ]);
 });

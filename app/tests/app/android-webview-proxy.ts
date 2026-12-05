@@ -14,6 +14,15 @@ import {
   trimmedVersionReply,
 } from "./android-webview-version.ts";
 
+export interface AdbServer {
+  readonly host: string;
+  readonly port: number;
+}
+
+export interface WebViewProxyOptions {
+  readonly adbServer?: AdbServer;
+}
+
 export interface WebViewProxy {
   readonly capabilities: Readonly<Record<string, unknown>>;
   stop(): Promise<void>;
@@ -27,6 +36,15 @@ const VERSION_PATH = "/json/version";
 const BAD_GATEWAY = 502;
 const BAD_GATEWAY_UPGRADE =
   "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n";
+function adbServerFromEnvironment(): AdbServer {
+  return {
+    host: process.env.ANDROID_ADB_SERVER_ADDRESS ?? LOOPBACK,
+    port: Number(
+      process.env.ANDROID_ADB_SERVER_PORT ?? DEFAULT_ADB_SERVER_PORT,
+    ),
+  };
+}
+
 function adbMessage(text: string): string {
   return `${text.length.toString(16).padStart(ADB_LENGTH_DIGITS, "0")}${text}`;
 }
@@ -117,9 +135,7 @@ function pipeTogether(client: Duplex, upstream: Socket): void {
 export async function startWebViewProxy(
   adb: Adb,
   serial: string,
-  adbServerPort = Number(
-    process.env.ANDROID_ADB_SERVER_PORT ?? DEFAULT_ADB_SERVER_PORT,
-  ),
+  { adbServer = adbServerFromEnvironment() }: WebViewProxyOptions = {},
 ): Promise<WebViewProxy> {
   const forwards = new Set<string>();
   const openSockets = new Set<Socket>();
@@ -305,7 +321,7 @@ export async function startWebViewProxy(
       client.end(`${ADB_OKAY}${ADB_OKAY}`);
       return;
     }
-    const upstream = connect(adbServerPort, LOOPBACK, () => {
+    const upstream = connect(adbServer.port, adbServer.host, () => {
       upstream.write(first.bytes);
       pipeTogether(client, upstream);
     });
