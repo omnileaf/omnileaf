@@ -13,6 +13,11 @@ const TEST_PACKAGE = `
    ShortcutInfo {id=searchLibrary, flags=0x1 [Dyn], packageName=app.omnileaf.e2e, activity=ComponentInfo{app.omnileaf.e2e/app.omnileaf.MainActivity}, shortLabel=Search the library, resId=0[null]}
 `;
 
+const LONGER_PACKAGE = `
+  Package: app.omnileaf.e2e.x UID: 10125
+   ShortcutInfo {id=continueReading, flags=0x1 [Dyn], packageName=app.omnileaf.e2e.x, activity=ComponentInfo{app.omnileaf.e2e.x/app.omnileaf.MainActivity}, shortLabel=Continue reading, resId=0[null]}
+`;
+
 test("counts only shortcut labels published by the exact test package", () => {
   const bothPackages = SHIPPING + TEST_PACKAGE;
 
@@ -26,4 +31,10 @@ test("counts only shortcut labels published by the exact test package", () => {
     ]),
   ).toBe(false);
   expect(hasTestShortcutLabels(SHIPPING, ["Search the library"])).toBe(false);
+});
+
+test("does not count a shortcut from a package whose name starts with the test package", () => {
+  expect(
+    hasTestShortcutLabels(TEST_PACKAGE + LONGER_PACKAGE, ["Continue reading"]),
+  ).toBe(false);
 });
