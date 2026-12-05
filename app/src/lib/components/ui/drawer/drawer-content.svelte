@@ -16,9 +16,11 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import {
+    SHEET_DRAG_ZONE,
     type SheetBackdrop,
     type SheetGround,
     type SheetHeight,
+    type SheetStops,
     sheetLook,
   } from "./sheet.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
@@ -31,6 +33,7 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
+    stops,
     onOpenAutoFocus,
     children,
     ...restProps
@@ -40,9 +43,11 @@
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
+    stops?: SheetStops | undefined;
     children: Snippet;
   } = $props();
 
+  const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
 
@@ -53,16 +58,36 @@
     phoneOf(platform, width.current) === "android",
   );
   let handle = $state<HTMLElement | null>(null);
+  let isExpanded = $state(false);
+  let stopGap = $state<DOMRectReadOnly>();
+  const stopSizes = $derived.by(() => {
+    if (!isAndroidPhone || stops === undefined) {
+      return undefined;
+    }
+    const full = `min(100dvh, ${stops.full})`;
+    const peek = `min(${full}, ${stops.peek})`;
+    return { full, peek };
+  });
+  const canExpand = $derived(
+    stopSizes !== undefined && !isExpanded && (stopGap?.height ?? 0) > 0,
+  );
+
+  function expand(): void {
+    if (canExpand) {
+      isExpanded = true;
+    }
+  }
   const handleControl = $derived(
     isAndroidPhone
       ? {
           type: "button",
-          "aria-label": m.sheet_close(),
-          onclick: onDismiss,
+          "aria-label": canExpand ? m.sheet_expand() : m.sheet_close(),
+          onclick: canExpand ? expand : onDismiss,
           class: cn(
             HANDLE,
             look.handle,
             "native-target focus-visible:focus-ring",
+            stopSizes !== undefined && "touch-none",
           ),
         }
       : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
@@ -70,12 +95,25 @@
 
   const drag = new SheetDrag(() => {
     onDismiss();
-  });
+  }, expand);
   const back = new SheetBackPreview(() => ref);
 
+  const growsWithDrag = $derived(canExpand && drag.offset < 0);
+  const blockSize = $derived.by(() => {
+    if (stopSizes === undefined) {
+      return undefined;
+    }
+    if (growsWithDrag) {
+      return `min(${stopSizes.full}, calc(${stopSizes.peek} + ${String(-drag.offset)}px))`;
+    }
+    return isExpanded ? stopSizes.full : stopSizes.peek;
+  });
   const style = $derived(
     [
-      drag.isDragging ? `translate: 0 ${String(drag.offset)}px` : undefined,
+      blockSize === undefined ? undefined : `block-size: ${blockSize}`,
+      drag.isDragging && !growsWithDrag
+        ? `translate: 0 ${String(drag.offset)}px`
+        : undefined,
       back.style,
     ]
       .filter((part) => part !== undefined)
@@ -83,6 +121,8 @@
   );
 
   function focusFirstControl(event: Event): void {
+    isExpanded = false;
+    drag.cancelled();
     onOpenAutoFocus?.(event);
     if (!isAndroidPhone || event.defaultPrevented) {
       return;
@@ -107,9 +147,42 @@
 
   function press(event: PointerEvent): void {
     const sheet = sheetOf(event);
-    if (sheet !== undefined) {
-      drag.pressed(event, sheet);
+    if (sheet === undefined || back.phase !== undefined) {
+      return;
     }
+    if (stopSizes === undefined) {
+      drag.pressed(event, sheet, "dismiss");
+      return;
+    }
+    if (
+      event.target instanceof Element &&
+      event.target.closest(DRAG_ZONES) !== null
+    ) {
+      drag.pressed(
+        event,
+        sheet,
+        canExpand ? "captured-expand" : "captured-dismiss",
+      );
+    }
+  }
+
+  function consumeTouchMove(event: TouchEvent): void {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+  }
+
+  /** Chromium starts a fling from a fast swipe that touch-action: none blocks and then swallows the next tap anywhere on the page for about a second, so each drag zone consumes the moves of a touch that starts on it. */
+  function consumesDragZoneMoves(sheet: HTMLElement): () => void {
+    const zones = [...sheet.querySelectorAll<HTMLElement>(DRAG_ZONES)];
+    for (const zone of zones) {
+      zone.addEventListener("touchmove", consumeTouchMove, { passive: false });
+    }
+    return () => {
+      for (const zone of zones) {
+        zone.removeEventListener("touchmove", consumeTouchMove);
+      }
+    };
   }
 
   function move(event: PointerEvent): void {
@@ -127,6 +200,7 @@
       look.scrim,
       look.backdrops[backdrop],
       !drag.isDragging && "fade-motion",
+      stopSizes !== undefined && "touch-none",
     )}
     style={drag.isDragging
       ? `opacity: ${String(drag.backdropOpacity)}`
@@ -137,28 +211,47 @@
     data-ground={ground === "grouped" ? "grouped" : undefined}
     {@attach resolveFirstStyle}
     {@attach closesOnBackFollowedBy(back)}
+    {@attach stopSizes === undefined ? undefined : consumesDragZoneMoves}
     data-back={back.phase}
     class={cn(
-      "fixed inset-none z-dialog mbs-auto flex touch-none flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+      stopSizes !== undefined ? "touch-auto" : "touch-none",
       look.surface,
       look.grounds[ground],
       look.heights[height],
       !drag.isDragging &&
-        "motion-sheets:transition-transform motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
+        "motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
+      !drag.isDragging &&
+        (stopSizes !== undefined
+          ? "motion-sheets:transition-sheet-stop"
+          : "motion-sheets:transition-transform"),
       className,
     )}
     {style}
     onpointerdown={press}
     onpointermove={move}
-    onpointerup={() => {
-      drag.released();
+    onpointerup={(event) => {
+      drag.released(event);
     }}
-    onpointercancel={() => {
-      drag.cancelled();
+    onpointercancel={(event) => {
+      drag.cancelled(event);
+    }}
+    onlostpointercapture={(event) => {
+      if (event.target === event.currentTarget) {
+        drag.cancelled(event);
+      }
     }}
     onOpenAutoFocus={focusFirstControl}
     {...restProps}
   >
+    {#if stopSizes !== undefined}
+      <span
+        aria-hidden="true"
+        class="pointer-events-none invisible absolute inset-bs-none"
+        style:block-size={`calc(${stopSizes.full} - ${stopSizes.peek})`}
+        bind:contentRect={stopGap}
+      ></span>
+    {/if}
     <svelte:element
       this={isAndroidPhone ? "button" : "span"}
       bind:this={handle}

@@ -40,11 +40,34 @@ export interface WebElement {
   click(timeoutMs?: number): Promise<void>;
   clickUnlessStale(): Promise<void>;
   size(): Promise<ElementSize>;
+  rect(): Promise<ElementRect>;
 }
 
 export interface ElementSize {
   readonly width: number;
   readonly height: number;
+}
+
+export interface ElementRect extends ElementSize {
+  readonly x: number;
+  readonly y: number;
+}
+
+export type PointerAction =
+  | {
+      readonly type: "pointerMove";
+      readonly duration: number;
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "pointerDown" | "pointerUp"; readonly button: 0 }
+  | { readonly type: "pause"; readonly duration: number };
+
+export interface PointerSource {
+  readonly type: "pointer";
+  readonly id: string;
+  readonly parameters: { readonly pointerType: string };
+  readonly actions: readonly PointerAction[];
 }
 
 export class WebDriverError extends Error {
@@ -374,6 +397,10 @@ export class Session {
     );
   }
 
+  async perform(sources: readonly PointerSource[]): Promise<void> {
+    await send(`${this.endpoint}/actions`, "POST", { actions: sources });
+  }
+
   async back(): Promise<void> {
     await send(`${this.endpoint}/back`, "POST", {});
   }
@@ -474,6 +501,7 @@ export class Session {
       click: (timeoutMs) => use((element) => this.clickOn(element, timeoutMs)),
       clickUnlessStale: () => this.clickUnlessStale(id),
       size: () => use((element) => this.sizeOf(element)),
+      rect: () => use((element) => this.rectOf(element)),
     };
   }
 
@@ -545,8 +573,15 @@ export class Session {
   }
 
   private async sizeOf(element: string): Promise<ElementSize> {
+    const { width, height } = await this.rectOf(element);
+    return { width, height };
+  }
+
+  private async rectOf(element: string): Promise<ElementRect> {
     const rect = await send(`${this.endpoint}/element/${element}/rect`, "GET");
     return {
+      x: requireNumber(property(rect, "x"), "element x"),
+      y: requireNumber(property(rect, "y"), "element y"),
       width: requireNumber(property(rect, "width"), "element width"),
       height: requireNumber(property(rect, "height"), "element height"),
     };

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -35,6 +35,18 @@ test("opens an Android phone's sheet with no control on the sheet itself", async
   await expect
     .element(page.getByRole("dialog", { name: "Volume 3" }))
     .toHaveFocus();
+});
+
+test("the handle closes an opted-in sheet when it already opens at its tallest height", async () => {
+  const onDismiss = vi.fn();
+  await render(DrawerHarness, {
+    stops: { peek: "200px", full: "170px" },
+    onDismiss,
+  });
+
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  expect(onDismiss).toHaveBeenCalledOnce();
 });
 
 function twoFrames(): Promise<void> {

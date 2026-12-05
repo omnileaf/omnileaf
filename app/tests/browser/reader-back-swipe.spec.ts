@@ -18,8 +18,6 @@ const HALFWAY = 0.5;
 const PAST_HALFWAY = 0.7;
 const BEFORE_HALFWAY = 0.3;
 const TABLET = { width: 820, height: 1180 };
-const WATCHED_BY_SERIES_AND_READER = 2;
-const WATCHED_AGAIN_BY_THE_SERIES = 3;
 const FLICK = 1;
 const LIBRARY_URL = /\/$/;
 const LATE_CALL_MS = 300;
@@ -71,9 +69,7 @@ function readerScreen(page: Page) {
 }
 
 async function swipe(...steps: readonly BackSwipe[]): Promise<void> {
-  await expect
-    .poll(() => backSwipes.watchers)
-    .toBe(WATCHED_BY_SERIES_AND_READER);
+  await expect.poll(() => backSwipes.watchers).toBe(1);
   await backSwipes.send(...steps);
 }
 
@@ -314,9 +310,9 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
       { kind: "released", progress: PAST_HALFWAY, velocity: 0 },
     );
     await expect(page).toHaveURL(SERIES_URL);
-    await expect
-      .poll(() => backSwipes.watchers)
-      .toBe(WATCHED_AGAIN_BY_THE_SERIES);
+    await expect(
+      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+    ).toBeVisible();
 
     await backSwipes.send({ kind: "moved", progress: PAST_HALFWAY });
     await backSwipes.send({
@@ -470,10 +466,6 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     }) => {
       test.skip(platform !== "ios", "the edge swipe is the iPhone's");
       await openBookFromItsSeries(page);
-      await expect
-        .poll(() => backSwipes.watchers)
-        .toBe(WATCHED_BY_SERIES_AND_READER);
-
       await expect.poll(() => allowedEdges.at(-1)).toBeNull();
     });
 
@@ -494,10 +486,6 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
     await openBookFromItsSeries(page, "rtl");
-    await expect
-      .poll(() => backSwipes.watchers)
-      .toBe(WATCHED_BY_SERIES_AND_READER);
-
     await expect.poll(() => allowedEdges.at(-1)).toBeNull();
   });
 

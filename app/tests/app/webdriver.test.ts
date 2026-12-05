@@ -144,6 +144,47 @@ test("reads the size the page draws an element at", async () => {
   expect(size).toEqual({ width: 280, height: 144 });
 });
 
+test("reads where the page draws an element", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const rect = await element.rect();
+
+  expect(rect).toEqual({ x: 12, y: 40, width: 280, height: 144 });
+});
+
+test("sends pointer actions to the driver as given", async () => {
+  const bodies: unknown[] = [];
+  const server = await serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "pointer" });
+    } else if (route === "POST /session/pointer/actions") {
+      bodies.push(JSON.parse(body));
+      reply(response, 200, null);
+    } else {
+      reply(response, 404, { error: "unknown command", message: "" });
+    }
+  });
+  const session = await Session.start(server, {});
+  const pen = {
+    type: "pointer",
+    id: "pen",
+    parameters: { pointerType: "pen" },
+    actions: [
+      { type: "pointerMove", duration: 0, x: 10, y: 20 },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerUp", button: 0 },
+    ],
+  } as const;
+
+  await session.perform([pen]);
+
+  expect(bodies).toEqual([{ actions: [pen] }]);
+});
+
 const SCRIPT_TIMED_OUT = {
   error: "script timeout",
   message: "Script execution timed out",

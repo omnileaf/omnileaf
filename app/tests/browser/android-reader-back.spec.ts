@@ -2,14 +2,22 @@ import type { Page } from "@playwright/test";
 
 import type { InterfaceError } from "../../src/lib/ipc/bindings.ts";
 import { BackSwipes, moved, started } from "./back-swipe.ts";
-import { DEFAULT_BACKEND, expect, fakeAppInfo, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  fakeAppInfo,
+  framesPassed,
+  MEDIUM_MIN_WIDTH,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const READER_URL = /\/read\//;
 const SERIES_URL = new RegExp(`/series/${SERIES_ID}$`);
 const HALFWAY = 0.5;
-const WATCHED_BY_SERIES_TWICE = 2;
 const UNREAD = { state: "notStarted" } as const;
 const shelf = new FakeShelf([UNREAD, UNREAD, UNREAD]);
 const backSwipes = new BackSwipes();
@@ -20,6 +28,14 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("android"),
+    librarySeries: () => ({
+      series: sampleSeries(1).map((series) => ({
+        ...series,
+        id: SERIES_ID,
+        title: SERIES_TITLE,
+      })),
+      next: null,
+    }),
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
@@ -50,10 +66,10 @@ async function openSeries(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-async function openBook(page: Page): Promise<void> {
+async function openBook(page: Page, index = 0): Promise<void> {
   await page
     .getByRole("main")
-    .getByRole("link", { name: new RegExp(`${SERIES_TITLE} v01`) })
+    .getByRole("link", { name: new RegExp(shelf.titleOf(index)) })
     .first()
     .click();
   await expect(page).toHaveURL(READER_URL);
@@ -83,7 +99,6 @@ test("previews a back gesture again on the series after coming back from the rea
   await openBook(page);
   await page.goBack();
   await expect(page).toHaveURL(SERIES_URL);
-  await expect.poll(() => backSwipes.watchers).toBe(WATCHED_BY_SERIES_TWICE);
 
   await backSwipes.send(started(), moved(HALFWAY));
 
@@ -92,18 +107,54 @@ test("previews a back gesture again on the series after coming back from the rea
   expect(interfaceErrors).toEqual([]);
 });
 
-test("leaves a gesture sent to the series' first listener without effect after coming back from the reader", async ({
+test("reuses the Back channel across books, Reading settings and the shell", async ({
   page,
 }) => {
-  await openSeries(page);
-  await openBook(page);
-  await page.goBack();
+  test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
+  await servePages(page);
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: new RegExp(SERIES_TITLE) })
+    .first()
+    .click();
   await expect(page).toHaveURL(SERIES_URL);
-  await expect.poll(() => backSwipes.watchers).toBe(WATCHED_BY_SERIES_TWICE);
+  const settings = page.getByRole("dialog", { name: "Reading settings" });
+  const behind = page.locator("[data-previous-screen]");
 
-  await backSwipes.sendToFirst(started(), moved(HALFWAY));
+  for (const volume of [0, 1, 2, 0]) {
+    await openBook(page, volume);
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(volume)}$`));
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await expect(settings).toBeVisible();
+    await backSwipes.send(started(), moved(HALFWAY));
+    await expect(settings).toHaveAttribute("data-back", "held");
+    await expect(behind).toHaveCount(0);
+    await backSwipes.send({ kind: "cancelled" });
+    await expect(settings).not.toHaveAttribute("data-back", /./);
+    await page.goBack();
+    await expect(settings).toBeHidden();
+    await expect(page).toHaveURL(READER_URL);
+    await page.goBack();
+    await expect(page).toHaveURL(SERIES_URL);
+    await expect(
+      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
+    ).toBeVisible();
+  }
 
-  await expect(page.locator("[data-previous-screen]")).toHaveCount(0);
+  await framesPassed(page);
+  expect(backSwipes.watchers).toBe(1);
+  await backSwipes.send(started(), moved(HALFWAY));
+  await expect(behind).toHaveCount(1);
+  await backSwipes.send({ kind: "cancelled" });
+  await expect(behind).toHaveCount(0);
+  await expect(page).toHaveURL(SERIES_URL);
+  await backSwipes.send(started(), moved(HALFWAY));
+  await page.goBack();
+
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(interfaceErrors).toEqual([]);
+  expect(backSwipes.watchers).toBe(1);
 });
