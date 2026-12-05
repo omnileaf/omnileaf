@@ -13,6 +13,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
@@ -414,20 +415,53 @@ test.describe(
       expect(held.corners).toEqual([FRAME_CORNER, FRAME_CORNER]);
     });
 
-    test("starts the first covers 8px under the selection bar", async ({
+    test("starts the first row 8px under the selection bar", async ({
       page,
     }) => {
       await startSelecting(page);
 
-      const [bar, first] = await Promise.all([
+      const [bar, row] = await Promise.all([
         boxOf(topBar(page)),
-        chosenFrameOf(seriesList(page).getByRole("checkbox").first()),
+        boxOf(seriesList(page).getByRole("listitem").first()),
       ]);
 
-      expect(first.cover.top - (bar.y + bar.height)).toBeCloseTo(
-        COVERS_UNDER_BAR,
-        0,
-      );
+      expect(row.y - (bar.y + bar.height)).toBeCloseTo(COVERS_UNDER_BAR, 0);
+    });
+  },
+);
+
+test.describe(
+  "the first row under the selection bar in a library with categories on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material selection");
+    });
+
+    test("starts the first row 8px under the bar, a chosen first-row frame whole below it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        seriesList(page).getByRole("listitem").first(),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      const chosen = seriesList(page).getByRole("checkbox").nth(1);
+      await chosen.click();
+      await expect(chosen).toBeChecked();
+
+      const [bar, row, picked] = await Promise.all([
+        boxOf(topBar(page)),
+        boxOf(seriesList(page).getByRole("listitem").first()),
+        chosenFrameOf(chosen),
+      ]);
+      const barBottom = bar.y + bar.height;
+
+      expect(row.y - barBottom).toBeCloseTo(COVERS_UNDER_BAR, 0);
+      expect(picked.frame.top).toBeGreaterThanOrEqual(barBottom);
     });
   },
 );
