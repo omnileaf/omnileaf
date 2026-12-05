@@ -101,7 +101,7 @@
       <ul
         {@attach measures}
         inert
-        class="pointer-events-none invisible absolute inset-s-none inset-bs-none flex gap-sm"
+        class="pointer-events-none invisible absolute inset-s-none inset-bs-none flex gap-sm overflow-clip inline-full"
       >
         {#each chips as chip (chip.id)}
           <FilterChipItem
