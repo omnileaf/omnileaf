@@ -232,6 +232,10 @@ pub enum LibraryError {
     SearchTooLong { chars: usize, max: u16 },
     #[error("continue a list from a page cursor given out for another list or listing")]
     CursorForAnotherList,
+    #[error("keep a name within its length limit")]
+    NameTooLong,
+    #[error("keep a summary, or a list of people or tags, within its length limit")]
+    TextTooLong,
     #[error("reach the library database")]
     Database(#[source] omnileaf_db::Error),
     #[error("read the library view this device stored")]
@@ -2828,6 +2832,8 @@ impl From<omnileaf_db::Error> for LibraryError {
             omnileaf_db::Error::HomeRoot { id } => Self::HomeFolderKept { id: FolderId(id) },
             omnileaf_db::Error::SearchTooLong { chars, max } => Self::SearchTooLong { chars, max },
             omnileaf_db::Error::CursorForAnotherList => Self::CursorForAnotherList,
+            omnileaf_db::Error::NameTooLong => Self::NameTooLong,
+            omnileaf_db::Error::TextTooLong => Self::TextTooLong,
             other => Self::Database(other),
         }
     }

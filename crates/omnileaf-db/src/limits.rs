@@ -21,13 +21,22 @@ pub const DESKTOP_COVERS_PER_ROW: RangeInclusive<u8> =
     FEWEST_DESKTOP_COVERS_PER_ROW..=MOST_DESKTOP_COVERS_PER_ROW;
 
 #[must_use]
+pub fn cleaned_name(text: &str) -> String {
+    text.chars()
+        .filter_map(|character| match character {
+            '\n' | '\r' | '\t' => Some(' '),
+            other if other.is_control() || is_bidi_control(other) => None,
+            other => Some(other),
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[must_use]
 pub fn is_clean_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= MAX_NAME_BYTES
-        && name == name.trim()
-        && !name
-            .chars()
-            .any(|character| character.is_control() || is_bidi_control(character))
+    !name.is_empty() && name.len() <= MAX_NAME_BYTES && cleaned_name(name) == name
 }
 
 #[must_use]
@@ -48,6 +57,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cleaning_a_name_drops_control_and_bidi_characters_and_joins_white_space() {
+        assert_eq!(cleaned_name(" O\u{92}Brien\u{85} "), "OBrien");
+        assert_eq!(cleaned_name("Sample\tSeries\n\n01"), "Sample Series 01");
+        assert_eq!(
+            cleaned_name("over\u{202E}ride  isolate\u{2067}"),
+            "override isolate"
+        );
+        assert_eq!(cleaned_name("\u{0}\u{7}"), "");
+    }
+
+    #[test]
     fn a_clean_name_is_trimmed_bounded_and_free_of_control_characters() {
         for name in ["Sample Series 01", "読みかけ", "Évasion", "a"] {
             assert!(is_clean_name(name), "{name:?}");
@@ -57,6 +77,7 @@ mod tests {
             "",
             " padded",
             "padded ",
+            "double  space",
             "line\nbreak",
             "nul\0byte",
             "bell\u{7}",

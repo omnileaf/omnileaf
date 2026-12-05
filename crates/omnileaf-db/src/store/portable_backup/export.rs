@@ -6,7 +6,7 @@ use rusqlite::{Connection, Row};
 use crate::{
     Error, adult_content::adult_content, hidden_file_types::hidden_file_types,
     library_listing::library_listing, library_tabs::library_tabs, library_view::library_view,
-    store::series_edit::series_edits,
+    limits::cleaned_name, store::series_edit::series_edits,
 };
 
 use super::{
@@ -58,14 +58,14 @@ pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
         categories: rows(connection, CATEGORIES, |row| {
             Ok(Category {
                 id: id(row, 0)?,
-                name: row.get(1)?,
+                name: cleaned_name(&row.get::<_, String>(1)?),
                 order: row.get(2)?,
             })
         })?,
         tags: rows(connection, TAGS, |row| {
             Ok(Tag {
                 id: id(row, 0)?,
-                name: row.get(1)?,
+                name: cleaned_name(&row.get::<_, String>(1)?),
             })
         })?,
         category_members: rows(connection, CATEGORY_MEMBERS, |row| {
@@ -94,7 +94,7 @@ pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
 fn read_series_edits(connection: &Connection) -> Result<Vec<SeriesEdit>, Error> {
     let mut edits = Vec::new();
     for series in rows(connection, EDITED_SERIES, |row| id::<SeriesId>(row, 0))? {
-        let found = series_edits(connection, series)?;
+        let found = series_edits(connection, series)?.normalized();
         if !found.is_empty() {
             edits.push(SeriesEdit {
                 series,

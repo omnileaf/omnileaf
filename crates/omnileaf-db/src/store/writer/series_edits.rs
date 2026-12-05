@@ -13,8 +13,8 @@ impl Writer<'_> {
     #[tracing::instrument(skip_all, fields(%series))]
     pub fn edit_series(&mut self, series: SeriesId, edits: SeriesEdits) -> Result<(), Error> {
         let wanted = edits.normalized();
-        if !wanted.is_within_limits() {
-            return Err(Error::SeriesEditTooLarge);
+        if let Some(too_long) = wanted.too_long() {
+            return Err(too_long);
         }
         let kept = series_edits(self.connection, series)?;
         if wanted.title != kept.title {

@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use super::{
     framing::{HEADER_BYTES, MAGIC},
     model::{self, MAX_RECORDS},
+    restore,
     v1::{self, VERSION},
     *,
 };
@@ -531,49 +532,53 @@ async fn restores_a_limit_sized_backup_over_a_limit_sized_library() {
 }
 
 #[tokio::test]
-async fn the_library_refuses_edits_and_names_that_a_backup_could_not_hold() {
+async fn the_library_refuses_only_names_and_text_too_long_for_a_backup() {
     use crate::store::SeriesEdits;
     let folder = ScratchLibrary::new("portable-writer-limits");
     let store = store_on(&folder);
     let series = SeriesId::local("Sample Series 01").unwrap();
     let edit = |edits: SeriesEdits| store.write(move |writer| writer.edit_series(series, edits));
 
-    for refused in [
-        SeriesEdits {
-            summary: Some("a".repeat(limits::MAX_SUMMARY_BYTES + 1)),
-            ..SeriesEdits::default()
-        },
-        SeriesEdits {
-            tags: Some(
-                (0..=limits::MAX_LISTED_NAMES)
-                    .map(|tag| format!("Tag {tag}"))
-                    .collect(),
-            ),
-            ..SeriesEdits::default()
-        },
-        SeriesEdits {
-            title: Some("a".repeat(limits::MAX_NAME_BYTES + 1)),
-            ..SeriesEdits::default()
-        },
-        SeriesEdits {
-            title: Some("Sample\u{202E}Series".into()),
-            ..SeriesEdits::default()
-        },
+    for (refused, expected) in [
+        (
+            SeriesEdits {
+                summary: Some("a".repeat(limits::MAX_SUMMARY_BYTES + 1)),
+                ..SeriesEdits::default()
+            },
+            "text",
+        ),
+        (
+            SeriesEdits {
+                tags: Some(
+                    (0..=limits::MAX_LISTED_NAMES)
+                        .map(|tag| format!("Tag {tag}"))
+                        .collect(),
+                ),
+                ..SeriesEdits::default()
+            },
+            "text",
+        ),
+        (
+            SeriesEdits {
+                title: Some("a".repeat(limits::MAX_NAME_BYTES + 1)),
+                ..SeriesEdits::default()
+            },
+            "name",
+        ),
     ] {
-        assert!(matches!(
-            edit(refused).await,
-            Err(Error::SeriesEditTooLarge)
-        ));
+        let refusal = edit(refused).await;
+        match expected {
+            "name" => assert!(matches!(refusal, Err(Error::NameTooLong))),
+            _ => assert!(matches!(refusal, Err(Error::TextTooLong))),
+        }
     }
-    for name in [" padded", "nul\0", ""] {
-        let name = name.to_owned();
-        assert!(matches!(
-            store
-                .write(move |writer| writer.create_category(&name).map(drop))
-                .await,
-            Err(Error::InvalidLabelName)
-        ));
-    }
+    let long_name = "a".repeat(limits::MAX_NAME_BYTES + 1);
+    assert!(matches!(
+        store
+            .write(move |writer| writer.create_category(&long_name).map(drop))
+            .await,
+        Err(Error::NameTooLong)
+    ));
     edit(SeriesEdits {
         summary: Some("a".repeat(limits::MAX_SUMMARY_BYTES)),
         tags: Some(
@@ -587,4 +592,112 @@ async fn the_library_refuses_edits_and_names_that_a_backup_could_not_hold() {
     .unwrap();
 
     assert!(PortableBackup::parse(&store.export_backup().await.unwrap()).is_ok());
+}
+
+#[tokio::test]
+async fn names_from_file_metadata_with_control_characters_are_stored_cleaned() {
+    use crate::store::{EditedPerson, SeriesEdits, series_edits};
+    let folder = ScratchLibrary::new("portable-control-names");
+    let store = store_on(&folder);
+    let series = SeriesId::local("Sample Series 01").unwrap();
+
+    store
+        .write(move |writer| {
+            writer.create_category("Shelf\u{85}")?;
+            writer.edit_series(
+                series,
+                SeriesEdits {
+                    title: Some("Sample\u{202E} Title".into()),
+                    people: Some(vec![EditedPerson {
+                        name: "O\u{92}Brien".into(),
+                        roles: Vec::new(),
+                    }]),
+                    tags: Some(vec!["Genre\u{85}".into()]),
+                    ..SeriesEdits::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+
+    let connection = Connection::open(&folder.config.path).unwrap();
+    let stored = series_edits(&connection, series).unwrap();
+    assert_eq!(stored.title.as_deref(), Some("Sample Title"));
+    assert_eq!(stored.people.unwrap()[0].name, "OBrien");
+    assert_eq!(stored.tags.unwrap(), ["Genre"]);
+    let category: String = connection
+        .query_row("SELECT name FROM category", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(category, "Shelf");
+}
+
+#[tokio::test]
+async fn a_library_an_older_build_stored_with_control_characters_exports_and_restores() {
+    use omnileaf_sync_proto::{CategoryId, TagId};
+
+    use crate::store::{EditedPerson, SeriesEdits};
+    let source = ScratchLibrary::new("portable-older-names-source");
+    let target = ScratchLibrary::new("portable-older-names-target");
+    let original = store_on(&source);
+    let series = SeriesId::local("Sample Series 01").unwrap();
+    let category: CategoryId = "3c12626d-0429-8053-ae50-5dcc5b12dd0b".parse().unwrap();
+    let tag: TagId = "5d703a3e-169a-8559-8f96-879f31f3e22c".parse().unwrap();
+    let mut raw = limit_sized(0, 1);
+    raw.reading.clear();
+    raw.bookmarks.clear();
+    raw.categories = vec![model::Category {
+        id: category,
+        name: "Shelf\u{85}".into(),
+        order: 1000,
+    }];
+    raw.tags = vec![model::Tag {
+        id: tag,
+        name: "Tag\u{92}s".into(),
+    }];
+    raw.series_edits = vec![model::SeriesEdit {
+        series,
+        edits: SeriesEdits {
+            people: Some(vec![EditedPerson {
+                name: "O\u{92}Brien".into(),
+                roles: Vec::new(),
+            }]),
+            ..SeriesEdits::default()
+        },
+    }];
+    original
+        .database()
+        .write_then(
+            move |transaction| {
+                restore::write_registers(transaction, &raw, 1)?;
+                projector::rebuild(transaction)
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+    let bytes = original.export_backup().await.unwrap();
+    let restored = store_on(&target);
+    restored
+        .restore_backup(PortableBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+
+    let connection = Connection::open(&target.config.path).unwrap();
+    let names: Vec<String> = connection
+        .prepare("SELECT name FROM category UNION ALL SELECT name FROM label_tag")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(names, ["Shelf", "Tags"]);
+    assert_eq!(
+        crate::store::series_edits(&connection, series)
+            .unwrap()
+            .people
+            .unwrap()[0]
+            .name,
+        "OBrien"
+    );
 }

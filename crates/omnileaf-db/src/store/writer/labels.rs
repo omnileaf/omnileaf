@@ -6,7 +6,7 @@ use crate::{
     Error,
     catalog::stored_id::stored_id,
     library_tabs::forget_category_tab,
-    limits::is_clean_name,
+    limits::{MAX_NAME_BYTES, cleaned_name},
     store::key::{Key, LabelKey},
 };
 
@@ -43,10 +43,10 @@ impl Writer<'_> {
 
     #[tracing::instrument(skip_all, fields(name))]
     pub fn create_category(&mut self, name: &str) -> Result<CategoryId, Error> {
+        let name = &label_name(name)?;
         if let Some(category) = self.category_named(name)? {
             return Ok(category);
         }
-        require_clean_name(name)?;
         let category = self.free_category_id(name)?;
         let position = self.next_category_position()?;
         self.write_label(LabelKey::CategoryName(category), &Value::Text(name.into()))?;
@@ -104,23 +104,23 @@ impl Writer<'_> {
         category: CategoryId,
         to: &str,
     ) -> Result<CategoryRename, Error> {
+        let to = &label_name(to)?;
         if self
             .category_named(to)?
             .is_some_and(|holder| holder != category)
         {
             return Ok(CategoryRename::NameTaken);
         }
-        require_clean_name(to)?;
         self.write_label(LabelKey::CategoryName(category), &Value::Text(to.into()))?;
         Ok(CategoryRename::Renamed)
     }
 
     #[tracing::instrument(skip_all, fields(name))]
     pub fn create_tag(&mut self, name: &str) -> Result<TagId, Error> {
+        let name = &label_name(name)?;
         if let Some(tag) = self.tag_named(name)? {
             return Ok(tag);
         }
-        require_clean_name(name)?;
         let tag = self.free_tag_id(name)?;
         self.write_label(LabelKey::TagName(tag), &Value::Text(name.into()))?;
         self.write_label(LabelKey::TagDeleted(tag), &Value::Bool(false))?;
@@ -163,6 +163,7 @@ impl Writer<'_> {
 
     #[tracing::instrument(skip_all, fields(%tag, to))]
     pub fn rename_tag(&mut self, tag: TagId, to: &str) -> Result<TagId, Error> {
+        let to = &label_name(to)?;
         match self.tag_named(to)? {
             Some(target) if target != tag => {
                 let members = self.members_of(SERIES_WITH_TAG, tag.as_bytes())?;
@@ -171,7 +172,6 @@ impl Writer<'_> {
                 Ok(target)
             }
             _ => {
-                require_clean_name(to)?;
                 self.write_label(LabelKey::TagName(tag), &Value::Text(to.into()))?;
                 Ok(tag)
             }
@@ -216,10 +216,13 @@ impl Writer<'_> {
     }
 }
 
-fn require_clean_name(name: &str) -> Result<(), Error> {
-    if is_clean_name(name) {
-        Ok(())
+fn label_name(name: &str) -> Result<String, Error> {
+    let cleaned = cleaned_name(name);
+    if cleaned.is_empty() {
+        Err(Error::NameEmpty)
+    } else if cleaned.len() > MAX_NAME_BYTES {
+        Err(Error::NameTooLong)
     } else {
-        Err(Error::InvalidLabelName)
+        Ok(cleaned)
     }
 }

@@ -41,6 +41,8 @@ pub(crate) enum IpcErrorCode {
     SeriesNotFound,
     SearchTooLong,
     CursorForAnotherList,
+    NameTooLong,
+    TextTooLong,
     BookNotFound,
     BookUnreadable,
     BookNotConnected,
@@ -241,6 +243,8 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::CursorForAnotherList,
                 "that page cursor belongs to another list",
             ),
+            LibraryError::NameTooLong => (IpcErrorCode::NameTooLong, "that name is too long"),
+            LibraryError::TextTooLong => (IpcErrorCode::TextTooLong, "that text is too long"),
             LibraryError::CreateFolder { .. }
             | LibraryError::Database(_)
             | LibraryError::StoredView(_)
@@ -412,6 +416,8 @@ mod tests {
                 max: 200,
             }),
             code_for(LibraryError::from(omnileaf_db::Error::CursorForAnotherList)),
+            code_for(LibraryError::from(omnileaf_db::Error::NameTooLong)),
+            code_for(LibraryError::from(omnileaf_db::Error::TextTooLong)),
             code_for(LibraryError::CreateFolder {
                 path: PathBuf::from("/data/Omnileaf"),
                 source: io::Error::from(io::ErrorKind::StorageFull),
@@ -427,6 +433,8 @@ mod tests {
                 IpcErrorCode::SeriesNotFound,
                 IpcErrorCode::SearchTooLong,
                 IpcErrorCode::CursorForAnotherList,
+                IpcErrorCode::NameTooLong,
+                IpcErrorCode::TextTooLong,
                 IpcErrorCode::Internal,
             ]
         );

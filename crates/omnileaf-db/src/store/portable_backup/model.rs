@@ -158,7 +158,7 @@ impl LibraryData {
 impl SeriesEdit {
     fn is_valid(&self) -> bool {
         !self.edits.is_empty()
-            && self.edits.is_within_limits()
+            && self.edits.too_long().is_none()
             && self.edits.clone().normalized() == self.edits
     }
 }
