@@ -26,6 +26,28 @@ export const PINNED_SURFACE_BASE = {
   },
 } as const;
 
+const STEADY_CHROMIUM_RASTER = [
+  "--disable-partial-raster",
+  "--num-raster-threads=1",
+];
+
+/** Chromium redraws only the tiles that changed, on several threads, so under load the antialiased edges of a still page can come out a level apart between two runs. */
+export function withSteadyRaster<
+  P extends { readonly use: { readonly browserName: string } },
+>(projects: readonly P[]): P[] {
+  return projects.map((project) =>
+    project.use.browserName === "chromium"
+      ? {
+          ...project,
+          use: {
+            ...project.use,
+            launchOptions: { args: STEADY_CHROMIUM_RASTER },
+          },
+        }
+      : project,
+  );
+}
+
 export const STEADY_SCREENSHOT = {
   animations: "disabled",
   caret: "hide",
