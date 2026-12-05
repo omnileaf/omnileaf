@@ -1221,7 +1221,26 @@ test("leaves labels untouched when a batch includes a missing series", async () 
   expect(emitted).toEqual([]);
 });
 
-test("removes only the unchanged tag source from a single-series snapshot", async () => {
+test("refuses a removal from a stale tag snapshot and applies none of the save", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.editSeriesDetails(id, { ...NO_DETAIL_EDITS, tags: ["Sea"] });
+  const before = await backend.seriesLabels([id]);
+
+  const saved = backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    categoriesCreated: ["Stale category"],
+    tagsAdded: ["Stale tag"],
+    tagsRemoved: ["Sea"],
+    tagSources: tagSources ?? null,
+  });
+
+  await expect(saved).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(before);
+});
+
+test("refuses stale file and personal tag snapshots and removes from a current one", async () => {
   const { backend } = backendFor();
   const id = sampleSeriesId(4);
   const names = async () => (await backend.seriesOverview(id)).tags;
@@ -1231,36 +1250,38 @@ test("removes only the unchanged tag source from a single-series snapshot", asyn
     ...NO_DETAIL_EDITS,
     tags: ["Sea", " Blue\twater "],
   });
-  await backend.labelSeries([id], {
-    ...NO_LABEL_CHANGES,
-    tagsRemoved: [" SEA "],
-    tagSources: staleMetadata ?? null,
-  });
-  expect(await names()).toEqual(["Sea", "Blue water"]);
-  expect((await backend.seriesLabels([id])).tagSources?.personal).toEqual({});
+  const edited = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" SEA "],
+      tagSources: staleMetadata ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(edited);
 
-  await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
-  const staleMembership = (await backend.seriesLabels([id])).tagSources;
-  expect(Object.values(staleMembership?.personal ?? {})).toEqual([
-    expect.any(String),
-  ]);
+  const staleMembership = edited.tagSources;
   await backend.labelSeries([id], {
     ...NO_LABEL_CHANGES,
     tagsRemoved: ["sea"],
   });
   await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  const readded = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" sEa "],
+      tagSources: staleMembership ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(readded);
 
-  const removeObserved = {
+  await backend.labelSeries([id], {
     ...NO_LABEL_CHANGES,
     tagsRemoved: [" sEa "],
-    tagSources: staleMembership ?? null,
-  };
-  await backend.labelSeries([id], removeObserved);
-  expect((await backend.seriesDetails(id)).tags.edited).toEqual(["Blue water"]);
-  expect(await names()).toContain("Sea");
-  const after = await backend.seriesLabels([id]);
-  await backend.labelSeries([id], removeObserved);
-  expect(await backend.seriesLabels([id])).toEqual(after);
+    tagSources: readded.tagSources ?? null,
+  });
+  expect(await names()).not.toContain("Sea");
 });
 
 test("rejects a tag snapshot sent for several distinct series before editing labels", async () => {
@@ -1285,7 +1306,7 @@ test("rejects a tag snapshot sent for several distinct series before editing lab
   expect(emitted).toEqual([]);
 });
 
-test("ignores tag source versions issued for another series", async () => {
+test("refuses tag source versions issued for another series", async () => {
   const { backend } = backendFor();
   const origin = sampleSeriesId(4);
   const target = sampleSeriesId(19);
@@ -1299,11 +1320,13 @@ test("ignores tag source versions issued for another series", async () => {
     Object.keys(originSources?.personal ?? {}),
   );
 
-  await backend.labelSeries([target], {
-    ...NO_LABEL_CHANGES,
-    tagSources: originSources ?? null,
-    tagsRemoved: ["Sea"],
-  });
+  await expect(
+    backend.labelSeries([target], {
+      ...NO_LABEL_CHANGES,
+      tagSources: originSources ?? null,
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
 
   expect(await backend.seriesLabels([target])).toEqual(before);
   expect((await backend.seriesDetails(target)).tags.edited).toBeNull();
@@ -1325,11 +1348,13 @@ test("keeps personal tag identity through a rename and invalidates old observati
   expect(Object.keys(after?.personal ?? {})).toEqual(identities);
   expect(before?.personal).not.toEqual(after?.personal);
 
-  await backend.labelSeries([id], {
-    ...NO_LABEL_CHANGES,
-    tagSources: before ?? null,
-    tagsRemoved: ["lamp"],
-  });
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagSources: before ?? null,
+      tagsRemoved: ["lamp"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
   expect((await backend.seriesOverview(id)).tags).toContain("Lamp");
   await backend.labelSeries([id], {
     ...NO_LABEL_CHANGES,

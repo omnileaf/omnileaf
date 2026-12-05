@@ -1,5 +1,6 @@
 import { createContext, untrack } from "svelte";
 
+import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -44,8 +45,18 @@ export class LabelFailures {
   }
 
   #warn(error: unknown): void {
-    noticeFailureOf(this.#notices, error, m.library_labels_failed());
+    noticeFailureOf(
+      this.#notices,
+      error,
+      isTagsChanged(error)
+        ? m.library_tags_changed()
+        : m.library_labels_failed(),
+    );
   }
+}
+
+export function isTagsChanged(error: unknown): boolean {
+  return isCoreFailure(error) && error.code === "tagsChanged";
 }
 
 export const [getLabelFailures, setLabelFailures] =

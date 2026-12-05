@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { WRITE_REFUSED, notices } from "./failed-actions.ts";
-import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import { expect, framesPassed, test } from "./fixtures.ts";
 import {
   expectNothingReal,
@@ -15,6 +19,8 @@ const PRIVATE_TAG = "Sample Draft Tag";
 const PRIVATE_TEXT = "Sample Unfinished Tag";
 const FILE_TAG = "Sample Shore";
 const SAVE_FAILED = "Couldn’t change the categories and tags. Try again.";
+const TAGS_CHANGED = "The tags changed. Check them and save again.";
+const CHANGED_FILE_TAG = "Sample Squall";
 
 type Labels = Awaited<ReturnType<FakeBackend["seriesLabels"]>>;
 const LABELS: Labels = {
@@ -25,21 +31,23 @@ const LABELS: Labels = {
 };
 
 let loadLabels: FakeBackend["seriesLabels"];
+let saveLabels: FakeBackend["labelSeries"];
 let applied: Parameters<FakeBackend["labelSeries"]>[1][];
 
 test.use({
   backend: {
     ...new FakeShelf([{ state: "notStarted" }]).backend(),
     seriesLabels: (series) => (series.length > 0 ? loadLabels(series) : LABELS),
-    labelSeries: (_series, changes) => {
-      applied.push(changes);
-      return null;
-    },
+    labelSeries: (series, changes) => saveLabels(series, changes),
   },
 });
 
 test.beforeEach(() => {
   loadLabels = () => LABELS;
+  saveLabels = (_series, changes) => {
+    applied.push(changes);
+    return null;
+  };
   applied = [];
 });
 
@@ -90,6 +98,47 @@ test(
         tagSources,
       },
     ]);
+  },
+);
+
+test(
+  "keeps the Series editor open with the reloaded tags when they changed before a save",
+  { tag: "@native" },
+  async ({ page }) => {
+    const changed: Labels = {
+      ...LABELS,
+      tags: [...LABELS.tags, { tag: CHANGED_FILE_TAG, holding: 1 }],
+    };
+    let loads = 0;
+    loadLabels = () => {
+      loads += 1;
+      return loads === 1 ? LABELS : changed;
+    };
+    saveLabels = (_series, changes) => {
+      applied.push(changes);
+      throw new CommandFailure({
+        code: "tagsChanged",
+        message: "the series' tags changed since they were read",
+      });
+    };
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+
+    await dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }).click();
+    await dialog.getByRole("button", { name: "Done" }).press("Enter");
+
+    await expect(notices(page).filter({ hasText: TAGS_CHANGED })).toHaveCount(
+      1,
+    );
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: `Remove ${CHANGED_FILE_TAG}` }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }),
+    ).toBeVisible();
+    await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(0);
+    expect({ loads, saves: applied.length }).toEqual({ loads: 2, saves: 1 });
   },
 );
 

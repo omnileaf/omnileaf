@@ -9,6 +9,7 @@ import {
   type FolderProblem,
   type Inclusion,
   type IpcErrorCode,
+  type LabelTagSources,
   type LibraryFilter,
   type LibraryListing,
   type LibrarySortBy,
@@ -900,6 +901,23 @@ export function sampleBackend(
       detailVersions.get(series.number)?.get("tags") ?? 0,
       metadataTagsOf(series),
     ]);
+  }
+
+  function tagsChangedSince(
+    series: SampleSeries,
+    sources: LabelTagSources,
+    removed: ReadonlySet<string>,
+  ): boolean {
+    return (
+      sources.metadata !== metadataTagVersion(series) ||
+      [...removed].some((name) => {
+        const observation = personalTagObservation(series.number, name);
+        return (
+          observation !== undefined &&
+          sources.personal[observation[0]] !== observation[1]
+        );
+      })
+    );
   }
 
   function personalTagObservation(
@@ -2041,8 +2059,16 @@ export function sampleBackend(
       );
       if (
         single !== undefined &&
-        sources?.metadata === metadataTagVersion(single)
+        sources != null &&
+        removed.size > 0 &&
+        tagsChangedSince(single, sources, removed)
       ) {
+        throw failure(
+          "tagsChanged",
+          "the series' tags changed since they were read",
+        );
+      }
+      if (single !== undefined && sources != null) {
         const tags = metadataTagsOf(single);
         const retained = tags.filter((tag) => !removed.has(comparableTag(tag)));
         if (retained.length !== tags.length) {
@@ -2098,12 +2124,7 @@ export function sampleBackend(
       }
       for (const number of numbers) {
         for (const name of removed) {
-          const observation = personalTagObservation(number, name);
-          if (
-            observation !== undefined &&
-            (sources == null ||
-              sources.personal[observation[0]] === observation[1])
-          ) {
+          if (personalTagObservation(number, name) !== undefined) {
             setPersonalTag(number, name, false);
           }
         }

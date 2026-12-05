@@ -15,7 +15,7 @@
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
   import { LabelDraft } from "./label-draft.svelte";
-  import { getLabelFailures } from "./label-failures.svelte.ts";
+  import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { focusFieldWhenNothingToPick } from "./label-focus";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
   import type { LabelsFrom } from "./series-selection";
@@ -128,6 +128,10 @@
       const applied = await commands.labelSeries([...series], draft.changes());
       if (applied.status !== "ok") {
         failures.report(applied.error, session);
+        if (isTagsChanged(applied.error) && isCurrentSession(session)) {
+          draft.load(undefined);
+          void load([...series], from, session);
+        }
       } else if (isOpen && isCurrentSession(session)) {
         isOpen = false;
         onApplied?.();

@@ -570,6 +570,7 @@
   "library_marked_read": "{count} series marked as read",
   "library_mark_read_failed": "Couldn’t mark the series as read. Try again.",
   "library_labels_failed": "Couldn’t change the categories and tags. Try again.",
+  "library_tags_changed": "The tags changed. Check them and save again.",
   "library_remove_failed": "Couldn’t remove the series. Try again.",
   "choice_not_kept": "Couldn’t keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
