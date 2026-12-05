@@ -7,6 +7,7 @@ import {
   serveSampleArt,
   visit,
 } from "../../browser/screens.ts";
+import { failUnlessServing } from "../pinned-container.ts";
 import { FIXED_NOW, fixTheClock, settleDrawing } from "../ready-to-shoot.ts";
 import { backendAtFixedTime } from "./backend-at-fixed-time.ts";
 
@@ -95,6 +96,10 @@ const ROUTE_STATES: readonly RouteState[] = [
     screen: sampleRoute(path),
   })),
 ];
+
+test.beforeEach(async ({ request, baseURL }) => {
+  await failUnlessServing(request, baseURL);
+});
 
 for (const theme of THEMES) {
   test.describe(`in the ${theme} theme`, () => {
