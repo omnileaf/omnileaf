@@ -32,15 +32,12 @@ export class LabelDraft {
   }
 
   get suggested(): string[] {
-    const offered = new Set(this.tagsShown.map(({ tag }) => labelKey(tag)));
-    return (this.labels?.suggestedTags ?? []).filter((tag) => {
-      const key = labelKey(tag);
-      if (offered.has(key)) {
-        return false;
-      }
-      offered.add(key);
-      return true;
-    });
+    const shown = this.tagsShown.map(({ tag }) => tag);
+    const suggested = this.labels?.suggestedTags ?? [];
+    return suggested.filter(
+      (tag, index) =>
+        !hasLabel(shown, tag) && !hasLabel(suggested.slice(0, index), tag),
+    );
   }
 
   load(labels: SeriesLabels | undefined): void {
