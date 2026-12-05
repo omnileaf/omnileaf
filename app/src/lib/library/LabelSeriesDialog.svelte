@@ -264,7 +264,7 @@
         {#if tagsChangedAt !== undefined}
           <InlineProblem
             message={m.library_tags_changed()}
-            class={android.isOn && view !== "wide" && "ps-lg pe-lg"}
+            class={android.isOn && view !== "wide" ? "ps-lg pe-lg" : undefined}
           />
         {/if}
         <section class="flex flex-col">
