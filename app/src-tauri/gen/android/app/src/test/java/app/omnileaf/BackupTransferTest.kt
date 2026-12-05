@@ -102,4 +102,18 @@ class BackupTransferTest {
         assertEquals(BackupTransfer.Failed, exportBackup(3, { null }, { ByteArrayOutputStream() }, discard))
         assertEquals(0, discarded)
     }
+
+    @Test
+    fun `an export that runs out of memory reports failure and discards the document`() {
+        var discarded = 0
+        val outOfMemory =
+            object : OutputStream() {
+                override fun write(value: Int) = throw OutOfMemoryError("provider")
+            }
+
+        val transfer = exportBackup(3, { byteArrayOf(1).inputStream() }, { outOfMemory }, { discarded++ })
+
+        assertEquals(BackupTransfer.Failed, transfer)
+        assertEquals(1, discarded)
+    }
 }

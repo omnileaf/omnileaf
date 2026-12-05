@@ -27,7 +27,7 @@ internal enum class BackupTransfer {
     Failed,
 }
 
-/** A document provider can throw any runtime exception, which must never escape the transfer thread. */
+/** A document provider can throw anything, even an out-of-memory error, which must never escape the transfer thread. */
 @Suppress("TooGenericExceptionCaught")
 internal fun transferBackup(
     limit: Long,
@@ -40,7 +40,7 @@ internal fun transferBackup(
         } ?: BackupTransfer.Failed
     } catch (_: IOException) {
         BackupTransfer.Failed
-    } catch (_: RuntimeException) {
+    } catch (_: Throwable) {
         BackupTransfer.Failed
     }
 
