@@ -14,7 +14,7 @@ import {
 const PREVIEW_PORT = previewPortFromEnvironment(
   process.env.OMNILEAF_PREVIEW_PORT,
 );
-const PREVIEW_URL = `http://localhost:${String(PREVIEW_PORT)}`;
+export const PREVIEW_URL = `http://localhost:${String(PREVIEW_PORT)}`;
 const BUILD_AND_SERVE_MS = 180_000;
 const SERVE = `pnpm preview --port ${String(PREVIEW_PORT)} --strictPort`;
 const isAppBuilt = process.env.OMNILEAF_APP_BUILT === "on";
@@ -72,20 +72,32 @@ const screenProjects = PROJECT_ORDER.filter(
   use: { browserName, ...SCREENS[screen] },
 })) satisfies Project[];
 
-interface PlatformOption {
+export interface PlatformOption {
   readonly platform: Platform | undefined;
 }
 
-const nativeProjects = (
+export const NATIVE_PHONE_PROJECTS = (
   [
     ["ios", "webkit"],
     ["android", "chromium"],
   ] as const
 ).map(([platform, browserName]) => ({
   name: `${platform}-phone`,
-  grep: NATIVE_SPECS,
   use: { browserName, ...SCREENS.phone, platform },
 })) satisfies Project<PlatformOption>[];
+
+const nativeProjects = NATIVE_PHONE_PROJECTS.map((project) => ({
+  ...project,
+  grep: NATIVE_SPECS,
+})) satisfies Project<PlatformOption>[];
+
+export const PREVIEW_SERVER = {
+  command: isAppBuilt ? SERVE : `pnpm build && ${SERVE}`,
+  env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
+  url: PREVIEW_URL,
+  reuseExistingServer: false,
+  timeout: BUILD_AND_SERVE_MS,
+};
 
 /** Times the interface on its own, one spec at a time once every other spec has finished, so no other load can push a timing over its budget. */
 const speedProject: Project = {
@@ -116,11 +128,5 @@ export default defineConfig<PlatformOption>({
   },
   projects,
   shard,
-  webServer: {
-    command: isAppBuilt ? SERVE : `pnpm build && ${SERVE}`,
-    env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
-    url: PREVIEW_URL,
-    reuseExistingServer: false,
-    timeout: BUILD_AND_SERVE_MS,
-  },
+  webServer: PREVIEW_SERVER,
 });
