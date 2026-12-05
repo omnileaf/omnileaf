@@ -329,6 +329,7 @@ test("shows the confirmation busy while restoring, then keeps the restored state
     preview(page).getByRole("button", { name: "Cancel" }),
   ).toBeDisabled();
   await page.keyboard.press("Escape");
+  await page.goBack();
   await expect(preview(page)).toBeVisible();
   restoring.resolve(null);
 
