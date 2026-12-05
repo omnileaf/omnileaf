@@ -157,4 +157,25 @@ mod tests {
             Err(LibraryBackupCommandError::WriteFailed)
         );
     }
+
+    #[test]
+    fn a_chosen_backup_reaches_the_webview_as_a_ticket_and_four_counts() {
+        let pending = PendingLibraryBackup {
+            ticket: "ticket".into(),
+            preview: LibraryBackupPreview {
+                books: 1,
+                series: 2,
+                bookmarks: 3,
+                categories: 4,
+            },
+        };
+
+        assert_eq!(
+            serde_json::to_value(&pending).unwrap(),
+            serde_json::json!({
+                "ticket": "ticket",
+                "preview": { "books": 1, "series": 2, "bookmarks": 3, "categories": 4 },
+            })
+        );
+    }
 }
