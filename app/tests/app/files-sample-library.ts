@@ -9,7 +9,10 @@ import {
   openLibraryPage,
 } from "./app-session.ts";
 import { adbShell } from "./android-settings.ts";
-import { createDocumentsFixture } from "./documents-fixture.ts";
+import {
+  createDocumentsFixture,
+  type DocumentsFixture,
+} from "./documents-fixture.ts";
 import { createSampleLibrary, SAMPLE_LIBRARY } from "./sample-library.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
@@ -48,25 +51,31 @@ interface SampleLibraryFixture {
   remove(): Promise<void>;
 }
 
-async function createSampleLibraryOnDevice(): Promise<SampleLibraryFixture> {
-  const fixture = await createDocumentsFixture("Omnileaf E2E");
+async function fillSampleLibrary(
+  fixture: DocumentsFixture,
+): Promise<SampleLibraryFixture> {
   const name = `${SAMPLE_LIBRARY.name} ${fixture.id}`;
   const path = `${fixture.path}/${name}`;
+  const sample = await createSampleLibrary();
   try {
-    const sample = await createSampleLibrary();
-    try {
-      await adb("push", sample.folder, path);
-    } finally {
-      await sample.remove();
-    }
-    return {
-      name,
-      parent: fixture.name,
-      moveAway: async () => {
-        await adbShell("mv", `'${path}'`, `'${path} moved away'`);
-      },
-      remove: fixture.remove,
-    };
+    await adb("push", sample.folder, path);
+  } finally {
+    await sample.remove();
+  }
+  return {
+    name,
+    parent: fixture.name,
+    moveAway: async () => {
+      await adbShell("mv", `'${path}'`, `'${path} moved away'`);
+    },
+    remove: fixture.remove,
+  };
+}
+
+async function createSampleLibraryOnDevice(): Promise<SampleLibraryFixture> {
+  const fixture = await createDocumentsFixture("Omnileaf E2E");
+  try {
+    return await fillSampleLibrary(fixture);
   } catch (error) {
     await fixture.remove();
     throw error;
@@ -85,19 +94,14 @@ export async function withSampleLibraryOnDevice(
 }
 
 export function useSampleLibraryFromFiles(appSession: () => Session): void {
-  let sample: SampleLibraryFixture | undefined;
+  let documents: DocumentsFixture | undefined;
   beforeAll(async () => {
-    const fixture = await createSampleLibraryOnDevice();
-    try {
-      await addSampleLibraryFromFiles(appSession(), fixture);
-      sample = fixture;
-    } catch (error) {
-      await fixture.remove();
-      throw error;
-    }
+    documents = await createDocumentsFixture("Omnileaf E2E");
+    const sample = await fillSampleLibrary(documents);
+    await addSampleLibraryFromFiles(appSession(), sample);
   }, SETUP_TIMEOUT_MS);
   afterAll(async () => {
-    await sample?.remove();
+    await documents?.remove();
   });
 }
 

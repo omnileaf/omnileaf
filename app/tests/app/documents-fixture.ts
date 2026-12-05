@@ -4,7 +4,7 @@ import { adbShell } from "./android-settings.ts";
 
 const SHARED_DOCUMENTS = "/sdcard/Documents";
 
-interface DocumentsFixture {
+export interface DocumentsFixture {
   readonly id: string;
   readonly name: string;
   readonly path: string;

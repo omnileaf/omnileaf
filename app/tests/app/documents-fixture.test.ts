@@ -15,7 +15,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { withDocumentsFixture } from "./documents-fixture.ts";
-import { withSampleLibraryOnDevice } from "./files-sample-library.ts";
+import {
+  useSampleLibraryFromFiles,
+  withSampleLibraryOnDevice,
+} from "./files-sample-library.ts";
+import type { Session } from "./webdriver.ts";
 
 const DOCUMENTS = "/sdcard/Documents/";
 const EXISTING = [
@@ -24,8 +28,24 @@ const EXISTING = [
   "Omnileaf Home Test",
 ];
 const SENTINEL = "existing library";
-const { deviceCommand } = vi.hoisted(() => ({
+const { deviceCommand, hooks } = vi.hoisted(() => ({
   deviceCommand: vi.fn<(args: readonly string[]) => void>(),
+  hooks: {
+    beforeAll: [] as Array<() => Promise<void>>,
+    afterAll: [] as Array<() => Promise<void>>,
+  },
+}));
+
+vi.mock("vitest", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("vitest")>()),
+  beforeAll: (hook: () => Promise<void>) => hooks.beforeAll.push(hook),
+  afterAll: (hook: () => Promise<void>) => hooks.afterAll.push(hook),
+}));
+
+vi.mock("./app-session.ts", () => ({
+  FINISHED_SCAN_REPORT: "scan report",
+  mainNavigationLink: () => "link",
+  openLibraryPage: () => new Promise<void>(() => {}),
 }));
 
 vi.mock("node:child_process", () => ({
@@ -99,6 +119,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  hooks.beforeAll.length = 0;
+  hooks.afterAll.length = 0;
   rmSync(local, { recursive: true, force: true });
   vi.resetAllMocks();
 });
@@ -182,5 +204,21 @@ test("cleans up a partially pushed sample before the test runs", async () => {
   );
 
   expect(use).not.toHaveBeenCalled();
+  expectOnlyExistingLibraries();
+});
+
+test("a setup that never finishes still has its fixture removed by the after hook", async () => {
+  useSampleLibraryFromFiles(() => ({}) as Session);
+  const [setup] = hooks.beforeAll;
+  const [teardown] = hooks.afterAll;
+
+  void setup?.();
+  await vi.waitFor(() =>
+    expect(deviceCommand).toHaveBeenCalledWith(
+      expect.arrayContaining(["push"]),
+    ),
+  );
+  await teardown?.();
+
   expectOnlyExistingLibraries();
 });
