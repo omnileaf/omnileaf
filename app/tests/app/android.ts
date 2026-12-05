@@ -14,6 +14,11 @@ import {
   appCapabilities,
 } from "./android-device.ts";
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
+import {
+  type WebViewProxy,
+  needsWebViewProxy,
+  startWebViewProxy,
+} from "./android-webview-proxy.ts";
 import { APPIUM_URL, startAppium } from "./appium.ts";
 
 const DEVICE_LOG = fileURLToPath(
@@ -77,17 +82,35 @@ async function prepareDevice(
   }
 }
 
+async function inTurn(
+  ...steps: readonly (() => Promise<void>)[]
+): Promise<void> {
+  const [step, ...rest] = steps;
+  if (step === undefined) {
+    return;
+  }
+  try {
+    await step();
+  } finally {
+    await inTurn(...rest);
+  }
+}
+
 export async function setup(
   project: Pick<TestProject, "provide">,
   sourceApk = ANDROID_TEST_APK,
 ): Promise<() => Promise<void>> {
   const staged = await stageTestApk(sourceApk);
   let stopAppium: (() => Promise<void>) | undefined;
+  let webViewProxy: WebViewProxy | undefined;
   try {
     const device = await chosenDevice();
     await prepareDevice(device, staged.path);
     process.env.ANDROID_SERIAL = device.serial;
     await clearDeviceLog();
+    if (await needsWebViewProxy(adbOutput, device)) {
+      webViewProxy = await startWebViewProxy(adbOutput, device.serial);
+    }
     stopAppium = await startAppium(["uiautomator2:chromedriver_autodownload"]);
     project.provide("androidDeviceKind", device.kind);
     project.provide("appUnderTest", {
@@ -98,23 +121,25 @@ export async function setup(
         ...appCapabilities(device, staged.path),
         "appium:autoWebview": true,
         "appium:autoWebviewTimeout": WEBVIEW_TIMEOUT_MS,
+        ...webViewProxy?.capabilities,
       },
     });
   } catch (error) {
-    try {
-      await stopAppium?.();
-    } finally {
-      await staged.remove();
-    }
+    await inTurn(
+      async () => stopAppium?.(),
+      async () => webViewProxy?.stop(),
+      () => staged.remove(),
+    );
     throw error;
   }
 
-  return async () => {
-    try {
-      await stopAppium();
-      await saveDeviceLog();
-    } finally {
-      await staged.remove();
-    }
-  };
+  return () =>
+    inTurn(
+      async () => {
+        await stopAppium();
+        await saveDeviceLog();
+      },
+      async () => webViewProxy?.stop(),
+      () => staged.remove(),
+    );
 }
