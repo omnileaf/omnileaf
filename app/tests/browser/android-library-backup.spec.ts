@@ -120,7 +120,7 @@ test("cancellation and failed restore preserve the old reading progress", async 
   selection = Promise.resolve(PREVIEW);
   await choose(page);
   await expect(preview(page)).toContainText(
-    "replaces the current library data",
+    "This replaces reading progress",
   );
   await preview(page).getByRole("button", { name: "Cancel" }).click();
   await expect(preview(page)).toHaveCount(0);
