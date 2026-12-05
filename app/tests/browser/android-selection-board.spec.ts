@@ -263,7 +263,8 @@ test.describe(
   },
 );
 
-const FRAME_ROUND_COVER = 4;
+const COVER_IN_FRAME = 4;
+const COVERS_ACROSS = 8;
 const FRAME_CORNER = "8px";
 const COVERS_UNDER_BAR = 8;
 
@@ -304,7 +305,7 @@ test.describe(
       test.skip(platform !== "android", "Android's Material selection");
     });
 
-    test("frames a chosen cover 4px round it and its caption, with an 8px corner", async ({
+    test("frames a chosen tile's own box with an 8px corner, its cover 4px inside", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -313,14 +314,34 @@ test.describe(
         seriesList(page).getByRole("checkbox", { checked: true }),
       );
 
-      expect(cover.left - frame.left).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(frame.right - cover.right).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(cover.top - frame.top).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(frame.bottom - tile.bottom).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(frame.left).toBeCloseTo(tile.left, 0);
+      expect(frame.right).toBeCloseTo(tile.right, 0);
+      expect(frame.bottom).toBeCloseTo(tile.bottom, 0);
+      expect(cover.left - frame.left).toBeCloseTo(COVER_IN_FRAME, 0);
+      expect(frame.right - cover.right).toBeCloseTo(COVER_IN_FRAME, 0);
+      expect(cover.top - frame.top).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(corner).toBe(FRAME_CORNER);
     });
 
-    test("keeps a chosen cover as large as the covers beside it", async ({
+    test("leaves 8px between two chosen covers' frames side by side", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      await topBar(page).getByRole("button", { name: "Select all" }).click();
+      await expect(page.getByText("6 selected").first()).toBeVisible();
+
+      const [first, second] = await Promise.all([
+        chosenFrameOf(seriesList(page).getByRole("checkbox").nth(0)),
+        chosenFrameOf(seriesList(page).getByRole("checkbox").nth(1)),
+      ]);
+
+      expect(second.frame.left - first.frame.right).toBeCloseTo(
+        COVERS_ACROSS,
+        0,
+      );
+    });
+
+    test("draws a chosen cover inside its frame, the shape of the covers beside it", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -334,10 +355,14 @@ test.describe(
         ),
       ]);
 
-      expect([chosen.cover.width, chosen.cover.height]).toEqual([
-        beside.cover.width,
-        beside.cover.height,
-      ]);
+      expect(chosen.cover.width).toBeCloseTo(
+        beside.cover.width - 2 * COVER_IN_FRAME,
+        0,
+      );
+      expect(chosen.cover.height / chosen.cover.width).toBeCloseTo(
+        beside.cover.height / beside.cover.width,
+        1,
+      );
     });
 
     test("starts the first covers 8px under the selection bar", async ({

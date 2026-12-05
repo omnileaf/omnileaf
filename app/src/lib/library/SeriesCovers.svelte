@@ -512,7 +512,7 @@
                 count: one.bookCount,
               })}
               value={share}
-              class={["block-xs", dimmed(one)]}
+              class={["block-xs", dimmed(one), tile.progress]}
             />
           {:else if view.onCovers.showsReadingProgress}
             <span
@@ -645,7 +645,13 @@
         </div>
       </div>
       {#if view.onCovers.showsReadingProgress}
-        <div class={["mbs-sm hidden block-xs", tile.compactProgressRow]}>
+        <div
+          class={[
+            "mbs-sm hidden block-xs",
+            tile.compactProgressRow,
+            tile.progress,
+          ]}
+        >
           {#if share !== undefined}
             <Progress
               aria-label={m.library_books_read({

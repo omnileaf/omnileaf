@@ -10,10 +10,11 @@ import { resolvedColour } from "../../../tests/components/resolved-colour";
 import type { SeriesBook } from "#lib/ipc/bindings.ts";
 import { type CoverPath, coverUrl } from "#lib/library/cover-url.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { Selection } from "#lib/page/selection.svelte.ts";
 import { columnsOf } from "#lib/virtual-grid/grid-keys.ts";
 
 import SectionCoversHarness from "./SectionCoversHarness.svelte";
-import type { SectionTile } from "./section-tiles";
+import type { PickKey, SectionTile } from "./section-tiles";
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const ANDROID_PHONE_WINDOW = { width: 412, height: 915 } as const;
@@ -484,4 +485,96 @@ test("keeps a desktop volume's title right under its cover", async () => {
   const { link } = await drawTiles();
 
   expect(captionOf(link).title.top - coverOf(link).bottom).toBe(6);
+});
+
+const PICKED_INSET = 4;
+
+function frameOf(tile: Element): DOMRect {
+  const frame = getComputedStyle(tile, "::before");
+  const box = tile.getBoundingClientRect();
+  return new DOMRect(
+    box.left + Number.parseFloat(frame.left),
+    box.top + Number.parseFloat(frame.top),
+    Number.parseFloat(frame.width),
+    Number.parseFloat(frame.height),
+  );
+}
+
+async function chooseVolumes(count: number): Promise<{
+  readonly list: HTMLElement;
+  readonly tiles: readonly HTMLElement[];
+}> {
+  await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  const volumes = Array.from({ length: count }, (_, index) =>
+    volume(index + 1, { state: "started", page: 42 }),
+  );
+  const selection = new Selection<PickKey>();
+  selection.begin();
+  for (const one of volumes) {
+    if (one.kind === "book") {
+      selection.toggle(one.book.id);
+    }
+  }
+  await render(SectionCoversHarness, {
+    tiles: volumes,
+    width: PHONE_BOOKS_COLUMN,
+    selection,
+  });
+  const list = page
+    .getByRole("list", { name: "Volumes" })
+    .element() as HTMLElement;
+  return {
+    list,
+    tiles: [...list.querySelectorAll<HTMLElement>('[aria-checked="true"]')],
+  };
+}
+
+test("leaves an Android phone's own gaps between chosen volumes, across and down", async () => {
+  const { list, tiles } = await chooseVolumes(4);
+  const grid = getComputedStyle(list);
+  const [first, second, , below] = tiles.map(frameOf);
+
+  expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
+    Number.parseFloat(grid.columnGap),
+  );
+  expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
+    Number.parseFloat(grid.rowGap),
+  );
+});
+
+test("draws a chosen Android volume's cover, bar and words 4px inside its frame", async () => {
+  const { tiles } = await chooseVolumes(1);
+  const [tile] = tiles;
+  if (tile === undefined) {
+    throw new Error("no volume is chosen");
+  }
+  const frame = frameOf(tile);
+  const cover = tile.querySelector(":scope > span")?.getBoundingClientRect();
+  const parts = [
+    ...tile.querySelectorAll('[role="progressbar"]'),
+    ...tile.querySelectorAll(":scope > span:last-child > span"),
+  ].map((part) => {
+    const box = part.getBoundingClientRect();
+    const style = getComputedStyle(part);
+    return {
+      left: box.left + Number.parseFloat(style.paddingLeft),
+      right: box.right - Number.parseFloat(style.paddingRight),
+    };
+  });
+
+  expect(
+    [
+      (cover?.left ?? 0) - frame.left,
+      frame.right - (cover?.right ?? 0),
+      (cover?.top ?? 0) - frame.top,
+    ].map(Math.round),
+  ).toEqual([PICKED_INSET, PICKED_INSET, PICKED_INSET]);
+  expect(parts.length).toBeGreaterThan(1);
+  for (const part of parts) {
+    expect(
+      [part.left - frame.left, frame.right - part.right].map(Math.round),
+    ).toEqual([PICKED_INSET, PICKED_INSET]);
+  }
 });
