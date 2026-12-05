@@ -26,6 +26,7 @@ const FULL_TOP = 112;
 const PAGED_TOP = 216;
 const STRIP_TOP = 392;
 const BACK_PROGRESS = 0.7;
+const DOUBLE_TAP_WINDOW_MS = 310;
 const backSwipes = new BackSwipes();
 const backend = { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch };
 
@@ -224,7 +225,9 @@ test.describe(
         await expect(settingsButton(page)).toBeFocused();
 
         await openSettings(page);
+        await page.clock.install();
         await page.touchscreen.tap(195, y);
+        await page.clock.runFor(DOUBLE_TAP_WINDOW_MS + 1);
         await expect(sheet).toBeHidden();
         await expect(
           page.getByRole("button", { name: "Hide the controls" }),
