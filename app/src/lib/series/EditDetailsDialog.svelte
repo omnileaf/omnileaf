@@ -117,16 +117,20 @@
     return changesBetween(shown.opened, shown.draft).length === 0;
   }
 
+  function isEditing(id: EditedSeries["id"]): boolean {
+    return series?.id === id;
+  }
+
   async function showSavedDetails(id: EditedSeries["id"]): Promise<void> {
     const shown = editing;
-    if (shown === undefined || series?.id !== id || !isUntouched(shown)) {
+    if (shown === undefined || !isEditing(id) || !isUntouched(shown)) {
       return;
     }
     const read = await detailsToEdit(id);
     if (
       read.kind === "read" &&
       editing === shown &&
-      series?.id === id &&
+      isEditing(id) &&
       isUntouched(shown)
     ) {
       editing = read.editing;
