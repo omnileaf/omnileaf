@@ -25,7 +25,7 @@ const UNIX_SOCKETS = [
   `0000000000000000: 00000002 00000000 00010000 0001 01 81237 @${TEST_SOCKET}`,
   "0000000000000000: 00000003 00000000 00000000 0001 03 81238 /dev/socket/zygote",
 ].join("\n");
-const VERSION_BODY = `{\n   "Android-Package": "app.omnileaf.e2e",\n   "Browser": "Chrome/158.0.8127.107.0",\n   "Protocol-Version": "1.3",\n   "webSocketDebuggerUrl": "ws://HOST/devtools/browser"\n}\n`;
+const VERSION_BODY = `{\n   "Android-Package": "app.omnileaf.e2e",\n   "Browser": "Chrome/158.0.8127.107.0",\n   "Protocol-Version": "1.3",\n   "webSocketDebuggerUrl": "ws://host.test/devtools/browser"\n}\n`;
 
 interface FakePhone {
   readonly adb: (args: readonly string[]) => Promise<string>;
@@ -79,7 +79,7 @@ async function fakeDevtools(
       return;
     }
     if (request.url === "/json/version") {
-      const body = VERSION_BODY.replace("HOST", request.headers.host ?? "");
+      const body = VERSION_BODY.replace("host.test", request.headers.host ?? "");
       reply.writeHead(200, {
         "Content-Length": Buffer.byteLength(body),
         "Content-Type": "application/json; charset=UTF-8",
@@ -321,7 +321,7 @@ test("answers the version with four parts and changes nothing else", async () =>
 
   expect(reply.status).toBe(200);
   expect(reply.body).toBe(
-    VERSION_BODY.replace("HOST", `127.0.0.1:${String(port)}`).replace(
+    VERSION_BODY.replace("host.test", `127.0.0.1:${String(port)}`).replace(
       "Chrome/158.0.8127.107.0",
       "Chrome/158.0.8127.107",
     ),
