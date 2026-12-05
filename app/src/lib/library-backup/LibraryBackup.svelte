@@ -14,6 +14,7 @@
     type BackupAction,
     backupOperation,
     forgetRestoredBackup,
+    rememberRestoreInFirstLaunch,
     showBackupNotice,
     withdrawBackupNotice,
   } from "./backup-operation.svelte.ts";
@@ -120,6 +121,7 @@
       } else {
         backupOperation.restored = true;
         restored = true;
+        if (fresh) rememberRestoreInFirstLaunch();
         onRestored();
       }
     } finally {

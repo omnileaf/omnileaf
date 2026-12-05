@@ -1,4 +1,11 @@
 import type { Notice, Notices } from "#lib/notices/notices.ts";
+import {
+  browserStorage,
+  readPreference,
+  rememberPreference,
+} from "#lib/preferences/preference-store.ts";
+
+const RESTORED_IN_FIRST_LAUNCH = "omnileaf.backupRestoredInFirstLaunch";
 
 export type BackupAction = "export" | "choose" | "restore";
 
@@ -27,4 +34,18 @@ export function showBackupNotice(
 
 export function forgetRestoredBackup(): void {
   backupOperation.restored = false;
+}
+
+export function rememberRestoreInFirstLaunch(): void {
+  rememberPreference(browserStorage(), RESTORED_IN_FIRST_LAUNCH, "restored");
+}
+
+export function wasRestoredInFirstLaunch(): boolean {
+  return (
+    readPreference(browserStorage(), RESTORED_IN_FIRST_LAUNCH) === "restored"
+  );
+}
+
+export function forgetRestoreInFirstLaunch(): void {
+  rememberPreference(browserStorage(), RESTORED_IN_FIRST_LAUNCH, "");
 }

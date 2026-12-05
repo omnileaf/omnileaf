@@ -34,7 +34,11 @@
     type LibrarySeries,
   } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { forgetRestoredBackup } from "#lib/library-backup/backup-operation.svelte.ts";
+  import {
+    forgetRestoreInFirstLaunch,
+    forgetRestoredBackup,
+    wasRestoredInFirstLaunch,
+  } from "#lib/library-backup/backup-operation.svelte.ts";
   import LibraryBackup from "#lib/library-backup/LibraryBackup.svelte";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -127,7 +131,9 @@
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
-    void readAdultTreatment().catch(reportFailure);
+    if (wasRestoredInFirstLaunch()) {
+      void readAdultTreatment().catch(reportFailure);
+    }
     const loaded = folders.load();
     void loaded.then(showHomeArrival);
     return followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
@@ -307,6 +313,7 @@
       return "failed";
     }
     forgetRestoredBackup();
+    forgetRestoreInFirstLaunch();
     await whatsNewSeenForApp()
       .recordFirstInstall(data.appInfo.version, commands.whatsNewNotice)
       .catch((error: unknown) => {
