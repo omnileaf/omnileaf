@@ -34,6 +34,8 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
 const MIN_ANDROID_PEEK =
   "calc(var(--native-spacing-sheet-handle-area) + var(--spacing-lg) + 2 * var(--native-spacing-target) + var(--spacing-sheet-bottom))";
 const FULL_ANDROID_SHEET = "var(--native-spacing-reader-sheet)";
+const PAGED_PEEK_SHARE = "628 / 844";
+const STRIP_PEEK_SHARE = "452 / 844";
 
 const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   backdrop: "clear",
@@ -44,11 +46,11 @@ const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   list: "",
   stops: {
     paged: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 628 / 844))`,
+      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${PAGED_PEEK_SHARE}))`,
       full: FULL_ANDROID_SHEET,
     },
     longStrip: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * 452 / 844))`,
+      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${STRIP_PEEK_SHARE}))`,
       full: FULL_ANDROID_SHEET,
     },
   },
