@@ -8,9 +8,6 @@
   import { m } from "#lib/paraglide/messages.js";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
-  import type { PageProps } from "./$types";
-
-  let { data }: PageProps = $props();
   const libraryReturn = getLibraryReturn();
 
   function refreshLibrary(): void {
@@ -23,11 +20,8 @@
   }
 </script>
 
-{#if data.appInfo.platform === "android"}
-  <SectionHeading
-    title={m.library_backup_title()}
-    parent={{ route: "/(app)/settings/storage", title: m.storage_title() }}
-    androidTitle="in-bar"
-  />
-  <LibraryBackup onRestored={refreshLibrary} onRelink={relink} />
-{/if}
+<SectionHeading
+  title={m.library_backup_title()}
+  parent={{ route: "/(app)/settings/storage", title: m.storage_title() }}
+/>
+<LibraryBackup onRestored={refreshLibrary} onRelink={relink} />
