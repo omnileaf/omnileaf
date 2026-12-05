@@ -36,15 +36,11 @@ const DIRECTIONS: [SortDirection; 2] = [SortDirection::Ascending, SortDirection:
 const INCLUSIONS: [Inclusion; 3] = [Inclusion::Any, Inclusion::Only, Inclusion::Hide];
 
 pub fn library_listing(connection: &Connection) -> Result<Option<SeriesListing>, Error> {
-    let row = portable_listing(connection)?;
-    row.map(SeriesListing::try_from).transpose()
-}
-
-pub(crate) fn portable_listing(connection: &Connection) -> Result<Option<PortableListing>, Error> {
-    Ok(connection
+    let row = connection
         .prepare(STORED_LISTING)?
-        .query_row([THE_LISTING], PortableListing::read)
-        .optional()?)
+        .query_row([THE_LISTING], ListingRow::read)
+        .optional()?;
+    row.map(SeriesListing::try_from).transpose()
 }
 
 pub fn set_library_listing(
@@ -63,9 +59,7 @@ pub fn set_library_listing(
     Ok(())
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PortableListing {
+struct ListingRow {
     sort_order: String,
     sort_direction: String,
     unread: String,
@@ -73,17 +67,7 @@ pub(crate) struct PortableListing {
     finished: String,
 }
 
-impl PortableListing {
-    pub(crate) fn validate(&self) -> Result<(), Error> {
-        SeriesListing::try_from(self.clone())
-            .map(drop)
-            .map_err(|_| Error::InvalidPortableBackup)
-    }
-
-    pub(crate) fn restore(self, transaction: &Transaction<'_>) -> Result<(), Error> {
-        set_library_listing(transaction, &self.try_into()?)
-    }
-
+impl ListingRow {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             sort_order: row.get(0)?,
@@ -95,10 +79,10 @@ impl PortableListing {
     }
 }
 
-impl TryFrom<PortableListing> for SeriesListing {
+impl TryFrom<ListingRow> for SeriesListing {
     type Error = Error;
 
-    fn try_from(row: PortableListing) -> Result<Self, Self::Error> {
+    fn try_from(row: ListingRow) -> Result<Self, Self::Error> {
         Ok(Self {
             sort: SeriesSort {
                 order: stored(&ORDERS, order_name, row.sort_order)?,

@@ -40,8 +40,7 @@ const SET_VIEW: &str = "INSERT INTO library_view (
         stacks_series_covers = excluded.stacks_series_covers,
         shows_volume_and_chapter_counts = excluded.shows_volume_and_chapter_counts";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryDisplay {
     Grid,
     Compact,
@@ -49,8 +48,7 @@ pub enum LibraryDisplay {
     List,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryGrouping {
     None,
     Category,
@@ -62,8 +60,7 @@ pub enum LibraryGrouping {
     clippy::struct_excessive_bools,
     reason = "each is a switch of its own in the view options"
 )]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredLibraryView {
     pub display: LibraryDisplay,
     pub group_by: LibraryGrouping,
@@ -82,8 +79,7 @@ pub struct StoredLibraryView {
     clippy::struct_excessive_bools,
     reason = "each is a switch of its own in the view options"
 )]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OnCovers {
     pub shows_unread_count: bool,
     pub shows_volume_and_chapter_counts: bool,

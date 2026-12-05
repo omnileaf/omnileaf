@@ -14,16 +14,14 @@ const SET_CHOICE: &str = "INSERT INTO adult_content (id, treatment, counts_age_r
         treatment = excluded.treatment,
         counts_age_ratings = excluded.counts_age_ratings";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdultTreatment {
     Show,
     Blur,
     Hide,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredAdultContent {
     pub treatment: AdultTreatment,
     pub counts_age_ratings: bool,
