@@ -1364,6 +1364,24 @@ test("keeps personal tag identity through a rename and invalidates old observati
   expect((await backend.seriesOverview(id)).tags).not.toContain("Lamp");
 });
 
+test("removes a file tag by a spelling that differs only by case folding", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.editSeriesDetails(id, {
+    ...NO_DETAIL_EDITS,
+    tags: ["Straße", "Sea"],
+  });
+  const { tagSources } = await backend.seriesLabels([id]);
+
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["STRASSE"],
+    tagSources: tagSources ?? null,
+  });
+
+  expect((await backend.seriesOverview(id)).tags).toEqual(["Sea"]);
+});
+
 test("offers one filter choice for tag spellings across visible series", async () => {
   const { backend } = backendFor();
   const id = sampleSeriesId(4);
