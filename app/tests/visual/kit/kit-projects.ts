@@ -4,11 +4,27 @@ import { KIT_PROJECTS } from "../../../playwright.kit.config.ts";
 
 export type KitPlatform = (typeof KIT_PROJECTS)[number]["name"];
 
+export const KIT_SECTIONS = [
+  "Buttons",
+  "Controls",
+  "Lists",
+  "Top bar",
+  "Covers",
+  "Overlays",
+  "Tab bar",
+] as const;
+
+export type KitSection = (typeof KIT_SECTIONS)[number];
+
 export interface DisplayMode {
   readonly name: string;
   readonly setting: "contrast" | "transparency";
   readonly value: string;
   readonly token: string;
+  readonly leavesAlone?: {
+    readonly sections: readonly KitSection[];
+    readonly reason: string;
+  };
 }
 
 const DISPLAY_MODES = {
@@ -24,6 +40,10 @@ const DISPLAY_MODES = {
       setting: "transparency",
       value: "reduced",
       token: "--native-color-tab-bar",
+      leavesAlone: {
+        sections: ["Buttons", "Controls", "Lists", "Covers"],
+        reason: "these sections have no translucent surface to make solid",
+      },
     },
   ],
   android: [

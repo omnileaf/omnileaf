@@ -11,6 +11,7 @@ import {
   type DisplayMode,
   displayModeAttribute,
   displayModeSetting,
+  KIT_SECTIONS,
   type KitOptions,
   test,
 } from "./kit-projects.ts";
@@ -25,16 +26,6 @@ interface TokenReading {
   readonly inMode: string;
   readonly plain: string;
 }
-
-const SECTIONS = [
-  "Buttons",
-  "Controls",
-  "Lists",
-  "Top bar",
-  "Covers",
-  "Overlays",
-  "Tab bar",
-] as const;
 
 const OVERLAYS = [
   {
@@ -117,12 +108,17 @@ test.beforeEach(async ({ request, baseURL }) => {
 });
 
 for (const theme of KIT_THEMES) {
-  for (const section of SECTIONS) {
+  for (const section of KIT_SECTIONS) {
     test(`draws the ${section} section in the ${theme} theme`, async ({
       page,
       kitPlatform,
       displayMode,
     }) => {
+      const leftAlone = displayMode?.leavesAlone;
+      test.skip(
+        leftAlone?.sections.includes(section) === true,
+        leftAlone?.reason,
+      );
       await fixTheClock(page);
       await openKitPageIn(page, theme, { kitPlatform, displayMode });
       const region = page.getByRole("region", { name: section, exact: true });
