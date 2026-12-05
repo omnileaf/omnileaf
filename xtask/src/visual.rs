@@ -23,6 +23,7 @@ const CACHE: &str = "target/visual";
 const NODE_MODULES: &str = "node_modules";
 const PLAYWRIGHT_TAG_PREFIX: &str = ":v";
 const DIGEST_PREFIX: &str = "sha256:";
+const ROOTLESS_OPTION: &str = "\"name=rootless\"";
 const SHA256_HEX_LENGTH: usize = 64;
 const PACKAGES_KEY: &str = "packages:";
 const LIST_ITEM: &str = "- ";
@@ -175,6 +176,42 @@ pub(crate) struct HostUser {
     pub(crate) gid: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Identity {
+    CallersNamespace,
+    User(HostUser),
+    ContainerRoot,
+    EngineDefault,
+}
+
+impl Identity {
+    pub(crate) fn choose(
+        engine: Engine,
+        owner: Option<HostUser>,
+        docker_is_rootless: impl FnOnce() -> bool,
+    ) -> Self {
+        match (engine, owner) {
+            (Engine::Podman, _) => Self::CallersNamespace,
+            (Engine::Docker, None) => Self::EngineDefault,
+            (Engine::Docker, Some(_)) if docker_is_rootless() => Self::ContainerRoot,
+            (Engine::Docker, Some(owner)) => Self::User(owner),
+        }
+    }
+
+    fn args(self) -> Vec<String> {
+        match self {
+            Self::CallersNamespace => vec!["--userns".to_owned(), "keep-id".to_owned()],
+            Self::User(user) => vec!["--user".to_owned(), format!("{}:{}", user.uid, user.gid)],
+            Self::ContainerRoot => vec!["--user".to_owned(), "0:0".to_owned()],
+            Self::EngineDefault => Vec::new(),
+        }
+    }
+}
+
+pub(crate) fn reports_rootless(security_options: &str) -> bool {
+    security_options.contains(ROOTLESS_OPTION)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum Surface {
     Kit,
@@ -201,10 +238,9 @@ pub(crate) enum Baselines {
 }
 
 pub(crate) struct Run<'a> {
-    pub(crate) engine: Engine,
     pub(crate) image: &'a PinnedImage,
     pub(crate) root: &'a Path,
-    pub(crate) owner: Option<HostUser>,
+    pub(crate) identity: Identity,
     pub(crate) packages: &'a [String],
     pub(crate) limits: &'a Limits,
     pub(crate) surfaces: &'a [Surface],
@@ -269,7 +305,7 @@ impl Run<'_> {
         ]
         .map(OsString::from)
         .into();
-        args.extend(self.identity().into_iter().map(OsString::from));
+        args.extend(self.identity.args().into_iter().map(OsString::from));
         for mount in self.mounts() {
             args.extend([OsString::from("--mount"), mount.arg()]);
         }
@@ -306,16 +342,6 @@ impl Run<'_> {
                 point.into_iter().chain(std::iter::once(mount.source))
             })
             .collect()
-    }
-
-    fn identity(&self) -> Vec<String> {
-        match (self.engine, self.owner) {
-            (Engine::Podman, _) => vec!["--userns".to_owned(), "keep-id".to_owned()],
-            (Engine::Docker, Some(owner)) => {
-                vec!["--user".to_owned(), format!("{}:{}", owner.uid, owner.gid)]
-            }
-            (Engine::Docker, None) => Vec::new(),
-        }
     }
 
     fn mounts(&self) -> Vec<Mount> {
@@ -366,10 +392,9 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
     let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
     let engine = Engine::choose(std::env::var(ENGINE_VARIABLE).ok().as_deref(), is_on_path)?;
     let run = Run {
-        engine,
         image: &image,
         root: &root,
-        owner: checkout_owner(&root)?,
+        identity: Identity::choose(engine, checkout_owner(&root)?, docker_is_rootless),
         packages: &packages,
         limits: &request.limits,
         surfaces: &request.surfaces,
@@ -390,6 +415,13 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
 
 fn read(root: &Path, file: &str) -> anyhow::Result<String> {
     fs::read_to_string(root.join(file)).with_context(|| format!("read {file}"))
+}
+
+fn docker_is_rootless() -> bool {
+    command_for(Engine::Docker.program())
+        .args(["info", "--format", "{{json .SecurityOptions}}"])
+        .output()
+        .is_ok_and(|output| reports_rootless(&String::from_utf8_lossy(&output.stdout)))
 }
 
 #[cfg(unix)]
@@ -435,6 +467,13 @@ mod tests {
     const IMAGE: &str = "mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf";
     const DIGEST: &str = "sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf";
     const ROOT: &str = "/work/omnileaf";
+    const OWNER: HostUser = HostUser {
+        uid: 1000,
+        gid: 1001,
+    };
+    const ROOTFUL_OPTIONS: &str = r#"["name=seccomp,profile=builtin","name=cgroupns"]"#;
+    const ROOTLESS_OPTIONS: &str =
+        r#"["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]"#;
 
     fn no_variables(_: &str) -> Option<String> {
         None
@@ -462,13 +501,9 @@ mod tests {
         let packages = ["app".to_owned(), "branding".to_owned()];
         let limits = Limits::resolve(None, None, no_variables).unwrap();
         let mut run = Run {
-            engine: Engine::Docker,
             image: &image,
             root: Path::new(ROOT),
-            owner: Some(HostUser {
-                uid: 1000,
-                gid: 1001,
-            }),
+            identity: Identity::User(OWNER),
             packages: &packages,
             limits: &limits,
             surfaces: &[Surface::Kit],
@@ -567,10 +602,61 @@ mod tests {
 
     #[test]
     fn runs_podman_in_the_callers_own_user_namespace() {
-        let args = args_of(|run| run.engine = Engine::Podman);
+        let args = args_of(|run| run.identity = Identity::CallersNamespace);
 
         assert_eq!(value_after(&args, "--userns"), ["keep-id"]);
         assert!(value_after(&args, "--user").is_empty());
+    }
+
+    #[test]
+    fn runs_rootless_docker_as_the_containers_root_which_is_the_caller() {
+        let args = args_of(|run| run.identity = Identity::ContainerRoot);
+
+        assert_eq!(value_after(&args, "--user"), ["0:0"]);
+    }
+
+    #[test]
+    fn lets_docker_choose_the_user_when_the_checkout_has_no_owner() {
+        let args = args_of(|run| run.identity = Identity::EngineDefault);
+
+        assert!(value_after(&args, "--user").is_empty());
+        assert!(value_after(&args, "--userns").is_empty());
+    }
+
+    #[test]
+    fn runs_rootful_docker_as_the_checkout_owner() {
+        let identity = Identity::choose(Engine::Docker, Some(OWNER), || false);
+
+        assert_eq!(identity, Identity::User(OWNER));
+    }
+
+    #[test]
+    fn runs_rootless_docker_as_its_own_root() {
+        let identity = Identity::choose(Engine::Docker, Some(OWNER), || true);
+
+        assert_eq!(identity, Identity::ContainerRoot);
+    }
+
+    #[test]
+    fn keeps_podmans_namespace_without_asking_docker() {
+        let identity = Identity::choose(Engine::Podman, Some(OWNER), || {
+            panic!("asked whether docker is rootless for podman")
+        });
+
+        assert_eq!(identity, Identity::CallersNamespace);
+    }
+
+    #[test]
+    fn leaves_docker_its_default_user_when_the_checkout_has_no_owner() {
+        let identity = Identity::choose(Engine::Docker, None, || true);
+
+        assert_eq!(identity, Identity::EngineDefault);
+    }
+
+    #[test]
+    fn reads_rootless_mode_from_dockers_security_options() {
+        assert!(reports_rootless(ROOTLESS_OPTIONS));
+        assert!(!reports_rootless(ROOTFUL_OPTIONS));
     }
 
     #[test]
@@ -604,10 +690,9 @@ mod tests {
         let packages = ["app".to_owned()];
         let limits = Limits::resolve(None, None, no_variables).unwrap();
         let run = Run {
-            engine: Engine::Docker,
             image: &image,
             root: Path::new(ROOT),
-            owner: None,
+            identity: Identity::EngineDefault,
             packages: &packages,
             limits: &limits,
             surfaces: &[Surface::Kit],
@@ -637,10 +722,9 @@ mod tests {
         let packages = ["app".to_owned(), "site".to_owned()];
         let limits = Limits::resolve(None, None, no_variables).unwrap();
         let run = Run {
-            engine: Engine::Docker,
             image: &image,
             root: Path::new(ROOT),
-            owner: None,
+            identity: Identity::EngineDefault,
             packages: &packages,
             limits: &limits,
             surfaces: &[Surface::Kit],
