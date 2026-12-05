@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
   describeOnEmulator,
+  FINISHED_SCAN_REPORT,
   mainNavigationLink,
   openLibraryPage,
 } from "./app-session.ts";
@@ -23,7 +24,7 @@ import {
 } from "./files-sample-library.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followRestartedApp } from "./restarted-app.ts";
-import { type Locator, type Session, xpath } from "./webdriver.ts";
+import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const BACKUP_NAME = "Omnileaf Library.omnileaf-backup";
 const NOT_A_BACKUP_NAME = "Not a backup.omnileaf-backup";
@@ -33,14 +34,19 @@ const TAG = "Backup tag";
 const READ_PAGE = 2;
 const BOOKMARKED_PAGE = 1;
 const BACK_KEY = 4;
+const PICKER = "com.android.documentsui";
 const ADB_TIMEOUT_MS = 30_000;
 const PICKER_TIMEOUT_MS = 30_000;
+const PICKER_SETTLES_MS = 5_000;
 const SETUP_TIMEOUT_MS = 240_000;
 const TEST_TIMEOUT_MS = 180_000;
+const SCAN_TIMEOUT_MS = 60_000;
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const STORAGE_PAGE = "/settings/storage";
 const BACKUP_PAGE = "/settings/storage/backup";
+const LIBRARY_PAGE = "/settings/library";
+const ADD_A_FOLDER = xpath("//main//button[normalize-space()='Add a folder']");
 const EXPORT = xpath("//main//button[normalize-space()='Export backup']");
 const RESTORE_FROM_FILE = xpath(
   "//main//button[normalize-space()='Restore from a file']",
@@ -67,9 +73,14 @@ const NO_PREVIEW =
   "return document.querySelector('[role=alertdialog]') === null;";
 
 const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
-const DEVICE_STORAGE_ROOT = xpath(
-  "//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][not(@text='Recent') and not(@text='Downloads')]",
+const DOCUMENTS_CRUMB = xpath(
+  "//*[@resource-id='com.android.documentsui:id/breadcrumb_text'][@text='Documents']",
 );
+const PICKER_BUTTON = "//*[@resource-id='android:id/button1']";
+const USE_THIS_FOLDER = xpath(
+  `${PICKER_BUTTON}[@text='USE THIS FOLDER' or @text='Use this folder']`,
+);
+const ALLOW = xpath(`${PICKER_BUTTON}[@text='ALLOW' or @text='Allow']`);
 const SAVE = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
 );
@@ -151,27 +162,78 @@ async function backupFileStart(folder: DocumentsFixture): Promise<string> {
   );
 }
 
+function pickerRoot(name: string): Locator {
+  return xpath(
+    `//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][@text='${name}']`,
+  );
+}
+
 function listedInPicker(name: string): Locator {
   return xpath(
     `//*[@resource-id='com.android.documentsui:id/dir_list']//*[@resource-id='android:id/title'][@text='${name}']`,
   );
 }
 
-/** The system picker reopens wherever it was last left, so each pick starts from the device's own storage. */
-async function openFolderInPicker(
-  session: Session,
-  folder: DocumentsFixture,
-): Promise<void> {
+/** The system picker opens at the storage root or wherever it was last left, and lists media roots beside the storage root, which it names after the device model. */
+async function openSharedDocuments(session: Session): Promise<void> {
+  const listed = await session.findWithin(
+    listedInPicker("Documents"),
+    PICKER_SETTLES_MS,
+  );
+  const crumb = listed ?? (await session.findWithin(DOCUMENTS_CRUMB, 0));
+  if (crumb !== undefined) {
+    await crumb.click();
+    return;
+  }
+  const storage = await adbShell("getprop", "ro.product.model");
   await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
-  await (await session.waitFor(DEVICE_STORAGE_ROOT)).click();
+  await (await session.waitFor(pickerRoot(storage))).click();
   await (await session.waitFor(listedInPicker("Documents"))).click();
-  await (await session.waitFor(listedInPicker(folder.name))).click();
 }
 
+async function openFolderInPicker(
+  session: Session,
+  folders: readonly string[],
+): Promise<void> {
+  await openSharedDocuments(session);
+  for (const folder of folders) {
+    await (await session.waitFor(listedInPicker(folder))).click();
+  }
+}
+
+async function grantSampleLibraryAgain(
+  session: Session,
+  sample: SampleLibraryFixture,
+): Promise<void> {
+  await openLibraryPage(session);
+  await (await session.waitFor(SETTINGS_LINK)).click();
+  await followLink(session, LIBRARY_PAGE);
+  await (await session.waitFor(ADD_A_FOLDER)).click();
+  await session.inNativeContext(async () => {
+    await openFolderInPicker(session, [sample.parent, sample.name]);
+    await (await session.waitFor(USE_THIS_FOLDER)).click();
+    await (await session.waitFor(ALLOW)).click();
+  });
+  await session.waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS);
+}
+
+async function pickerClosed(session: Session): Promise<true | undefined> {
+  if ((await session.runMobileCommand("getCurrentPackage", {})) !== PICKER) {
+    return true;
+  }
+  await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
+  return undefined;
+}
+
+/** The save picker focuses its file name, so the first Back only hides the keyboard. */
 async function backOutOfThePicker(session: Session): Promise<void> {
   await session.inNativeContext(async () => {
     await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS);
-    await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
+    await pollUntil(
+      () => pickerClosed(session),
+      PICKER_TIMEOUT_MS,
+      "the picker to close",
+    );
   });
 }
 
@@ -181,7 +243,7 @@ async function pickFile(
   name: string,
 ): Promise<void> {
   await session.inNativeContext(async () => {
-    await openFolderInPicker(session, folder);
+    await openFolderInPicker(session, [folder.name]);
     await (await session.waitFor(listedInPicker(name))).click();
   });
 }
@@ -191,7 +253,7 @@ async function saveIn(
   folder: DocumentsFixture,
 ): Promise<void> {
   await session.inNativeContext(async () => {
-    await openFolderInPicker(session, folder);
+    await openFolderInPicker(session, [folder.name]);
     await (await session.waitFor(SAVE)).click();
   });
 }
@@ -349,7 +411,7 @@ describeOnEmulator("library backup", (appSession) => {
       await (await appSession().waitFor(CONFIRM)).click();
       await appSession().waitFor(RESTORED);
       await appSession().waitFor(LINK_FOLDERS);
-      await addSampleLibraryFromFiles(appSession(), sampleLibrary());
+      await grantSampleLibraryAgain(appSession(), sampleLibrary());
 
       expect(await shownLibrary(appSession(), series)).toEqual(library);
       expect(library).toMatchObject({
