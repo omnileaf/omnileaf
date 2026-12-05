@@ -1096,3 +1096,114 @@ async fn tells_of_no_save_when_no_page_was_left_to_save() {
 
     assert_eq!(saved.try_recv(), Err(TryRecvError::Empty));
 }
+
+#[tokio::test]
+async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit_relink() {
+    use omnileaf_engine::{DetailEdits, LabelChanges, LibraryBackup, LibraryBackupPreview};
+
+    let source = Shelf::with_two_books("backup-original").await;
+    let series = source.series().await;
+    let opened = source.restore(0).await;
+    source.show(&opened, 2).await;
+    source.close(&opened).await;
+    let finished = source.book(1).await;
+    source
+        .library
+        .mark_books(vec![finished], ReadMark::Read)
+        .await
+        .unwrap();
+    source
+        .library
+        .bookmark_pages(opened.id, vec![1, 3], true)
+        .await
+        .unwrap();
+    source
+        .library
+        .label_series(
+            vec![series],
+            LabelChanges {
+                categories_created: vec!["読みかけ".into()],
+                tags_added: vec!["Évasion".into()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    source
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: Some("星々の本".into()),
+                people: None,
+                tags: None,
+                summary: Some("もう一度読む".into()),
+                is_marked_adult: false,
+            },
+        )
+        .await
+        .unwrap();
+
+    let bytes = source.library.export_backup().await.unwrap();
+    let backup = LibraryBackup::parse(&bytes).unwrap();
+    assert_eq!(
+        backup.preview(),
+        LibraryBackupPreview {
+            books: 2,
+            series: 1,
+            bookmarks: 2,
+            categories: 1
+        }
+    );
+
+    let destination = ScratchFolder::new("backup-destination");
+    let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    let router = ResourceRouter::open(source.cache.path()).unwrap();
+    fresh.restore_backup(backup).await.unwrap();
+    let before = fresh.series(LibraryListing::default(), None).await.unwrap();
+    assert!(before.series.is_empty());
+    assert_eq!(fresh.categories().await.unwrap().len(), 1);
+
+    let relinked = ScratchFolder::new("backup-relinked");
+    fs::rename(
+        source.comics.path().join(FOLDER),
+        relinked.path().join(FOLDER),
+    )
+    .unwrap();
+    fresh
+        .add_folder(relinked.path().join(FOLDER))
+        .await
+        .unwrap();
+
+    let found = fresh.series(LibraryListing::default(), None).await.unwrap();
+    assert_eq!(found.series.first().unwrap().id, series);
+    let details = fresh.series_details(series).await.unwrap();
+    assert_eq!(details.title.edited.as_deref(), Some("星々の本"));
+    assert_eq!(details.summary.edited.as_deref(), Some("もう一度読む"));
+    let labels = fresh.series_labels(vec![series]).await.unwrap();
+    assert_eq!(labels.categories.first().unwrap().holding, 1);
+    assert_eq!(labels.tags.first().unwrap().tag, "Évasion");
+    assert_eq!(labels.tags.first().unwrap().holding, 1);
+    let reread = router
+        .open_book(&fresh, opened.id, Vec::<ProbedFormat>::new())
+        .await
+        .unwrap();
+    assert_eq!(reread.id, opened.id);
+    assert_eq!(reread.start_page, 2);
+    assert_eq!(reread.bookmarked_pages, Some(vec![1, 3]));
+    let completed = router
+        .open_book(&fresh, finished, Vec::<ProbedFormat>::new())
+        .await
+        .unwrap();
+    assert_eq!(completed.reading, BookReading::Read);
+
+    let another = LibraryBackup::parse(&bytes).unwrap();
+    assert!(matches!(
+        fresh.restore_backup(another).await,
+        Err(omnileaf_engine::LibraryError::Database(
+            omnileaf_db::Error::PortableBackupReaderOpen
+        ))
+    ));
+}
