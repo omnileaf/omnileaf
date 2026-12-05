@@ -41,8 +41,11 @@ const MEMORY_UNITS: [(&str, u128); 6] = [
     ("t", 1 << 40),
     ("p", 1 << 50),
 ];
-const CONFIGS_VARIABLE: &str = "OMNILEAF_VISUAL_CONFIGS";
-const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile && status=0 && for config in $OMNILEAF_VISUAL_CONFIGS; do pnpm --dir app exec playwright test --config \"$config\" \"$@\" || status=$?; done; exit $status";
+const RUNS_VARIABLE: &str = "OMNILEAF_VISUAL_RUNS";
+const CONFIG_PROJECTS_SEPARATOR: char = ':';
+const PROJECTS_SEPARATOR: &str = ",";
+const INSTALL: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile";
+const RUN_EACH_CONFIG: &str = "status=0 && for run in $OMNILEAF_VISUAL_RUNS; do config=${run%%:*}; projects=; if [ \"$config\" != \"$run\" ]; then projects=$(printf -- '--project=%s ' $(printf '%s' \"${run#*:}\" | tr , ' ')); fi; pnpm --dir app exec playwright test --config \"$config\" $projects \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
 const CONTAINER_ENVIRONMENT: [(&str, &str); 4] = [
     ("HOME", CONTAINER_HOME),
@@ -289,11 +292,22 @@ pub(crate) fn reports_rootless(security_options: &str) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum Surface {
     Kit,
+    KitModes,
     Routes,
+    RoutesDesktop,
+}
+
+fn names_a_project(playwright_args: &[String]) -> bool {
+    playwright_args.iter().any(|arg| {
+        arg == PROJECT_FLAG
+            || arg
+                .strip_prefix(PROJECT_FLAG)
+                .is_some_and(|rest| rest.starts_with('='))
+    })
 }
 
 impl Surface {
-    const ALL: [Self; 2] = [Self::Kit, Self::Routes];
+    const ALL: [Self; 4] = [Self::Kit, Self::KitModes, Self::Routes, Self::RoutesDesktop];
 
     pub(crate) fn chosen(
         asked: Option<Self>,
@@ -302,25 +316,82 @@ impl Surface {
         if let Some(surface) = asked {
             return Ok(vec![surface]);
         }
-        let names_a_project = playwright_args.iter().any(|arg| {
-            arg == PROJECT_FLAG
-                || arg
-                    .strip_prefix(PROJECT_FLAG)
-                    .is_some_and(|rest| rest.starts_with('='))
-        });
         anyhow::ensure!(
-            !names_a_project,
-            "pass --surface kit or --surface routes with --project: the kit's projects are ios and android, the routes' ios-phone and android-phone"
+            !names_a_project(playwright_args),
+            "pass --surface with --project: {}",
+            Self::ALL
+                .iter()
+                .map(|surface| format!(
+                    "{} has {}",
+                    surface.name(),
+                    surface.projects().join(" and ")
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         Ok(Self::ALL.to_vec())
     }
 
-    const fn config(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
-            Self::Kit => "playwright.visual-kit.config.ts",
-            Self::Routes => "playwright.visual-routes.config.ts",
+            Self::Kit => "kit",
+            Self::KitModes => "kit-modes",
+            Self::Routes => "routes",
+            Self::RoutesDesktop => "routes-desktop",
         }
     }
+
+    const fn config(self) -> &'static str {
+        match self {
+            Self::Kit | Self::KitModes => "playwright.visual-kit.config.ts",
+            Self::Routes | Self::RoutesDesktop => "playwright.visual-routes.config.ts",
+        }
+    }
+
+    const fn projects(self) -> &'static [&'static str] {
+        match self {
+            Self::Kit => &["ios", "android"],
+            Self::KitModes => &[
+                "ios-more-contrast",
+                "ios-reduced-transparency",
+                "android-medium-contrast",
+                "android-high-contrast",
+            ],
+            Self::Routes => &["ios-phone", "android-phone"],
+            Self::RoutesDesktop => &["windows-desktop"],
+        }
+    }
+}
+
+fn runs(surfaces: &[Surface], playwright_args: &[String]) -> Vec<String> {
+    let mut configs: Vec<&str> = Vec::new();
+    for surface in surfaces {
+        if !configs.contains(&surface.config()) {
+            configs.push(surface.config());
+        }
+    }
+    configs
+        .into_iter()
+        .map(|config| {
+            let in_config = |surface: &&Surface| surface.config() == config;
+            let covers_config = Surface::ALL
+                .iter()
+                .filter(in_config)
+                .all(|surface| surfaces.contains(surface));
+            if covers_config || names_a_project(playwright_args) {
+                return config.to_owned();
+            }
+            let projects: Vec<&str> = surfaces
+                .iter()
+                .filter(in_config)
+                .flat_map(|surface| surface.projects().iter().copied())
+                .collect();
+            format!(
+                "{config}{CONFIG_PROJECTS_SEPARATOR}{}",
+                projects.join(PROJECTS_SEPARATOR)
+            )
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -405,19 +476,26 @@ impl Run<'_> {
         for (name, value) in CONTAINER_ENVIRONMENT {
             args.extend([OsString::from("--env"), format!("{name}={value}").into()]);
         }
-        let configs: Vec<&str> = self
-            .surfaces
-            .iter()
-            .map(|surface| surface.config())
-            .collect();
         args.extend([
             OsString::from("--env"),
-            format!("{CONFIGS_VARIABLE}={}", configs.join(" ")).into(),
+            format!(
+                "{RUNS_VARIABLE}={}",
+                runs(self.surfaces, self.playwright_args).join(" ")
+            )
+            .into(),
             OsString::from("--env"),
             format!("{DIGEST_VARIABLE}={}", self.image.digest).into(),
             self.image.reference.clone().into(),
         ]);
-        args.extend(["sh", "-c", INSTALL_AND_TEST, SCRIPT_NAME].map(OsString::from));
+        args.extend(
+            [
+                "sh",
+                "-c",
+                &format!("{INSTALL} && {RUN_EACH_CONFIG}"),
+                SCRIPT_NAME,
+            ]
+            .map(OsString::from),
+        );
         args.push(format!("{WORKERS_FLAG}={}", self.limits.workers).into());
         if self.baselines == Baselines::Update {
             args.push(UPDATE_SNAPSHOTS.into());
@@ -910,21 +988,71 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_kit_page_before_the_routes() {
+    fn runs_each_config_once_and_the_kit_page_before_the_routes() {
         let args = args_of(|run| run.surfaces = &Surface::ALL);
 
         assert!(value_after(&args, "--env").contains(&format!(
-            "{CONFIGS_VARIABLE}=playwright.visual-kit.config.ts playwright.visual-routes.config.ts"
+            "{RUNS_VARIABLE}=playwright.visual-kit.config.ts playwright.visual-routes.config.ts"
         )));
     }
 
     #[test]
-    fn tells_the_container_each_chosen_surfaces_config() {
-        let args = args_of(|_| {});
+    fn narrows_a_config_to_the_projects_of_the_surface_asked_for() {
+        for (surfaces, run) in [
+            (
+                &[Surface::Kit],
+                "playwright.visual-kit.config.ts:ios,android",
+            ),
+            (
+                &[Surface::KitModes],
+                "playwright.visual-kit.config.ts:ios-more-contrast,ios-reduced-transparency,android-medium-contrast,android-high-contrast",
+            ),
+            (
+                &[Surface::Routes],
+                "playwright.visual-routes.config.ts:ios-phone,android-phone",
+            ),
+            (
+                &[Surface::RoutesDesktop],
+                "playwright.visual-routes.config.ts:windows-desktop",
+            ),
+        ] {
+            let args = args_of(|run| run.surfaces = surfaces);
+
+            assert!(
+                value_after(&args, "--env").contains(&format!("{RUNS_VARIABLE}={run}")),
+                "{surfaces:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_the_projects_to_playwright_arguments_that_name_one() {
+        let passed = ["--project=ios-phone".to_owned()];
+
+        let args = args_passing(&passed, |run| run.surfaces = &[Surface::Routes]);
 
         assert!(value_after(&args, "--env").contains(&format!(
-            "{CONFIGS_VARIABLE}=playwright.visual-kit.config.ts"
+            "{RUNS_VARIABLE}=playwright.visual-routes.config.ts"
         )));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hands_playwright_each_runs_config_and_projects() {
+        let script = format!("pnpm() {{ echo \"$*\"; }}; {RUN_EACH_CONFIG}");
+
+        let output = std::process::Command::new("sh")
+            .args(["-c", &script, SCRIPT_NAME, "--workers=2"])
+            .env(RUNS_VARIABLE, "first.config.ts:one,two second.config.ts")
+            .output()
+            .unwrap();
+
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "--dir app exec playwright test --config first.config.ts --project=one --project=two --workers=2\n\
+             --dir app exec playwright test --config second.config.ts --workers=2\n"
+        );
+        assert!(output.status.success());
     }
 
     #[test]
@@ -973,7 +1101,9 @@ mod tests {
             )
         );
         assert!(command.iter().any(|arg| {
-            arg.contains("pnpm --dir app exec playwright test --config \"$config\" \"$@\"")
+            arg.contains(
+                "pnpm --dir app exec playwright test --config \"$config\" $projects \"$@\"",
+            )
         }));
     }
 

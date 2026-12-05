@@ -724,6 +724,23 @@ mod tests {
     }
 
     #[test]
+    fn names_each_visual_surface_on_the_command_line() {
+        for (name, surface) in [
+            ("kit", crate::visual::Surface::Kit),
+            ("kit-modes", crate::visual::Surface::KitModes),
+            ("routes", crate::visual::Surface::Routes),
+            ("routes-desktop", crate::visual::Surface::RoutesDesktop),
+        ] {
+            let cli = Cli::try_parse_from(["xtask", "visual", "--surface", name]).unwrap();
+
+            let Command::Visual(visual) = cli.command else {
+                panic!("parsed a command other than visual");
+            };
+            assert_eq!(visual.into_request().unwrap().surfaces, [surface], "{name}");
+        }
+    }
+
+    #[test]
     fn narrows_the_visual_checks_to_the_surface_asked_for() {
         let cli = Cli::try_parse_from(["xtask", "visual", "--surface", "kit"]).unwrap();
 
