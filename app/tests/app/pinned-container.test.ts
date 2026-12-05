@@ -4,12 +4,58 @@ import { expect, test } from "vitest";
 
 import {
   failUnlessServing,
+  type Host,
+  isPinnedContainer,
   pinnedDigestOf,
 } from "../visual/pinned-container.ts";
 
 const DIGEST =
   "sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf";
 const IMAGE = `mcr.microsoft.com/playwright:v1.64.1-noble@${DIGEST}`;
+
+const PINNED_HOST = {
+  variables: {
+    OMNILEAF_VISUAL_IMAGE_DIGEST: DIGEST,
+    PLAYWRIGHT_BROWSERS_PATH: "/ms-playwright",
+  },
+  platform: "linux",
+  arch: "x64",
+} as const satisfies Host;
+
+test("knows the pinned container by its digest, browsers and platform", () => {
+  expect(isPinnedContainer(PINNED_HOST, IMAGE)).toBe(true);
+});
+
+test.each<[string, Host]>([
+  [
+    "another image's digest",
+    {
+      ...PINNED_HOST,
+      variables: {
+        ...PINNED_HOST.variables,
+        OMNILEAF_VISUAL_IMAGE_DIGEST: DIGEST.replace("7852", "0000"),
+      },
+    },
+  ],
+  [
+    "no digest",
+    {
+      ...PINNED_HOST,
+      variables: { PLAYWRIGHT_BROWSERS_PATH: "/ms-playwright" },
+    },
+  ],
+  [
+    "browsers installed elsewhere",
+    {
+      ...PINNED_HOST,
+      variables: { OMNILEAF_VISUAL_IMAGE_DIGEST: DIGEST },
+    },
+  ],
+  ["macOS", { ...PINNED_HOST, platform: "darwin" }],
+  ["an arm processor", { ...PINNED_HOST, arch: "arm64" }],
+])("refuses a host with %s", (_, host) => {
+  expect(isPinnedContainer(host, IMAGE)).toBe(false);
+});
 
 test("reads the digest the image is pinned by", () => {
   expect(pinnedDigestOf(`${IMAGE}\n`)).toBe(DIGEST);

@@ -7,6 +7,9 @@ import { readFileSync } from "node:fs";
 import { TEST_BROWSER_CONTEXT } from "../browser-context.ts";
 
 const DIGEST_VARIABLE = "OMNILEAF_VISUAL_IMAGE_DIGEST";
+const IMAGE_BROWSERS = "/ms-playwright";
+const IMAGE_PLATFORM = "linux";
+const IMAGE_ARCHITECTURE = "x64";
 
 export const PINNED_SURFACE_BASE = {
   testDir: "tests/visual",
@@ -43,14 +46,32 @@ export function pinnedDigestOf(image: string): string {
   return digest;
 }
 
-function pinnedDigest(): string {
-  return pinnedDigestOf(
-    readFileSync(new URL("container-image.txt", import.meta.url), "utf8"),
+export interface Host {
+  readonly variables: Readonly<Record<string, string | undefined>>;
+  readonly platform: string;
+  readonly arch: string;
+}
+
+export function isPinnedContainer(host: Host, image: string): boolean {
+  return (
+    host.variables[DIGEST_VARIABLE] === pinnedDigestOf(image) &&
+    host.variables.PLAYWRIGHT_BROWSERS_PATH === IMAGE_BROWSERS &&
+    host.platform === IMAGE_PLATFORM &&
+    host.arch === IMAGE_ARCHITECTURE
   );
 }
 
 export function refuseOutsidePinnedContainer(): void {
-  if (process.env[DIGEST_VARIABLE] !== pinnedDigest()) {
+  const image = readFileSync(
+    new URL("container-image.txt", import.meta.url),
+    "utf8",
+  );
+  const host = {
+    variables: process.env,
+    platform: process.platform,
+    arch: process.arch,
+  };
+  if (!isPinnedContainer(host, image)) {
     console.error(
       "The visual checks run only in the pinned Playwright container, so every baseline is drawn with the same fonts: run them with cargo xtask visual.",
     );
