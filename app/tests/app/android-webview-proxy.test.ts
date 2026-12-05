@@ -241,10 +241,16 @@ function firstReply(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
-      for (const chunk of chunks) {
-        socket.write(chunk, "latin1");
-      }
+      void (async () => {
+        for (const [index, chunk] of chunks.entries()) {
+          if (index > 0) {
+            await nextTurns();
+          }
+          socket.write(chunk, "latin1");
+        }
+      })();
     });
+    socket.setNoDelay(true);
     socket.setEncoding("latin1");
     socket.once("data", (reply: string) => {
       socket.destroy();
@@ -637,3 +643,67 @@ test.each(["/json/version", "/json/list"])(
     await expect(get(port, path)).rejects.toThrow();
   },
 );
+
+test("reads a forward request split across TCP chunks", async () => {
+  const devtools = await fakeDevtools();
+  const { relayPort } = await started(fakePhone(devtools.port));
+  const forward = adbMessage(
+    `host-serial:${SERIAL}:forward:tcp:0;localabstract:${TEST_SOCKET}`,
+  );
+
+  expect(
+    await firstReply(
+      relayPort,
+      forward.slice(0, 2),
+      forward.slice(2, 30),
+      forward.slice(30),
+    ),
+  ).toMatch(/^OKAYOKAY[0-9a-f]{4}\d+$/);
+});
+
+test("relays two adb requests sent in one chunk unchanged", async () => {
+  const adbServer = await fakeAdbServer();
+  const devtools = await fakeDevtools();
+  const { relayPort } = await started(fakePhone(devtools.port), adbServer.port);
+  const both = `${adbMessage(`host:transport:${SERIAL}`)}${adbMessage("shell:getprop")}`;
+
+  await firstReply(relayPort, both);
+
+  await expect
+    .poll(() => adbServer.connections.map(({ received }) => received))
+    .toEqual([both]);
+});
+
+test("relays a second request on a transport connection", async () => {
+  const adbServer = await fakeAdbServer();
+  const devtools = await fakeDevtools();
+  const { relayPort } = await started(fakePhone(devtools.port), adbServer.port);
+  const socket = connect(relayPort, "127.0.0.1");
+  socket.setEncoding("latin1");
+  const nextReply = (): Promise<string> =>
+    new Promise((resolve) => socket.once("data", resolve));
+
+  socket.write(adbMessage(`host:transport:${SERIAL}`));
+  expect(await nextReply()).toBe("OKAY");
+  socket.write(adbMessage("shell:getprop"));
+  expect(await nextReply()).toBe("OKAY");
+  socket.destroy();
+
+  expect(adbServer.connections.map(({ received }) => received)).toEqual([
+    `${adbMessage(`host:transport:${SERIAL}`)}${adbMessage("shell:getprop")}`,
+  ]);
+});
+
+test("relays a forward to the test app's socket on another device untouched", async () => {
+  const adbServer = await fakeAdbServer();
+  const devtools = await fakeDevtools();
+  const { relayPort } = await started(fakePhone(devtools.port), adbServer.port);
+  const otherDevice = adbMessage(
+    `host-serial:other-serial:forward:tcp:0;localabstract:${TEST_SOCKET}`,
+  );
+
+  expect(await firstReply(relayPort, otherDevice)).toBe("OKAY");
+  expect(adbServer.connections.map(({ received }) => received)).toEqual([
+    otherDevice,
+  ]);
+});

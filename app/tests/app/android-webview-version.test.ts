@@ -7,6 +7,7 @@ import {
   fourPartBrowser,
   needsWebViewProxy,
   testAppSocket,
+  trimmedVersionReply,
 } from "./android-webview-version.ts";
 
 const SERIAL = "phone-serial";
@@ -69,3 +70,24 @@ test.each([
     );
   },
 );
+
+test.each([
+  "Chrome",
+  "Chrome/158.0.beta.107.0",
+  "Chrome/",
+  "158.0.8127.107.0.1x",
+])(
+  "leaves a browser value it cannot read as four numbers alone (%s)",
+  (browser) => {
+    expect(fourPartBrowser(browser)).toBe(browser);
+  },
+);
+
+test.each([
+  '{"Protocol-Version": "1.3"}',
+  '{"Browser": 158}',
+  '{"Browser": "Chrome/158.0.beta.107.0"}',
+  "not json",
+])("leaves a version reply without a readable Browser alone (%s)", (body) => {
+  expect(trimmedVersionReply(body)).toBe(body);
+});
