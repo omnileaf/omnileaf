@@ -1,5 +1,10 @@
 import type { IconName } from "#lib/icons/names.ts";
-import type { ValueSource } from "#lib/ipc/bindings.ts";
+import type {
+  SeriesDetails,
+  SeriesDetailSource,
+  SeriesDetailSources,
+  SeriesOverview,
+} from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export interface SourceLine {
@@ -17,14 +22,34 @@ const SOURCE_LINES = {
     icon: "file-text",
   }),
   files: () => ({ words: m.series_detail_from_files(), icon: "file-text" }),
-} satisfies Record<ValueSource, () => SourceLine>;
+  edited: () => ({ words: m.series_detail_edited_by_you(), icon: "pencil" }),
+} satisfies Record<SeriesDetailSource, () => SourceLine>;
 
 export function sourceLine(
-  source: ValueSource | null,
-  isEdited: boolean,
+  source: SeriesDetailSource | null | undefined,
 ): SourceLine | undefined {
-  if (isEdited) {
-    return { words: m.series_detail_edited_by_you(), icon: "pencil" };
-  }
-  return source === null ? undefined : SOURCE_LINES[source]();
+  return source == null ? undefined : SOURCE_LINES[source]();
+}
+
+export function legacyDetailSources(
+  overview: SeriesOverview,
+  details: SeriesDetails,
+): SeriesDetailSources {
+  const title = details.title.edited ?? details.title.fromFile;
+  const titleSource =
+    details.title.edited === null ? details.title.source : "edited";
+  const year = details.year;
+  const people = details.people.edited ?? details.people.fromFile;
+  const peopleSource = details.people.edited === null ? "files" : "edited";
+  const samePeople =
+    people.length === overview.creators.length &&
+    overview.creators.every(({ name, role }) =>
+      people.some((person) => person.name === name && person.role === role),
+    );
+
+  return {
+    title: title === overview.title ? titleSource : null,
+    year: year !== null && year.fromFile === overview.year ? year.source : null,
+    creators: samePeople && people.length > 0 ? peopleSource : null,
+  };
 }

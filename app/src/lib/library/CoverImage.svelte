@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Icon } from "#lib/components/ui/icon/index.ts";
 
+  import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import type { CoverUrl } from "./cover-url";
   import type { ShownCover } from "./series-look";
 
@@ -8,12 +9,20 @@
     cover,
     coverUrl,
     isBlurred = false,
-  }: { cover: ShownCover; coverUrl: CoverUrl; isBlurred?: boolean } = $props();
+    artwork,
+  }: {
+    cover: ShownCover;
+    coverUrl: CoverUrl;
+    isBlurred?: boolean;
+    artwork?: CoverStackArtwork | undefined;
+  } = $props();
 </script>
 
 {#if cover.kind === "picture"}
+  {@const source = coverUrl(cover.path)}
   <img
-    src={coverUrl(cover.path)}
+    src={source}
+    {@attach artwork?.watch(source)}
     alt=""
     loading="lazy"
     decoding="async"
