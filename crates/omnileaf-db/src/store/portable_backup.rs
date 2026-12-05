@@ -6,7 +6,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::{
-    BookId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
+    BookId, BookmarkId, CategoryId, MergeClass, ProfileId, Register, SeriesId, TagId, Value,
 };
 use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Error,
     store::{
-        Changed, Key, LabelKey, LatestKey, Store, Writer, announce,
+        BookmarkKey, Changed, Key, LabelKey, LatestKey, MaximumKey, Store, announce,
         key::read_inheritance_address,
         local::{LocalReplica, current_profile},
         projector, register,
+        writer::book_halves,
     },
 };
 
@@ -506,15 +507,11 @@ fn restore_registers(
     snapshot: &Snapshot,
     now: u64,
 ) -> Result<(), Error> {
-    let mut writer = Writer::begin(transaction, now)?;
-    restore_reading(transaction, snapshot, &mut writer)?;
-    writer.finish()?;
-
     let mut local = LocalReplica::read(transaction)?;
-    let mut set = |key: Key, value: Value| {
+    let mut set = |key: Key, class: MergeClass, value: Value| {
         let address = key.address(local.profile());
         let saved = Register {
-            class: MergeClass::LastWriterWins,
+            class,
             stamp: local.stamp(now)?,
             value: value.to_cbor(),
         };
@@ -522,6 +519,8 @@ fn restore_registers(
         local.advance_seq_saturating();
         Ok::<_, Error>(())
     };
+    restore_reading(transaction, snapshot, &mut set)?;
+    let mut set = |key: Key, value: Value| set(key, MergeClass::LastWriterWins, value);
     for &(id, ref name, order) in &snapshot.categories {
         let category = read_id::<CategoryId>(&id)?;
         set(
@@ -575,8 +574,9 @@ fn restore_registers(
 fn restore_reading(
     transaction: &Transaction<'_>,
     snapshot: &Snapshot,
-    writer: &mut Writer<'_>,
+    set: &mut impl FnMut(Key, MergeClass, Value) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    let latest = MergeClass::LastWriterWins;
     let mut shared_read = transaction.prepare(
         "SELECT id FROM sync_register
         WHERE profile = ?1 AND entity = 'book' AND field = 'read'",
@@ -589,28 +589,43 @@ fn restore_reading(
     for reading in &snapshot.reading {
         let book = read_id::<BookId>(&reading.book)?;
         if let Some(page) = reading.position {
-            writer.set_position(book, page)?;
+            set(
+                LatestKey::BookPosition(book).into(),
+                latest,
+                Value::Unsigned(page.into()),
+            )?;
         }
         if let Some(page) = reading.furthest {
-            writer.raise_furthest(book, page)?;
+            set(
+                MaximumKey::BookFurthest(book).into(),
+                MergeClass::Maximum { rank: page },
+                Value::Unsigned(page.into()),
+            )?;
         }
         if reading.read.is_some() {
             marks.insert(reading.book, reading.read);
         }
     }
     for (book, mark) in marks {
-        let book = read_id::<BookId>(&book)?;
-        if let Some(is_read) = mark {
-            writer.set_read(book, is_read)?;
-        } else {
-            writer.clear(LatestKey::BookRead(book))?;
-        }
+        let key = LatestKey::BookRead(read_id::<BookId>(&book)?).into();
+        set(key, latest, mark.map_or(Value::Null, Value::Bool))?;
     }
     for &(book, page) in &snapshot.bookmarks {
-        writer.set_bookmark(read_id::<BookId>(&book)?, page, true)?;
+        let book = read_id::<BookId>(&book)?;
+        let bookmark = BookmarkId::of(book, page);
+        let (high, low) = book_halves(book);
+        for (key, value) in [
+            (BookmarkKey::BookHigh(bookmark), Value::Unsigned(high)),
+            (BookmarkKey::BookLow(bookmark), Value::Unsigned(low)),
+            (BookmarkKey::Page(bookmark), Value::Unsigned(page.into())),
+            (BookmarkKey::Deleted(bookmark), Value::Bool(false)),
+        ] {
+            set(key.into(), latest, value)?;
+        }
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -888,5 +903,141 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(reading.position_page, Some(4));
+    }
+
+    fn forge(json: &serde_json::Value) -> Vec<u8> {
+        let encoded = serde_json::to_vec(json).unwrap();
+        [
+            MAGIC,
+            &[VERSION],
+            blake3::hash(&encoded).as_bytes(),
+            &encoded,
+        ]
+        .concat()
+    }
+
+    fn many_books(count: u32) -> impl Iterator<Item = BookId> {
+        use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+        (0..count).map(|crc32| {
+            BookId::local(&Fingerprint::pmf1([ImageEntry { crc32, size: 1 }]).unwrap())
+        })
+    }
+
+    #[tokio::test]
+    async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
+        let folder = ScratchLibrary::new("portable-invalid-records");
+        let store = store_on(&folder);
+        store
+            .write(|writer| {
+                let category = writer.create_category("Shelf")?;
+                writer.set_category_members(category, &[SeriesId::local("Series").unwrap()], true)
+            })
+            .await
+            .unwrap();
+        let before = store.export_backup().await.unwrap();
+        let valid: serde_json::Value = serde_json::from_slice(&before[HEADER_BYTES..]).unwrap();
+        let mut dangling = valid.clone();
+        dangling["categories"] = serde_json::json!([]);
+        let mut duplicated = valid.clone();
+        let category = valid["categories"][0].clone();
+        duplicated["categories"] = serde_json::json!([category.clone(), category]);
+        let mut long_name = valid.clone();
+        long_name["categories"][0][1] = serde_json::json!("a".repeat(MAX_TEXT_BYTES + 1));
+        let mut too_many = valid.clone();
+        too_many["bookmarks"] = many_books(u32::try_from(MAX_RECORDS).unwrap())
+            .map(|book| serde_json::json!([book.as_bytes(), 0]))
+            .collect();
+
+        for (case, bytes) in [
+            ("not a backup", b"%PDF-1.7 not a backup".to_vec()),
+            ("empty", Vec::new()),
+            ("dangling label", forge(&dangling)),
+            ("duplicate ids", forge(&duplicated)),
+            ("over-limit text", forge(&long_name)),
+        ] {
+            assert!(
+                matches!(
+                    PortableBackup::parse(&bytes),
+                    Err(Error::InvalidPortableBackup)
+                ),
+                "{case}"
+            );
+        }
+        assert!(matches!(
+            PortableBackup::parse(&forge(&too_many)),
+            Err(Error::PortableBackupTooLarge)
+        ));
+        assert_eq!(store.export_backup().await.unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn restore_keeps_the_destination_folder_links() {
+        use crate::catalog::{NewRoot, RootKind, RootLocator, add_root};
+        let source = ScratchLibrary::new("portable-links-source");
+        let target = ScratchLibrary::new("portable-links-target");
+        let restored = store_on(&target);
+        restored
+            .database()
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path("/storage/comics".into()),
+                        added_at_ms: 1,
+                    },
+                )
+                .map(drop)
+            })
+            .await
+            .unwrap();
+        let links = || {
+            Connection::open(&target.config.path)
+                .unwrap()
+                .query_row(
+                    "SELECT group_concat(location) FROM library_root",
+                    [],
+                    |row| row.get::<_, String>(0),
+                )
+                .unwrap()
+        };
+        let linked = links();
+
+        let incoming = store_on(&source).export_backup().await.unwrap();
+        restored
+            .restore_backup(PortableBackup::parse(&incoming).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(links(), linked);
+    }
+
+    #[tokio::test]
+    async fn restores_a_backup_at_the_record_limit() {
+        let source = ScratchLibrary::new("portable-limit-source");
+        let target = ScratchLibrary::new("portable-limit-target");
+        let PortableBackup(mut snapshot) =
+            PortableBackup::parse(&store_on(&source).export_backup().await.unwrap()).unwrap();
+        let half = u32::try_from(MAX_RECORDS / 2).unwrap();
+        let mut books: Vec<_> = many_books(half).collect();
+        books.sort_unstable_by_key(|book| *book.as_bytes());
+        snapshot.reading = books
+            .iter()
+            .map(|book| Reading {
+                book: *book.as_bytes(),
+                position: Some(3),
+                furthest: Some(7),
+                read: None,
+            })
+            .collect();
+        snapshot.bookmarks = books.iter().map(|book| (*book.as_bytes(), 2)).collect();
+        let bytes = snapshot.encode().unwrap();
+        let restored = store_on(&target);
+
+        let backup = PortableBackup::parse(&bytes).unwrap();
+        assert_eq!(backup.counts().books, half);
+        restored.restore_backup(backup).await.unwrap();
+
+        assert_eq!(restored.export_backup().await.unwrap(), bytes);
     }
 }

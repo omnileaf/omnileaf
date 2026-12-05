@@ -267,7 +267,7 @@ fn stage_of(connection: &Connection, book: BookId) -> Result<Option<ReadingStage
         .optional()?)
 }
 
-fn book_halves(book: BookId) -> (u64, u64) {
+pub(crate) fn book_halves(book: BookId) -> (u64, u64) {
     let bytes = book.as_bytes();
     let half = |range: std::ops::Range<usize>| {
         let mut half = [0; 8];
