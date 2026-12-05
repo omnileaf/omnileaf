@@ -599,7 +599,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Compare the kit page with its screenshot baselines
-        run: pnpm --dir app exec playwright test --config playwright.visual.config.ts
+        run: pnpm --dir app exec playwright test --config playwright.visual-kit.config.ts
 
       - name: Keep the expected, actual and difference images
         if: failure()

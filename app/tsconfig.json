@@ -13,7 +13,7 @@
     "playwright.config.ts",
     "playwright.kit.config.ts",
     "playwright.admin.config.ts",
-    "playwright.visual.config.ts",
+    "playwright.visual-kit.config.ts",
     "src/**/*.js",
     "src/**/*.ts",
     "src/**/*.svelte",

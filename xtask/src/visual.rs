@@ -27,7 +27,8 @@ const SHA256_HEX_LENGTH: usize = 64;
 const PACKAGES_KEY: &str = "packages:";
 const LIST_ITEM: &str = "- ";
 const UPDATE_SNAPSHOTS: &str = "--update-snapshots";
-const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && pnpm install --frozen-lockfile && exec pnpm --dir app exec playwright test --config playwright.visual.config.ts \"$@\"";
+const CONFIGS_VARIABLE: &str = "OMNILEAF_VISUAL_CONFIGS";
+const INSTALL_AND_TEST: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile && status=0 && for config in $OMNILEAF_VISUAL_CONFIGS; do pnpm --dir app exec playwright test --config \"$config\" \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
 const CONTAINER_ENVIRONMENT: [(&str, &str); 4] = [
     ("HOME", CONTAINER_HOME),
@@ -140,6 +141,25 @@ pub(crate) struct HostUser {
     pub(crate) gid: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum Surface {
+    Kit,
+}
+
+impl Surface {
+    const ALL: [Self; 1] = [Self::Kit];
+
+    pub(crate) fn chosen(asked: Option<Self>) -> Vec<Self> {
+        asked.map_or_else(|| Self::ALL.to_vec(), |surface| vec![surface])
+    }
+
+    const fn config(self) -> &'static str {
+        match self {
+            Self::Kit => "playwright.visual-kit.config.ts",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Baselines {
     Compare,
@@ -153,6 +173,7 @@ pub(crate) struct Run<'a> {
     pub(crate) owner: Option<HostUser>,
     pub(crate) packages: &'a [String],
     pub(crate) limits: &'a Limits,
+    pub(crate) surfaces: &'a [Surface],
     pub(crate) baselines: Baselines,
     pub(crate) playwright_args: &'a [String],
 }
@@ -222,7 +243,14 @@ impl Run<'_> {
         for (name, value) in CONTAINER_ENVIRONMENT {
             args.extend([OsString::from("--env"), format!("{name}={value}").into()]);
         }
+        let configs: Vec<&str> = self
+            .surfaces
+            .iter()
+            .map(|surface| surface.config())
+            .collect();
         args.extend([
+            OsString::from("--env"),
+            format!("{CONFIGS_VARIABLE}={}", configs.join(" ")).into(),
             OsString::from("--env"),
             format!("{DIGEST_VARIABLE}={}", self.image.digest).into(),
             self.image.reference.clone().into(),
@@ -287,6 +315,7 @@ impl Run<'_> {
 }
 
 pub(crate) struct Request {
+    pub(crate) surfaces: Vec<Surface>,
     pub(crate) baselines: Baselines,
     pub(crate) limits: Limits,
     pub(crate) playwright_args: Vec<String>,
@@ -304,6 +333,7 @@ pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
         owner: checkout_owner(&root)?,
         packages: &packages,
         limits: &request.limits,
+        surfaces: &request.surfaces,
         baselines: request.baselines,
         playwright_args: &request.playwright_args,
     };
@@ -402,6 +432,7 @@ mod tests {
             }),
             packages: &packages,
             limits: &limits,
+            surfaces: &[Surface::Kit],
             baselines: Baselines::Compare,
             playwright_args,
         };
@@ -530,6 +561,7 @@ mod tests {
             owner: None,
             packages: &packages,
             limits: &limits,
+            surfaces: &[Surface::Kit],
             baselines: Baselines::Compare,
             playwright_args: &[],
         };
@@ -562,6 +594,7 @@ mod tests {
             owner: None,
             packages: &packages,
             limits: &limits,
+            surfaces: &[Surface::Kit],
             baselines: Baselines::Compare,
             playwright_args: &[],
         };
@@ -580,6 +613,40 @@ mod tests {
                 assert!(folders.contains(&Path::new(ROOT).join(relative)), "{point}");
             }
         }
+    }
+
+    #[test]
+    fn runs_every_surface_when_none_is_asked_for() {
+        let surfaces = Surface::chosen(None);
+
+        assert_eq!(surfaces, Surface::ALL);
+    }
+
+    #[test]
+    fn runs_only_the_surface_asked_for() {
+        let surfaces = Surface::chosen(Some(Surface::Kit));
+
+        assert_eq!(surfaces, [Surface::Kit]);
+    }
+
+    #[test]
+    fn tells_the_container_each_chosen_surfaces_config() {
+        let args = args_of(|_| {});
+
+        assert!(value_after(&args, "--env").contains(&format!(
+            "{CONFIGS_VARIABLE}=playwright.visual-kit.config.ts"
+        )));
+    }
+
+    #[test]
+    fn prints_the_node_the_checks_run_on() {
+        let args = args_of(|_| {});
+
+        assert!(
+            command_after_image(&args)
+                .iter()
+                .any(|arg| arg.contains("node --version"))
+        );
     }
 
     #[test]
@@ -616,9 +683,9 @@ mod tests {
                 ][..]
             )
         );
-        assert!(command.iter().any(|arg| arg.contains(
-            "pnpm --dir app exec playwright test --config playwright.visual.config.ts \"$@\""
-        )));
+        assert!(command.iter().any(|arg| {
+            arg.contains("pnpm --dir app exec playwright test --config \"$config\" \"$@\"")
+        }));
     }
 
     #[test]

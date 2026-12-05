@@ -98,6 +98,9 @@ impl Narrowing {
 
 #[derive(clap::Args)]
 struct Visual {
+    /// Run only this surface's checks; every surface when left out.
+    #[arg(long, value_enum)]
+    surface: Option<visual::Surface>,
     /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
     #[arg(long)]
     update: bool,
@@ -115,6 +118,7 @@ struct Visual {
 impl Visual {
     fn into_request(self) -> visual::Request {
         visual::Request {
+            surfaces: visual::Surface::chosen(self.surface),
             baselines: if self.update {
                 visual::Baselines::Update
             } else {
@@ -376,12 +380,12 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
-        Command::Visual(visual) => compare_visuals(&visual.into_request())?,
+        Command::Visual(visual) => run_visual_checks(&visual.into_request())?,
     }
     Ok(())
 }
 
-fn compare_visuals(request: &visual::Request) -> anyhow::Result<()> {
+fn run_visual_checks(request: &visual::Request) -> anyhow::Result<()> {
     let code = visual::run(&workspace::root(), request)?;
     if code != 0 {
         std::process::exit(code);
@@ -708,7 +712,21 @@ mod tests {
         };
         let request = visual.into_request();
         assert_eq!(request.baselines, crate::visual::Baselines::Update);
+        assert_eq!(request.surfaces, crate::visual::Surface::chosen(None));
         assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
+    }
+
+    #[test]
+    fn narrows_the_visual_checks_to_the_surface_asked_for() {
+        let cli = Cli::try_parse_from(["xtask", "visual", "--surface", "kit"]).unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        assert_eq!(
+            visual.into_request().surfaces,
+            [crate::visual::Surface::Kit]
+        );
     }
 
     #[test]
