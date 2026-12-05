@@ -41,9 +41,9 @@
   } from "./problem-heading.ts";
   import { TODAYS_PROBLEM_ACTIONS } from "./problem-actions.ts";
   import { readerSettings } from "./reader-settings.svelte.ts";
+  import { WRAPPING_ACTION } from "#lib/page/wrapping-action.ts";
 
   const BUTTON_ICON_SIZE = 16;
-  const WRAPPING_ACTION = "max-inline-full whitespace-normal text-center";
 
   type Hiding = "offered" | "asking" | "hidden";
 
