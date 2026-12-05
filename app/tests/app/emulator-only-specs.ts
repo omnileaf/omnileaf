@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import ts from "typescript";
 
 export interface Violation {
@@ -18,39 +20,115 @@ const REGISTERS_OUTSIDE_THE_HELPER = new Set([
   "describe",
   "useAppSession",
 ]);
-const CHANGES_WHAT_A_PHONE_HOLDS = [
+const COMMANDS_THAT_CHANGE_A_PHONE = [
   /\brun-as\b/,
   /\bpm clear\b/,
   /\bpm uninstall\b/,
   /uninstall/i,
-  /\bremoveApp\b/,
-  /\binstallApp\b/,
-  /\bclearApp\b/,
-  /\bfullReset\b/,
   /\blocksettings\b/,
-  /\brm -\w*/,
+  /\brm\b/,
+  /\bcp\b/,
+  /\btouch\b/,
   /\bmkdir\b/,
   /\bmv\b/,
   /\bpush\b/,
   /\binstall -r\b/,
 ];
+const APPIUM_CALLS_THAT_CHANGE_A_PHONE = [
+  /\bremoveApp\b/,
+  /\binstallApp\b/,
+  /\bclearApp\b/,
+  /\bfullReset\b/,
+];
 
-function normalized(source: string): string {
-  return source.replace(/["'`,[\](){}]/g, " ").replace(/\s+/g, " ");
+interface LocalImport {
+  readonly path: string;
+  readonly specifier: string;
+  readonly typeOnly: boolean;
 }
 
 function parsed(source: string): ts.SourceFile {
   return ts.createSourceFile("spec.ts", source, ts.ScriptTarget.Latest, true);
 }
 
-function localImports(source: string): string[] {
-  return parsed(source)
-    .statements.filter(ts.isImportDeclaration)
-    .map((statement) => statement.moduleSpecifier)
-    .filter(ts.isStringLiteral)
-    .map(({ text }) => text)
-    .filter((specifier) => specifier.startsWith("./"))
-    .map((specifier) => specifier.slice("./".length));
+function isLocal(specifier: string): boolean {
+  return specifier.startsWith("./") || specifier.startsWith("../");
+}
+
+function isModuleSpecifier(node: ts.Node): boolean {
+  const { parent } = node;
+  return (
+    (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) &&
+    parent.moduleSpecifier === node
+  );
+}
+
+function visit(node: ts.Node, found: (node: ts.Node) => void): void {
+  found(node);
+  ts.forEachChild(node, (child) => {
+    visit(child, found);
+  });
+}
+
+function localImports(file: string, source: ts.SourceFile): LocalImport[] {
+  const imports: LocalImport[] = [];
+  const add = (specifier: string, typeOnly: boolean): void => {
+    if (isLocal(specifier)) {
+      imports.push({
+        path: posix.join(posix.dirname(file), specifier),
+        specifier,
+        typeOnly,
+      });
+    }
+  };
+  visit(source, (node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const typeOnly = ts.isImportDeclaration(node)
+        ? node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+        : node.isTypeOnly;
+      add(node.moduleSpecifier.text, typeOnly);
+    }
+    const [argument] = ts.isCallExpression(node) ? node.arguments : [];
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      argument !== undefined &&
+      ts.isStringLiteralLike(argument)
+    ) {
+      add(argument.text, false);
+    }
+  });
+  return imports;
+}
+
+function commandText(source: ts.SourceFile): string {
+  const literals: string[] = [];
+  visit(source, (node) => {
+    if (
+      (ts.isStringLiteralLike(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node)) &&
+      !isModuleSpecifier(node)
+    ) {
+      literals.push(node.text);
+    }
+  });
+  return literals.join(" ");
+}
+
+function identifierText(source: ts.SourceFile): string {
+  const names: string[] = [];
+  visit(source, (node) => {
+    if (ts.isIdentifier(node)) {
+      names.push(node.text);
+    }
+  });
+  return names.join(" ");
 }
 
 function rootName(expression: ts.Expression): string | undefined {
@@ -94,23 +172,48 @@ function guardFaults(source: string): string[] {
     : [...faults, `${EMULATOR_ONLY_HELPER} is never called`];
 }
 
-function reachableText(
+function reachableSources(
   file: string,
   files: ReadonlyMap<string, string>,
-): string {
+): ts.SourceFile[] {
   const visited = new Set<string>();
-  const pending = [file];
-  const texts: string[] = [];
+  const sources: ts.SourceFile[] = [];
+  const pending: LocalImport[] = [
+    { path: file, specifier: file, typeOnly: false },
+  ];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    if (visited.has(next)) {
+    const source = files.get(next.path);
+    if (visited.has(next.path) || (source === undefined && next.typeOnly)) {
       continue;
     }
-    visited.add(next);
-    const source = files.get(next) ?? "";
-    texts.push(source);
-    pending.push(...localImports(source));
+    visited.add(next.path);
+    if (source === undefined) {
+      throw new Error(
+        `${file} reaches ${next.specifier}, which is not among the files the guard read`,
+      );
+    }
+    const tree = parsed(source);
+    sources.push(tree);
+    pending.push(...localImports(next.path, tree));
   }
-  return normalized(texts.join("\n"));
+  return sources;
+}
+
+function changesWhatAPhoneHolds(
+  file: string,
+  files: ReadonlyMap<string, string>,
+): boolean {
+  return reachableSources(file, files).some(
+    (source) =>
+      COMMANDS_THAT_CHANGE_A_PHONE.some((pattern) =>
+        pattern.test(commandText(source)),
+      ) ||
+      APPIUM_CALLS_THAT_CHANGE_A_PHONE.some(
+        (pattern) =>
+          pattern.test(identifierText(source)) ||
+          pattern.test(commandText(source)),
+      ),
+  );
 }
 
 export function specsConsidered(
@@ -120,11 +223,7 @@ export function specsConsidered(
     .filter(
       (file) => SPEC_FILE.test(file) && !SPEC_FOR_OTHER_PLATFORMS.test(file),
     )
-    .filter((file) =>
-      CHANGES_WHAT_A_PHONE_HOLDS.some((pattern) =>
-        pattern.test(reachableText(file, files)),
-      ),
-    );
+    .filter((file) => changesWhatAPhoneHolds(file, files));
 }
 
 export function unguardedSpecs(
