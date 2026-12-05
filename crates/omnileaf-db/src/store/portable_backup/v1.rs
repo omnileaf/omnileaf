@@ -107,14 +107,20 @@ struct Person {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Role {
+    #[serde(rename = "writer")]
     Writer,
+    #[serde(rename = "penciller")]
     Penciller,
+    #[serde(rename = "inker")]
     Inker,
+    #[serde(rename = "colourist")]
     Colourist,
+    #[serde(rename = "letterer")]
     Letterer,
+    #[serde(rename = "cover_artist")]
     CoverArtist,
+    #[serde(rename = "editor")]
     Editor,
 }
 
@@ -147,20 +153,26 @@ struct View {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Look {
+    #[serde(rename = "grid")]
     Grid,
+    #[serde(rename = "compact")]
     Compact,
+    #[serde(rename = "covers")]
     Covers,
+    #[serde(rename = "list")]
     List,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Grouping {
+    #[serde(rename = "none")]
     None,
+    #[serde(rename = "category")]
     Category,
+    #[serde(rename = "folder")]
     Folder,
+    #[serde(rename = "creator")]
     Creator,
 }
 
@@ -198,28 +210,36 @@ struct Listing {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum SortBy {
+    #[serde(rename = "title")]
     Title,
+    #[serde(rename = "date_added")]
     DateAdded,
+    #[serde(rename = "last_read")]
     LastRead,
+    #[serde(rename = "last_updated")]
     LastUpdated,
+    #[serde(rename = "unread_count")]
     UnreadCount,
+    #[serde(rename = "time_left")]
     TimeLeft,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Direction {
+    #[serde(rename = "ascending")]
     Ascending,
+    #[serde(rename = "descending")]
     Descending,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Inclusion {
+    #[serde(rename = "any")]
     Any,
+    #[serde(rename = "only")]
     Only,
+    #[serde(rename = "hide")]
     Hide,
 }
 
@@ -231,10 +251,12 @@ struct AdultContent {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum Treatment {
+    #[serde(rename = "show")]
     Show,
+    #[serde(rename = "blur")]
     Blur,
+    #[serde(rename = "hide")]
     Hide,
 }
 
@@ -247,10 +269,12 @@ struct Tab {
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 enum TabKind {
+    #[serde(rename = "all")]
     All,
+    #[serde(rename = "new_chapters")]
     NewChapters,
+    #[serde(rename = "category")]
     Category,
 }
 
@@ -585,12 +609,12 @@ impl TryFrom<Tab> for TabPlace {
     }
 }
 
-macro_rules! same_variants {
-    ($wire:ident, $stored:ident, [$($variant:ident),+ $(,)?]) => {
+macro_rules! paired_variants {
+    ($wire:ident, $stored:ident, [$($stored_variant:ident => $wire_variant:ident),+ $(,)?]) => {
         impl From<$stored> for $wire {
             fn from(stored: $stored) -> Self {
                 match stored {
-                    $($stored::$variant => Self::$variant,)+
+                    $($stored::$stored_variant => Self::$wire_variant,)+
                 }
             }
         }
@@ -598,40 +622,112 @@ macro_rules! same_variants {
         impl From<$wire> for $stored {
             fn from(wire: $wire) -> Self {
                 match wire {
-                    $($wire::$variant => Self::$variant,)+
+                    $($wire::$wire_variant => Self::$stored_variant,)+
                 }
             }
         }
     };
 }
 
-same_variants!(
+paired_variants!(
     Role,
     PersonRole,
     [
-        Writer,
-        Penciller,
-        Inker,
-        Colourist,
-        Letterer,
-        CoverArtist,
-        Editor
+        Writer => Writer,
+        Penciller => Penciller,
+        Inker => Inker,
+        Colourist => Colourist,
+        Letterer => Letterer,
+        CoverArtist => CoverArtist,
+        Editor => Editor,
     ]
 );
-same_variants!(Look, LibraryDisplay, [Grid, Compact, Covers, List]);
-same_variants!(Grouping, LibraryGrouping, [None, Category, Folder, Creator]);
-same_variants!(
+paired_variants!(
+    Look,
+    LibraryDisplay,
+    [Grid => Grid, Compact => Compact, Covers => Covers, List => List]
+);
+paired_variants!(
+    Grouping,
+    LibraryGrouping,
+    [None => None, Category => Category, Folder => Folder, Creator => Creator]
+);
+paired_variants!(
     SortBy,
     SeriesOrder,
     [
-        Title,
-        DateAdded,
-        LastRead,
-        LastUpdated,
-        UnreadCount,
-        TimeLeft
+        Title => Title,
+        DateAdded => DateAdded,
+        LastRead => LastRead,
+        LastUpdated => LastUpdated,
+        UnreadCount => UnreadCount,
+        TimeLeft => TimeLeft,
     ]
 );
-same_variants!(Direction, SortDirection, [Ascending, Descending]);
-same_variants!(Inclusion, StoredInclusion, [Any, Only, Hide]);
-same_variants!(Treatment, AdultTreatment, [Show, Blur, Hide]);
+paired_variants!(
+    Direction,
+    SortDirection,
+    [Ascending => Ascending, Descending => Descending]
+);
+paired_variants!(
+    Inclusion,
+    StoredInclusion,
+    [Any => Any, Only => Only, Hide => Hide]
+);
+paired_variants!(
+    Treatment,
+    AdultTreatment,
+    [Show => Show, Blur => Blur, Hide => Hide]
+);
+
+#[cfg(test)]
+mod tests {
+    use serde::{Serialize, de::DeserializeOwned};
+
+    use super::*;
+
+    fn assert_written<T: Serialize + DeserializeOwned>(value: T, word: &str) {
+        assert_eq!(
+            serde_json::to_value(value).unwrap(),
+            serde_json::json!(word)
+        );
+        let read: T = serde_json::from_value(serde_json::json!(word)).unwrap();
+        assert_eq!(serde_json::to_value(read).unwrap(), serde_json::json!(word));
+    }
+
+    #[test]
+    fn writes_every_version_one_word_as_listed_here() {
+        assert_written(Role::Writer, "writer");
+        assert_written(Role::Penciller, "penciller");
+        assert_written(Role::Inker, "inker");
+        assert_written(Role::Colourist, "colourist");
+        assert_written(Role::Letterer, "letterer");
+        assert_written(Role::CoverArtist, "cover_artist");
+        assert_written(Role::Editor, "editor");
+        assert_written(Look::Grid, "grid");
+        assert_written(Look::Compact, "compact");
+        assert_written(Look::Covers, "covers");
+        assert_written(Look::List, "list");
+        assert_written(Grouping::None, "none");
+        assert_written(Grouping::Category, "category");
+        assert_written(Grouping::Folder, "folder");
+        assert_written(Grouping::Creator, "creator");
+        assert_written(SortBy::Title, "title");
+        assert_written(SortBy::DateAdded, "date_added");
+        assert_written(SortBy::LastRead, "last_read");
+        assert_written(SortBy::LastUpdated, "last_updated");
+        assert_written(SortBy::UnreadCount, "unread_count");
+        assert_written(SortBy::TimeLeft, "time_left");
+        assert_written(Direction::Ascending, "ascending");
+        assert_written(Direction::Descending, "descending");
+        assert_written(Inclusion::Any, "any");
+        assert_written(Inclusion::Only, "only");
+        assert_written(Inclusion::Hide, "hide");
+        assert_written(Treatment::Show, "show");
+        assert_written(Treatment::Blur, "blur");
+        assert_written(Treatment::Hide, "hide");
+        assert_written(TabKind::All, "all");
+        assert_written(TabKind::NewChapters, "new_chapters");
+        assert_written(TabKind::Category, "category");
+    }
+}
