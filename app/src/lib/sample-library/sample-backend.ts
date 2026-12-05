@@ -32,6 +32,7 @@ import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { defaultLibraryView } from "#lib/library/library-view.ts";
 import { categoryNameProblem } from "#lib/library/category-name.ts";
+import { labelKey } from "#lib/library/label-key.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
@@ -474,9 +475,7 @@ function passes(
     isOneOf(filter.languages, languageOf(series)) &&
     (filter.tags.length === 0 ||
       tagsOf(series).some((tag) =>
-        filter.tags.some(
-          (chosen) => comparableTag(chosen) === comparableTag(tag),
-        ),
+        filter.tags.some((chosen) => labelKey(chosen) === labelKey(tag)),
       )) &&
     admits(filter.adult, isAdult(series)) &&
     admits(filter.bookmarked, isBookmarked(series)) &&
@@ -726,15 +725,6 @@ function cleanDetailPeople(people: NonNullable<DetailEdits["people"]>) {
   return Array.from(cleaned, ([name, role]) => ({ name, role }));
 }
 
-function comparableTag(tag: string): string {
-  return tag
-    .normalize("NFKC")
-    .toLowerCase()
-    .normalize("NFKC")
-    .trim()
-    .replace(/\s+/gu, " ");
-}
-
 function compareTagSpellings(left: string, right: string): number {
   const asciiLower = (tag: string) =>
     tag.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
@@ -939,7 +929,7 @@ export function sampleBackend(
   function visibleMetadataTagsOf(series: SampleSeries): readonly string[] {
     const removed = tagChanges.get(series.number)?.removed;
     return metadataTagsOf(series).filter(
-      (tag) => removed?.has(comparableTag(tag)) !== true,
+      (tag) => removed?.has(labelKey(tag)) !== true,
     );
   }
 
@@ -947,7 +937,7 @@ export function sampleBackend(
     const changes = tagChanges.get(series.number);
     const tags = new Map<string, string>();
     for (const tag of visibleMetadataTagsOf(series)) {
-      const name = comparableTag(tag);
+      const name = labelKey(tag);
       if (!tags.has(name)) {
         tags.set(name, tag);
       }
@@ -963,7 +953,7 @@ export function sampleBackend(
     tag: string,
     isHeld: boolean,
   ): number {
-    const name = comparableTag(tag);
+    const name = labelKey(tag);
     const { added, versions } = tagChangesOf(series);
     const version = (versions.get(name) ?? 0) + 1;
     versions.set(name, version);
@@ -981,7 +971,7 @@ export function sampleBackend(
 
   function setManagedTag(series: number, tag: string, isHeld: boolean): number {
     const { removed } = tagChangesOf(series);
-    const name = comparableTag(tag);
+    const name = labelKey(tag);
     if (isHeld) {
       removed.delete(name);
     } else {
@@ -1005,8 +995,8 @@ export function sampleBackend(
     if (holdersOf(to).length === 0) {
       changeTagName(to);
     }
-    const source = comparableTag(from);
-    const target = comparableTag(to);
+    const source = labelKey(from);
+    const target = labelKey(to);
     if (source !== target) {
       const identity = personalTagIds.get(source);
       personalTagIds.delete(source);
@@ -2055,7 +2045,7 @@ export function sampleBackend(
       const numbers = chosen.map(({ number }) => number);
       const [single] = chosen;
       const removed = new Set(
-        changes.tagsRemoved.map(comparableTag).filter(Boolean),
+        changes.tagsRemoved.map(labelKey).filter(Boolean),
       );
       if (
         single !== undefined &&
@@ -2070,7 +2060,7 @@ export function sampleBackend(
       }
       if (single !== undefined && sources != null) {
         const tags = metadataTagsOf(single);
-        const retained = tags.filter((tag) => !removed.has(comparableTag(tag)));
+        const retained = tags.filter((tag) => !removed.has(labelKey(tag)));
         if (retained.length !== tags.length) {
           const cleaned = cleanDetailTags(retained);
           if (cleaned.length < new Set(retained).size) {
@@ -2130,7 +2120,7 @@ export function sampleBackend(
         }
       }
       for (const tag of addedTags) {
-        const name = comparableTag(tag);
+        const name = labelKey(tag);
         const display = personalNames.get(name) ?? tag;
         personalNames.set(name, display);
         for (const number of numbers) {
@@ -2199,10 +2189,7 @@ export function sampleBackend(
       if (carrying.length === 0 || tag === to) {
         return null;
       }
-      if (
-        comparableTag(tag) === comparableTag(to) ||
-        holdersOf(to).length === 0
-      ) {
+      if (labelKey(tag) === labelKey(to) || holdersOf(to).length === 0) {
         moveTag(tag, to);
         const renamed = tagNameVersions.get(to);
         return keepUndo(() => {
@@ -2219,7 +2206,7 @@ export function sampleBackend(
 
       changeTagName(tag);
       const targetVersion = tagNameVersions.get(to);
-      const sourceName = comparableTag(tag);
+      const sourceName = labelKey(tag);
       const sourceIdentity = personalTagIds.get(sourceName);
       const merged = carrying.map((series) => ({
         number: series.number,
@@ -2236,8 +2223,8 @@ export function sampleBackend(
           merged.some(({ number, original, added }) => {
             const { versions } = tagChangesOf(number);
             return (
-              versions.get(comparableTag(tag)) !== original ||
-              (added !== undefined && versions.get(comparableTag(to)) !== added)
+              versions.get(labelKey(tag)) !== original ||
+              (added !== undefined && versions.get(labelKey(to)) !== added)
             );
           })
         ) {
@@ -2267,7 +2254,7 @@ export function sampleBackend(
       for (const series of carrying) {
         setManagedTag(series.number, tag, false);
       }
-      personalTagIds.delete(comparableTag(tag));
+      personalTagIds.delete(labelKey(tag));
       events.emit("library-changed", null);
       return carrying.map((series) => sampleSeriesId(series.number));
     },
@@ -2277,7 +2264,7 @@ export function sampleBackend(
       for (const series of shownLibrary()) {
         const personal = tagChanges.get(series.number)?.added.values() ?? [];
         for (const tag of [...visibleMetadataTagsOf(series), ...personal]) {
-          const name = comparableTag(tag);
+          const name = labelKey(tag);
           const group = spellings.get(name) ?? new Set<string>();
           group.add(tag);
           spellings.set(name, group);
