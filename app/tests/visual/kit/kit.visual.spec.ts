@@ -12,12 +12,14 @@ import {
   displayModeAttribute,
   displayModeSetting,
   KIT_SECTIONS,
+  kitBaselineName,
   type KitOptions,
+  type KitOverlayName,
   test,
 } from "./kit-projects.ts";
 
 interface Overlay {
-  readonly name: string;
+  readonly name: KitOverlayName;
   readonly opener: (page: Page) => Locator;
   readonly overlay: (page: Page) => Locator;
 }
@@ -39,10 +41,6 @@ const OVERLAYS = [
     overlay: (page) => page.getByRole("menu"),
   },
 ] as const satisfies readonly Overlay[];
-
-function baselineName(subject: string, theme: string): string {
-  return `kit-${subject.toLowerCase().replaceAll(" ", "-")}-${theme}.png`;
-}
 
 async function openKitPageIn(
   page: Page,
@@ -126,7 +124,7 @@ for (const theme of KIT_THEMES) {
 
       await readyToShoot(region);
 
-      await expect(region).toHaveScreenshot(baselineName(section, theme));
+      await expect(region).toHaveScreenshot(kitBaselineName(section, theme));
     });
   }
 
@@ -144,7 +142,7 @@ for (const theme of KIT_THEMES) {
 
       await readyToShoot(overlay(page));
 
-      await expect(page).toHaveScreenshot(baselineName(name, theme));
+      await expect(page).toHaveScreenshot(kitBaselineName(name, theme));
     });
   }
 }

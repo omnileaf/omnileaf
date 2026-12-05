@@ -16,6 +16,14 @@ export const KIT_SECTIONS = [
 
 export type KitSection = (typeof KIT_SECTIONS)[number];
 
+export const KIT_OVERLAY_NAMES = ["sheet", "menu"] as const;
+
+export type KitOverlayName = (typeof KIT_OVERLAY_NAMES)[number];
+
+export function kitBaselineName(subject: string, theme: string): string {
+  return `kit-${subject.toLowerCase().replaceAll(" ", "-")}-${theme}.png`;
+}
+
 export interface DisplayMode {
   readonly name: string;
   readonly setting: "contrast" | "transparency";
