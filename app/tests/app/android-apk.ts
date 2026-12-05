@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { chmod, copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -13,6 +12,9 @@ export const ANDROID_TEST_APK = fileURLToPath(
     import.meta.url,
   ),
 );
+
+/** The Android build folder is on disk and git-ignored, while the system temporary folder can be memory-backed and too small for a 500 MB APK. */
+export const STAGED_APK_PARENT = dirname(ANDROID_TEST_APK);
 
 const run = promisify(execFile);
 
@@ -60,7 +62,8 @@ export async function stageTestApk(source: string): Promise<{
   readonly path: string;
   remove(): Promise<void>;
 }> {
-  const directory = await mkdtemp(join(tmpdir(), "omnileaf-test-apk-"));
+  await mkdir(STAGED_APK_PARENT, { recursive: true });
+  const directory = await mkdtemp(join(STAGED_APK_PARENT, "staged-"));
   const path = join(directory, "omnileaf-e2e.apk");
   const remove = (): Promise<void> =>
     rm(directory, { recursive: true, force: true });

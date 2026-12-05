@@ -2,15 +2,17 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TestProject } from "vitest/node";
 
+import { STAGED_APK_PARENT } from "./android-apk.ts";
 import { setup } from "./android.ts";
 
 const { command } = vi.hoisted(() => ({
@@ -55,6 +57,12 @@ beforeEach(() => {
   sourceApk = join(fixtureDirectory, "exported.apk");
 });
 
+function stagedCopies(): string[] {
+  return readdirSync(STAGED_APK_PARENT).filter((entry) =>
+    entry.startsWith("staged-"),
+  );
+}
+
 afterEach(() => {
   rmSync(fixtureDirectory, { recursive: true, force: true });
   vi.unstubAllEnvs();
@@ -97,6 +105,7 @@ test.each([
       ["dump", "packagename"],
     ]);
     expect(existsSync(command.mock.calls[0]?.[1][2] ?? "")).toBe(false);
+    expect(stagedCopies()).toEqual([]);
   },
 );
 
@@ -116,12 +125,14 @@ test.each([false, true])(
     const teardown = await setup(project, sourceApk);
     const verifiedApk = command.mock.calls[0]?.[1][2] ?? "";
     try {
+      expect(dirname(dirname(verifiedApk))).toBe(STAGED_APK_PARENT);
       expect(readFileSync(verifiedApk, "utf8").trim()).toBe("app.omnileaf.e2e");
       expect(readFileSync(sourceApk, "utf8")).toBe("app.omnileaf");
     } finally {
       await teardown();
     }
     expect(existsSync(verifiedApk)).toBe(false);
+    expect(stagedCopies()).toEqual([]);
 
     expect(command.mock.calls.slice(1, -1).map(([, args]) => args)).toEqual([
       ["devices"],
@@ -163,6 +174,7 @@ test("stops a fresh run if the phone refuses to install the test app", async () 
   );
   expect(command).toHaveBeenCalledTimes(3);
   expect(existsSync(command.mock.calls[0]?.[1][2] ?? "")).toBe(false);
+  expect(stagedCopies()).toEqual([]);
   expect(provide).not.toHaveBeenCalled();
 });
 
