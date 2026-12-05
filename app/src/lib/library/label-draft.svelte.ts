@@ -5,6 +5,8 @@ import type {
   TagHeld,
 } from "#lib/ipc/bindings.ts";
 
+import { labelKey } from "./label-key.ts";
+
 export type CategoryChoice = "all" | "some" | "none";
 
 export class LabelDraft {
@@ -23,17 +25,22 @@ export class LabelDraft {
   get tagsShown(): TagHeld[] {
     return [
       ...(this.labels?.tags ?? []).filter(
-        ({ tag }) => !this.#tagsRemoved.includes(tag),
+        ({ tag }) => !hasLabel(this.#tagsRemoved, tag),
       ),
       ...this.#tagsAdded.map((tag) => ({ tag, holding: this.#count() })),
     ];
   }
 
   get suggested(): string[] {
-    const shown = this.tagsShown;
-    return (this.labels?.suggestedTags ?? []).filter(
-      (tag) => !shown.some((each) => each.tag === tag),
-    );
+    const offered = new Set(this.tagsShown.map(({ tag }) => labelKey(tag)));
+    return (this.labels?.suggestedTags ?? []).filter((tag) => {
+      const key = labelKey(tag);
+      if (offered.has(key)) {
+        return false;
+      }
+      offered.add(key);
+      return true;
+    });
   }
 
   load(labels: SeriesLabels | undefined): void {
@@ -65,17 +72,22 @@ export class LabelDraft {
     if (name === "") {
       return;
     }
-    if (this.#tagsRemoved.includes(name)) {
-      this.#tagsRemoved = this.#tagsRemoved.filter((each) => each !== name);
-    } else if (!this.tagsShown.some((shown) => shown.tag === name)) {
+    if (hasLabel(this.#tagsRemoved, name)) {
+      this.#tagsRemoved = withoutLabel(this.#tagsRemoved, name);
+    } else if (
+      !hasLabel(
+        this.tagsShown.map((shown) => shown.tag),
+        name,
+      )
+    ) {
       this.#tagsAdded = [...this.#tagsAdded, name];
     }
   }
 
   removeTag(tag: string): void {
-    if (this.#tagsAdded.includes(tag)) {
-      this.#tagsAdded = this.#tagsAdded.filter((each) => each !== tag);
-    } else {
+    if (hasLabel(this.#tagsAdded, tag)) {
+      this.#tagsAdded = withoutLabel(this.#tagsAdded, tag);
+    } else if (!hasLabel(this.#tagsRemoved, tag)) {
       this.#tagsRemoved = [...this.#tagsRemoved, tag];
     }
   }
@@ -110,4 +122,14 @@ export class LabelDraft {
     }
     return holding >= this.#count() ? "all" : "some";
   }
+}
+
+function hasLabel(names: readonly string[], name: string): boolean {
+  const key = labelKey(name);
+  return names.some((each) => labelKey(each) === key);
+}
+
+function withoutLabel(names: readonly string[], name: string): string[] {
+  const key = labelKey(name);
+  return names.filter((each) => labelKey(each) !== key);
 }

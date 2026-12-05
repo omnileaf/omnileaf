@@ -130,6 +130,49 @@ test("suggests only the tags not already shown", () => {
   expect(draft.suggested).toEqual(["Slice of life"]);
 });
 
+test("treats another spelling of a shown tag as the same tag and keeps the first", () => {
+  const draft = loaded();
+
+  draft.addTag("  sEA ");
+  draft.addTag("Letters");
+  draft.addTag("LETTERS");
+
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual([
+    "Sea",
+    "Seinen",
+    "Letters",
+  ]);
+  expect(draft.changes().tagsAdded).toEqual(["Letters"]);
+});
+
+test("removes and brings back a held tag by any of its spellings", () => {
+  const draft = loaded();
+
+  draft.removeTag("seinen");
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual(["Sea"]);
+  draft.addTag("SEINEN");
+
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual(["Sea", "Seinen"]);
+  expect(draft.changes()).toMatchObject({ tagsAdded: [], tagsRemoved: [] });
+});
+
+test("forgets an added tag removed by another spelling", () => {
+  const draft = loaded();
+
+  draft.addTag("Letters");
+  draft.removeTag("letters");
+
+  expect(draft.changes()).toMatchObject({ tagsAdded: [], tagsRemoved: [] });
+});
+
+test("suggests no other spelling of a shown tag", () => {
+  const draft = loaded(
+    labelsOf({ suggestedTags: ["SEA", "sea  ", "Letters"] }),
+  );
+
+  expect(draft.suggested).toEqual(["Letters"]);
+});
+
 test("starts over when loaded again", () => {
   const draft = loaded();
   draft.addCategory("Plan to read");
