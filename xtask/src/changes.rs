@@ -2,7 +2,7 @@ use std::path::Path;
 
 use anyhow::Context;
 
-use crate::pre_push::changed_files;
+use crate::{pre_push::changed_files, visual::PINNED_IMAGE_FILE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(
@@ -128,6 +128,7 @@ const RULES: &[(&str, Areas)] = &[
     ("app/src-tauri/", NATIVE),
     ("app/src/app.css", APP_READ_BY_NATIVE),
     ("app/src/lib/ipc/bindings.ts", APP_READ_BY_NATIVE),
+    (PINNED_IMAGE_FILE, APP_READ_BY_NATIVE),
     ("app/", APP),
     ("site/", SITE),
     ("branding/", BRANDING),
@@ -329,6 +330,13 @@ mod tests {
         for path in ["app/src/app.css", "app/src/lib/ipc/bindings.ts"] {
             assert_eq!(areas(&[path]), APP_READ_BY_NATIVE, "{path}");
         }
+    }
+
+    #[test]
+    fn sends_the_pinned_visual_image_to_the_rust_tests_that_check_it_too() {
+        let changed = areas(&[PINNED_IMAGE_FILE]);
+
+        assert_eq!(changed, APP_READ_BY_NATIVE);
     }
 
     #[test]
