@@ -27,12 +27,23 @@ export const STEADY_SCREENSHOT = {
   threshold: 0,
 } as const satisfies PageAssertionsToHaveScreenshotOptions;
 
+const SHA256_DIGEST = /@(?<digest>sha256:[0-9a-f]{64})$/u;
+
+export function pinnedDigestOf(image: string): string {
+  const reference = image.trim();
+  const digest = SHA256_DIGEST.exec(reference)?.groups?.digest;
+  if (digest === undefined) {
+    throw new Error(
+      `Pin the visual checks' image by its sha256 digest, not as ${reference}.`,
+    );
+  }
+  return digest;
+}
+
 function pinnedDigest(): string {
-  const image = readFileSync(
-    new URL("container-image.txt", import.meta.url),
-    "utf8",
-  ).trim();
-  return image.slice(image.indexOf("@") + 1);
+  return pinnedDigestOf(
+    readFileSync(new URL("container-image.txt", import.meta.url), "utf8"),
+  );
 }
 
 export function refuseOutsidePinnedContainer(): void {

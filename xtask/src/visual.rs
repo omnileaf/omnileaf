@@ -63,6 +63,13 @@ impl PinnedImage {
         })
     }
 
+    pub(crate) fn step_outputs(&self) -> [String; 2] {
+        [
+            format!("image={}", self.reference),
+            format!("digest={}", self.digest),
+        ]
+    }
+
     #[cfg(test)]
     fn playwright_version(&self) -> Option<&str> {
         tagged_playwright_version(&self.reference)
@@ -321,9 +328,13 @@ pub(crate) struct Request {
     pub(crate) playwright_args: Vec<String>,
 }
 
+pub(crate) fn pinned_image(root: &Path) -> anyhow::Result<PinnedImage> {
+    PinnedImage::parse(&read(root, PINNED_IMAGE_FILE)?)
+}
+
 pub(crate) fn run(root: &Path, request: &Request) -> anyhow::Result<i32> {
     let root = fs::canonicalize(root).context("find the checkout")?;
-    let image = PinnedImage::parse(&read(&root, PINNED_IMAGE_FILE)?)?;
+    let image = pinned_image(&root)?;
     let packages = workspace_packages(&read(&root, WORKSPACE_FILE)?);
     let engine = Engine::choose(std::env::var(ENGINE_VARIABLE).ok().as_deref(), is_on_path)?;
     let run = Run {
@@ -474,6 +485,16 @@ mod tests {
         let parsed = PinnedImage::parse(&IMAGE.replace("bbf", ""));
 
         assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn hands_ci_the_image_and_its_digest_as_step_outputs() {
+        let image = PinnedImage::parse(IMAGE).unwrap();
+
+        assert_eq!(
+            image.step_outputs(),
+            [format!("image={IMAGE}"), format!("digest={DIGEST}")]
+        );
     }
 
     #[test]
