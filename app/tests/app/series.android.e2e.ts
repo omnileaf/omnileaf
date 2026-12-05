@@ -1,14 +1,8 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { describeOnEmulator } from "./app-session.ts";
-import {
-  addSampleLibraryFromFiles,
-  putSampleLibraryOnTheDevice,
-  removeSampleLibraryFromTheDevice,
-} from "./files-sample-library.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { xpath } from "./webdriver.ts";
-
-const SETUP_TIMEOUT_MS = 180_000;
 
 const FIRST_SERIES_COVER = xpath(
   "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
@@ -26,12 +20,7 @@ describeOnEmulator("series", (appSession) => {
     return (await appSession().waitFor(SERIES_PAGE_HEADING)).text();
   }
 
-  beforeAll(async () => {
-    await putSampleLibraryOnTheDevice();
-    await addSampleLibraryFromFiles(appSession());
-  }, SETUP_TIMEOUT_MS);
-
-  afterAll(removeSampleLibraryFromTheDevice);
+  useSampleLibraryFromFiles(appSession);
 
   test("opens a series of a folder picked in Files on its own page, with its books in order", async () => {
     const heading = await openFirstSeries();
