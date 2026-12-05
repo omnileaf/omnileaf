@@ -1,5 +1,6 @@
 import type {
   APIRequestContext,
+  LaunchOptions,
   PageAssertionsToHaveScreenshotOptions,
 } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -33,7 +34,12 @@ const STEADY_CHROMIUM_RASTER = [
 
 /** Chromium redraws only the tiles that changed, on several threads, so under load the antialiased edges of a still page can come out a level apart between two runs. */
 export function withSteadyRaster<
-  P extends { readonly use: { readonly browserName: string } },
+  P extends {
+    readonly use: {
+      readonly browserName: string;
+      readonly launchOptions?: LaunchOptions;
+    };
+  },
 >(projects: readonly P[]): P[] {
   return projects.map((project) =>
     project.use.browserName === "chromium"
@@ -41,7 +47,13 @@ export function withSteadyRaster<
           ...project,
           use: {
             ...project.use,
-            launchOptions: { args: STEADY_CHROMIUM_RASTER },
+            launchOptions: {
+              ...project.use.launchOptions,
+              args: [
+                ...(project.use.launchOptions?.args ?? []),
+                ...STEADY_CHROMIUM_RASTER,
+              ],
+            },
           },
         }
       : project,

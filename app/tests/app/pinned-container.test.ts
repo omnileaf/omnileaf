@@ -7,6 +7,7 @@ import {
   type Host,
   isPinnedContainer,
   pinnedDigestOf,
+  withSteadyRaster,
 } from "../visual/pinned-container.ts";
 
 const DIGEST =
@@ -117,4 +118,23 @@ test("names a stopped web server rather than a refused connection", async () => 
   await expect(answering(url)).rejects.toThrow(
     "The web server the visual checks draw from has stopped",
   );
+});
+
+test("draws chromium on one raster thread and keeps a project's own launch options", () => {
+  const [chromium, webkit] = withSteadyRaster([
+    {
+      name: "android",
+      use: {
+        browserName: "chromium",
+        launchOptions: { args: ["--lang=en"], slowMo: 5 },
+      },
+    },
+    { name: "ios", use: { browserName: "webkit" } },
+  ]);
+
+  expect(chromium?.use.launchOptions).toEqual({
+    args: ["--lang=en", "--disable-partial-raster", "--num-raster-threads=1"],
+    slowMo: 5,
+  });
+  expect(webkit?.use).toEqual({ browserName: "webkit" });
 });
