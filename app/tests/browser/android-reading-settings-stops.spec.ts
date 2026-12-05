@@ -317,6 +317,32 @@ test.describe(
         await expectTop(sheet, FULL_TOP);
       });
 
+      test("dismisses on a tap over the controls zone without toggling the controls or scrolling", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await openLongStrip(page);
+        const strip = page.locator("[data-strip]");
+        await strip.evaluate((node) => {
+          node.scrollTop = 650;
+        });
+        const position = await strip.evaluate((node) => node.scrollTop);
+
+        const sheet = await openSettings(page);
+        await expectTop(sheet, STRIP_TOP);
+        const hideControls = page.getByRole("button", {
+          name: "Hide the controls",
+        });
+        const zone = await boxOf(hideControls);
+        const y = (zone.y + STRIP_TOP) / 2;
+        expect(y).toBeGreaterThan(zone.y);
+        await page.touchscreen.tap(zone.x + zone.width / 2, y);
+        await expect(sheet).toBeHidden();
+        await expect(page.locator("[data-dialog-overlay]")).toHaveCount(0);
+        await expect(hideControls).toBeVisible();
+        expect(await strip.evaluate((node) => node.scrollTop)).toBe(position);
+      });
+
       test("can expand with the keyboard and touch-scroll at the largest text size on a short screen with reduced motion", async ({
         page,
       }) => {
