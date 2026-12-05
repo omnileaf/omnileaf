@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
+
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import LibrarySelectionActions from "./LibrarySelectionActions.svelte";
 import type { LabelsFrom } from "./series-selection";
@@ -48,8 +50,10 @@ async function drawBar(
   return calls;
 }
 
+const ANDROID_ACTIONS = ["Categories and tags", "Mark as read", "Delete"];
+
 function buttonOf(name: string): Element {
-  return page.getByRole("button", { name }).element();
+  return page.getByRole("button", { name, exact: true }).element();
 }
 
 afterEach(() => {
@@ -61,7 +65,7 @@ test("draws each action as a 24px Material icon in a 48px target with no words o
   followCorePlatform("android");
   await drawBar();
 
-  for (const name of ["Categories", "Tags", "Mark as read", "More"]) {
+  for (const name of ANDROID_ACTIONS) {
     const button = buttonOf(name);
     const box = button.getBoundingClientRect();
     const icon = button.querySelector("[data-icon]");
@@ -77,8 +81,8 @@ test("disables every action and dims it when no series are chosen on an Android 
   followCorePlatform("android");
   await drawBar(0);
 
-  for (const name of ["Categories", "Tags", "Mark as read", "More"]) {
-    const button = page.getByRole("button", { name });
+  for (const name of ANDROID_ACTIONS) {
+    const button = page.getByRole("button", { name, exact: true });
 
     await expect.element(button).toBeDisabled();
     expect(getComputedStyle(button.element()).opacity).toBe(DISABLED_OPACITY);
@@ -89,8 +93,8 @@ test("enables every action when series are chosen on an Android phone", async ()
   followCorePlatform("android");
   await drawBar(1);
 
-  for (const name of ["Categories", "Tags", "Mark as read", "More"]) {
-    const button = page.getByRole("button", { name });
+  for (const name of ANDROID_ACTIONS) {
+    const button = page.getByRole("button", { name, exact: true });
 
     await expect.element(button).toBeEnabled();
     expect(getComputedStyle(button.element()).opacity).toBe("1");
@@ -113,76 +117,85 @@ test("keeps the Lucide icons in the floating card on an iPhone", async () => {
   expect(buttonOf("Categories").querySelector("svg")).not.toBeNull();
 });
 
-test("keeps Delete out of the bar and behind a More button with a Material three dots icon on an Android phone", async () => {
+test("sets Categories and tags, Mark as read and Delete in that order with no More on an Android phone", async () => {
   followCorePlatform("android");
   await drawBar(2);
 
+  expect(
+    page
+      .getByRole("button")
+      .elements()
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual(ANDROID_ACTIONS);
   await expect
-    .element(page.getByRole("button", { name: "Delete" }))
+    .element(page.getByRole("button", { name: "More" }))
     .not.toBeInTheDocument();
-  const more = buttonOf("More");
-  expect(more.querySelector("[data-icon='ellipsis']")).not.toBeNull();
-  expect(more.querySelector("svg")).toBeNull();
-  expect(more.getAttribute("aria-haspopup")).toBe("menu");
 });
 
-test("shows Delete as the More menu's only item and runs it once on an Android phone", async () => {
+test("opens the one Categories and tags sheet at its top on an Android phone", async () => {
   followCorePlatform("android");
   const calls = await drawBar(2);
 
-  await page.getByRole("button", { name: "More" }).click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Delete" }))
-    .toBeVisible();
-  expect(page.getByRole("menuitem").elements()).toHaveLength(1);
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("button", { name: "Categories and tags", exact: true })
+    .click();
+
+  expect(calls.picked).toEqual(["categories"]);
+});
+
+test("runs Delete once from the bar on an Android phone", async () => {
+  followCorePlatform("android");
+  const calls = await drawBar(2);
+
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
 
   expect(calls.picked).toEqual(["delete"]);
 });
 
-test("sets the More menu at least 208 wide like the library menu on an Android phone", async () => {
+test("draws Delete's trash icon in the destructive ink on an Android phone", async () => {
   followCorePlatform("android");
   await drawBar(2);
+  const remove = buttonOf("Delete");
 
-  await page.getByRole("button", { name: "More" }).click();
-  await expect
-    .element(page.getByRole("menuitem", { name: "Delete" }))
-    .toBeVisible();
-
-  expect(
-    page.getByRole("menu").element().getBoundingClientRect().width,
-  ).toBeGreaterThanOrEqual(208);
+  expect(remove.querySelector("[data-icon='trash']")).not.toBeNull();
+  expect(getComputedStyle(remove).color).toBe(
+    resolvedColour("var(--color-native-on-button-destructive)", "color"),
+  );
 });
 
-test("spreads the three actions and More evenly across the bar on an Android phone", async () => {
+test("leaves the bar to Mark as read and Delete when the library keeps no labels on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  await render(LibrarySelectionActions, {
+    target: mainLandmark(),
+    props: {
+      count: 1,
+      isPill: false,
+      keepsLabels: false,
+      onLabels: () => undefined,
+      onMarkRead: () => undefined,
+      onDelete: () => undefined,
+      onCancel: () => undefined,
+    },
+  });
+
+  expect(
+    page
+      .getByRole("button")
+      .elements()
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Mark as read", "Delete"]);
+});
+
+test("spreads the three actions evenly across the bar on an Android phone", async () => {
   followCorePlatform("android");
   await drawBar(2);
 
-  const row = buttonOf("More").closest("ul");
+  const row = buttonOf("Delete").closest("ul");
 
   expect(row === null ? "" : getComputedStyle(row).justifyContent).toBe(
     "space-evenly",
   );
-});
-
-test("opens the More menu from the keyboard and returns focus to More when it closes on an Android phone", async () => {
-  followCorePlatform("android");
-  await drawBar(2);
-  const more = buttonOf("More");
-
-  if (!(more instanceof HTMLElement)) {
-    throw new Error("More is not an element");
-  }
-  more.focus();
-  await userEvent.keyboard("{Enter}");
-  await expect
-    .element(page.getByRole("menuitem", { name: "Delete" }))
-    .toHaveFocus();
-  await userEvent.keyboard("{Escape}");
-
-  await expect
-    .element(page.getByRole("button", { name: "More" }))
-    .toHaveFocus();
 });
 
 test("keeps Delete in the floating card on an iPhone and an Android tablet", async () => {

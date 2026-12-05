@@ -573,7 +573,6 @@
   "library_remove_failed": "Couldn’t remove the series. Try again.",
   "choice_not_kept": "Couldn’t keep that choice. Try again.",
   "library_selection_toolbar": "Selected series",
-  "library_selection_more": "More",
   "library_tags": "Tags",
   "library_labels_title": "Categories and tags",
   "library_labels_for": [
