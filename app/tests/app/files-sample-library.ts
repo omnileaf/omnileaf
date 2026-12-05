@@ -1,19 +1,25 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { afterAll, beforeAll } from "vitest";
+
 import {
   FINISHED_SCAN_REPORT,
   mainNavigationLink,
   openLibraryPage,
 } from "./app-session.ts";
+import { adbShell } from "./android-settings.ts";
+import {
+  createDocumentsFixture,
+  type DocumentsFixture,
+} from "./documents-fixture.ts";
 import { createSampleLibrary, SAMPLE_LIBRARY } from "./sample-library.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
-export const SHARED_DOCUMENTS = "/sdcard/Documents";
-export const SAMPLE_ON_DEVICE = `${SHARED_DOCUMENTS}/${SAMPLE_LIBRARY.name}`;
 const ADB_TIMEOUT_MS = 30_000;
 const PICKER_APPEARS_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
+const SETUP_TIMEOUT_MS = 180_000;
 
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
@@ -38,28 +44,84 @@ function pickerFolder(name: string): Locator {
   return xpath(`//*[@resource-id='android:id/title'][@text='${name}']`);
 }
 
-export async function removeSampleLibraryFromTheDevice(): Promise<void> {
-  await adb("shell", "rm", "-rf", `'${SAMPLE_ON_DEVICE}'`);
+interface SampleLibraryFixture {
+  readonly name: string;
+  readonly parent: string;
+  moveAway(): Promise<void>;
+  remove(): Promise<void>;
 }
 
-export async function putSampleLibraryOnTheDevice(): Promise<void> {
+async function fillSampleLibrary(
+  fixture: DocumentsFixture,
+): Promise<SampleLibraryFixture> {
+  const name = `${SAMPLE_LIBRARY.name} ${fixture.id}`;
+  const path = `${fixture.path}/${name}`;
   const sample = await createSampleLibrary();
   try {
-    await removeSampleLibraryFromTheDevice();
-    await adb("push", sample.folder, SHARED_DOCUMENTS);
+    await adb("push", sample.folder, path);
+  } finally {
+    await sample.remove();
+  }
+  return {
+    name,
+    parent: fixture.name,
+    moveAway: async () => {
+      await adbShell("mv", `'${path}'`, `'${path} moved away'`);
+    },
+    remove: fixture.remove,
+  };
+}
+
+async function createSampleLibraryOnDevice(): Promise<SampleLibraryFixture> {
+  const fixture = await createDocumentsFixture("Omnileaf E2E");
+  try {
+    return await fillSampleLibrary(fixture);
+  } catch (error) {
+    await fixture.remove();
+    throw error;
+  }
+}
+
+export async function withSampleLibraryOnDevice(
+  use: (sample: SampleLibraryFixture) => Promise<void>,
+): Promise<void> {
+  const sample = await createSampleLibraryOnDevice();
+  try {
+    await use(sample);
   } finally {
     await sample.remove();
   }
 }
 
+export function useSampleLibraryFromFiles(appSession: () => Session): void {
+  let documents: DocumentsFixture | undefined;
+  let setup: Promise<void> | undefined;
+  beforeAll(() => {
+    setup = (async () => {
+      documents = await createDocumentsFixture("Omnileaf E2E");
+      const sample = await fillSampleLibrary(documents);
+      await addSampleLibraryFromFiles(appSession(), sample);
+    })();
+    return setup;
+  }, SETUP_TIMEOUT_MS);
+  afterAll(async () => {
+    await setup?.catch(() => undefined);
+    await documents?.remove();
+  });
+}
+
 /** Walks the Files picker from the device's own storage, since it reopens where it was last left. */
-async function pickSampleLibrary(session: Session): Promise<void> {
+async function pickSampleLibrary(
+  session: Session,
+  sample: SampleLibraryFixture,
+): Promise<void> {
   await session.inNativeContext(async () => {
     await (
       await session.waitFor(DEVICE_STORAGE_CRUMB, PICKER_APPEARS_TIMEOUT_MS)
     ).click();
     await (await session.waitFor(pickerFolder("Documents"))).click();
-    await (await session.waitFor(pickerFolder(SAMPLE_LIBRARY.name))).click();
+    await (await session.waitFor(pickerFolder(sample.parent))).click();
+    await (await session.waitFor(pickerFolder(sample.name))).click();
     await (await session.waitFor(USE_THIS_FOLDER)).click();
     await (await session.waitFor(ALLOW)).click();
   });
@@ -67,12 +129,13 @@ async function pickSampleLibrary(session: Session): Promise<void> {
 
 export async function addSampleLibraryFromFiles(
   session: Session,
+  sample: SampleLibraryFixture,
 ): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();
   await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
   await (await session.waitFor(ADD_FOLDER_BUTTON)).click();
-  await pickSampleLibrary(session);
+  await pickSampleLibrary(session, sample);
   await session.waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS);
   await openLibraryPage(session);
 }

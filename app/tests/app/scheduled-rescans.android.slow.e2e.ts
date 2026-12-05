@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import {
   clickWhenShown,
   mainNavigationLink,
@@ -15,7 +16,6 @@ import {
 import { createSampleLibrary } from "./sample-library.ts";
 import { type Locator, xpath } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const ADDED_SERIES = "Series Added While Saving Power";
 const ADDED_BOOK = "Chapter 01";
 const SAMPLE_PAGE = join("Sample Series 03", "Chapter 01", "001.png");
@@ -85,7 +85,7 @@ describeOnEmulator("scheduled rescans", (appSession) => {
   }
 
   async function removeAddedSeries(): Promise<void> {
-    await adbShell(`run-as ${APP_ID} rm -rf "${ADDED_SERIES}"`);
+    await adbShell(`run-as ${ANDROID_TEST_APP_ID} rm -rf "${ADDED_SERIES}"`);
   }
 
   /** The home folder is the app's own data folder, which only `run-as` can reach. */
@@ -95,7 +95,7 @@ describeOnEmulator("scheduled rescans", (appSession) => {
     });
     const book = `${ADDED_SERIES}/${ADDED_BOOK}`;
     await adbShell(
-      `run-as ${APP_ID} sh -c 'mkdir -p "${book}" && cat > "${book}/001.png"' < ${PUSHED_PAGE}`,
+      `run-as ${ANDROID_TEST_APP_ID} sh -c 'mkdir -p "${book}" && cat > "${book}/001.png"' < ${PUSHED_PAGE}`,
     );
   }
 

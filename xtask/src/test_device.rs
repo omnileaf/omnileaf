@@ -1,6 +1,6 @@
 use std::{
     ffi::OsStr,
-    fmt,
+    fmt, fs, io,
     path::Path,
     process::Stdio,
     thread,
@@ -19,8 +19,10 @@ pub(crate) const ANDROID_SERIAL: &str = "ANDROID_SERIAL";
 pub(crate) const SIMULATOR_UDID: &str = "OMNILEAF_SIMULATOR_UDID";
 pub(crate) const ALLOWED_PHYSICAL_SERIAL: &str = "OMNILEAF_ALLOW_PHYSICAL_DEVICE";
 pub(crate) const ALLOW_PHYSICAL_FLAG: &str = "--allow-physical-device";
-pub(crate) const ANDROID_APK: &str =
-    "app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk";
+pub(crate) const ANDROID_TEST_FRESH: &str = "OMNILEAF_ANDROID_TEST_FRESH";
+pub(crate) const ANDROID_TEST_BUILD: &str = "OMNILEAF_ANDROID_TEST_BUILD";
+pub(crate) const ANDROID_TEST_APK: &str =
+    "app/src-tauri/gen/android/build/test-apk/omnileaf-e2e.apk";
 
 const BOOT_TIMEOUT: Duration = Duration::from_secs(300);
 const BOOT_POLL: Duration = Duration::from_secs(2);
@@ -152,7 +154,7 @@ fn serial_of(device: &Device) -> String {
 }
 
 pub(crate) enum DeviceAction<'a> {
-    RunAppTests,
+    RunAppTests { fresh: bool },
     RemoveApp { identifier: &'a str },
 }
 
@@ -164,11 +166,20 @@ pub(crate) fn announcement(device: &Device, serial: &str, action: &DeviceAction)
         "emulator"
     };
     let what = match (action, is_physical) {
-        (DeviceAction::RunAppTests, false) => {
-            "install the debug app and run the app tests, whose Appium sessions clear its data"
+        (DeviceAction::RunAppTests { .. }, false) => {
+            "install the test app and run the app tests, whose Appium sessions clear its data"
                 .to_owned()
         }
-        (DeviceAction::RunAppTests, true) => "install the debug build over the app with adb install -r, which never uninstalls it, keep its data, skip the specs that write or delete the app's files, set a screen lock, move its home folder or leave a linked folder behind, and run the rest, which change and restore display size, text size, bold text and the app's language".to_owned(),
+        (DeviceAction::RunAppTests { fresh }, true) => {
+            let data = if *fresh {
+                "clear the test app's data"
+            } else {
+                "keep the test app's data"
+            };
+            format!(
+                "install the test app with adb install -r, {data}, skip the emulator-only specs, and run the rest, which change and restore display size, text size, bold text and the test app's language"
+            )
+        }
         (DeviceAction::RemoveApp { identifier }, _) => {
             format!("uninstall {identifier}, which deletes its data")
         }
@@ -273,12 +284,17 @@ pub(crate) fn ready_android(
     toolchain: &android::Toolchain,
     chosen: Option<&str>,
     physical: PhysicalDevices,
+    fresh: bool,
 ) -> anyhow::Result<AndroidTestDevice> {
     let devices = devices::android_devices(machine, toolchain);
     let picked = pick_android(&devices, chosen, physical)?;
     let serial = ready_serial(machine, toolchain, &picked)?;
     let (Pick::Ready(device) | Pick::Boot(device)) = picked;
-    announce(&announcement(device, &serial, &DeviceAction::RunAppTests));
+    announce(&announcement(
+        device,
+        &serial,
+        &DeviceAction::RunAppTests { fresh },
+    ));
     let abi = devices::adb_on(machine, &toolchain.adb(), &serial, CPU_ABI)
         .with_context(|| format!("read the ABI of {serial}"))?;
     let target = android::Target::for_abi(&abi)
@@ -290,35 +306,16 @@ pub(crate) fn ready_android(
     })
 }
 
-pub(crate) fn session_env(kind: Kind, serial: &str) -> Vec<(&'static str, String)> {
+pub(crate) fn session_env(kind: Kind, serial: &str, fresh: bool) -> Vec<(&'static str, String)> {
     let allowance =
         (kind == Kind::AndroidDevice).then(|| (ALLOWED_PHYSICAL_SERIAL, serial.to_owned()));
     allowance
         .into_iter()
-        .chain([(ANDROID_SERIAL, serial.to_owned())])
+        .chain([
+            (ANDROID_SERIAL, serial.to_owned()),
+            (ANDROID_TEST_FRESH, if fresh { "1" } else { "0" }.to_owned()),
+        ])
         .collect()
-}
-
-pub(crate) fn install_over_app(
-    machine: &impl Machine,
-    toolchain: &android::Toolchain,
-    serial: &str,
-    apk: &Path,
-) -> anyhow::Result<()> {
-    let apk_path = apk
-        .to_str()
-        .with_context(|| format!("read the path {}", apk.display()))?;
-    machine
-        .output_of(
-            toolchain.adb().as_os_str(),
-            &["-s", serial, "install", "-r", apk_path],
-        )
-        .map(drop)
-        .map_err(|reason| {
-            anyhow::anyhow!(
-                "adb install -r of {apk_path} on {serial} failed: {reason}; the installed app was left as it was"
-            )
-        })
 }
 
 #[expect(clippy::print_stdout, reason = "progress output for the developer")]
@@ -357,14 +354,43 @@ pub(crate) fn boot_simulator(machine: &impl Machine, name: &str, udid: &str) -> 
     Ok(())
 }
 
-#[expect(clippy::print_stdout, reason = "progress output for the developer")]
 pub(crate) fn build_android_app(root: &Path, target: android::Target) -> anyhow::Result<()> {
+    export_fresh_apk(&root.join(ANDROID_TEST_APK), || {
+        run_android_test_build(root, target)
+    })
+}
+
+/// Removes the exported APK, runs the build, and fails unless the build exported a new one, so a stale file is never tested.
+pub(crate) fn export_fresh_apk(
+    apk: &Path,
+    build: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    match fs::remove_file(apk) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("remove the old Android test APK at {}", apk.display()));
+        }
+    }
+    build()?;
+    anyhow::ensure!(
+        apk.is_file(),
+        "the Android build did not export the test APK to {}; check that build.gradle.kts still reads {ANDROID_TEST_BUILD} and exports to that path",
+        apk.display()
+    );
+    Ok(())
+}
+
+#[expect(clippy::print_stdout, reason = "progress output for the developer")]
+fn run_android_test_build(root: &Path, target: android::Target) -> anyhow::Result<()> {
     println!("==> android build ({})", target.tauri_name());
     let status = command_for("pnpm")
         .args([
             "--dir", "app", "tauri", "android", "build", "--debug", "--apk", "--target",
         ])
         .arg(target.tauri_name())
+        .env(ANDROID_TEST_BUILD, "1")
         .current_dir(root)
         .status()
         .context("start the Android build")?;
@@ -742,8 +768,12 @@ mod tests {
         let phone = phone();
 
         let lines = [
-            announcement(&emulator, "emulator-5554", &DeviceAction::RunAppTests),
-            announcement(&phone, SERIAL, &DeviceAction::RunAppTests),
+            announcement(
+                &emulator,
+                "emulator-5554",
+                &DeviceAction::RunAppTests { fresh: false },
+            ),
+            announcement(&phone, SERIAL, &DeviceAction::RunAppTests { fresh: false }),
             announcement(
                 &phone,
                 SERIAL,
@@ -756,100 +786,105 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "==> Pixel_10_Pro (emulator-5554, emulator): install the debug app and run the app tests, whose Appium sessions clear its data",
-                "==> Test Pixel (R5CX20TESTA, physical device): install the debug build over the app with adb install -r, which never uninstalls it, keep its data, skip the specs that write or delete the app's files, set a screen lock, move its home folder or leave a linked folder behind, and run the rest, which change and restore display size, text size, bold text and the app's language",
+                "==> Pixel_10_Pro (emulator-5554, emulator): install the test app and run the app tests, whose Appium sessions clear its data",
+                "==> Test Pixel (R5CX20TESTA, physical device): install the test app with adb install -r, keep the test app's data, skip the emulator-only specs, and run the rest, which change and restore display size, text size, bold text and the test app's language",
                 "==> Test Pixel (R5CX20TESTA, physical device): uninstall app.example, which deletes its data",
             ]
         );
     }
 
     #[test]
-    fn hands_the_serial_to_the_tests_and_the_allowance_only_for_a_phone() {
-        let emulator = session_env(Kind::AndroidEmulator, "emulator-5554");
-        let phone = session_env(Kind::AndroidDevice, SERIAL);
+    fn forwards_serial_and_fresh_mode_and_limits_the_allowance_to_a_phone() {
+        let emulator = session_env(Kind::AndroidEmulator, "emulator-5554", false);
+        let phone = session_env(Kind::AndroidDevice, SERIAL, false);
+        let fresh_phone = session_env(Kind::AndroidDevice, SERIAL, true);
 
         assert_eq!(
-            (emulator, phone),
+            (emulator, phone, fresh_phone),
             (
-                vec![(ANDROID_SERIAL, "emulator-5554".to_owned())],
+                vec![
+                    (ANDROID_SERIAL, "emulator-5554".to_owned()),
+                    (ANDROID_TEST_FRESH, "0".to_owned()),
+                ],
                 vec![
                     (ALLOWED_PHYSICAL_SERIAL, SERIAL.to_owned()),
-                    (ANDROID_SERIAL, SERIAL.to_owned())
+                    (ANDROID_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_TEST_FRESH, "0".to_owned()),
+                ],
+                vec![
+                    (ALLOWED_PHYSICAL_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_SERIAL, SERIAL.to_owned()),
+                    (ANDROID_TEST_FRESH, "1".to_owned()),
                 ]
             )
         );
     }
 
-    struct InstallMachine {
-        installs: bool,
-        calls: std::cell::RefCell<Vec<String>>,
-    }
-
-    impl Machine for InstallMachine {
-        fn stdout_of(&self, program: &OsStr, args: &[&str]) -> Option<String> {
-            let name = Path::new(program).file_name()?.to_string_lossy();
-            self.calls
-                .borrow_mut()
-                .push(format!("{name} {}", args.join(" ")));
-            self.installs.then(|| "Success\n".to_owned())
-        }
-
-        fn output_of(&self, program: &OsStr, args: &[&str]) -> Result<String, String> {
-            self.stdout_of(program, args)
-                .ok_or_else(|| REFUSAL.to_owned())
-        }
-    }
-
-    const REFUSAL: &str = "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]";
-
-    fn toolchain() -> android::Toolchain {
-        android::Toolchain {
-            sdk: std::path::PathBuf::from("/sdk"),
-            ndk: android::NdkSearch::NoneInstalled,
-        }
+    fn scratch_folder(name: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join(format!(
+            "omnileaf-xtask-test-apk-{name}-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&folder).unwrap();
+        folder
     }
 
     #[test]
-    fn installs_the_build_over_the_app_without_uninstalling_it() {
-        let machine = InstallMachine {
-            installs: true,
-            calls: std::cell::RefCell::default(),
-        };
+    fn removes_a_stale_exported_apk_before_the_build_and_fails_when_the_build_exports_none() {
+        let folder = scratch_folder("stale");
+        let apk = folder.join("omnileaf-e2e.apk");
+        fs::write(&apk, "old build").unwrap();
+        let stale_when_building = std::cell::Cell::new(true);
 
-        let installed =
-            install_over_app(&machine, &toolchain(), SERIAL, Path::new("/work/app.apk"));
+        let result = export_fresh_apk(&apk, || {
+            stale_when_building.set(apk.exists());
+            Ok(())
+        });
 
+        fs::remove_dir_all(&folder).unwrap();
         assert_eq!(
-            (installed.is_ok(), machine.calls.into_inner()),
-            (
-                true,
-                vec![format!("adb -s {SERIAL} install -r /work/app.apk")]
-            )
+            (stale_when_building.get(), result.is_err()),
+            (false, true),
+            "{result:?}"
         );
     }
 
     #[test]
-    fn stops_without_uninstalling_when_the_phone_refuses_the_install() {
-        let machine = InstallMachine {
-            installs: false,
-            calls: std::cell::RefCell::default(),
-        };
+    fn accepts_a_build_that_exports_the_apk() {
+        let folder = scratch_folder("fresh");
+        let apk = folder.join("omnileaf-e2e.apk");
+        fs::write(&apk, "old build").unwrap();
 
-        let installed =
-            install_over_app(&machine, &toolchain(), SERIAL, Path::new("/work/app.apk"));
+        let result = export_fresh_apk(&apk, || {
+            fs::write(&apk, "new build").unwrap();
+            Ok(())
+        });
 
-        let message = format!("{:#}", installed.unwrap_err());
-        assert_eq!(
-            (
-                message.contains(REFUSAL),
-                message.contains("left as it was"),
-                machine.calls.into_inner()
-            ),
-            (
-                true,
-                true,
-                vec![format!("adb -s {SERIAL} install -r /work/app.apk")]
-            )
+        let content = fs::read_to_string(&apk).unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!((result.is_ok(), content.as_str()), (true, "new build"));
+    }
+
+    #[test]
+    fn the_gradle_file_reads_the_variable_and_exports_to_the_path_xtask_expects() {
+        let gradle = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../app/src-tauri/gen/android/app/build.gradle.kts"),
+        )
+        .unwrap();
+        let export = Path::new(ANDROID_TEST_APK);
+        let file = export.file_name().and_then(OsStr::to_str).unwrap();
+        let folder = export
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(OsStr::to_str)
+            .unwrap();
+
+        assert!(
+            [ANDROID_TEST_BUILD, file, folder]
+                .iter()
+                .all(|needle| gradle.contains(&format!("\"{needle}\""))),
+            "build.gradle.kts must contain {ANDROID_TEST_BUILD}, {folder} and {file}"
         );
     }
 }
