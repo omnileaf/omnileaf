@@ -12,7 +12,6 @@ export interface ShotRoute {
   readonly baseline: string;
   readonly route: string | null;
   readonly heading: string;
-  readonly headingOn?: Partial<Record<RoutePlatform, string>>;
   readonly shownOn?: {
     readonly platforms: readonly RoutePlatform[];
     readonly reason: string;
@@ -67,7 +66,11 @@ export const SHOT_ROUTES = [
     baseline: "settings",
     route: "/(app)/settings",
     heading: "Settings",
-    headingOn: { windows: "General" },
+    shownOn: {
+      platforms: ["ios", "android"],
+      reason:
+        "at desktop width the settings page opens on General, drawn as settings-general",
+    },
   },
   {
     baseline: "settings-library",
@@ -108,6 +111,10 @@ export const SHOT_ROUTES = [
     baseline: "settings-accessibility",
     route: "/(app)/settings/accessibility",
     heading: "Accessibility",
+    shownOn: {
+      platforms: ["android"],
+      reason: "accessibility settings are offered on Android only",
+    },
   },
   {
     baseline: "settings-general",
@@ -118,16 +125,28 @@ export const SHOT_ROUTES = [
     baseline: "settings-general-language",
     route: "/(app)/settings/general/language",
     heading: "Language",
+    shownOn: {
+      platforms: ["ios", "windows"],
+      reason: "Android picks the language in a dialog on the General page",
+    },
   },
   {
     baseline: "settings-general-opens-on",
     route: "/(app)/settings/general/opens-on",
     heading: "Omnileaf opens on",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
   {
     baseline: "settings-general-time-format",
     route: "/(app)/settings/general/time-format",
     heading: "Time format",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
   {
     baseline: "settings-advanced",
@@ -153,11 +172,19 @@ export const SHOT_ROUTES = [
     baseline: "settings-about-whats-new",
     route: "/(app)/settings/about/whats-new",
     heading: "What’s new",
+    shownOn: {
+      platforms: ["android"],
+      reason: "what's new is offered on Android only",
+    },
   },
   {
     baseline: "settings-about-whats-new-version",
     route: "/(app)/settings/about/whats-new/[version]",
     heading: "What’s new in 1.2.2",
+    shownOn: {
+      platforms: ["android"],
+      reason: "what's new is offered on Android only",
+    },
   },
   {
     baseline: "settings-about-licences",
@@ -209,10 +236,6 @@ export function isRoutePlatform(
   platform: Platform | undefined,
 ): platform is RoutePlatform {
   return ROUTE_PLATFORMS.some((drawn) => drawn === platform);
-}
-
-export function headingOn(shot: ShotRoute, platform: RoutePlatform): string {
-  return shot.headingOn?.[platform] ?? shot.heading;
 }
 
 export function leftOutOn(

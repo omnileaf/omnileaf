@@ -26,7 +26,6 @@ import {
 import { backendAtFixedTime } from "./backend-at-fixed-time.ts";
 import {
   type Baseline,
-  headingOn,
   isRoutePlatform,
   leftOutOn,
   MISSING_PAGE_HEADING,
@@ -159,13 +158,7 @@ const ROUTE_STATES = {
   "settings-library-folders": swept("folder guide"),
   "settings-appearance": swept("appearance settings"),
   "settings-reading": swept("reading settings"),
-  "settings-accessibility": {
-    ...sampleRoute("/settings/accessibility"),
-    onlyOn: {
-      platform: "android",
-      reason: "accessibility settings are offered on Android only",
-    },
-  },
+  "settings-accessibility": sampleRoute("/settings/accessibility"),
   "settings-general": swept("general settings"),
   "settings-general-language": swept("language settings"),
   "settings-general-opens-on": sampleRoute("/settings/general/opens-on"),
@@ -213,7 +206,7 @@ for (const theme of THEMES) {
     test.use({ colorScheme: theme });
 
     for (const shot of SHOT_ROUTES) {
-      const { baseline } = shot;
+      const { baseline, heading } = shot;
       const { screen, reach }: RouteState = ROUTE_STATES[baseline];
       test(`draws ${baseline}`, async ({ browser, platform }) => {
         if (!isRoutePlatform(platform)) {
@@ -223,7 +216,6 @@ for (const theme of THEMES) {
         }
         const reason = leftOutOn(shot, platform);
         test.skip(reason !== undefined, reason);
-        const heading = headingOn(shot, platform);
         const context = await browser.newContext();
         try {
           const page = await openFakeApp(
