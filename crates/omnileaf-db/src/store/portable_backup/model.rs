@@ -145,7 +145,11 @@ impl LibraryData {
                 .iter()
                 .all(|member| tags.contains(&member.tag))
             && self.reading.iter().all(|reading| {
-                reading.position.is_some() || reading.furthest.is_some() || reading.read.is_some()
+                (reading.position.is_some() || reading.furthest.is_some() || reading.read.is_some())
+                    && reading
+                        .position
+                        .zip(reading.furthest)
+                        .is_none_or(|(position, furthest)| position <= furthest)
             })
             && self.series_edits.iter().all(SeriesEdit::is_valid);
         if !is_valid {

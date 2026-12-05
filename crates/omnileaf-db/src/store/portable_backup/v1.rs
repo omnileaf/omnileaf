@@ -47,8 +47,11 @@ struct Backup {
 #[serde(deny_unknown_fields)]
 struct Reading {
     book: String,
+    #[serde(deserialize_with = "required")]
     position: Option<u32>,
+    #[serde(deserialize_with = "required")]
     furthest: Option<u32>,
+    #[serde(deserialize_with = "required")]
     read: Option<bool>,
 }
 
@@ -92,9 +95,13 @@ struct TagMember {
 #[serde(deny_unknown_fields)]
 struct SeriesEdit {
     series: String,
+    #[serde(deserialize_with = "required")]
     title: Option<String>,
+    #[serde(deserialize_with = "required")]
     summary: Option<String>,
+    #[serde(deserialize_with = "required")]
     people: Option<Vec<Person>>,
+    #[serde(deserialize_with = "required")]
     tags: Option<Vec<String>>,
     adult: bool,
 }
@@ -127,8 +134,11 @@ enum Role {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Preferences {
+    #[serde(deserialize_with = "required")]
     view: Option<View>,
+    #[serde(deserialize_with = "required")]
     listing: Option<Listing>,
+    #[serde(deserialize_with = "required")]
     adult_content: Option<AdultContent>,
     tabs: Vec<Tab>,
     hidden_file_types: Vec<String>,
@@ -264,6 +274,7 @@ enum Treatment {
 #[serde(deny_unknown_fields)]
 struct Tab {
     kind: TabKind,
+    #[serde(deserialize_with = "required")]
     category: Option<String>,
     hidden: bool,
 }
@@ -276,6 +287,12 @@ enum TabKind {
     NewChapters,
     #[serde(rename = "category")]
     Category,
+}
+
+fn required<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::deserialize(deserializer)
 }
 
 fn id<T: FromStr + fmt::Display>(text: &str) -> Result<T, Error> {

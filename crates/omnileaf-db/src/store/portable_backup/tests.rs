@@ -357,6 +357,17 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
             "over-limit text",
             named(&"a".repeat(limits::MAX_NAME_BYTES + 1)),
         ),
+        (
+            "position past the furthest page",
+            forged(&valid, |json| {
+                json["reading"] = serde_json::json!([{
+                    "book": many_books(1).next().unwrap().to_string(),
+                    "position": 6,
+                    "furthest": 5,
+                    "read": null,
+                }]);
+            }),
+        ),
         ("untrimmed name", named(" Shelf")),
         ("control character", named("Sh\u{0}elf")),
         ("bidi override", named("Sh\u{202E}elf")),
@@ -404,19 +415,36 @@ async fn version_one_refuses_any_field_it_does_not_define_and_other_versions_are
     let added_top_field = forged(&valid, |json| {
         json["added_later"] = serde_json::json!([]);
     });
-    let mut version_two = bytes.clone();
-    version_two[MAGIC.len()] = VERSION + 1;
+    let missing_top_field = forged(&valid, |json| {
+        json.as_object_mut().unwrap().remove("tags");
+    });
+    let missing_optional_key = forged(&valid, |json| {
+        json["preferences"].as_object_mut().unwrap().remove("view");
+    });
+    let wrong_type = forged(&valid, |json| {
+        json["preferences"]["hidden_file_types"] = serde_json::json!("rar");
+    });
 
-    for added in [added_view_field, added_top_field] {
+    for refused in [
+        added_view_field,
+        added_top_field,
+        missing_top_field,
+        missing_optional_key,
+        wrong_type,
+    ] {
         assert!(matches!(
-            PortableBackup::parse(&added),
+            PortableBackup::parse(&refused),
             Err(Error::InvalidPortableBackup)
         ));
     }
-    assert!(matches!(
-        PortableBackup::parse(&version_two),
-        Err(Error::PortableBackupVersion { version: 2 })
-    ));
+    for version in [0, VERSION + 1, u8::MAX] {
+        let mut other = bytes.clone();
+        other[MAGIC.len()] = version;
+        assert!(matches!(
+            PortableBackup::parse(&other),
+            Err(Error::PortableBackupVersion { version: refused }) if refused == version
+        ));
+    }
 }
 
 #[tokio::test]

@@ -211,4 +211,5 @@ async fn restores_the_golden_version_one_file_into_an_empty_library() {
         ]
     );
     assert_eq!(hidden_file_types(&connection).unwrap(), ["rar"]);
+    assert_eq!(store.export_backup().await.unwrap(), GOLDEN);
 }

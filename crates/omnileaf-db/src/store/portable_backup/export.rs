@@ -42,10 +42,12 @@ pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
     check_text_size(connection)?;
     Ok(LibraryData {
         reading: rows(connection, READING, |row| {
+            let position: Option<u32> = row.get(1)?;
+            let furthest: Option<u32> = row.get(2)?;
             Ok(Reading {
                 book: id(row, 0)?,
-                position: row.get(1)?,
-                furthest: row.get(2)?,
+                position,
+                furthest: furthest.map(|furthest| position.map_or(furthest, |at| at.max(furthest))),
                 read: row.get(3)?,
             })
         })?,
