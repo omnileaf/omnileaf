@@ -126,6 +126,14 @@ test("opens library backup from Storage at 200% text", async ({ page }) => {
 
   await expect(exportButton(page)).toBeVisible();
   expect(await sidewaysOverflow(page, "[data-library-backup]")).toEqual([]);
+  const title = page.getByRole("heading", { name: "Backup and restore" });
+  expect(
+    await title.evaluate(
+      (heading) =>
+        heading.scrollWidth <= heading.clientWidth &&
+        heading.getBoundingClientRect().height > 0,
+    ),
+  ).toBe(true);
 
   await restoreButton(page).click();
   await expect(preview(page)).toBeVisible();
