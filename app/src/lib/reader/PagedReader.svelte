@@ -606,7 +606,7 @@
   }
 
   function canPreviewSettingsBack(): boolean {
-    return isSettingsOpen && platform === "android" && chrome.isOnPhone;
+    return isSettingsOpen && phoneOf(platform, chrome.width) === "android";
   }
 
   let stopWatchingSettingsBack: (() => void) | undefined;
