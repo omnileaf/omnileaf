@@ -47,6 +47,18 @@ export async function readFolderList(
   };
 }
 
+export function folderWithId(
+  list: FolderList,
+  id: LibraryFolder["id"],
+): LibraryFolder | undefined {
+  if (list.kind !== "loaded") {
+    return undefined;
+  }
+  return list.home?.id === id
+    ? list.home
+    : list.linked.find((folder) => folder.id === id);
+}
+
 export class LibraryFolders {
   list: FolderList = $state({ kind: "loading" });
 
@@ -70,13 +82,7 @@ export class LibraryFolders {
   }
 
   withId(id: LibraryFolder["id"]): LibraryFolder | undefined {
-    const { list } = this;
-    if (list.kind !== "loaded") {
-      return undefined;
-    }
-    const listed =
-      list.home === undefined ? list.linked : [list.home, ...list.linked];
-    return listed.find((folder) => folder.id === id);
+    return folderWithId(this.list, id);
   }
 
   async remove(folder: LibraryFolder): Promise<RemoveOutcome> {
