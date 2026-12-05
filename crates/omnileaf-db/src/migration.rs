@@ -264,7 +264,7 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId};
+    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId, TagId};
 
     use rusqlite::types::Value;
 
@@ -278,7 +278,7 @@ mod tests {
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
-        store::{Clock, Continuity, SessionPlace, Store},
+        store::{Clock, Continuity, SessionPlace, Store, projector::set_tag_kept},
         title_key::{TitleCollation, TitleStamp, stored_stamp},
     };
 
@@ -330,14 +330,10 @@ mod tests {
         let scratch = ScratchLibrary::new("personal-tags-upgrade");
         let earlier = &MIGRATIONS[..BEFORE_PERSONAL_TAG_SEARCH];
         drop(Database::open_with(&scratch.config, earlier).unwrap());
+        let kept = TagId::from_name("Storm lanterns").unwrap();
+        let synced = TagId::from_name("Straße from another device").unwrap();
         let connection = Connection::open(&scratch.config.path).unwrap();
-        connection
-            .execute(
-                "INSERT INTO label_tag (tag_id, name, norm_name)
-                 VALUES (zeroblob(16), 'Storm lanterns', 'storm lanterns')",
-                [],
-            )
-            .unwrap();
+        set_tag_kept(&connection, kept, Some("Storm lanterns")).unwrap();
         drop(connection);
 
         drop(Database::open(&scratch.config).unwrap());
@@ -356,12 +352,7 @@ mod tests {
             indexed,
             ("Storm lanterns".to_owned(), "storm lanterns".to_owned())
         );
-        connection
-            .execute(
-                "UPDATE label_tag SET name = 'Straße', norm_name = 'strasse'",
-                [],
-            )
-            .unwrap();
+        set_tag_kept(&connection, kept, Some("Straße")).unwrap();
         let ascii_name: Option<String> = connection
             .query_row(
                 "SELECT ascii_tag_name FROM search_name_fts JOIN search_name
@@ -372,17 +363,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(ascii_name, None);
-        connection
-            .execute(
-                "INSERT INTO label_tag (tag_id, name, norm_name)
-                 VALUES (x'01000000000000000000000000000000', 'Straße', 'strasse')
-                 ON CONFLICT (tag_id) DO UPDATE SET name = excluded.name, norm_name = excluded.norm_name",
-                [],
-            )
-            .unwrap();
-        connection
-            .execute("DELETE FROM label_tag WHERE tag_id = zeroblob(16)", [])
-            .unwrap();
+        set_tag_kept(&connection, synced, Some("Straße")).unwrap();
+        set_tag_kept(&connection, kept, None).unwrap();
         let remaining: u32 = connection
             .query_row(
                 "SELECT count(*) FROM search_name_fts WHERE search_name_fts MATCH 'straße'",
