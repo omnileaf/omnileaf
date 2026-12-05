@@ -200,7 +200,10 @@ interface FakeAdbServer {
   readonly connections: { received: string; closed: boolean }[];
 }
 
-async function fakeAdbServer(host = "127.0.0.1"): Promise<FakeAdbServer> {
+async function fakeAdbServer(
+  host = "127.0.0.1",
+  reply = "OKAY",
+): Promise<FakeAdbServer> {
   const connections: FakeAdbServer["connections"] = [];
   const server = await listening(
     createServer((socket) => {
@@ -209,7 +212,7 @@ async function fakeAdbServer(host = "127.0.0.1"): Promise<FakeAdbServer> {
       socket.setEncoding("latin1");
       socket.on("data", (chunk: string) => {
         connection.received += chunk;
-        socket.write("OKAY");
+        socket.write(reply);
       });
       socket.on("close", () => {
         connection.closed = true;
@@ -569,4 +572,45 @@ test("survives a WebSocket upgrade reset while it looks up the test app", async 
   } finally {
     process.off("uncaughtException", uncaught);
   }
+});
+
+test("closes the adb server connection when the client left before it opened", async () => {
+  const adbServer = await fakeAdbServer("127.0.0.1", "");
+  const devtools = await fakeDevtools();
+  const phone = fakePhone(devtools.port);
+  const { relayPort } = await started(phone, adbServer.port);
+  const lookup = held();
+  phone.lookup = lookup.promise;
+  const otherForward = `host-serial:${SERIAL}:forward:tcp:0;localabstract:webview_devtools_remote_999`;
+
+  const socket = connect(relayPort, "127.0.0.1", () => {
+    socket.write(adbMessage(otherForward), () => socket.resetAndDestroy());
+  });
+  await new Promise((resolve) => socket.once("close", resolve));
+  await expect.poll(() => phone.calls.length).toBeGreaterThan(0);
+  lookup.release();
+
+  await expect
+    .poll(() => adbServer.connections.map(({ closed }) => closed))
+    .toEqual([true]);
+});
+
+test("closes relayed adb server connections when stopped", async () => {
+  const adbServer = await fakeAdbServer();
+  const devtools = await fakeDevtools();
+  const { proxy, relayPort } = await started(
+    fakePhone(devtools.port),
+    adbServer.port,
+  );
+  const socket = connect(relayPort, "127.0.0.1", () => {
+    socket.write(adbMessage(`host:transport:${SERIAL}`));
+  });
+  socket.on("error", () => socket.destroy());
+  await new Promise((resolve) => socket.once("data", resolve));
+
+  await proxy.stop();
+
+  await expect
+    .poll(() => adbServer.connections.map(({ closed }) => closed))
+    .toEqual([true]);
 });

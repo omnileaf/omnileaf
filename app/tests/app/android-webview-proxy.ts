@@ -152,6 +152,11 @@ export async function startWebViewProxy(
   const upstreams = new WeakMap<Duplex, Promise<string | undefined>>();
   let stopped = false;
 
+  const track = (socket: Socket): Socket => {
+    openSockets.add(socket);
+    socket.once("close", () => openSockets.delete(socket));
+    return socket;
+  };
   const adbOnDevice = (...args: readonly string[]): Promise<string> =>
     adb(["-s", serial, ...args]);
   const report = (what: string, error: unknown): void => {
@@ -312,10 +317,7 @@ export async function startWebViewProxy(
       relayRequest(incoming, reply, port);
     });
   });
-  devtools.on("connection", (socket: Socket) => {
-    openSockets.add(socket);
-    socket.once("close", () => openSockets.delete(socket));
-  });
+  devtools.on("connection", track);
   devtools.on(
     "upgrade",
     (incoming: IncomingMessage, client: Duplex, head: Buffer) => {
@@ -326,6 +328,10 @@ export async function startWebViewProxy(
           return;
         }
         const upstream = connect(Number(port), LOOPBACK, () => {
+          if (client.destroyed) {
+            upstream.destroy();
+            return;
+          }
           const headers = [];
           for (let index = 0; index < incoming.rawHeaders.length; index += 2) {
             headers.push(
@@ -338,6 +344,7 @@ export async function startWebViewProxy(
           upstream.write(head);
           pipeTogether(client, upstream);
         });
+        track(upstream);
         upstream.once("error", (error) => {
           report("could not reach the test app's WebView", error);
           client.destroy();
@@ -371,10 +378,16 @@ export async function startWebViewProxy(
       client.end(`${ADB_OKAY}${ADB_OKAY}`);
       return;
     }
-    const upstream = connect(adbServer.port, adbServer.host, () => {
-      upstream.write(first.bytes);
-      pipeTogether(client, upstream);
-    });
+    const upstream = track(
+      connect(adbServer.port, adbServer.host, () => {
+        if (client.destroyed) {
+          upstream.destroy();
+          return;
+        }
+        upstream.write(first.bytes);
+        pipeTogether(client, upstream);
+      }),
+    );
     upstream.once("error", (error) => {
       report(
         `could not reach the adb server at ${adbServer.host}:${String(adbServer.port)}`,
@@ -386,8 +399,7 @@ export async function startWebViewProxy(
 
   const adbRelayTo = (devtoolsPort: string): Server =>
     createServer((client) => {
-      openSockets.add(client);
-      client.once("close", () => openSockets.delete(client));
+      track(client);
       client.on("error", () => client.destroy());
       void serveAdbClient(client, devtoolsPort).catch((error: unknown) => {
         report("the adb relay failed a request", error);
