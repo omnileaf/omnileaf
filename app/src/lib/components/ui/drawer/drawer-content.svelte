@@ -16,6 +16,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import {
+    SHEET_DRAG_ZONE,
     type SheetBackdrop,
     type SheetGround,
     type SheetHeight,
@@ -46,7 +47,7 @@
     children: Snippet;
   } = $props();
 
-  const DRAG_ZONES = "[data-sheet-handle], [data-sheet-drag]";
+  const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
 

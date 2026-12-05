@@ -1,6 +1,7 @@
-import type {
-  SheetBackdrop,
-  SheetStops,
+import {
+  SHEET_DRAG_ZONE_CLASS,
+  type SheetBackdrop,
+  type SheetStops,
 } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
@@ -36,7 +37,7 @@ const FULL_ANDROID_SHEET = "var(--native-spacing-reader-sheet)";
 
 const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   backdrop: "clear",
-  header: "flex touch-none items-center px-lg pbe-lg",
+  header: `flex ${SHEET_DRAG_ZONE_CLASS} items-center px-lg pbe-lg`,
   title:
     "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ANDROID_SHEET_INLINE,

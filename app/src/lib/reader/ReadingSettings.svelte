@@ -7,6 +7,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
+  import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -107,7 +108,7 @@
       ]}
       class={sheet.height}
     >
-      <div data-sheet-drag class={sheet.header}>
+      <div {...sheetDragZone} class={sheet.header}>
         {#if sheet.hasBadge}
           <span
             class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
