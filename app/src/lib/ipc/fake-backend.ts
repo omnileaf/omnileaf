@@ -2,9 +2,7 @@ import type { Channel } from "@tauri-apps/api/core";
 
 import type { commands, IpcError } from "./bindings.ts";
 
-import type { BackupCommands } from "#lib/library-backup/backup-commands.ts";
-
-type Commands = typeof commands & BackupCommands;
+type Commands = typeof commands;
 
 type Success<Result> = Extract<Result, { status: "ok"; data: unknown }>;
 

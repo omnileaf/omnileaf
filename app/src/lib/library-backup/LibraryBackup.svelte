@@ -3,14 +3,11 @@
   import { onDestroy } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { commands, type PendingLibraryBackup } from "#lib/ipc/bindings.ts";
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
-  import {
-    backupCommands,
-    type ChosenLibraryBackup,
-  } from "./backup-commands.ts";
   import { backupOperation } from "./backup-operation.svelte.ts";
 
   let {
@@ -24,7 +21,7 @@
   } = $props();
 
   const screenshot = getScreenshotMode();
-  let chosen: ChosenLibraryBackup | null = $state(null);
+  let chosen: PendingLibraryBackup | null = $state(null);
   let feedback: (() => string) | undefined = $state();
   let failed = $state(false);
   let restored = $state(false);
@@ -57,7 +54,7 @@
   }
 
   async function discard(ticket: string): Promise<void> {
-    await backupCommands
+    await commands
       .discardLibraryBackupRestore(ticket)
       .catch(() => undefined);
   }
@@ -73,7 +70,7 @@
 
   function exportBackup(): void {
     void run(async (revision) => {
-      const result = await backupCommands.exportLibraryBackup();
+      const result = await commands.exportLibraryBackup();
       if (result.status === "error") return false;
       if (result.data && isCurrent(revision))
         feedback = m.library_backup_exported;
@@ -83,7 +80,7 @@
 
   function chooseBackup(): void {
     void run(async (revision) => {
-      const result = await backupCommands.chooseLibraryBackup();
+      const result = await commands.chooseLibraryBackup();
       if (result.status === "error") return false;
       if (result.data === null) return true;
       if (isCurrent(revision)) {
@@ -100,7 +97,7 @@
     if (ticket === undefined) return;
     void run(async (revision) => {
       chosen = null;
-      const result = await backupCommands.confirmLibraryBackupRestore(ticket);
+      const result = await commands.confirmLibraryBackupRestore(ticket);
       if (result.status === "error") {
         await discard(ticket);
         return false;

@@ -9,6 +9,13 @@ export const commands = {
 	whatsNew: () => __TAURI_INVOKE<WhatsNew>("whats_new"),
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
+	exportLibraryBackup: () => typedError<boolean, LibraryBackupCommandError>(__TAURI_INVOKE("export_library_backup")),
+	chooseLibraryBackup: () => typedError<{
+	ticket: string,
+	preview: LibraryBackupPreview,
+} | null, LibraryBackupCommandError>(__TAURI_INVOKE("choose_library_backup")),
+	confirmLibraryBackupRestore: (ticket: string) => typedError<null, LibraryBackupCommandError>(__TAURI_INVOKE("confirm_library_backup_restore", { ticket })),
+	discardLibraryBackupRestore: (ticket: string) => typedError<null, LibraryBackupCommandError>(__TAURI_INVOKE("discard_library_backup_restore", { ticket })),
 	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
 	addLibraryFolder: (kept: ResultKept) => typedError<{
 	scan: number & { readonly __brand: "ScanId" },
@@ -701,6 +708,15 @@ export type LabelChanges = {
 
 export type LastSeen = { kind: "firstInstall" } | { kind: "notRecorded" } | { kind: "version"; version: string };
 
+export type LibraryBackupCommandError = "unavailable" | "busy" | "readFailed" | "writeFailed" | "tooLarge" | "invalidBackup" | "selectionExpired" | "restoreFailed";
+
+export type LibraryBackupPreview = {
+	books: number,
+	series: number,
+	bookmarks: number,
+	categories: number,
+};
+
 export type LibraryCategory = {
 	id: string & { readonly __brand: "CategoryId" },
 	name: string,
@@ -917,6 +933,11 @@ export type PageDimensions = {
 };
 
 export type PageTurn = "previous" | "next";
+
+export type PendingLibraryBackup = {
+	ticket: string,
+	preview: LibraryBackupPreview,
+};
 
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
 
