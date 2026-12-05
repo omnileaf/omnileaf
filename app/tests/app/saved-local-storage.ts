@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { pollUntil } from "./webdriver.ts";
 
-const APP_ID = "app.omnileaf";
 const SAVED_LOCAL_STORAGE = "app_webview/Default/Local Storage/leveldb";
 const ADB_TIMEOUT_MS = 30_000;
 const ADB_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
@@ -74,7 +74,7 @@ async function savedOnThePhone(key: string): Promise<string | undefined> {
     [
       "exec-out",
       "run-as",
-      APP_ID,
+      ANDROID_TEST_APP_ID,
       "sh",
       "-c",
       `cat '${SAVED_LOCAL_STORAGE}'/*.log`,

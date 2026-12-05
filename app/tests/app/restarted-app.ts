@@ -1,8 +1,9 @@
+import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
 import { isRecord, listOf } from "./json.ts";
 import type { Session } from "./webdriver.ts";
 import { pollUntil } from "./webdriver.ts";
 
-const APP_WEBVIEW = "WEBVIEW_app.omnileaf";
+const APP_WEBVIEW = `WEBVIEW_${ANDROID_TEST_APP_ID}`;
 const RESTART_TIMEOUT_MS = 60_000;
 
 async function hasAppPage(session: Session): Promise<true | undefined> {
