@@ -124,7 +124,7 @@ test("opens Android's sheet partly over the page and expands to 24px below the r
   await expect
     .poll(() => dialog().getBoundingClientRect().height)
     .toBeCloseTo(PHONE.height * PREVIEW_HEIGHT_SHARE, 0);
-  await page.getByRole("button", { name: "Expand sheet" }).click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
   await expect
     .poll(() => dialog().getBoundingClientRect().top)
     .toBeCloseTo(FULLY_OPEN_TOP, 0);

@@ -389,7 +389,10 @@ test.describe(
           .poll(async () => (await boxOf(sheet)).height)
           .toBeLessThan(expectedFullHeight);
         const peekHeight = (await boxOf(sheet)).height;
-        const expand = sheet.getByRole("button", { name: "Expand sheet" });
+        const expand = sheet.getByRole("button", {
+          name: "Expand",
+          exact: true,
+        });
         await expand.focus();
         await page.keyboard.press("Enter");
         await expect(
@@ -430,7 +433,10 @@ test.describe(
         await page.setViewportSize({ width: 568, height: 200 });
         const sheet = await openSettings(page);
         const close = sheet.getByRole("button", { name: "Close", exact: true });
-        const expand = sheet.getByRole("button", { name: "Expand sheet" });
+        const expand = sheet.getByRole("button", {
+          name: "Expand",
+          exact: true,
+        });
         expect((await boxOf(sheet)).height).toBeCloseTo(170, 0);
         await expect(close).toBeVisible();
 

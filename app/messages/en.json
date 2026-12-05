@@ -3435,5 +3435,5 @@
   "undo_no_longer_available": "This change can no longer be undone.",
   "undo_failed": "Couldn’t undo. Try again.",
   "sheet_close": "Close",
-  "sheet_expand": "Expand sheet"
+  "sheet_expand": "Expand"
 }
