@@ -40,6 +40,7 @@ const SERIES: &str = "Sample Series 01";
 const FIRST_BOOK: &str = "Sample Series 01 v01";
 const SECOND_BOOK: &str = "Sample Series 01 v02";
 const MOVED_TO_SERIES: &str = "Sample Series 02";
+const NAMED_SERIES: &str = "Sample Series 09";
 const HANG_LIMIT: Duration = Duration::from_secs(60);
 const DATABASE_FILE: &str = "library.sqlite";
 const REFUSE_SAVES: &str = "CREATE TRIGGER refuse_saves BEFORE INSERT ON sync_register
@@ -1099,10 +1100,45 @@ async fn tells_of_no_save_when_no_page_was_left_to_save() {
 
 #[tokio::test]
 async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit_relink() {
-    use omnileaf_engine::{DetailEdits, LabelChanges, LibraryBackup, LibraryBackupPreview};
+    use omnileaf_engine::{
+        DetailEdits, LabelChanges, LibraryBackup, LibraryBackupPreview, LibrarySortBy,
+        SortDirection,
+    };
 
-    let source = Shelf::with_two_books("backup-original").await;
-    let series = source.series().await;
+    let comics = ScratchFolder::new("backup-original-comics");
+    let shelf = comics.path().join(FOLDER);
+    write_book(&shelf.join(SERIES).join(format!("{FIRST_BOOK}.cbz")), SEED);
+    write_book(
+        &shelf.join(SERIES).join(format!("{SECOND_BOOK}.cbz")),
+        SEED + 1,
+    );
+    let mut named = (0..PAGES)
+        .map(|index| ArchiveEntry {
+            name: format!("{:03}.jpg", index + 1),
+            bytes: page_jpeg(SEED + 2, index, PageShape::Portrait).unwrap(),
+        })
+        .collect::<Vec<_>>();
+    named.push(ArchiveEntry {
+        name: "ComicInfo.xml".into(),
+        bytes: format!("<ComicInfo><Series>{NAMED_SERIES}</Series></ComicInfo>").into_bytes(),
+    });
+    write_entries(&shelf.join("Loose Files").join("v01.cbz"), &named);
+    let source = Shelf::on("backup-original", comics).await;
+    let listed = source
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    let id_of = |title: &str| {
+        listed
+            .iter()
+            .find(|series| series.title == title)
+            .unwrap()
+            .id
+    };
+    let series = id_of(SERIES);
+    let named_series = id_of(NAMED_SERIES);
     let opened = source.restore(0).await;
     source.show(&opened, 2).await;
     source.close(&opened).await;
@@ -1120,29 +1156,39 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
     source
         .library
         .label_series(
-            vec![series],
+            vec![series, named_series],
             LabelChanges {
-                categories_created: vec!["読みかけ".into()],
+                categories_created: vec!["読みかけ".into(), "Archive".into()],
                 tags_added: vec!["Évasion".into()],
                 ..LabelChanges::default()
             },
         )
         .await
         .unwrap();
-    source
-        .library
-        .edit_series_details(
-            series,
-            DetailEdits {
-                title: Some("星々の本".into()),
-                people: None,
-                tags: None,
-                summary: Some("もう一度読む".into()),
-                is_marked_adult: false,
-            },
-        )
-        .await
-        .unwrap();
+    for (edited, title) in [(series, "星々の本"), (named_series, "Named again")] {
+        source
+            .library
+            .edit_series_details(
+                edited,
+                DetailEdits {
+                    title: Some(title.into()),
+                    people: None,
+                    tags: None,
+                    summary: Some("もう一度読む".into()),
+                    is_marked_adult: false,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let mut listing = source.library.listing().await.unwrap();
+    listing.sort.by = LibrarySortBy::DateAdded;
+    listing.sort.direction = SortDirection::Descending;
+    source.library.set_listing(listing.clone()).await.unwrap();
+    let mut view = source.library.view().await.unwrap();
+    view.shows_item_counts = !view.shows_item_counts;
+    source.library.set_view(view).await.unwrap();
+    let categories = source.library.categories().await.unwrap();
 
     let bytes = source.library.export_backup().await.unwrap();
     let backup = LibraryBackup::parse(&bytes).unwrap();
@@ -1150,9 +1196,9 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         backup.preview(),
         LibraryBackupPreview {
             books: 2,
-            series: 1,
+            series: 2,
             bookmarks: 2,
-            categories: 1
+            categories: 2
         }
     );
 
@@ -1164,7 +1210,9 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
     fresh.restore_backup(backup).await.unwrap();
     let before = fresh.series(LibraryListing::default(), None).await.unwrap();
     assert!(before.series.is_empty());
-    assert_eq!(fresh.categories().await.unwrap().len(), 1);
+    assert_eq!(fresh.categories().await.unwrap(), categories);
+    assert_eq!(fresh.listing().await.unwrap(), listing);
+    assert_eq!(fresh.view().await.unwrap(), view);
 
     let relinked = ScratchFolder::new("backup-relinked");
     fs::rename(
@@ -1178,14 +1226,27 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         .unwrap();
 
     let found = fresh.series(LibraryListing::default(), None).await.unwrap();
-    assert_eq!(found.series.first().unwrap().id, series);
-    let details = fresh.series_details(series).await.unwrap();
-    assert_eq!(details.title.edited.as_deref(), Some("星々の本"));
-    assert_eq!(details.summary.edited.as_deref(), Some("もう一度読む"));
-    let labels = fresh.series_labels(vec![series]).await.unwrap();
-    assert_eq!(labels.categories.first().unwrap().holding, 1);
+    assert_eq!(found.series.len(), 2);
+    assert!(found.series.iter().any(|found| found.id == series));
+    assert!(found.series.iter().any(|found| found.id == named_series));
+    for (edited, title) in [(series, "星々の本"), (named_series, "Named again")] {
+        let details = fresh.series_details(edited).await.unwrap();
+        assert_eq!(details.title.edited.as_deref(), Some(title));
+        assert_eq!(details.summary.edited.as_deref(), Some("もう一度読む"));
+    }
+    let labels = fresh
+        .series_labels(vec![series, named_series])
+        .await
+        .unwrap();
+    assert_eq!(labels.categories.len(), 2);
+    assert!(
+        labels
+            .categories
+            .iter()
+            .all(|category| category.holding == 2)
+    );
     assert_eq!(labels.tags.first().unwrap().tag, "Évasion");
-    assert_eq!(labels.tags.first().unwrap().holding, 1);
+    assert_eq!(labels.tags.first().unwrap().holding, 2);
     let reread = router
         .open_book(&fresh, opened.id, Vec::<ProbedFormat>::new())
         .await
