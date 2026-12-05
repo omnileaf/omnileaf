@@ -5,7 +5,7 @@ import {
   sheetOffset,
 } from "./drag";
 
-type SheetGesture = "dismiss" | "handle-dismiss" | "handle-expand";
+type SheetGesture = "dismiss" | "captured-dismiss" | "captured-expand";
 
 interface Press {
   readonly pointerId: number;
@@ -75,7 +75,7 @@ export class SheetDrag {
       sheet.setPointerCapture(event.pointerId);
     }
     this.offset =
-      press.gesture === "handle-expand" ? travel.y : sheetOffset(travel.y);
+      press.gesture === "captured-expand" ? travel.y : sheetOffset(travel.y);
   }
 
   released(event: PointerEvent): void {
@@ -84,7 +84,7 @@ export class SheetDrag {
       return;
     }
     const isExpanding =
-      press.gesture === "handle-expand" && this.offset <= -EXPAND_TRAVEL_PX;
+      press.gesture === "captured-expand" && this.offset <= -EXPAND_TRAVEL_PX;
     const isClosing = isDismissed({
       offset: this.offset,
       sheetHeight: this.#sheetHeight,

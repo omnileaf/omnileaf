@@ -161,7 +161,7 @@
       drag.pressed(
         event,
         sheet,
-        canExpand ? "handle-expand" : "handle-dismiss",
+        canExpand ? "captured-expand" : "captured-dismiss",
       );
     }
   }
