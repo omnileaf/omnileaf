@@ -6,7 +6,7 @@ import "../../app.css";
 
 import type {
   Platform,
-  SeriesDetails,
+  SeriesDetailSources,
   SeriesOverview,
 } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -54,7 +54,7 @@ afterEach(() => {
 
 async function heroOn(
   platform: Platform,
-  details?: SeriesDetails,
+  sources?: SeriesDetailSources,
   overview = OVERVIEW,
 ) {
   await page.viewport(PHONE.width, PHONE.height);
@@ -62,7 +62,7 @@ async function heroOn(
   followCorePlatform(platform);
   await render(SeriesAbout, {
     overview,
-    details,
+    sources,
     cover: { kind: "none" },
     coverUrl: () => "",
     isWide: false,
@@ -200,15 +200,10 @@ test("keeps an iPhone's details as a side by side list in a card", async () => {
   expect(drawn.card).toBe("1px");
 });
 
-const SOURCED: SeriesDetails = {
-  title: { fromFile: OVERVIEW.title, source: "folderName", edited: null },
-  people: { fromFile: [], edited: null },
-  tags: { fromFile: [], edited: null },
-  summary: { fromFile: null, edited: null },
+const SOURCED: SeriesDetailSources = {
+  title: "folderName",
+  creators: null,
   year: null,
-  language: null,
-  isMarkedAdult: false,
-  isRatedAdult: false,
 };
 const ORDER_LINE =
   "Your edits come first, then the files, then the folder and file names.";
@@ -333,7 +328,6 @@ async function countLineOn(
   followCorePlatform(platform);
   const screen = await render(SeriesAbout, {
     overview: EVERY_KIND,
-    details: undefined,
     cover: { kind: "none" },
     coverUrl: () => "",
     isWide: false,
@@ -352,7 +346,6 @@ async function folderLineOn(platform: Platform) {
   followCorePlatform(platform);
   const screen = await render(SeriesAbout, {
     overview: { ...OVERVIEW, folderPath: ["Sample Series 04"] },
-    details: undefined,
     cover: { kind: "none" },
     coverUrl: () => "",
     isWide: false,
@@ -392,7 +385,6 @@ async function folderPartsOn(
   followCorePlatform("android");
   const screen = await render(SeriesAbout, {
     overview: { ...OVERVIEW, folder, folderPath: [ownFolder] },
-    details: undefined,
     cover: { kind: "none" },
     coverUrl: () => "",
     isWide: false,
@@ -491,7 +483,6 @@ async function aboutOn(
   followCorePlatform(platform);
   return render(SeriesAbout, {
     overview: { ...OVERVIEW, connection },
-    details: undefined,
     cover: { kind: "none" },
     coverUrl: () => "",
     isWide: false,

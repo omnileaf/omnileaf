@@ -16,6 +16,12 @@ const SAMPLE_COMICS = {
   location: "/media/Sample Comics",
   isAvailable: true,
 } as const;
+const SAMPLE_MANGA = {
+  ...SAMPLE_COMICS,
+  id: "3",
+  name: "Sample Manga",
+  location: "/media/Sample Manga",
+} as const;
 const NO_CHANGES = {
   added: 0,
   updated: 0,
@@ -90,21 +96,61 @@ test.afterEach(() => {
 });
 
 test.describe("a folder rescanned from Settings › Library", () => {
+  let listed: (typeof SAMPLE_COMICS | typeof SAMPLE_MANGA)[];
+  let readReturningFolders: (() => Promise<undefined>) | undefined;
+  let readReturningScans: (() => Promise<undefined>) | undefined;
+  let scanTold = Promise.withResolvers<undefined>();
+  const rescanSampleComics = rescanning(async (_id, report) => {
+    await report(READ_SO_FAR);
+    return finishingWhenTold(UP_TO_DATE)();
+  });
+
   test.use({
     backend: {
       ...WITH_SAMPLE_COMICS,
-      rescanLibraryFolder: rescanning(async (_id, report) => {
-        await report(READ_SO_FAR);
-        return finishingWhenTold(UP_TO_DATE)();
-      }),
+      libraryFolders: async () => {
+        await readReturningFolders?.();
+        return { folders: listed, next: null };
+      },
+      libraryFolderScans: async () => {
+        await readReturningScans?.();
+        return folderScans.list();
+      },
+      rescanLibraryFolder: async (id, kept) => {
+        const ended = await rescanSampleComics(id, kept);
+        scanTold.resolve(undefined);
+        return ended;
+      },
     },
   });
 
   test.beforeEach(async ({ page }) => {
+    listed = [SAMPLE_COMICS];
+    readReturningFolders = undefined;
+    readReturningScans = undefined;
+    scanTold = Promise.withResolvers<undefined>();
     await page.goto("/settings/library");
     await page.getByRole("button", { name: "Rescan Sample Comics" }).click();
     await expect(folders(page)).toContainText(CHECKING);
   });
+
+  function holdFolderListing(): {
+    readonly asked: Promise<undefined>;
+    readonly release: () => void;
+  } {
+    const asked = Promise.withResolvers<undefined>();
+    const held = Promise.withResolvers<undefined>();
+    readReturningFolders = () => {
+      asked.resolve(undefined);
+      return held.promise;
+    };
+    return {
+      asked: asked.promise,
+      release: () => {
+        held.resolve(undefined);
+      },
+    };
+  }
 
   test("shows its progress again on coming back while it runs", async ({
     page,
@@ -124,6 +170,105 @@ test.describe("a folder rescanned from Settings › Library", () => {
     await page.goBack();
 
     await expect(folders(page)).toContainText(IS_UP_TO_DATE);
+  });
+
+  test("shows how it ended before the returning folders were listed", async ({
+    page,
+  }) => {
+    await leave(page);
+    const listing = holdFolderListing();
+
+    try {
+      await page.goBack();
+      await listing.asked;
+      await finishTheScan();
+      await scanTold.promise;
+    } finally {
+      listing.release();
+    }
+
+    await expect(folders(page)).toContainText(IS_UP_TO_DATE);
+  });
+
+  test("does not show a superseded completion on a second return", async ({
+    page,
+  }) => {
+    await leave(page);
+    const listing = holdFolderListing();
+    const scansHeld = Promise.withResolvers<undefined>();
+    readReturningScans = () => scansHeld.promise;
+    listed.push(SAMPLE_MANGA);
+
+    try {
+      await page.goBack();
+      await listing.asked;
+      await finishTheScan();
+      await scanTold.promise;
+      await folderScans.rescan(SAMPLE_MANGA.id, "never", () =>
+        Promise.resolve({
+          ...UP_TO_DATE,
+          id: SAMPLE_MANGA.id,
+          name: SAMPLE_MANGA.name,
+        }),
+      );
+      listing.release();
+      await expect(folders(page)).toContainText("Sample Manga is up to date.");
+      await leave(page);
+    } finally {
+      listing.release();
+      scansHeld.resolve(undefined);
+    }
+
+    await expect.poll(() => folderScans.list()).toEqual([]);
+    await page.goBack();
+
+    await expect(
+      page.getByRole("button", { name: "Rescan Sample Comics" }),
+    ).toBeEnabled();
+    await expect(folders(page)).not.toContainText(IS_UP_TO_DATE);
+  });
+
+  test("keeps a completion when leaving before the folder list loads", async ({
+    page,
+  }) => {
+    await leave(page);
+    const listing = holdFolderListing();
+
+    try {
+      await page.goBack();
+      await listing.asked;
+      await finishTheScan();
+      await scanTold.promise;
+      await leave(page);
+    } finally {
+      listing.release();
+    }
+
+    await page.goBack();
+
+    await expect(folders(page)).toContainText(IS_UP_TO_DATE);
+  });
+
+  test("forgets a completion when the loaded list confirms its folder is gone", async ({
+    page,
+  }) => {
+    await leave(page);
+    const listing = holdFolderListing();
+    listed = [];
+
+    try {
+      await page.goBack();
+      await listing.asked;
+      await finishTheScan();
+      await scanTold.promise;
+    } finally {
+      listing.release();
+    }
+
+    await expect(folders(page)).toContainText("No folders linked.");
+    await leave(page);
+
+    await expect.poll(() => folderScans.list()).toEqual([]);
   });
 
   test("shows how it ended when it finishes after coming back", async ({

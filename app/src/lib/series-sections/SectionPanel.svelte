@@ -38,6 +38,7 @@
     shown,
     search,
     books,
+    justRead,
     usesStandIns,
     onMark,
     onPickedCount,
@@ -55,6 +56,7 @@
     shown: BooksShown;
     search: string;
     books: ListedBooks | undefined;
+    justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
@@ -113,6 +115,7 @@
   {#key section}
     <PickedCovers
       {tiles}
+      {justRead}
       label={SECTION_NAMES[section]()}
       isComplete={books.list.isComplete}
       onNearEnd={() => {

@@ -2229,6 +2229,22 @@
       }
     }
   ],
+  "series_book_just_read": "⟦Ĵûšţ ŕéáð····⟧",
+  "series_book_read_just_now": "⟦Ŕéáð ĵûšţ ñöŵ······⟧",
+  "series_book_read_just_now_pages": [
+    {
+      "declarations": [
+        "input pages",
+        "local pagesPlural = pages: plural",
+        "local formattedPages = pages: number"
+      ],
+      "selectors": ["pagesPlural"],
+      "match": {
+        "pagesPlural=one": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝé···············⟧",
+        "pagesPlural=other": "⟦Ŕéáð ĵûšţ ñöŵ · {formattedPages} þáĝéš················⟧"
+      }
+    }
+  ],
   "series_book_unread_pages": [
     {
       "declarations": [
@@ -2461,6 +2477,35 @@
   "series_detail_title": "⟦Ţíţļé··⟧",
   "series_detail_by": "⟦Ɓý·⟧",
   "series_detail_format": "⟦Ƒöŕɱáţ···⟧",
+  "series_detail_more_ranges": [
+    {
+      "declarations": [
+        "input ranges",
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{ranges}, þļûš {formattedCount} ɱöŕé ŕáñĝé·················⟧",
+        "countPlural=other": "⟦{ranges}, þļûš {formattedCount} ɱöŕé ŕáñĝéš··················⟧"
+      }
+    }
+  ],
+  "series_detail_missing_volumes": "⟦{missing} ñöţ íñ ţĥé ƒöļðéŕ···········⟧",
+  "series_detail_volumes_with_missing": "⟦{present} · {missing} ñöţ íñ ţĥé ƒöļðéŕ················⟧",
+  "series_detail_chapters_after_volume": [
+    {
+      "declarations": [
+        "input chapters",
+        "input volume",
+        "local formattedVolume = volume: number"
+      ],
+      "match": {
+        "*": "⟦{chapters}, áƒţéŕ Ṽöļûɱé {formattedVolume}·················⟧"
+      }
+    }
+  ],
   "series_detail_year": "⟦Ýéáŕ··⟧",
   "series_detail_from_folder_name": "⟦Ƒŕöɱ ţĥé ƒöļðéŕ ñáɱé········⟧",
   "series_detail_from_file_names": "⟦Ƒŕöɱ ţĥé ƒíļé ñáɱéš········⟧",

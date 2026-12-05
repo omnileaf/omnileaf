@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {
     SeriesCreator,
-    SeriesDetails,
+    SeriesDetailSources,
     SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -12,47 +12,45 @@
   import { roleName } from "./creator-role.ts";
   import CreatorNames from "./CreatorNames.svelte";
   import { creatorsByRole } from "./credits.ts";
+  import { detailedChapters, detailedVolumes } from "./detail-numbering.ts";
   import { type SourceLine, sourceLine } from "./detail-source.ts";
 
   let {
     overview,
     creators,
     usesStandIns,
-    sourced,
+    sources,
     hasOrderLineAbove,
     ref = $bindable(),
   }: {
     overview: SeriesOverview;
     creators: readonly SeriesCreator[];
     usesStandIns: boolean;
-    sourced?: SeriesDetails | undefined;
+    sources?: SeriesDetailSources | undefined;
     hasOrderLineAbove: boolean;
     ref?: HTMLElement | undefined;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const hasSourceIcons = $derived(
+  const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
   );
 
   const credits = $derived(creatorsByRole(creators));
-  const titleSource = $derived(
-    sourced === undefined
-      ? undefined
-      : sourceLine(sourced.title.source, sourced.title.edited !== null),
+  const titleSource = $derived(sourceLine(sources?.title));
+  const peopleSource = $derived(sourceLine(sources?.creators));
+  const yearSource = $derived(sourceLine(sources?.year));
+
+  const volumes = $derived(
+    isAndroidPhone
+      ? detailedVolumes(overview.numbering?.volumes, overview.missingVolumes)
+      : undefined,
   );
-  const peopleSource = $derived(
-    sourced === undefined
-      ? undefined
-      : sourceLine(
-          sourced.people.fromFile.length > 0 ? "files" : null,
-          sourced.people.edited !== null,
-        ),
-  );
-  const year = $derived(sourced?.year ?? null);
-  const yearSource = $derived(
-    year === null ? undefined : sourceLine(year.source, false),
+  const chapters = $derived(
+    isAndroidPhone
+      ? detailedChapters(overview.numbering?.looseChapters, overview.lastVolume)
+      : undefined,
   );
 
   const SOURCE_ICON_SIZE = 14;
@@ -68,11 +66,25 @@
   <span
     class="block text-caption text-muted android:max-medium:mbs-2xs android:max-medium:flex android:max-medium:items-center android:max-medium:gap-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
   >
-    {#if hasSourceIcons}
+    {#if isAndroidPhone}
       <Icon name={line.icon} size={SOURCE_ICON_SIZE} />
     {/if}
     {line.words}
   </span>
+{/snippet}
+
+{#snippet yearRow()}
+  {#if overview.year !== null}
+    <div class={ROW}>
+      <dt class={TERM}>{m.series_detail_year()}</dt>
+      <dd class={VALUE}>
+        {overview.year}
+        {#if yearSource !== undefined}
+          {@render source(yearSource)}
+        {/if}
+      </dd>
+    </div>
+  {/if}
 {/snippet}
 
 <div bind:this={ref} tabindex="-1" class="outline-none">
@@ -84,7 +96,7 @@
     </p>
   {/if}
   <dl
-    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small android:max-medium:flex android:max-medium:flex-col android:max-medium:gap-none"
+    class="grid grid-cols-details items-baseline gap-x-md gap-y-sm text-small android:max-medium:flex android:max-medium:flex-col android:max-medium:items-stretch android:max-medium:gap-none"
   >
     <div class={ROW}>
       <dt class={TERM}>{m.series_detail_title()}</dt>
@@ -95,6 +107,9 @@
         {/if}
       </dd>
     </div>
+    {#if isAndroidPhone}
+      {@render yearRow()}
+    {/if}
     {#each credits as { role, creators: people } (role)}
       <div class={ROW}>
         <dt class={TERM}>{roleName(role)}</dt>
@@ -106,15 +121,19 @@
         </dd>
       </div>
     {/each}
-    {#if year !== null}
+    {#if !isAndroidPhone}
+      {@render yearRow()}
+    {/if}
+    {#if volumes !== undefined}
       <div class={ROW}>
-        <dt class={TERM}>{m.series_detail_year()}</dt>
-        <dd class={VALUE}>
-          {year.fromFile}
-          {#if yearSource !== undefined}
-            {@render source(yearSource)}
-          {/if}
-        </dd>
+        <dt class={TERM}>{m.series_section_volumes()}</dt>
+        <dd class={["wrap-anywhere", VALUE]}>{volumes}</dd>
+      </div>
+    {/if}
+    {#if chapters !== undefined}
+      <div class={ROW}>
+        <dt class={TERM}>{m.series_section_chapters()}</dt>
+        <dd class={["wrap-anywhere", VALUE]}>{chapters}</dd>
       </div>
     {/if}
     {#if overview.format !== null}

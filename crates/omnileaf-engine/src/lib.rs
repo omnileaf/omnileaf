@@ -88,6 +88,7 @@ mod scan;
 mod scan_target;
 mod series_details;
 mod series_naming;
+mod series_numbering;
 mod series_overview;
 mod series_volume;
 mod side_borders;
@@ -146,7 +147,9 @@ pub use library_book::{
     SeriesBook, SeriesBookListing, SeriesBookPage,
 };
 pub use library_category::{CategoryId, CategoryRename, LibraryCategory, UndoableCategoryRename};
-pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};
+pub use library_changes::{
+    LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges, changes_folder_count_visibility,
+};
 pub use library_chapter_search::{ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource};
 pub use library_folder::{
     FolderCursor, FolderId, FolderKind, FolderPage, LibraryFolder, home_location,
@@ -211,9 +214,10 @@ pub use series_details::{
     DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
     SourcedLanguage, SourcedYear,
 };
+pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{
     CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
-    SeriesOverview, SeriesSection, VolumesRead,
+    SeriesDetailSource, SeriesDetailSources, SeriesOverview, SeriesSection, VolumesRead,
 };
 pub use series_volume::SeriesVolume;
 pub use skipped_types::SkippedType;

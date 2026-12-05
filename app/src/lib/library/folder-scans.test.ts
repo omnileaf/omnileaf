@@ -13,6 +13,7 @@ import {
   type Heard,
   type ScanId,
 } from "./folder-scans";
+import type { FolderList } from "./library-folders.svelte";
 import { Rescans } from "./rescans.svelte";
 
 type RescanStep = Extract<ScanTask, { kind: "rescanning" }>["step"];
@@ -111,12 +112,20 @@ class HeardStates implements FolderScanFollower {
   }
 }
 
-function rescansOf(...listed: LibraryFolder[]): Rescans {
+function listedFolders(...linked: LibraryFolder[]): FolderList {
+  return { kind: "loaded", home: undefined, linked };
+}
+
+function rescansFollowing(list: () => FolderList): Rescans {
   return new Rescans(
     () => new Promise(() => undefined),
     () => new Promise(() => undefined),
-    (id) => listed.find((folder) => folder.id === id),
+    list,
   );
+}
+
+function rescansOf(...listed: LibraryFolder[]): Rescans {
+  return rescansFollowing(() => listedFolders(...listed));
 }
 
 async function settled(): Promise<void> {
@@ -188,6 +197,7 @@ test("ends a rescan it showed once it ends, though its folder is gone from the l
   rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
 
   expect([rescans.status.kind, rescans.isBusy]).toEqual(["idle", false]);
+  expect(rescans.finishedShown).toEqual([1]);
 });
 
 test("shows a rescan of another folder than the one it showed", () => {
@@ -220,6 +230,59 @@ test("marks only the ended rescans it showed as shown", () => {
   rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
   rescans.follow(rescanOf(COMICS, 2, 3, READING));
 
+  expect(rescans.finishedShown).toEqual([1]);
+});
+
+test("shows the newer rescan state once its folder is listed", () => {
+  let list: FolderList = { kind: "loading" };
+  const rescans = rescansFollowing(() => list);
+  const older = rescanOf(COMICS, 1, 1, READING);
+  rescans.follow(rescanOf(COMICS, 1, 2, UP_TO_DATE));
+
+  rescans.follow(older);
+  rescans.heardAll([older]);
+  list = listedFolders(COMICS);
+  rescans.showPending();
+
+  expect(rescans.status.kind).toBe("finished");
+  expect(rescans.finishedShown).toEqual([1]);
+});
+
+test("keeps a completion when reading the folders fails", () => {
+  let list: FolderList = { kind: "loading" };
+  const rescans = rescansFollowing(() => list);
+  rescans.follow(rescanOf(COMICS, 1, 1, UP_TO_DATE));
+
+  list = { kind: "failed" };
+  rescans.showPending();
+
+  expect(rescans.finishedShown).toEqual([]);
+
+  list = listedFolders(COMICS);
+  rescans.showPending();
+
+  expect(rescans.status.kind).toBe("finished");
+});
+
+test("drops pending progress once a replacement no longer has the scan", () => {
+  let list: FolderList = { kind: "loading" };
+  const rescans = rescansFollowing(() => list);
+  rescans.follow(rescanOf(COMICS, 1, 1, READING));
+
+  rescans.heardAll([]);
+  list = listedFolders(COMICS);
+  rescans.showPending();
+
+  expect(rescans.status.kind).toBe("idle");
+});
+
+test("acknowledges a superseded completion for a known folder", () => {
+  const rescans = rescansOf(COMICS, MANGA);
+  rescans.follow(rescanOf(MANGA, 2, 2, READING));
+
+  rescans.follow(rescanOf(COMICS, 1, 3, UP_TO_DATE));
+
+  expect(rescans.status).toMatchObject({ kind: "reading", folder: MANGA });
   expect(rescans.finishedShown).toEqual([1]);
 });
 

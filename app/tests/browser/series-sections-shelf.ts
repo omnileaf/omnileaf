@@ -1,3 +1,5 @@
+import { numberingSummary } from "../../src/lib/sample-library/sample-numbers.ts";
+
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND } from "./fixtures.ts";
 import {
@@ -161,6 +163,15 @@ export class SectionShelf {
     return volumes.length === 0 ? null : Math.max(...volumes);
   }
 
+  finishReading(id: string): boolean {
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book === undefined || book.reading.state === "read") {
+      return false;
+    }
+    book.reading = { state: "read" };
+    return true;
+  }
+
   backend(): FakeBackend {
     return {
       ...DEFAULT_BACKEND,
@@ -190,6 +201,7 @@ export class SectionShelf {
           sections: this.#sections(),
           volumesRead: this.#volumesRead(),
           missingVolumes: [...this.#missing],
+          numbering: numberingSummary(this.#books),
           lastVolume: this.#lastVolume(),
         };
       },

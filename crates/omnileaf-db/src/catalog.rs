@@ -111,7 +111,9 @@ pub use root::{
     add_root, relocate_root, remove_root,
 };
 pub use root_availability::{mark_root_available, mark_root_unavailable, show_root_while_missing};
-pub use root_files::{StoredFile, remove_book_files, root_book_count, root_files};
+pub use root_files::{
+    StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
+};
 pub use root_share::{remember_root_share, root_share};
 pub use scanned_book::{BookFile, ScannedBook, record_moved_books, record_scanned_books};
 pub use search_text::SearchText;

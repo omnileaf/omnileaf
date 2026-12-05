@@ -1,9 +1,9 @@
 <script lang="ts">
   import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { goto, invalidate } from "$app/navigation";
+  import { afterNavigate, goto, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
   import {
@@ -13,7 +13,7 @@
     type ReadMark,
     type SeriesBook,
     type SeriesBookListing,
-    type SeriesDetails,
+    type SeriesDetailSources,
     type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
@@ -63,6 +63,10 @@
     countedByVolumes,
     SERIES_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
+  import {
+    finishedReading,
+    type FinishedReading,
+  } from "#lib/reader/finished-reading.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -82,6 +86,7 @@
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
+  import { legacyDetailSources } from "#lib/series/detail-source.ts";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
@@ -247,7 +252,16 @@
     listedBooks.startAgain();
   }
 
-  let sourcedDetails: SeriesDetails | undefined = $state();
+  let legacySources = $state.raw<{
+    overview: SeriesOverview;
+    sources: SeriesDetailSources;
+  }>();
+  const detailSources = $derived(
+    found?.overview.detailSources ??
+      (legacySources !== undefined && legacySources.overview === found?.overview
+        ? legacySources.sources
+        : undefined),
+  );
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
@@ -277,21 +291,61 @@
     readAgain();
   }
 
-  async function readSourcedDetails(id: SeriesOverview["id"]): Promise<void> {
-    const read = await commands.seriesDetails(id);
-    sourcedDetails = read.status === "ok" ? read.data : undefined;
-  }
-
   function readAgain(): void {
     void invalidate(SERIES_OVERVIEW);
     void books?.load();
   }
+
+  let finished = $state<FinishedReading>();
+  let justRead = $state<SeriesBook["id"]>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      justRead = undefined;
+      finished = finishedReading.get(complete);
+      finishedReading.delete(complete);
+    }
+  });
+
+  $effect(() => {
+    const reading = finished;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
+    }
+    let isHere = true;
+    void reading.reported.then((saved) => {
+      if (isHere && saved && finished === reading) {
+        justRead = reading.book;
+        readAgain();
+      }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
 
   const bookCommands = seriesBookCommands({
     listName: () => `series ${data.id}`,
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked, mark, before) => {
+      const book = finished?.book;
+      if (book === undefined || !picked.includes(book)) {
+        return;
+      }
+      const prior =
+        before?.kind === "loaded"
+          ? before.items.find(({ id }) => id === book)
+          : undefined;
+      const wasRead =
+        prior === undefined
+          ? justRead === book
+          : prior.reading.state === "read";
+      if (wasRead !== (mark === "read")) {
+        finished = undefined;
+        justRead = undefined;
+      }
+    },
   });
 
   function findFolder(): void {
@@ -375,13 +429,27 @@
   });
 
   $effect(() => {
-    const id = foundId;
-    if (id === undefined) {
+    const current = found?.overview;
+    if (current === undefined || current.detailSources !== undefined) {
       return;
     }
-    untrack(() => {
-      void readSourcedDetails(id);
-    });
+    let isHere = true;
+    void commands.seriesDetails(current.id).then(
+      (read) => {
+        if (isHere && read.status === "ok") {
+          legacySources = {
+            overview: current,
+            sources: legacyDetailSources(current, read.data),
+          };
+        }
+      },
+      (cause: unknown) => {
+        console.warn("Could not load series metadata sources.", cause);
+      },
+    );
+    return () => {
+      isHere = false;
+    };
   });
 
   $effect(() => {
@@ -581,7 +649,7 @@
       <SeriesAbout
         bind:heading
         {overview}
-        details={sourcedDetails}
+        sources={detailSources}
         {cover}
         {coverUrl}
         isWide={isWide.current}
@@ -593,7 +661,7 @@
             keepsEdits: keepsDetailEdits,
             usesStandIns: screenshotMode.isOn,
           },
-          editDetails,
+          editDetailsFromMenu,
         )}
         underHead={isAndroidPhone
           ? overview.bookCount > 0
@@ -624,6 +692,7 @@
               listing={listed}
               onListing={choose}
               {books}
+              {justRead}
               usesStandIns={screenshotMode.isOn}
               onMark={bookCommands.markWithUndo}
               onPickedCount={(count: number | undefined) => {
@@ -636,6 +705,7 @@
                 {:else if books?.list.kind === "loaded"}
                   <SeriesBooks
                     books={loadedBooks}
+                    {justRead}
                     {sections}
                     seriesTitle={overview.title}
                     heading={isAndroidPhone && isChaptersOnly(sections)

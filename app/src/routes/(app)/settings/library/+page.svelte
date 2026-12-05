@@ -6,6 +6,7 @@
     type AdultContent,
     type AdultTreatment,
     commands,
+    events,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
@@ -18,6 +19,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     FLUSH_FOOTER,
@@ -39,6 +41,75 @@
   const scheduledRescans = getScheduledRescansSetting();
   const android = androidListLook();
 
+  let folderCountVisibility = $state(0);
+  let countPolicy = $state<AdultContent>();
+  let listensForVisibility = $state(false);
+  let latestPolicyRead = 0;
+
+  async function readAdultContent(): ReturnType<
+    typeof commands.libraryAdultContent
+  > {
+    const read = ++latestPolicyRead;
+    const result = await commands.libraryAdultContent();
+    if (read === latestPolicyRead) {
+      countPolicy = result.status === "ok" ? result.data : undefined;
+    }
+    return result;
+  }
+
+  function scanImpact(): "folder" | "library" {
+    return countPolicy === undefined ||
+      (countPolicy.countsAgeRatings &&
+        (screenshotMode.isOn || countPolicy.treatment === "hide"))
+      ? "library"
+      : "folder";
+  }
+
+  const visibleFolderCounts = $derived(
+    listensForVisibility
+      ? {
+          isScreenshotMode: screenshotMode.isOn,
+          visibility: folderCountVisibility,
+          ready: screenshotMode.engineReady,
+          scanImpact,
+          count: commands.libraryFolderVisibleBookCount,
+        }
+      : undefined,
+  );
+
+  onMount(() => {
+    if (data.appInfo.platform !== "android") {
+      return;
+    }
+    let active = true;
+    const listening = events.folderCountVisibilityChanged
+      .listen(() => {
+        if (active) {
+          folderCountVisibility += 1;
+          readAdultContent().catch(reportFailure);
+        }
+      })
+      .then(
+        (stop) => {
+          if (active) {
+            listensForVisibility = true;
+          }
+          return stop;
+        },
+        (error: unknown) => {
+          reportFailure(error);
+          return undefined;
+        },
+      );
+
+    return () => {
+      active = false;
+      void listening.then((stop) => {
+        stop?.();
+      });
+    };
+  });
+
   const TREATMENT_LABELS = {
     show: m.adult_content_show,
     blur: m.adult_content_blur,
@@ -47,7 +118,7 @@
 
   const adultContent = new StoredChoice<AdultContent>(
     {
-      read: () => commands.libraryAdultContent(),
+      read: readAdultContent,
       store: libraryReturn.forgettingOnAdultContentChange(
         (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
       ),
@@ -74,6 +145,7 @@
       commands.removeLibraryFolder,
     )}
     countFolderBooks={commands.libraryFolderBookCount}
+    {visibleFolderCounts}
     addFolder={addFolderKeepingResult}
     rescanFolder={rescanFolderKeepingResult}
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}

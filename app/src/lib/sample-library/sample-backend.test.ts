@@ -214,6 +214,35 @@ test("says the library changed when screenshot mode turns on or off, and not whe
   ]).toEqual([0, 2]);
 });
 
+test("counts the books of each sample folder after reconnecting and removing a book", async () => {
+  const { backend, emitted } = backendFor("missing=folder");
+  const { folders } = await backend.libraryFolders(null);
+  const linked = folders.filter((folder) => folder.kind === "linked");
+  const reconnected = linked.find((folder) => folder.name === "Comics");
+  const primary = linked.find((folder) => folder.name !== "Comics");
+  if (primary === undefined || reconnected === undefined) {
+    throw new Error("expected both sample folders");
+  }
+  const total = await backend.libraryFolderBookCount(primary.id);
+  await backend.relocateLibraryFolder(reconnected.id);
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(102);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+
+  await backend.removeFromLibrary(
+    [{ kind: "book", id: sampleBookId(3, 1) }],
+    false,
+  );
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(101);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+  expect(emitted).toContain("folder-count-visibility-changed");
+});
+
 test("shows an empty library when asked for one", async () => {
   const { backend } = backendFor("library=empty");
 
@@ -459,6 +488,53 @@ test("sums up each series by its year, the books in each section, the volumes it
     [2008, [{ section: "volumes", bookCount: 8, readCount: 2 }], [], 8],
     [2015, [{ section: "chapters", bookCount: 154, readCount: 147 }], [], null],
   ]);
+});
+
+test("keeps demo provenance with the values it displays after a source-only edit", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await backend.seriesOverview(id);
+  expect(before).toMatchObject({
+    detailSources: { title: "folderName", year: "files", creators: "files" },
+  });
+
+  await backend.editSeriesDetails(id, {
+    title: before.title,
+    people: before.creators.map(({ name, role }) => ({ name, role })),
+    tags: null,
+    summary: null,
+    isMarkedAdult: false,
+  });
+
+  expect(await backend.seriesOverview(id)).toMatchObject({
+    title: before.title,
+    year: before.year,
+    creators: before.creators,
+    detailSources: { title: "edited", year: "files", creators: "edited" },
+  });
+});
+
+test("includes the held ranges in the same overview that names missing volumes", async () => {
+  const { backend } = backendFor();
+
+  await expect(
+    backend.seriesOverview(sampleSeriesId(4)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [{ first: 1, last: 8 }], moreRanges: 0 },
+      looseChapters: { ranges: [], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+  await expect(
+    backend.seriesOverview(sampleSeriesId(11)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [], moreRanges: 0 },
+      looseChapters: { ranges: [{ first: 1, last: 154 }], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
 });
 
 test("lists each series book with its own cover, and none for a book whose file is missing", async () => {
@@ -2596,7 +2672,7 @@ test("brings removed books back with their reading when the folder is added agai
   expect(await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter)).toBe(21);
 });
 
-test("wakes library changes when it removes", async () => {
+test("wakes library and folder count changes when it removes a book", async () => {
   const { backend, emitted } = backendFor();
 
   await backend.removeFromLibrary(
@@ -2604,7 +2680,10 @@ test("wakes library changes when it removes", async () => {
     false,
   );
 
-  expect(emitted).toEqual(["library-changed"]);
+  expect(emitted).toEqual([
+    "library-changed",
+    "folder-count-visibility-changed",
+  ]);
 });
 
 test("keeps the art of the books after a removed one where it was", async () => {

@@ -13,6 +13,7 @@ export interface SampleNumbering {
   readonly section: BookSection | null;
 }
 
+const DISPLAYED_RANGES = 12;
 const FILED_CHAPTER_TITLE = /^Volume (?<volume>\d+) · Chapter (?<chapter>\d+)/u;
 const NUMBERED_TITLE = /^(?<marker>Volume|Chapter) (?<number>\d+)/u;
 const SECTION_OF_KIND = {
@@ -136,41 +137,86 @@ export function volumesReadOf(
   return volumes === 0 ? null : { volumes, read };
 }
 
+type BookNumbers = Pick<SampleNumbering, "kind" | "numbers" | "volume">;
+
+function volumesHeld(books: readonly BookNumbers[]): NumberRange[] {
+  return books.flatMap(({ kind, numbers, volume }) => {
+    if (kind === "volume" && numbers !== null) {
+      return [numbers];
+    }
+    return kind === "chapter" && volume !== null
+      ? [{ first: volume, last: volume }]
+      : [];
+  });
+}
+
+function summarizedRanges(ranges: NumberRange[]) {
+  ranges.sort((first, next) => first.first - next.first);
+  const merged: NumberRange[] = [];
+  for (const next of ranges) {
+    const last = merged.at(-1);
+    if (
+      last !== undefined &&
+      (next.first <= last.last ||
+        (Number.isInteger(last.last) && next.first === last.last + 1))
+    ) {
+      merged[merged.length - 1] = {
+        first: last.first,
+        last: Math.max(last.last, next.last),
+      };
+    } else {
+      merged.push(next);
+    }
+  }
+  return {
+    ranges: merged.slice(0, DISPLAYED_RANGES),
+    moreRanges: Math.max(0, merged.length - DISPLAYED_RANGES),
+  };
+}
+
+export function numberingSummary(books: readonly BookNumbers[]) {
+  return {
+    volumes: summarizedRanges(volumesHeld(books)),
+    looseChapters: summarizedRanges(
+      books.flatMap(({ kind, volume, numbers }) =>
+        kind === "chapter" && volume === null && numbers !== null
+          ? [numbers]
+          : [],
+      ),
+    ),
+  };
+}
+
 export function missingVolumes(
   books: readonly SampleNumbering[],
 ): NumberRange[] {
-  const present = new Set(
-    books.flatMap((book) =>
-      book.kind === "volume" && book.numbers !== null
-        ? [book.numbers.first]
-        : book.volume === null
-          ? []
-          : [book.volume],
-    ),
+  const volumes = volumesHeld(books).sort((a, b) => a.first - b.first);
+  const highest = volumes.reduce(
+    (last, range) => Math.max(last, Math.floor(range.last)),
+    0,
   );
-  const highest = Math.max(0, ...present);
+  let next = volumes[0]?.first === 0 ? 0 : 1;
   const missing: NumberRange[] = [];
-  for (let volume = present.has(0) ? 0 : 1; volume <= highest; volume += 1) {
-    if (present.has(volume)) {
+  for (const range of volumes) {
+    const first = Math.ceil(range.first);
+    const last = Math.floor(range.last);
+    if (first > last) {
       continue;
     }
-    const run = missing.at(-1);
-    if (run?.last === volume - 1) {
-      missing[missing.length - 1] = { first: run.first, last: volume };
-    } else {
-      missing.push({ first: volume, last: volume });
+    if (first > next) {
+      missing.push({ first: next, last: first - 1 });
     }
+    next = Math.max(next, last + 1);
+  }
+  if (next <= highest) {
+    missing.push({ first: next, last: highest });
   }
   return missing;
 }
 
 export function lastVolume(books: readonly SampleNumbering[]): number | null {
-  const volumes = books.flatMap((book) =>
-    book.kind === "volume" && book.numbers !== null
-      ? [book.numbers.last]
-      : book.volume === null
-        ? []
-        : [book.volume],
+  return volumesHeld(books).reduce<number | null>(
+    (last, range) => (last === null ? range.last : Math.max(last, range.last)),
+    null,
   );
-  return volumes.length === 0 ? null : Math.max(...volumes);
 }

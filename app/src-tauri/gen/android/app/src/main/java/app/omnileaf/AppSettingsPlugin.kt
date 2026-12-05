@@ -1,13 +1,16 @@
 package app.omnileaf
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import app.tauri.plugin.PluginManager
 
@@ -30,6 +33,18 @@ class AppSettingsPlugin(
         show(invoke) { Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
     }
 
+    @Command
+    fun readScreenReader(invoke: Invoke) {
+        val accessibility: AccessibilityManager? = PluginManager.activity?.getSystemService(AccessibilityManager::class.java)
+        val status =
+            screenReaderStatus(accessibility?.isTouchExplorationEnabled) {
+                val spokenServices: List<AccessibilityServiceInfo>? =
+                    accessibility?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN)
+                !spokenServices.isNullOrEmpty()
+            }
+        invoke.resolve(status)
+    }
+
     private fun show(
         invoke: Invoke,
         settingsFor: (Activity) -> Intent,
@@ -43,4 +58,12 @@ class AppSettingsPlugin(
             invoke.reject("no settings app can show ${settings.action}: ${missing.message}")
         }
     }
+}
+
+internal fun screenReaderStatus(
+    touchExplorationEnabled: Boolean?,
+    hasSpokenFeedback: () -> Boolean,
+): JSObject {
+    val running = touchExplorationEnabled == true || (touchExplorationEnabled == false && hasSpokenFeedback())
+    return JSObject().put("running", running)
 }

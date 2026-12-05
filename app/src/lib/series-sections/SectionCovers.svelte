@@ -20,6 +20,7 @@
 
   let {
     tiles,
+    justRead,
     label,
     isComplete,
     onNearEnd,
@@ -28,6 +29,7 @@
     selection,
   }: {
     tiles: readonly SectionTile[];
+    justRead?: SeriesBook["id"] | undefined;
     label: string;
     isComplete: boolean;
     onNearEnd: () => void;
@@ -60,6 +62,9 @@
   {#if tile.kind === "book"}
     <SectionCover
       book={tile.book}
+      isJustRead={isAndroidPhone &&
+        tile.book.id === justRead &&
+        tile.book.reading.state === "read"}
       cover={shownCover(tile.book)}
       {look}
       {selection}

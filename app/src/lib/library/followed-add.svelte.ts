@@ -36,11 +36,11 @@ export class FollowedAdd implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
-    if (
-      state.task.kind !== "adding" ||
-      state.task.startedBy !== "page" ||
-      !this.#shown.takes(state)
-    ) {
+    if (state.task.kind !== "adding" || state.task.startedBy !== "page") {
+      return;
+    }
+    this.#shown.markFinishedShown(state);
+    if (!this.#shown.takes(state)) {
       return;
     }
     if (this.latest === undefined || state.scan > this.latest) {

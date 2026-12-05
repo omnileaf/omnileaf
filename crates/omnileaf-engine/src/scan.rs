@@ -1,11 +1,16 @@
-use std::{collections::BTreeSet, io, path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashSet},
+    io,
+    path::PathBuf,
+    sync::Arc,
+};
 
 use omnileaf_db::{
     catalog::{ScannedBook, record_scanned_books},
     store::Store,
 };
 use omnileaf_formats::Storage;
-use omnileaf_sync_proto::SeriesId;
+use omnileaf_sync_proto::{Fingerprint, SeriesId};
 use serde::Serialize;
 use specta::Type;
 use tokio::{sync::watch, task::spawn_blocking};
@@ -45,7 +50,7 @@ pub struct FolderScan {
 #[derive(Default)]
 struct Tally {
     scanned: u32,
-    books: u32,
+    books: HashSet<Fingerprint>,
     unread: UnreadBooks,
     series: BTreeSet<SeriesId>,
 }
@@ -99,7 +104,7 @@ pub(crate) async fn scan(
     Ok(FolderScan {
         name: folder_name(&target.folder),
         series: saturating_u32(tally.series.len()),
-        books: tally.books,
+        books: saturating_u32(tally.books.len()),
         unreadable_books: tally.unread.unreadable,
         unsupported_books: tally.unread.unsupported,
         unreadable_folders: saturating_u32(layout.unreadable_folders.len()),
@@ -142,7 +147,7 @@ impl Tally {
             self.scanned = self.scanned.saturating_add(1);
             match book {
                 Ok(book) => {
-                    self.books = self.books.saturating_add(1);
+                    self.books.insert(book.fingerprint);
                     found.push(book);
                 }
                 Err(unread) => self.unread.count(&unread),
