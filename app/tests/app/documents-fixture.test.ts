@@ -27,9 +27,10 @@ const EXISTING = [
   "Sample Library moved away",
   "Omnileaf Home Test",
 ];
+const SETTLE_MS = 50;
 const SENTINEL = "existing library";
 const { deviceCommand, hooks } = vi.hoisted(() => ({
-  deviceCommand: vi.fn<(args: readonly string[]) => void>(),
+  deviceCommand: vi.fn<(args: readonly string[]) => void | Promise<void>>(),
   hooks: {
     beforeAll: [] as Array<() => Promise<void>>,
     afterAll: [] as Array<() => Promise<void>>,
@@ -45,7 +46,7 @@ vi.mock("vitest", async (importOriginal) => ({
 vi.mock("./app-session.ts", () => ({
   FINISHED_SCAN_REPORT: "scan report",
   mainNavigationLink: () => "link",
-  openLibraryPage: () => new Promise<void>(() => {}),
+  openLibraryPage: () => Promise.reject(new Error("the library never opened")),
 }));
 
 vi.mock("node:child_process", () => ({
@@ -55,13 +56,20 @@ vi.mock("node:child_process", () => ({
     _options: unknown,
     callback: (error: Error | null, output?: { stdout: string }) => void,
   ) => {
-    try {
-      if (program !== "adb") throw new Error(`unexpected command: ${program}`);
-      deviceCommand(args);
-      callback(null, { stdout: "" });
-    } catch (error) {
-      callback(error instanceof Error ? error : new Error(String(error)));
-    }
+    Promise.resolve()
+      .then(() => {
+        if (program !== "adb")
+          throw new Error(`unexpected command: ${program}`);
+        return deviceCommand(args);
+      })
+      .then(
+        () => {
+          callback(null, { stdout: "" });
+        },
+        (error: unknown) => {
+          callback(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
   },
 }));
 
@@ -207,18 +215,45 @@ test("cleans up a partially pushed sample before the test runs", async () => {
   expectOnlyExistingLibraries();
 });
 
-test("a setup that never finishes still has its fixture removed by the after hook", async () => {
+test("a setup that fails once its folder exists still has the folder removed by the after hook", async () => {
   useSampleLibraryFromFiles(vi.fn<() => Session>());
   const [setup] = hooks.beforeAll;
   const [teardown] = hooks.afterAll;
 
-  void setup?.();
+  await expect(setup?.()).rejects.toThrow("the library never opened");
+  await teardown?.();
+
+  expectOnlyExistingLibraries();
+});
+
+test("a push that finishes after the setup timed out leaves no folder behind", async () => {
+  let finishPush = (): void => {};
+  deviceCommand.mockImplementation((args) => {
+    if (args[0] !== "push") {
+      simulateDevice(args);
+      return undefined;
+    }
+    return new Promise<void>((resolve) => {
+      finishPush = () => {
+        simulateDevice(args);
+        resolve();
+      };
+    });
+  });
+  useSampleLibraryFromFiles(vi.fn<() => Session>());
+  const [setup] = hooks.beforeAll;
+  const [teardown] = hooks.afterAll;
+  const settled = setup?.().catch(() => undefined);
   await vi.waitFor(() => {
     expect(deviceCommand).toHaveBeenCalledWith(
       expect.arrayContaining(["push"]),
     );
   });
-  await teardown?.();
+
+  const removed = teardown?.();
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  finishPush();
+  await Promise.all([settled, removed]);
 
   expectOnlyExistingLibraries();
 });

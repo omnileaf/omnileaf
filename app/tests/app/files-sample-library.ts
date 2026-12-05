@@ -95,12 +95,17 @@ export async function withSampleLibraryOnDevice(
 
 export function useSampleLibraryFromFiles(appSession: () => Session): void {
   let documents: DocumentsFixture | undefined;
-  beforeAll(async () => {
-    documents = await createDocumentsFixture("Omnileaf E2E");
-    const sample = await fillSampleLibrary(documents);
-    await addSampleLibraryFromFiles(appSession(), sample);
+  let setup: Promise<void> | undefined;
+  beforeAll(() => {
+    setup = (async () => {
+      documents = await createDocumentsFixture("Omnileaf E2E");
+      const sample = await fillSampleLibrary(documents);
+      await addSampleLibraryFromFiles(appSession(), sample);
+    })();
+    return setup;
   }, SETUP_TIMEOUT_MS);
   afterAll(async () => {
+    await setup?.catch(() => undefined);
     await documents?.remove();
   });
 }
