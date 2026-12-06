@@ -497,6 +497,24 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     expect(toggle.width).toBe(toggle.height);
   });
 
+  test("words the iPhone's quick settings in 17-point type at weight 510, as its toolbar items are", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const direction = quickSettings(page).getByRole("button", {
+      name: /^Left to right/,
+    });
+
+    await expect(direction).toHaveCSS("font-size", "17px");
+    await expect(direction).toHaveCSS("font-weight", "510");
+  });
+
   test("lets a tap beside or between the iPhone's bottom capsules reach the page", async ({
     page,
     platform,
