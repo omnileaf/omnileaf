@@ -12,6 +12,7 @@ import {
   test,
   tokenColour,
   viewportOf,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -30,6 +31,7 @@ const IOS_BAR_BUTTON_PX = 44;
 const ANDROID_TARGET_PX = 48;
 const ANDROID_BUTTON_PX = 40;
 const ANDROID_ICON_PX = 24;
+const BOOK_LINE_GAP_PX = 2;
 const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
@@ -266,6 +268,28 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       await page.touchscreen.tap(box.x - padding + 1, box.y + box.height / 2);
       await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
     }
+  });
+
+  test("sets Android's ▾ 2px after the book's name and 2px before its page, as Jump to a book's board does", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
+    const name = await boxOf(title.getByText(BOOK_TITLE, { exact: true }));
+    const chevron = await boxOf(title.locator('[data-icon="chevron-down"]'));
+    const count = await boxOf(title.getByText(`· ${FIRST_PAGE}`));
+
+    expect(chevron.x - (name.x + name.width)).toBeCloseTo(BOOK_LINE_GAP_PX, 1);
+    expect(count.x - (chevron.x + chevron.width)).toBeCloseTo(
+      BOOK_LINE_GAP_PX,
+      1,
+    );
   });
 
   test("floats the iPhone's title between the back circle and one glass capsule of actions", async ({
@@ -1081,6 +1105,72 @@ test.describe(
           (element) => element.scrollWidth <= element.clientWidth,
         ),
       ).toBe(true);
+    });
+  },
+);
+
+test.describe(
+  "Android's top app bar for a long book name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    async function bookLineAt(page: Page, scale: number) {
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      await zoomTextLikeAndroid(page, scale);
+      const title = topBar(page).getByRole("button", {
+        name: /Jump to a book/,
+      });
+      const count = title.getByText(`· ${FIRST_PAGE}`);
+      await expect(count).toBeVisible();
+      const cut = (element: Element) =>
+        element.scrollWidth > element.clientWidth;
+      const line = await boxOf(count);
+      const button = await boxOf(title);
+      return {
+        isNameCut: await title
+          .getByText(LONG_BOOK_TITLE, { exact: true })
+          .evaluate(cut),
+        isCountCut: await count.evaluate(cut),
+        overrun: line.x + line.width - (button.x + button.width),
+      };
+    }
+
+    test("shortens a long book name first and keeps the page whole", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      const drawn = await bookLineAt(page, 1);
+
+      expect(drawn).toMatchObject({ isNameCut: true, isCountCut: false });
+      expect(drawn.overrun).toBeLessThanOrEqual(0);
+    });
+
+    test("keeps the book line inside its button at the largest text, the name shortened", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      const drawn = await bookLineAt(page, LARGEST_TEXT_SCALE);
+
+      expect(drawn.isNameCut).toBe(true);
+      expect(drawn.overrun).toBeLessThanOrEqual(0);
     });
   },
 );

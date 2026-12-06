@@ -30,7 +30,7 @@ const ANDROID_PHONE_LOOK: JumpTriggerLook = {
     "truncate text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   book: "flex items-center overflow-hidden text-native-tab leading-native-tab font-native-tab tracking-native-tab text-muted max-inline-full",
   bookName: "truncate text-foreground",
-  page: "ps-xs",
+  page: "ps-2xs",
   chevron: "block-lg inline-lg shrink-0",
   hasKitChevron: true,
 };
