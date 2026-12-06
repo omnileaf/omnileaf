@@ -8,6 +8,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
+  import { keepsToastsAboveActions } from "#lib/notices/toast-room.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
 
@@ -35,6 +36,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
+    {@attach keepsToastsAboveActions}
     {@attach resolveFirstStyle}
     {@attach closesOnBack}
     class={cn(

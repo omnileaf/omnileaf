@@ -34,8 +34,10 @@
     windows: "bottom",
   } as const satisfies Record<Platform, Edge>;
 
-  const SHARED_PHONE_BOTTOM = `calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md))`;
-  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), var(${SHEET_FOOT_TOAST_ROOM}, 0px), var(--spacing-safe-bottom))`;
+  const SHEET_FOOT = `var(${SHEET_FOOT_TOAST_ROOM}, 0px)`;
+  const SHARED_PHONE_BOTTOM = `calc(max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), ${SHEET_FOOT}) + var(--spacing-md))`;
+  const CORNER_BOTTOM = `max(var(--spacing-page-bottom), calc(${SHEET_FOOT} + var(--spacing-md)))`;
+  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
   const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
@@ -63,16 +65,21 @@
     bottom?: string;
   } = $props();
 
+  const clearOfSheet = $derived(
+    bottom === undefined
+      ? undefined
+      : `max(${bottom}, calc(${SHEET_FOOT} + var(--spacing-md)))`,
+  );
   const phoneOffset = $derived({
     left: 0,
     right: 0,
     top: top ?? `calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top))`,
-    bottom: bottom ?? PHONE_BOTTOM[platform],
+    bottom: clearOfSheet ?? PHONE_BOTTOM[platform],
   });
   const cornerOffset = $derived({
     left: "var(--spacing-notice-end)",
     right: "var(--spacing-notice-end)",
-    bottom: bottom ?? "var(--spacing-page-bottom)",
+    bottom: clearOfSheet ?? CORNER_BOTTOM,
   });
 
   setUndoShortcut(untrack(() => undoShortcutOn(platform)));

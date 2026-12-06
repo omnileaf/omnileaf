@@ -2,22 +2,42 @@
   import { Dialog } from "bits-ui";
 
   import { DrawerContent, SheetBar } from "#lib/components/ui/drawer/index.ts";
+  import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+  } from "#lib/components/ui/dropdown-menu/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
 
   import type { Notices } from "./notices";
-  import { keepsToastsClear, SHEET_FOOT_TOAST_ROOM } from "./toast-room";
   import Toasts from "./Toasts.svelte";
+
+  const MENU_ITEMS = ["Newest first", "Oldest first", "Title"];
 
   let {
     notices,
     platform,
+    isMenuOpen = false,
     onDismiss,
   }: {
     notices: Notices;
     platform: Platform;
+    isMenuOpen?: boolean;
     onDismiss: () => void;
   } = $props();
 </script>
+
+{#snippet menu()}
+  <DropdownMenu open={isMenuOpen}>
+    <DropdownMenuTrigger>Order</DropdownMenuTrigger>
+    <DropdownMenuContent aria-label="Order">
+      {#each MENU_ITEMS as item (item)}
+        <DropdownMenuItem>{item}</DropdownMenuItem>
+      {/each}
+    </DropdownMenuContent>
+  </DropdownMenu>
+{/snippet}
 
 <div class="fixed inset-x-none inset-be-none z-notice">
   <Toasts {notices} {platform} theme="light" />
@@ -32,10 +52,12 @@
         isActionPrimary
         onClose={onDismiss}
       />
+      {@render menu()}
     {/if}
-    <p class="flex-1">Sample content</p>
+    <p class="flex-1 text-title">Sample content under the notice</p>
     {#if platform === "android"}
-      <div {@attach keepsToastsClear(SHEET_FOOT_TOAST_ROOM, "bottom")}>
+      {@render menu()}
+      <div>
         <button type="button">Done</button>
       </div>
     {/if}

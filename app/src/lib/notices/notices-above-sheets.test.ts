@@ -14,6 +14,8 @@ import { Notices } from "./notices";
 
 const PHONE = { width: 390, height: 844 };
 const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
+const EDGE_INSET_PX = 2;
+const LEAST_GLASS_FILL = 0.8;
 
 beforeEach(async () => {
   await page.viewport(PHONE.width, PHONE.height);
@@ -25,12 +27,17 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function noticeOverSheet(platform: Platform) {
+async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
   followCorePlatform(platform);
   const notices = new Notices(undefined, "toasts", false);
   const onDismiss = vi.fn();
   const undone = vi.fn();
-  await render(NoticeOverSheetHarness, { notices, platform, onDismiss });
+  await render(NoticeOverSheetHarness, {
+    notices,
+    platform,
+    isMenuOpen,
+    onDismiss,
+  });
   await expect
     .element(page.getByRole("dialog", { name: "Sample sheet" }))
     .toBeVisible();
@@ -51,9 +58,20 @@ async function noticeOverSheet(platform: Platform) {
 }
 
 function isUncovered(element: Element): boolean {
-  const { left, top, width, height } = element.getBoundingClientRect();
-  const found = document.elementFromPoint(left + width / 2, top + height / 2);
-  return found !== null && element.contains(found);
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  const middleX = (left + right) / 2;
+  const middleY = (top + bottom) / 2;
+  const points = [
+    [middleX, middleY],
+    [middleX, top + EDGE_INSET_PX],
+    [middleX, bottom - EDGE_INSET_PX],
+    [left + EDGE_INSET_PX, middleY],
+    [right - EDGE_INSET_PX, middleY],
+  ] as const;
+  return points.every(([x, y]) => {
+    const found = document.elementFromPoint(x, y);
+    return found !== null && element.contains(found);
+  });
 }
 
 function overlaps(one: Element, other: Element): boolean {
@@ -64,12 +82,22 @@ function overlaps(one: Element, other: Element): boolean {
   );
 }
 
-test("draws the notice layer above the sheet layer", () => {
-  const style = getComputedStyle(document.documentElement);
-  expect(Number(style.getPropertyValue("--z-index-notice"))).toBeGreaterThan(
-    Number(style.getPropertyValue("--z-index-dialog")),
+function cutsOffBackdrop(element: Element): boolean {
+  const style = getComputedStyle(element);
+  return (
+    style.filter !== "none" ||
+    Number(style.opacity) < 1 ||
+    style.maskImage !== "none" ||
+    style.clipPath !== "none" ||
+    style.mixBlendMode !== "normal" ||
+    /filter|opacity|mask|clip-path/u.test(style.willChange)
   );
-});
+}
+
+function alphaOf(colour: string): number {
+  const alpha = /rgba\([^)]*,\s*([\d.]+)\)/u.exec(colour)?.[1];
+  return alpha === undefined ? 1 : Number(alpha);
+}
 
 test.each(PHONES)(
   "draws a notice above an open sheet on %s, where a tap reaches it",
@@ -106,3 +134,41 @@ test.each(PHONES)(
       .toBeVisible();
   },
 );
+
+test.each(PHONES)(
+  "draws a menu opened in a sheet above a notice on %s",
+  async (platform) => {
+    const { notice } = await noticeOverSheet(platform, true);
+    const menu = page.getByRole("menu", { name: "Order" });
+    await expect.element(menu).toBeVisible();
+    await expect
+      .poll(() => menu.element().getAnimations({ subtree: true }).length)
+      .toBe(0);
+
+    expect(overlaps(menu.element(), notice.element())).toBe(true);
+    for (const item of menu.getByRole("menuitem").elements()) {
+      expect(isUncovered(item), item.textContent).toBe(true);
+    }
+  },
+);
+
+test("keeps the iPhone notice's glass in effect over an open sheet", async () => {
+  const { notice } = await noticeOverSheet("ios");
+  const card = notice.element().querySelector("[class*='backdrop-blur']");
+  if (card === null) {
+    throw new Error("the notice has no glass card");
+  }
+  const style = getComputedStyle(card);
+
+  expect(style.backdropFilter).toMatch(/blur\(\d+px\)/u);
+  expect(alphaOf(style.backgroundColor)).toBeGreaterThanOrEqual(
+    LEAST_GLASS_FILL,
+  );
+  const cutting: string[] = [];
+  for (let up = card.parentElement; up !== null; up = up.parentElement) {
+    if (cutsOffBackdrop(up)) {
+      cutting.push(up.tagName);
+    }
+  }
+  expect(cutting).toEqual([]);
+});

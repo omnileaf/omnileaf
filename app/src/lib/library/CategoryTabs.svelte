@@ -22,10 +22,6 @@
   import { phoneAction } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
-  import {
-    keepsToastsClear,
-    SHEET_FOOT_TOAST_ROOM,
-  } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import CategoryGlyph from "./CategoryGlyph.svelte";
@@ -348,10 +344,7 @@
             </button>
           {/each}
         </div>
-        <div
-          class={look.sheet.foot}
-          {@attach keepsToastsClear(SHEET_FOOT_TOAST_ROOM, "bottom")}
-        >
+        <div class={look.sheet.foot}>
           {#if !look.sheet.isBarred}
             <Button
               type="button"

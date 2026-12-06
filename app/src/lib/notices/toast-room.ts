@@ -8,8 +8,6 @@ export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
 export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
 
-export type SheetEdge = "top" | "bottom";
-
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
 const RISE_STEPS = 100;
@@ -104,9 +102,83 @@ function restingTop(element: HTMLElement): number {
   return top;
 }
 
-export function keepsToastsClear(
+const ACTIONS = "button, a[href], input, select, textarea, [role=button]";
+const SHORT_SHEET_SHARE = 3;
+
+function scrolls(element: Element): boolean {
+  const { overflowY } = getComputedStyle(element);
+  return (
+    (overflowY === "auto" || overflowY === "scroll") &&
+    element.scrollHeight > element.clientHeight + 1
+  );
+}
+
+function scrollsBetween(control: Element, modal: Element): boolean {
+  for (
+    let up = control.parentElement;
+    up !== null && up !== modal;
+    up = up.parentElement
+  ) {
+    if (scrolls(up)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isShown(element: Element): element is HTMLElement {
+  return element instanceof HTMLElement && element.getClientRects().length > 0;
+}
+
+function actionRowTop(modal: HTMLElement): number | undefined {
+  const top = restingTop(modal);
+  const bottom = top + modal.offsetHeight;
+  const scrollerBottoms = [...modal.querySelectorAll<HTMLElement>("*")]
+    .filter(
+      (element) =>
+        !(element instanceof HTMLTextAreaElement) &&
+        element.getClientRects().length > 0 &&
+        scrolls(element),
+    )
+    .map((scroller) => restingTop(scroller) + scroller.offsetHeight);
+  if (scrollerBottoms.length > 0) {
+    const below = Math.max(...scrollerBottoms);
+    return bottom - below > 1 ? below : undefined;
+  }
+  const controlTops = [...modal.querySelectorAll(ACTIONS)]
+    .filter(isShown)
+    .filter((control) => !scrollsBetween(control, modal))
+    .map(restingTop);
+  const firstControl = Math.min(...controlTops);
+  if (
+    controlTops.length > 0 &&
+    firstControl > window.innerHeight / SHORT_SHEET_SHARE
+  ) {
+    return firstControl;
+  }
+  const lowerHalf = top + modal.offsetHeight / 2;
+  const lastRow = [...modal.children].filter(isShown).at(-1);
+  const rowTops = [
+    ...controlTops,
+    ...(lastRow === undefined ? [] : [restingTop(lastRow)]),
+  ].filter((rowTop) => rowTop > lowerHalf);
+  return rowTops.length === 0 ? undefined : Math.min(...rowTops);
+}
+
+function actionRowRoom(modal: HTMLElement): number {
+  const isDocked =
+    window.innerHeight - (restingTop(modal) + modal.offsetHeight) <= 1;
+  const rowTop = isDocked ? actionRowTop(modal) : undefined;
+  return rowTop === undefined ? 0 : window.innerHeight - rowTop;
+}
+
+function barRoom(bar: HTMLElement): number {
+  return restingTop(bar) + bar.offsetHeight;
+}
+
+function holdsRoom(
   property: string,
-  edge: SheetEdge,
+  roomOf: (element: HTMLElement) => number,
 ): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;
@@ -119,19 +191,31 @@ export function keepsToastsClear(
       );
     };
     const measure = (): void => {
-      const top = restingTop(element);
-      rooms.set(
-        element,
-        edge === "top" ? top + element.offsetHeight : window.innerHeight - top,
-      );
+      rooms.set(element, roomOf(element));
       write();
     };
     measure();
     const resizes = new ResizeObserver(measure);
     resizes.observe(element);
+    const modal = element.closest("[role=dialog], [role=alertdialog]");
+    if (modal !== null && modal !== element) {
+      resizes.observe(modal);
+    }
+    let frame = 0;
+    const changes = new MutationObserver(() => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          measure();
+        });
+      }
+    });
+    changes.observe(element, { childList: true, subtree: true });
     const stopListening = on(window, "resize", measure);
     return () => {
+      cancelAnimationFrame(frame);
       resizes.disconnect();
+      changes.disconnect();
       stopListening();
       rooms.delete(element);
       if (rooms.size === 0) {
@@ -142,6 +226,16 @@ export function keepsToastsClear(
     };
   };
 }
+
+export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
+  SHEET_BAR_TOAST_ROOM,
+  barRoom,
+);
+
+export const keepsToastsAboveActions: Attachment<HTMLElement> = holdsRoom(
+  SHEET_FOOT_TOAST_ROOM,
+  actionRowRoom,
+);
 
 export class SnackbarRoom {
   readonly #cards = new SvelteMap<HTMLElement, number>();

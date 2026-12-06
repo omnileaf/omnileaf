@@ -18,10 +18,6 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
-  import {
-    keepsToastsClear,
-    SHEET_FOOT_TOAST_ROOM,
-  } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -374,7 +370,6 @@
               : isIos
                 ? "px-lg pbs-sm pbe-sheet-bottom"
                 : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom"}
-            {@attach keepsToastsClear(SHEET_FOOT_TOAST_ROOM, "bottom")}
           >
             <p role="status" class="sr-only">
               {#if matching !== undefined}

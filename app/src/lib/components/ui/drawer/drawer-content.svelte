@@ -9,6 +9,7 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
+  import { keepsToastsAboveActions } from "#lib/notices/toast-room.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
@@ -210,6 +211,7 @@
   />
   <DialogPrimitive.Content
     bind:ref
+    {@attach keepsToastsAboveActions}
     data-ground={ground === "grouped" ? "grouped" : undefined}
     {@attach resolveFirstStyle}
     {@attach closesOnBackFollowedBy(back)}
