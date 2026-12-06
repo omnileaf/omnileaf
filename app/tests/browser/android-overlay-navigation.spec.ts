@@ -14,7 +14,7 @@ import {
   settle,
   test,
 } from "./fixtures.ts";
-import { entry } from "./history-entries.ts";
+import { entry, seriesTitle } from "./history-entries.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -36,7 +36,7 @@ const DETAILS = {
 } satisfies SeriesDetails;
 const PHONE = { width: 412, height: 915 };
 const TAB_SETTLES_MS = 600;
-const HISTORY_BOOK = "Volume 4";
+const HISTORY_MORE = `More for ${seriesTitle(4)}, Volume 4`;
 
 test.use({
   platform: "android",
@@ -113,9 +113,7 @@ test.describe("a navigation that starts inside an overlay on Android", () => {
     page,
   }) => {
     await openHistory(page);
-    await page
-      .getByRole("button", { name: `More for ${HISTORY_BOOK}` })
-      .click();
+    await page.getByRole("button", { name: HISTORY_MORE }).click();
     await expect(page.getByRole("menu")).toBeVisible();
 
     await page.getByRole("menuitem", { name: "Open the series" }).click();
@@ -129,9 +127,7 @@ test.describe("a navigation that starts inside an overlay on Android", () => {
   }) => {
     await openHistory(page);
     const before = await entriesBehind(page);
-    await page
-      .getByRole("button", { name: `More for ${HISTORY_BOOK}` })
-      .click();
+    await page.getByRole("button", { name: HISTORY_MORE }).click();
     await expect(page.getByRole("menu")).toBeVisible();
 
     await page.getByRole("menuitem", { name: "Open the series" }).click();

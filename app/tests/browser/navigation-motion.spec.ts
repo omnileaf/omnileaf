@@ -13,7 +13,7 @@ import {
 } from "./fixtures.ts";
 import { tabBarLook } from "../../src/lib/navigation/tab-bar.ts";
 import { slowMoves } from "./held-animations.ts";
-import { bookTitle, entry } from "./history-entries.ts";
+import { bookTitle, entry, seriesTitle } from "./history-entries.ts";
 
 const FADE = "0.15s ease-out";
 const GROW = "0.2s cubic-bezier(0.2, 0, 0, 1)";
@@ -1265,7 +1265,9 @@ test.describe("on Android", () => {
         "page",
       );
       await page
-        .getByRole("button", { name: `More for ${bookTitle(READ_BOOK)}` })
+        .getByRole("button", {
+          name: `More for ${seriesTitle(READ_BOOK)}, ${bookTitle(READ_BOOK)}`,
+        })
         .click();
       await page.getByRole("menuitem", { name: "Open the series" }).click();
       await expect(page).toHaveURL(/\/series\//);

@@ -879,7 +879,7 @@
   "history_pages": "⟦{page} / {count}·······⟧",
   "history_finished": "⟦Ƒíñíšĥéð····⟧",
   "history_back": "⟦Ɓáçķ ţö Ĥíšţöŕý······⟧",
-  "history_more": "⟦Ṁöŕé ƒöŕ {book}······⟧",
+  "history_more": "⟦Ṁöŕé ƒöŕ {series}, {book}··········⟧",
   "history_more_short": "⟦Ṁöŕé··⟧",
   "history_continue_label": "⟦Çöñţíñûé {series}, {book}··········⟧",
   "history_under_a_minute": "⟦ûñðéŕ 1 ɱíñ·····⟧",

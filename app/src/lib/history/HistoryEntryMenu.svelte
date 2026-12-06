@@ -54,7 +54,10 @@
           <Button
             {...props}
             look="row-action"
-            aria-label={m.history_more({ book: entry.bookTitle })}
+            aria-label={m.history_more({
+              series: entry.seriesTitle,
+              book: entry.bookTitle,
+            })}
             class={[
               "relative block-pointer-target inline-pointer-target before:block-pointer-target before:inline-pointer-target",
               buttonClass,

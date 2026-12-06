@@ -43,7 +43,10 @@
   type="button"
   aria-haspopup="dialog"
   aria-expanded={isOpen}
-  aria-label={m.history_more({ book: entry.bookTitle })}
+  aria-label={m.history_more({
+    series: entry.seriesTitle,
+    book: entry.bookTitle,
+  })}
   onclick={() => {
     isOpen = true;
   }}

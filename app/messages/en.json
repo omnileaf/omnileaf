@@ -879,7 +879,7 @@
   "history_pages": "{page} / {count}",
   "history_finished": "Finished",
   "history_back": "Back to History",
-  "history_more": "More for {book}",
+  "history_more": "More for {series}, {book}",
   "history_more_short": "More",
   "history_continue_label": "Continue {series}, {book}",
   "history_under_a_minute": "under 1 min",

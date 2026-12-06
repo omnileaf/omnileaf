@@ -38,6 +38,7 @@ const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
 const TRACK_THICKNESS = 4;
 const TRACK_TO_MORE = 24;
+const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 
@@ -208,7 +209,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
   }) => {
     await openHistory(page);
     const more = page
-      .getByRole("button", { name: "More for Volume 4" })
+      .getByRole("button", { name: FIRST_MORE })
       .locator('[data-icon="ellipsis"]');
 
     await expect(more).toHaveCSS("width", "24px");
@@ -219,7 +220,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await openHistory(page);
-    const more = page.getByRole("button", { name: "More for Volume 4" });
+    const more = page.getByRole("button", { name: FIRST_MORE });
     await more.click();
     const menu = page.getByRole("menu");
 
@@ -238,7 +239,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await openHistory(page);
-    await page.getByRole("button", { name: "More for Volume 4" }).click();
+    await page.getByRole("button", { name: FIRST_MORE }).click();
     const menu = page.getByRole("menu");
     const icons = menu.getByRole("menuitem").locator("[data-icon]");
 
@@ -257,7 +258,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await openHistory(page);
-    const more = page.getByRole("button", { name: "More for Volume 4" });
+    const more = page.getByRole("button", { name: FIRST_MORE });
     const moreBox = await boxOf(more);
     await more.click();
     const menuBox = await boxOf(page.getByRole("menu"));
@@ -274,7 +275,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     await openHistory(page);
     const { fill, behind, target } = await pressedLook(
       page,
-      'button[aria-label="More for Volume 4"]',
+      `button[aria-label="${FIRST_MORE}"]`,
     );
 
     expect(fill).not.toBe("rgba(0, 0, 0, 0)");
@@ -295,9 +296,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     await openHistory(page);
     const row = page.getByRole("main").getByRole("listitem").first();
     const track = await boxOf(row.getByRole("progressbar"));
-    const more = await boxOf(
-      row.getByRole("button", { name: "More for Volume 4" }),
-    );
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
 
     expect(track.height).toBe(TRACK_THICKNESS);
     expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
@@ -352,9 +351,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
       row.getByText("Sample Series 04", { exact: true }),
     );
     const bar = await boxOf(row.getByRole("progressbar"));
-    const more = await boxOf(
-      row.getByRole("button", { name: "More for Volume 4" }),
-    );
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
     const centreOf = (box: { y: number; height: number }) =>
       box.y + box.height / 2;
     const textCentre = (name.y + bar.y + bar.height) / 2;
@@ -501,9 +498,7 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
     await openHistory(page, TABLET);
     const row = page.getByRole("main").getByRole("listitem").first();
     const track = await boxOf(row.getByRole("progressbar"));
-    const more = await boxOf(
-      row.getByRole("button", { name: "More for Volume 4" }),
-    );
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
 
     expect(track.height).toBe(TRACK_THICKNESS);
     expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
@@ -694,13 +689,63 @@ test.describe(
       page,
     }) => {
       await openHistory(page);
-      await page.getByRole("button", { name: "More for Volume 4" }).click();
+      await page.getByRole("button", { name: FIRST_MORE }).click();
       await page.getByRole("menuitem", { name: "Remove from History" }).click();
 
       await expect(page.getByText("Removed from History")).toBeVisible();
       await expect(
         page.getByText("Undo is off in Settings › Advanced."),
       ).toBeVisible();
+    });
+  },
+);
+
+test.describe(
+  "History's More buttons on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: () => ({
+          entries: [
+            entry(FIRST_BOOK, "2026-10-08T21:40:00.000Z", {
+              state: "page",
+              page: FIRST_BOOK_PAGE,
+              pageCount: FIRST_BOOK_PAGES,
+            }),
+            {
+              ...entry(SECOND_BOOK, "2026-10-08T18:00:00.000Z", {
+                state: "page",
+                page: 3,
+                pageCount: 24,
+              }),
+              bookTitle: "Volume 4",
+            },
+          ],
+          next: null,
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's History rows");
+    });
+
+    test("names each More by its series and book, so two books of one title in two series sound different", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const mores = page.getByRole("button", { name: /^More for / });
+      await expect(mores).toHaveCount(2);
+      const names = await mores.evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label")),
+      );
+
+      expect(names).toEqual([
+        `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`,
+        `More for ${seriesTitle(SECOND_BOOK)}, Volume 4`,
+      ]);
     });
   },
 );
