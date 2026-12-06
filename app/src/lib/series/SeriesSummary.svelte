@@ -51,7 +51,10 @@
     >
       {isOpen ? m.series_summary_less() : m.series_summary_more()}
       {#if androidPhone.isOn}
-        <Icon name={isOpen ? "chevron-up" : "chevron-down"} />
+        <Icon
+          name={isOpen ? "chevron-up" : "chevron-down"}
+          class="block-native-button-icon inline-native-button-icon"
+        />
       {:else if isOpen}
         <ChevronUp size={ICON_SIZE} aria-hidden="true" />
       {:else}
