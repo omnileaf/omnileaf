@@ -107,28 +107,29 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(more.locator("svg")).toHaveCount(0);
   });
 
-  test("sets New category as a full-width row after the tabs, the plus where the handles sit", async ({
+  test("sets New category as a full-width row after the tabs, its plus 16px in and its words 60px in, both in the accent", async ({
     page,
   }) => {
     await page.goto("/settings/library/tabs");
     const add = page.getByRole("button", { name: "New category" });
     const lastRow = tabList(page).getByRole("listitem").last();
-    const handle = lastRow.getByRole("button", { name: /^Move / });
     const plus = add.locator("[data-icon=plus]");
+    const words = add.getByText("New category");
+    const accent = await tokenColour(page, "--native-color-on-button-plain");
 
     const addBox = await boxOf(add);
     const rowBox = await boxOf(lastRow);
-    const handleBox = await boxOf(handle);
     const plusBox = await boxOf(plus);
+    const wordsBox = await boxOf(words);
 
     expect(addBox.x).toBe(rowBox.x);
     expect(addBox.width).toBe(rowBox.width);
     expect(addBox.height).toBe(rowBox.height);
     expect(addBox.y).toBeCloseTo(rowBox.y + rowBox.height, 0);
-    expect(plusBox.x + plusBox.width / 2).toBeCloseTo(
-      handleBox.x + handleBox.width / 2,
-      0,
-    );
+    expect(plusBox.x - addBox.x).toBeCloseTo(16, 0);
+    expect(wordsBox.x - addBox.x).toBeCloseTo(60, 0);
+    await expect(plus).toHaveCSS("color", accent);
+    await expect(words).toHaveCSS("color", accent);
     await expect(add).toHaveCSS("border-top-width", "0px");
     await expect(add).toHaveCSS("border-radius", "0px");
     await expect(add.getByText("New category")).toHaveCSS("font-size", "16px");

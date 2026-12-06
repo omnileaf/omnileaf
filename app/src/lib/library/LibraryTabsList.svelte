@@ -102,6 +102,11 @@
         ? "gap-sm ps-lg pe-xs min-block-native-row"
         : "gap-sm py-sm ps-xs pe-sm min-block-row",
   );
+  const newCategoryLook = $derived(
+    android.isOn
+      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row-two"
+      : rowLook,
+  );
   const leadingSlotLook = $derived(
     android.isOn
       ? "native-target block-native-button inline-native-button"
@@ -544,7 +549,7 @@
       type="button"
       class={[
         "flex items-center text-start transition-control inline-full",
-        rowLook,
+        newCategoryLook,
         TINTED,
         ROW_FOCUS_RING,
         isDesktopLook && "rounded-ee-card rounded-es-card",
@@ -553,7 +558,8 @@
     >
       <span
         class={[
-          "flex shrink-0 items-center justify-center text-muted",
+          "flex shrink-0 items-center justify-center",
+          !android.isOn && "text-muted",
           leadingSlotLook,
           ios.isOn && "order-last",
         ]}
@@ -567,7 +573,7 @@
           />
         {/if}
       </span>
-      <span class={["flex-1", android.isOn && "ps-xs", nameLook]}>
+      <span class={["flex-1", android.isOn && "ms-sm", nameLook]}>
         {isMac
           ? m.library_tabs_new_category_mac()
           : m.library_tabs_new_category()}
