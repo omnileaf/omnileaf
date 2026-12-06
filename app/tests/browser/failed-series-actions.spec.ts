@@ -138,11 +138,20 @@ test.describe("saving details that the core refuses", () => {
 
     await shown.getByRole("button", { name: "Save" }).click();
 
-    await expectOnlyTheFailureNotice(
-      page,
-      "Couldn’t save the details. Try again.",
-      reports,
-    );
+    if (isWide(page)) {
+      await expectTheFailureSaidIn(
+        page,
+        shown,
+        "Couldn’t save the details. Try again.",
+        reports,
+      );
+    } else {
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t save the details. Try again.",
+        reports,
+      );
+    }
     await expect(title).toHaveValue("The Harbour Gate");
     await expect(shown.getByRole("button", { name: "Save" })).toBeEnabled();
   });

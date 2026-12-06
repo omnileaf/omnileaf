@@ -6,7 +6,7 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { failureTitleOf, noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -71,6 +71,9 @@ export async function saveDetails(
   id: SeriesId,
   editing: DetailsBeingEdited,
   notices: Notices,
+  sayFailure: (message: string) => void = (message) => {
+    noticeFailure(notices, message);
+  },
 ): Promise<DetailsSaved> {
   if (editing.saving) {
     return "failed";
@@ -93,7 +96,10 @@ export async function saveDetails(
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
-    noticeFailureOf(notices, saved.error, m.edit_details_save_failed());
+    const message = failureTitleOf(saved.error, m.edit_details_save_failed());
+    if (message !== undefined) {
+      sayFailure(message);
+    }
     return "failed";
   }
   const notice = {

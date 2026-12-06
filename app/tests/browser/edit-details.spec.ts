@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
+import { notices } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -9,6 +10,7 @@ import {
   expect,
   EXPANDED_MIN_WIDTH,
   framesPassed,
+  isUncovered,
   lengthOf,
   MEDIUM_MIN_WIDTH,
   onPlatform,
@@ -64,6 +66,8 @@ const LISTED_SERIES = {
 };
 
 const OTHER_SERIES_TITLE = "Harbour Lights";
+const SAVE_FAILED = "Couldn’t save the details. Try again.";
+const DETAILS_SAVED = "Details saved";
 const OTHER_LISTED_SERIES = {
   ...LISTED_SERIES,
   id: "0190a3e4-0000-8000-8000-0000000000b7",
@@ -284,6 +288,45 @@ async function leave(page: Page, shown: Locator): Promise<void> {
 
 async function save(shown: Locator): Promise<void> {
   await shown.getByRole("button", { name: "Save" }).click();
+}
+
+async function expectInSightUncovered(
+  page: Page,
+  target: Locator,
+): Promise<void> {
+  await expect(target).toBeInViewport();
+  await framesPassed(page);
+  expect(await isUncovered(target)).toBe(true);
+}
+
+async function expectSaidInEditor(page: Page, shown: Locator): Promise<void> {
+  const alert = shown.getByRole("alert");
+  await expect(alert).toHaveText(SAVE_FAILED);
+  await expectInSightUncovered(page, alert);
+  await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(0);
+}
+
+async function expectSaveFailureSeen(
+  page: Page,
+  shown: Locator,
+): Promise<void> {
+  if (isWide(page)) {
+    await expectSaidInEditor(page, shown);
+    return;
+  }
+  await expect(notices(page).filter({ hasText: SAVE_FAILED })).toBeVisible();
+}
+
+function overlaps(
+  one: { x: number; y: number; width: number; height: number },
+  other: { x: number; y: number; width: number; height: number },
+): boolean {
+  return (
+    one.x < other.x + other.width &&
+    other.x < one.x + one.width &&
+    one.y < other.y + other.height &&
+    other.y < one.y + one.height
+  );
 }
 
 test("shows each detail with what the file says under it", async ({ page }) => {
@@ -525,22 +568,22 @@ test.describe("a details save whose reply is late", () => {
   });
 });
 
+const FIRST_REPLY_LOST: FakeBackend = {
+  ...EDITING_BACKEND,
+  editSeriesDetailsUndoable: (id, submission) => {
+    const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+    if (submissions.length === 1) {
+      throw new CommandFailure({
+        code: "internal",
+        message: "the reply to the save was lost",
+      });
+    }
+    return saved;
+  },
+};
+
 test.describe("a details save whose first reply fails after it is kept", () => {
-  test.use({
-    backend: {
-      ...EDITING_BACKEND,
-      editSeriesDetailsUndoable: (id, submission) => {
-        const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
-        if (submissions.length === 1) {
-          throw new CommandFailure({
-            code: "internal",
-            message: "the reply to the save was lost",
-          });
-        }
-        return saved;
-      },
-    },
-  });
+  test.use({ backend: FIRST_REPLY_LOST });
 
   test("retries the committed save and keeps a later title", async ({
     page,
@@ -550,9 +593,7 @@ test.describe("a details save whose first reply fails after it is kept", () => {
       .getByRole("textbox", { name: "Title", exact: true })
       .fill(TYPED_TITLE);
     await save(shown);
-    await expect(
-      page.getByText("Couldn’t save the details. Try again."),
-    ).toBeVisible();
+    await expectSaveFailureSeen(page, shown);
     expect(details.title.edited).toBe(TYPED_TITLE);
 
     details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
@@ -574,9 +615,7 @@ test.describe("a details save whose first reply fails after it is kept", () => {
     const title = shown.getByRole("textbox", { name: "Title", exact: true });
     await title.fill(TYPED_TITLE);
     await save(shown);
-    await expect(
-      page.getByText("Couldn’t save the details. Try again."),
-    ).toBeVisible();
+    await expectSaveFailureSeen(page, shown);
 
     await title.fill(LONG_TITLE);
     await save(shown);
@@ -1309,7 +1348,85 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
     expect(sent).toHaveLength(1);
   });
+
+  test.describe("when a save fails", () => {
+    test.use({ backend: FIRST_REPLY_LOST });
+
+    test("says so inside the sheet, where a person sees it, and clears it at the next change", async ({
+      page,
+      platform,
+    }) => {
+      const shown = await openEditor(page, platform);
+      const title = shown.getByRole("textbox", { name: "Title" });
+      await title.fill(TYPED_TITLE);
+
+      await tap(shown.getByRole("button", { name: "Save" }));
+
+      await expectSaidInEditor(page, shown);
+      await title.fill(LONG_TITLE);
+      await expect(shown.getByRole("alert")).toHaveCount(0);
+    });
+  });
 });
+
+test.describe(
+  "a Details saved notice that lands while another sheet is open",
+  { tag: "@native" },
+  () => {
+    let reply: PromiseWithResolvers<null>;
+    let asked = 0;
+    test.beforeEach(() => {
+      reply = Promise.withResolvers<null>();
+      asked = 0;
+    });
+    test.use({
+      backend: {
+        ...EDITING_BACKEND,
+        editSeriesDetailsUndoable: async (id, submission) => {
+          asked += 1;
+          await reply.promise;
+          return EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+        },
+      },
+    });
+
+    test("is drawn above the sheet, clear of its Done", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === undefined, "a phone's own sheet");
+      const shown = await openEditor(page, platform);
+      await shown.getByRole("textbox", { name: "Title" }).fill(TYPED_TITLE);
+      await tap(shown.getByRole("button", { name: "Save" }));
+      await expect.poll(() => asked).toBe(1);
+      await tap(shown.getByRole("button", { name: "Close" }));
+      await discardConfirm(page)
+        .getByRole("button", { name: "Discard" })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      await page
+        .getByRole("region", { name: "About this series" })
+        .getByRole("button", { name: /^Tags/u })
+        .click();
+      const tags = page.getByRole("dialog", { name: "Categories and tags" });
+      const done = tags.getByRole("button", { name: "Done" });
+      await expect(done).toBeEnabled();
+
+      reply.resolve(null);
+
+      const notice = notices(page).filter({ hasText: DETAILS_SAVED });
+      await expect(notice).toBeVisible();
+      await expectInSightUncovered(page, notice);
+      await expect(tags).toBeVisible();
+      expect(overlaps(await boxOf(notice), await boxOf(done))).toBe(false);
+
+      await tap(notice.getByRole("button", { name: "Undo" }));
+
+      await expect.poll(() => details.title.edited).toBeNull();
+      await expect(tags).toBeVisible();
+    });
+  },
+);
 
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   test("keeps Edit details as its own page, not a sheet", async ({
