@@ -2326,6 +2326,11 @@
   );
 }
 
+[data-bits-floating-content-wrapper]:has(> [data-state="closed"]) {
+  z-index: var(--z-index-dialog) !important;
+  pointer-events: none !important;
+}
+
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
 }
