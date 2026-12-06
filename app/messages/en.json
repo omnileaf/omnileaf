@@ -384,6 +384,7 @@
   "library_on_covers_reading_progress": "Reading progress",
   "library_on_covers_continue_button": "Continue reading button",
   "library_books_read": "{read} of {count} books read",
+  "library_read_share": "{share} read",
   "library_unread_count": [
     {
       "declarations": [

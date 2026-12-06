@@ -70,12 +70,16 @@ test.describe(
       await expect(seriesTile(page, "Sample Series 01")).toContainText(
         "Sample Series 01",
       );
-      await expect(seriesTile(page, "Sample Series 01")).not.toContainText(
-        "volumes",
-      );
-      await expect(seriesTile(page, "Sample Series 11")).not.toContainText(
-        "chapters",
-      );
+      await expect(
+        seriesTile(page, "Sample Series 01").locator("p", {
+          hasText: "volumes",
+        }),
+      ).toHaveCount(0);
+      await expect(
+        seriesTile(page, "Sample Series 11").locator("p", {
+          hasText: "chapters",
+        }),
+      ).toHaveCount(0);
       const options = await openViewOptions(page);
       await expect(
         options.getByRole("switch", { name: COUNTS_SWITCH }),

@@ -46,6 +46,7 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
   import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
@@ -412,6 +413,22 @@
     return undefined;
   }
 
+  function tileNameOf(
+    one: LibrarySeries,
+    title: string,
+    readShare: number | undefined,
+  ): string | undefined {
+    if (!androidPhone.isOn || isVeiled(one) || isAway(one)) {
+      return undefined;
+    }
+    return coverTileName({
+      title,
+      countLine: seriesCountLine(one, platform),
+      unreadCount: view.onCovers.showsUnreadCount ? one.unreadCount : 0,
+      readShare,
+    });
+  }
+
   function readShare(one: LibrarySeries): number | undefined {
     const read = one.bookCount - one.unreadCount;
     return view.onCovers.showsReadingProgress &&
@@ -435,6 +452,7 @@
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
+  {@const tileName = tileNameOf(one, shown.title, share)}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -469,6 +487,7 @@
             isDimmed={away}
           />
           <div
+            aria-hidden={tileName !== undefined || undefined}
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
               VEIL_HOST,
@@ -511,6 +530,7 @@
                 read: one.bookCount - one.unreadCount,
                 count: one.bookCount,
               })}
+              aria-hidden={tileName !== undefined || undefined}
               value={share}
               class={["block-xs", dimmed(one)]}
             />
@@ -520,7 +540,10 @@
               class={["hidden block-xs", tile.progressRoom]}
             ></span>
           {/if}
-          <div class="min-inline-none">
+          <div
+            aria-hidden={tileName !== undefined || undefined}
+            class="min-inline-none"
+          >
             <p
               {@attach notesCutOff(one.id)}
               class={[
@@ -545,6 +568,9 @@
               </p>
             {/if}
           </div>
+          {#if tileName !== undefined}
+            <span class="sr-only">{tileName}</span>
+          {/if}
         </SeriesLink>
       {/snippet}
     </Tooltip>
@@ -571,6 +597,7 @@
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
+  {@const tileName = tileNameOf(one, shown.title, share)}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -598,6 +625,7 @@
         isDimmed={away}
       />
       <div
+        aria-hidden={tileName !== undefined || undefined}
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
           VEIL_HOST,
@@ -650,7 +678,10 @@
         </div>
       </div>
       {#if view.onCovers.showsReadingProgress}
-        <div class={["mbs-sm hidden block-xs", tile.compactProgressRow]}>
+        <div
+          aria-hidden={tileName !== undefined || undefined}
+          class={["mbs-sm hidden block-xs", tile.compactProgressRow]}
+        >
           {#if share !== undefined}
             <Progress
               aria-label={m.library_books_read({
@@ -663,7 +694,9 @@
           {/if}
         </div>
       {/if}
-      {#if namesTitleAfterProgress}
+      {#if tileName !== undefined}
+        <span class="sr-only">{tileName}</span>
+      {:else if namesTitleAfterProgress}
         <p class="sr-only">{shown.title}</p>
       {/if}
     </SeriesLink>

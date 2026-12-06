@@ -60,7 +60,9 @@ async function expectBackgroundRim(page: Page, badge: Locator): Promise<void> {
 async function openLibrary(page: Page): Promise<Locator> {
   await page.goto("/");
   await expect(page.getByText(FIRST_TITLE, { exact: true })).toBeVisible();
-  return page.getByRole("img", { name: "1 unread" }).first();
+  return page
+    .getByRole("img", { name: "1 unread", includeHidden: true })
+    .first();
 }
 
 for (const scheme of ["light", "dark"] as const) {

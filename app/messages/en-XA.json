@@ -384,6 +384,7 @@
   "library_on_covers_reading_progress": "⟦Ŕéáðíñĝ þŕöĝŕéšš·······⟧",
   "library_on_covers_continue_button": "⟦Çöñţíñûé ŕéáðíñĝ ƀûţţöñ··········⟧",
   "library_books_read": "⟦{read} öƒ {count} ƀööķš ŕéáð············⟧",
+  "library_read_share": "⟦{share} ŕéáð·····⟧",
   "library_unread_count": [
     {
       "declarations": [
