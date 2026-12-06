@@ -160,7 +160,7 @@ test("draws an Android phone's More chevron at 20px, as a text button's icon", a
 
 test("tracks an Android phone's summary 0.5px, as body large", async () => {
   await summaryOn("android");
-  const summary = page.getByText(OVERVIEW.summary.trim()).element();
+  const summary = page.getByText(OVERVIEW.summary?.trim() ?? "").element();
 
   expect(getComputedStyle(summary).letterSpacing).toBe("0.5px");
 });
