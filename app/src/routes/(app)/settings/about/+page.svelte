@@ -15,8 +15,8 @@
   import { Item } from "#lib/components/ui/item/index.ts";
   import { DetailsCopying } from "#lib/copying/details-copying.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     offersUpdateCheck,
     updateCheckForApp,
@@ -49,7 +49,7 @@
       ? m.app_version({ version: data.appInfo.version })
       : m.app_version_built({
           version: data.appInfo.version,
-          date: buildDateText(built, getLocale()),
+          date: buildDateText(built, dateLocale()),
         }),
   );
   const versionHint = $derived(
@@ -57,7 +57,7 @@
       data.appInfo.version,
       built,
       deviceNameOf(navigator.userAgent),
-      getLocale(),
+      dateLocale(),
     ),
   );
   const aboutLook = new CurrentAboutLook();

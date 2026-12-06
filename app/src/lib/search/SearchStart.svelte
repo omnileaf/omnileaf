@@ -3,10 +3,10 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { FILTER_CONDITIONS } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 
@@ -57,7 +57,7 @@
   const words = filterWords();
   const android = new AndroidPhone();
   const look = $derived(startLook(isGrouped, android.isOn));
-  const locale = getLocale();
+  const datesIn = dateLocale();
 </script>
 
 <div class={look.body}>
@@ -92,7 +92,7 @@
                 {entry.text}
               </span>
               <span class="text-detail text-muted max-medium:hidden">
-                {searchedWhen(entry.atMs, nowMs, locale)}
+                {searchedWhen(entry.atMs, nowMs, datesIn)}
               </span>
             </button>
           </li>

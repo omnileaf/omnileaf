@@ -4,7 +4,7 @@ import type { HistoryEntry } from "#lib/ipc/bindings.ts";
 
 import { historyLine, whenFormats } from "./history-line.ts";
 
-const FORMATS = whenFormats("en-US", "h23");
+const FORMATS = whenFormats("en-US", "en-US", "h23");
 
 function entry(readTo: HistoryEntry["readTo"]): HistoryEntry {
   return {

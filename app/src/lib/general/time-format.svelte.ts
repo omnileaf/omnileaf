@@ -61,6 +61,11 @@ export class TimeFormatSetting {
       : CHOSEN_HOUR_CYCLES[this.choice];
   }
 
+  /** The hour cycle times show on, spelled out for a date and time written in the device's locale rather than the app's language. */
+  get appClockHourCycle(): Intl.LocaleHourCycleKey | undefined {
+    return this.hourCycle ?? languageHourCycle();
+  }
+
   get labels(): Record<TimeFormat, string> {
     return {
       system: this.#isSystemTwelveHour()

@@ -1,0 +1,79 @@
+import type { Page } from "@playwright/test";
+
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { entry, seriesTitle, THURSDAY_EVENING } from "./history-entries.ts";
+
+const EARLIER_BOOK = 2;
+const REPORT_MADE_AT = Date.UTC(2026, 9, 15, 18, 5);
+
+const DATE_ORDERS = [
+  { locale: "en-GB", day: "1 Oct", report: /^15 October 2026.* 0?6:05\s?pm$/i },
+  { locale: "en-US", day: "Oct 1", report: /^October 15, 2026.* 0?6:05\s?PM$/ },
+  {
+    locale: "de-DE",
+    day: "1. Okt.",
+    report: /^15\. Oktober 2026.* 0?6:05\s?PM$/,
+  },
+] as const;
+
+test.use({
+  timezoneId: "UTC",
+  backend: {
+    ...DEFAULT_BACKEND,
+    readingHistory: () => ({
+      entries: [
+        entry(EARLIER_BOOK, "2026-10-01T20:00:00.000Z", {
+          state: "page",
+          page: 3,
+          pageCount: 24,
+        }),
+      ],
+      next: null,
+    }),
+  },
+});
+
+async function earlierLine(page: Page): Promise<string> {
+  await page.clock.setFixedTime(THURSDAY_EVENING);
+  await page.goto("/history");
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: seriesTitle(EARLIER_BOOK) });
+  await expect(row).toBeVisible();
+  return (await row.getByText(/page 3 of 24/).textContent()) ?? "";
+}
+
+for (const order of DATE_ORDERS) {
+  test.describe(`dates on a device set to ${order.locale}`, () => {
+    test.use({ locale: order.locale });
+
+    test("writes History's dates in the device's day and month order, the words around them in English", async ({
+      page,
+    }) => {
+      const line = await earlierLine(page);
+
+      expect(line).toContain(order.day);
+      expect(line).toContain("page 3 of 24");
+    });
+
+    test("writes a report's date in the device's order and its time on the app's clock", async ({
+      page,
+    }) => {
+      await page.addInitScript(
+        (kept) => {
+          window.localStorage.setItem("omnileaf.yourReports", kept);
+        },
+        JSON.stringify([{ code: "R-2QX9", madeAtMs: REPORT_MADE_AT }]),
+      );
+      await page.goto("/settings/about/reports");
+      const made = page
+        .getByRole("list", { name: "Your reports" })
+        .getByRole("listitem")
+        .first()
+        .locator("span")
+        .first();
+
+      await expect(made).toHaveText(order.report);
+    });
+  });
+}

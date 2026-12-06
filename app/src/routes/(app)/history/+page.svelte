@@ -15,6 +15,7 @@
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import type { HistoryEntryActions } from "#lib/history/history-entry-actions.ts";
   import HistoryEntryRow from "#lib/history/HistoryEntryRow.svelte";
@@ -76,7 +77,9 @@
   const notices = getNotices();
   const undo = getUndoSetting();
   const timeFormat = getTimeFormatSetting();
-  const formats = $derived(whenFormats(getLocale(), timeFormat.hourCycle));
+  const formats = $derived(
+    whenFormats(getLocale(), dateLocale(), timeFormat.hourCycle),
+  );
   const platform = $derived(data.appInfo.platform);
   const goToLibraryLook = $derived(
     platform === "android"
