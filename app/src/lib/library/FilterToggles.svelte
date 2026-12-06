@@ -84,7 +84,7 @@
 <div
   class={[
     "flex flex-col gap-sm",
-    !isInspector && "py-setting-grid-pad",
+    !isInspector && (isAndroidPhone ? "py-sm" : "py-setting-grid-pad"),
     isAndroidPhone && "ps-lg pe-xl",
   ]}
 >
