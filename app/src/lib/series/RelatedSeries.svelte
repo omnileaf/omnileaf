@@ -24,7 +24,9 @@
   const PHONE_TITLE =
     "android:max-medium:text-native-tile-title/native-tile-title android:max-medium:font-native-tile-title android:max-medium:tracking-native-tile-title";
   const PHONE_BADGE =
-    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
+    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:tracking-native-count-badge android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
+  const PHONE_PROGRESS =
+    "android:max-medium:text-native-tile-meta/native-tile-meta android:max-medium:font-native-tile-meta android:max-medium:tracking-native-tile-meta";
 
   let {
     related,
@@ -137,7 +139,9 @@
               <Badge look="secondary" class={["max-inline-full", PHONE_BADGE]}>
                 <span class="truncate">{why(series.reason)}</span>
               </Badge>
-              <span class="text-caption text-muted">{howFar(series)}</span>
+              <span class={["text-caption text-muted", PHONE_PROGRESS]}>
+                {howFar(series)}
+              </span>
             </span>
           </a>
         </li>

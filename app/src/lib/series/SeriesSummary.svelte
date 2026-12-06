@@ -35,7 +35,10 @@
   <p
     bind:this={text}
     id={summaryId}
-    class={["text-body expanded:text-small", !isOpen && "line-clamp-2"]}
+    class={[
+      "text-body expanded:text-small android:max-medium:tracking-native-row-title",
+      !isOpen && "line-clamp-2",
+    ]}
   >
     {summary}
   </p>

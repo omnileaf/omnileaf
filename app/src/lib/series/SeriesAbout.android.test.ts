@@ -158,6 +158,13 @@ test("draws an Android phone's More chevron at 20px, as a text button's icon", a
   expect(chevron?.getBoundingClientRect().height).toBe(20);
 });
 
+test("tracks an Android phone's summary 0.5px, as body large", async () => {
+  await summaryOn("android");
+  const summary = page.getByText(OVERVIEW.summary.trim()).element();
+
+  expect(getComputedStyle(summary).letterSpacing).toBe("0.5px");
+});
+
 test("keeps an iPhone's tags 22px chips", async () => {
   const { tag } = await summaryOn("ios");
 
