@@ -185,6 +185,11 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(row).toHaveCSS("translate", "0px -6px");
     await expect(row).not.toHaveCSS("box-shadow", "none");
     await expect(row).toHaveCSS("scale", "none");
+    await expect(row).toHaveCSS("border-top-left-radius", "12px");
+    await expect(row).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--color-android-container-low"),
+    );
     await page.mouse.up();
     await expect(row).toHaveCSS("translate", "none");
   });

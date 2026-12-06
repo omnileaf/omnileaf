@@ -359,7 +359,7 @@
             "transition-transform duration-move ease-emphasized",
           isRaised &&
             (android.isOn
-              ? "relative z-drag-box rounded-native-segment bg-android-container-high"
+              ? "relative z-drag-box rounded-android-md bg-android-container-low"
               : "relative z-drag-box rounded-card bg-card"),
           isLifted &&
             (android.isOn
