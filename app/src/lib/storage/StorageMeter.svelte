@@ -2,6 +2,7 @@
   import type { StorageUse } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { formatBytes } from "./bytes";
@@ -16,6 +17,10 @@
 
   const android = androidListLook();
   const phone = new AndroidPhone();
+  const iosPhone = new IosPhone();
+  const omnileafTone = $derived(
+    android.isOn || iosPhone.isOn ? "bg-accent" : "bg-foreground",
+  );
 
   function shows(bytes: number): boolean {
     return !phone.isOn || bytes > 0;
@@ -43,9 +48,11 @@
 >
   {#if shows(used.omnileafBytes)}
     <span
-      class={android.isOn
-        ? ["rounded-full bg-accent", phone.isOn && "min-inline-xs"]
-        : "bg-foreground"}
+      class={[
+        omnileafTone,
+        android.isOn && "rounded-full",
+        phone.isOn && "min-inline-xs",
+      ]}
       style:inline-size="{share(used.omnileafBytes)}%"
     ></span>
   {/if}
@@ -75,10 +82,7 @@
   <li class={["flex items-center", android.isOn ? "gap-sm" : "gap-xs"]}>
     <span
       aria-hidden="true"
-      class={[
-        "rounded-full block-sm inline-sm",
-        android.isOn ? "bg-accent" : "bg-foreground",
-      ]}
+      class={["rounded-full block-sm inline-sm", omnileafTone]}
     ></span>
     {m.storage_omnileaf({ size: formatBytes(used.omnileafBytes) })}
   </li>
