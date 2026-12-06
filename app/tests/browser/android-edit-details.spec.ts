@@ -598,6 +598,19 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     }
   });
 
+  test("starts the title's words 8px after Close, as Material's small top app bar sets its title", async ({
+    page,
+  }) => {
+    await open(page);
+
+    const [close, title] = await Promise.all([
+      boxOf(page.getByRole("button", { name: "Close" })),
+      wordsOf(page.getByRole("heading", { name: "Edit details" })),
+    ]);
+
+    expect(title.x - (close.x + close.width)).toBeCloseTo(8, 0);
+  });
+
   test("ends Save 12px from the screen's end", async ({ page }) => {
     await open(page);
     const save = await boxOf(page.getByRole("button", { name: "Save" }));

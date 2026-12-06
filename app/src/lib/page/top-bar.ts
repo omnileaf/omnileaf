@@ -25,6 +25,8 @@ export const NATIVE_TOP_BAR = {
   lift: "-mbs-native-top-bar-lift",
 };
 
+export const ANDROID_BAR_TITLE_INSET = "ps-xs pe-sm";
+
 export const ANDROID_TOP_APP_BAR =
   "box-content pbs-safe-top min-block-native-top-bar";
 

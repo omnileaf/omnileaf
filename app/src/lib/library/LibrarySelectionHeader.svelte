@@ -13,6 +13,7 @@
   import { marksPickingBar } from "#lib/page/page-marks.ts";
   import { isPhone, isPointer, usesCommandKey } from "#lib/page/platform.ts";
   import {
+    ANDROID_BAR_TITLE_INSET,
     ANDROID_PINNED_BAR,
     foldingBarLook,
     NATIVE_TOP_BAR,
@@ -126,7 +127,11 @@
       keys: "Escape",
     })}
     <p
-      class="flex-1 truncate min-inline-none {NATIVE_TOP_BAR.barTitle}"
+      class={[
+        "flex-1 truncate min-inline-none",
+        ANDROID_BAR_TITLE_INSET,
+        NATIVE_TOP_BAR.barTitle,
+      ]}
       aria-live="polite"
     >
       {m.library_selected_series({ count })}

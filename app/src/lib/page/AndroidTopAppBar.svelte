@@ -9,7 +9,11 @@
   import { currentPlatform, isPhone } from "./platform";
   import { watchScrolled } from "./scrolled";
   import { watchTitleUnderBar } from "./title-under-bar";
-  import { ANDROID_PINNED_BAR, NATIVE_TOP_BAR } from "./top-bar";
+  import {
+    ANDROID_BAR_TITLE_INSET,
+    ANDROID_PINNED_BAR,
+    NATIVE_TOP_BAR,
+  } from "./top-bar";
 
   type Props = {
     title: string;
@@ -72,7 +76,8 @@
     <h1
       tabindex="-1"
       class={[
-        "flex-1 truncate ps-xs pe-sm min-inline-none",
+        "flex-1 truncate min-inline-none",
+        ANDROID_BAR_TITLE_INSET,
         NATIVE_TOP_BAR.barTitle,
       ]}
     >
