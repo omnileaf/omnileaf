@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { WRITE_REFUSED, notices, refused } from "./failed-actions.ts";
+import {
+  expectTheFailureSaidIn,
+  notices,
+  refused,
+  WRITE_REFUSED,
+} from "./failed-actions.ts";
 import {
   CommandFailure,
   commandsAsked,
@@ -221,20 +226,6 @@ test(
   },
 );
 
-async function expectSaidInside(
-  page: Page,
-  dialog: Locator,
-  message: string,
-): Promise<void> {
-  const alert = dialog.getByRole("alert");
-  await expect(alert).toHaveText(message);
-  await expect(alert).toBeInViewport();
-  await framesPassed(page);
-  expect(await isUncovered(alert)).toBe(true);
-  await expect(notices(page).filter({ hasText: message })).toHaveCount(0);
-  await expect(page.getByText(message)).toHaveCount(1);
-}
-
 test(
   "says a failed save inside the Series editor, where a person sees it, and nowhere else",
   { tag: "@native" },
@@ -246,7 +237,7 @@ test(
 
     await dialog.getByRole("button", { name: "Done" }).press("Enter");
 
-    await expectSaidInside(page, dialog, SAVE_FAILED);
+    await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
     await expect(
       dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
     ).toBeVisible();
@@ -565,7 +556,7 @@ test.describe(
       ).toBeDisabled();
       pending.reject(WRITE_REFUSED);
 
-      await expectSaidInside(page, dialog, SAVE_FAILED);
+      await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
       await expect(
         dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
       ).toBeVisible();

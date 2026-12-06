@@ -1,10 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import { notices } from "./failed-actions.ts";
+import { expectTheFailureSaidIn, notices } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxesOverlap,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -290,43 +291,15 @@ async function save(shown: Locator): Promise<void> {
   await shown.getByRole("button", { name: "Save" }).click();
 }
 
-async function expectInSightUncovered(
-  page: Page,
-  target: Locator,
-): Promise<void> {
-  await expect(target).toBeInViewport();
-  await framesPassed(page);
-  expect(await isUncovered(target)).toBe(true);
-}
-
-async function expectSaidInEditor(page: Page, shown: Locator): Promise<void> {
-  const alert = shown.getByRole("alert");
-  await expect(alert).toHaveText(SAVE_FAILED);
-  await expectInSightUncovered(page, alert);
-  await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(0);
-}
-
 async function expectSaveFailureSeen(
   page: Page,
   shown: Locator,
 ): Promise<void> {
   if (isWide(page)) {
-    await expectSaidInEditor(page, shown);
+    await expectTheFailureSaidIn(page, shown, SAVE_FAILED);
     return;
   }
   await expect(notices(page).filter({ hasText: SAVE_FAILED })).toBeVisible();
-}
-
-function overlaps(
-  one: { x: number; y: number; width: number; height: number },
-  other: { x: number; y: number; width: number; height: number },
-): boolean {
-  return (
-    one.x < other.x + other.width &&
-    other.x < one.x + one.width &&
-    one.y < other.y + other.height &&
-    other.y < one.y + one.height
-  );
 }
 
 test("shows each detail with what the file says under it", async ({ page }) => {
@@ -1362,7 +1335,7 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
 
       await tap(shown.getByRole("button", { name: "Save" }));
 
-      await expectSaidInEditor(page, shown);
+      await expectTheFailureSaidIn(page, shown, SAVE_FAILED);
       await title.fill(LONG_TITLE);
       await expect(shown.getByRole("alert")).toHaveCount(0);
     });
@@ -1416,9 +1389,11 @@ test.describe(
 
       const notice = notices(page).filter({ hasText: DETAILS_SAVED });
       await expect(notice).toBeVisible();
-      await expectInSightUncovered(page, notice);
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      await framesPassed(page);
+      expect(await isUncovered(notice)).toBe(true);
       await expect(tags).toBeVisible();
-      expect(overlaps(await boxOf(notice), await boxOf(done))).toBe(false);
+      expect(boxesOverlap(await boxOf(notice), await boxOf(done))).toBe(false);
 
       await tap(notice.getByRole("button", { name: "Undo" }));
 

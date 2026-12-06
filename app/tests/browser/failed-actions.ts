@@ -45,10 +45,11 @@ export async function expectTheFailureSaidIn(
 ): Promise<void> {
   const alert = container.getByRole("alert");
   await expect(alert).toHaveText(failure);
-  await expect(alert).toBeInViewport();
+  await expect(alert).toBeInViewport({ ratio: 1 });
   await framesPassed(page);
   expect(await isUncovered(alert)).toBe(true);
   await expect(notices(page).filter({ hasText: failure })).toHaveCount(0);
+  await expect(page.getByText(failure)).toHaveCount(1);
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   expect(reports?.offered ?? []).toEqual([]);
 }

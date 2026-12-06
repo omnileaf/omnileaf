@@ -657,10 +657,31 @@ async function drewTwoFramesWithin(
 
 export async function isUncovered(target: Locator): Promise<boolean> {
   return target.evaluate((element) => {
-    const { left, top, width, height } = element.getBoundingClientRect();
-    const found = document.elementFromPoint(left + width / 2, top + height / 2);
-    return found !== null && element.contains(found);
+    const INSET_PX = 2;
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    const middleX = (left + right) / 2;
+    const middleY = (top + bottom) / 2;
+    const points = [
+      [middleX, middleY],
+      [middleX, top + INSET_PX],
+      [middleX, bottom - INSET_PX],
+      [left + INSET_PX, middleY],
+      [right - INSET_PX, middleY],
+    ] as const;
+    return points.every(([x, y]) => {
+      const found = document.elementFromPoint(x, y);
+      return found !== null && element.contains(found);
+    });
   });
+}
+
+export function boxesOverlap(one: Box, other: Box): boolean {
+  return (
+    one.x < other.x + other.width &&
+    other.x < one.x + one.width &&
+    one.y < other.y + other.height &&
+    other.y < one.y + one.height
+  );
 }
 
 export async function framesPassed(page: Page): Promise<void> {
