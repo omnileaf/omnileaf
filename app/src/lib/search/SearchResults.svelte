@@ -90,7 +90,7 @@
   />
   <div class={["flex flex-1 flex-col min-inline-none", look.words]}>
     <p class={[look.title, isChosen && look.selectedTitle, away?.title]}>
-      {#each matchedWords(shown.title, words, locale) as part, index (index)}
+      {#each matchedWords(shown.title, words) as part, index (index)}
         {#if part.isMatch}
           <mark class={cn(look.mark, away?.mark)}>{part.text}</mark>
         {:else}
