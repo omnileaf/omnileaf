@@ -27,6 +27,7 @@
     type RefusedName,
   } from "./category-name.ts";
   import InlineProblem from "./InlineProblem.svelte";
+  import type { RenameFailure } from "./rename-failure.ts";
 
   const REASON_ICON_SIZE = 16;
   const CONFIRM_LOOK =
@@ -49,7 +50,7 @@
     refused?: RefusedName | undefined;
     isBusy?: boolean;
     usesStandIns?: boolean;
-    failure?: string | undefined;
+    failure?: RenameFailure | undefined;
     onRename: (to: string) => void;
     onClose: () => void;
   } = $props();
@@ -193,8 +194,8 @@
               <span>{reason}</span>
             {/if}
           </p>
-          {#if failure !== undefined}
-            <InlineProblem message={failure} />
+          {#if failure !== undefined && failure.name === typed.trim()}
+            <InlineProblem message={failure.message} />
           {/if}
         </div>
         <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>

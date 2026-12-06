@@ -14,6 +14,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import type { RenameFailure } from "#lib/library/rename-failure.ts";
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
   import { type ShownTag, shownTags } from "#lib/library/shown-tag.ts";
   import SwipeActions from "#lib/library/SwipeActions.svelte";
@@ -61,7 +62,7 @@
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
-  let renameFailure = $state<string | undefined>();
+  let renameFailure = $state<RenameFailure | undefined>();
   let isRenaming = false;
   $effect(() => {
     if (renaming === undefined) {
@@ -112,7 +113,7 @@
           }),
         );
         if (said !== undefined && renaming === tag) {
-          renameFailure = said;
+          renameFailure = { name: to, message: said };
         } else if (said !== undefined) {
           noticeFailure(notices, said);
         }

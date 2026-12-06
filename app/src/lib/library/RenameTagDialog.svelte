@@ -9,6 +9,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import InlineProblem from "./InlineProblem.svelte";
+  import type { RenameFailure } from "./rename-failure.ts";
   import type { ShownTag } from "./shown-tag.ts";
 
   let {
@@ -20,7 +21,7 @@
   }: {
     tag: Pick<ShownTag, "name" | "label"> | undefined;
     usesStandIns?: boolean;
-    failure?: string | undefined;
+    failure?: RenameFailure | undefined;
     onRename: (tag: string, to: string) => void;
     onClose: () => void;
   } = $props();
@@ -64,9 +65,6 @@
           <DialogTitle class="text-title font-bold">
             {m.manage_tags_rename({ tag: tag?.label ?? "" })}
           </DialogTitle>
-          {#if failure !== undefined}
-            <InlineProblem message={failure} />
-          {/if}
           <label for={fieldId} class="text-detail font-medium">
             {m.manage_tags_tag()}
           </label>
@@ -84,6 +82,9 @@
             }}
             class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
           />
+          {#if failure !== undefined && failure.name === typed.trim()}
+            <InlineProblem message={failure.message} />
+          {/if}
           <div class="flex gap-sm">
             <DialogActionPair>
               {#snippet cancel()}

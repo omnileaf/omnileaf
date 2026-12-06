@@ -34,6 +34,7 @@
   import LibraryTabsList from "#lib/library/LibraryTabsList.svelte";
   import type { RefusedName } from "#lib/library/category-name.ts";
   import RenameCategoryDialog from "#lib/library/RenameCategoryDialog.svelte";
+  import type { RenameFailure } from "#lib/library/rename-failure.ts";
   import GroupedChoiceRow from "#lib/settings/GroupedChoiceRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
@@ -69,7 +70,7 @@
   let keepsLabels = $state(false);
   let isNaming = $state(false);
   let renaming = $state<CategoryTab | undefined>();
-  let renameFailure = $state<string | undefined>();
+  let renameFailure = $state<RenameFailure | undefined>();
   $effect(() => {
     if (renaming === undefined) {
       renameFailure = undefined;
@@ -170,7 +171,7 @@
           }),
         );
         if (said !== undefined && renaming?.id.id === tab.id.id) {
-          renameFailure = said;
+          renameFailure = { name: to, message: said };
         } else if (said !== undefined) {
           noticeFailure(notices, said);
         }
