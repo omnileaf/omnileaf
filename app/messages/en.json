@@ -974,6 +974,8 @@
   "advanced_hold_undo": "Hold it while hovered or focused",
   "advanced_wait_undo_screen_reader": "Wait for screen readers",
   "advanced_wait_undo_screen_reader_help": "Stays until it has been read out.",
+  "advanced_hold_undo_touch": "Pause while you touch it",
+  "advanced_wait_undo_voiceover": "Wait for VoiceOver",
   "advanced_undo_seconds": [
     {
       "declarations": [

@@ -551,3 +551,36 @@ test.describe("Undo", () => {
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
   });
 });
+
+test.describe("Undo on iOS", () => {
+  test.use(onPlatform("ios"));
+
+  test("names Undo's touch and VoiceOver switches in the iPhone's words", async ({
+    page,
+  }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "the iPhone's words");
+    await page.goto("/settings/advanced");
+
+    await expect(
+      page.getByRole("switch", { name: "Pause while you touch it" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("switch", { name: "Wait for VoiceOver" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("switch", { name: "Hold it while hovered or focused" }),
+    ).toHaveCount(0);
+  });
+
+  test("keeps the words of Undo's switches on an iPad", async ({ page }) => {
+    test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "the iPad's words");
+    await page.goto("/settings/advanced");
+
+    await expect(
+      page.getByRole("switch", { name: "Hold it while hovered or focused" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("switch", { name: "Wait for screen readers" }),
+    ).toBeVisible();
+  });
+});

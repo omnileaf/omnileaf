@@ -10,6 +10,7 @@
   import CrashTestList from "#lib/crash-tests/CrashTestList.svelte";
   import { commands } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import TapOpenTabChoice from "#lib/navigation/TapOpenTabChoice.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
@@ -53,6 +54,7 @@
   const navigationHeadingId = `${undoHeadingId}-navigation`;
   const android = androidListLook();
   const androidPhone = new AndroidPhone();
+  const iosPhone = new IosPhone();
   const isCheckingFolders = $derived(
     scheduledRescans.isOnFor(data.appInfo.platform),
   );
@@ -129,7 +131,9 @@
     />
     <SettingSwitch
       bleeds
-      label={m.advanced_hold_undo()}
+      label={iosPhone.isOn
+        ? m.advanced_hold_undo_touch()
+        : m.advanced_hold_undo()}
       isOn={undo.rules.holdsWhileHoveredOrFocused}
       onToggle={() => {
         undo.choose({
@@ -139,7 +143,9 @@
     />
     <SettingSwitch
       bleeds
-      label={m.advanced_wait_undo_screen_reader()}
+      label={iosPhone.isOn
+        ? m.advanced_wait_undo_voiceover()
+        : m.advanced_wait_undo_screen_reader()}
       description={m.advanced_wait_undo_screen_reader_help()}
       isOn={undo.rules.waitsForScreenReader}
       onToggle={() => {
