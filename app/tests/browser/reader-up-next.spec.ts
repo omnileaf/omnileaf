@@ -446,6 +446,30 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     await expect(upNext(page)).toHaveCSS("text-align", "center");
   });
 
+  test("goes back from an iPhone's Up next through the glass circle of its bar", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "iPhones only");
+    await openBook(page);
+
+    await turnPastTheEnd(page);
+    const upNext = page.locator("[data-up-next]");
+    const back = upNext.locator("nav").getByRole("link").first();
+    const circle = await boxOf(back);
+    const glass = await upNext.evaluate((ground) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--native-color-bar-button)";
+      ground.append(probe);
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+
+    await expect(back).toHaveCSS("background-color", glass);
+    expect(circle.width).toBe(circle.height);
+  });
+
   test("starts the title at the edge with no check on an Android phone", async ({
     page,
     platform,
