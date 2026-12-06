@@ -64,6 +64,15 @@ function watchRoomBelow(
   };
 }
 
+export function dockedBarRoom(): number {
+  const room = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      DOCKED_BAR_TOAST_ROOM,
+    ),
+  );
+  return Number.isFinite(room) ? Math.max(0, room) : 0;
+}
+
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;

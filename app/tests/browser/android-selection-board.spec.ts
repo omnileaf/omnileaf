@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { CommandFailure } from "./fake-backend.ts";
+import { inflateSync } from "node:zlib";
+
+import {
+  CommandFailure,
+  fakeProtocolPath,
+  fakeProtocolRoute,
+} from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -10,8 +16,10 @@ import {
   tabTo,
   targetOf,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
@@ -225,6 +233,23 @@ test.describe(
       );
     });
 
+    test("docks the action bar to the screen's bottom edge over the system bar when every series fits on the screen", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty(
+          "--system-inset-bottom",
+          "24px",
+        );
+      });
+
+      await expect(async () => {
+        const bar = await boxOf(actionBar(page));
+        expect(bar.y + bar.height).toBeCloseTo(viewportOf(page).height, 0);
+      }).toPass({ timeout: 5_000 });
+    });
+
     test.describe("when marking the series fails", () => {
       test.use({
         backend: {
@@ -263,7 +288,10 @@ test.describe(
   },
 );
 
-const FRAME_ROUND_COVER = 4;
+const FRAME_BESIDE_TILE = 2;
+const FRAME_BELOW_TILE = 4;
+const COVER_IN_FRAME = 4;
+const FRAMES_ACROSS = 4;
 const FRAME_CORNER = "8px";
 const COVERS_UNDER_BAR = 8;
 
@@ -304,7 +332,7 @@ test.describe(
       test.skip(platform !== "android", "Android's Material selection");
     });
 
-    test("frames a chosen cover 4px round it and its caption, with an 8px corner", async ({
+    test("frames a chosen tile 2px past it at the sides and 4px below with an 8px corner, its cover 4px inside the frame", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -313,14 +341,34 @@ test.describe(
         seriesList(page).getByRole("checkbox", { checked: true }),
       );
 
-      expect(cover.left - frame.left).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(frame.right - cover.right).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(cover.top - frame.top).toBeCloseTo(FRAME_ROUND_COVER, 0);
-      expect(frame.bottom - tile.bottom).toBeCloseTo(FRAME_ROUND_COVER, 0);
+      expect(tile.left - frame.left).toBeCloseTo(FRAME_BESIDE_TILE, 0);
+      expect(frame.right - tile.right).toBeCloseTo(FRAME_BESIDE_TILE, 0);
+      expect(frame.bottom - tile.bottom).toBeCloseTo(FRAME_BELOW_TILE, 0);
+      expect(cover.left - frame.left).toBeCloseTo(COVER_IN_FRAME, 0);
+      expect(frame.right - cover.right).toBeCloseTo(COVER_IN_FRAME, 0);
+      expect(cover.top - frame.top).toBeCloseTo(COVER_IN_FRAME, 0);
       expect(corner).toBe(FRAME_CORNER);
     });
 
-    test("keeps a chosen cover as large as the covers beside it", async ({
+    test("leaves 4px between two chosen covers' frames side by side", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      await topBar(page).getByRole("button", { name: "Select all" }).click();
+      await expect(page.getByText("6 selected").first()).toBeVisible();
+
+      const [first, second] = await Promise.all([
+        chosenFrameOf(seriesList(page).getByRole("checkbox").nth(0)),
+        chosenFrameOf(seriesList(page).getByRole("checkbox").nth(1)),
+      ]);
+
+      expect(second.frame.left - first.frame.right).toBeCloseTo(
+        FRAMES_ACROSS,
+        0,
+      );
+    });
+
+    test("draws a chosen cover inside its frame, the shape of the covers beside it", async ({
       page,
     }) => {
       await startSelecting(page);
@@ -334,26 +382,215 @@ test.describe(
         ),
       ]);
 
-      expect([chosen.cover.width, chosen.cover.height]).toEqual([
-        beside.cover.width,
-        beside.cover.height,
-      ]);
+      expect(chosen.cover.width).toBeCloseTo(
+        beside.cover.width - 2 * (COVER_IN_FRAME - FRAME_BESIDE_TILE),
+        0,
+      );
+      expect(chosen.cover.height / chosen.cover.width).toBeCloseTo(
+        beside.cover.height / beside.cover.width,
+        1,
+      );
     });
 
-    test("starts the first covers 8px under the selection bar", async ({
+    test("tints a held chosen tile over its whole frame, with the frame's corner", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+      const chosen = seriesList(page).getByRole("checkbox", { checked: true });
+      const box = await boxOf(chosen);
+      const pressed = await tokenColour(page, "--native-color-row-pressed");
+      const layers = () =>
+        chosen.evaluate((element) => {
+          const frame = getComputedStyle(element, "::before");
+          const press = getComputedStyle(element, "::after");
+          return {
+            tint: press.backgroundColor,
+            press: [press.left, press.top, press.width, press.height],
+            frame: [frame.left, frame.top, frame.width, frame.height],
+            corners: [press.borderTopLeftRadius, frame.borderTopLeftRadius],
+          };
+        });
+
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect.poll(async () => (await layers()).tint).toBe(pressed);
+      const held = await layers();
+      await page.mouse.up();
+
+      expect(held.press).toEqual(held.frame);
+      expect(held.corners).toEqual([FRAME_CORNER, FRAME_CORNER]);
+    });
+
+    test("starts the first row 8px under the selection bar", async ({
       page,
     }) => {
       await startSelecting(page);
 
-      const [bar, first] = await Promise.all([
+      const [bar, row] = await Promise.all([
         boxOf(topBar(page)),
-        chosenFrameOf(seriesList(page).getByRole("checkbox").first()),
+        boxOf(seriesList(page).getByRole("listitem").first()),
       ]);
 
-      expect(first.cover.top - (bar.y + bar.height)).toBeCloseTo(
-        COVERS_UNDER_BAR,
-        0,
+      expect(row.y - (bar.y + bar.height)).toBeCloseTo(COVERS_UNDER_BAR, 0);
+    });
+  },
+);
+
+test.describe(
+  "the first row under the selection bar in a library with categories on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material selection");
+    });
+
+    test("starts the first row 8px under the bar, a chosen first-row frame whole below it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        seriesList(page).getByRole("listitem").first(),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      const chosen = seriesList(page).getByRole("checkbox").nth(1);
+      await chosen.click();
+      await expect(chosen).toBeChecked();
+
+      const [bar, row, picked] = await Promise.all([
+        boxOf(topBar(page)),
+        boxOf(seriesList(page).getByRole("listitem").first()),
+        chosenFrameOf(chosen),
+      ]);
+      const barBottom = bar.y + bar.height;
+
+      expect(row.y - barBottom).toBeCloseTo(COVERS_UNDER_BAR, 0);
+      expect(picked.frame.top).toBeGreaterThanOrEqual(barBottom);
+    });
+  },
+);
+
+const OPAQUE_ART = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480"><rect width="320" height="480" fill="#c0392b"/></svg>`;
+const PICTURES = ["loaded", "missing", "loading", "none"] as const;
+const PICTURE_SERIES = sampleSeries(PICTURES.length).map((one, index) => ({
+  ...one,
+  unreadCount: 0,
+  cover:
+    PICTURES[index] === "none" ? null : `thumb/v1/${PICTURES[index] ?? ""}/1/1`,
+}));
+const SAME_COLOUR = 2;
+
+/** The colour of one screen pixel, read from a 1px screenshot's only scanline. */
+async function pixelAt(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<readonly number[]> {
+  const png = await page.screenshot({
+    clip: { x, y, width: 1, height: 1 },
+    animations: "disabled",
+  });
+  const chunks: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    if (png.toString("ascii", at + 4, at + 8) === "IDAT") {
+      chunks.push(png.subarray(at + 8, at + 8 + length));
+    }
+    at += length + 12;
+  }
+  const line = inflateSync(Buffer.concat(chunks));
+  return [...line.subarray(1, 4)];
+}
+
+async function coverMiddle(
+  page: Page,
+  index: number,
+): Promise<readonly number[]> {
+  const cover = await boxOf(
+    seriesList(page)
+      .getByRole("checkbox")
+      .nth(index)
+      .locator(":scope > div")
+      .first(),
+  );
+  return pixelAt(
+    page,
+    Math.round(cover.x + cover.width / 2),
+    Math.round(cover.y + cover.height / 2),
+  );
+}
+
+function isSameColour(a: readonly number[], b: readonly number[]): boolean {
+  return a.every(
+    (value, channel) => Math.abs(value - (b[channel] ?? 0)) <= SAME_COLOUR,
+  );
+}
+
+test.describe(
+  "a chosen cover whose picture has not drawn on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: () => ({ series: PICTURE_SERIES, next: null }),
+        librarySeriesCount: () => PICTURE_SERIES.length,
+      },
+    });
+
+    test.beforeEach(async ({ page }, testInfo) => {
+      test.skip(
+        !["android-phone", "webkit-phone"].includes(testInfo.project.name),
+        "the Android look in Chromium and in WebKit",
       );
+      await page.route(fakeProtocolRoute("omni"), (route) => {
+        const path = fakeProtocolPath(route.request().url(), "omni");
+        if (path.includes("/loaded/")) {
+          return route.fulfill({
+            contentType: "image/svg+xml",
+            body: OPAQUE_ART,
+          });
+        }
+        if (path.includes("/missing/")) {
+          return route.fulfill({ status: 404 });
+        }
+        return new Promise<void>(() => undefined);
+      });
+    });
+
+    test("draws a missing or still-loading picture as the dimmed ground a cover with no picture shows, and dims a loaded one over the accent", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(seriesList(page).getByRole("listitem")).toHaveCount(
+        PICTURES.length,
+      );
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      await topBar(page).getByRole("button", { name: "Select all" }).click();
+      await expect(
+        seriesList(page).getByRole("checkbox", { checked: true }),
+      ).toHaveCount(PICTURES.length);
+      await expect
+        .poll(() =>
+          seriesList(page)
+            .locator("img")
+            .first()
+            .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page.mouse.move(0, 0);
+
+      const [loaded, missing, loading, none] = await Promise.all(
+        PICTURES.map((_, index) => coverMiddle(page, index)),
+      );
+
+      expect(isSameColour(missing ?? [], none ?? [])).toBe(true);
+      expect(isSameColour(loading ?? [], none ?? [])).toBe(true);
+      expect(isSameColour(loaded ?? [], none ?? [])).toBe(false);
     });
   },
 );

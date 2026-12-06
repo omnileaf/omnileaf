@@ -16,6 +16,8 @@
     isBlurred?: boolean;
     artwork?: CoverStackArtwork | undefined;
   } = $props();
+
+  let failedSource = $state<string | undefined>();
 </script>
 
 {#if cover.kind === "picture"}
@@ -26,6 +28,10 @@
     alt=""
     loading="lazy"
     decoding="async"
+    data-failed={failedSource === source || undefined}
+    onerror={() => {
+      failedSource = source;
+    }}
     class={[
       "absolute inset-none object-cover block-full inline-full",
       isBlurred && "scale-110 blur-glass",

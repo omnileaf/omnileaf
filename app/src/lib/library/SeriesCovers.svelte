@@ -583,7 +583,12 @@
       title={shown.title}
       order={seriesOrder}
       focusRing={tile.focusRing}
-      class={["block min-inline-none", stack?.room, tile.link]}
+      class={[
+        "block min-inline-none",
+        stack?.room,
+        tile.link,
+        !view.onCovers.showsReadingProgress && tile.coverOnlyLink,
+      ]}
     >
       <CoverSheets
         look={stack}

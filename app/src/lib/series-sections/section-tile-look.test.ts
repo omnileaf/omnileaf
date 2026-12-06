@@ -5,15 +5,23 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import {
+  boxesUnder,
+  COVER_INSIDE_TILE,
+  FRAME_BELOW_TILE,
+  FRAME_BESIDE_TILE,
+  frameOf,
+} from "../../../tests/components/picked-frame";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
-import type { SeriesBook } from "#lib/ipc/bindings.ts";
+import type { ChapterVolume, SeriesBook } from "#lib/ipc/bindings.ts";
 import { type CoverPath, coverUrl } from "#lib/library/cover-url.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { Selection } from "#lib/page/selection.svelte.ts";
 import { columnsOf } from "#lib/virtual-grid/grid-keys.ts";
 
 import SectionCoversHarness from "./SectionCoversHarness.svelte";
-import type { SectionTile } from "./section-tiles";
+import { type PickKey, type SectionTile, volumeKey } from "./section-tiles";
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
 const ANDROID_PHONE_WINDOW = { width: 412, height: 915 } as const;
@@ -128,6 +136,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   clearMocks();
+  document.documentElement.style.removeProperty("--system-font-scale");
+  document.documentElement.style.removeProperty("font-size");
   document.documentElement.style.removeProperty("--text-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
@@ -484,4 +494,170 @@ test("keeps a desktop volume's title right under its cover", async () => {
   const { link } = await drawTiles();
 
   expect(captionOf(link).title.top - coverOf(link).bottom).toBe(6);
+});
+
+function zoomText(scale: number): void {
+  const root = document.documentElement.style;
+  root.setProperty("--system-font-scale", String(scale));
+  root.fontSize = `${String(scale * 100)}%`;
+}
+
+function remScale(): number {
+  return (
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
+  );
+}
+
+function chapterVolume(
+  volumeNumber: number,
+  counts: ChapterVolume | undefined,
+): SectionTile {
+  const chapter = volume(volumeNumber, { state: "notStarted" });
+  if (chapter.kind !== "book") {
+    throw new Error("the chapter is not a book");
+  }
+  return {
+    kind: "volume",
+    volume: volumeNumber,
+    chapters: [chapter.book],
+    counts,
+  };
+}
+
+async function drawPicking(tiles: readonly SectionTile[]): Promise<{
+  readonly list: HTMLElement;
+  readonly selection: Selection<PickKey>;
+}> {
+  await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  const selection = new Selection<PickKey>();
+  selection.begin();
+  await render(SectionCoversHarness, {
+    tiles,
+    width: PHONE_BOOKS_COLUMN,
+    selection,
+  });
+  return {
+    list: page.getByRole("list", { name: "Volumes" }).element() as HTMLElement,
+    selection,
+  };
+}
+
+function keyOf(tile: SectionTile): PickKey {
+  if (tile.kind === "book") {
+    return tile.book.id;
+  }
+  if (tile.kind === "volume") {
+    return volumeKey(tile.volume);
+  }
+  throw new Error("a gap cannot be picked");
+}
+
+async function pickAll(
+  list: HTMLElement,
+  selection: Selection<PickKey>,
+  tiles: readonly SectionTile[],
+): Promise<HTMLElement[]> {
+  for (const tile of tiles) {
+    selection.toggle(keyOf(tile));
+  }
+  await expect
+    .poll(() => list.querySelectorAll('[aria-checked="true"]').length)
+    .toBe(tiles.length);
+  return [...list.querySelectorAll<HTMLElement>('[aria-checked="true"]')];
+}
+
+const STARTED_VOLUMES = [1, 2, 3, 4].map((first) =>
+  volume(first, { state: "started", page: 42 }),
+);
+
+test.each([1, 1.3, 2])(
+  "leaves the gap less 4px across and 6px down between chosen Android volumes at %sx text",
+  async (scale) => {
+    zoomText(scale);
+    const { list, selection } = await drawPicking(STARTED_VOLUMES);
+    const grid = getComputedStyle(list);
+    const [first, second, , below] = (
+      await pickAll(list, selection, STARTED_VOLUMES)
+    ).map(frameOf);
+    const rem = remScale();
+
+    expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
+      Math.round(
+        Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE * rem,
+      ),
+    );
+    expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
+      Math.round(
+        Number.parseFloat(grid.rowGap) -
+          (FRAME_BESIDE_TILE + FRAME_BELOW_TILE) * rem,
+      ),
+    );
+  },
+);
+
+test("moves nothing but a chosen Android volume's cover, 2px in at its sides and top", async () => {
+  const { list, selection } = await drawPicking(STARTED_VOLUMES);
+  const before = boxesUnder(list);
+
+  const [chosen] = await pickAll(list, selection, STARTED_VOLUMES.slice(0, 1));
+  if (chosen === undefined) {
+    throw new Error("no volume is chosen");
+  }
+  const cover = chosen.querySelector(":scope > span");
+  const moved = [...boxesUnder(list)].filter(
+    ([element, box]) =>
+      element !== chosen &&
+      cover?.contains(element) !== true &&
+      before.get(element)?.join() !== box.join(),
+  );
+  const was = (cover === null ? undefined : before.get(cover)) ?? [];
+  const now = cover?.getBoundingClientRect();
+  const frame = frameOf(chosen);
+  const link = chosen.getBoundingClientRect();
+
+  expect(moved.map(([element]) => element.outerHTML.slice(0, 60))).toEqual([]);
+  expect(
+    [now?.left, now?.top, now?.width].map((side) => Math.round(side ?? 0)),
+  ).toEqual(
+    [
+      (was[0] ?? 0) + COVER_INSIDE_TILE,
+      (was[1] ?? 0) + COVER_INSIDE_TILE,
+      (was[2] ?? 0) - 2 * COVER_INSIDE_TILE,
+    ].map(Math.round),
+  );
+  expect(
+    [
+      link.left - frame.left,
+      frame.right - link.right,
+      link.top - frame.top,
+      frame.bottom - link.bottom,
+    ].map(Math.round),
+  ).toEqual([
+    FRAME_BESIDE_TILE,
+    FRAME_BESIDE_TILE,
+    FRAME_BESIDE_TILE,
+    FRAME_BELOW_TILE,
+  ]);
+});
+
+test("ends chosen Android volumes' frames on one line when only some have a counts line", async () => {
+  const tiles = [
+    chapterVolume(1, undefined),
+    chapterVolume(2, {
+      volume: 2,
+      bookCount: 3,
+      readCount: 1,
+      startedCount: 1,
+    }),
+    chapterVolume(3, undefined),
+  ];
+  const { list, selection } = await drawPicking(tiles);
+
+  const chosen = await pickAll(list, selection, tiles);
+
+  expect(
+    new Set(chosen.map((tile) => Math.round(frameOf(tile).bottom))).size,
+  ).toBe(1);
 });

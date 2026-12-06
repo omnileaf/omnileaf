@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
 
+  import { dockedBarRoom } from "#lib/notices/toast-room.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   const SCREENS_FOR_A_HANDLE = 8;
@@ -73,9 +74,13 @@
     if (grabbedAt === undefined) {
       fraction = range <= 0 ? 0 : scroller.scrollTop / range;
     }
+    const underBar = Math.max(
+      0,
+      dockedBarRoom() - (window.innerHeight - (top + scroller.clientHeight)),
+    );
     const measured = {
       top: top + aboveTrack,
-      height: scroller.clientHeight - aboveTrack,
+      height: scroller.clientHeight - aboveTrack - underBar,
       end: isPage ? 0 : document.documentElement.clientWidth - box.right,
     };
     if (frame === undefined || !isSameFrame(frame, measured)) {

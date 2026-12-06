@@ -1,17 +1,21 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
 
+  import type { Selection } from "#lib/page/selection.svelte.ts";
+
   import SectionCovers from "./SectionCovers.svelte";
-  import type { SectionTile } from "./section-tiles";
+  import type { PickKey, SectionTile } from "./section-tiles";
 
   let {
     tiles,
     width,
     usesStandIns = false,
+    selection,
   }: {
     tiles: readonly SectionTile[];
     width: number;
     usesStandIns?: boolean;
+    selection?: Selection<PickKey> | undefined;
   } = $props();
 </script>
 
@@ -27,6 +31,6 @@
         id: "harness",
         volume: String(volume),
       })}
-    selection={undefined}
+    {selection}
   />
 </div>
