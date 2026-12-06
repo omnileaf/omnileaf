@@ -24,6 +24,7 @@ const SCREEN_HEIGHT = 844;
 const BOTTOM_BUTTON_END = SCREEN_HEIGHT - NAVIGATION_BAR - 24;
 const OPEN_STEP_TOP = STATUS_BAR + 64;
 const HERO_GAP = 16;
+const FILL_TO_TRACK = 4;
 const STEP_ICON_TOP = 96;
 const STEP_HEADING_TOP = 144;
 const LEDE_WIDTH = 320;
@@ -155,7 +156,7 @@ function stepIcon(page: Page): Locator {
   return page
     .getByRole("heading", { level: 1 })
     .locator("xpath=preceding-sibling::div[1]")
-    .locator("svg")
+    .locator("svg, [data-icon]")
     .first();
 }
 
@@ -390,6 +391,33 @@ test.describe(
       const countBox = await boxOf(count);
       expect(countBox.x + countBox.width).toBe(STEP_COUNT_END);
       expect(countBox.x - (trackBox.x + trackBox.width)).toBe(TRACK_TO_COUNT);
+    });
+
+    test("leaves a 4px gap between the step progress fill and the rest of its track", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      const progress = page.getByRole("progressbar", { name: "Setting up" });
+      const fill = await boxOf(progress.locator("[data-fill]"));
+      const track = await boxOf(progress.locator("[data-track]"));
+
+      expect(track.x - (fill.x + fill.width)).toBe(FILL_TO_TRACK);
+      expect(fill.y).toBe(track.y);
+    });
+
+    test("marks the home folder step with Material's house icon", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+
+      await expect(
+        page
+          .getByRole("heading", { level: 1 })
+          .locator("xpath=preceding-sibling::div[1]")
+          .locator('[data-icon="house"]'),
+      ).toBeVisible();
     });
 
     test("marks a library already there with the library books icon", async ({
