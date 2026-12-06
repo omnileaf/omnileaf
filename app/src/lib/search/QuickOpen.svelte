@@ -275,11 +275,11 @@
     text = typed;
     selectedKey = "";
     series = [];
-    clearFailedSearch();
     const search = ++latestSearch;
     const isBlank = typed.trim() === "";
     isAnswered = isBlank;
     if (isBlank) {
+      clearFailedSearch();
       selectFirstChoice();
       return;
     }
@@ -294,6 +294,7 @@
       searchFailure = failureTitleOf(page.error, m.search_failed());
       return;
     }
+    clearFailedSearch();
     series = page.data.series.slice(0, SERIES_SHOWN);
     isAnswered = true;
     selectFirstChoice();

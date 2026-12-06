@@ -5,6 +5,7 @@ import {
   expectTheFailureSaidIn,
   refused,
 } from "./failed-actions.ts";
+import { commandsAsked } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -67,7 +68,13 @@ test("leaves out the words for no match while the search keeps failing, and says
 }) => {
   const quickOpen = await openQuickOpen(page);
 
-  await searchBox(quickOpen).pressSequentially("zzzzz", { delay: 80 });
+  await searchBox(quickOpen).fill("z");
+  const line = quickOpen.getByRole("alert");
+  await expect(line).toBeVisible();
+  const first = await line.elementHandle();
+  await searchBox(quickOpen).pressSequentially("zzzz", { delay: 80 });
+  await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
+  expect(await first.evaluate((element) => element.isConnected)).toBe(true);
 
   await expectTheFailureSaidIn(
     page,
