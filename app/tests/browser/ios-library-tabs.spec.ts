@@ -15,6 +15,7 @@ const DRAG_STEPS = 8;
 const INSIDE_THE_ROW = 2;
 const CHOICE_RADIO_INSET = 16;
 const CHOICE_CANCEL_HEIGHT = 52;
+const LIFT = 14;
 
 test.use({
   backend: {
@@ -112,6 +113,31 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
 
     await expect(list.getByRole("listitem").last()).toContainText("Reading");
     await expect(reading).toHaveCSS("box-shadow", "none");
+  });
+
+  test("raises a tab held by its handle 14 points above its place, over a shadow", async ({
+    page,
+  }) => {
+    const reading = page
+      .getByRole("list", { name: "Library tabs" })
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Reading", { exact: true }) });
+    const rest = await boxOf(reading);
+    const handle = await boxOf(
+      reading.getByRole("button", { name: "Move Reading" }),
+    );
+
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+
+    await expect(reading).not.toHaveCSS("box-shadow", "none");
+    await expect
+      .poll(async () => rest.y - (await boxOf(reading)).y)
+      .toBeCloseTo(LIFT, 0);
+    await page.mouse.up();
   });
 
   test("puts the reorder handle at the end of the row, after the more button", async ({
