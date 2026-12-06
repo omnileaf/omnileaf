@@ -92,7 +92,7 @@ async function search(page: Page): Promise<void> {
   await page.goto("/search");
   await page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search the library" })
+    .getByRole("combobox", { name: "Search your library" })
     .fill("harbour");
   await expect(page.getByRole("option")).toHaveCount(CATALOG.length);
 }
@@ -258,7 +258,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill("sample");
       const match = awaySeries(page).locator("mark");
 
