@@ -269,16 +269,21 @@ async fn a_drop_before_the_request_arrives_prevents_that_generation_from_prepari
 
 #[tokio::test]
 async fn retries_the_same_book_after_its_previous_lookup_was_aborted() {
-    let shelf = shelf("ready-book-aborted-lookup").await;
+    let shelf = Arc::new(shelf("ready-book-aborted-lookup").await);
     let next = shelf.books[1];
+    let mut hold = shelf.tree.hold_the_next_open();
     let request = shelf.request(next);
-    {
-        let mut lookup = std::pin::pin!(shelf.router.ready_book(&shelf.library, request));
-        let waiting =
-            std::future::poll_fn(|context| std::task::Poll::Ready(lookup.as_mut().poll(context)))
-                .await;
-        assert!(waiting.is_pending());
-    }
+    let looking_shelf = Arc::clone(&shelf);
+    let mut lookup = tokio::spawn(async move {
+        looking_shelf
+            .router
+            .ready_book(&looking_shelf.library, request)
+            .await;
+    });
+    hold.reached(&mut lookup).await;
+    lookup.abort();
+    assert!(lookup.await.unwrap_err().is_cancelled());
+    hold.release();
 
     tokio::time::timeout(Duration::from_secs(2), shelf.ready(next))
         .await
