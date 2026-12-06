@@ -33,6 +33,7 @@ mod screenshot;
 mod test_device;
 mod vendor;
 mod vendor_manifest;
+mod visual;
 mod workspace;
 
 use std::{
@@ -92,6 +93,42 @@ impl Narrowing {
             "--partition only applies when the test step runs"
         );
         Ok(steps)
+    }
+}
+
+#[derive(clap::Args)]
+struct Visual {
+    /// Run only this surface's checks; every surface when left out.
+    #[arg(long, value_enum)]
+    surface: Option<visual::Surface>,
+    /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
+    #[arg(long)]
+    update: bool,
+    /// The CPUs the container may use, as Docker's `--cpus` takes them, with a Playwright worker for each whole one; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
+    #[arg(long)]
+    cpus: Option<String>,
+    /// The memory the container may use, as Docker's `--memory` takes it; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
+    #[arg(long)]
+    memory: Option<String>,
+    /// Arguments for Playwright, after `--`, such as `-- --project ios`.
+    #[arg(last = true)]
+    playwright_args: Vec<String>,
+}
+
+impl Visual {
+    fn into_request(self) -> anyhow::Result<visual::Request> {
+        Ok(visual::Request {
+            surfaces: visual::Surface::chosen(self.surface),
+            baselines: if self.update {
+                visual::Baselines::Update
+            } else {
+                visual::Baselines::Compare
+            },
+            limits: visual::Limits::resolve(self.cpus, self.memory, |name| {
+                std::env::var(name).ok()
+            })?,
+            playwright_args: self.playwright_args,
+        })
     }
 }
 
@@ -241,6 +278,10 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
     },
+    /// Compare the interface with its screenshot baselines in the pinned Playwright container, the only place they are taken.
+    Visual(Visual),
+    /// Print the image the visual checks run in and its digest as GitHub step outputs, refusing one not pinned by a sha256 digest.
+    VisualImage,
     /// Check that the vendored libarchive files match their MANIFEST, offline unless asked to compare with upstream.
     VendorCheck {
         /// Also download the pinned upstream tarball and check the vendored files against it.
@@ -341,6 +382,18 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
+        Command::Visual(visual) => run_visual_checks(&visual.into_request()?)?,
+        Command::VisualImage => {
+            print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());
+        }
+    }
+    Ok(())
+}
+
+fn run_visual_checks(request: &visual::Request) -> anyhow::Result<()> {
+    let code = visual::run(&workspace::root(), request)?;
+    if code != 0 {
+        std::process::exit(code);
     }
     Ok(())
 }
@@ -644,6 +697,41 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn hands_playwright_the_arguments_after_the_visual_flags() {
+        let cli = Cli::try_parse_from([
+            "xtask",
+            "visual",
+            "--update",
+            "--",
+            "--project",
+            "ios",
+            "--update",
+        ])
+        .unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        let request = visual.into_request().unwrap();
+        assert_eq!(request.baselines, crate::visual::Baselines::Update);
+        assert_eq!(request.surfaces, crate::visual::Surface::chosen(None));
+        assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
+    }
+
+    #[test]
+    fn narrows_the_visual_checks_to_the_surface_asked_for() {
+        let cli = Cli::try_parse_from(["xtask", "visual", "--surface", "kit"]).unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        assert_eq!(
+            visual.into_request().unwrap().surfaces,
+            [crate::visual::Surface::Kit]
+        );
     }
 
     #[test]

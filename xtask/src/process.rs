@@ -96,25 +96,33 @@ pub(crate) fn command_for(program: impl AsRef<OsStr>) -> Command {
     let path = env::var_os("PATH").unwrap_or_default();
     let found = program
         .to_str()
-        .and_then(|name| find_on_path(name, &path, &program_extensions()));
+        .and_then(|name| find_on_path(name, &path, &program_suffixes()));
     match found {
         Some(found) => Command::new(found),
         None => Command::new(program),
     }
 }
 
+pub(crate) fn is_on_path(program: &str) -> bool {
+    is_on(program, &env::var_os("PATH").unwrap_or_default())
+}
+
+fn is_on(program: &str, path: &OsStr) -> bool {
+    find_on_path(program, path, &program_suffixes()).is_some()
+}
+
 fn command_in_workspace(root: &Path, program: &Program) -> Command {
     match program {
         Program::OnPath(name) => command_for(name),
         Program::InWorkspace(script) => {
-            Command::new(workspace_program(root, script, &program_extensions()))
+            Command::new(workspace_program(root, script, &program_suffixes()))
         }
     }
 }
 
-fn program_extensions() -> Vec<String> {
+fn program_suffixes() -> Vec<String> {
     if !cfg!(windows) {
-        return Vec::new();
+        return vec![String::new()];
     }
     env::var("PATHEXT")
         .unwrap_or_else(|_| DEFAULT_WINDOWS_EXTENSIONS.to_owned())
@@ -194,6 +202,28 @@ mod tests {
 
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(program, root.join("android").join("gradlew.bat"));
+    }
+
+    #[test]
+    fn finds_a_program_named_as_this_platform_names_it() {
+        let name = if cfg!(windows) { "tool.exe" } else { "tool" };
+        let directory = directory_with("bare", &[name]);
+
+        let found = is_on("tool", directory.as_os_str());
+
+        fs::remove_dir_all(&directory).unwrap();
+        assert!(found);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn counts_only_a_program_windows_can_launch() {
+        let directory = directory_with("launchable", &["tool"]);
+
+        let found = is_on("tool", directory.as_os_str());
+
+        fs::remove_dir_all(&directory).unwrap();
+        assert!(!found);
     }
 
     #[test]

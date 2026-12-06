@@ -5,18 +5,15 @@ import {
   settle,
   tokenColour,
 } from "../browser/fixtures.ts";
+import { KIT_THEMES, kitPageOf, openKitPage } from "./kit-page.ts";
 
 const SCREENSHOTS = "../target/screenshots/kit";
-const THEMES = ["light", "dark"] as const;
 
-for (const theme of THEMES) {
+for (const theme of KIT_THEMES) {
   test(`shows every phone part in the ${theme} theme`, async ({ page }) => {
     const platform = test.info().project.name;
     const shot = `${SCREENSHOTS}/${platform}-${theme}`;
-    await page.goto(`/kit?platform=${platform}&theme=${theme}`);
-    const series = page.getByRole("list", { name: "Series" });
-    await series.scrollIntoViewIfNeeded();
-    await expect(series.locator('[aria-checked="true"]')).not.toHaveCount(0);
+    await openKitPage(page, theme);
 
     await page.screenshot({ path: `${shot}.png`, fullPage: true });
     await page.getByRole("button", { name: "Open sheet" }).click();
@@ -40,11 +37,6 @@ for (const theme of THEMES) {
     await expect(page.locator(":root")).toHaveAttribute("data-theme", theme);
     expect(await accessibilityViolations(page)).toEqual([]);
   });
-}
-
-function kitPageOf(...settings: string[]): string {
-  const platform = test.info().project.name;
-  return `/kit?${[`platform=${platform}`, ...settings].join("&")}`;
 }
 
 test("keeps the theme the address asks for when the system's theme changes", async ({

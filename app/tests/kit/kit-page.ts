@@ -1,0 +1,28 @@
+import { expect, type Page, test } from "@playwright/test";
+
+export const KIT_THEMES = ["light", "dark"] as const;
+
+export type KitTheme = (typeof KIT_THEMES)[number];
+
+function kitPageFor(platform: string, settings: readonly string[]): string {
+  return `/kit?${[`platform=${platform}`, ...settings].join("&")}`;
+}
+
+export function kitPageOf(...settings: string[]): string {
+  return kitPageFor(test.info().project.name, settings);
+}
+
+export async function openKitPageFor(
+  page: Page,
+  platform: string,
+  theme: KitTheme,
+): Promise<void> {
+  await page.goto(kitPageFor(platform, [`theme=${theme}`]));
+  const series = page.getByRole("list", { name: "Series" });
+  await series.scrollIntoViewIfNeeded();
+  await expect(series.locator('[aria-checked="true"]')).not.toHaveCount(0);
+}
+
+export async function openKitPage(page: Page, theme: KitTheme): Promise<void> {
+  await openKitPageFor(page, test.info().project.name, theme);
+}
