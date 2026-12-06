@@ -46,6 +46,8 @@ import {
   stopRecordingSpinners,
 } from "./reader-paint.ts";
 
+const PAGE_TURN_HELP =
+  "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const GUIDES_SEEN = [
   "omnileaf.readerGuide.leftToRight",
@@ -1633,7 +1635,7 @@ test("keeps sliding when a scrollbar takes room from the page area", async ({
   expect(moving).toBeGreaterThan(0);
 });
 
-test("chooses Slide under Pages in Reading settings, saying it follows your finger", async ({
+test("chooses Slide under Pages in Reading settings, which says Slide follows your finger whichever is chosen", async ({
   page,
 }) => {
   await openBookWith(page, {});
@@ -1649,13 +1651,11 @@ test("chooses Slide under Pages in Reading settings, saying it follows your fing
   const pages = page.getByRole("region", { name: "Pages" });
   await expect(pages.getByRole("group", { name: "Tap zones" })).toBeVisible();
   const pageTurn = pages.getByRole("group", { name: "Page turn" });
-  await expect(pages.getByText(/follows your finger/i)).toHaveCount(0);
-  await expect(pageTurn).toHaveAccessibleDescription("");
+  await expect(pages.getByText(PAGE_TURN_HELP, { exact: true })).toBeVisible();
+  await expect(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
   await pageTurn.getByRole("radio", { name: "Slide" }).click();
-  await expect(
-    pages.getByText("Follows your finger.", { exact: true }),
-  ).toBeVisible();
-  await expect(pageTurn).toHaveAccessibleDescription("Follows your finger.");
+  await expect(pages.getByText(PAGE_TURN_HELP, { exact: true })).toBeVisible();
+  await expect(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
 
   await expect
     .poll(
