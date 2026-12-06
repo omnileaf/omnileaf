@@ -9,6 +9,7 @@ import type {
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheFailureSaidIn,
   refused,
 } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
@@ -72,6 +73,75 @@ async function chooseFromMenu(
   await page.getByRole("menuitem", { name: item }).click();
 }
 
+async function renameCategory(page: Page): Promise<Locator> {
+  await page.goto("/settings/library/tabs");
+  await rowOf(page, "Manga")
+    .getByRole("button", { name: "More for Manga" })
+    .click();
+  await page.getByRole("menuitem", { name: /^Rename/u }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename category" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  return dialog;
+}
+
+async function renameTag(page: Page): Promise<Locator> {
+  await page.goto("/settings/library/tags");
+  await page
+    .getByRole("list", { name: "Tags" })
+    .getByRole("listitem")
+    .filter({ hasText: "Sea" })
+    .getByRole("button", { name: "Rename Sea" })
+    .dispatchEvent("click");
+  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  return dialog;
+}
+
+test.describe(
+  "a rename the core refuses on a phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: settingsBackend({
+        renameLibraryCategoryUndoable: refused,
+        renameLibraryTagUndoable: refused,
+      }),
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === undefined, "a phone's own sheet and dialog");
+    });
+
+    test("says a category couldn't be renamed inside its dialog", async ({
+      page,
+    }) => {
+      const dialog = await renameCategory(page);
+
+      await expectTheFailureSaidIn(
+        page,
+        dialog,
+        "Couldn’t rename Manga. Try again.",
+        reports,
+      );
+    });
+
+    test("says a tag couldn't be renamed inside its sheet", async ({
+      page,
+    }) => {
+      const dialog = await renameTag(page);
+
+      await expectTheFailureSaidIn(
+        page,
+        dialog,
+        "Couldn’t rename Sea. Try again.",
+        reports,
+      );
+    });
+  },
+);
+
 function rowNames(page: Page): Promise<string[]> {
   return tabList(page)
     .getByRole("listitem")
@@ -99,18 +169,14 @@ test.describe("library tabs the core refuses to change", () => {
     );
   });
 
-  test("says a category couldn't be renamed, in one notice and no error dialog", async ({
+  test("says a category couldn't be renamed inside its dialog, and no error dialog", async ({
     page,
   }) => {
-    await page.goto("/settings/library/tabs");
-    await chooseFromMenu(page, "Manga", "Rename…");
-    const dialog = page.getByRole("dialog", { name: "Rename category" });
-    await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+    const dialog = await renameCategory(page);
 
-    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-
-    await expectOnlyTheFailureNotice(
+    await expectTheFailureSaidIn(
       page,
+      dialog,
       "Couldn’t rename Manga. Try again.",
       reports,
     );
@@ -189,20 +255,14 @@ test.describe("tags the core refuses to change", () => {
       .filter({ hasText: tag });
   }
 
-  test("says a tag couldn't be renamed, in one notice and no error dialog", async ({
+  test("says a tag couldn't be renamed inside its sheet, and no error dialog", async ({
     page,
   }) => {
-    await page.goto("/settings/library/tags");
-    await rowOfTag(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
-    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    const dialog = await renameTag(page);
 
-    await dialog.getByRole("button", { name: "Rename" }).click();
-
-    await expectOnlyTheFailureNotice(
+    await expectTheFailureSaidIn(
       page,
+      dialog,
       "Couldn’t rename Sea. Try again.",
       reports,
     );

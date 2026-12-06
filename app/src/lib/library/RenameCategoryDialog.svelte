@@ -26,6 +26,7 @@
     categoryNameProblem,
     type RefusedName,
   } from "./category-name.ts";
+  import InlineProblem from "./InlineProblem.svelte";
 
   const REASON_ICON_SIZE = 16;
   const CONFIRM_LOOK =
@@ -39,6 +40,7 @@
     refused,
     isBusy = false,
     usesStandIns = false,
+    failure,
     onRename,
     onClose,
   }: {
@@ -47,6 +49,7 @@
     refused?: RefusedName | undefined;
     isBusy?: boolean;
     usesStandIns?: boolean;
+    failure?: string | undefined;
     onRename: (to: string) => void;
     onClose: () => void;
   } = $props();
@@ -190,6 +193,9 @@
               <span>{reason}</span>
             {/if}
           </p>
+          {#if failure !== undefined}
+            <InlineProblem message={failure} />
+          {/if}
         </div>
         <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>
           {#each look.actionOrder as action (action)}

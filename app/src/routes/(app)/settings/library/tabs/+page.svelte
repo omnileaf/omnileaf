@@ -38,7 +38,11 @@
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    failureTitleOf,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -65,6 +69,12 @@
   let keepsLabels = $state(false);
   let isNaming = $state(false);
   let renaming = $state<CategoryTab | undefined>();
+  let renameFailure = $state<string | undefined>();
+  $effect(() => {
+    if (renaming === undefined) {
+      renameFailure = undefined;
+    }
+  });
   $effect(() => {
     if (!offersNameEditing(screenshotMode.isOn)) {
       renaming = undefined;
@@ -146,19 +156,24 @@
       return;
     }
     isRenaming = true;
+    renameFailure = undefined;
     try {
       const renamed = await commands.renameLibraryCategoryUndoable(
         tab.id.id,
         to,
       );
       if (renamed.status === "error") {
-        noticeFailureOf(
-          notices,
+        const said = failureTitleOf(
           renamed.error,
           m.library_tabs_rename_failed({
             tab: tabNameShown(tab, screenshotMode.isOn),
           }),
         );
+        if (said !== undefined && renaming?.id.id === tab.id.id) {
+          renameFailure = said;
+        } else if (said !== undefined) {
+          noticeFailure(notices, said);
+        }
         return;
       }
       switch (renamed.data.kind) {
@@ -435,6 +450,7 @@
     name={renaming?.name}
     otherNames={namesBesideRenamed}
     {refused}
+    failure={renameFailure}
     isBusy={isRenaming}
     onRename={(to: string) => {
       if (renaming !== undefined) {

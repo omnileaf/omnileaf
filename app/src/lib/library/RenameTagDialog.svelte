@@ -8,16 +8,19 @@
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
+  import InlineProblem from "./InlineProblem.svelte";
   import type { ShownTag } from "./shown-tag.ts";
 
   let {
     tag,
     usesStandIns = false,
+    failure,
     onRename,
     onClose,
   }: {
     tag: Pick<ShownTag, "name" | "label"> | undefined;
     usesStandIns?: boolean;
+    failure?: string | undefined;
     onRename: (tag: string, to: string) => void;
     onClose: () => void;
   } = $props();
@@ -61,6 +64,9 @@
           <DialogTitle class="text-title font-bold">
             {m.manage_tags_rename({ tag: tag?.label ?? "" })}
           </DialogTitle>
+          {#if failure !== undefined}
+            <InlineProblem message={failure} />
+          {/if}
           <label for={fieldId} class="text-detail font-medium">
             {m.manage_tags_tag()}
           </label>
