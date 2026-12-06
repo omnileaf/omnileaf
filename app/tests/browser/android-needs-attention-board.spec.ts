@@ -134,8 +134,8 @@ test.describe(
 const NAVIGATION_BAR = 24;
 const SHEET_ROW_START = 16;
 const SHEET_ROW_END = 24;
-const TITLE_UNDER_HANDLE = 30;
-const LIST_UNDER_TITLE = 8;
+const TITLE_UNDER_HANDLE = 22;
+const LIST_UNDER_TITLE = 16;
 
 async function openSheet(page: Page): Promise<Locator> {
   await page.addInitScript((bottom) => {
@@ -176,7 +176,7 @@ test.describe(
       );
     });
 
-    test("leaves 30px under the handle and 8px between the title and the list", async ({
+    test("leaves 22px under the handle and 16px between the title and the list", async ({
       page,
     }) => {
       const sheet = await openSheet(page);
