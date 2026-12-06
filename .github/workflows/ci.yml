@@ -599,10 +599,15 @@ jobs:
         run: echo "Node $(node --version)"
 
       - name: Install interface dependencies
+        id: install
         run: pnpm install --frozen-lockfile
 
       - name: Compare the kit page with its screenshot baselines
         run: pnpm --dir app exec playwright test --config playwright.visual-kit.config.ts
+
+      - name: Compare each route with its screenshot baselines
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --dir app exec playwright test --config playwright.visual-routes.config.ts
 
       - name: Keep the expected, actual and difference images
         if: failure()

@@ -1,0 +1,191 @@
+export interface ShotRoute {
+  readonly baseline: string;
+  readonly route: string | null;
+  readonly heading: string;
+}
+
+export interface UnshotRoute {
+  readonly route: string;
+  readonly reason: string;
+}
+
+export const MISSING_PAGE_HEADING = "This page doesn’t exist";
+
+export const SHOT_ROUTES = [
+  { baseline: "library", route: "/(app)", heading: "Library" },
+  { baseline: "browse", route: "/(app)/browse", heading: "Browse" },
+  { baseline: "history", route: "/(app)/history", heading: "History" },
+  { baseline: "search", route: "/(app)/search", heading: "Search" },
+  {
+    baseline: "series",
+    route: "/(app)/series/[id]",
+    heading: "Sample Series 04",
+  },
+  {
+    baseline: "series-edit",
+    route: "/(app)/series/[id]/edit",
+    heading: "Edit details",
+  },
+  {
+    baseline: "series-volume",
+    route: "/(app)/series/[id]/volume/[volume]",
+    heading: "Volume 1",
+  },
+  { baseline: "creator", route: "/(app)/creator/[name]", heading: "Author A" },
+  {
+    baseline: "reader",
+    route: "/read/[book]",
+    heading: "Sample Series 01 v02",
+  },
+  {
+    baseline: "reader-page",
+    route: "/read/[book]",
+    heading: "Sample Series 01 v02",
+  },
+  {
+    baseline: "first-launch",
+    route: "/first-launch",
+    heading: "Welcome to Omnileaf",
+  },
+  { baseline: "missing-page", route: null, heading: MISSING_PAGE_HEADING },
+  { baseline: "settings", route: "/(app)/settings", heading: "Settings" },
+  {
+    baseline: "settings-library",
+    route: "/(app)/settings/library",
+    heading: "Library",
+  },
+  {
+    baseline: "settings-library-adult-content",
+    route: "/(app)/settings/library/adult-content",
+    heading: "18+ content",
+  },
+  {
+    baseline: "settings-library-tabs",
+    route: "/(app)/settings/library/tabs",
+    heading: "Library tabs",
+  },
+  {
+    baseline: "settings-library-tags",
+    route: "/(app)/settings/library/tags",
+    heading: "Manage tags",
+  },
+  {
+    baseline: "settings-library-folders",
+    route: "/(app)/settings/library/folders",
+    heading: "How folders are read",
+  },
+  {
+    baseline: "settings-appearance",
+    route: "/(app)/settings/appearance",
+    heading: "Appearance",
+  },
+  {
+    baseline: "settings-reading",
+    route: "/(app)/settings/reading",
+    heading: "Reader",
+  },
+  {
+    baseline: "settings-accessibility",
+    route: "/(app)/settings/accessibility",
+    heading: "Accessibility",
+  },
+  {
+    baseline: "settings-general",
+    route: "/(app)/settings/general",
+    heading: "General",
+  },
+  {
+    baseline: "settings-general-language",
+    route: "/(app)/settings/general/language",
+    heading: "Language",
+  },
+  {
+    baseline: "settings-general-opens-on",
+    route: "/(app)/settings/general/opens-on",
+    heading: "Omnileaf opens on",
+  },
+  {
+    baseline: "settings-general-time-format",
+    route: "/(app)/settings/general/time-format",
+    heading: "Time format",
+  },
+  {
+    baseline: "settings-advanced",
+    route: "/(app)/settings/advanced",
+    heading: "Advanced",
+  },
+  {
+    baseline: "settings-advanced-animations",
+    route: "/(app)/settings/advanced/animations",
+    heading: "Animations",
+  },
+  {
+    baseline: "settings-storage",
+    route: "/(app)/settings/storage",
+    heading: "Storage",
+  },
+  {
+    baseline: "settings-about",
+    route: "/(app)/settings/about",
+    heading: "About",
+  },
+  {
+    baseline: "settings-about-whats-new",
+    route: "/(app)/settings/about/whats-new",
+    heading: "What’s new",
+  },
+  {
+    baseline: "settings-about-whats-new-version",
+    route: "/(app)/settings/about/whats-new/[version]",
+    heading: "What’s new in 1.2.2",
+  },
+  {
+    baseline: "settings-about-licences",
+    route: "/(app)/settings/about/licences",
+    heading: "Open-source licences",
+  },
+  {
+    baseline: "settings-about-licence",
+    route: "/(app)/settings/about/licences/[...package]",
+    heading: "sample-crate",
+  },
+  {
+    baseline: "settings-about-report",
+    route: "/(app)/settings/about/report",
+    heading: "Report a problem",
+  },
+  {
+    baseline: "settings-about-reports",
+    route: "/(app)/settings/about/reports",
+    heading: "Your reports",
+  },
+  {
+    baseline: "settings-privacy",
+    route: "/(app)/settings/privacy",
+    heading: "Privacy and security",
+  },
+  {
+    baseline: "settings-privacy-app-lock",
+    route: "/(app)/settings/privacy/app-lock",
+    heading: "App lock",
+  },
+  {
+    baseline: "settings-privacy-permissions",
+    route: "/(app)/settings/privacy/permissions",
+    heading: "Permissions",
+  },
+  {
+    baseline: "settings-privacy-screenshot-mode",
+    route: "/(app)/settings/privacy/screenshot-mode",
+    heading: "Screenshot mode",
+  },
+] as const satisfies readonly ShotRoute[];
+
+export type Baseline = (typeof SHOT_ROUTES)[number]["baseline"];
+
+export const UNSHOT_ROUTES: readonly UnshotRoute[] = [
+  {
+    route: "/[kit=kitPage]",
+    reason: "the kit surface shoots every part it shows",
+  },
+];

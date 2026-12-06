@@ -11,6 +11,7 @@ import {
   PINNED_SURFACE_BASE,
   refuseOutsidePinnedContainer,
   STEADY_SCREENSHOT,
+  withSteadyRaster,
 } from "./tests/visual/pinned-container.ts";
 
 refuseOutsidePinnedContainer();
@@ -24,7 +25,7 @@ export default defineConfig({
     toHaveScreenshot: { ...STEADY_SCREENSHOT, scale: "device" },
   },
   use: { ...PINNED_SURFACE_BASE.use, baseURL: KIT_PAGE_URL },
-  projects: [...KIT_PROJECTS],
+  projects: withSteadyRaster(KIT_PROJECTS),
   webServer: KIT_PAGE_SERVER,
   globalSetup: KIT_PAGE_WARM_UP,
 });

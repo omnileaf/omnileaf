@@ -14,6 +14,7 @@
     "playwright.kit.config.ts",
     "playwright.admin.config.ts",
     "playwright.visual-kit.config.ts",
+    "playwright.visual-routes.config.ts",
     "src/**/*.js",
     "src/**/*.ts",
     "src/**/*.svelte",

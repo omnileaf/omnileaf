@@ -104,10 +104,10 @@ struct Visual {
     /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
     #[arg(long)]
     update: bool,
-    /// The CPUs the container may use, as Docker's `--cpus` takes them, with a Playwright worker for each whole one; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
+    /// The CPUs the container may use, as Docker's `--cpus` takes them, with at most a Playwright worker for each whole one; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
     #[arg(long)]
     cpus: Option<String>,
-    /// The memory the container may use, as Docker's `--memory` takes it; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
+    /// The memory the container may use, as Docker's `--memory` takes it, with 2g kept for the servers and at most a Playwright worker for each gigabyte beyond; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
     #[arg(long)]
     memory: Option<String>,
     /// Arguments for Playwright, after `--`, such as `-- --project ios`.
@@ -118,7 +118,7 @@ struct Visual {
 impl Visual {
     fn into_request(self) -> anyhow::Result<visual::Request> {
         Ok(visual::Request {
-            surfaces: visual::Surface::chosen(self.surface),
+            surfaces: visual::Surface::chosen(self.surface, &self.playwright_args)?,
             baselines: if self.update {
                 visual::Baselines::Update
             } else {
@@ -705,6 +705,8 @@ mod tests {
             "xtask",
             "visual",
             "--update",
+            "--surface",
+            "kit",
             "--",
             "--project",
             "ios",
@@ -717,7 +719,7 @@ mod tests {
         };
         let request = visual.into_request().unwrap();
         assert_eq!(request.baselines, crate::visual::Baselines::Update);
-        assert_eq!(request.surfaces, crate::visual::Surface::chosen(None));
+        assert_eq!(request.surfaces, [crate::visual::Surface::Kit]);
         assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
     }
 
