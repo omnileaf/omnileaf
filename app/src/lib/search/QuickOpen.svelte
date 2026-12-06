@@ -21,8 +21,8 @@
   import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
-  import { getNotices, type Notice } from "#lib/notices/notices.ts";
+  import InlineProblem from "#lib/library/InlineProblem.svelte";
+  import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import {
     type FilterCondition,
     NEW_LIBRARY_LISTING,
@@ -79,8 +79,7 @@
   } = $props();
 
   const marksAway = $derived(marksBooksNotConnected(platform));
-  const notices = getNotices();
-  let failedSearch: Notice | undefined;
+  let searchFailure = $state<string | undefined>();
 
   let text = $state("");
   let isAnswered = $state(true);
@@ -269,10 +268,7 @@
   }
 
   function clearFailedSearch(): void {
-    if (failedSearch !== undefined) {
-      notices.withdraw(failedSearch);
-      failedSearch = undefined;
-    }
+    searchFailure = undefined;
   }
 
   async function lookFor(typed: string): Promise<void> {
@@ -295,7 +291,7 @@
       return;
     }
     if (page.status === "error") {
-      failedSearch = noticeFailureOf(notices, page.error, m.search_failed());
+      searchFailure = failureTitleOf(page.error, m.search_failed());
       return;
     }
     series = page.data.series.slice(0, SERIES_SHOWN);
@@ -494,6 +490,12 @@
         </Command.Viewport>
       </Command.List>
     </Command.Root>
+    {#if searchFailure !== undefined}
+      <InlineProblem
+        message={searchFailure}
+        class="m-sm px-option-inline py-sm"
+      />
+    {/if}
     <p
       id={nothingFoundId}
       role="status"
