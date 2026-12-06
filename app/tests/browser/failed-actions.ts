@@ -2,7 +2,12 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { InterfaceError } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  isUncovered,
+} from "./fixtures.ts";
 
 export const WRITE_REFUSED = new CommandFailure({
   code: "internal",
@@ -30,6 +35,22 @@ export function notices(page: Page): Locator {
   return page
     .getByRole("region", { name: /^Notifications/u })
     .getByRole("listitem");
+}
+
+export async function expectTheFailureSaidIn(
+  page: Page,
+  container: Locator,
+  failure: string,
+  reports?: ErrorReports,
+): Promise<void> {
+  const alert = container.getByRole("alert");
+  await expect(alert).toHaveText(failure);
+  await expect(alert).toBeInViewport();
+  await framesPassed(page);
+  expect(await isUncovered(alert)).toBe(true);
+  await expect(notices(page).filter({ hasText: failure })).toHaveCount(0);
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  expect(reports?.offered ?? []).toEqual([]);
 }
 
 export async function expectOnlyTheFailureNotice(

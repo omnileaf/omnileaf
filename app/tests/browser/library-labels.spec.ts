@@ -4,6 +4,7 @@ import type {
   LibraryCategory,
   SeriesLabels,
 } from "../../src/lib/ipc/bindings.ts";
+import { expectTheFailureSaidIn } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -287,9 +288,11 @@ test.describe("when the labels can't be saved", () => {
 
     await dialog.getByRole("button", { name: "Done" }).click();
 
-    await expect(
-      page.getByText("Couldn’t change the categories and tags"),
-    ).toBeVisible();
+    await expectTheFailureSaidIn(
+      page,
+      dialog,
+      "Couldn’t change the categories and tags. Try again.",
+    );
     await expect(dialog).toBeVisible();
     await expect(selectionBar(page)).toBeVisible();
     await expect(

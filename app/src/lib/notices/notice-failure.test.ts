@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Notice } from "./notices.ts";
 import {
   failureNotice,
+  failureTitleOf,
   noticeFailure,
   noticeFailureOf,
   noticeIfFailed,
@@ -80,4 +81,21 @@ test("shows the notice when the call came back as a core failure", () => {
   );
 
   expect(shown).toHaveLength(1);
+});
+
+test("gives the title to say for a failure the core answered with", () => {
+  const { reported } = shownAndReported();
+
+  expect(failureTitleOf(CORE_FAILURE, "Couldn't do it.")).toBe(
+    "Couldn't do it.",
+  );
+  expect(reported).toEqual([]);
+});
+
+test("reports a failure the core never saw and gives no title to say", () => {
+  const { reported } = shownAndReported();
+  const failure = new Error("no such command");
+
+  expect(failureTitleOf(failure, "Couldn't do it.")).toBeUndefined();
+  expect(reported).toEqual([failure]);
 });

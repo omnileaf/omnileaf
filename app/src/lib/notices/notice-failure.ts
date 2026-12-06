@@ -21,16 +21,24 @@ export function noticeFailure(
   return notice;
 }
 
+export function failureTitleOf(
+  error: unknown,
+  title: string,
+): string | undefined {
+  if (!isCoreFailure(error)) {
+    reportError(error);
+    return undefined;
+  }
+  return title;
+}
+
 export function noticeFailureOf(
   notices: Pick<Notices, "show">,
   error: unknown,
   title: string,
 ): Notice | undefined {
-  if (!isCoreFailure(error)) {
-    reportError(error);
-    return undefined;
-  }
-  return noticeFailure(notices, title);
+  const said = failureTitleOf(error, title);
+  return said === undefined ? undefined : noticeFailure(notices, said);
 }
 
 export function noticeIfFailed(

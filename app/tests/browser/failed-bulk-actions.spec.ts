@@ -7,6 +7,7 @@ import type {
 import {
   ErrorReports,
   expectOnlyTheFailureNotice as expectOnlyTheFailure,
+  expectTheFailureSaidIn,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -132,7 +133,7 @@ test.describe(
       );
     });
 
-    test("says adding the selected series to a category failed, in one notice and no error dialog", async ({
+    test("says adding the selected series to a category failed inside the editor, and no error dialog", async ({
       page,
     }) => {
       await selectSecondSeries(page);
@@ -144,9 +145,11 @@ test.describe(
 
       await sheet.getByRole("button", { name: "Done" }).tap();
 
-      await expectOnlyTheFailureNotice(
+      await expectTheFailureSaidIn(
         page,
-        "Couldn’t change the categories and tags",
+        sheet,
+        "Couldn’t change the categories and tags. Try again.",
+        reports,
       );
     });
   },
