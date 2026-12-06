@@ -25,7 +25,7 @@
 </script>
 
 <PopoverPrimitive.Portal {to}>
-  <PopoverPrimitive.Overlay class="fixed inset-none z-dialog" />
+  <PopoverPrimitive.Overlay class="fixed inset-none z-menu" />
   <PopoverPrimitive.Content
     bind:ref
     {@attach closesOnBack}
@@ -33,7 +33,7 @@
     sideOffset={OPENER_GAP_PX}
     collisionPadding={SCREEN_EDGE_GAP_PX}
     class={cn(
-      "z-dialog rounded-popover border border-menu-edge bg-popover-surface text-foreground fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout",
+      "z-menu rounded-popover border border-menu-edge bg-popover-surface text-foreground fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout",
       className,
     )}
     {...restProps}

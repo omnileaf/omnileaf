@@ -944,6 +944,7 @@
   --z-index-drag-box: 5;
   --z-index-dialog: 20;
   --z-index-notice: 25;
+  --z-index-menu: 27;
   --z-index-tooltip: 30;
 
   --blur-glass: 24px;
