@@ -73,6 +73,7 @@ import {
   SEARCH_KINDS,
   type SearchKind,
   SYSTEM_CLOCKS,
+  EMPTIED_FOLDER_SERIES,
   TROUBLED_FOLDERS,
   WALLPAPER_KINDS,
   type WallpaperKind,
@@ -830,7 +831,7 @@ export function sampleBackend(
 
   function troubledFolder() {
     const { id, name, location } = TROUBLED_FOLDERS.empty;
-    return { id, kind: "linked" as const, name, location, isAvailable: true };
+    return { id, kind: "linked" as const, name, location, isAvailable: false };
   }
 
   const troubledScans = (() => {
@@ -1182,12 +1183,17 @@ export function sampleBackend(
     isFound: scenario.missing === "none",
     isShownAnyway: false,
   };
+  const emptiedFolder = { isShownAnyway: false };
+  const isEmptied = (series: SampleSeries): boolean =>
+    scenario.folders === "trouble" && EMPTIED_FOLDER_SERIES.has(series.number);
   const isOutOfReach = (series: SampleSeries): boolean =>
-    !missingFolder.isFound &&
-    !missingFolder.isShownAnyway &&
-    MISSING_FOLDER_SERIES.has(series.number);
+    (!missingFolder.isFound &&
+      !missingFolder.isShownAnyway &&
+      MISSING_FOLDER_SERIES.has(series.number)) ||
+    (isEmptied(series) && !emptiedFolder.isShownAnyway);
   const isConnected = (series: SampleSeries): boolean =>
-    missingFolder.isFound || !MISSING_FOLDER_SERIES.has(series.number);
+    (missingFolder.isFound || !MISSING_FOLDER_SERIES.has(series.number)) &&
+    !isEmptied(series);
   const connectionOf = (series: SampleSeries): SeriesConnection =>
     isConnected(series) || booksOf(series).length === 0
       ? { kind: "connected" }
@@ -1241,7 +1247,19 @@ export function sampleBackend(
     };
   }
 
+  function emptiedFolderEntry() {
+    return {
+      folder: troubledFolder(),
+      problem: { kind: "missing" } as const,
+      hiddenSeries: EMPTIED_FOLDER_SERIES.size,
+      isShownAnyway: emptiedFolder.isShownAnyway,
+    };
+  }
+
   function missingFolderHolding(series: SampleSeries | undefined) {
+    if (series !== undefined && isEmptied(series)) {
+      return emptiedFolderEntry();
+    }
     return scenario.missing === "none" ||
       series === undefined ||
       connectionOf(series).kind === "connected"
@@ -1906,15 +1924,21 @@ export function sampleBackend(
       storage.coversBytes = 0;
       return null;
     },
-    missingLibraryFolders: () =>
-      scenario.missing === "none" || missingFolder.isFound
+    missingLibraryFolders: () => [
+      ...(scenario.missing === "none" || missingFolder.isFound
         ? []
-        : [missingFolderEntry(scenario.missing)],
+        : [missingFolderEntry(scenario.missing)]),
+      ...(troubledScans === undefined ? [] : [emptiedFolderEntry()]),
+    ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
     bookMissingFolder: (id) => missingFolderHolding(locateBook(id)?.series),
     libraryHiddenSeriesCount: hiddenSeries,
-    showMissingLibraryFolder: (_id, isShown) => {
-      missingFolder.isShownAnyway = isShown;
+    showMissingLibraryFolder: (id, isShown) => {
+      if (id === TROUBLED_FOLDERS.empty.id) {
+        emptiedFolder.isShownAnyway = isShown;
+      } else {
+        missingFolder.isShownAnyway = isShown;
+      }
       events.emit("library-changed", null);
       return null;
     },
@@ -1928,6 +1952,13 @@ export function sampleBackend(
       return scenario.signIn;
     },
     relocateLibraryFolder: (id) => {
+      if (id === TROUBLED_FOLDERS.empty.id) {
+        return {
+          id,
+          name: TROUBLED_FOLDERS.empty.name,
+          outcome: { kind: "foundEmpty" },
+        };
+      }
       const name =
         scenario.missing === "none"
           ? ""
@@ -3083,9 +3114,10 @@ export function sampleBackend(
     libraryFolderVisibleBookCount: (id) =>
       bookCount(
         library.filter((series) => {
-          const folder =
-            scenario.missing !== "none" &&
-            MISSING_FOLDER_SERIES.has(series.number)
+          const folder = isEmptied(series)
+            ? TROUBLED_FOLDERS.empty.id
+            : scenario.missing !== "none" &&
+                MISSING_FOLDER_SERIES.has(series.number)
               ? MISSING_FOLDER_ID
               : LIBRARY_FOLDER_ID;
           return folder === id && (!hidesAdult() || !isAdult(series));

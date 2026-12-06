@@ -18,7 +18,6 @@ export type FolderKind = (typeof FOLDER_KINDS)[number];
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 
-/** The colours Android takes from a blue wallpaper, in both themes. */
 export const SAMPLE_WALLPAPER: WallpaperColours = {
   light: {
     primary: 0x416189,
@@ -68,7 +67,9 @@ export const SYSTEM_CLOCKS = {
   "24h": "twentyFourHour",
 } as const satisfies Record<ClockKind, SystemClock>;
 
-/** The linked folder a rescan found empty, and the folder being added, whose books are still being counted. */
+/** The series a rescan found no longer on disk, which the engine keeps hidden under the unavailable folder. */
+export const EMPTIED_FOLDER_SERIES: ReadonlySet<number> = new Set([8, 14]);
+
 export const TROUBLED_FOLDERS = {
   empty: {
     id: "5a4d1e00-0000-4000-8002-000000000003",
@@ -86,7 +87,7 @@ const HARBOUR_SERIES_NUMBER = 22;
 const HARBOUR_SERIES_ART = 2;
 const HARBOUR_TAGGED_SERIES = new Map([
   [1, "Harbour life"],
-  [4, "Harbour gate"],
+  [19, "Harbour gate"],
 ]);
 const HARBOUR_RETITLED_CHAPTERS = new Map([
   [2, new Map([[3, "Volume 4 · Salt and Harbour Lights"]])],
@@ -154,7 +155,6 @@ const TAG_ADDED_BY_HAND = "Slice of life";
 const FILE_SUMMARY =
   "A lighthouse keeper’s apprentice spends a winter writing letters.";
 
-/** The file's own people for the series whose details come from its file: one who wrote it, one who drew it. */
 export const FILE_PEOPLE = [
   { name: "Author A", role: "story" },
   { name: "Author C", role: "art" },

@@ -5,7 +5,7 @@ import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
-import { sampleSeriesId } from "./sample-library.ts";
+import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
 
 const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
 const WHOLE_LIBRARY = 21;
@@ -74,6 +74,7 @@ test("links a folder that looks empty and starts adding one still being counted 
     ["Sample Comics", "linked"],
     ["Sample Archive", "linked"],
   ]);
+  expect(folders[2]?.isAvailable).toBe(false);
   expect(scans).toHaveLength(2);
   expect(scans[0]?.task).toMatchObject({
     kind: "rescanning",
@@ -106,7 +107,7 @@ test("finds three series and two chapter titles for harbour when asked", async (
 
   expect(series.series.map(({ title }) => title)).toEqual([
     "Sample Series 01",
-    "Sample Series 04",
+    LONG_TITLE,
     "The Harbour Letters",
   ]);
   expect(await backend.librarySearchCount(harbourSearch())).toBe(3);
@@ -114,6 +115,12 @@ test("finds three series and two chapter titles for harbour when asked", async (
     "Sample Series 04: Volume 3 · The Harbour Gate at Night",
     "Sample Series 02: Volume 4 · Salt and Harbour Lights",
   ]);
+});
+
+test("still finds three series for harbour with Series 04's details from its file", async () => {
+  const backend = backendFor("?search=harbour&details=file");
+
+  expect(await backend.librarySearchCount(harbourSearch())).toBe(3);
 });
 
 test("gives The Harbour Letters three books", async () => {
@@ -170,4 +177,27 @@ test("leaves the other series' details alone when asked for a file's", async () 
 
   expect(details.title.edited).toBeNull();
   expect(details.tags.edited).toBeNull();
+});
+
+test("hides the series of a folder found empty and lists the folder as missing, as the engine does", async () => {
+  const before = backendFor();
+  const backend = backendFor("?folders=trouble");
+
+  const missing = await backend.missingLibraryFolders();
+
+  expect(await before.missingLibraryFolders()).toEqual([]);
+  expect(missing).toMatchObject([
+    {
+      folder: { name: "Sample Archive", isAvailable: false },
+      problem: { kind: "missing" },
+      hiddenSeries: 2,
+      isShownAnyway: false,
+    },
+  ]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(2);
+  expect(await backend.librarySeriesCount(EVERYTHING)).toBe(WHOLE_LIBRARY - 2);
+  expect(await backend.seriesMissingFolder(sampleSeriesId(8))).toMatchObject({
+    folder: { name: "Sample Archive" },
+  });
+  expect(await backend.seriesMissingFolder(sampleSeriesId(1))).toBeNull();
 });
