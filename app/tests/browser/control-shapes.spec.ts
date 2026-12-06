@@ -269,7 +269,7 @@ for (const look of DESKTOP_BUTTON_LOOKS) {
     }) => {
       await page.goto("/");
       const search = page.getByRole("searchbox", {
-        name: "Search the library",
+        name: "Search your library",
       });
       await expect(search).toBeVisible();
       const filter = page

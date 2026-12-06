@@ -12,6 +12,7 @@ import type {
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 import FilterAndSort from "./FilterAndSort.svelte";
 import { NEW_LIBRARY_LISTING } from "./library-listing";
 
@@ -374,6 +375,25 @@ test("draws More tags as a native capsule beside the tag chips on an iPhone", as
   expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
     14,
   );
+});
+
+test("draws More tags on an Android phone as an outlined chip in ink with no fill, its plus in the accent", async () => {
+  await openSheetOn("android", {
+    ...GROUPED_CHOICES,
+    tags: ["sea", "seinen", "slice", "school"],
+  });
+
+  const more = page.getByRole("button", { name: "More tags" }).element();
+  const plus = more.querySelector("svg");
+
+  expect(getComputedStyle(more).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+  expect(getComputedStyle(more).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(plus === null ? "" : getComputedStyle(plus).color).toBe(
+    resolvedColour("--color-native-on-button-plain", "color"),
+  );
+  expect(plus?.getBoundingClientRect().width).toBe(18);
 });
 
 test.each([

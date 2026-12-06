@@ -119,7 +119,7 @@ function isDesktop(page: Page): boolean {
 function searchField(page: Page): Locator {
   return page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search the library" });
+    .getByRole("combobox", { name: "Search your library" });
 }
 
 function results(page: Page): Locator {
@@ -133,7 +133,7 @@ async function openSearch(page: Page): Promise<void> {
   );
   if (isDesktop(page)) {
     await page
-      .getByRole("searchbox", { name: "Search the library" })
+      .getByRole("searchbox", { name: "Search your library" })
       .pressSequentially("l");
   } else {
     await page.getByRole("link", { name: "Search", exact: true }).click();
@@ -327,7 +327,7 @@ test("carries on no more of the header's text than a search reads", async ({
   await page.goto("/");
 
   await page
-    .getByRole("searchbox", { name: "Search the library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .fill("l".repeat(SEARCH_MAX_CHARS + 1));
 
   await expect(searchField(page)).toHaveValue("l".repeat(SEARCH_MAX_CHARS));

@@ -116,7 +116,7 @@
                 {searchable.label()}
               </span>
               {#if searchable.note !== undefined}
-                <span class="text-detail wrap-anywhere text-muted">
+                <span class={["wrap-anywhere", look.note]}>
                   {searchable.note()}
                 </span>
               {/if}

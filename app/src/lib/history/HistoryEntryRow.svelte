@@ -53,11 +53,14 @@
   );
 </script>
 
-<li class="flex items-center gap-xs py-xs android:-me-sm">
+<li class={["flex items-center py-xs android:-me-sm", look.row]}>
   <a
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}
-    class="flex flex-1 items-center gap-md rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none"
+    class={[
+      "flex flex-1 items-center gap-md rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      look.link,
+    ]}
   >
     <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
     <span class="flex flex-1 flex-col gap-2xs min-inline-none">
@@ -73,7 +76,7 @@
           max={reached.max}
           value={reached.value}
           track={look.barTrack}
-          class={["block-progress-compact", look.bar]}
+          class={look.bar}
         />
       {/if}
     </span>

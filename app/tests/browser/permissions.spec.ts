@@ -199,6 +199,25 @@ test.describe("on Android", () => {
   });
 });
 
+test.describe("on an Android phone", () => {
+  test.use({
+    backend: backendOn("android"),
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("sets Open Android settings in the row title's type, 16px with 0.5px tracking", async ({
+    page,
+  }) => {
+    await openPermissions(page);
+    const label = page
+      .getByRole("button", { name: "Open Android settings" })
+      .getByText("Open Android settings", { exact: true });
+
+    await expect(label).toHaveCSS("font-size", "16px");
+    await expect(label).toHaveCSS("letter-spacing", "0.5px");
+  });
+});
+
 test.describe("on Android with update checks", () => {
   test.use({
     backend: {
