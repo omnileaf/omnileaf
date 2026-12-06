@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
@@ -37,7 +38,11 @@
     {@const titleId = `${listId}-${String(index)}`}
     <li class={["flex items-center", look.row, phone.isOn && "ps-lg pe-xl"]}>
       <span aria-hidden="true" class={["flex shrink-0", look.icon]}>
-        <wording.icon size={phone.isOn ? ANDROID_PHONE_ICON_SIZE : ICON_SIZE} />
+        {#if phone.isOn}
+          <Icon name={wording.iconName} size={ANDROID_PHONE_ICON_SIZE} />
+        {:else}
+          <wording.icon size={ICON_SIZE} />
+        {/if}
       </span>
       <div class="flex flex-1 flex-col min-inline-none">
         <span id={titleId} class={["wrap-anywhere", look.title]}>

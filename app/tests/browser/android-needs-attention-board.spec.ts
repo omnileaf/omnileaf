@@ -202,7 +202,7 @@ test.describe(
       const sheet = await openSheet(page);
       const sheetBox = await boxOf(sheet);
       const row = sheet.getByRole("listitem").first();
-      const icon = await boxOf(row.locator("svg").first());
+      const icon = await boxOf(row.locator("[data-icon]").first());
       const words = await boxOf(row.getByText("Comics isn’t there"));
       const fix = await boxOf(row.getByRole("button", { name: "Find it" }));
 
@@ -213,6 +213,16 @@ test.describe(
         SHEET_ROW_END,
         0,
       );
+    });
+
+    test("marks a missing folder with the icon set's plug with a slash", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const row = sheet.getByRole("listitem").first();
+
+      await expect(row.locator('[data-icon="unplug"]')).toBeVisible();
+      await expect(row.locator("svg")).toHaveCount(0);
     });
 
     test("sets a problem's title in the row title's type, 16px with 0.5px tracking", async ({
