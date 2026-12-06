@@ -96,15 +96,26 @@ async fn keeps_the_ready_book_when_asked_to_drop_another() {
 
 #[tokio::test]
 async fn keeps_nothing_of_a_book_dropped_while_it_was_made_ready() {
-    let shelf = shelf("ready-book-dropped-early").await;
+    let shelf = Arc::new(shelf("ready-book-dropped-early").await);
     let next = shelf.books[1];
-
+    let mut hold = shelf.tree.hold_the_next_open();
     let request = shelf.request(next);
-    tokio::join!(shelf.router.ready_book(&shelf.library, request), async {
-        shelf.router.drop_ready_book(request.generation);
+    let preparing_shelf = Arc::clone(&shelf);
+    let mut preparation = tokio::spawn(async move {
+        preparing_shelf
+            .router
+            .ready_book(&preparing_shelf.library, request)
+            .await;
     });
+    hold.reached(&mut preparation).await;
 
-    assert_eq!(shelf.first_page(next).await.opens, 1);
+    shelf.router.drop_ready_book(request.generation);
+    hold.release();
+    preparation.await.unwrap();
+
+    let first = shelf.first_page(next).await;
+    assert_eq!(first.opens, 1);
+    assert!(first.bytes == page(1, 0).unwrap(), "served the wrong page");
 }
 
 #[tokio::test]
@@ -268,6 +279,31 @@ async fn retries_the_same_book_after_its_previous_lookup_was_aborted() {
                 .await;
         assert!(waiting.is_pending());
     }
+
+    tokio::time::timeout(Duration::from_secs(2), shelf.ready(next))
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.first_page(next).await.opens, 0);
+}
+
+#[tokio::test]
+async fn retries_the_same_book_after_its_previous_preparation_was_aborted() {
+    let shelf = Arc::new(shelf("ready-book-aborted-preparation").await);
+    let next = shelf.books[1];
+    let mut hold = shelf.tree.hold_the_next_open();
+    let request = shelf.request(next);
+    let preparing_shelf = Arc::clone(&shelf);
+    let mut preparation = tokio::spawn(async move {
+        preparing_shelf
+            .router
+            .ready_book(&preparing_shelf.library, request)
+            .await;
+    });
+    hold.reached(&mut preparation).await;
+    preparation.abort();
+    assert!(preparation.await.unwrap_err().is_cancelled());
+    hold.release();
 
     tokio::time::timeout(Duration::from_secs(2), shelf.ready(next))
         .await
