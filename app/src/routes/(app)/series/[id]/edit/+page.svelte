@@ -23,7 +23,10 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
@@ -231,7 +234,11 @@
     if (series === undefined || editing === undefined) {
       return;
     }
-    if ((await saveDetails(series.id, editing, notices)) !== "saved") {
+    const saved = await saveDetails(series.id, editing, notices);
+    if (saved.kind === "failed" && saved.said !== undefined) {
+      noticeFailure(notices, saved.said);
+    }
+    if (saved.kind !== "saved") {
       return;
     }
     isLeavingForGood = true;

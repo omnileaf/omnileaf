@@ -119,19 +119,27 @@
     const { id } = series;
     const sent = editing;
     problem = undefined;
-    const saved = await saveDetails(id, sent, notices, (message) => {
-      if (sent === editing) {
-        problem = { message, at: JSON.stringify(sent.draft) };
-      } else {
-        noticeFailure(notices, message);
-      }
-    });
-    if (sent === editing) {
-      if (saved === "saved") {
-        onSaved();
-      }
-    } else if (saved !== "failed") {
+    const saved = await saveDetails(id, sent, notices);
+    if (saved.kind === "failed") {
+      sayFailure(saved.said, sent);
+    } else if (sent !== editing) {
       await showSavedDetails(id);
+    } else if (saved.kind === "saved") {
+      onSaved();
+    }
+  }
+
+  function sayFailure(
+    said: string | undefined,
+    sent: DetailsBeingEdited,
+  ): void {
+    if (said === undefined) {
+      return;
+    }
+    if (sent === editing) {
+      problem = { message: said, at: JSON.stringify(sent.draft) };
+    } else {
+      noticeFailure(notices, said);
     }
   }
 

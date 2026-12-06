@@ -6,7 +6,7 @@ import {
   type SeriesDetails,
 } from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-import { failureTitleOf, noticeFailure } from "#lib/notices/notice-failure.ts";
+import { failureTitleOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -32,7 +32,12 @@ export interface DetailsBeingEdited {
   };
 }
 
-export type DetailsSaved = "failed" | "saved" | "savedEarlierDraft";
+export type DetailsSaved =
+  | { readonly kind: "failed"; readonly said: string | undefined }
+  | { readonly kind: "saved" }
+  | { readonly kind: "savedEarlierDraft" };
+
+const NOTHING_SAID: DetailsSaved = { kind: "failed", said: undefined };
 
 export type DetailsRead =
   | { readonly kind: "read"; readonly editing: DetailsBeingEdited }
@@ -71,12 +76,9 @@ export async function saveDetails(
   id: SeriesId,
   editing: DetailsBeingEdited,
   notices: Notices,
-  sayFailure: (message: string) => void = (message) => {
-    noticeFailure(notices, message);
-  },
 ): Promise<DetailsSaved> {
   if (editing.saving) {
-    return "failed";
+    return NOTHING_SAID;
   }
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
@@ -96,11 +98,10 @@ export async function saveDetails(
 
   const saved = await sendSubmission(id, editing, editing.submission.request);
   if (saved.status === "error") {
-    const message = failureTitleOf(saved.error, m.edit_details_save_failed());
-    if (message !== undefined) {
-      sayFailure(message);
-    }
-    return "failed";
+    return {
+      kind: "failed",
+      said: failureTitleOf(saved.error, m.edit_details_save_failed()),
+    };
   }
   const notice = {
     title: m.edit_details_saved(),
@@ -111,9 +112,12 @@ export async function saveDetails(
   } else {
     offerLibraryUndo(notices, notice, saved.data);
   }
-  return changesBetween(draft, editing.draft).length === 0
-    ? "saved"
-    : "savedEarlierDraft";
+  return {
+    kind:
+      changesBetween(draft, editing.draft).length === 0
+        ? "saved"
+        : "savedEarlierDraft",
+  };
 }
 
 async function sendSubmission(
