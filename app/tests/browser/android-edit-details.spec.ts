@@ -429,6 +429,29 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     });
   }
 
+  test("starts Add a person's and Add a tag's plus 8px in, in the accent, and their words 34px in", async ({
+    page,
+  }) => {
+    await open(page);
+
+    for (const name of ["Add a person", "Add a tag"]) {
+      const add = page.getByRole("button", { name });
+      const plus = add.locator("[data-icon='plus']");
+      const [chip, plusBox, words] = await Promise.all([
+        boxOf(add),
+        boxOf(plus),
+        wordsOf(add),
+      ]);
+
+      expect(plusBox.x - chip.x).toBeCloseTo(8, 0);
+      expect(words.x - chip.x).toBeCloseTo(34, 0);
+      await expect(plus).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-plain"),
+      );
+    }
+  });
+
   test("keeps a tag when its name is tapped and takes it off from its ✕", async ({
     page,
   }) => {
@@ -506,14 +529,14 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   });
 
   for (const name of ["Add a person", "Add a tag"]) {
-    test(`draws ${name} as a 32px outlined button with 16px sides and an 18px Material plus`, async ({
+    test(`draws ${name} as a 32px outlined button, 8px before its plus and 16px after its words, with an 18px Material plus`, async ({
       page,
     }) => {
       await open(page);
       const add = page.getByRole("button", { name, exact: true });
 
       expect((await boxOf(add)).height).toBeCloseTo(32, 0);
-      await expect(add).toHaveCSS("padding-left", "16px");
+      await expect(add).toHaveCSS("padding-left", "8px");
       await expect(add).toHaveCSS("padding-right", "16px");
       await expect(add).toHaveCSS("border-top-left-radius", "8px");
       expect(

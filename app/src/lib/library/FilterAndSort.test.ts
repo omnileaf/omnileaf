@@ -396,6 +396,26 @@ test("draws More tags on an Android phone as an outlined chip in ink with no fil
   expect(plus?.getBoundingClientRect().width).toBe(18);
 });
 
+test("starts More tags' plus 8px in on an Android phone, its words 34px in and 16px before its end", async () => {
+  await openSheetOn("android", {
+    ...GROUPED_CHOICES,
+    tags: ["sea", "seinen", "slice", "school"],
+  });
+
+  const more = page.getByRole("button", { name: "More tags" }).element();
+  const chip = more.getBoundingClientRect();
+  const plus = more.querySelector("svg")?.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(more);
+  const wordsBox = [...words.getClientRects()].at(-1);
+
+  expect(plus === undefined ? undefined : plus.x - chip.x).toBe(8);
+  expect(wordsBox === undefined ? undefined : wordsBox.x - chip.x).toBe(34);
+  expect(
+    wordsBox === undefined ? undefined : chip.right - wordsBox.right,
+  ).toBeCloseTo(16, 0);
+});
+
 test.each([
   ["portrait", TABLET],
   ["landscape", IPAD_LANDSCAPE],
