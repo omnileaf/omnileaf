@@ -5,8 +5,11 @@ import {
   KIT_PAGE_SERVER,
   KIT_PAGE_URL,
   KIT_PAGE_WARM_UP,
-  KIT_PROJECTS,
 } from "./playwright.kit.config.ts";
+import {
+  KIT_SURFACE_PROJECTS,
+  type KitOptions,
+} from "./tests/visual/kit/kit-projects.ts";
 import {
   PINNED_SURFACE_BASE,
   refuseOutsidePinnedContainer,
@@ -16,7 +19,7 @@ import {
 
 refuseOutsidePinnedContainer();
 
-export default defineConfig({
+export default defineConfig<KitOptions>({
   ...PINNED_SURFACE_BASE,
   testMatch: "kit/**/*.visual.spec.ts",
   outputDir: "test-results/visual-kit",
@@ -25,7 +28,7 @@ export default defineConfig({
     toHaveScreenshot: { ...STEADY_SCREENSHOT, scale: "device" },
   },
   use: { ...PINNED_SURFACE_BASE.use, baseURL: KIT_PAGE_URL },
-  projects: withSteadyRaster(KIT_PROJECTS),
+  projects: withSteadyRaster(KIT_SURFACE_PROJECTS),
   webServer: KIT_PAGE_SERVER,
   globalSetup: KIT_PAGE_WARM_UP,
 });

@@ -1,7 +1,21 @@
+import type { Platform } from "../../../src/lib/ipc/bindings.ts";
+
+export const ROUTE_PLATFORMS = [
+  "ios",
+  "android",
+  "windows",
+] as const satisfies readonly Platform[];
+
+export type RoutePlatform = (typeof ROUTE_PLATFORMS)[number];
+
 export interface ShotRoute {
   readonly baseline: string;
   readonly route: string | null;
   readonly heading: string;
+  readonly shownOn?: {
+    readonly platforms: readonly RoutePlatform[];
+    readonly reason: string;
+  };
 }
 
 export interface UnshotRoute {
@@ -48,7 +62,16 @@ export const SHOT_ROUTES = [
     heading: "Welcome to Omnileaf",
   },
   { baseline: "missing-page", route: null, heading: MISSING_PAGE_HEADING },
-  { baseline: "settings", route: "/(app)/settings", heading: "Settings" },
+  {
+    baseline: "settings",
+    route: "/(app)/settings",
+    heading: "Settings",
+    shownOn: {
+      platforms: ["ios", "android"],
+      reason:
+        "at desktop width the settings page opens on General, drawn as settings-general",
+    },
+  },
   {
     baseline: "settings-library",
     route: "/(app)/settings/library",
@@ -88,6 +111,10 @@ export const SHOT_ROUTES = [
     baseline: "settings-accessibility",
     route: "/(app)/settings/accessibility",
     heading: "Accessibility",
+    shownOn: {
+      platforms: ["android"],
+      reason: "accessibility settings are offered on Android only",
+    },
   },
   {
     baseline: "settings-general",
@@ -98,16 +125,28 @@ export const SHOT_ROUTES = [
     baseline: "settings-general-language",
     route: "/(app)/settings/general/language",
     heading: "Language",
+    shownOn: {
+      platforms: ["ios", "windows"],
+      reason: "Android picks the language in a dialog on the General page",
+    },
   },
   {
     baseline: "settings-general-opens-on",
     route: "/(app)/settings/general/opens-on",
     heading: "Omnileaf opens on",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
   {
     baseline: "settings-general-time-format",
     route: "/(app)/settings/general/time-format",
     heading: "Time format",
+    shownOn: {
+      platforms: ["ios"],
+      reason: "only the iPhone opens this choice as a page of its own",
+    },
   },
   {
     baseline: "settings-advanced",
@@ -133,11 +172,19 @@ export const SHOT_ROUTES = [
     baseline: "settings-about-whats-new",
     route: "/(app)/settings/about/whats-new",
     heading: "What’s new",
+    shownOn: {
+      platforms: ["android"],
+      reason: "what's new is offered on Android only",
+    },
   },
   {
     baseline: "settings-about-whats-new-version",
     route: "/(app)/settings/about/whats-new/[version]",
     heading: "What’s new in 1.2.2",
+    shownOn: {
+      platforms: ["android"],
+      reason: "what's new is offered on Android only",
+    },
   },
   {
     baseline: "settings-about-licences",
@@ -168,6 +215,10 @@ export const SHOT_ROUTES = [
     baseline: "settings-privacy-app-lock",
     route: "/(app)/settings/privacy/app-lock",
     heading: "App lock",
+    shownOn: {
+      platforms: ["android"],
+      reason: "the app lock is offered on Android only",
+    },
   },
   {
     baseline: "settings-privacy-permissions",
@@ -180,6 +231,21 @@ export const SHOT_ROUTES = [
     heading: "Screenshot mode",
   },
 ] as const satisfies readonly ShotRoute[];
+
+export function isRoutePlatform(
+  platform: Platform | undefined,
+): platform is RoutePlatform {
+  return ROUTE_PLATFORMS.some((drawn) => drawn === platform);
+}
+
+export function leftOutOn(
+  shot: ShotRoute,
+  platform: RoutePlatform,
+): string | undefined {
+  return shot.shownOn === undefined || shot.shownOn.platforms.includes(platform)
+    ? undefined
+    : shot.shownOn.reason;
+}
 
 export type Baseline = (typeof SHOT_ROUTES)[number]["baseline"];
 
