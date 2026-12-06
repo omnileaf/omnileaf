@@ -356,6 +356,18 @@ test.describe(
       ).toHaveAttribute("placeholder", "Search your library");
     });
 
+    test("notes Coming with books in label small, 11px on a 16px line at 500 with 0.5px tracking", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const note = page.getByText("Coming with books", { exact: true });
+
+      await expect(note).toHaveCSS("font-size", "11px");
+      await expect(note).toHaveCSS("line-height", "16px");
+      await expect(note).toHaveCSS("font-weight", "500");
+      await expect(note).toHaveCSS("letter-spacing", "0.5px");
+    });
+
     test("heads the start screen's sections in the green accent and sets its rows at 16px with 24px icons", async ({
       page,
     }) => {
