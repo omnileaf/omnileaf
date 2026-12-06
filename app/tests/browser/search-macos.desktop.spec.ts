@@ -32,7 +32,7 @@ test("holds the search field in the toolbar, ready to type in, and nowhere else"
     LIBRARY.length,
   );
   await page
-    .getByRole("searchbox", { name: "Search the library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .pressSequentially("s");
   const field = page
     .locator("[data-page-toolbar]")
