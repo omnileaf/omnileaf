@@ -495,15 +495,18 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
     await expectTrackAcrossTheColumn(page, TABLET);
   });
 
-  test("draws the progress track 4px thick", async ({ page }) => {
+  test("draws the progress track 4px thick, ending 24px before its more button", async ({
+    page,
+  }) => {
     await openHistory(page, TABLET);
-    const track = page
-      .getByRole("main")
-      .getByRole("listitem")
-      .first()
-      .getByRole("progressbar");
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const track = await boxOf(row.getByRole("progressbar"));
+    const more = await boxOf(
+      row.getByRole("button", { name: "More for Volume 4" }),
+    );
 
-    expect((await boxOf(track)).height).toBe(TRACK_THICKNESS);
+    expect(track.height).toBe(TRACK_THICKNESS);
+    expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
   });
 });
 

@@ -41,8 +41,8 @@ const TODAYS_LOOK: HistoryEntryLook = {
 };
 
 const ANDROID_LOOK: HistoryEntryLook = {
-  row: "gap-xs",
-  link: "",
+  row: "gap-lg",
+  link: "pe-sm",
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
   line: `line-clamp-2 text-muted tabular-nums ${ROW_SUBTITLE_TYPE}`,
   opensMenu: true,
@@ -57,8 +57,6 @@ const ANDROID_LOOK: HistoryEntryLook = {
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
-  row: "gap-lg",
-  link: "pe-sm",
   menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   cover: ANDROID_LIST_COVER,
   coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
