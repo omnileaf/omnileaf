@@ -3011,7 +3011,7 @@
   "reader_read": "Read",
   "reader_read_next": "Read {title}",
   "reader_skip_this_screen": "Skip this screen",
-  "reader_skip_this_screen_help": "From now on, go straight to the next book. Also in Settings › Reader.",
+  "reader_skip_this_screen_help": "Go straight on next time. Also in Settings › Reader.",
   "reader_turn_again": "Turn the page again to start {title}",
   "reader_press_again": "Press {key} or Space again to start {title}, Esc to go back to the series.",
   "reader_press_again_to_series": "Press {key} or Esc to go back to the series.",
