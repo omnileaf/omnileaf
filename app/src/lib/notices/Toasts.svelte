@@ -11,7 +11,7 @@
   import { shortcut } from "#lib/shortcut.ts";
 
   import { NoticeRegion } from "./notice-region.svelte";
-  import { TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
+  import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
   import {
     DOCKED_BAR_TOAST_ROOM,
@@ -112,7 +112,7 @@
   <div
     bind:this={region.element}
     role="presentation"
-    data-notice-region
+    {...MARKS_NOTICE_REGION}
     onfocusin={region.noteFocusArriving}
     onfocusout={region.noteFocusLeaving}
     onclickcapture={region.returnFocusFromButton}

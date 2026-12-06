@@ -1,9 +1,11 @@
-export const NOTICE_REGION = "data-notice-region";
+const NOTICE_REGION = "data-notice-region";
+
+export const MARKS_NOTICE_REGION = { [NOTICE_REGION]: "" } as const;
 
 /** bits-ui turns off pointer events on the body while a modal is open, so a notice drawn above one takes them back. */
 export const TAKES_TAPS_ABOVE_MODALS = "pointer-events-auto";
 
-export function isOnNotice(target: EventTarget | null): boolean {
+function isOnNotice(target: EventTarget | null): boolean {
   return (
     target instanceof Element && target.closest(`[${NOTICE_REGION}]`) !== null
   );
