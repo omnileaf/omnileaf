@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { notices, refused } from "./failed-actions.ts";
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxesOverlap,
   boxOf,
@@ -16,20 +17,20 @@ import { sampleSeries } from "./series-catalog.ts";
 const CATALOG = sampleSeries(40);
 const CHOICE_NOT_KEPT = "Couldn’t keep that choice. Try again.";
 
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    librarySeries: () => ({ series: [...CATALOG], next: null }),
-    librarySeriesCount: () => CATALOG.length,
-    setLibraryListing: refused,
-    seriesLabels: () => ({
-      keepsLabels: true,
-      categories: [],
-      tags: [],
-      suggestedTags: [],
-    }),
-  },
-});
+const LAYERS_BACKEND: FakeBackend = {
+  ...DEFAULT_BACKEND,
+  librarySeries: () => ({ series: [...CATALOG], next: null }),
+  librarySeriesCount: () => CATALOG.length,
+  setLibraryListing: refused,
+  seriesLabels: () => ({
+    keepsLabels: true,
+    categories: [],
+    tags: [],
+    suggestedTags: [],
+  }),
+};
+
+test.use({ backend: LAYERS_BACKEND });
 
 async function settled(target: Locator): Promise<void> {
   await expect
@@ -46,9 +47,10 @@ function isDocked(page: Page): boolean {
 }
 
 function sortAndFilter(page: Page): Locator {
-  return page.getByRole(isDocked(page) ? "complementary" : "dialog", {
-    name: "Sort and filter",
-  });
+  const name = "Sort and filter";
+  return page
+    .getByRole("complementary", { name })
+    .or(page.getByRole("dialog", { name }));
 }
 
 async function raiseChoiceNotKept(page: Page): Promise<Locator> {
@@ -139,4 +141,19 @@ test("draws a menu opened over a notice above it", async ({ page }) => {
       true,
     );
   }
+});
+
+test.describe("on an iPad", () => {
+  test.use({ platform: "ios" });
+
+  test("keeps a notice above Sort and filter's popover, and a tap on it leaves the popover open", async ({
+    page,
+  }) => {
+    test.skip(screenSizeOf(page) !== "tablet", "an iPad opens a popover");
+    const notice = await raiseChoiceNotKept(page);
+
+    expect(await isUncovered(notice)).toBe(true);
+    await notice.getByText(CHOICE_NOT_KEPT).click();
+    await expect(sortAndFilter(page)).toBeVisible();
+  });
 });
