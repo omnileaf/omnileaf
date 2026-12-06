@@ -11,11 +11,14 @@
   import { shortcut } from "#lib/shortcut.ts";
 
   import { NoticeRegion } from "./notice-region.svelte";
+  import { TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
     setSnackbarRoom,
+    SHEET_BAR_TOAST_ROOM,
+    SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
   import WindowsInfoBars from "./WindowsInfoBars.svelte";
@@ -32,7 +35,8 @@
   } as const satisfies Record<Platform, Edge>;
 
   const SHARED_PHONE_BOTTOM = `calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md))`;
-  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), var(--spacing-safe-bottom))`;
+  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), var(${SHEET_FOOT_TOAST_ROOM}, 0px), var(--spacing-safe-bottom))`;
+  const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
   const PHONE_BOTTOM = {
@@ -62,8 +66,7 @@
   const phoneOffset = $derived({
     left: 0,
     right: 0,
-    top:
-      top ?? "calc(var(--spacing-safe-top) + var(--native-spacing-notice-top))",
+    top: top ?? `calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top))`,
     bottom: bottom ?? PHONE_BOTTOM[platform],
   });
   const cornerOffset = $derived({
@@ -109,6 +112,7 @@
   <div
     bind:this={region.element}
     role="presentation"
+    data-notice-region
     onfocusin={region.noteFocusArriving}
     onfocusout={region.noteFocusLeaving}
     onclickcapture={region.returnFocusFromButton}
@@ -127,7 +131,9 @@
       class={isBannerFromTop
         ? "medium:toast-list-width!"
         : "max-medium:absolute! medium:toast-list-width!"}
-      toastOptions={{ class: "max-medium:px-native-notice-inline" }}
+      toastOptions={{
+        class: `max-medium:px-native-notice-inline ${TAKES_TAPS_ABOVE_MODALS}`,
+      }}
     />
   </div>
 {/if}

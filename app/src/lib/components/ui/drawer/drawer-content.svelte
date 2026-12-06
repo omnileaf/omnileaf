@@ -8,6 +8,7 @@
   import { tabbable } from "tabbable";
 
   import { cn } from "#lib/components/cn.ts";
+  import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBackFollowedBy } from "#lib/navigation/overlay-back.ts";
   import { SheetBackPreview } from "#lib/navigation/sheet-back-preview.svelte.ts";
@@ -35,6 +36,7 @@
     ground = "plain",
     stops,
     onOpenAutoFocus,
+    onInteractOutside,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
@@ -242,6 +244,7 @@
       }
     }}
     onOpenAutoFocus={focusFirstControl}
+    onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >
     {#if stopSizes !== undefined}

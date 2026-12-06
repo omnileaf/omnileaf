@@ -20,6 +20,10 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
+  import {
+    keepsToastsClear,
+    SHEET_FOOT_TOAST_ROOM,
+  } from "#lib/notices/toast-room.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
@@ -523,6 +527,7 @@
               ? ANDROID_FILTER_SHEET.foot
               : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
         ]}
+        {@attach keepsToastsClear(SHEET_FOOT_TOAST_ROOM, "bottom")}
       >
         {#each actionOrder as action (action)}
           {#if action === "cancel"}

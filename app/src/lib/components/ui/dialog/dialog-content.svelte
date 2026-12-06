@@ -6,6 +6,7 @@
   import type { Snippet } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
+  import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
 
   let {
@@ -13,6 +14,7 @@
     class: className,
     overlayClass,
     holdsBackHistory = true,
+    onInteractOutside,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
@@ -30,6 +32,7 @@
     bind:ref
     {@attach holdsBackHistory ? closesOnBack : undefined}
     class={cn("fixed z-dialog", className)}
+    onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >
     {@render children()}

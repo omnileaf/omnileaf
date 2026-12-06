@@ -942,8 +942,8 @@
   --z-index-touch-target: 1;
   --z-index-veil: 1;
   --z-index-drag-box: 5;
-  --z-index-notice: 10;
   --z-index-dialog: 20;
+  --z-index-notice: 25;
   --z-index-tooltip: 30;
 
   --blur-glass: 24px;

@@ -5,6 +5,12 @@ import { SvelteMap } from "svelte/reactivity";
 
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
+export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
+export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
+
+export type SheetEdge = "top" | "bottom";
+
+const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
 const RISE_STEPS = 100;
 const RISE_SHARES = Array.from(
@@ -82,6 +88,57 @@ export function makesToastRoom(property: string): Attachment<HTMLElement> {
     return () => {
       stop();
       root.style.removeProperty(property);
+    };
+  };
+}
+
+function restingTop(element: HTMLElement): number {
+  let top = 0;
+  for (
+    let at: Element | null = element;
+    at instanceof HTMLElement;
+    at = at.offsetParent
+  ) {
+    top += at.offsetTop;
+  }
+  return top;
+}
+
+export function keepsToastsClear(
+  property: string,
+  edge: SheetEdge,
+): Attachment<HTMLElement> {
+  return (element) => {
+    const root = document.documentElement;
+    const rooms = sheetRooms.get(property) ?? new Map<HTMLElement, number>();
+    sheetRooms.set(property, rooms);
+    const write = (): void => {
+      root.style.setProperty(
+        property,
+        `${String(Math.max(0, ...rooms.values()))}px`,
+      );
+    };
+    const measure = (): void => {
+      const top = restingTop(element);
+      rooms.set(
+        element,
+        edge === "top" ? top + element.offsetHeight : window.innerHeight - top,
+      );
+      write();
+    };
+    measure();
+    const resizes = new ResizeObserver(measure);
+    resizes.observe(element);
+    const stopListening = on(window, "resize", measure);
+    return () => {
+      resizes.disconnect();
+      stopListening();
+      rooms.delete(element);
+      if (rooms.size === 0) {
+        root.style.removeProperty(property);
+      } else {
+        write();
+      }
     };
   };
 }
