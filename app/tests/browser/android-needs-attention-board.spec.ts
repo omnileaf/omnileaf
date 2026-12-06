@@ -215,6 +215,17 @@ test.describe(
       );
     });
 
+    test("sets a problem's title in the row title's type, 16px with 0.5px tracking", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const title = sheet.getByText("Comics isn’t there", { exact: true });
+
+      await expect(title).toHaveCSS("font-size", "16px");
+      await expect(title).toHaveCSS("line-height", "24px");
+      await expect(title).toHaveCSS("letter-spacing", "0.5px");
+    });
+
     test("ends right above the navigation bar's inset", async ({ page }) => {
       const sheet = await openSheet(page);
       const sheetBox = await boxOf(sheet);
