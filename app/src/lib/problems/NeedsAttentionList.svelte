@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { HardDrive, Unplug } from "@lucide/svelte";
+
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -6,10 +8,20 @@
 
   import { attentionLook } from "./attention-look.ts";
   import type { Problem } from "./needs-attention.svelte";
-  import { problemWording, type WordingContext } from "./problem-wording";
+  import type { Glyph } from "#lib/page/glyph.ts";
+
+  import {
+    type ProblemIcon,
+    problemWording,
+    type WordingContext,
+  } from "./problem-wording";
 
   const ICON_SIZE = 16;
   const ANDROID_PHONE_ICON_SIZE = 24;
+  const GLYPHS = {
+    unplug: Unplug,
+    "hard-drive": HardDrive,
+  } satisfies Record<ProblemIcon, Glyph>;
 
   let {
     problems,
@@ -39,9 +51,10 @@
     <li class={["flex items-center", look.row, phone.isOn && "ps-lg pe-xl"]}>
       <span aria-hidden="true" class={["flex shrink-0", look.icon]}>
         {#if phone.isOn}
-          <Icon name={wording.iconName} size={ANDROID_PHONE_ICON_SIZE} />
+          <Icon name={wording.icon} size={ANDROID_PHONE_ICON_SIZE} />
         {:else}
-          <wording.icon size={ICON_SIZE} />
+          {@const ProblemGlyph = GLYPHS[wording.icon]}
+          <ProblemGlyph size={ICON_SIZE} />
         {/if}
       </span>
       <div class="flex flex-1 flex-col min-inline-none">

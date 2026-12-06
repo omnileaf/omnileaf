@@ -1,8 +1,5 @@
-import { HardDrive, Unplug } from "@lucide/svelte";
-
 import type { IconName } from "#lib/icons/names.ts";
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
-import type { Glyph } from "#lib/page/glyph.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import { formatBytes } from "#lib/storage/bytes.ts";
@@ -10,9 +7,10 @@ import type { DeviceWord } from "#lib/storage/device.ts";
 
 import type { Problem } from "./needs-attention.svelte";
 
+export type ProblemIcon = Extract<IconName, "unplug" | "hard-drive">;
+
 export interface ProblemWording {
-  readonly icon: Glyph;
-  readonly iconName: IconName;
+  readonly icon: ProblemIcon;
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
@@ -42,8 +40,7 @@ function missingFolderWording(
 ): ProblemWording {
   const name = usesStandIns ? folderStandIn(folder.name) : folder.name;
   return {
-    icon: Unplug,
-    iconName: "unplug",
+    icon: "unplug",
     title: FOLDER_TITLES[problem.kind]({ name }),
     detail: isShownAnyway
       ? m.attention_shown_series({ count: hiddenSeries })
@@ -63,8 +60,7 @@ function lowSpaceWording(
   device: DeviceWord,
 ): ProblemWording {
   return {
-    icon: HardDrive,
-    iconName: "hard-drive",
+    icon: "hard-drive",
     title: m.attention_low_space_title(),
     detail: SPACE_LEFT[device]({ size: formatBytes(freeBytes) }),
     fix: m.attention_free_up_space(),
