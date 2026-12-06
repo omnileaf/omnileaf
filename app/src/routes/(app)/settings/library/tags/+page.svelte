@@ -2,7 +2,10 @@
   import { Pencil, Search, Trash } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    ROW_SUBTITLE_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -283,7 +286,7 @@
                 <span
                   class={[
                     "truncate",
-                    android.isOn ? "text-body" : "font-medium",
+                    android.isOn ? ROW_TITLE_TYPE : "font-medium",
                   ]}
                 >
                   {tag.label}

@@ -96,7 +96,7 @@
           class="flex flex-col gap-2xs px-lg py-md min-block-touch-target android:justify-center android:gap-none android:min-block-native-row-two"
         >
           <span
-            class="font-medium expanded:font-semibold android:text-body android:font-regular"
+            class="font-medium expanded:font-semibold android:text-body android:font-regular android:tracking-native-row-title"
           >
             {madeAt.format(report.madeAtMs)}
           </span>

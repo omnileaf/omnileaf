@@ -51,7 +51,7 @@ test.describe("Manage tags on an Android phone", { tag: "@native" }, () => {
     );
   });
 
-  test("lists the tags flat, each a 16px name over a 14px count with Rename and Delete 40px buttons at the end", async ({
+  test("lists the tags flat, each a 16px name tracked 0.5px over a 14px count with Rename and Delete 40px buttons at the end", async ({
     page,
   }) => {
     await page.goto("/settings/library/tags");
@@ -66,6 +66,7 @@ test.describe("Manage tags on an Android phone", { tag: "@native" }, () => {
     await expect(name).toHaveCSS("font-size", "16px");
     await expect(name).toHaveCSS("line-height", "24px");
     await expect(name).toHaveCSS("font-weight", "400");
+    await expect(name).toHaveCSS("letter-spacing", "0.5px");
     await expect(count).toHaveCSS("font-size", "14px");
     await expect(count).toHaveCSS("line-height", "20px");
     expect((await boxOf(row)).height).toBeGreaterThanOrEqual(72);
