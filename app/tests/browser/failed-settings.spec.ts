@@ -90,17 +90,41 @@ async function renameCategory(page: Page): Promise<Locator> {
   return dialog;
 }
 
+type IosRename = "keyboard" | "swipe";
+
+async function swipeOpen(row: Locator): Promise<void> {
+  const swiped = row.locator("[data-swiped]");
+  const box = await boxOf(swiped);
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = (moved: number) => ({
+    pointerType: "touch",
+    pointerId: 7,
+    isPrimary: true,
+    clientX: start.x + moved,
+    clientY: start.y,
+  });
+  const across = -box.width / 4;
+  await swiped.dispatchEvent("pointerdown", at(0));
+  for (const moved of [across / 4, across / 2, across]) {
+    await swiped.dispatchEvent("pointermove", at(moved));
+  }
+  await swiped.dispatchEvent("pointerup", at(across));
+}
+
 async function renameTag(
   page: Page,
   platform: Platform | undefined,
+  onIos: IosRename = "keyboard",
 ): Promise<Locator> {
   await page.goto("/settings/library/tags");
-  const rename = rowOfTag(page, "Sea").getByRole("button", {
-    name: "Rename Sea",
-  });
-  if (platform === "ios") {
+  const row = rowOfTag(page, "Sea");
+  const rename = row.getByRole("button", { name: "Rename Sea" });
+  if (platform === "ios" && onIos === "keyboard") {
     await rename.press("Enter");
   } else {
+    if (platform === "ios") {
+      await swipeOpen(row);
+    }
     await rename.click();
   }
   const dialog = page.getByRole("dialog", { name: "Rename Sea" });
@@ -137,19 +161,25 @@ test.describe(
       );
     });
 
-    test("says a tag couldn't be renamed inside its sheet", async ({
-      page,
-      platform,
-    }) => {
-      const dialog = await renameTag(page, platform);
-
-      await expectTheFailureSaidIn(
+    for (const onIos of ["keyboard", "swipe"] as const) {
+      test(`says a tag couldn't be renamed inside its sheet, opened by ${onIos} on an iPhone`, async ({
         page,
-        dialog,
-        "Couldn’t rename Sea. Try again.",
-        reports,
-      );
-    });
+        platform,
+      }) => {
+        test.skip(
+          platform !== "ios" && onIos === "swipe",
+          "only an iPhone row swipes",
+        );
+        const dialog = await renameTag(page, platform, onIos);
+
+        await expectTheFailureSaidIn(
+          page,
+          dialog,
+          "Couldn’t rename Sea. Try again.",
+          reports,
+        );
+      });
+    }
   },
 );
 
