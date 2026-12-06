@@ -1,0 +1,192 @@
+import type {
+  DetailEdits,
+  SystemClock,
+  WallpaperColours,
+} from "#lib/ipc/bindings.ts";
+
+import type { SampleBook, SampleSeries } from "./sample-library.ts";
+
+export const WALLPAPER_KINDS = ["none", "swatch"] as const;
+export const CLOCK_KINDS = ["language", "12h", "24h"] as const;
+export const FOLDER_KINDS = ["healthy", "trouble"] as const;
+export const SEARCH_KINDS = ["none", "harbour"] as const;
+export const DETAIL_KINDS = ["folder", "file"] as const;
+
+export type WallpaperKind = (typeof WALLPAPER_KINDS)[number];
+export type ClockKind = (typeof CLOCK_KINDS)[number];
+export type FolderKind = (typeof FOLDER_KINDS)[number];
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+export type DetailKind = (typeof DETAIL_KINDS)[number];
+
+/** The colours Android takes from a blue wallpaper, in both themes. */
+export const SAMPLE_WALLPAPER: WallpaperColours = {
+  light: {
+    primary: 0x416189,
+    onPrimary: 0xf8f8ff,
+    secondary: 0x535e70,
+    secondaryContainer: 0xd8e3f8,
+    onSecondaryContainer: 0x475263,
+    tertiaryContainer: 0xdacdff,
+    onTertiaryContainer: 0x4d436c,
+    surface: 0xf9f9fe,
+    surfaceContainerLow: 0xf2f3fa,
+    surfaceContainer: 0xeceef5,
+    surfaceContainerHighest: 0xdfe2ec,
+    onSurface: 0x2e333a,
+    onSurfaceVariant: 0x5b5f67,
+    outline: 0x777b83,
+    outlineVariant: 0xaeb2bb,
+    inverseSurface: 0x0c0e12,
+    inverseOnSurface: 0x9c9da1,
+    inversePrimary: 0xafcefd,
+  },
+  dark: {
+    primary: 0xb1c8ec,
+    onPrimary: 0x2a415f,
+    secondary: 0x949fb3,
+    secondaryContainer: 0x313c4c,
+    onSecondaryContainer: 0xb4c0d4,
+    tertiaryContainer: 0xdacdff,
+    onTertiaryContainer: 0x4d436c,
+    surface: 0x0c0e12,
+    surfaceContainerLow: 0x111418,
+    surfaceContainer: 0x161a1f,
+    surfaceContainerHighest: 0x22262d,
+    onSurface: 0xe2e5ef,
+    onSurfaceVariant: 0xa7abb4,
+    outline: 0x71767e,
+    outlineVariant: 0x444850,
+    inverseSurface: 0xf9f9fe,
+    inverseOnSurface: 0x535559,
+    inversePrimary: 0x4a6080,
+  },
+};
+
+export const SYSTEM_CLOCKS = {
+  language: "followsLanguage",
+  "12h": "twelveHour",
+  "24h": "twentyFourHour",
+} as const satisfies Record<ClockKind, SystemClock>;
+
+/** The linked folder a rescan found empty, and the folder being added, whose books are still being counted. */
+export const TROUBLED_FOLDERS = {
+  empty: {
+    id: "5a4d1e00-0000-4000-8002-000000000003",
+    name: "Sample Archive",
+    location: "/media/Sample Archive",
+  },
+  counting: {
+    name: "Sample Weekly",
+    location: "/media/Sample Weekly",
+    found: 38,
+  },
+} as const;
+
+const HARBOUR_SERIES_NUMBER = 22;
+const HARBOUR_SERIES_ART = 2;
+const HARBOUR_TAGGED_SERIES = new Map([
+  [1, "Harbour life"],
+  [4, "Harbour gate"],
+]);
+const HARBOUR_RETITLED_CHAPTERS = new Map([
+  [2, new Map([[3, "Volume 4 · Salt and Harbour Lights"]])],
+  [4, new Map([[2, "Volume 3 · The Harbour Gate at Night"]])],
+]);
+const HARBOUR_WORD = /Harbour/gu;
+const HARBOUR_REPLACEMENT = "Quay";
+const HARBOUR_PAGES = 120;
+
+function harbourBook(volume: number): SampleBook {
+  return {
+    title: `Volume ${String(volume)}`,
+    pageCount: HARBOUR_PAGES + volume,
+    reading: { state: "notStarted" },
+    isBookmarked: false,
+    isNew: false,
+    file: "present",
+  };
+}
+
+function withoutHarbour(book: SampleBook): SampleBook {
+  return {
+    ...book,
+    title: book.title.replace(HARBOUR_WORD, HARBOUR_REPLACEMENT),
+  };
+}
+
+function retitled(series: SampleSeries): SampleSeries {
+  const titles = HARBOUR_RETITLED_CHAPTERS.get(series.number);
+  const tag = HARBOUR_TAGGED_SERIES.get(series.number);
+  return {
+    ...series,
+    tags: tag === undefined ? series.tags : [...series.tags, tag],
+    books: series.books.map((book, index) => {
+      const title = titles?.get(index);
+      return title === undefined ? withoutHarbour(book) : { ...book, title };
+    }),
+  };
+}
+
+/** The shelf with a search for "harbour" finding three series and two chapter titles: the sample's other harbour chapters are named for a quay instead. */
+export function withHarbourSearch(shelf: SampleSeries[]): SampleSeries[] {
+  return [
+    ...shelf.map(retitled),
+    {
+      number: HARBOUR_SERIES_NUMBER,
+      title: "The Harbour Letters",
+      art: HARBOUR_SERIES_ART,
+      format: "Manga",
+      creators: [],
+      summary: undefined,
+      tags: [],
+      readingDirection: null,
+      isStrip: false,
+      related: [],
+      books: [1, 2, 3].map(harbourBook),
+    },
+  ];
+}
+
+export const FILE_SERIES_NUMBER = 4;
+const FILE_TITLE = "Sample Series 04 (2019 edition)";
+const FILE_TAGS = ["Seinen", "Sea"] as const;
+const TAG_ADDED_BY_HAND = "Slice of life";
+const FILE_SUMMARY =
+  "A lighthouse keeper’s apprentice spends a winter writing letters.";
+
+/** The file's own people for the series whose details come from its file: one who wrote it, one who drew it. */
+export const FILE_PEOPLE = [
+  { name: "Author A", role: "story" },
+  { name: "Author C", role: "art" },
+] as const;
+
+export function withFileDetails(shelf: SampleSeries[]): SampleSeries[] {
+  return shelf.map((series) =>
+    series.number === FILE_SERIES_NUMBER
+      ? { ...series, creators: FILE_PEOPLE, tags: FILE_TAGS }
+      : series,
+  );
+}
+
+export interface FileDetails {
+  readonly series: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly edits: DetailEdits;
+}
+
+/** What the sample's Series 04 keeps from its file and what was edited by hand, with the hand's tag and summary shown as the series shows them. */
+export function fileDetailsFor(shown: SampleSeries): FileDetails {
+  return {
+    series: FILE_SERIES_NUMBER,
+    title: FILE_TITLE,
+    summary: FILE_SUMMARY,
+    edits: {
+      title: shown.title,
+      people: null,
+      tags: [...FILE_TAGS, TAG_ADDED_BY_HAND],
+      summary: shown.summary ?? null,
+      isMarkedAdult: false,
+    },
+  };
+}

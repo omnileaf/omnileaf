@@ -61,6 +61,25 @@ import {
   sampleSeriesId,
 } from "./sample-library.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import {
+  CLOCK_KINDS,
+  type ClockKind,
+  DETAIL_KINDS,
+  type DetailKind,
+  FOLDER_KINDS,
+  type FolderKind,
+  fileDetailsFor,
+  SAMPLE_WALLPAPER,
+  SEARCH_KINDS,
+  type SearchKind,
+  SYSTEM_CLOCKS,
+  TROUBLED_FOLDERS,
+  WALLPAPER_KINDS,
+  type WallpaperKind,
+  FILE_SERIES_NUMBER,
+  withFileDetails,
+  withHarbourSearch,
+} from "./sample-states.ts";
 
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
@@ -81,6 +100,11 @@ export interface SampleScenario {
   readonly skipped: SkippedKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
+  readonly wallpaper: WallpaperKind;
+  readonly clock: ClockKind;
+  readonly folders: FolderKind;
+  readonly search: SearchKind;
+  readonly details: DetailKind;
 }
 
 export interface SampleEvents {
@@ -292,6 +316,11 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
+    wallpaper: oneOf(WALLPAPER_KINDS, search.get("wallpaper"), "none"),
+    clock: oneOf(CLOCK_KINDS, search.get("clock"), "language"),
+    folders: oneOf(FOLDER_KINDS, search.get("folders"), "healthy"),
+    search: oneOf(SEARCH_KINDS, search.get("search"), "none"),
+    details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
   };
 }
 
@@ -336,11 +365,18 @@ const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
 
+function shelfFor(scenario: SampleScenario): SampleSeries[] {
+  const shelf = sampleLibrary(scenario.sixthVolume);
+  const found =
+    scenario.search === "harbour" ? withHarbourSearch(shelf) : shelf;
+  return scenario.details === "file" ? withFileDetails(found) : found;
+}
+
 function libraryFor(scenario: SampleScenario): SampleSeries[] {
   if (scenario.library === "empty") {
     return [];
   }
-  const shelf = sampleLibrary(scenario.sixthVolume);
+  const shelf = shelfFor(scenario);
   if (scenario.library !== "thousands") {
     return shelf;
   }
@@ -792,6 +828,41 @@ export function sampleBackend(
   });
   const removedBooks = new Map<string, RemovedBook>();
 
+  function troubledFolder() {
+    const { id, name, location } = TROUBLED_FOLDERS.empty;
+    return { id, kind: "linked" as const, name, location, isAvailable: true };
+  }
+
+  const troubledScans = (() => {
+    if (scenario.folders !== "trouble" || library.length === 0) {
+      return undefined;
+    }
+    const { empty, counting } = TROUBLED_FOLDERS;
+    return scans
+      .rescan(empty.id, "untilForgotten", () =>
+        Promise.resolve({
+          id: empty.id,
+          name: empty.name,
+          outcome: { kind: "foundEmpty" },
+        }),
+      )
+      .then(
+        () =>
+          new Promise<void>((counted) => {
+            void scans.add("untilForgotten", async (report) => {
+              await report({
+                stage: "adding",
+                name: counting.name,
+                location: counting.location,
+              });
+              await report({ stage: "finding", found: counting.found });
+              counted();
+              return NEVER;
+            });
+          }),
+      );
+  })();
+
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
     [];
   const categoriesRenamed = new Map<string, string>();
@@ -816,6 +887,15 @@ export function sampleBackend(
   let lastDetailEditorId = 0;
   const detailEdits = new Map<number, DetailEdits>();
   const detailVersions = new Map<number, Map<keyof DetailEdits, number>>();
+  const fileDetails = (() => {
+    const shown = library.find(({ number }) => number === FILE_SERIES_NUMBER);
+    return scenario.details === "file" && shown !== undefined
+      ? fileDetailsFor(shown)
+      : undefined;
+  })();
+  if (fileDetails !== undefined) {
+    detailEdits.set(fileDetails.series, fileDetails.edits);
+  }
 
   function writeDetails(
     series: number,
@@ -1130,6 +1210,10 @@ export function sampleBackend(
     hidesAdult,
     isOutOfReach,
   };
+  const namesMatching = (series: SampleSeries, text: string): boolean =>
+    titleOf(series).toLocaleLowerCase().includes(text) ||
+    (scenario.search === "harbour" &&
+      tagsOf(series).some((tag) => tag.toLocaleLowerCase().includes(text)));
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -1732,7 +1816,7 @@ export function sampleBackend(
     watchSystemBoldText: () => null,
     watchSystemReducedMotion: () => null,
     watchSystemFontScale: () => null,
-    systemClock: () => "followsLanguage",
+    systemClock: () => SYSTEM_CLOCKS[scenario.clock],
     appLock: () => {
       if (scenario.platform !== "android") {
         throw failure("appLockUnavailable", "the app lock isn't offered here");
@@ -1763,7 +1847,8 @@ export function sampleBackend(
     turnUpdateNoticesOn: refuseUpdateCheck,
     turnUpdateNoticesOff: refuseUpdateCheck,
     rememberUpdateNoticeWords: refuseUpdateCheck,
-    wallpaperColours: () => null,
+    wallpaperColours: () =>
+      scenario.wallpaper === "swatch" ? SAMPLE_WALLPAPER : null,
     accentColours: () => null,
     captureVolumeKeys: () => null,
     releaseVolumeKeys: () => null,
@@ -1789,6 +1874,7 @@ export function sampleBackend(
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
+              ...(scenario.folders === "trouble" ? [troubledFolder()] : []),
             ]),
       ],
       next: null,
@@ -1933,10 +2019,12 @@ export function sampleBackend(
       await seriesReady();
       const series = seriesWith(id);
       const edits = detailEdits.get(series.number);
+      const fromFile =
+        fileDetails?.series === series.number ? fileDetails : undefined;
       return {
         title: {
-          fromFile: series.title,
-          source: "folderName",
+          fromFile: fromFile?.title ?? series.title,
+          source: fromFile === undefined ? "folderName" : "files",
           edited: edits?.title ?? null,
         },
         people: {
@@ -1945,7 +2033,7 @@ export function sampleBackend(
         },
         tags: { fromFile: [...series.tags], edited: edits?.tags ?? null },
         summary: {
-          fromFile: series.summary ?? null,
+          fromFile: fromFile?.summary ?? series.summary ?? null,
           edited: edits?.summary ?? null,
         },
         year: { fromFile: yearOf(series), source: "files" },
@@ -2442,7 +2530,7 @@ export function sampleBackend(
       }).filter(
         (series) =>
           holdsFormats(search.filter.formats, series) &&
-          titleOf(series).toLocaleLowerCase().includes(text),
+          namesMatching(series, text),
       );
       const page = pageOf(found, after);
       return { series: page.items.map(wireSeries), next: page.next };
@@ -2499,7 +2587,7 @@ export function sampleBackend(
       return library.filter(
         (series) =>
           passesTextSearch(series, search.filter) &&
-          titleOf(series).toLocaleLowerCase().includes(text),
+          namesMatching(series, text),
       ).length;
     },
     seriesOverview: async (id) => {
@@ -3027,7 +3115,13 @@ export function sampleBackend(
         }),
       ),
     rescanLibraryFolders: () => [],
-    libraryFolderScans: scans.list,
+    libraryFolderScans:
+      troubledScans === undefined
+        ? scans.list
+        : async () => {
+            await troubledScans;
+            return scans.list();
+          },
     forgetFolderScans: scans.forget,
     removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
     foundLibrary: () =>
