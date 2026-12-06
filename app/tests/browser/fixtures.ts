@@ -191,6 +191,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the library keeps no edits to series details yet",
     });
   },
+  beginDetailEdit: () => 1,
+  editSeriesDetailsUndoable: () => {
+    throw new CommandFailure({
+      code: "detailsNotKept",
+      message: "the library keeps no edits to series details yet",
+    });
+  },
   libraryFilterChoices: () => ({
     formats: [],
     languages: [],
@@ -646,6 +653,14 @@ async function drewTwoFramesWithin(
   } finally {
     stopWaiting.abort();
   }
+}
+
+export async function isUncovered(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const found = document.elementFromPoint(left + width / 2, top + height / 2);
+    return found !== null && element.contains(found);
+  });
 }
 
 export async function framesPassed(page: Page): Promise<void> {

@@ -103,6 +103,7 @@ test("draws Tags and Mark read as macOS's secondary buttons", async () => {
   await render(SeriesActions, {
     overview: OVERVIEW,
     isWide: true,
+    onLabel: () => undefined,
     onMarkAll: () => Promise.resolve(),
   });
 

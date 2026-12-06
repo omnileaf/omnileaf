@@ -8,14 +8,14 @@ use crate::{
         native_path,
         page::{Page, PageRequest},
         series_listing::{
-            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, counted_conditions,
+            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, TagParams, counted_conditions,
         },
         series_page::{
             Directions, SeriesSummary, added_place, date_added_rows, directions, last_read_place,
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Read, TitlePlace, title_place, title_rows},
+        staged_rows::{Read, TitlePlace, snapshot, title_place, title_rows},
     },
 };
 
@@ -86,9 +86,11 @@ pub fn folder_group_series_page(
 ) -> Result<Page<SeriesSummary>, Error> {
     let location = native_path::to_bytes(&group.location);
     let bound: [(&'static str, &dyn ToSql); 2] = [(":root", &group.root.0), (":group", &location)];
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags: TagParams::read(connection, &listing.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &bound,
     };
@@ -116,7 +118,9 @@ pub fn folder_group_series_count(
     filter: &SeriesFilter,
 ) -> Result<u32, Error> {
     let location = native_path::to_bytes(&group.location);
-    let filter = FilterParams::of(filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    let filter = FilterParams::of(filter, &tags);
     let mut params = filter.named().to_vec();
     params.push((":root", &group.root.0));
     params.push((":group", &location));

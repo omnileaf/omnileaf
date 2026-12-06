@@ -43,8 +43,10 @@
     readStateOf,
     reversed,
     SORTS,
+    selectedTags,
     sortedBy,
     toggledIn,
+    toggledTag,
     withInclusion,
     withReadState,
   } from "./library-listing";
@@ -147,12 +149,14 @@
 
   let showsEveryTag = $state(false);
 
+  const chosenTags = $derived([
+    ...selectedTags(listing.filter.tags, choices.tagAliases).keys(),
+  ]);
   const tagsShown = $derived(
     showsEveryTag
       ? choices.tags
       : choices.tags.filter(
-          (tag, index) =>
-            index < TAGS_AT_FIRST || listing.filter.tags.includes(tag),
+          (tag, index) => index < TAGS_AT_FIRST || chosenTags.includes(tag),
         ),
   );
 
@@ -285,10 +289,10 @@
       <FilterToggles
         label={m.library_filter_tags()}
         options={tagsShown.map((tag) => ({ value: tag, label: tagName(tag) }))}
-        chosen={listing.filter.tags}
+        chosen={chosenTags}
         {isInspector}
         onToggle={(tag: string) => {
-          toggle("tags", tag);
+          onChoose(toggledTag(listing, tag, choices.tagAliases));
         }}
       >
         {#if tagsShown.length < choices.tags.length}

@@ -12,9 +12,9 @@ mod support;
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, DetailEdits, Inclusion, Library, LibraryError,
-    LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries, LibrarySort, LibrarySortBy,
-    SeriesId, SeriesPerson, SortDirection,
+    AdultContent, AdultTreatment, CreatorRole, DetailEdits, DetailField, DetailSubmission,
+    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries,
+    LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson, SortDirection,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -536,4 +536,251 @@ async fn says_a_series_it_does_not_hold_is_not_in_the_library() {
         .await;
 
     assert!(matches!(edited, Err(LibraryError::SeriesNotFound { .. })));
+}
+
+#[tokio::test]
+async fn retrying_a_saved_submission_returns_its_receipt_and_keeps_an_intervening_edit() {
+    let scanned = two_series("detail-edits-lost-save").await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let requested = DetailSubmission {
+        editor: library.begin_detail_edit(series).await.unwrap(),
+        revision: 1,
+        fields: vec![DetailField::Title],
+        edits: DetailEdits {
+            title: Some("First title".into()),
+            ..nothing_edited()
+        },
+    };
+
+    let (saved, duplicate) = tokio::join!(
+        library.edit_series_details_undoable(series, requested.clone()),
+        library.edit_series_details_undoable(series, requested.clone())
+    );
+    let saved = saved.unwrap().unwrap();
+    assert!(Some(saved) == duplicate.unwrap());
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: Some("Later title".into()),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+    let retry = library
+        .edit_series_details_undoable(series, requested)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let details = library.series_details(series).await.unwrap();
+    assert_eq!(details.title.edited.as_deref(), Some("Later title"));
+    assert!(saved == retry);
+}
+
+#[tokio::test]
+async fn undo_details_restores_only_fields_written_and_keeps_later_writes_on_retry() {
+    let scanned = two_series("detail-edits-undo").await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let title = DetailEdits {
+        title: Some("Edited\tTitle".into()),
+        ..nothing_edited()
+    };
+    let tags_changed_while_open = Some(vec!["Trains".to_owned(), "Light".to_owned()]);
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                tags: tags_changed_while_open.clone(),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+
+    let editor = library.begin_detail_edit(series).await.unwrap();
+    let undo = library
+        .edit_series_details_undoable(
+            series,
+            DetailSubmission {
+                editor,
+                revision: 1,
+                edits: title,
+                fields: vec![DetailField::Title],
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let saved = library.series_details(series).await.unwrap();
+    assert_eq!(saved.title.edited.as_deref(), Some("Edited Title"));
+    assert_eq!(saved.tags.edited, tags_changed_while_open);
+
+    library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: saved.title.edited,
+                tags: Some(vec!["Light".into()]),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Restored
+    );
+    let restored = library.series_details(series).await.unwrap();
+    assert_eq!(restored.title.edited, None);
+    assert_eq!(restored.tags.edited, Some(vec!["Light".to_owned()]));
+
+    let later = DetailEdits {
+        title: Some("Edited Title".into()),
+        tags: Some(vec![]),
+        ..nothing_edited()
+    };
+    library
+        .edit_series_details(series, later.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Restored
+    );
+    let details = library.series_details(series).await.unwrap();
+    assert_eq!(details.title.edited, later.title);
+    assert_eq!(details.tags.edited, later.tags);
+    assert!(
+        library
+            .edit_series_details_undoable(
+                series,
+                DetailSubmission {
+                    editor,
+                    revision: 2,
+                    edits: later,
+                    fields: vec![DetailField::Title]
+                }
+            )
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn retries_a_no_op_and_refuses_reusing_its_identity_with_different_edits() {
+    let scanned = two_series("detail-edits-no-op-retry").await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let submission = DetailSubmission {
+        editor: library.begin_detail_edit(series).await.unwrap(),
+        revision: 1,
+        fields: vec![DetailField::Title],
+        edits: nothing_edited(),
+    };
+    let later = DetailEdits {
+        title: Some("Later title".into()),
+        ..nothing_edited()
+    };
+
+    assert!(
+        library
+            .edit_series_details_undoable(series, submission.clone())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    library
+        .edit_series_details(series, later.clone())
+        .await
+        .unwrap();
+    assert!(
+        library
+            .edit_series_details_undoable(series, submission.clone())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(
+        library
+            .edit_series_details_undoable(
+                series,
+                DetailSubmission {
+                    edits: later,
+                    ..submission.clone()
+                }
+            )
+            .await,
+        Err(LibraryError::DetailSubmissionUnavailable)
+    ));
+    assert_eq!(
+        library
+            .series_details(series)
+            .await
+            .unwrap()
+            .title
+            .edited
+            .as_deref(),
+        Some("Later title")
+    );
+    library.end_undo_session();
+    assert!(matches!(
+        library
+            .edit_series_details_undoable(series, submission)
+            .await,
+        Err(LibraryError::DetailSubmissionUnavailable)
+    ));
+}
+
+#[tokio::test]
+async fn refuses_submissions_for_another_series_or_an_evicted_editor() {
+    let scanned = two_series("detail-edits-expired-editor").await;
+    let library = &scanned.library;
+    let series = scanned.series_named(SERIES_01).await;
+    let other = scanned.series_named(SERIES_02).await;
+    let request = DetailSubmission {
+        editor: library.begin_detail_edit(series).await.unwrap(),
+        revision: 1,
+        fields: vec![DetailField::Title],
+        edits: DetailEdits {
+            title: Some("First title".into()),
+            ..nothing_edited()
+        },
+    };
+
+    assert!(matches!(
+        library
+            .edit_series_details_undoable(other, request.clone())
+            .await,
+        Err(LibraryError::DetailSubmissionUnavailable)
+    ));
+    for _ in 0..32 {
+        library.begin_detail_edit(series).await.unwrap();
+    }
+    assert!(matches!(
+        library.edit_series_details_undoable(series, request).await,
+        Err(LibraryError::DetailSubmissionUnavailable)
+    ));
+    assert!(
+        library
+            .series_details(series)
+            .await
+            .unwrap()
+            .title
+            .edited
+            .is_none()
+    );
+    assert!(
+        library
+            .series_details(other)
+            .await
+            .unwrap()
+            .title
+            .edited
+            .is_none()
+    );
 }

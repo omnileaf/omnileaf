@@ -156,7 +156,9 @@ pub use library_folder::{
 pub use library_folder_group::{
     FolderGroupCursor, FolderGroupId, FolderGroupPage, LibraryFolderGroup,
 };
-pub use library_labels::{CategoryHeld, LabelChanges, LibraryTag, SeriesLabels, TagHeld};
+pub use library_labels::{
+    CategoryHeld, LabelChanges, LabelTagSources, LibraryTag, SeriesLabels, TagHeld,
+};
 pub use library_listing::{
     Inclusion, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySort, LibrarySortBy,
     SeriesFormat, SmartFilter, SortDirection,
@@ -209,8 +211,8 @@ pub use saved_report::{SavedPlace, SavedProblemReport, folder_shown};
 pub use scan::FolderScan;
 pub(crate) use scan::ScanProgress;
 pub use series_details::{
-    DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
-    SourcedLanguage, SourcedYear,
+    DetailEditId, DetailEdits, DetailField, DetailSubmission, EditedPeople, EditedSummary,
+    EditedTags, EditedTitle, SeriesDetails, SeriesPerson, SourcedLanguage, SourcedYear,
 };
 pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{

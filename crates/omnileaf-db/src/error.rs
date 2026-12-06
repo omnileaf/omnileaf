@@ -101,6 +101,14 @@ pub enum Error {
     StaleCursor,
     #[error("derive the id of a category or tag from its name")]
     LabelName(#[from] KeyError),
+    #[error("apply a tag snapshot to a selection that does not contain exactly one series")]
+    TagSourcesNeedOneSeries,
+    #[error(
+        "edit the tags of series {series}, whose retained tag names would become indistinguishable"
+    )]
+    IndistinguishableMetadataTags { series: SeriesId },
+    #[error("remove tags from series {series}, whose tags changed since the editor read them")]
+    TagsChanged { series: SeriesId },
     #[error("stamp a synced write with this device's clock")]
     Clock(#[from] ClockError),
     #[error("project register {key:?}, which holds {found:?} where its field holds another kind")]

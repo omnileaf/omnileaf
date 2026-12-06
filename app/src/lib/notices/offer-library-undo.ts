@@ -2,7 +2,7 @@ import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
 import { commands } from "#lib/ipc/bindings.ts";
 
-import type { Notices } from "./notices.ts";
+import type { Notices, UndoOffer } from "./notices.ts";
 import { retryableUndo } from "./retryable-undo.ts";
 
 type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
@@ -10,7 +10,7 @@ type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
 const REPLY_WINDOW_MS = 5_000;
 const DISMISS_ATTEMPTS = 3;
 
-async function replyWithinWindow<T>(
+export async function replyWithinWindow<T>(
   request: () => Promise<T>,
 ): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,7 +43,7 @@ async function dismiss(id: LibraryUndoId): Promise<void> {
 
 export function offerLibraryUndo(
   notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry">,
-  title: string,
+  message: string | Pick<UndoOffer, "title" | "body">,
   id: LibraryUndoId,
   onRestored?: () => void | Promise<void>,
 ): void {
@@ -51,7 +51,7 @@ export function offerLibraryUndo(
     void dismiss(id);
   };
   notices.offerUndo({
-    title,
+    ...(typeof message === "string" ? { title: message } : message),
     undo: retryableUndo(
       notices,
       async () => {

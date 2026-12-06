@@ -7,13 +7,20 @@
 
   let {
     label,
+    explanation,
     class: className,
     children,
-  }: { label: string; class: string; children: Snippet } = $props();
+  }: {
+    label: string;
+    explanation?: string;
+    class: string;
+    children: Snippet;
+  } = $props();
 </script>
 
 <Tooltip
-  label={m.reader_coming_soon({ feature: label })}
+  label={explanation ?? m.reader_coming_soon({ feature: label })}
+  openOnClick={explanation !== undefined}
   type="button"
   aria-disabled="true"
   aria-label={label}

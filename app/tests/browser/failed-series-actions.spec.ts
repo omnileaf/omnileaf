@@ -125,7 +125,7 @@ function editor(page: Page): Locator {
 }
 
 test.describe("saving details that the core refuses", () => {
-  test.use({ backend: seriesBackend({ editSeriesDetails: refused }) });
+  test.use({ backend: seriesBackend({ editSeriesDetailsUndoable: refused }) });
 
   test("says the details weren't saved, keeps the editor open and offers no error dialog", async ({
     page,
@@ -281,22 +281,23 @@ test.describe(
 );
 
 test.describe("saved details whose Undo the core refuses", () => {
-  let saves = 0;
+  const undoIds: number[] = [];
+
+  test.beforeEach(() => {
+    undoIds.length = 0;
+  });
 
   test.use({
     backend: seriesBackend({
-      editSeriesDetails: () => {
-        saves += 1;
-        return saves > 1 ? refused() : null;
+      editSeriesDetailsUndoable: () => 1,
+      undoLibraryChange: (id) => {
+        undoIds.push(id);
+        return undoIds.length === 1 ? refused() : "restored";
       },
     }),
   });
 
-  test.beforeEach(() => {
-    saves = 0;
-  });
-
-  test("says the Undo failed, in one notice and no error dialog", async ({
+  test("offers to retry the same Undo when the core refuses it", async ({
     page,
   }) => {
     await askForEditor(page);
@@ -316,6 +317,8 @@ test.describe("saved details whose Undo the core refuses", () => {
       "Couldn’t undo. Try again.",
       reports,
     );
+    await notices(page).getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => undoIds).toEqual([1, 1]);
   });
 });
 

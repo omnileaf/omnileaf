@@ -6,14 +6,14 @@ use crate::{
         cursor::Position,
         page::{Page, PageRequest},
         series_listing::{
-            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, counted_conditions,
+            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, TagParams, counted_conditions,
         },
         series_page::{
             Directions, SeriesSummary, added_place, date_added_rows, directions, last_read_place,
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Read, TitlePlace, title_place, title_rows},
+        staged_rows::{Read, TitlePlace, snapshot, title_place, title_rows},
     },
 };
 
@@ -83,9 +83,11 @@ pub fn writer_series_page(
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
     let bound: [(&'static str, &dyn ToSql); 1] = [(":writer", &writer)];
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags: TagParams::read(connection, &listing.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &bound,
     };
@@ -112,7 +114,9 @@ pub fn writer_series_count(
     writer: &str,
     filter: &SeriesFilter,
 ) -> Result<u32, Error> {
-    let filter = FilterParams::of(filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    let filter = FilterParams::of(filter, &tags);
     let mut params = filter.named().to_vec();
     params.push((":writer", &writer));
     Ok(connection

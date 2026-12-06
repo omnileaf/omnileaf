@@ -109,6 +109,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0073_show_the_volume_and_chapter_counts_on_covers_in_the_library_view"),
     migration!("0074_count_the_categories_of_each_series"),
     migration!("0075_count_the_volumes_of_each_series_by_number"),
+    migration!("0076_find_series_by_file_and_personal_tags"),
 ];
 
 pub(crate) fn pending(
@@ -263,7 +264,7 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId};
+    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId, TagId};
 
     use rusqlite::types::Value;
 
@@ -277,7 +278,7 @@ mod tests {
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
-        store::{Clock, Continuity, SessionPlace, Store},
+        store::{Clock, Continuity, SessionPlace, Store, projector::set_tag_kept},
         title_key::{TitleCollation, TitleStamp, stored_stamp},
     };
 
@@ -321,6 +322,65 @@ mod tests {
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
         }
+    }
+
+    #[test]
+    fn indexes_existing_personal_tags_and_refuses_to_reopen_with_the_earlier_schema() {
+        const BEFORE_PERSONAL_TAG_SEARCH: usize = 75;
+        let scratch = ScratchLibrary::new("personal-tags-upgrade");
+        let earlier = &MIGRATIONS[..BEFORE_PERSONAL_TAG_SEARCH];
+        drop(Database::open_with(&scratch.config, earlier).unwrap());
+        let kept = TagId::from_name("Storm lanterns").unwrap();
+        let synced = TagId::from_name("Straße from another device").unwrap();
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        set_tag_kept(&connection, kept, Some("Storm lanterns")).unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let indexed: (String, String) = connection
+            .query_row(
+                "SELECT search_name.name, ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'lantern'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            indexed,
+            ("Storm lanterns".to_owned(), "storm lanterns".to_owned())
+        );
+        set_tag_kept(&connection, kept, Some("Straße")).unwrap();
+        let ascii_name: Option<String> = connection
+            .query_row(
+                "SELECT ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'straße'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(ascii_name, None);
+        set_tag_kept(&connection, synced, Some("Straße")).unwrap();
+        set_tag_kept(&connection, kept, None).unwrap();
+        let remaining: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM search_name_fts WHERE search_name_fts MATCH 'straße'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 1);
+        assert!(scratch.backup_path(75).exists());
+        assert!(matches!(
+            Database::open_with(&scratch.config, earlier),
+            Err(Error::NewerSchema {
+                found: 76,
+                supported: 75
+            })
+        ));
     }
 
     #[test]

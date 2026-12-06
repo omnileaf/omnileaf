@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
-import { type LibraryFilter, type LibraryListing } from "#lib/ipc/bindings.ts";
+import {
+  type DetailEdits,
+  type DetailField,
+  type LibraryFilter,
+  type LibraryListing,
+} from "#lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
@@ -932,6 +937,492 @@ test("puts the series in a category and a new one, tags them, and takes a tag of
   expect((await backend.libraryCategories()).map(({ name }) => name)).toContain(
     "Holiday reads",
   );
+});
+
+test("keeps source tags in the sample Series overview until a label edit removes them", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const addedTag = "Sample Lanterns";
+  const removedTag = "Sea";
+  const before = await backend.seriesOverview(id);
+
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.labelSeries([id, id], {
+    tagSources: tagSources ?? null,
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsAdded: [addedTag],
+    tagsRemoved: [removedTag],
+  });
+
+  const overview = await backend.seriesOverview(id);
+  const labels = await backend.seriesLabels([id]);
+  const details = await backend.seriesDetails(id);
+  const tagged = await backend.librarySeries(null, {
+    ...NEW_LIBRARY_LISTING,
+    filter: { ...NEW_LIBRARY_LISTING.filter, tags: [addedTag] },
+  });
+
+  expect(before.tags).toContain(removedTag);
+  expect(overview.tags).toEqual([
+    ...before.tags.filter((tag) => tag !== removedTag),
+    addedTag,
+  ]);
+  expect(labels.tags.map(({ tag }) => tag).toSorted()).toEqual(
+    overview.tags.toSorted(),
+  );
+  expect(details.tags.fromFile).toContain(removedTag);
+  expect(details.tags.edited).toEqual(
+    before.tags.filter((tag) => tag !== removedTag),
+  );
+  expect(
+    await saveSampleDetails(backend, id, NO_DETAIL_EDITS, ["tags"]),
+  ).toEqual(expect.any(Number));
+  const reset = await backend.seriesOverview(id);
+  expect(reset.tags).toContain(removedTag);
+  expect(reset.tags).toContain(addedTag);
+  expect(tagged.series.map((series) => series.id)).toEqual([id]);
+});
+
+const NO_DETAIL_EDITS = {
+  title: null,
+  people: null,
+  tags: null,
+  summary: null,
+  isMarkedAdult: false,
+};
+
+const NO_LABEL_CHANGES = {
+  categoriesAdded: [],
+  categoriesRemoved: [],
+  categoriesCreated: [],
+  tagsAdded: [],
+  tagsRemoved: [],
+};
+
+async function saveSampleDetails(
+  backend: FakeBackend,
+  id: string,
+  edits: DetailEdits,
+  fields: DetailField[],
+) {
+  const editor = await backend.beginDetailEdit(id);
+  return backend.editSeriesDetailsUndoable(id, {
+    editor,
+    revision: 1,
+    edits,
+    fields,
+  });
+}
+
+test("retries the same detail submission without overwriting a later save", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.editSeriesDetails(id, { ...NO_DETAIL_EDITS, title: "A" });
+  const editor = await backend.beginDetailEdit(id);
+  const submission = {
+    editor,
+    revision: 2,
+    edits: { ...NO_DETAIL_EDITS, title: "B" },
+    fields: ["title", "summary"] satisfies DetailField[],
+  };
+  const receipt = await backend.editSeriesDetailsUndoable(id, submission);
+  expect(receipt).toEqual(expect.any(Number));
+  await saveSampleDetails(backend, id, { ...NO_DETAIL_EDITS, title: "C" }, [
+    "title",
+  ]);
+
+  expect(
+    await backend.editSeriesDetailsUndoable(id, structuredClone(submission)),
+  ).toBe(receipt);
+  expect((await backend.seriesDetails(id)).title.edited).toBe("C");
+  expect(emitted).toEqual([
+    "library-changed",
+    "library-changed",
+    "library-changed",
+  ]);
+
+  for (const changed of [
+    { ...submission, fields: submission.fields.toReversed() },
+    { ...submission, edits: { ...submission.edits, summary: "Changed" } },
+    { ...submission, revision: 1 },
+    { ...submission, revision: 0 },
+    { ...submission, revision: 2 ** 32 },
+    { ...submission, editor: -1 },
+  ]) {
+    await expect(
+      backend.editSeriesDetailsUndoable(id, changed),
+    ).rejects.toMatchObject({
+      error: { code: "detailSubmissionUnavailable" },
+    });
+  }
+  await expect(
+    backend.editSeriesDetailsUndoable(sampleSeriesId(19), submission),
+  ).rejects.toMatchObject({ error: { code: "detailSubmissionUnavailable" } });
+
+  const noChange = { ...submission, revision: 3, fields: [] };
+  expect(await backend.editSeriesDetailsUndoable(id, noChange)).toBeNull();
+  expect(await backend.editSeriesDetailsUndoable(id, noChange)).toBeNull();
+});
+
+test("evicts the oldest issued detail editor after opening 32 more", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const oldest = await backend.beginDetailEdit(id);
+  let newest = oldest;
+  for (let index = 0; index < 32; index += 1) {
+    newest = await backend.beginDetailEdit(id);
+  }
+  const submission = { revision: 1, edits: NO_DETAIL_EDITS, fields: [] };
+  await expect(
+    backend.editSeriesDetailsUndoable(id, { ...submission, editor: oldest }),
+  ).rejects.toMatchObject({ error: { code: "detailSubmissionUnavailable" } });
+  expect(
+    await backend.editSeriesDetailsUndoable(id, {
+      ...submission,
+      editor: newest,
+    }),
+  ).toBeNull();
+});
+
+test("undoes only changed detail fields and replays a successful undo without writing again", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const receipt = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Harbour", tags: ["Ignored"] },
+    ["title", "summary", "title"],
+  );
+  if (receipt === null) {
+    throw new Error("expected a detail Undo receipt");
+  }
+  expect((await backend.seriesDetails(id)).tags.edited).toBeNull();
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["Sea"],
+    tagSources: tagSources ?? null,
+  });
+  await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, summary: "Later summary" },
+    ["summary"],
+  );
+
+  expect(
+    await Promise.all([
+      backend.undoLibraryChange(receipt),
+      backend.undoLibraryChange(receipt),
+    ]),
+  ).toEqual(["restored", "restored"]);
+  const details = await backend.seriesDetails(id);
+  expect(details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Slice of life", "Seinen", "Letters"]);
+  expect(details.summary.edited).toBe("Later summary");
+
+  await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Later title" },
+    ["title"],
+  );
+  expect(await backend.undoLibraryChange(receipt)).toBe("restored");
+  expect((await backend.seriesDetails(id)).title.edited).toBe("Later title");
+});
+
+test("wakes folder counts when a details save marks a series adult and when it is undone", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+
+  const receipt = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, isMarkedAdult: true },
+    ["adultMark"],
+  );
+  const marked = emitted.filter(
+    (event) => event === "folder-count-visibility-changed",
+  ).length;
+  await backend.undoLibraryChange(receipt ?? 0);
+
+  expect(marked).toBe(1);
+  expect(
+    emitted.filter((event) => event === "folder-count-visibility-changed"),
+  ).toHaveLength(2);
+});
+
+test("returns no detail Undo receipt for empty and normalized unchanged edits", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  expect(await saveSampleDetails(backend, id, NO_DETAIL_EDITS, [])).toBeNull();
+  const first = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Harbour", tags: ["Blue sea"] },
+    ["title", "tags"],
+  );
+  expect(first).not.toBeNull();
+  expect(
+    await saveSampleDetails(
+      backend,
+      id,
+      {
+        ...NO_DETAIL_EDITS,
+        title: " Harbour ",
+        tags: ["Blue\tsea", "Blue sea"],
+      },
+      ["title", "tags"],
+    ),
+  ).toBeNull();
+  expect(emitted).toEqual(["library-changed"]);
+  expect(first !== null && (await backend.undoLibraryChange(first))).toBe(
+    "restored",
+  );
+});
+
+test("rejects the whole detail Undo after a field changes away and back", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const original = { ...NO_DETAIL_EDITS, title: "Harbour", summary: "Letters" };
+  const receipt = await saveSampleDetails(backend, id, original, [
+    "title",
+    "summary",
+  ]);
+  if (receipt === null) {
+    throw new Error("expected a detail Undo receipt");
+  }
+  await backend.editSeriesDetails(id, { ...original, title: "Coast" });
+  await backend.editSeriesDetails(id, original);
+
+  expect(await backend.undoLibraryChange(receipt)).toBe("unavailable");
+  const details = await backend.seriesDetails(id);
+  expect(details.title.edited).toBe("Harbour");
+  expect(details.summary.edited).toBe("Letters");
+});
+
+test("leaves labels untouched when a batch includes a missing series", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await backend.seriesLabels([id]);
+
+  await expect(
+    backend.labelSeries([id, sampleSeriesId(999)], {
+      ...NO_LABEL_CHANGES,
+      categoriesCreated: ["Failed batch"],
+      tagsAdded: ["Failed batch"],
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toThrow(CommandFailure);
+
+  expect(await backend.seriesLabels([id])).toEqual(before);
+  expect(emitted).toEqual([]);
+});
+
+test("refuses a removal from a stale tag snapshot and applies none of the save", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.editSeriesDetails(id, { ...NO_DETAIL_EDITS, tags: ["Sea"] });
+  const before = await backend.seriesLabels([id]);
+
+  const saved = backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    categoriesCreated: ["Stale category"],
+    tagsAdded: ["Stale tag"],
+    tagsRemoved: ["Sea"],
+    tagSources: tagSources ?? null,
+  });
+
+  await expect(saved).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(before);
+});
+
+test("refuses stale file and personal tag snapshots and removes from a current one", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const names = async () => (await backend.seriesOverview(id)).tags;
+  await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  const staleMetadata = (await backend.seriesLabels([id])).tagSources;
+  await backend.editSeriesDetails(id, {
+    ...NO_DETAIL_EDITS,
+    tags: ["Sea", " Blue\twater "],
+  });
+  const edited = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" SEA "],
+      tagSources: staleMetadata ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(edited);
+
+  const staleMembership = edited.tagSources;
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["sea"],
+  });
+  await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  const readded = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" sEa "],
+      tagSources: staleMembership ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(readded);
+
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: [" sEa "],
+    tagSources: readded.tagSources ?? null,
+  });
+  expect(await names()).not.toContain("Sea");
+});
+
+test("rejects a tag snapshot sent for several distinct series before editing labels", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  const other = sampleSeriesId(19);
+  const before = await backend.seriesLabels([id]);
+  const otherBefore = await backend.seriesLabels([other]);
+
+  await expect(
+    backend.labelSeries([id, other, id], {
+      ...NO_LABEL_CHANGES,
+      tagSources: before.tagSources ?? null,
+      categoriesCreated: ["Rejected category"],
+      tagsAdded: ["Rejected tag"],
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toThrow(CommandFailure);
+
+  expect(await backend.seriesLabels([id])).toEqual(before);
+  expect(await backend.seriesLabels([other])).toEqual(otherBefore);
+  expect(emitted).toEqual([]);
+});
+
+test("refuses tag source versions issued for another series", async () => {
+  const { backend } = backendFor();
+  const origin = sampleSeriesId(4);
+  const target = sampleSeriesId(19);
+  await backend.labelSeries([origin, target], {
+    ...NO_LABEL_CHANGES,
+    tagsAdded: ["Sea"],
+  });
+  const originSources = (await backend.seriesLabels([origin])).tagSources;
+  const before = await backend.seriesLabels([target]);
+  expect(Object.keys(before.tagSources?.personal ?? {})).toEqual(
+    Object.keys(originSources?.personal ?? {}),
+  );
+
+  await expect(
+    backend.labelSeries([target], {
+      ...NO_LABEL_CHANGES,
+      tagSources: originSources ?? null,
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+
+  expect(await backend.seriesLabels([target])).toEqual(before);
+  expect((await backend.seriesDetails(target)).tags.edited).toBeNull();
+});
+
+test("keeps personal tag identity through a rename and invalidates old observations", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsAdded: ["Lantern"],
+  });
+  const before = (await backend.seriesLabels([id])).tagSources;
+  await backend.renameLibraryTag("Lantern", "Lamp");
+  const after = (await backend.seriesLabels([id])).tagSources;
+  const identities = Object.keys(before?.personal ?? {});
+  expect(identities).toHaveLength(1);
+  expect(identities).not.toContain("lantern");
+  expect(Object.keys(after?.personal ?? {})).toEqual(identities);
+  expect(before?.personal).not.toEqual(after?.personal);
+
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagSources: before ?? null,
+      tagsRemoved: ["lamp"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect((await backend.seriesOverview(id)).tags).toContain("Lamp");
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagSources: after ?? null,
+    tagsRemoved: ["lamp"],
+  });
+  expect((await backend.seriesOverview(id)).tags).not.toContain("Lamp");
+});
+
+test("removes a file tag by a spelling that differs only by case folding", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.editSeriesDetails(id, {
+    ...NO_DETAIL_EDITS,
+    tags: ["Straße", "Sea"],
+  });
+  const { tagSources } = await backend.seriesLabels([id]);
+
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["STRASSE"],
+    tagSources: tagSources ?? null,
+  });
+
+  expect((await backend.seriesOverview(id)).tags).toEqual(["Sea"]);
+});
+
+test("offers one filter choice for tag spellings across visible series", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const other = sampleSeriesId(19);
+  await backend.editSeriesDetails(other, { ...NO_DETAIL_EDITS, tags: ["SEA"] });
+
+  const choices = await backend.libraryFilterChoices();
+  expect(choices.tags.filter((tag) => tag.toLowerCase() === "sea")).toEqual([
+    "SEA",
+  ]);
+  expect(choices.tagAliases?.Sea).toBe("SEA");
+  expect(choices.tagAliases?.SEA).toBeUndefined();
+  const listing = await backend.librarySeries(null, {
+    ...NEW_LIBRARY_LISTING,
+    filter: { ...NEW_LIBRARY_LISTING.filter, tags: ["  sea  "] },
+  });
+  expect(listing.series.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([id, other]),
+  );
+});
+
+test("removes only personal memberships from a bulk label write", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const ids = [id, sampleSeriesId(19)];
+  await backend.labelSeries(ids, { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  expect((await backend.seriesLabels(ids)).tagSources).toBeNull();
+
+  await backend.labelSeries(ids, {
+    ...NO_LABEL_CHANGES,
+    tagSources: null,
+    tagsRemoved: [" sea "],
+  });
+
+  for (const series of ids) {
+    expect((await backend.seriesOverview(series)).tags).toContain("Sea");
+    expect((await backend.seriesDetails(series)).tags.edited).toBeNull();
+    expect((await backend.seriesLabels([series])).tagSources?.personal).toEqual(
+      {},
+    );
+  }
 });
 
 test("marks the series rated 18+ as adult while age ratings count, and none once they don't", async () => {

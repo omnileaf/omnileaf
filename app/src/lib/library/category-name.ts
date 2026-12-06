@@ -1,3 +1,5 @@
+import { labelKey } from "./label-key.ts";
+
 export type CategoryNameProblem = "empty" | "taken";
 
 export interface RefusedName {
@@ -5,26 +7,15 @@ export interface RefusedName {
   readonly problem: CategoryNameProblem;
 }
 
-const RUNS_OF_SPACE = /\s+/gu;
-
-function comparableName(name: string): string {
-  return name
-    .normalize("NFKC")
-    .toLowerCase()
-    .normalize("NFKC")
-    .trim()
-    .replace(RUNS_OF_SPACE, " ");
-}
-
 export function categoryNameProblem(
   typed: string,
   otherNames: readonly string[],
 ): CategoryNameProblem | undefined {
-  const wanted = comparableName(typed);
+  const wanted = labelKey(typed);
   if (wanted === "") {
     return "empty";
   }
-  return otherNames.some((name) => comparableName(name) === wanted)
+  return otherNames.some((name) => labelKey(name) === wanted)
     ? "taken"
     : undefined;
 }

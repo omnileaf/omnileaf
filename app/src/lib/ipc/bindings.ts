@@ -67,6 +67,8 @@ export const commands = {
 	keepsDetailEdits: () => __TAURI_INVOKE<boolean>("keeps_detail_edits"),
 	seriesDetails: (series: string & { readonly __brand: "SeriesId" }) => typedError<SeriesDetails, IpcError>(__TAURI_INVOKE("series_details", { series })),
 	editSeriesDetails: (series: string & { readonly __brand: "SeriesId" }, edits: DetailEdits) => typedError<null, IpcError>(__TAURI_INVOKE("edit_series_details", { series, edits })),
+	beginDetailEdit: (series: string & { readonly __brand: "SeriesId" }) => typedError<number & { readonly __brand: "DetailEditId" }, IpcError>(__TAURI_INVOKE("begin_detail_edit", { series })),
+	editSeriesDetailsUndoable: (series: string & { readonly __brand: "SeriesId" }, submission: DetailSubmission) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("edit_series_details_undoable", { series, submission })),
 	libraryTags: () => typedError<LibraryTag[], IpcError>(__TAURI_INVOKE("library_tags")),
 	renameLibraryTag: (tag: string, to: string) => typedError<null, IpcError>(__TAURI_INVOKE("rename_library_tag", { tag, to })),
 	renameLibraryTagUndoable: (tag: string, to: string) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("rename_library_tag_undoable", { tag, to })),
@@ -489,6 +491,15 @@ export type DetailEdits = {
 	isMarkedAdult: boolean,
 };
 
+export type DetailField = "title" | "people" | "tags" | "summary" | "adultMark";
+
+export type DetailSubmission = {
+	editor: number & { readonly __brand: "DetailEditId" },
+	revision: number,
+	edits: DetailEdits,
+	fields: DetailField[],
+};
+
 export type DropMode = 
 /**  Opens the first file or folder without adding it. */
 "readNow" | 
@@ -683,7 +694,7 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "searchTooLong" | "cursorForAnotherList" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | "internal";
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | "internal";
 
 export type KeyPress = "pressed" | "held";
 
@@ -697,6 +708,12 @@ export type LabelChanges = {
 	categoriesCreated: string[],
 	tagsAdded: string[],
 	tagsRemoved: string[],
+	tagSources?: LabelTagSources | null,
+};
+
+export type LabelTagSources = {
+	metadata: string,
+	personal: { [key in string]: string },
 };
 
 export type LastSeen = { kind: "firstInstall" } | { kind: "notRecorded" } | { kind: "version"; version: string };
@@ -735,6 +752,7 @@ export type LibraryFilterChoices = {
 	formats: SeriesFormat[],
 	languages: string[],
 	tags: string[],
+	tagAliases?: { [key in string]: string },
 	ratesAdult: boolean,
 	keepsBookmarks: boolean,
 	smart: SmartFilter[],
@@ -1131,6 +1149,7 @@ export type SeriesLabels = {
 	categories: CategoryHeld[],
 	tags: TagHeld[],
 	suggestedTags: string[],
+	tagSources?: LabelTagSources | null,
 };
 
 export type SeriesNeighbour = {

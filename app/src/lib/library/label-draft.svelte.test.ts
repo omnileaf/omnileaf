@@ -130,6 +130,49 @@ test("suggests only the tags not already shown", () => {
   expect(draft.suggested).toEqual(["Slice of life"]);
 });
 
+test("treats another spelling of a shown tag as the same tag and keeps the first", () => {
+  const draft = loaded();
+
+  draft.addTag("  sEA ");
+  draft.addTag("Letters");
+  draft.addTag("LETTERS");
+
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual([
+    "Sea",
+    "Seinen",
+    "Letters",
+  ]);
+  expect(draft.changes().tagsAdded).toEqual(["Letters"]);
+});
+
+test("removes and brings back a held tag by any of its spellings", () => {
+  const draft = loaded();
+
+  draft.removeTag("seinen");
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual(["Sea"]);
+  draft.addTag("SEINEN");
+
+  expect(draft.tagsShown.map(({ tag }) => tag)).toEqual(["Sea", "Seinen"]);
+  expect(draft.changes()).toMatchObject({ tagsAdded: [], tagsRemoved: [] });
+});
+
+test("forgets an added tag removed by another spelling", () => {
+  const draft = loaded();
+
+  draft.addTag("Letters");
+  draft.removeTag("letters");
+
+  expect(draft.changes()).toMatchObject({ tagsAdded: [], tagsRemoved: [] });
+});
+
+test("suggests no other spelling of a shown tag", () => {
+  const draft = loaded(
+    labelsOf({ suggestedTags: ["SEA", "sea  ", "Letters"] }),
+  );
+
+  expect(draft.suggested).toEqual(["Letters"]);
+});
+
 test("starts over when loaded again", () => {
   const draft = loaded();
   draft.addCategory("Plan to read");
@@ -142,5 +185,92 @@ test("starts over when loaded again", () => {
   expect(draft.changes()).toMatchObject({
     categoriesAdded: [],
     tagsAdded: [],
+  });
+});
+
+test("keeps the category choices made before the tags changed, against the reloaded holdings", () => {
+  const draft = loaded();
+  draft.choices.c2 = "all";
+  draft.choices.c3 = "all";
+
+  draft.reload(
+    labelsOf({
+      categories: [
+        category("c1", "Reading", 1),
+        category("c2", "Manga", 2),
+        category("c4", "Webtoons", 3),
+      ],
+    }),
+  );
+
+  expect(draft.labels?.categories.map((held) => draft.choiceOf(held))).toEqual([
+    "some",
+    "all",
+    "all",
+  ]);
+  expect(draft.changes()).toMatchObject({
+    categoriesAdded: ["c2"],
+    categoriesRemoved: [],
+  });
+});
+
+test("keeps a new category unless one of its name now exists", () => {
+  const draft = loaded();
+  draft.addCategory("Plan to read");
+  draft.addCategory("Favourites");
+
+  draft.reload(
+    labelsOf({
+      categories: [
+        category("c1", "Reading", 3),
+        category("c5", "FAVOURITES", 0),
+      ],
+    }),
+  );
+
+  expect(draft.created).toEqual(["Plan to read"]);
+});
+
+test("keeps an added tag the series don't have yet, and drops one they now have", () => {
+  const draft = loaded();
+  draft.addTag("Letters");
+  draft.addTag("Storms");
+
+  draft.reload(
+    labelsOf({
+      tags: [
+        { tag: "Sea", holding: 3 },
+        { tag: "letters", holding: 1 },
+      ],
+    }),
+  );
+
+  expect(draft.tagsShown).toEqual([
+    { tag: "Sea", holding: 3 },
+    { tag: "letters", holding: 1 },
+    { tag: "Storms", holding: THREE },
+  ]);
+  expect(draft.changes().tagsAdded).toEqual(["Storms"]);
+});
+
+test("keeps the removal of a tag that is still there, and forgets one already gone", () => {
+  const draft = loaded();
+  draft.removeTag("Sea");
+  draft.removeTag("Seinen");
+
+  draft.reload(
+    labelsOf({
+      tags: [
+        { tag: "SEA", holding: 2 },
+        { tag: "Squall", holding: 1 },
+      ],
+      tagSources: { metadata: "2", personal: {} },
+    }),
+  );
+
+  expect(draft.tagsShown).toEqual([{ tag: "Squall", holding: 1 }]);
+  expect(draft.changes()).toMatchObject({
+    tagsRemoved: ["Sea"],
+    tagSources: { metadata: "2", personal: {} },
   });
 });

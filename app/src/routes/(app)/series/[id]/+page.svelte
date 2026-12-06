@@ -89,6 +89,8 @@
   import { legacyDetailSources } from "#lib/series/detail-source.ts";
   import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
   import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
+  import type { LabelsFrom } from "#lib/library/series-selection.ts";
+  import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
   import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
@@ -265,6 +267,10 @@
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
+  let labelsFrom = $state<LabelsFrom>("categories");
+  const LabelEditor = $derived(
+    phone === "ios" ? IosLabelSeriesSheet : LabelSeriesDialog,
+  );
   const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
   $effect(() => {
@@ -401,8 +407,14 @@
     );
   }
 
-  function sayLabelsFailed(error: unknown): void {
-    noticeFailureOf(notices, error, m.library_labels_failed());
+  function labelAction(from: LabelsFrom): (() => void) | undefined {
+    if (!keepsLabels || found === undefined) {
+      return undefined;
+    }
+    return () => {
+      labelsFrom = from;
+      isLabelling = true;
+    };
   }
 
   $effect(() => {
@@ -616,11 +628,7 @@
       isLoading={shown === undefined}
       bind:height={barHeight}
       onMarkAll={found === undefined ? undefined : markAll}
-      onLabel={keepsLabels && found !== undefined
-        ? () => {
-            isLabelling = true;
-          }
-        : undefined}
+      onLabel={labelAction("categories")}
       onEditDetails={keepsDetailEdits &&
       holdsBooks &&
       offersNameEditing(screenshotMode.isOn)
@@ -654,6 +662,7 @@
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
+        onLabel={labelAction("tags")}
         creators={found.overview.creators}
         usesStandIns={screenshotMode.isOn}
         editing={detailEditing(
@@ -813,10 +822,10 @@
 <FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
 
 {#if foundId !== undefined}
-  <LabelSeriesDialog
+  <LabelEditor
     bind:isOpen={isLabelling}
     series={[foundId]}
-    from="categories"
-    onFailed={sayLabelsFailed}
+    from={labelsFrom}
+    onApplied={readAgain}
   />
 {/if}

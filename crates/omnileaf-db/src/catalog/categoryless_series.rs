@@ -6,9 +6,9 @@ use crate::{
         cursor::Position,
         gathering::sorted_directions,
         page::{Page, PageRequest},
-        series_count::series_count,
+        series_count::count_matching_series,
         series_listing::{
-            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection,
+            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection, TagParams,
             counted_conditions,
         },
         series_page::{
@@ -16,7 +16,7 @@ use crate::{
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
     },
 };
 
@@ -158,9 +158,11 @@ pub fn categoryless_series_page(
     listing: &SeriesListing,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags: TagParams::read(connection, &listing.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &[],
     };
@@ -207,18 +209,20 @@ pub fn categoryless_series_count(
     connection: &Connection,
     filter: &SeriesFilter,
 ) -> Result<u32, Error> {
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    let params = FilterParams::of(filter, &tags);
     let (in_none, every): (u32, u32) = connection
         .prepare_cached(SHARE_IN_NO_CATEGORY)?
         .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     if in_none <= every - in_none {
-        return counted(connection, FEW_SERIES_IN_NO_CATEGORY, filter);
+        return counted(connection, FEW_SERIES_IN_NO_CATEGORY, &params);
     }
-    let in_a_category = counted(connection, SERIES_IN_A_CATEGORY, filter)?;
-    Ok(series_count(connection, filter)?.saturating_sub(in_a_category))
+    let in_a_category = counted(connection, SERIES_IN_A_CATEGORY, &params)?;
+    Ok(count_matching_series(connection, &params)?.saturating_sub(in_a_category))
 }
 
-fn counted(connection: &Connection, query: &str, filter: &SeriesFilter) -> Result<u32, Error> {
-    let filter = FilterParams::of(filter);
+fn counted(connection: &Connection, query: &str, filter: &FilterParams<'_>) -> Result<u32, Error> {
     Ok(connection
         .prepare_cached(query)?
         .query_row(filter.named().as_slice(), |row| row.get(0))?)

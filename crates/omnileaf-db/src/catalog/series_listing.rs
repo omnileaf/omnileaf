@@ -1,6 +1,10 @@
-use rusqlite::ToSql;
+use omnileaf_sync_proto::norm;
+use rusqlite::{Connection, ToSql};
 
-use crate::catalog::value_list::{delimited_list, json_list};
+use crate::{
+    Error,
+    catalog::value_list::{delimited_list, json_list},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeriesListing {
@@ -300,7 +304,7 @@ macro_rules! adult_condition {
 }
 
 macro_rules! conditions {
-    ($tags:literal) => {
+    ($tags:expr) => {
         concat!(
             " AND (:last_read_before_ms IS NULL
             OR (series.last_read_at_ms > 0 AND series.last_read_at_ms < :last_read_before_ms))
@@ -326,7 +330,11 @@ macro_rules! smart_conditions {
         $crate::catalog::series_listing::conditions!(
             "EXISTS (SELECT 1 FROM series_tag
             WHERE series_tag.series_local_id = series.local_id
-                AND series_tag.name IN (SELECT value FROM json_each(:tag_list)))"
+                AND series_tag.name IN (SELECT value FROM json_each(:file_tags)))
+            OR EXISTS (SELECT 1 FROM series_label_tag
+                JOIN label_tag ON label_tag.tag_id = series_label_tag.tag_id
+                WHERE series_label_tag.series_id = series.id
+                AND label_tag.norm_name IN (SELECT value FROM json_each(:tag_list)))"
         )
     };
 }
@@ -337,13 +345,26 @@ macro_rules! conditions_of_tagged_candidates {
     };
 }
 
+macro_rules! tagged_local_ids {
+    () => {
+        "SELECT series_tag.series_local_id FROM json_each(:file_tags) AS wanted
+            JOIN series_tag ON series_tag.name = wanted.value
+            UNION ALL
+            SELECT labelled.local_id FROM json_each(:tag_list) AS wanted
+            JOIN label_tag ON label_tag.norm_name = wanted.value
+            JOIN series_label_tag ON series_label_tag.tag_id = label_tag.tag_id
+            JOIN series AS labelled ON labelled.id = series_label_tag.series_id"
+    };
+}
+
 /// For a count, which looks at every series, so the series carrying a tag are read once from the tag's index.
 macro_rules! counted_conditions {
     () => {
-        $crate::catalog::series_listing::conditions!(
-            "series.local_id IN (SELECT series_tag.series_local_id FROM json_each(:tag_list) AS wanted
-            JOIN series_tag ON series_tag.name = wanted.value)"
-        )
+        $crate::catalog::series_listing::conditions!(concat!(
+            "series.local_id IN (",
+            $crate::catalog::series_listing::tagged_local_ids!(),
+            ")"
+        ))
     };
 }
 
@@ -352,6 +373,7 @@ pub(crate) use conditions;
 pub(crate) use conditions_of_tagged_candidates;
 pub(crate) use counted_conditions;
 pub(crate) use smart_conditions;
+pub(crate) use tagged_local_ids;
 
 const HOLDS_NO_SERIES: i64 = 2;
 
@@ -371,25 +393,29 @@ fn manga_required(formats: &[SeriesFormat]) -> Option<i64> {
     }
 }
 
-pub(crate) struct FilterParams {
+pub(crate) struct FilterParams<'t> {
     stages: StageParams,
     last_read_before_ms: Option<i64>,
     pages_left_at_most: Option<u32>,
     holds_duplicates: Option<bool>,
     holds_manga: Option<i64>,
     languages: Option<String>,
-    tag_list: Option<String>,
+    tags: &'t TagParams,
     holds_bookmarks: Option<bool>,
     holds_adult: Option<bool>,
     counts_age_ratings: bool,
 }
 
-impl FilterParams {
-    pub(crate) fn of(filter: &SeriesFilter) -> Self {
-        Self::with_stages(filter, StageParams::of(filter))
+impl<'t> FilterParams<'t> {
+    pub(crate) fn of(filter: &SeriesFilter, tags: &'t TagParams) -> Self {
+        Self::with_stages(filter, StageParams::of(filter), tags)
     }
 
-    pub(crate) fn with_stages(filter: &SeriesFilter, stages: StageParams) -> Self {
+    pub(crate) fn with_stages(
+        filter: &SeriesFilter,
+        stages: StageParams,
+        tags: &'t TagParams,
+    ) -> Self {
         Self {
             stages,
             last_read_before_ms: filter.last_read_before_ms,
@@ -397,7 +423,7 @@ impl FilterParams {
             holds_duplicates: filter.duplicates.required(),
             holds_manga: manga_required(&filter.formats),
             languages: delimited_list(&filter.languages),
-            tag_list: json_list(&filter.tags),
+            tags,
             holds_bookmarks: filter.bookmarked.required(),
             holds_adult: filter.adult.required(),
             counts_age_ratings: filter.counts_age_ratings,
@@ -415,7 +441,7 @@ impl FilterParams {
         ]
     }
 
-    pub(crate) fn named(&self) -> [(&'static str, &dyn ToSql); 12] {
+    pub(crate) fn named(&self) -> [(&'static str, &dyn ToSql); 13] {
         let [unstarted, in_progress, finished] = self.stages.named();
         [
             unstarted,
@@ -426,7 +452,8 @@ impl FilterParams {
             (":holds_duplicates", &self.holds_duplicates),
             (":holds_manga", &self.holds_manga),
             (":languages", &self.languages),
-            (":tag_list", &self.tag_list),
+            (":tag_list", &self.tags.normalized),
+            (":file_tags", &self.tags.file_spellings),
             (":holds_bookmarks", &self.holds_bookmarks),
             (":holds_adult", &self.holds_adult),
             (":counts_age_ratings", &self.counts_age_ratings),
@@ -434,9 +461,58 @@ impl FilterParams {
     }
 }
 
+const FILE_TAG_SPELLINGS: &str = "SELECT name FROM search_name INDEXED BY search_tag_by_ascii_name
+    WHERE kind = 'tag' AND ascii_tag_name IN (SELECT value FROM json_each(?1))
+    UNION ALL
+    SELECT name FROM search_name INDEXED BY search_tag_by_ascii_name
+    WHERE kind = 'tag' AND ascii_tag_name IS NULL
+        AND fold_case(name) IN (SELECT value FROM json_each(?1))";
+
+pub(crate) struct TagParams {
+    pub(crate) normalized: Option<String>,
+    pub(crate) file_spellings: Option<String>,
+}
+
+impl TagParams {
+    pub(crate) fn read(connection: &Connection, filter: &SeriesFilter) -> Result<Self, Error> {
+        let names: Vec<_> = filter.tags.iter().map(|tag| norm(tag)).collect();
+        let normalized = json_list(&names);
+        let file_spellings = if let Some(tags) = &normalized {
+            let spellings = connection
+                .prepare_cached(FILE_TAG_SPELLINGS)?
+                .query_map([tags], |row| row.get(0))?
+                .collect::<Result<Vec<String>, _>>()?;
+            json_list(&spellings)
+        } else {
+            None
+        };
+        Ok(Self {
+            normalized,
+            file_spellings,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::ScratchLibrary;
+
+    #[test]
+    fn reads_only_the_tag_names_from_the_search_index_when_resolving_spellings() {
+        let scratch = ScratchLibrary::new("tag-spellings-plan");
+
+        let plan = scratch.query_plan(FILE_TAG_SPELLINGS);
+
+        let indexed_branches = plan
+            .iter()
+            .filter(|step| {
+                step.as_str()
+                    == "SEARCH search_name USING INDEX search_tag_by_ascii_name (ascii_tag_name=?)"
+            })
+            .count();
+        assert_eq!(indexed_branches, 2, "{plan:?}");
+    }
 
     #[test]
     fn requires_manga_or_none_by_the_formats_the_library_can_hold_among_those_wanted() {

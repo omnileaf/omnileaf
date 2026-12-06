@@ -1,11 +1,14 @@
 use omnileaf_db::{
     catalog::{self, PersonRole, SeriesFileDetails, SeriesPerson as StoredPerson, Sourced},
-    store::{EditedPerson, SeriesEdits},
+    store::{EditedPerson, SeriesEditKey, SeriesEdits},
 };
 use serde::{Deserialize, Serialize};
-use specta::Type;
+use specta::{Type, Types, datatype::DataType};
 
-use crate::{CreatorRole, ValueSource};
+use crate::{
+    CreatorRole, Library, LibraryError, LibraryUndoId, SeriesId, ValueSource,
+    ipc_brand::branded_number,
+};
 
 /// A series' details as its files give them, each with the edit kept over it, which is never written into the files.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -83,6 +86,65 @@ pub struct DetailEdits {
     pub tags: Option<Vec<String>>,
     pub summary: Option<String>,
     pub is_marked_adult: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DetailField {
+    Title,
+    People,
+    Tags,
+    Summary,
+    AdultMark,
+}
+
+#[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct DetailEditId(pub(crate) u32);
+
+impl Type for DetailEditId {
+    fn definition(types: &mut Types) -> DataType {
+        branded_number("DetailEditId", types)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DetailSubmission {
+    pub editor: DetailEditId,
+    pub revision: u32,
+    pub edits: DetailEdits,
+    pub fields: Vec<DetailField>,
+}
+
+impl DetailField {
+    pub(crate) const fn key(self, series: SeriesId) -> SeriesEditKey {
+        match self {
+            Self::Title => SeriesEditKey::Title(series.0),
+            Self::People => SeriesEditKey::People(series.0),
+            Self::Tags => SeriesEditKey::Tags(series.0),
+            Self::Summary => SeriesEditKey::Summary(series.0),
+            Self::AdultMark => SeriesEditKey::Adult(series.0),
+        }
+    }
+}
+
+impl Library {
+    #[tracing::instrument(skip_all, fields(%id))]
+    pub async fn begin_detail_edit(&self, id: SeriesId) -> Result<DetailEditId, LibraryError> {
+        self.recent_undo.begin_detail_edit(&self.store, id).await
+    }
+
+    #[tracing::instrument(skip_all, fields(%id))]
+    pub async fn edit_series_details_undoable(
+        &self,
+        id: SeriesId,
+        submission: DetailSubmission,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        self.recent_undo
+            .save_details(&self.store, id, submission)
+            .await
+    }
 }
 
 impl SeriesDetails {

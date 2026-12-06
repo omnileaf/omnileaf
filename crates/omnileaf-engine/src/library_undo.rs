@@ -10,13 +10,18 @@ use omnileaf_db::{
     Error,
     store::{LibraryUndo, RestoredChange, Store, Writer},
 };
+use omnileaf_sync_proto::ProfileId;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use crate::{LibraryError, ipc_brand::branded_number, reading_progress::ReadingProgress};
+use crate::{
+    DetailEditId, DetailSubmission, LibraryError, SeriesId, ipc_brand::branded_number,
+    reading_progress::ReadingProgress,
+};
 
 const RECENT_UNDO_LIMIT: usize = 32;
+const DETAIL_EDIT_LIMIT: usize = 32;
 
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -47,6 +52,24 @@ struct RecentChanges {
     session: u64,
     last: u32,
     changes: BTreeMap<LibraryUndoId, Option<LibraryUndo>>,
+    last_editor: u32,
+    editors: BTreeMap<DetailEditId, DetailEditor>,
+}
+
+struct DetailEditor {
+    series: SeriesId,
+    profile: ProfileId,
+    saved: Option<SavedDetails>,
+}
+
+struct SavedDetails {
+    request: DetailSubmission,
+    receipt: Option<LibraryUndoId>,
+}
+
+enum DetailSave {
+    Replay(Option<LibraryUndoId>),
+    Written(Option<LibraryUndo>),
 }
 
 impl RecentChanges {
@@ -54,7 +77,44 @@ impl RecentChanges {
         if self.session != session {
             self.session = session;
             self.changes.clear();
+            self.editors.clear();
         }
+    }
+
+    fn next_undo_id(&mut self) -> LibraryUndoId {
+        self.last = self.last.wrapping_add(1);
+        LibraryUndoId(self.last)
+    }
+
+    fn keep_undo(&mut self, id: LibraryUndoId, change: LibraryUndo) {
+        if self.changes.len() >= RECENT_UNDO_LIMIT {
+            self.changes.pop_first();
+        }
+        self.changes.insert(id, Some(change));
+    }
+
+    fn begin_edit(
+        &mut self,
+        series: SeriesId,
+        profile: ProfileId,
+    ) -> Result<DetailEditId, LibraryError> {
+        self.last_editor = self
+            .last_editor
+            .checked_add(1)
+            .ok_or(LibraryError::DetailSubmissionUnavailable)?;
+        let editor = DetailEditId(self.last_editor);
+        if self.editors.len() >= DETAIL_EDIT_LIMIT {
+            self.editors.pop_first();
+        }
+        self.editors.insert(
+            editor,
+            DetailEditor {
+                series,
+                profile,
+                saved: None,
+            },
+        );
+        Ok(editor)
     }
 }
 
@@ -71,15 +131,98 @@ impl RecentUndo {
         let mut recent = self.recent.lock().await;
         let active = self.session();
         recent.retain_session(active);
-        recent.last = recent.last.wrapping_add(1);
-        let id = LibraryUndoId(recent.last);
+        let id = recent.next_undo_id();
         if session == active {
-            if recent.changes.len() >= RECENT_UNDO_LIMIT {
-                recent.changes.pop_first();
-            }
-            recent.changes.insert(id, Some(change));
+            recent.keep_undo(id, change);
         }
         id
+    }
+
+    pub(crate) async fn begin_detail_edit(
+        &self,
+        store: &Store,
+        series: SeriesId,
+    ) -> Result<DetailEditId, LibraryError> {
+        let session = self.session();
+        let mut recent = self.recent.lock().await;
+        let profile = store.write(|writer| Ok(writer.undo_profile())).await?;
+        if self.session() != session {
+            return Err(LibraryError::DetailSubmissionUnavailable);
+        }
+        recent.retain_session(session);
+        recent.begin_edit(series, profile)
+    }
+
+    pub(crate) async fn save_details(
+        &self,
+        store: &Store,
+        series: SeriesId,
+        request: DetailSubmission,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.session();
+        let mut recent = Arc::clone(&self.recent).lock_owned().await;
+        if self.session() != session || request.revision == 0 {
+            return Err(LibraryError::DetailSubmissionUnavailable);
+        }
+        recent.retain_session(session);
+        let editor = recent
+            .editors
+            .get(&request.editor)
+            .filter(|editor| editor.series == series)
+            .ok_or(LibraryError::DetailSubmissionUnavailable)?;
+        let replay = match &editor.saved {
+            Some(saved) if saved.request == request => Some(saved.receipt),
+            Some(saved) if request.revision <= saved.request.revision => {
+                return Err(LibraryError::DetailSubmissionUnavailable);
+            }
+            _ => None,
+        };
+        let profile = editor.profile;
+        let receipt = recent.next_undo_id();
+        let active = Arc::clone(&self.session);
+        let edits = request.edits.clone();
+        let fields: Vec<_> = request
+            .fields
+            .iter()
+            .map(|field| field.key(series))
+            .collect();
+
+        let saved = store
+            .write_then(
+                move |writer| {
+                    if active.load(Ordering::Acquire) != session || writer.undo_profile() != profile
+                    {
+                        return Ok(Err(LibraryError::DetailSubmissionUnavailable));
+                    }
+                    if let Some(replay) = replay {
+                        return Ok(Ok(DetailSave::Replay(replay)));
+                    }
+                    let written = writer.edit_series_undoable(series.0, edits.stored(), &fields)?;
+                    Ok(
+                        written.map_or(Err(LibraryError::SeriesNotFound { id: series }), |undo| {
+                            Ok(DetailSave::Written((!undo.is_empty()).then_some(undo)))
+                        }),
+                    )
+                },
+                move |saved| {
+                    if let Ok(DetailSave::Written(undo)) = saved {
+                        if let Some(undo) = undo {
+                            recent.keep_undo(receipt, undo.clone());
+                        }
+                        if let Some(editor) = recent.editors.get_mut(&request.editor) {
+                            editor.saved = Some(SavedDetails {
+                                request,
+                                receipt: undo.as_ref().map(|_| receipt),
+                            });
+                        }
+                    }
+                },
+            )
+            .await??;
+        Ok(match saved {
+            DetailSave::Replay(receipt) => receipt,
+            DetailSave::Written(undo) => undo.map(|_| receipt),
+        })
     }
 
     pub(crate) async fn restore(

@@ -8,8 +8,8 @@ use crate::{
         cursor::Position,
         gathering::{Gathering, Gatherings, gatherings},
         page::{Page, PageRequest},
-        series_listing::{SeriesListing, SeriesOrder, SortDirection},
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        series_listing::{SeriesListing, SeriesOrder, SortDirection, TagParams},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
         stored_id::stored_id,
         value_list::json_list,
     },
@@ -146,11 +146,14 @@ pub fn series_page(
     listing: &SeriesListing,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    let gathering = Gathering::of(connection, &listing.filter)?;
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &listing.filter)?;
+    let gathering = Gathering::of(connection, &listing.filter, &tags)?;
     let languages = json_list(&listing.filter.languages);
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags,
         limit: request.size.rows_to_fetch(),
         bound: match gathering {
             Gathering::FewInLanguages => &[(":language_list", &languages)],
@@ -345,7 +348,7 @@ mod tests {
         scratch::ScratchLibrary,
     };
 
-    const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (4, 5);
+    const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (6, 7);
 
     fn every_page_query_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
         [
@@ -753,7 +756,7 @@ mod tests {
             .into_iter()
             .chain(tag_probe_steps(3))
             .collect(),
-            (5, 6),
+            (7, 8),
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
     }
@@ -773,7 +776,7 @@ mod tests {
             .map(|query| scratch.query_plan(query))
             .collect();
 
-        let candidates_by_tag = tag_list_steps(1)
+        let candidates_by_tag = tag_list_steps(2)
             .into_iter()
             .filter(|step| step != "CREATE BLOOM FILTER");
         let gathered = sorting_the_page_gathered_by(
@@ -781,7 +784,7 @@ mod tests {
                 .into_iter()
                 .chain(candidates_by_tag)
                 .collect(),
-            (3, 4),
+            (4, 5),
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
     }

@@ -1,10 +1,13 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use omnileaf_sync_proto::norm;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use omnileaf_db::{
     catalog::{
-        SeriesLabelHoldings, StoredCategory, StoredTag, library_categories, library_tags,
-        series_labels as stored_series_labels,
+        SeriesLabelHoldings, StoredCategory, StoredTag, labels_of_single_series,
+        library_categories, library_tags, series_labels as stored_series_labels,
     },
     store::CategoryRename as StoredRename,
 };
@@ -21,6 +24,14 @@ pub struct SeriesLabels {
     pub categories: Vec<CategoryHeld>,
     pub tags: Vec<TagHeld>,
     pub suggested_tags: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+pub struct LabelTagSources {
+    pub metadata: String,
+    pub personal: BTreeMap<String, String>,
 }
 
 /// How many of the series asked about are in the category.
@@ -55,6 +66,8 @@ pub struct LabelChanges {
     pub categories_created: Vec<String>,
     pub tags_added: Vec<String>,
     pub tags_removed: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
 }
 
 impl Library {
@@ -74,11 +87,18 @@ impl Library {
     }
 
     pub async fn series_labels(&self, series: Vec<SeriesId>) -> Result<SeriesLabels, LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
+        let adult_seen = self.adult_seen();
         let held = self
             .store
             .database()
-            .read(move |connection| stored_series_labels(connection, &series))
+            .read(move |connection| {
+                let snapshot = connection.unchecked_transaction()?;
+                match series.as_slice() {
+                    [id] => labels_of_single_series(&snapshot, *id, adult_seen.hiding(&snapshot)?),
+                    _ => stored_series_labels(&snapshot, &series),
+                }
+            })
             .await?;
         Ok(SeriesLabels::from(held))
     }
@@ -89,7 +109,10 @@ impl Library {
         series: Vec<SeriesId>,
         changes: LabelChanges,
     ) -> Result<(), LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
+        if changes.tag_sources.is_some() && series.len() != 1 {
+            return Err(omnileaf_db::Error::TagSourcesNeedOneSeries.into());
+        }
         Ok(self
             .store
             .write(move |writer| {
@@ -102,9 +125,22 @@ impl Library {
                         writer.set_category_members(category, &series, false)?;
                     }
                 }
-                for name in changes.tags_removed.iter().filter_map(|name| named(name)) {
-                    if let Some(tag) = writer.tag_named(name)? {
-                        writer.set_tag_members(tag, &series, false)?;
+                let removed_tags: BTreeSet<_> = changes
+                    .tags_removed
+                    .iter()
+                    .filter_map(|name| named(name))
+                    .map(norm)
+                    .collect();
+                if let ([id], Some(sources)) = (series.as_slice(), changes.tag_sources) {
+                    if !removed_tags.is_empty() {
+                        writer.remove_observed_tags(*id, &removed_tags, &sources.personal)?;
+                        writer.remove_metadata_tags(*id, &removed_tags, &sources.metadata)?;
+                    }
+                } else {
+                    for name in &removed_tags {
+                        if let Some(tag) = writer.tag_named(name)? {
+                            writer.set_tag_members(tag, &series, false)?;
+                        }
                     }
                 }
                 for name in changes
@@ -266,6 +302,13 @@ impl Library {
     }
 }
 
+fn distinct_series(series: Vec<SeriesId>) -> Vec<omnileaf_sync_proto::SeriesId> {
+    let mut ids: Vec<_> = series.into_iter().map(|id| id.0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 fn named(name: &str) -> Option<&str> {
     let name = name.trim();
     (!name.is_empty()).then_some(name)
@@ -310,6 +353,10 @@ impl From<SeriesLabelHoldings> for SeriesLabels {
                 })
                 .collect(),
             suggested_tags: held.suggested_tags,
+            tag_sources: held.tag_sources.map(|sources| LabelTagSources {
+                metadata: sources.metadata,
+                personal: sources.personal,
+            }),
         }
     }
 }

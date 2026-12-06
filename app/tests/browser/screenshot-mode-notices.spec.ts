@@ -18,7 +18,7 @@ import {
 } from "./screenshot-mode-names.ts";
 import { serveSampleArt, settleOnceAnswered } from "./screens.ts";
 
-const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS];
+const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS, /\bLETTERS\b/u];
 const FILTERED_TAGS = ["Letters", "Seinen"];
 const CHAPTER_WORD = "Lighthouse";
 const STAND_IN_TAG = /^Tag \d+$/;
@@ -56,8 +56,17 @@ const LISTING_BY_TAGS: LibraryListing = {
 };
 
 function backendFilteringByTags(platform: Platform): FakeBackend {
+  const backend = backendOn(platform);
   return {
-    ...backendOn(platform),
+    ...backend,
+    libraryFilterChoices: async () => {
+      const choices = await backend.libraryFilterChoices();
+      return {
+        ...choices,
+        tags: choices.tags.map((tag) => (tag === "Letters" ? "LETTERS" : tag)),
+        tagAliases: { Letters: "LETTERS" },
+      };
+    },
     libraryListing: () => LISTING_BY_TAGS,
     setLibraryListing: () => null,
   };
@@ -153,8 +162,8 @@ function walkOn(platform: Platform): void {
         await openSortAndFilter(page);
 
         await expect(
-          page.getByRole("button", { name: STAND_IN_TAG }).first(),
-        ).toBeVisible();
+          page.getByRole("button", { name: STAND_IN_TAG, pressed: true }),
+        ).toHaveCount(FILTERED_TAGS.length);
         await expectNothingReal(page, "Sort and filter", NAMES_AND_TAGS);
       });
     });

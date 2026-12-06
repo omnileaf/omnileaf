@@ -630,7 +630,7 @@ async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_whil
             choices.formats.len(),
             choices.rates_adult
         ),
-        (names(&["shared"]), names(&["en"]), 1, false)
+        (names(&["Harbour", "shared"]), names(&["en"]), 1, false)
     );
     assert_eq!(related, names(&[OTHER]));
     assert_eq!(
@@ -643,7 +643,7 @@ async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_whil
         ),
         (
             2,
-            names(&["forbidden", "shared"]),
+            names(&["forbidden", "Harbour", "Secret", "shared"]),
             names(&["en", "fr"]),
             2,
             3

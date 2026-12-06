@@ -89,9 +89,10 @@ pub use folder_series::{folder_series_count, folder_series_page};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{
-    CategoryHolding, SeriesLabelHoldings, StoredCategory, StoredTag, TagHolding,
-    library_categories, library_tags, series_labels,
+    CategoryHolding, SeriesLabelHoldings, StoredCategory, StoredTag, TagHolding, TagSources,
+    labels_of_single_series, library_categories, library_tags, merge_series_tags, series_labels,
 };
+pub(crate) use labels::{metadata_tags_of_series, personal_labels_of_series};
 pub use library_roots::{
     BookmarkedRoot, bookmarked_roots, library_root, library_roots, missing_roots,
 };

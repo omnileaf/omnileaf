@@ -288,6 +288,19 @@ pub(crate) fn set_category_kept(
     Ok(())
 }
 
+#[cfg(test)]
+pub(crate) fn set_tag_kept(
+    connection: &Connection,
+    tag: TagId,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    match name {
+        Some(name) => connection.execute(PROJECT_TAG, (tag.as_bytes(), name, norm(name)))?,
+        None => connection.execute(REMOVE_TAG, [tag.as_bytes()])?,
+    };
+    Ok(())
+}
+
 fn named_row(
     connection: &Connection,
     entity: &str,

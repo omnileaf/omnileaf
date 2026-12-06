@@ -4,21 +4,23 @@
 
   import { chipsOf } from "./active-filters";
   import FilterChips from "./FilterChips.svelte";
-  import { withoutFilters } from "./library-listing";
+  import { type TagAliases, withoutFilters } from "./library-listing";
 
   let {
     listing,
     tagName,
+    tagAliases,
     onChoose,
     onMore,
   }: {
     listing: LibraryListing;
     tagName: NameOf;
+    tagAliases?: TagAliases;
     onChoose: (listing: LibraryListing) => void;
     onMore: () => void;
   } = $props();
 
-  const chips = $derived(chipsOf(listing.filter, tagName));
+  const chips = $derived(chipsOf(listing.filter, tagName, tagAliases));
 
   function remove(id: string): void {
     const chip = chips.find((candidate) => candidate.id === id);

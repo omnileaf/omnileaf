@@ -1,12 +1,17 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use omnileaf_sync_proto::{CategoryId, MergeClass, SeriesId, TagId, Value, norm};
 use rusqlite::OptionalExtension;
 
 use super::Writer;
 use crate::{
     Error,
-    catalog::stored_id::stored_id,
+    catalog::{personal_labels_of_series, stored_id::stored_id},
     library_tabs::forget_category_tab,
-    store::key::{Key, LabelKey},
+    store::{
+        key::{Key, LabelKey},
+        personal_tag_version,
+    },
 };
 
 const GAP_BETWEEN_CATEGORIES: u64 = 1000;
@@ -128,6 +133,25 @@ impl Writer<'_> {
             .connection
             .query_row(TAG_NAMED, [norm(name)], |row| stored_id(row, "tag_id"))
             .optional()?)
+    }
+
+    pub fn remove_observed_tags(
+        &mut self,
+        series: SeriesId,
+        removed: &BTreeSet<String>,
+        observed: &BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        for (tag, name) in personal_labels_of_series(self.connection, series)? {
+            if !removed.contains(&norm(&name)) {
+                continue;
+            }
+            let current = personal_tag_version(self.connection, series, (tag, &name))?;
+            if current.as_ref() != observed.get(&tag.to_string()) {
+                return Err(Error::TagsChanged { series });
+            }
+            self.set_tag_members(tag, &[series], false)?;
+        }
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, fields(%tag, is_member))]

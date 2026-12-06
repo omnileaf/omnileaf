@@ -1,13 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
+  framesPassed,
   lengthOf,
   MEDIUM_MIN_WIDTH,
   onPlatform,
@@ -20,6 +21,7 @@ import {
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 type WireEdits = Parameters<FakeBackend["editSeriesDetails"]>[1];
+type WireSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
 
 const FILE_TITLE = SERIES_TITLE;
 const TYPED_TITLE = "The Harbour Gate";
@@ -61,8 +63,17 @@ const LISTED_SERIES = {
   continuesFrom: null,
 };
 
+const OTHER_SERIES_TITLE = "Harbour Lights";
+const OTHER_LISTED_SERIES = {
+  ...LISTED_SERIES,
+  id: "0190a3e4-0000-8000-8000-0000000000b7",
+  title: OTHER_SERIES_TITLE,
+};
+
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
+let submissions: WireSubmission[] = [];
+let undoDetails: (() => void) | undefined;
 let shelf = new FakeShelf([
   { state: "notStarted" },
   { state: "notStarted" },
@@ -76,7 +87,10 @@ const EDITING_BACKEND: FakeBackend = {
   seriesLabels: () => ({
     keepsLabels: true,
     categories: [],
-    tags: [],
+    tags: (details.tags.edited ?? details.tags.fromFile).map((tag) => ({
+      tag,
+      holding: 1,
+    })),
     suggestedTags: [],
   }),
   seriesOverview: (id) => shelf.backend().seriesOverview(id),
@@ -84,9 +98,50 @@ const EDITING_BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
-  editSeriesDetails: (_, edits) => {
-    sent = [...sent, edits];
+  labelSeries: (_, changes) => {
+    const tags = details.tags.edited ?? details.tags.fromFile;
+    details = {
+      ...details,
+      tags: {
+        ...details.tags,
+        edited: tags.filter((tag) => !changes.tagsRemoved.includes(tag)),
+      },
+    };
     return null;
+  },
+  editSeriesDetailsUndoable: (_, submission) => {
+    const previous = submissions.at(-1);
+    submissions.push(submission);
+    if (previous?.revision === submission.revision) {
+      expect(submission).toEqual(previous);
+      return 1;
+    }
+    const { edits, fields } = submission;
+    sent = [...sent, edits];
+    const before = details;
+    if (fields.includes("title")) {
+      details = {
+        ...details,
+        title: { ...details.title, edited: edits.title },
+      };
+    }
+    if (fields.includes("tags")) {
+      details = { ...details, tags: { ...details.tags, edited: edits.tags } };
+    }
+    undoDetails = () => {
+      if (fields.includes("title")) {
+        details = { ...details, title: before.title };
+      }
+      if (fields.includes("tags")) {
+        details = { ...details, tags: before.tags };
+      }
+    };
+    return 1;
+  },
+  undoLibraryChange: () => {
+    undoDetails?.();
+    undoDetails = undefined;
+    return "restored";
   },
 };
 
@@ -95,6 +150,8 @@ test.use({ backend: EDITING_BACKEND });
 test.beforeEach(() => {
   details = FROM_FILES;
   sent = [];
+  submissions = [];
+  undoDetails = undefined;
   shelf = new FakeShelf([
     { state: "notStarted" },
     { state: "notStarted" },
@@ -208,6 +265,17 @@ async function openEditor(page: Page, platform?: Platform): Promise<Locator> {
   return shown;
 }
 
+async function editFromCover(page: Page, title: string): Promise<Locator> {
+  await page
+    .getByRole("list", { name: "Series" })
+    .getByRole("link", { name: title })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit details…" }).click();
+  const shown = editor(page);
+  await expect(shown.getByRole("textbox", { name: "Title" })).toBeVisible();
+  return shown;
+}
+
 async function leave(page: Page, shown: Locator): Promise<void> {
   await shown
     .getByRole("button", { name: isWide(page) ? "Cancel" : "Close" })
@@ -288,15 +356,236 @@ test("says the details are saved, and Undo puts back what they were", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 
-  await expect
-    .poll(() => sent.at(-1))
-    .toEqual({
-      title: null,
-      people: null,
-      tags: ["Seinen"],
-      summary: null,
-      isMarkedAdult: false,
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test("keeps a tag removed after saving a title when undoing the title", async ({
+  page,
+}) => {
+  test.skip(!isWide(page), "uses the wide Tags dialog");
+  const shown = await openEditor(page);
+  await shown
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(TYPED_TITLE);
+  await save(shown);
+  await expect(page.getByText("Details saved")).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "About this series" })
+    .getByRole("button", { name: /^Tags/u })
+    .click();
+  const tags = page.getByRole("dialog", { name: "Categories and tags" });
+  await tags.getByRole("button", { name: "Remove Sea", exact: true }).click();
+  await tags.getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => details.tags.edited).toEqual(["Seinen"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test.describe("a details save whose reply is late", () => {
+  let reply: PromiseWithResolvers<null>;
+  let asked = 0;
+  test.beforeEach(() => {
+    reply = Promise.withResolvers<null>();
+    asked = 0;
+  });
+  test.use({
+    backend: {
+      ...EDITING_BACKEND,
+      librarySeries: () => ({
+        series: [LISTED_SERIES, OTHER_LISTED_SERIES],
+        next: null,
+      }),
+      librarySeriesCount: () => 2,
+      editSeriesDetailsUndoable: async (id, submission) => {
+        asked += 1;
+        await reply.promise;
+        return EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+      },
+    },
+  });
+
+  async function saveThenDiscard(page: Page, shown: Locator): Promise<void> {
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+    await leave(page, shown);
+    await discardConfirm(page).getByRole("button", { name: "Discard" }).click();
+    await expect(editor(page)).toHaveCount(0);
+  }
+
+  test("keeps saving without a failure, then closes and offers Undo when it succeeds", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+
+    await page.clock.fastForward(6_000);
+    const saving = shown.getByRole("button", { name: "Save" });
+    await expect(saving).toHaveAttribute("aria-busy", "true");
+    await expect(saving).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      shown.getByRole("button", { name: isWide(page) ? "Cancel" : "Close" }),
+    ).not.toHaveAttribute("aria-disabled");
+    await saving.dispatchEvent("click");
+    await framesPassed(page);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toHaveCount(0);
+    await expect(title).toBeVisible();
+    expect(asked).toBe(1);
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await expect(title).toBeHidden();
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+  test("leaves another series' editor open with what was typed when a discarded save lands", async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(
+      hasTouch || !isWide(page),
+      "a pointer opens the Library's dialog",
+    );
+    await page.goto("/");
+    await saveThenDiscard(page, await editFromCover(page, SERIES_TITLE));
+
+    const other = await editFromCover(page, OTHER_SERIES_TITLE);
+    const title = other.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(LONG_TITLE);
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+
+  test("keeps the reopened editor open and shows the saved details when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
     });
+    await expect(title).toHaveValue(FILE_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(title).toHaveValue(TYPED_TITLE);
+    await expect(editor(page).getByText("Edited")).toBeVisible();
+    await leave(page, editor(page));
+    await expect(discardConfirm(page)).toHaveCount(0);
+    await expect(editor(page)).toHaveCount(0);
+  });
+
+  test("keeps what was typed in the reopened editor when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
+    });
+    await title.fill(LONG_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
+  });
+});
+
+test.describe("a details save whose first reply fails after it is kept", () => {
+  test.use({
+    backend: {
+      ...EDITING_BACKEND,
+      editSeriesDetailsUndoable: (id, submission) => {
+        const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+        if (submissions.length === 1) {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the reply to the save was lost",
+          });
+        }
+        return saved;
+      },
+    },
+  });
+
+  test("retries the committed save and keeps a later title", async ({
+    page,
+  }) => {
+    const shown = await openEditor(page);
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toBeVisible();
+    expect(details.title.edited).toBe(TYPED_TITLE);
+
+    details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 1]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("saves a changed draft as a new submission after a failed reply", async ({
+    page,
+  }) => {
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toBeVisible();
+
+    await title.fill(LONG_TITLE);
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 2]);
+    expect(sent).toHaveLength(2);
+  });
 });
 
 test("puts the title back to the file's, with Undo", async ({ page }) => {

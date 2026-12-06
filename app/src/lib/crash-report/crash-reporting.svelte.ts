@@ -61,6 +61,8 @@ const SEND_OUTCOMES = {
   bookmarksNotKept: "notSent",
   labelsNotKept: "notSent",
   detailsNotKept: "notSent",
+  detailSubmissionUnavailable: "notSent",
+  tagsChanged: "notSent",
   reportNotSaved: "notSent",
   relayUnreachable: "notSent",
   relayRateLimited: "notSent",

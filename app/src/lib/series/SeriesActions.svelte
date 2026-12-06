@@ -59,10 +59,12 @@
     overview,
     isWide,
     onMarkAll,
+    onLabel,
   }: {
     overview: SeriesOverview;
     isWide: boolean;
     onMarkAll: (mark: ReadMark) => Promise<void>;
+    onLabel?: (() => void) | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -75,7 +77,7 @@
       : { ...layout, other: other.variant };
   });
   const isNativeButton = platform === "macos" || platform === "windows";
-  const markButton = isNativeButton
+  const secondaryAction = isNativeButton
     ? { variant: "secondary" as const, class: "@series-split:flex-1" }
     : {
         look: "outline" as const,
@@ -84,6 +86,9 @@
           "inline-touch-target max-expanded:px-none expanded:inline-auto @series-split:flex-1",
         ),
       };
+  const tagsLabel = $derived(
+    isWide ? m.series_tags() : m.series_tags_for({ title: overview.title }),
+  );
   const nativeControl = variantClasses("secondary", "regular", false, platform);
   const nativeComingSoon = cn(
     nativeControl,
@@ -110,10 +115,18 @@
   });
 </script>
 
+{#snippet tagsContent()}
+  <Tag aria-hidden="true" class={ICON} />
+  {#if isWide}
+    {m.series_tags()}
+  {/if}
+{/snippet}
+
 {#if phone !== undefined}
   <div class={phone.row}>
     <ComingSoonControl
       label={m.series_reading_state({ state })}
+      explanation={m.series_reading_state_trackers()}
       class={cn(
         variantClasses("secondary", "regular", false, platform),
         phone.state,
@@ -126,12 +139,25 @@
         class={cn("shrink-0", phone.chevron, phone.chevronSize)}
       />
     </ComingSoonControl>
-    <ComingSoonControl
-      label={m.series_tags_for({ title: overview.title })}
-      class={variantClasses(phone.other, "regular", true, platform)}
-    >
-      <Icon name="tag" class={phone.icon} />
-    </ComingSoonControl>
+    {#if onLabel !== undefined}
+      <Button
+        type="button"
+        variant={phone.other}
+        iconOnly
+        label={m.series_tags_for({ title: overview.title })}
+        aria-haspopup="dialog"
+        onclick={onLabel}
+      >
+        <Icon name="tag" class={phone.icon} />
+      </Button>
+    {:else}
+      <ComingSoonControl
+        label={m.series_tags_for({ title: overview.title })}
+        class={variantClasses(phone.other, "regular", true, platform)}
+      >
+        <Icon name="tag" class={phone.icon} />
+      </ComingSoonControl>
+    {/if}
     <Button
       type="button"
       variant={phone.other}
@@ -148,6 +174,7 @@
   >
     <ComingSoonControl
       label={m.series_reading_state({ state })}
+      explanation={m.series_reading_state_trackers()}
       class={isNativeButton
         ? cn(
             nativeComingSoon,
@@ -173,25 +200,29 @@
       {/if}
     </ComingSoonControl>
     <div class="flex gap-sm">
-      <ComingSoonControl
-        label={isWide
-          ? m.series_tags()
-          : m.series_tags_for({ title: overview.title })}
-        class={isNativeButton
-          ? cn(nativeComingSoon, "@series-split:flex-1")
-          : cn(
-              SERIES_CONTROL,
-              "inline-touch-target max-expanded:px-none expanded:inline-auto @series-split:flex-1",
-            )}
-      >
-        <Tag aria-hidden="true" class={ICON} />
-        {#if isWide}
-          {m.series_tags()}
-        {/if}
-      </ComingSoonControl>
+      {#if onLabel !== undefined}
+        <Button
+          type="button"
+          {...secondaryAction}
+          aria-label={tagsLabel}
+          aria-haspopup="dialog"
+          onclick={onLabel}
+        >
+          {@render tagsContent()}
+        </Button>
+      {:else}
+        <ComingSoonControl
+          label={tagsLabel}
+          class={isNativeButton
+            ? cn(nativeComingSoon, secondaryAction.class)
+            : secondaryAction.class}
+        >
+          {@render tagsContent()}
+        </ComingSoonControl>
+      {/if}
       <Button
         type="button"
-        {...markButton}
+        {...secondaryAction}
         aria-label={markLabel}
         onClickPromise={() => onMarkAll(isAllRead ? "unread" : "read")}
       >

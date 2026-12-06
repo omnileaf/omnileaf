@@ -8,7 +8,7 @@ use crate::{
         cursor::Position,
         gathering::stages_holding_matches,
         series_connection::note_connections,
-        series_listing::{FilterParams, SeriesFilter},
+        series_listing::{FilterParams, SeriesFilter, TagParams},
         series_page::SeriesSummary,
         stored_id::{stored_id, stored_optional_id},
     },
@@ -134,6 +134,7 @@ pub(crate) use summary_columns;
 pub(crate) struct Read<'c> {
     pub(crate) connection: &'c Connection,
     pub(crate) filter: &'c SeriesFilter,
+    pub(crate) tags: TagParams,
     pub(crate) limit: i64,
     pub(crate) bound: &'c [(&'static str, &'c dyn ToSql)],
 }
@@ -241,7 +242,7 @@ impl<P> Listing<P> {
     ) -> Result<Vec<(SeriesSummary, P)>, Error> {
         let _snapshot = snapshot(read.connection)?;
         let stages = stages_holding_matches(read.connection, read.filter)?;
-        let filter = FilterParams::with_stages(read.filter, stages);
+        let filter = FilterParams::with_stages(read.filter, stages, &read.tags);
         let mut params = filter.named().to_vec();
         params.push((":limit", &read.limit));
         params.extend_from_slice(read.bound);
@@ -276,8 +277,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
 
 #[cfg(test)]
 pub(crate) mod plans {
-    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 7, 10];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (4, 5);
+    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 9, 14];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (6, 7);
 
     pub(crate) fn merging_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = [0, 1, 2].map(|stage| {
@@ -300,6 +301,11 @@ pub(crate) mod plans {
             "SEARCH series_tag USING PRIMARY KEY (series_local_id=? AND name=?)".to_owned(),
             format!("LIST SUBQUERY {}", subquery - 1),
             "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            format!("CORRELATED SCALAR SUBQUERY {}", subquery + 2),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            format!("LIST SUBQUERY {}", subquery + 1),
+            "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH series_label_tag USING PRIMARY KEY (series_id=? AND tag_id=?)".to_owned(),
         ]
         .into()
     }
@@ -308,8 +314,17 @@ pub(crate) mod plans {
     pub(crate) fn tag_list_steps(subquery: u8) -> Vec<String> {
         [
             format!("LIST SUBQUERY {subquery}"),
+            "COMPOUND QUERY".to_owned(),
+            "LEFT-MOST SUBQUERY".to_owned(),
             "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
             "SEARCH series_tag USING COVERING INDEX series_tag_by_name (name=?)".to_owned(),
+            "CREATE BLOOM FILTER".to_owned(),
+            "UNION ALL".to_owned(),
+            "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)"
+                .to_owned(),
+            "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)".to_owned(),
             "CREATE BLOOM FILTER".to_owned(),
         ]
         .into()

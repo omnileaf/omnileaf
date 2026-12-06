@@ -9,7 +9,7 @@ use crate::{
         page::{Page, PageRequest},
         search_text::Lookup,
         series_connection::note_book_connections,
-        series_listing::{FilterParams, adult_condition, smart_conditions},
+        series_listing::{FilterParams, TagParams, adult_condition, smart_conditions},
         series_search::SeriesSearch,
         staged_rows::snapshot,
         stored_id::stored_id,
@@ -255,7 +255,8 @@ pub fn search_chapters(
     };
     let after = index_id_after(request.after.as_ref())?;
     let _snapshot = snapshot(connection)?;
-    let filter = FilterParams::of(&search.filter);
+    let tags = TagParams::read(connection, &search.filter)?;
+    let filter = FilterParams::of(&search.filter, &tags);
     let candidates = Candidates::read(
         connection,
         phrases,
@@ -285,7 +286,8 @@ pub fn search_chapters_count(
         return Ok(Some(0));
     };
     let _snapshot = snapshot(connection)?;
-    let filter = FilterParams::of(&search.filter);
+    let tags = TagParams::read(connection, &search.filter)?;
+    let filter = FilterParams::of(&search.filter, &tags);
     let window = CandidateWindow::read(connection, phrases, &filter)?;
     if window.leaves_more {
         return Ok(None);

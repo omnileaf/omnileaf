@@ -1,38 +1,85 @@
-use omnileaf_sync_proto::{MergeClass, SeriesId, Value};
+use std::collections::BTreeSet;
+
+use omnileaf_sync_proto::{MergeClass, SeriesId, Value, norm};
 
 use super::Writer;
 use crate::{
     Error,
+    catalog::metadata_tags_of_series,
     store::{
         key::{Key, SeriesEditKey},
-        series_edit::{SeriesEdits, encode_people, encode_tags, series_edits},
+        metadata_tag_version,
+        series_edit::{SeriesEdits, clean_tags, encode_people, encode_tags, series_edits},
     },
 };
 
 impl Writer<'_> {
     #[tracing::instrument(skip_all, fields(%series))]
     pub fn edit_series(&mut self, series: SeriesId, edits: SeriesEdits) -> Result<(), Error> {
+        self.edit_series_fields(series, edits, |_| true)
+    }
+
+    pub(super) fn edit_series_fields(
+        &mut self,
+        series: SeriesId,
+        edits: SeriesEdits,
+        includes: impl Fn(SeriesEditKey) -> bool,
+    ) -> Result<(), Error> {
         let wanted = edits.normalized();
         let kept = series_edits(self.connection, series)?;
-        if wanted.title != kept.title {
-            self.write_edit(SeriesEditKey::Title(series), &optional_text(wanted.title))?;
+        let title = SeriesEditKey::Title(series);
+        if includes(title) && wanted.title != kept.title {
+            self.write_edit(title, &optional_text(wanted.title))?;
         }
-        if wanted.summary != kept.summary {
+        let summary = SeriesEditKey::Summary(series);
+        if includes(summary) && wanted.summary != kept.summary {
+            self.write_edit(summary, &optional_text(wanted.summary))?;
+        }
+        let people = SeriesEditKey::People(series);
+        if includes(people) && wanted.people != kept.people {
             self.write_edit(
-                SeriesEditKey::Summary(series),
-                &optional_text(wanted.summary),
+                people,
+                &optional_text(wanted.people.map(|names| encode_people(&names))),
             )?;
         }
-        if wanted.people != kept.people {
-            let people = wanted.people.map(|people| encode_people(&people));
-            self.write_edit(SeriesEditKey::People(series), &optional_text(people))?;
+        let tags = SeriesEditKey::Tags(series);
+        if includes(tags) && wanted.tags != kept.tags {
+            self.write_edit(
+                tags,
+                &optional_text(wanted.tags.map(|names| encode_tags(&names))),
+            )?;
         }
-        if wanted.tags != kept.tags {
-            let tags = wanted.tags.map(|tags| encode_tags(&tags));
-            self.write_edit(SeriesEditKey::Tags(series), &optional_text(tags))?;
+        let adult = SeriesEditKey::Adult(series);
+        if includes(adult) && wanted.is_adult != kept.is_adult {
+            self.write_edit(adult, &Value::Bool(wanted.is_adult))?;
         }
-        if wanted.is_adult != kept.is_adult {
-            self.write_edit(SeriesEditKey::Adult(series), &Value::Bool(wanted.is_adult))?;
+        Ok(())
+    }
+
+    pub fn remove_metadata_tags(
+        &mut self,
+        series: SeriesId,
+        removed: &BTreeSet<String>,
+        observed: &str,
+    ) -> Result<(), Error> {
+        let effective = metadata_tags_of_series(self.connection, series)?;
+        if metadata_tag_version(self.connection, series, &effective)? != observed {
+            return Err(Error::TagsChanged { series });
+        }
+        let mut tags = series_edits(self.connection, series)?
+            .tags
+            .unwrap_or(effective);
+        let before = tags.len();
+        tags.retain(|tag| !removed.contains(&norm(tag)));
+        if tags.len() < before {
+            let cleaned = clean_tags(&tags);
+            if cleaned.len() < tags.iter().collect::<BTreeSet<_>>().len() {
+                return Err(Error::IndistinguishableMetadataTags { series });
+            }
+            self.write_edit(
+                SeriesEditKey::Tags(series),
+                &Value::Text(encode_tags(&cleaned)),
+            )?;
         }
         Ok(())
     }

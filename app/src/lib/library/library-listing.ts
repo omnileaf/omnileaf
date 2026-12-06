@@ -90,7 +90,9 @@ export function withoutFilters(listing: LibraryListing): LibraryListing {
   return { ...listing, filter: NEW_LIBRARY_LISTING.filter };
 }
 
-export type ChosenFrom = "formats" | "languages" | "tags" | "smart";
+export type ChosenFrom = "formats" | "languages" | "smart";
+
+export type TagAliases = LibraryFilterChoices["tagAliases"];
 
 export type IncludedBy = "adult" | "bookmarked";
 
@@ -104,6 +106,42 @@ export function toggledIn<Key extends ChosenFrom>(
     ? chosen.filter((each) => each !== value)
     : [...chosen, value];
   return { ...listing, filter: { ...listing.filter, [key]: toggled } };
+}
+
+export function tagChoice(tag: string, aliases: TagAliases): string {
+  return aliases !== undefined && Object.hasOwn(aliases, tag)
+    ? (aliases[tag] ?? tag)
+    : tag;
+}
+
+export function selectedTags(
+  tags: readonly string[],
+  aliases: TagAliases,
+): Map<string, string> {
+  const selected = new Map<string, string>();
+  for (const tag of tags) {
+    const choice = tagChoice(tag, aliases);
+    if (!selected.has(choice)) {
+      selected.set(choice, tag);
+    }
+  }
+  return selected;
+}
+
+export function toggledTag(
+  listing: LibraryListing,
+  tag: string,
+  aliases: TagAliases,
+): LibraryListing {
+  const selected = selectedTags(listing.filter.tags, aliases);
+  const choice = tagChoice(tag, aliases);
+  if (!selected.delete(choice)) {
+    selected.set(choice, tag);
+  }
+  return {
+    ...listing,
+    filter: { ...listing.filter, tags: [...selected.values()] },
+  };
 }
 
 export function withInclusion(
@@ -122,7 +160,7 @@ function readFiltersOn(filter: LibraryFilter): number {
     .length;
 }
 
-export function filtersOn(filter: LibraryFilter): number {
+export function filtersOn(filter: LibraryFilter, aliases?: TagAliases): number {
   const included = [filter.adult, filter.bookmarked].filter(
     (inclusion) => inclusion !== "any",
   ).length;
@@ -130,7 +168,7 @@ export function filtersOn(filter: LibraryFilter): number {
     readFiltersOn(filter) +
     filter.formats.length +
     filter.languages.length +
-    filter.tags.length +
+    selectedTags(filter.tags, aliases).size +
     filter.smart.length +
     included
   );

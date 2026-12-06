@@ -218,6 +218,10 @@ pub enum LibraryError {
     FolderNotFound { id: FolderId },
     #[error("series {id} isn't in the library")]
     SeriesNotFound { id: SeriesId },
+    #[error("save a detail submission whose editor or revision is no longer available")]
+    DetailSubmissionUnavailable,
+    #[error("remove tags from series {id}, whose tags changed since the editor read them")]
+    TagsChanged { id: SeriesId },
     #[error("book {id} isn't in the library")]
     BookNotFound { id: BookId },
     #[error("hide the files like book {id}, whose type the library reads")]
@@ -1025,7 +1029,9 @@ impl Library {
                 let files = series_file_details(connection, series)?;
                 let edits = series_edits(connection, series)?;
                 let sources = SeriesDetailSources::of(&overview, &files, &edits);
-                let details = shown_details(files, series_people(connection, series)?, &edits);
+                let mut details = shown_details(files, series_people(connection, series)?, &edits);
+                details.tags =
+                    omnileaf_db::catalog::merge_series_tags(connection, series, details.tags)?;
                 Ok(Some((
                     overview,
                     up_next(connection, series)?,
@@ -2804,6 +2810,9 @@ impl From<omnileaf_db::Error> for LibraryError {
             omnileaf_db::Error::HomeRoot { id } => Self::HomeFolderKept { id: FolderId(id) },
             omnileaf_db::Error::SearchTooLong { chars, max } => Self::SearchTooLong { chars, max },
             omnileaf_db::Error::CursorForAnotherList => Self::CursorForAnotherList,
+            omnileaf_db::Error::TagsChanged { series } => Self::TagsChanged {
+                id: SeriesId(series),
+            },
             other => Self::Database(other),
         }
     }

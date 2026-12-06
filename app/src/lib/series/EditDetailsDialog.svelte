@@ -101,9 +101,48 @@
     if (series === undefined || editing === undefined) {
       return;
     }
-    if (await saveDetails(series.id, editing, notices)) {
-      onSaved();
+    const { id } = series;
+    const sent = editing;
+    const saved = await saveDetails(id, sent, notices);
+    if (sent === editing) {
+      if (saved === "saved") {
+        onSaved();
+      }
+    } else if (saved !== "failed") {
+      await showSavedDetails(id);
     }
+  }
+
+  function isUntouched(shown: DetailsBeingEdited): boolean {
+    return changesBetween(shown.opened, shown.draft).length === 0;
+  }
+
+  function isEditing(id: EditedSeries["id"]): boolean {
+    return series?.id === id;
+  }
+
+  async function showSavedDetails(id: EditedSeries["id"]): Promise<void> {
+    const shown = editing;
+    if (shown === undefined || !isEditing(id) || !isUntouched(shown)) {
+      return;
+    }
+    const read = await detailsToEdit(id);
+    if (
+      read.kind === "read" &&
+      editing === shown &&
+      isEditing(id) &&
+      isUntouched(shown)
+    ) {
+      editing = read.editing;
+    }
+  }
+
+  function discard(): void {
+    if (editing !== undefined) {
+      editing.draft = editing.opened;
+    }
+    isAsking = false;
+    onClose();
   }
 </script>
 
@@ -165,6 +204,7 @@
             actionLabel={m.edit_details_save()}
             isActionPrimary
             isActionDisabled={editing === undefined}
+            isActionBusy={editing?.saving === true}
             onClose={leave}
             onAction={() => {
               void save();
@@ -209,6 +249,7 @@
               type="button"
               {...look.save}
               disabled={editing === undefined}
+              isBusy={editing?.saving === true}
               onclick={() => {
                 void save();
               }}
@@ -234,10 +275,7 @@
     series={shown.current}
     {changed}
     {coverUrl}
-    onDiscard={() => {
-      isAsking = false;
-      onClose();
-    }}
+    onDiscard={discard}
     onKeepEditing={() => {
       isAsking = false;
     }}
