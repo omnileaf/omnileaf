@@ -346,6 +346,16 @@ test.describe(
       await expect(match).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
+    test("hints the field with Search your library", async ({ page }) => {
+      await page.goto("/search");
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search the library" }),
+      ).toHaveAttribute("placeholder", "Search your library");
+    });
+
     test("heads the start screen's sections in the green accent and sets its rows at 16px with 24px icons", async ({
       page,
     }) => {

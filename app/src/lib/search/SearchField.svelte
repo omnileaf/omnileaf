@@ -162,7 +162,7 @@
     aria-activedescendant={activeId}
     data-arrival-focus
     aria-label={m.search_field()}
-    placeholder={m.search_field()}
+    placeholder={m.search_field_placeholder()}
     maxlength={SEARCH_MAX_CHARS}
     autocorrect="off"
     autocapitalize="none"
