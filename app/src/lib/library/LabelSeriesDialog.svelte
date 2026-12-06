@@ -21,6 +21,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -523,6 +524,7 @@
               ? ANDROID_FILTER_SHEET.foot
               : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
         ]}
+        {@attach marksActionRow}
       >
         {#each actionOrder as action (action)}
           {#if action === "cancel"}

@@ -11,6 +11,7 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
 
   import type { Notices } from "./notices";
+  import { marksActionRow } from "./toast-room";
   import Toasts from "./Toasts.svelte";
 
   const MENU_ITEMS = ["Newest first", "Oldest first", "Title"];
@@ -57,7 +58,7 @@
     <p class="flex-1 text-title">Sample content under the notice</p>
     {#if platform === "android"}
       {@render menu()}
-      <div>
+      <div {@attach marksActionRow}>
         <button type="button">Done</button>
       </div>
     {/if}

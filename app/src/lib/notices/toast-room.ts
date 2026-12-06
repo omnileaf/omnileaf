@@ -3,6 +3,8 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap } from "svelte/reactivity";
 
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
@@ -102,74 +104,40 @@ function restingTop(element: HTMLElement): number {
   return top;
 }
 
-const ACTIONS = "button, a[href], input, select, textarea, [role=button]";
-const SHORT_SHEET_SHARE = 3;
+export const ACTION_ROW = "data-action-row";
+const NOTICE_EDGE_PX = 112;
+const NOTICE_BLOCK_PX = 120;
 
-function scrolls(element: Element): boolean {
-  const { overflowY } = getComputedStyle(element);
+function noticeBlock(): number {
+  const heights = [...document.querySelectorAll("[data-sonner-toast]")].map(
+    (toast) => toast.getBoundingClientRect().height,
+  );
+  return Math.max(NOTICE_BLOCK_PX, ...heights);
+}
+
+function crossesNoticeColumn(row: DOMRect): boolean {
+  if (!matchMedia(MEDIUM_QUERY).matches) {
+    return true;
+  }
+  const column = document
+    .querySelector("[data-sonner-toaster]")
+    ?.getBoundingClientRect();
   return (
-    (overflowY === "auto" || overflowY === "scroll") &&
-    element.scrollHeight > element.clientHeight + 1
+    column === undefined ||
+    column.width === 0 ||
+    (row.left < column.right && column.left < row.right)
   );
 }
 
-function scrollsBetween(control: Element, modal: Element): boolean {
-  for (
-    let up = control.parentElement;
-    up !== null && up !== modal;
-    up = up.parentElement
-  ) {
-    if (scrolls(up)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isShown(element: Element): element is HTMLElement {
-  return element instanceof HTMLElement && element.getClientRects().length > 0;
-}
-
-function actionRowTop(modal: HTMLElement): number | undefined {
-  const top = restingTop(modal);
-  const bottom = top + modal.offsetHeight;
-  const scrollerBottoms = [...modal.querySelectorAll<HTMLElement>("*")]
-    .filter(
-      (element) =>
-        !(element instanceof HTMLTextAreaElement) &&
-        element.getClientRects().length > 0 &&
-        scrolls(element),
-    )
-    .map((scroller) => restingTop(scroller) + scroller.offsetHeight);
-  if (scrollerBottoms.length > 0) {
-    const below = Math.max(...scrollerBottoms);
-    return bottom - below > 1 ? below : undefined;
-  }
-  const controlTops = [...modal.querySelectorAll(ACTIONS)]
-    .filter(isShown)
-    .filter((control) => !scrollsBetween(control, modal))
-    .map(restingTop);
-  const firstControl = Math.min(...controlTops);
-  if (
-    controlTops.length > 0 &&
-    firstControl > window.innerHeight / SHORT_SHEET_SHARE
-  ) {
-    return firstControl;
-  }
-  const lowerHalf = top + modal.offsetHeight / 2;
-  const lastRow = [...modal.children].filter(isShown).at(-1);
-  const rowTops = [
-    ...controlTops,
-    ...(lastRow === undefined ? [] : [restingTop(lastRow)]),
-  ].filter((rowTop) => rowTop > lowerHalf);
-  return rowTops.length === 0 ? undefined : Math.min(...rowTops);
-}
-
-function actionRowRoom(modal: HTMLElement): number {
-  const isDocked =
-    window.innerHeight - (restingTop(modal) + modal.offsetHeight) <= 1;
-  const rowTop = isDocked ? actionRowTop(modal) : undefined;
-  return rowTop === undefined ? 0 : window.innerHeight - rowTop;
+function actionRowRoom(row: HTMLElement): number {
+  const box = row.getBoundingClientRect();
+  const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
+  return box.height > 0 &&
+    box.top < window.innerHeight &&
+    box.bottom > band &&
+    crossesNoticeColumn(box)
+    ? window.innerHeight - box.top
+    : 0;
 }
 
 function barRoom(bar: HTMLElement): number {
@@ -197,26 +165,21 @@ function holdsRoom(
     measure();
     const resizes = new ResizeObserver(measure);
     resizes.observe(element);
-    const modal = element.closest("[role=dialog], [role=alertdialog]");
-    if (modal !== null && modal !== element) {
+    const modal =
+      element.closest("[role=dialog], [role=alertdialog]") ?? element;
+    if (modal !== element) {
       resizes.observe(modal);
     }
-    let frame = 0;
-    const changes = new MutationObserver(() => {
-      if (frame === 0) {
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          measure();
-        });
-      }
-    });
-    changes.observe(element, { childList: true, subtree: true });
-    const stopListening = on(window, "resize", measure);
+    const stops = [
+      on(window, "resize", measure),
+      on(modal, "transitionend", measure),
+      on(modal, "scroll", measure, { capture: true, passive: true }),
+    ];
     return () => {
-      cancelAnimationFrame(frame);
       resizes.disconnect();
-      changes.disconnect();
-      stopListening();
+      for (const stop of stops) {
+        stop();
+      }
       rooms.delete(element);
       if (rooms.size === 0) {
         root.style.removeProperty(property);
@@ -232,10 +195,19 @@ export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
   barRoom,
 );
 
-export const keepsToastsAboveActions: Attachment<HTMLElement> = holdsRoom(
+const keepsToastsAboveRow: Attachment<HTMLElement> = holdsRoom(
   SHEET_FOOT_TOAST_ROOM,
   actionRowRoom,
 );
+
+export const marksActionRow: Attachment<HTMLElement> = (row) => {
+  row.setAttribute(ACTION_ROW, "");
+  const stop = keepsToastsAboveRow(row);
+  return () => {
+    row.removeAttribute(ACTION_ROW);
+    stop?.();
+  };
+};
 
 export class SnackbarRoom {
   readonly #cards = new SvelteMap<HTMLElement, number>();

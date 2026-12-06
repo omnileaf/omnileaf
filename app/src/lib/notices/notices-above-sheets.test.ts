@@ -9,12 +9,14 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import "../../app.css";
 
+import NoticeOverConfirmHarness from "./NoticeOverConfirmHarness.svelte";
 import NoticeOverSheetHarness from "./NoticeOverSheetHarness.svelte";
 import { Notices } from "./notices";
 
 const PHONE = { width: 390, height: 844 };
 const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
 const EDGE_INSET_PX = 2;
+const CORNER_INSET_PX = 1;
 const LEAST_GLASS_FILL = 0.8;
 
 beforeEach(async () => {
@@ -67,10 +69,16 @@ function isUncovered(element: Element): boolean {
     [middleX, bottom - EDGE_INSET_PX],
     [left + EDGE_INSET_PX, middleY],
     [right - EDGE_INSET_PX, middleY],
+    [left + CORNER_INSET_PX, top + CORNER_INSET_PX],
+    [right - CORNER_INSET_PX, top + CORNER_INSET_PX],
+    [left + CORNER_INSET_PX, bottom - CORNER_INSET_PX],
+    [right - CORNER_INSET_PX, bottom - CORNER_INSET_PX],
   ] as const;
   return points.every(([x, y]) => {
     const found = document.elementFromPoint(x, y);
-    return found !== null && element.contains(found);
+    return (
+      found !== null && (element.contains(found) || found.contains(element))
+    );
   });
 }
 
@@ -152,7 +160,7 @@ test.each(PHONES)(
   },
 );
 
-test("keeps the iPhone notice's glass in effect over an open sheet", async () => {
+test("sets the iPhone notice's glass over an open sheet: a blur, a fill and no ancestor that cuts off the backdrop", async () => {
   const { notice } = await noticeOverSheet("ios");
   const card = notice.element().querySelector("[class*='backdrop-blur']");
   if (card === null) {
@@ -172,3 +180,38 @@ test("keeps the iPhone notice's glass in effect over an open sheet", async () =>
   }
   expect(cutting).toEqual([]);
 });
+
+test.each(["android", "linux"] as const)(
+  "keeps a scrolling confirmation's confirm button clear of a notice on %s",
+  async (platform) => {
+    followCorePlatform(platform);
+    const notices = new Notices(undefined, "toasts", false);
+    await render(NoticeOverConfirmHarness, { notices, platform });
+    notices.show({
+      tone: "warning",
+      icon: CircleCheck,
+      title: "Couldn’t delete Sample. Try again.",
+      body: "Sample words that run over several lines, so the notice stands as tall as the buttons under it.",
+    });
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Couldn’t delete Sample" });
+    await expect.element(notice).toBeVisible();
+    const confirm = page.getByRole("button", { name: "Delete", exact: true });
+    const scrolls = [...document.querySelectorAll("*")].some(
+      (element) =>
+        getComputedStyle(element).overflowY === "auto" &&
+        element.scrollHeight > element.clientHeight + 1,
+    );
+    expect(scrolls).toBe(true);
+
+    confirm.element().scrollIntoView({ block: "nearest" });
+
+    await expect.poll(() => isUncovered(confirm.element())).toBe(true);
+    await expect
+      .poll(() => notice.element().getAnimations({ subtree: true }).length)
+      .toBe(0);
+    expect(isUncovered(confirm.element())).toBe(true);
+    expect(isUncovered(notice.element())).toBe(true);
+  },
+);

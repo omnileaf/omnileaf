@@ -17,6 +17,7 @@
   import type { NeedsAttention, Problem } from "./needs-attention.svelte";
   import NeedsAttentionList from "./NeedsAttentionList.svelte";
   import type { WordingContext } from "./problem-wording";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
   const TODAYS_PANEL =
@@ -95,7 +96,10 @@
       />
     </div>
     {#if isWindows}
-      <div class={cn("-mbe-xl flex justify-end", look.actions)}>
+      <div
+        {@attach marksActionRow}
+        class={cn("-mbe-xl flex justify-end", look.actions)}
+      >
         <Button type="button" variant="primary" onclick={close}>
           {m.attention_close()}
         </Button>

@@ -23,6 +23,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import CategoryGlyph from "./CategoryGlyph.svelte";
   import { categoryTabsLook } from "./category-tabs-look.ts";
@@ -344,7 +345,7 @@
             </button>
           {/each}
         </div>
-        <div class={look.sheet.foot}>
+        <div class={look.sheet.foot} {@attach marksActionRow}>
           {#if !look.sheet.isBarred}
             <Button
               type="button"

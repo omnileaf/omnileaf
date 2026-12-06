@@ -19,6 +19,7 @@
   import { AndroidPhone } from "./android-phone.svelte";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import type { ShareToChoose } from "./folder-finder.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   interface PickerWording {
     readonly lead: string;
@@ -145,6 +146,7 @@
         </div>
       </div>
       <div
+        {@attach marksActionRow}
         class="flex shrink-0 flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
       >
         <Button
@@ -191,7 +193,7 @@
           </li>
         {/each}
       </ol>
-      <div class="flex flex-col gap-sm">
+      <div {@attach marksActionRow} class="flex flex-col gap-sm">
         <Button
           type="button"
           look="primary"

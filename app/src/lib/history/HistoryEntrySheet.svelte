@@ -14,6 +14,7 @@
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
   import { whereLeft } from "./history-line.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
   const ACTION =
@@ -82,7 +83,10 @@
         </p>
       </div>
     </div>
-    <div class="flex flex-col px-sm pbs-sm pbe-sheet-bottom">
+    <div
+      {@attach marksActionRow}
+      class="flex flex-col px-sm pbs-sm pbe-sheet-bottom"
+    >
       <button
         type="button"
         class={ACTION}

@@ -40,6 +40,7 @@
   } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   interface MoreAction {
     readonly icon: IconName;
@@ -273,7 +274,7 @@
           </p>
         {/if}
       </div>
-      <div class={sheet.list}>
+      <div {@attach marksActionRow} class={sheet.list}>
         {#each moreActions as action (action.icon)}
           <Item look={sheet.row} class={[sheet.shape, sheet.focus]}>
             {#snippet child({ props })}

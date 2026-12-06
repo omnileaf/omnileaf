@@ -7,6 +7,7 @@
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import InlineProblem from "./InlineProblem.svelte";
   import type { RenameFailure } from "./rename-failure.ts";
@@ -85,7 +86,7 @@
           {#if failure !== undefined && failure.name === typed.trim()}
             <InlineProblem message={failure.message} />
           {/if}
-          <div class="flex gap-sm">
+          <div class="flex gap-sm" {@attach marksActionRow}>
             <DialogActionPair>
               {#snippet cancel()}
                 <Button

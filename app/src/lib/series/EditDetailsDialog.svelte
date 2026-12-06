@@ -21,6 +21,7 @@
   } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { changesBetween, type DetailDraft } from "./detail-edits.ts";
   import {
@@ -277,7 +278,7 @@
             {@render detailFields(false, view === "wide")}
             {@render undoNotice(false)}
           </div>
-          <div class={look.actions}>
+          <div class={look.actions} {@attach marksActionRow}>
             <Button type="button" {...look.cancel} onclick={leave}>
               {m.library_cancel()}
             </Button>

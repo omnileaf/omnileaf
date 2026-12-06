@@ -20,6 +20,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { radiosLook } from "./radios-look";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let {
     isOpen,
@@ -114,7 +115,7 @@
         </RadioGroupItem>
       {/each}
     </RadioGroup>
-    <div class="mbs-lg flex justify-end gap-sm">
+    <div {@attach marksActionRow} class="mbs-lg flex justify-end gap-sm">
       <Button
         type="button"
         look="confirm-cancel"

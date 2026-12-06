@@ -143,6 +143,59 @@ test("draws a menu opened over a notice above it", async ({ page }) => {
   }
 });
 
+type Labels = Awaited<ReturnType<FakeBackend["seriesLabels"]>>;
+const MANY_CATEGORIES = Array.from({ length: 24 }, (_, index) => ({
+  category: {
+    id: `category-${String(index)}`,
+    name: `Sample ${String(index)}`,
+  },
+  holding: 0,
+})) as Labels["categories"];
+
+test.describe("in a small desktop window", () => {
+  test.use({
+    viewport: { width: 1000, height: 600 },
+    backend: {
+      ...LAYERS_BACKEND,
+      labelSeries: () => null,
+      seriesLabels: (series) => ({
+        keepsLabels: true,
+        categories: series.length === 0 ? [] : MANY_CATEGORIES,
+        tags: [],
+        suggestedTags: [],
+      }),
+    },
+  });
+
+  test("keeps a notice clear of a centred dialog's Done when the dialog reaches the window's foot", async ({
+    page,
+  }) => {
+    test.skip(
+      !test.info().project.name.endsWith("-desktop"),
+      "a desktop window made small",
+    );
+    const notice = await raiseChoiceNotKept(page);
+    await page
+      .getByRole("list", { name: "Series" })
+      .getByRole("link")
+      .first()
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Categories and tags…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Categories and tags" });
+    const done = dialog.getByRole("button", { name: "Done" });
+    await expect(done).toBeEnabled();
+    await settled(dialog);
+    await settled(notice);
+
+    expect(boxesOverlap(await boxOf(done), await boxOf(notice))).toBe(false);
+    expect(await isUncovered(done)).toBe(true);
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    expect(await isUncovered(notice)).toBe(true);
+    await done.click();
+    await expect(dialog).toBeHidden();
+  });
+});
+
 test.describe("on an iPad", () => {
   test.use({ platform: "ios" });
 

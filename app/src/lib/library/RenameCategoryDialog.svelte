@@ -20,6 +20,7 @@
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import {
     type CategoryNameProblem,
@@ -198,7 +199,10 @@
             <InlineProblem message={failure.message} />
           {/if}
         </div>
-        <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>
+        <div
+          class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}
+          {@attach marksActionRow}
+        >
           {#each look.actionOrder as action (action)}
             {#if action === "cancel"}
               <Button
