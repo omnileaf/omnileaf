@@ -393,6 +393,7 @@ test("draws More tags on an Android phone as an outlined chip in ink with no fil
   expect(plus === null ? "" : getComputedStyle(plus).color).toBe(
     resolvedColour("--color-native-on-button-plain", "color"),
   );
+  expect(plus?.getBoundingClientRect().width).toBe(18);
 });
 
 test.each([

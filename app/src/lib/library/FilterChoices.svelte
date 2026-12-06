@@ -120,9 +120,16 @@
       return "px-native-inspector-chip-inline";
     }
     if (isAndroidPhone) {
-      return [ANDROID_SUGGESTION_CHIP.chip, "bg-transparent"];
+      return ANDROID_SUGGESTION_CHIP.chip;
     }
     return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-outline ios:max-medium:block-native-segment touch:touch-target-around";
+  }
+
+  function plusSizeOf(): number {
+    if (isInspector) {
+      return MAC_INSPECTOR_CHIP.iconSize;
+    }
+    return isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plusSize : PLUS_SIZE;
   }
 
   const headingClass = $derived(headingClassOf());
@@ -301,7 +308,7 @@
             }}
           >
             <Plus
-              size={isInspector ? MAC_INSPECTOR_CHIP.iconSize : PLUS_SIZE}
+              size={plusSizeOf()}
               aria-hidden="true"
               class={isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plus : undefined}
             />

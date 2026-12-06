@@ -26,7 +26,7 @@ export const ANDROID_FILTER_CHIP = {
 } as const;
 
 export const ANDROID_SUGGESTION_CHIP = {
-  chip: `${ANDROID_FILTER_CHIP.chip} border-native-button-outline-edge text-foreground max-inline-full`,
+  chip: `${ANDROID_FILTER_CHIP.chip} border-native-button-outline-edge bg-transparent text-foreground max-inline-full`,
   plus: "shrink-0 text-native-on-button-plain",
   plusSize: 18,
 } as const;
