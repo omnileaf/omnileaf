@@ -12,10 +12,12 @@
     settings,
     seriesTitle,
     control,
+    helper,
   }: {
     settings: ReaderSettings;
     seriesTitle: string;
     control: SettingChoiceControl;
+    helper: string;
   } = $props();
 </script>
 
@@ -34,5 +36,5 @@
   note={settings.scope === "series"
     ? m.reader_applies_to_series({ series: seriesTitle })
     : undefined}
-  noteClass="text-caption text-muted expanded:hidden"
+  noteClass={`${helper} expanded:hidden`}
 />
