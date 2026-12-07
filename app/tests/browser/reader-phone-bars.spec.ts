@@ -32,6 +32,7 @@ const ANDROID_TARGET_PX = 48;
 const ANDROID_BUTTON_PX = 40;
 const ANDROID_ICON_PX = 24;
 const BOOK_LINE_GAP_PX = 2;
+const NAME_FLOOR_REM = 1.5;
 const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
@@ -1238,7 +1239,7 @@ test.describe(
         expect(drawn.overrun).toBeLessThanOrEqual(0);
       });
 
-      test(`keeps the page number whole inside the button on a ${String(width)} wide phone at the largest text`, async ({
+      test(`gives a long book name at least its floor and leaves the page to the button's name on a ${String(width)} wide phone at the largest text`, async ({
         page,
         platform,
       }) => {
@@ -1246,10 +1247,28 @@ test.describe(
           test.skip();
           return;
         }
-        const drawn = await bookLineAt(page, width, LARGEST_TEXT_SCALE);
+        await page.setViewportSize({ width, height: 800 });
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await zoomTextLikeAndroid(page, LARGEST_TEXT_SCALE);
+        const title = topBar(page).getByRole("button", {
+          name: /Jump to a book/,
+        });
+        const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
+        await expect(name).toBeAttached();
+        await expect(title.getByText(PAGE_ON_THE_LINE)).toHaveCount(0);
+        const drawn = await name.evaluate((element, floorRem) => {
+          const rootSize = Number.parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          );
+          return {
+            width: element.getBoundingClientRect().width,
+            floor: Math.min(floorRem * rootSize, element.scrollWidth),
+          };
+        }, NAME_FLOOR_REM);
 
-        expect(drawn.isPageCut).toBe(false);
-        expect(drawn.overrun).toBeLessThanOrEqual(0);
+        expect(drawn.width).toBeGreaterThanOrEqual(drawn.floor);
+        await expect(title).toHaveAccessibleName(new RegExp(FIRST_PAGE));
       });
     }
   },

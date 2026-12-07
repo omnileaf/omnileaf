@@ -24,7 +24,9 @@
   let named: HTMLElement | undefined = $state();
   let name: HTMLElement | undefined = $state();
   let fullPage: HTMLElement | undefined = $state();
-  let isPageShort = $state(false);
+  let shortPage: HTMLElement | undefined = $state();
+  let floor: HTMLElement | undefined = $state();
+  let stage: "full" | "short" | "tight" = $state("full");
 
   const fullText = $derived(
     m.reader_page_after_book({
@@ -50,18 +52,32 @@
       line === undefined ||
       named === undefined ||
       name === undefined ||
-      fullPage === undefined
+      fullPage === undefined ||
+      shortPage === undefined ||
+      floor === undefined
     ) {
       return undefined;
     }
-    const [shown, group, title, measured] = [line, named, name, fullPage];
+    const [shown, group, title, full, short, least] = [
+      line,
+      named,
+      name,
+      fullPage,
+      shortPage,
+      floor,
+    ];
     const fit = () => {
-      const namedWidth =
-        group.offsetWidth - title.clientWidth + title.scrollWidth;
-      isPageShort = namedWidth + wholeWidth(measured) > shown.clientWidth;
+      const besideName = group.offsetWidth - title.clientWidth;
+      const room = shown.clientWidth - besideName;
+      if (title.scrollWidth + wholeWidth(full) <= room) {
+        stage = "full";
+        return;
+      }
+      const nameFloor = Math.min(least.offsetWidth, title.scrollWidth);
+      stage = room - wholeWidth(short) >= nameFloor ? "short" : "tight";
     };
     const watching = new ResizeObserver(fit);
-    for (const element of [shown, group, measured]) {
+    for (const element of [shown, group, full, short, least]) {
       watching.observe(element);
     }
     return () => {
@@ -81,15 +97,28 @@
       class={look.chevron}
     />
   </span>
-  <span class={["ms-2xs truncate", look.page]}>
-    {isPageShort ? shortText : fullText}
-  </span>
+  {#if stage !== "tight"}
+    <span class={["ms-2xs truncate", look.page]}>
+      {stage === "short" ? shortText : fullText}
+    </span>
+  {/if}
   {#if look.shortensPage}
     <span
       bind:this={fullPage}
       data-label={fullText}
       aria-hidden="true"
       class="invisible absolute ms-2xs measured-label"
+    ></span>
+    <span
+      bind:this={shortPage}
+      data-label={shortText}
+      aria-hidden="true"
+      class="invisible absolute ms-2xs measured-label"
+    ></span>
+    <span
+      bind:this={floor}
+      aria-hidden="true"
+      class="invisible absolute inline-xl"
     ></span>
   {/if}
 </span>
