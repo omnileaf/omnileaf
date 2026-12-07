@@ -284,3 +284,32 @@ test("keeps counting books under a cover on windows whatever the option says", a
     await screen.unmount();
   }
 });
+
+test("veils an 18+ series' cover under every treatment but Show", async () => {
+  const [first, ...others] = await listed();
+  if (first === undefined) {
+    throw new Error("the backend listed no series");
+  }
+  const series = [{ ...first, isAdult: true }, ...others];
+  const veils = async (adultTreatment: "show" | "blur" | "hide") => {
+    const screen = await render(SeriesCovers, {
+      series,
+      isComplete: true,
+      coverUrl: fakeCoverUrl,
+      view: DEFAULT_LIBRARY_VIEW,
+      usesStandIns: false,
+      adultTreatment,
+    });
+    const count = screen
+      .getByRole("button", { name: "Show the cover of Sample Series 01" })
+      .elements().length;
+    await screen.unmount();
+    return count;
+  };
+
+  expect([
+    await veils("show"),
+    await veils("blur"),
+    await veils("hide"),
+  ]).toEqual([0, 1, 1]);
+});

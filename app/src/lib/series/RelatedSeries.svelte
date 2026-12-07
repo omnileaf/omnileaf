@@ -48,7 +48,7 @@
 
   function isVeiled(series: RelatedSeries): boolean {
     return (
-      adultTreatment === "blur" && series.isAdult && !revealed.has(series.id)
+      adultTreatment !== "show" && series.isAdult && !revealed.has(series.id)
     );
   }
 

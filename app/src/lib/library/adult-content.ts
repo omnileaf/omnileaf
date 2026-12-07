@@ -5,6 +5,11 @@ export const NEW_ADULT_CONTENT: AdultContent = {
   countsAgeRatings: true,
 };
 
+export const ADULT_CONTENT_UNREAD: AdultContent = {
+  ...NEW_ADULT_CONTENT,
+  treatment: "blur",
+};
+
 export const ADULT_TREATMENTS = [
   "show",
   "blur",

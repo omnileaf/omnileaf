@@ -48,6 +48,8 @@ struct Seen {
     series_count: u32,
     found: Vec<String>,
     found_count: u32,
+    chapters_found: Vec<String>,
+    chapters_count: Option<u32>,
     folder_count: u32,
     group_counts: Vec<(String, u32)>,
     group_series: Vec<(String, u32, usize)>,
@@ -60,6 +62,8 @@ struct Seen {
     books_opened: u32,
     read_seconds: u32,
     read_between: u32,
+    days_in_a_row: u32,
+    adult_book_reads: Vec<(bool, u32, bool)>,
     creator_series: Vec<String>,
     suggestion: Option<String>,
 }
@@ -69,12 +73,17 @@ struct Scanned {
     router: ResourceRouter,
     clock: SteppedClock,
     comics: ScratchFolder,
+    adult_books: Vec<omnileaf_engine::BookId>,
     _home: ScratchFolder,
     _cache: ScratchFolder,
 }
 
 impl Scanned {
     async fn read_in_every_series(name: &str) -> Self {
+        Self::read_in(name, &[SHOWN, RATED, MARKED, OTHER]).await
+    }
+
+    async fn read_in(name: &str, read: &[&str]) -> Self {
         let comics = ScratchFolder::new(&format!("{name}-comics"));
         let series = [
             (SHOWN, PLAIN_WRITER, SHOWN.to_owned()),
@@ -97,11 +106,12 @@ impl Scanned {
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
         let router = ResourceRouter::open(cache.path()).unwrap();
-        let scanned = Self {
+        let mut scanned = Self {
             library,
             router,
             clock,
             comics,
+            adult_books: Vec::new(),
             _home: home,
             _cache: cache,
         };
@@ -120,8 +130,11 @@ impl Scanned {
             )
             .await
             .unwrap();
-        for (title, _, _) in &series {
-            scanned.read(title).await;
+        for title in read {
+            let book = scanned.read(title).await;
+            if [RATED, MARKED].contains(title) {
+                scanned.adult_books.push(book);
+            }
         }
         scanned
     }
@@ -173,7 +186,7 @@ impl Scanned {
             .id
     }
 
-    async fn read(&self, title: &str) {
+    async fn read(&self, title: &str) -> omnileaf_engine::BookId {
         let series = self.series_named(title).await;
         let books = self
             .library
@@ -209,6 +222,19 @@ impl Scanned {
             .await
             .unwrap();
         self.clock.0.fetch_add(MINUTE_MS, Ordering::Relaxed);
+        opened.id
+    }
+
+    async fn adult_book_reads(&self) -> Vec<(bool, u32, bool)> {
+        let mut reads = Vec::new();
+        for book in &self.adult_books {
+            reads.push((
+                self.library.book_sessions(*book).await.unwrap().is_some(),
+                self.library.book_read_time(*book).await.unwrap(),
+                self.library.reading_summary(*book).await.unwrap().is_some(),
+            ));
+        }
+        reads
     }
 
     async fn group_reads(&self) -> (Vec<(String, u32)>, Vec<(String, u32, usize)>) {
@@ -289,6 +315,16 @@ impl Scanned {
         };
         let (group_counts, group_series) = self.group_reads().await;
         let (writers, writer_series) = self.writer_reads().await;
+        let chapters = library
+            .search_chapters(
+                LibrarySearch {
+                    text: "v01".to_owned(),
+                    filter: filter.clone(),
+                },
+                None,
+            )
+            .await
+            .unwrap();
         let week = library
             .reading_week(support_day(), support_day())
             .await
@@ -303,7 +339,13 @@ impl Scanned {
             ),
             series_count: library.series_count(filter.clone()).await.unwrap(),
             found: titles(library.search(search.clone(), None).await.unwrap().series),
-            found_count: library.search_count(search).await.unwrap(),
+            found_count: library.search_count(search.clone()).await.unwrap(),
+            chapters_found: chapters
+                .hits
+                .into_iter()
+                .map(|hit| hit.series_title)
+                .collect(),
+            chapters_count: chapters.count,
             folder_count: library.folder_series_count(folder, filter).await.unwrap(),
             group_counts,
             group_series,
@@ -329,6 +371,8 @@ impl Scanned {
                 .reading_time_between(support_day(), support_day())
                 .await
                 .unwrap(),
+            days_in_a_row: week.days_in_a_row,
+            adult_book_reads: self.adult_book_reads().await,
             creator_series: library
                 .creator_series("Pat Writer".to_owned())
                 .await
@@ -357,23 +401,13 @@ fn names(titles: &[&str]) -> Vec<String> {
     titles.iter().map(|title| (*title).to_owned()).collect()
 }
 
-#[tokio::test]
-async fn leaves_18_plus_series_out_of_every_read_while_screenshot_mode_is_on() {
-    let scanned = Scanned::read_in_every_series("screenshot-mode-hides").await;
-    let before = scanned.seen().await;
-
-    scanned.library.set_screenshot_mode(true);
-    let hidden = scanned.seen().await;
-
-    assert_eq!(before.listed, names(&[RATED, SHOWN, MARKED, OTHER]));
-    assert_eq!(
-        (before.history.len(), before.suggestion.as_deref()),
-        (4, Some("forbidden"))
-    );
+fn assert_rated_and_marked_left_out(hidden: &Seen) {
     assert_eq!(hidden.listed, names(&[SHOWN, OTHER]));
     assert_eq!(hidden.found, names(&[SHOWN, OTHER]));
     assert_eq!((hidden.series_count, hidden.found_count), (2, 2));
-    assert_eq!((before.folder_count, hidden.folder_count), (4, 2));
+    assert_eq!(hidden.chapters_found, names(&[OTHER, SHOWN]));
+    assert_eq!(hidden.chapters_count, Some(2));
+    assert_eq!(hidden.folder_count, 2);
     assert_eq!(
         hidden
             .group_counts
@@ -389,8 +423,37 @@ async fn leaves_18_plus_series_out_of_every_read_while_screenshot_mode_is_on() {
     assert_eq!(hidden.books_read, names(&[OTHER, SHOWN]));
     assert_eq!(hidden.series_read, names(&[SHOWN, OTHER]));
     assert_eq!(hidden.books_opened, 2);
+    assert_eq!(
+        (
+            hidden.read_seconds,
+            hidden.read_between,
+            hidden.days_in_a_row
+        ),
+        (120, 120, 1)
+    );
+    assert_eq!(hidden.adult_book_reads, [(false, 0, false); 2]);
     assert_eq!(hidden.creator_series, names(&[SHOWN, OTHER]));
     assert_eq!(hidden.suggestion, None);
+}
+
+#[tokio::test]
+async fn leaves_18_plus_series_out_of_every_read_while_screenshot_mode_is_on() {
+    let scanned = Scanned::read_in_every_series("screenshot-mode-hides").await;
+    let before = scanned.seen().await;
+
+    scanned.library.set_screenshot_mode(true);
+    let hidden = scanned.seen().await;
+
+    assert_eq!(before.listed, names(&[RATED, SHOWN, MARKED, OTHER]));
+    assert_eq!(
+        (before.history.len(), before.suggestion.as_deref()),
+        (4, Some("forbidden"))
+    );
+    assert_eq!(before.folder_count, 4);
+    assert_eq!(before.chapters_count, Some(4));
+    assert_eq!((before.read_seconds, before.read_between), (240, 240));
+    assert_eq!(before.adult_book_reads, [(true, 60, true); 2]);
+    assert_rated_and_marked_left_out(&hidden);
 }
 
 #[tokio::test]
@@ -557,89 +620,117 @@ async fn starts_with_screenshot_mode_off() {
     assert_eq!((before, scanned.library.screenshot_mode()), (false, true));
 }
 
-#[tokio::test]
-async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_while_screenshot_mode_is_on()
- {
-    let scanned = Scanned::read_in_every_series("screenshot-mode-labels").await;
-    let library = &scanned.library;
-    let shown = scanned.series_named(SHOWN).await;
-    scanned.label_shown_rated_and_marked().await;
-    let category = library.categories().await.unwrap()[0].id.clone();
-    let overview_titles = || async {
-        library
+struct LabelsSeen {
+    in_category: usize,
+    category_count: u32,
+    tags: Vec<(String, u32)>,
+    folder_counts: Vec<u32>,
+    writer_counts: Vec<u32>,
+    listed: usize,
+    choices: omnileaf_engine::LibraryFilterChoices,
+    related: Vec<String>,
+}
+
+impl Scanned {
+    async fn related_titles(&self) -> Vec<String> {
+        let shown = self.series_named(SHOWN).await;
+        self.library
             .series_overview(shown)
             .await
             .unwrap()
             .related
             .into_iter()
             .map(|series| series.title)
-            .collect::<Vec<_>>()
-    };
-    let before = (
-        library.tags().await.unwrap(),
-        library.filter_choices().await.unwrap(),
-        overview_titles().await,
-    );
+            .collect()
+    }
 
-    library.set_screenshot_mode(true);
-    let filter = LibraryListing::default().filter;
-    let in_category = library
-        .category_series(category.clone(), LibraryListing::default(), None)
-        .await
-        .unwrap()
-        .series
-        .len();
-    let category_count = library
-        .category_series_count(category, filter.clone())
-        .await
-        .unwrap();
-    let tags = library.tags().await.unwrap();
-    let linked = scanned.linked_folder().await;
-    let folder_counts = library
-        .folder_series_counts(vec![linked], filter.clone())
-        .await
-        .unwrap();
-    let writer_counts = library
-        .writer_series_counts(vec!["Pat Writer".to_owned()], filter.clone())
-        .await
-        .unwrap();
-    let listed = library
-        .series(LibraryListing::default(), None)
-        .await
-        .unwrap()
-        .series
-        .len();
-    let choices = library.filter_choices().await.unwrap();
-    let related = overview_titles().await;
+    async fn labels_seen(&self) -> LabelsSeen {
+        let library = &self.library;
+        let filter = LibraryListing::default().filter;
+        let category = library
+            .categories()
+            .await
+            .unwrap()
+            .first()
+            .unwrap()
+            .id
+            .clone();
+        let linked = self.linked_folder().await;
+        LabelsSeen {
+            in_category: library
+                .category_series(category.clone(), LibraryListing::default(), None)
+                .await
+                .unwrap()
+                .series
+                .len(),
+            category_count: library
+                .category_series_count(category, filter.clone())
+                .await
+                .unwrap(),
+            tags: library
+                .tags()
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|tag| (tag.name, tag.series_count))
+                .collect(),
+            folder_counts: library
+                .folder_series_counts(vec![linked], filter.clone())
+                .await
+                .unwrap(),
+            writer_counts: library
+                .writer_series_counts(vec!["Pat Writer".to_owned()], filter)
+                .await
+                .unwrap(),
+            listed: library
+                .series(LibraryListing::default(), None)
+                .await
+                .unwrap()
+                .series
+                .len(),
+            choices: library.filter_choices().await.unwrap(),
+            related: self.related_titles().await,
+        }
+    }
+}
 
-    assert_eq!((in_category, category_count), (1, 1));
+fn assert_labels_count_only_shown_series(hidden: &LabelsSeen) {
+    assert_eq!((hidden.in_category, hidden.category_count), (1, 1));
+    assert_eq!(hidden.tags, [("Harbour".to_owned(), 1)]);
     assert_eq!(
-        tags.iter()
-            .map(|tag| (tag.name.as_str(), tag.series_count))
-            .collect::<Vec<_>>(),
-        [("Harbour", 1)]
-    );
-    assert_eq!(
-        (folder_counts, writer_counts),
-        (vec![u32::try_from(listed).unwrap()], vec![2])
+        (&hidden.folder_counts, &hidden.writer_counts),
+        (&vec![u32::try_from(hidden.listed).unwrap()], &vec![2])
     );
     assert_eq!(
         (
-            choices.tags,
-            choices.languages,
-            choices.formats.len(),
-            choices.rates_adult
+            &hidden.choices.tags,
+            &hidden.choices.languages,
+            hidden.choices.formats.len(),
+            hidden.choices.rates_adult
         ),
-        (names(&["Harbour", "shared"]), names(&["en"]), 1, false)
+        (&names(&["Harbour", "shared"]), &names(&["en"]), 1, false)
     );
-    assert_eq!(related, names(&[OTHER]));
+    assert_eq!(hidden.related, names(&[OTHER]));
+}
+
+#[tokio::test]
+async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_while_screenshot_mode_is_on()
+ {
+    let scanned = Scanned::read_in_every_series("screenshot-mode-labels").await;
+    scanned.label_shown_rated_and_marked().await;
+    let before = scanned.labels_seen().await;
+
+    scanned.library.set_screenshot_mode(true);
+    let hidden = scanned.labels_seen().await;
+
+    assert_labels_count_only_shown_series(&hidden);
     assert_eq!(
         (
-            before.0.len(),
-            before.1.tags,
-            before.1.languages,
-            before.1.formats.len(),
-            before.2.len()
+            before.tags.len(),
+            before.choices.tags,
+            before.choices.languages,
+            before.choices.formats.len(),
+            before.related.len()
         ),
         (
             2,
@@ -649,6 +740,138 @@ async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_whil
             3
         )
     );
+}
+
+const HIDE_EVERY_18_PLUS: AdultContent = AdultContent {
+    treatment: AdultTreatment::Hide,
+    counts_age_ratings: true,
+};
+
+const HIDE_ONLY_MARKED: AdultContent = AdultContent {
+    treatment: AdultTreatment::Hide,
+    counts_age_ratings: false,
+};
+
+#[tokio::test]
+async fn leaves_18_plus_series_out_of_every_read_while_the_setting_is_hide() {
+    let scanned = Scanned::read_in_every_series("hide-setting-hides").await;
+    let before = scanned.seen().await;
+
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let hidden = scanned.seen().await;
+    scanned
+        .library
+        .set_adult_content(AdultContent::default())
+        .await
+        .unwrap();
+    let shown_again = scanned.seen().await;
+
+    assert_rated_and_marked_left_out(&hidden);
+    assert_eq!(shown_again, before);
+}
+
+#[tokio::test]
+async fn leaves_only_series_marked_by_hand_out_while_hide_ignores_age_ratings() {
+    let scanned = Scanned::read_in_every_series("hide-setting-marked").await;
+
+    scanned
+        .library
+        .set_adult_content(HIDE_ONLY_MARKED)
+        .await
+        .unwrap();
+    let hidden = scanned.seen().await;
+
+    assert_eq!(hidden.listed, names(&[RATED, SHOWN, OTHER]));
+    assert_eq!(hidden.found, names(&[RATED, SHOWN, OTHER]));
+    assert_eq!(
+        (hidden.series_count, hidden.found_count, hidden.folder_count),
+        (3, 3, 3)
+    );
+    assert_eq!(hidden.chapters_found, names(&[RATED, OTHER, SHOWN]));
+    assert_eq!(hidden.chapters_count, Some(3));
+    assert_eq!(
+        hidden
+            .group_counts
+            .iter()
+            .map(|(_, count)| count)
+            .sum::<u32>(),
+        3
+    );
+    assert_eq!(hidden.writers, [("Pat Writer".to_owned(), 3)]);
+    assert_eq!(hidden.history, names(&[OTHER, RATED, SHOWN]));
+    assert_eq!(hidden.continue_reading, names(&[OTHER, RATED, SHOWN]));
+    assert_eq!(hidden.books_read, names(&[OTHER, RATED, SHOWN]));
+    assert_eq!(hidden.series_read, names(&[RATED, SHOWN, OTHER]));
+    assert_eq!(hidden.books_opened, 3);
+    assert_eq!(
+        (
+            hidden.read_seconds,
+            hidden.read_between,
+            hidden.days_in_a_row
+        ),
+        (180, 180, 1)
+    );
+    assert_eq!(
+        hidden.adult_book_reads,
+        [(true, 60, true), (false, 0, false)]
+    );
+    assert_eq!(hidden.creator_series, names(&[RATED, SHOWN, OTHER]));
+    assert_eq!(hidden.suggestion.as_deref(), Some("forbidden"));
+}
+
+#[tokio::test]
+async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_while_the_setting_is_hide()
+ {
+    let scanned = Scanned::read_in_every_series("hide-setting-labels").await;
+    scanned.label_shown_rated_and_marked().await;
+
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let hidden = scanned.labels_seen().await;
+
+    assert_labels_count_only_shown_series(&hidden);
+}
+
+#[tokio::test]
+async fn ignores_a_chosen_18_plus_only_filter_while_the_setting_is_hide() {
+    let scanned = Scanned::read_in_every_series("hide-setting-only-filter").await;
+    let mut only_adult = LibraryListing::default();
+    only_adult.filter.adult = omnileaf_engine::Inclusion::Only;
+    let search = LibrarySearch {
+        text: "Sample".to_owned(),
+        filter: only_adult.filter.clone(),
+    };
+
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let listed = titles(
+        scanned
+            .library
+            .series(only_adult.clone(), None)
+            .await
+            .unwrap()
+            .series,
+    );
+    let counted = scanned
+        .library
+        .series_count(only_adult.filter.clone())
+        .await
+        .unwrap();
+    let found = titles(scanned.library.search(search, None).await.unwrap().series);
+
+    assert_eq!(listed, names(&[SHOWN, OTHER]));
+    assert_eq!(counted, 2);
+    assert_eq!(found, names(&[SHOWN, OTHER]));
 }
 
 const CHANGE_HEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
@@ -677,4 +900,59 @@ async fn tells_the_interface_nothing_when_screenshot_mode_is_set_as_it_already_i
     let heard = tokio::time::timeout(NOTHING_HEARD_FOR, changes.next()).await;
 
     assert!(heard.is_err());
+}
+
+#[tokio::test]
+async fn tells_the_interface_the_library_changed_only_when_the_adult_setting_changes() {
+    let scanned = Scanned::read_in_every_series("hide-setting-announces").await;
+    let mut changes = scanned.library.changes();
+
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let heard_hide = tokio::time::timeout(CHANGE_HEARD_WITHIN, changes.next()).await;
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let heard_again = tokio::time::timeout(NOTHING_HEARD_FOR, changes.next()).await;
+    scanned
+        .library
+        .set_adult_content(AdultContent::default())
+        .await
+        .unwrap();
+    let heard_show = tokio::time::timeout(CHANGE_HEARD_WITHIN, changes.next()).await;
+
+    assert!(matches!(heard_hide, Ok(Some(_))));
+    assert!(heard_again.is_err());
+    assert!(matches!(heard_show, Ok(Some(_))));
+}
+
+#[tokio::test]
+async fn counts_no_day_read_only_in_18_plus_series_while_they_are_left_out() {
+    let scanned = Scanned::read_in("adult-only-days", &[RATED, MARKED]).await;
+    let days = || async {
+        scanned
+            .library
+            .reading_week(support_day(), support_day())
+            .await
+            .unwrap()
+            .days_in_a_row
+    };
+    let shown = days().await;
+
+    scanned.library.set_screenshot_mode(true);
+    let in_screenshot_mode = days().await;
+    scanned.library.set_screenshot_mode(false);
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let hidden = days().await;
+
+    assert_eq!((shown, in_screenshot_mode, hidden), (1, 0, 0));
 }

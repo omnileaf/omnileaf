@@ -43,7 +43,7 @@
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import FilterAndSort from "#lib/library/FilterAndSort.svelte";
   import LibraryMore from "#lib/library/LibraryMore.svelte";
-  import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { ADULT_CONTENT_UNREAD } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
@@ -89,6 +89,7 @@
   import { noteRemoval, seriesTargets } from "#lib/library/removal-notice.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
+    type AdultSeen,
     filtersOn,
     selectedTags,
     tagChoice,
@@ -272,7 +273,7 @@
     {
       read: () => commands.libraryAdultContent(),
       store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
-      fallback: NEW_ADULT_CONTENT,
+      fallback: ADULT_CONTENT_UNREAD,
     },
     choiceFailures(getNotices()),
     returnedTo?.adultContent,
@@ -629,6 +630,12 @@
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
   );
+  const adultSeen = $derived<AdultSeen>({
+    leavesOutAdult:
+      screenshotMode.isOn ||
+      (adultContent.reading.kind === "read" &&
+        adultContent.reading.value.treatment === "hide"),
+  });
   const tagName = $derived.by(() => {
     if (!screenshotMode.isOn) {
       return OWN_NAME;
@@ -653,7 +660,7 @@
   const filtersCount = $derived(
     chosenListing === undefined
       ? 0
-      : filtersOn(chosenListing.filter, filterChoices.tagAliases),
+      : filtersOn(chosenListing.filter, filterChoices.tagAliases, adultSeen),
   );
   const isListingFiltered = $derived(filtersCount > 0);
   const emptyBesideTabs = $derived(
@@ -734,7 +741,7 @@
     adultTreatment:
       adultContent.reading.kind === "read"
         ? adultContent.reading.value.treatment
-        : "show",
+        : "blur",
   });
   const besideCovers = $derived<CoversLook>({ ...looks, isInactive: true });
   const covers = $derived<CoversLook>({
@@ -1292,7 +1299,10 @@
     }
     chooseListing({
       ...chosenListing,
-      filter: { ...withoutFilters(chosenListing).filter, tags: [tag] },
+      filter: {
+        ...withoutFilters(chosenListing, adultSeen).filter,
+        tags: [tag],
+      },
     });
     await navigateTo(resolve("/(app)"), { replace: true, state: {} });
   }
@@ -1461,8 +1471,9 @@
       filter={chosenListing.filter}
       {tagName}
       tagAliases={filterChoices.tagAliases}
+      {adultSeen}
       onClear={() => {
-        chooseListing(withoutFilters(chosenListing));
+        chooseListing(withoutFilters(chosenListing, adultSeen));
       }}
     />
   {/if}
@@ -1501,6 +1512,7 @@
       listing={chosenListing}
       {tagName}
       tagAliases={filterChoices.tagAliases}
+      {adultSeen}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1641,6 +1653,7 @@
           docks={docksFilter}
           panelId={FILTER_PANEL_ID}
           choices={filterChoices}
+          {adultSeen}
           {tagName}
           listing={chosenListing}
           matching={seriesCount.count}

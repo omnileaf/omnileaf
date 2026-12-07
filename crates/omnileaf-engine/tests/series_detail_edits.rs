@@ -403,7 +403,7 @@ async fn counts_a_series_marked_by_hand_even_while_age_ratings_stop_counting() {
     scanned
         .library
         .set_adult_content(AdultContent {
-            treatment: AdultTreatment::Hide,
+            treatment: AdultTreatment::Blur,
             counts_age_ratings: false,
         })
         .await
@@ -428,6 +428,23 @@ async fn counts_a_series_marked_by_hand_even_while_age_ratings_stop_counting() {
     );
     assert!(scanned.library.filter_choices().await.unwrap().rates_adult);
     let other = scanned.series_named(SERIES_03).await;
+    scanned
+        .library
+        .set_adult_content(AdultContent {
+            treatment: AdultTreatment::Hide,
+            counts_age_ratings: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        scanned
+            .listed()
+            .await
+            .iter()
+            .map(|series| series.title.as_str())
+            .collect::<Vec<_>>(),
+        [SERIES_02, SERIES_03]
+    );
     let related = scanned
         .library
         .series_overview(other)

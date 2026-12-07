@@ -91,7 +91,7 @@
     view: saved,
     usesStandIns,
     menu,
-    adultTreatment = "show",
+    adultTreatment = "blur",
     isInactive = false,
   }: {
     series: readonly LibrarySeries[];
@@ -196,7 +196,7 @@
   const revealed = new SvelteSet<SeriesId>();
 
   function isVeiled(one: LibrarySeries): boolean {
-    return adultTreatment === "blur" && one.isAdult && !revealed.has(one.id);
+    return adultTreatment !== "show" && one.isAdult && !revealed.has(one.id);
   }
 
   function revealing(one: LibrarySeries, title: string) {

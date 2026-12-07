@@ -273,3 +273,25 @@ test("counts and toggles spellings as a single saved filter", () => {
   expect(filtersOn(listing.filter, aliases)).toBe(2);
   expect(toggledTag(listing, "Harbour", aliases).filter.tags).toEqual(["Sea"]);
 });
+
+const ONLY_ADULT_UNREAD: LibraryListing = {
+  ...NEWEST_UNREAD,
+  filter: { ...NEWEST_UNREAD.filter, adult: "only" },
+};
+
+test("counts no saved 18+ choice while 18+ series are left out", () => {
+  expect([
+    filtersOn(ONLY_ADULT_UNREAD.filter, undefined, { leavesOutAdult: true }),
+    filtersOn(ONLY_ADULT_UNREAD.filter, undefined, { leavesOutAdult: false }),
+  ]).toEqual([2, 3]);
+});
+
+test("keeps the saved 18+ choice on clearing the filters while 18+ series are left out", () => {
+  expect([
+    withoutFilters(ONLY_ADULT_UNREAD, { leavesOutAdult: true }).filter,
+    withoutFilters(ONLY_ADULT_UNREAD, { leavesOutAdult: false }).filter,
+  ]).toEqual([
+    { ...NEW_LIBRARY_LISTING.filter, adult: "only" },
+    NEW_LIBRARY_LISTING.filter,
+  ]);
+});

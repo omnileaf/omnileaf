@@ -1,6 +1,13 @@
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import type { ComponentProps } from "svelte";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 
 import {
@@ -42,13 +49,24 @@ const SAMPLE_SERIES: WireSeries = {
   continuesFrom: null,
 };
 
+function failedCommand(): never {
+  // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
+  throw {
+    code: "internal",
+    message: "something went wrong inside the app",
+  };
+}
+
 function settled(): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve);
   });
 }
 
-function listing(catalog: () => readonly WireSeries[]): { asked: number } {
+function listing(
+  catalog: () => readonly WireSeries[],
+  adultContent: () => unknown = () => NEW_ADULT_CONTENT,
+): { asked: number } {
   const counted = { asked: 0 };
   mockIPC(
     (command) => {
@@ -68,7 +86,7 @@ function listing(catalog: () => readonly WireSeries[]): { asked: number } {
         return NO_FILTER_CHOICES;
       }
       if (command === "library_adult_content") {
-        return NEW_ADULT_CONTENT;
+        return adultContent();
       }
       if (command === "library_tabs") {
         return NEW_LIBRARY_TABS;
@@ -212,11 +230,7 @@ test("says when the library's series can't be listed", async () => {
       if (command === "library_folder_scans") {
         return [];
       }
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
-      throw {
-        code: "internal",
-        message: "something went wrong inside the app",
-      };
+      return failedCommand();
     },
     { shouldMockEvents: true },
   );
@@ -280,3 +294,34 @@ test("stops reading the series again once the page has closed", async () => {
 
   expect(counted.asked).toBe(1);
 });
+
+const ADULT_SERIES: WireSeries = { ...SAMPLE_SERIES, isAdult: true };
+
+test.each([
+  {
+    state: "is still being read",
+    adultContent: () => new Promise<never>(() => undefined),
+  },
+  {
+    state: "can't be read",
+    adultContent: failedCommand,
+  },
+])(
+  "blurs an 18+ series' cover while the 18+ setting $state",
+  async ({ adultContent }) => {
+    const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
+    onTestFinished(() => {
+      reported.mockRestore();
+    });
+    mockConvertFileSrc("linux");
+    listing(() => [ADULT_SERIES], adultContent);
+
+    const screen = await renderPage("off");
+
+    await expect
+      .element(
+        screen.getByRole("list", { name: "Series" }).getByRole("presentation"),
+      )
+      .toHaveClass("blur-glass");
+  },
+);

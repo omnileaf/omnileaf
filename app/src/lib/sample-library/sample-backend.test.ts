@@ -1473,63 +1473,93 @@ async function listedTitles(backend: ReturnType<typeof backendFor>["backend"]) {
   return page.series.map((series) => series.title);
 }
 
-test("leaves the adult series out of every list and count while screenshot mode is on, and brings them back once it's off", async () => {
-  const { backend } = backendFor();
-  const everything = { kind: "everything" } as const;
-  const before = {
-    listed: await listedTitles(backend),
-    count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
-    history: (await backend.readingHistory(null, everything)).entries,
-    historySeries: await backend.historySeries(),
-  };
+const HIDING_WAYS = [
+  {
+    way: "screenshot mode is on",
+    hide: async (backend: FakeBackend) => {
+      await backend.setScreenshotMode(true);
+    },
+    show: async (backend: FakeBackend) => {
+      await backend.setScreenshotMode(false);
+    },
+  },
+  {
+    way: "18+ content is set to Hide",
+    hide: async (backend: FakeBackend) => {
+      await backend.setLibraryAdultContent({
+        treatment: "hide",
+        countsAgeRatings: true,
+      });
+    },
+    show: async (backend: FakeBackend) => {
+      await backend.setLibraryAdultContent({
+        treatment: "show",
+        countsAgeRatings: true,
+      });
+    },
+  },
+];
 
-  await backend.setScreenshotMode(true);
-  const hidden = {
-    listed: await listedTitles(backend),
-    count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
-    history: (await backend.readingHistory(null, everything)).entries,
-    historySeries: await backend.historySeries(),
-    found: (
-      await backend.librarySearch(null, {
+test.each(HIDING_WAYS)(
+  "leaves the adult series out of every list and count while $way, and brings them back after",
+  async ({ hide, show }) => {
+    const { backend } = backendFor();
+    const everything = { kind: "everything" } as const;
+    const before = {
+      listed: await listedTitles(backend),
+      count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
+      history: (await backend.readingHistory(null, everything)).entries,
+      historySeries: await backend.historySeries(),
+    };
+
+    await hide(backend);
+    const hidden = {
+      listed: await listedTitles(backend),
+      count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
+      history: (await backend.readingHistory(null, everything)).entries,
+      historySeries: await backend.historySeries(),
+      found: (
+        await backend.librarySearch(null, {
+          text: "Sample Series 1",
+          filter: NEWEST_FIRST.filter,
+        })
+      ).series.map((series) => series.title),
+      foundCount: await backend.librarySearchCount({
         text: "Sample Series 1",
         filter: NEWEST_FIRST.filter,
-      })
-    ).series.map((series) => series.title),
-    foundCount: await backend.librarySearchCount({
-      text: "Sample Series 1",
-      filter: NEWEST_FIRST.filter,
-    }),
-  };
-  await backend.setScreenshotMode(false);
+      }),
+    };
+    await show(backend);
 
-  expect(ADULT_TITLES.every((title) => before.listed.includes(title))).toBe(
-    true,
-  );
-  expect(
-    ADULT_TITLES.every((title) =>
-      before.historySeries.some((series) => series.title === title),
-    ),
-  ).toBe(true);
-  expect(hidden.listed.filter((title) => ADULT_TITLES.includes(title))).toEqual(
-    [],
-  );
-  expect(hidden.count).toBe(hidden.listed.length);
-  expect(hidden.foundCount).toBe(hidden.found.length);
-  expect(hidden.found).not.toContain("Sample Series 17");
-  expect(
-    [
-      ...hidden.history.map(({ seriesTitle }) => seriesTitle),
-      ...hidden.historySeries.map(({ title }) => title),
-    ].filter((title) => ADULT_TITLES.includes(title)),
-  ).toEqual([]);
-  expect(await listedTitles(backend)).toEqual(before.listed);
-  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(
-    before.count,
-  );
-  expect((await backend.readingHistory(null, everything)).entries).toEqual(
-    before.history,
-  );
-});
+    expect(ADULT_TITLES.every((title) => before.listed.includes(title))).toBe(
+      true,
+    );
+    expect(
+      ADULT_TITLES.every((title) =>
+        before.historySeries.some((series) => series.title === title),
+      ),
+    ).toBe(true);
+    expect(
+      hidden.listed.filter((title) => ADULT_TITLES.includes(title)),
+    ).toEqual([]);
+    expect(hidden.count).toBe(hidden.listed.length);
+    expect(hidden.foundCount).toBe(hidden.found.length);
+    expect(hidden.found).not.toContain("Sample Series 17");
+    expect(
+      [
+        ...hidden.history.map(({ seriesTitle }) => seriesTitle),
+        ...hidden.historySeries.map(({ title }) => title),
+      ].filter((title) => ADULT_TITLES.includes(title)),
+    ).toEqual([]);
+    expect(await listedTitles(backend)).toEqual(before.listed);
+    expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(
+      before.count,
+    );
+    expect((await backend.readingHistory(null, everything)).entries).toEqual(
+      before.history,
+    );
+  },
+);
 
 test("reports whether screenshot mode is on and leaves the stored adult setting alone", async () => {
   const { backend } = backendFor();
@@ -1542,33 +1572,36 @@ test("reports whether screenshot mode is on and leaves the stored adult setting 
   expect(await backend.libraryAdultContent()).toEqual(stored);
 });
 
-test("counts the writers, folder groups and creator series the same way as their lists while screenshot mode is on", async () => {
-  const { backend } = backendFor();
-  await backend.setScreenshotMode(true);
+test.each(HIDING_WAYS)(
+  "counts the writers, folder groups and creator series the same way as their lists while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await hide(backend);
 
-  const groups = (await backend.folderGroups(null)).groups;
-  const groupCounts = groups.reduce(
-    (sum, { seriesCount }) => sum + seriesCount,
-    0,
-  );
-  const writers = (await backend.libraryWriters(null)).writers;
-  const writerLists = await Promise.all(
-    writers.map(async ({ name }) => ({
-      name,
-      counted: await backend.writerSeriesCount(name, NEWEST_FIRST.filter),
-      listed: (await backend.writerSeries(name, null, NEWEST_FIRST)).series
-        .length,
-    })),
-  );
+    const groups = (await backend.folderGroups(null)).groups;
+    const groupCounts = groups.reduce(
+      (sum, { seriesCount }) => sum + seriesCount,
+      0,
+    );
+    const writers = (await backend.libraryWriters(null)).writers;
+    const writerLists = await Promise.all(
+      writers.map(async ({ name }) => ({
+        name,
+        counted: await backend.writerSeriesCount(name, NEWEST_FIRST.filter),
+        listed: (await backend.writerSeries(name, null, NEWEST_FIRST)).series
+          .length,
+      })),
+    );
 
-  expect(groupCounts).toBe(
-    await backend.librarySeriesCount(NEWEST_FIRST.filter),
-  );
-  expect(
-    writerLists.filter(({ counted, listed }) => counted !== listed),
-  ).toEqual([]);
-  expect(writers.every(({ seriesCount }) => seriesCount > 0)).toBe(true);
-});
+    expect(groupCounts).toBe(
+      await backend.librarySeriesCount(NEWEST_FIRST.filter),
+    );
+    expect(
+      writerLists.filter(({ counted, listed }) => counted !== listed),
+    ).toEqual([]);
+    expect(writers.every(({ seriesCount }) => seriesCount > 0)).toBe(true);
+  },
+);
 
 const MARKED_BY_HAND = {
   title: null,
@@ -1577,71 +1610,108 @@ const MARKED_BY_HAND = {
   isMarkedAdult: true,
 } as const;
 
-test("counts and offers only the tags, and relates only the series, that screenshot mode leaves shown", async () => {
-  const { backend } = backendFor();
-  await backend.editSeriesDetails(sampleSeriesId(7), {
-    ...MARKED_BY_HAND,
-    tags: ["Hidden only"],
-  });
-  const before = {
-    tags: (await backend.libraryTags()).map(({ name }) => name),
-    offered: (await backend.libraryFilterChoices()).tags,
-    related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
-      ({ title }) => title,
-    ),
-  };
+test.each(HIDING_WAYS)(
+  "counts and offers only the tags, and relates only the series, left shown while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await backend.editSeriesDetails(sampleSeriesId(7), {
+      ...MARKED_BY_HAND,
+      tags: ["Hidden only"],
+    });
+    const before = {
+      tags: (await backend.libraryTags()).map(({ name }) => name),
+      offered: (await backend.libraryFilterChoices()).tags,
+      related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
+        ({ title }) => title,
+      ),
+    };
 
-  await backend.setScreenshotMode(true);
-  const after = {
-    tags: await backend.libraryTags(),
-    offered: await backend.libraryFilterChoices(),
-    related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
-      ({ title }) => title,
-    ),
-  };
+    await hide(backend);
+    const after = {
+      tags: await backend.libraryTags(),
+      offered: await backend.libraryFilterChoices(),
+      related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
+        ({ title }) => title,
+      ),
+    };
 
-  expect(before.tags).toContain("Hidden only");
-  expect(before.offered).toContain("Hidden only");
-  expect(before.related).toContain("Sample Series 07");
-  expect(after.tags.map(({ name }) => name)).not.toContain("Hidden only");
-  expect(after.offered.tags).not.toContain("Hidden only");
-  expect(after.offered.ratesAdult).toBe(false);
-  expect(after.related).not.toContain("Sample Series 07");
-  for (const { name, seriesCount } of after.tags) {
-    expect(
-      await backend.librarySeriesCount({
-        ...NEWEST_FIRST.filter,
-        tags: [name],
-      }),
-    ).toBe(seriesCount);
-  }
+    expect(before.tags).toContain("Hidden only");
+    expect(before.offered).toContain("Hidden only");
+    expect(before.related).toContain("Sample Series 07");
+    expect(after.tags.map(({ name }) => name)).not.toContain("Hidden only");
+    expect(after.offered.tags).not.toContain("Hidden only");
+    expect(after.offered.ratesAdult).toBe(false);
+    expect(after.related).not.toContain("Sample Series 07");
+    for (const { name, seriesCount } of after.tags) {
+      expect(
+        await backend.librarySeriesCount({
+          ...NEWEST_FIRST.filter,
+          tags: [name],
+        }),
+      ).toBe(seriesCount);
+    }
+  },
+);
+
+test.each(HIDING_WAYS)(
+  "gives no sessions or summary for a book of a series hidden while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await backend.editSeriesDetails(sampleSeriesId(11), {
+      ...MARKED_BY_HAND,
+      tags: null,
+    });
+    const read = (
+      await backend.readingHistory(null, { kind: "everything" })
+    ).entries.find(({ seriesTitle }) => seriesTitle === "Sample Series 11");
+    if (read === undefined) {
+      throw new Error("the sample has read nothing of series 11");
+    }
+
+    const shown = [
+      await backend.bookSessions(read.book),
+      await backend.readingSummary(read.book),
+    ];
+    await hide(backend);
+    const hidden = [
+      await backend.bookSessions(read.book),
+      await backend.readingSummary(read.book),
+    ];
+
+    expect(shown.every((found) => found !== null)).toBe(true);
+    expect(hidden).toEqual([null, null]);
+  },
+);
+
+test("says the library changed when 18+ content changes, and not when it stays as it is", async () => {
+  const { backend, emitted } = backendFor();
+  const hidden = { treatment: "hide", countsAgeRatings: true } as const;
+
+  await backend.setLibraryAdultContent(hidden);
+  await backend.setLibraryAdultContent(hidden);
+  await backend.setLibraryAdultContent({ ...hidden, treatment: "show" });
+
+  expect(emitted.filter((event) => event === "library-changed")).toHaveLength(
+    2,
+  );
 });
 
-test("gives no sessions or summary for a book of a series screenshot mode hides", async () => {
+test("ignores a chosen 18+ Only filter and offers no 18+ choice while 18+ content is set to Hide", async () => {
   const { backend } = backendFor();
-  await backend.editSeriesDetails(sampleSeriesId(11), {
-    ...MARKED_BY_HAND,
-    tags: null,
+  const onlyAdult = { ...NEWEST_FIRST.filter, adult: "only" } as const;
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: true,
   });
-  const read = (
-    await backend.readingHistory(null, { kind: "everything" })
-  ).entries.find(({ seriesTitle }) => seriesTitle === "Sample Series 11");
-  if (read === undefined) {
-    throw new Error("the sample has read nothing of series 11");
-  }
 
-  const shown = [
-    await backend.bookSessions(read.book),
-    await backend.readingSummary(read.book),
-  ];
-  await backend.setScreenshotMode(true);
-  const hidden = [
-    await backend.bookSessions(read.book),
-    await backend.readingSummary(read.book),
-  ];
+  const listed = (
+    await backend.librarySeries(null, { ...NEWEST_FIRST, filter: onlyAdult })
+  ).series.map((series) => series.title);
 
-  expect(shown.every((found) => found !== null)).toBe(true);
-  expect(hidden).toEqual([null, null]);
+  expect(listed).toEqual(await listedTitles(backend));
+  expect(listed.filter((title) => ADULT_TITLES.includes(title))).toEqual([]);
+  expect(await backend.librarySeriesCount(onlyAdult)).toBe(listed.length);
+  expect((await backend.libraryFilterChoices()).ratesAdult).toBe(false);
 });
 
 test("remembers the choice for adult content", async () => {
@@ -3568,27 +3638,30 @@ test("leaves the adult series out of the hits once they are hidden", async () =>
   ]).toEqual([true, false]);
 });
 
-test("leaves the hidden series out of the hits, the count and the cursor while screenshot mode is on", async () => {
-  const { backend } = backendFor();
-  const adult = new Set([13, 17].map(sampleSeriesId));
-  const search = chapterSearch("volume", {
-    unread: "only",
-    formats: ["manga"],
-  });
-  const everyone = await backend.librarySearchChapters(search, null);
-  await backend.setScreenshotMode(true);
+test.each(HIDING_WAYS)(
+  "leaves the hidden series out of the hits, the count and the cursor while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    const adult = new Set([13, 17].map(sampleSeriesId));
+    const search = chapterSearch("volume", {
+      unread: "only",
+      formats: ["manga"],
+    });
+    const everyone = await backend.librarySearchChapters(search, null);
+    await hide(backend);
 
-  const first = await backend.librarySearchChapters(search, null);
-  const second = await backend.librarySearchChapters(search, first.next);
+    const first = await backend.librarySearchChapters(search, null);
+    const second = await backend.librarySearchChapters(search, first.next);
 
-  expect([
-    everyone.count,
-    [...first.hits, ...second.hits].filter((hit) => adult.has(hit.series)),
-    [first.count, second.count],
-    [first.hits.length, second.hits.length],
-    second.next,
-  ]).toEqual([47, [], [40, 40], [20, 20], null]);
-});
+    expect([
+      everyone.count,
+      [...first.hits, ...second.hits].filter((hit) => adult.has(hit.series)),
+      [first.count, second.count],
+      [first.hits.length, second.hits.length],
+      second.next,
+    ]).toEqual([47, [], [40, 40], [20, 20], null]);
+  },
+);
 
 test("suggests the words of a series title before those of a chapter title nearer the search", async () => {
   const { backend } = backendFor();

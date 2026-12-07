@@ -60,10 +60,8 @@ pub(crate) fn spelling_suggestion(
     if let Some(series_words) = closest_title_words(connection, text, adult.hiding())? {
         return Ok(Some(SpellingSuggestion::of_series(series_words)));
     }
-    Ok(
-        closest_chapter_title(connection, text, adult.hiding_every_hidden_adult_series())?
-            .map(|chapter| SpellingSuggestion::of_chapter(chapter, adult)),
-    )
+    Ok(closest_chapter_title(connection, text, adult.hiding())?
+        .map(|chapter| SpellingSuggestion::of_chapter(chapter, adult)))
 }
 
 pub(crate) enum StoredSearch {

@@ -213,7 +213,7 @@ impl LibraryFilterChoices {
             languages: stored.languages,
             tags: stored.tags,
             tag_aliases: stored.tag_aliases,
-            rates_adult: !adult.in_screenshot_mode()
+            rates_adult: !adult.leaves_out_adult_series()
                 && adult
                     .setting()
                     .counts_as_adult(stored.holds_rated_adult, stored.holds_marked_adult),
@@ -252,7 +252,7 @@ impl LibraryFilter {
             languages: self.languages.clone(),
             tags: self.tags.clone(),
             bookmarked: self.bookmarked.into(),
-            adult: if adult.in_screenshot_mode() {
+            adult: if adult.leaves_out_adult_series() {
                 StoredInclusion::Hide
             } else {
                 self.adult.into()

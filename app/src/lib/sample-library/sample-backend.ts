@@ -514,7 +514,7 @@ function passes(
       tagsOf(series).some((tag) =>
         filter.tags.some((chosen) => labelKey(chosen) === labelKey(tag)),
       )) &&
-    admits(filter.adult, isAdult(series)) &&
+    (hidesAdult() || admits(filter.adult, isAdult(series))) &&
     admits(filter.bookmarked, isBookmarked(series)) &&
     filter.smart.every((smart) => SMART_FILTERS[smart](series))
   );
@@ -1171,10 +1171,10 @@ export function sampleBackend(
   let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
     screenshotMode || adultContent.treatment === "hide";
-  const isHiddenByScreenshotMode = (series: SampleSeries): boolean =>
-    screenshotMode && isAdult(series);
+  const isHiddenAdult = (series: SampleSeries): boolean =>
+    hidesAdult() && isAdult(series);
   const shownLibrary = (): SampleSeries[] =>
-    library.filter((series) => !isHiddenByScreenshotMode(series));
+    library.filter((series) => !isHiddenAdult(series));
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
@@ -2417,7 +2417,7 @@ export function sampleBackend(
         ...(aliases.size > 0
           ? { tagAliases: Object.fromEntries(aliases) }
           : {}),
-        ratesAdult: !screenshotMode && library.length > 0,
+        ratesAdult: !hidesAdult() && library.length > 0,
         keepsBookmarks: library.length > 0,
         smart: library.some((series) =>
           SERIES_WITH_DOWNLOADS.has(series.number),
@@ -2575,9 +2575,6 @@ export function sampleBackend(
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
-      const chaptersShown = listed.filter(
-        (series) => !(hidesAdult() && isAdult(series)),
-      );
       return (
         closestTitle(
           typed,
@@ -2585,7 +2582,7 @@ export function sampleBackend(
         ) ??
         closestTitle(
           typed,
-          chaptersShown.flatMap((series) =>
+          listed.flatMap((series) =>
             booksOf(series).map((book) => ({
               title: book.title,
               chapterOf: screenshotMode ? null : titleOf(series),
@@ -2670,8 +2667,7 @@ export function sampleBackend(
         secondsLeft: secondsLeftIn(series),
         related: series.related
           .filter(
-            ({ number }) =>
-              !isHiddenByScreenshotMode(seriesWith(sampleSeriesId(number))),
+            ({ number }) => !isHiddenAdult(seriesWith(sampleSeriesId(number))),
           )
           .map(({ number, reason }) => {
             const other = seriesWith(sampleSeriesId(number));
@@ -3013,7 +3009,7 @@ export function sampleBackend(
       if (
         book === undefined ||
         book.reading.state === "notStarted" ||
-        isHiddenByScreenshotMode(series)
+        isHiddenAdult(series)
       ) {
         return null;
       }
@@ -3026,7 +3022,7 @@ export function sampleBackend(
       };
     },
     bookSessions: (id) =>
-      isHiddenByScreenshotMode(bookWith(id).series)
+      isHiddenAdult(bookWith(id).series)
         ? null
         : {
             sessions: 1,
@@ -3048,8 +3044,14 @@ export function sampleBackend(
     },
     libraryAdultContent: () => adultContent,
     setLibraryAdultContent: (chosen) => {
+      const changed =
+        chosen.treatment !== adultContent.treatment ||
+        chosen.countsAgeRatings !== adultContent.countsAgeRatings;
       adultContent = chosen;
       events.emit("folder-count-visibility-changed", null);
+      if (changed) {
+        events.emit("library-changed", null);
+      }
       return null;
     },
     libraryView: () => view,
@@ -3122,7 +3124,7 @@ export function sampleBackend(
                 MISSING_FOLDER_SERIES.has(series.number)
               ? MISSING_FOLDER_ID
               : LIBRARY_FOLDER_ID;
-          return folder === id && (!hidesAdult() || !isAdult(series));
+          return folder === id && !isHiddenAdult(series);
         }),
       ),
     rescanLibraryFolder: (id, kept) =>
