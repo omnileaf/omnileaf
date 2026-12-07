@@ -1,3 +1,4 @@
+import { unitList } from "#lib/language/unit-list.ts";
 import type { FilterCondition } from "#lib/library/library-listing.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
@@ -15,10 +16,13 @@ export function narrowedLine(
   if (conditions.length === 0) {
     return undefined;
   }
-  const filters = new Intl.ListFormat(getLocale(), {
-    type: "unit",
-    style: "short",
-  }).format(conditions.map((condition) => ONLY[condition]()));
+  const filters = unitList().format(
+    conditions.map((condition, index) =>
+      index === 0
+        ? ONLY[condition]()
+        : ONLY[condition]().toLocaleLowerCase(getLocale()),
+    ),
+  );
   return text === ""
     ? m.search_narrowed({ filters })
     : m.search_narrowed_matching({ filters, text });

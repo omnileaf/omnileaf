@@ -12,9 +12,15 @@ test("names only the filter when no words are typed", () => {
   expect(narrowedLine(["finished"], "")).toBe("Finished only.");
 });
 
-test("names every typed filter in the order typed", () => {
+test("names every typed filter in the order typed, as one sentence", () => {
   expect(narrowedLine(["started", "unread"], "harbour")).toBe(
-    "Started only, Unread only, matching “harbour”.",
+    "Started only, unread only, matching “harbour”.",
+  );
+});
+
+test("lists three typed filters the way the app lists units", () => {
+  expect(narrowedLine(["finished", "started", "unread"], "")).toBe(
+    "Finished only, started only, unread only.",
   );
 });
 
