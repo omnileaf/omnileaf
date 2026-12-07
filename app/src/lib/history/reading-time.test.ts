@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
 
-import { readingTime } from "#lib/history/reading-time.ts";
+import {
+  readingTime,
+  wholeHoursAndMinutes,
+} from "#lib/history/reading-time.ts";
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -29,4 +32,10 @@ test("groups the digits of many hours", () => {
   const time = readingTime(1_234 * HOUR);
 
   expect(time).toBe("1,234 h");
+});
+
+test("splits a duration into whole hours and the whole minutes past them", () => {
+  const split = wholeHoursAndMinutes(HOUR + 29 * MINUTE + 40);
+
+  expect(split).toEqual({ hours: 1, minutes: 29 });
 });
