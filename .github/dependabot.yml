@@ -7,6 +7,9 @@ updates:
     groups:
       cargo:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: rustls
+        versions: [">= 0.23.48"]
     commit-message:
       prefix: build
       include: scope
