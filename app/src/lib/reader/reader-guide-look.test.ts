@@ -165,3 +165,28 @@ test("names Android's bottom L zone at its top, clear of the card", async () => 
   expect(bottom?.textContent.trim()).toBe("Next page");
   expect(bottom && getComputedStyle(bottom).alignItems).toBe("flex-start");
 });
+
+test("sets an Android phone's guide words 16px inside the card on both sides", async () => {
+  await openGuide("android", "lShape");
+  const box = card().getBoundingClientRect();
+  const words = page
+    .getByText(/^Left and top go back/)
+    .element()
+    .getBoundingClientRect();
+
+  expect([words.left - box.left, box.right - words.right]).toEqual([16, 16]);
+});
+
+test("sets an Android phone's guide title as title medium, tracked 0.15px", async () => {
+  await openGuide("android", "lShape");
+  const style = getComputedStyle(
+    page.getByText("Tap zones: L shape").element(),
+  );
+
+  expect([
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ]).toEqual(["16px", "24px", "500", "0.15px"]);
+});
