@@ -16,6 +16,13 @@ export interface SampleNumbering {
 const DISPLAYED_RANGES = 12;
 const FILED_CHAPTER_TITLE = /^Volume (?<volume>\d+) · Chapter (?<chapter>\d+)/u;
 const NUMBERED_TITLE = /^(?<marker>Volume|Chapter) (?<number>\d+)/u;
+const SPECIAL_TITLE = /^Special \d+/u;
+const SPECIAL: SampleNumbering = {
+  kind: "special",
+  numbers: null,
+  volume: null,
+  section: "specials",
+};
 const SECTION_OF_KIND = {
   volume: "volumes",
   chapter: "chapters",
@@ -42,6 +49,9 @@ export function numberingOf(title: string): SampleNumbering {
       volume: Number(filed.volume),
       section: "volumes",
     };
+  }
+  if (SPECIAL_TITLE.test(title)) {
+    return SPECIAL;
   }
   const groups = NUMBERED_TITLE.exec(title)?.groups;
   if (groups?.marker === undefined || groups.number === undefined) {

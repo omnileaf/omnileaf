@@ -8,7 +8,7 @@ import {
   sampleLibrary,
   volumes,
 } from "./sample-library.ts";
-import { TROUBLED_FOLDERS } from "./sample-states.ts";
+import { SAMPLE_FILE_CONTENT, TROUBLED_FOLDERS } from "./sample-states.ts";
 
 const SHELF_ORDER = [1, 4, 2, 7, 3, 5, 6, 8, 9, 10, 11, 12] as const;
 const ADULT_SERIES = new Set([7, 8]);
@@ -205,4 +205,6 @@ export const DESIGN_CONTENT: SampleContent = {
   recentSearches: ["harbour gate", "unread manga", "Author A"],
   linkedFolders: LINKED_FOLDERS,
   missingFolderSeries: MISSING_FOLDER_SERIES,
+  file: SAMPLE_FILE_CONTENT,
+  reportLog: null,
 };

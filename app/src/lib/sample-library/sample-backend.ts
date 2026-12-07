@@ -380,7 +380,9 @@ function shelfFor(
   const shelf = content.shelf(scenario.sixthVolume);
   const found =
     scenario.search === "harbour" ? withHarbourSearch(shelf) : shelf;
-  return scenario.details === "file" ? withFileDetails(found) : found;
+  return scenario.details === "file"
+    ? withFileDetails(found, content.file)
+    : found;
 }
 
 function libraryFor(
@@ -715,6 +717,10 @@ function coverOf(series: SampleSeries): string {
   return `covers/${String(series.number)}-${String(series.art)}`;
 }
 
+function seriesCoverOf(series: SampleSeries): string | null {
+  return series.books.length === 0 ? null : coverOf(series);
+}
+
 function bookCoverOf(series: SampleSeries, number: number): string {
   return `covers/${String(series.number)}-${String(series.art)}-${String(number)}`;
 }
@@ -925,7 +931,7 @@ export function sampleBackend(
   const fileDetails = (() => {
     const shown = library.find(({ number }) => number === FILE_SERIES_NUMBER);
     return scenario.details === "file" && shown !== undefined
-      ? fileDetailsFor(shown)
+      ? fileDetailsFor(shown, content.file)
       : undefined;
   })();
   if (fileDetails !== undefined) {
@@ -1370,7 +1376,7 @@ export function sampleBackend(
         series.books.map((book) => numberingOf(book.title)),
       ),
       unreadCount: unreadCountOf(series),
-      cover: coverOf(series),
+      cover: seriesCoverOf(series),
       language: languageOf(series),
       hasDownloads: SERIES_WITH_DOWNLOADS.has(series.number),
       isConnected: isConnected(series),
@@ -2737,7 +2743,7 @@ export function sampleBackend(
         bookmarkCount: booksOf(series).filter((book) => book.isBookmarked)
           .length,
         connection: connectionOf(series),
-        cover: coverOf(series),
+        cover: seriesCoverOf(series),
         folder: folderOf(series)?.name ?? content.libraryFolder.name,
         folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
@@ -3304,7 +3310,7 @@ export function sampleBackend(
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
       system: SAMPLE_SYSTEMS[scenario.platform],
-      log: SAMPLE_LOG,
+      log: [...(content.reportLog ?? SAMPLE_LOG)],
     }),
     copyProblemReport: () => null,
     sendProblemReport: () => ({
