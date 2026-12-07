@@ -1516,7 +1516,7 @@ test.describe(
       }
       await openBook(page);
 
-      const timeLeft = page.getByText(/left in this chapter/);
+      const timeLeft = page.getByText(/left in this book/);
 
       expect(await blurOf(timeLeft)).not.toBe(NO_BLUR);
       await expect(timeLeft).toHaveCSS(

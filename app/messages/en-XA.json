@@ -2722,21 +2722,30 @@
     {
       "declarations": [
         "input minutes",
+        "input scope",
         "local minutesPlural = minutes: plural",
         "local formattedMinutes = minutes: number"
       ],
-      "selectors": ["minutesPlural"],
+      "selectors": ["minutesPlural", "scope"],
       "match": {
-        "minutesPlural=one": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····················⟧",
-        "minutesPlural=other": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····················⟧"
+        "minutesPlural=one, scope=chapter": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····················⟧",
+        "minutesPlural=one, scope=*": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš ƀööķ···················⟧",
+        "minutesPlural=other, scope=chapter": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····················⟧",
+        "minutesPlural=other, scope=*": "⟦Áƀöûţ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš ƀööķ···················⟧"
       }
     }
   ],
   "reader_time_left_hours": [
     {
-      "declarations": ["input hours", "local formattedHours = hours: number"],
+      "declarations": [
+        "input hours",
+        "input scope",
+        "local formattedHours = hours: number"
+      ],
+      "selectors": ["scope"],
       "match": {
-        "*": "⟦Áƀöûţ {formattedHours} ĥ ļéƒţ íñ ţĥíš çĥáþţéŕ··················⟧"
+        "scope=chapter": "⟦Áƀöûţ {formattedHours} ĥ ļéƒţ íñ ţĥíš çĥáþţéŕ··················⟧",
+        "scope=*": "⟦Áƀöûţ {formattedHours} ĥ ļéƒţ íñ ţĥíš ƀööķ·················⟧"
       }
     }
   ],
@@ -2745,15 +2754,27 @@
       "declarations": [
         "input hours",
         "input minutes",
+        "input scope",
         "local formattedHours = hours: number",
         "local formattedMinutes = minutes: number"
       ],
+      "selectors": ["scope"],
       "match": {
-        "*": "⟦Áƀöûţ {formattedHours} ĥ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····························⟧"
+        "scope=chapter": "⟦Áƀöûţ {formattedHours} ĥ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····························⟧",
+        "scope=*": "⟦Áƀöûţ {formattedHours} ĥ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš ƀööķ··························⟧"
       }
     }
   ],
-  "reader_time_left_short": "⟦Ļéšš ţĥáñ á ɱíñûţé ļéƒţ íñ ţĥíš çĥáþţéŕ················⟧",
+  "reader_time_left_short": [
+    {
+      "declarations": ["input scope"],
+      "selectors": ["scope"],
+      "match": {
+        "scope=chapter": "⟦Ļéšš ţĥáñ á ɱíñûţé ļéƒţ íñ ţĥíš çĥáþţéŕ················⟧",
+        "scope=*": "⟦Ļéšš ţĥáñ á ɱíñûţé ļéƒţ íñ ţĥíš ƀööķ···············⟧"
+      }
+    }
+  ],
   "reader_blank_page": "⟦Þáĝé {page} öƒ {count}·········⟧",
   "reader_pages_title": "⟦Þáĝéš··⟧",
   "reader_page_turn": "⟦Þáĝé ţûŕñ····⟧",

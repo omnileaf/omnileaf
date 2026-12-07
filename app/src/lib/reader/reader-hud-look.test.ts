@@ -67,7 +67,7 @@ function pillOf(item: HTMLElement): HTMLElement {
 }
 
 function timeLeft(): HTMLElement {
-  const element = page.getByText(/left in this chapter/).element();
+  const element = page.getByText(/left in this book/).element();
   if (!(element instanceof HTMLElement)) {
     throw new Error("the reader drew no time left");
   }
@@ -216,7 +216,7 @@ test("drops Android's time left while the page previews show", async () => {
   await expect
     .element(page.getByRole("list", { name: "Nearby pages" }))
     .toBeInTheDocument();
-  expect(page.getByText(/left in this chapter/).elements()).toHaveLength(0);
+  expect(page.getByText(/left in this book/).elements()).toHaveLength(0);
 });
 
 test("keeps the time left under the page previews on the other platforms", async () => {
@@ -227,7 +227,7 @@ test("keeps the time left under the page previews on the other platforms", async
   await expect
     .element(page.getByRole("list", { name: "Nearby pages" }))
     .toBeInTheDocument();
-  expect(page.getByText(/left in this chapter/).elements()).toHaveLength(1);
+  expect(page.getByText(/left in this book/).elements()).toHaveLength(1);
 });
 
 function previews(): HTMLElement[] {

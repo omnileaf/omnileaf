@@ -2723,21 +2723,30 @@
     {
       "declarations": [
         "input minutes",
+        "input scope",
         "local minutesPlural = minutes: plural",
         "local formattedMinutes = minutes: number"
       ],
-      "selectors": ["minutesPlural"],
+      "selectors": ["minutesPlural", "scope"],
       "match": {
-        "minutesPlural=one": "About {formattedMinutes} min left in this chapter",
-        "minutesPlural=other": "About {formattedMinutes} min left in this chapter"
+        "minutesPlural=one, scope=chapter": "About {formattedMinutes} min left in this chapter",
+        "minutesPlural=one, scope=*": "About {formattedMinutes} min left in this book",
+        "minutesPlural=other, scope=chapter": "About {formattedMinutes} min left in this chapter",
+        "minutesPlural=other, scope=*": "About {formattedMinutes} min left in this book"
       }
     }
   ],
   "reader_time_left_hours": [
     {
-      "declarations": ["input hours", "local formattedHours = hours: number"],
+      "declarations": [
+        "input hours",
+        "input scope",
+        "local formattedHours = hours: number"
+      ],
+      "selectors": ["scope"],
       "match": {
-        "*": "About {formattedHours} h left in this chapter"
+        "scope=chapter": "About {formattedHours} h left in this chapter",
+        "scope=*": "About {formattedHours} h left in this book"
       }
     }
   ],
@@ -2746,15 +2755,27 @@
       "declarations": [
         "input hours",
         "input minutes",
+        "input scope",
         "local formattedHours = hours: number",
         "local formattedMinutes = minutes: number"
       ],
+      "selectors": ["scope"],
       "match": {
-        "*": "About {formattedHours} h {formattedMinutes} min left in this chapter"
+        "scope=chapter": "About {formattedHours} h {formattedMinutes} min left in this chapter",
+        "scope=*": "About {formattedHours} h {formattedMinutes} min left in this book"
       }
     }
   ],
-  "reader_time_left_short": "Less than a minute left in this chapter",
+  "reader_time_left_short": [
+    {
+      "declarations": ["input scope"],
+      "selectors": ["scope"],
+      "match": {
+        "scope=chapter": "Less than a minute left in this chapter",
+        "scope=*": "Less than a minute left in this book"
+      }
+    }
+  ],
   "reader_blank_page": "Page {page} of {count}",
   "reader_pages_title": "Pages",
   "reader_page_turn": "Page turn",
