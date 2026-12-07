@@ -75,10 +75,18 @@ export function standInOpenedBook(book: OpenedBook): OpenedBook {
   ): SeriesNeighbour | null =>
     beside === null
       ? null
-      : { ...beside, title: titled(position), cover: null };
+      : {
+          ...beside,
+          title: titled(position),
+          cover: null,
+          kind: null,
+          numbers: null,
+        };
   return {
     ...book,
     title: titled(book.position),
+    kind: null,
+    numbers: null,
     seriesTitle: standInLook(series).title,
     previous: neighbour(book.previous, book.position - 1),
     next: neighbour(book.next, book.position + 1),

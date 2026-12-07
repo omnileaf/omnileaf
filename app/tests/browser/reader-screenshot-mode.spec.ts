@@ -213,6 +213,70 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
   });
 });
 
+const REAL_NEXT_TITLE = "Volume 4 · The Real Next Volume";
+
+test.describe("Up next in Screenshot mode", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...BACKEND,
+      openBook: () => ({
+        ...readerBook(NOT_STARTED),
+        kind: "volume",
+        numbers: { first: 3, last: 3 },
+        next: {
+          ...NEXT_BOOK,
+          title: REAL_NEXT_TITLE,
+          kind: "volume",
+          numbers: { first: 4, last: 4 },
+        },
+      }),
+    },
+  });
+
+  test("names the next book the same way everywhere and shows no real volume number", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.screenshotMode",
+        JSON.stringify({ activity: { kind: "on" } }),
+      );
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("img", {
+        name: `Page ${String(PAGE_COUNT)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: /finished$/ }),
+    ).toBeVisible();
+    const card = page.locator("[id$='-next-title']");
+    const standIn = (await card.innerText()).trim();
+    await expect(
+      page.getByRole("link", { name: `Read ${standIn}`, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText(new RegExp(`again to start ${standIn}(, Esc .*)?$`))
+        .filter({ visible: true }),
+    ).toBeVisible();
+    const words = await wordsOnScreen(page);
+    expect(words).not.toMatch(/Volume|Chapter/);
+    expect(words).not.toContain(REAL_NEXT_TITLE);
+  });
+});
+
 test.describe(
   "the reader's problem screens in Screenshot mode",
   { tag: "@native" },
