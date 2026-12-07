@@ -393,17 +393,39 @@ test("ends an Android phone list row with Continue as a muted 40px icon button a
   });
 });
 
-test("names a cover tile by its title, then its books, unread and how much is read", async () => {
+test("names a cover tile by its title, then its language, books, unread and how much is read", async () => {
   await drawn("grid");
 
   await expect
     .element(
       page.getByRole("link", {
-        name: `${STARTED}, 4 books, 3 unread, 25% read`,
+        name: `${STARTED}, Japanese, 4 books, 3 unread, 25% read`,
         exact: true,
       }),
     )
     .toBeVisible();
+  await expect
+    .element(
+      page.getByRole("link", {
+        name: `${UNOPENED}, English, 5 books, 5 unread`,
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});
+
+test("leaves the language out of a cover tile's name when covers do not show it", async () => {
+  await render(SeriesCovers, {
+    series: await listed(),
+    isComplete: true,
+    coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
+    view: {
+      ...viewOf("grid"),
+      onCovers: { ...viewOf("grid").onCovers, showsLanguage: false },
+    },
+    usesStandIns: false,
+  });
+
   await expect
     .element(
       page.getByRole("link", {

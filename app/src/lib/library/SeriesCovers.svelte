@@ -423,6 +423,10 @@
     }
     return coverTileName({
       title,
+      language:
+        view.onCovers.showsLanguage && one.language !== null
+          ? one.language
+          : undefined,
       countLine: seriesCountLine(one, platform),
       unreadCount: view.onCovers.showsUnreadCount ? one.unreadCount : 0,
       readShare,
