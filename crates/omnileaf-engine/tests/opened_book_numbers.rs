@@ -171,3 +171,27 @@ async fn names_a_range_of_chapters_before_a_special_with_no_number() {
         ]
     );
 }
+
+#[tokio::test]
+async fn names_nothing_for_books_found_before_the_library_read_numbers() {
+    let shelf = Shelf::scan("opened-unplaced-numbers").await;
+    omnileaf_db::rusqlite::Connection::open(shelf.scanned.home.path().join("library.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE book SET kind = NULL, first_number = NULL, last_number = NULL,
+                number_source = NULL, volume_number = NULL, volume_source = NULL",
+            [],
+        )
+        .unwrap();
+
+    let opened = shelf.open("Sample Series 04 v03").await;
+
+    assert_eq!(
+        around(&opened),
+        [
+            json!([null, null]),
+            json!([null, null]),
+            json!([null, null])
+        ]
+    );
+}
