@@ -15,6 +15,9 @@ import {
   SMART_LABELS,
 } from "./filter-labels";
 import {
+  ADULT_LISTED,
+  type AdultSeen,
+  appliedFilter,
   readStateOf,
   selectedTags,
   type TagAliases,
@@ -40,10 +43,12 @@ const BOOKMARKED_LABELS = {
 } satisfies Record<Exclude<Inclusion, "any">, () => string>;
 
 export function chipsOf(
-  filter: LibraryFilter,
+  saved: LibraryFilter,
   tagName: NameOf,
   aliases?: TagAliases,
+  adult: AdultSeen = ADULT_LISTED,
 ): RemovableChip[] {
+  const filter = appliedFilter(saved, adult);
   const readState = readStateOf(filter);
   return [
     ...(readState === "any"

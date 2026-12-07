@@ -16,7 +16,11 @@
 
   import { chipsOf } from "./active-filters";
   import { AndroidPhone } from "./android-phone.svelte";
-  import type { TagAliases } from "./library-listing";
+  import {
+    ADULT_LISTED,
+    type AdultSeen,
+    type TagAliases,
+  } from "./library-listing";
 
   const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
   const ANDROID_CLEAR_ICON_SIZE = 20;
@@ -25,17 +29,19 @@
     filter,
     tagName,
     tagAliases,
+    adultSeen = ADULT_LISTED,
     onClear,
   }: {
     filter: LibraryFilter;
     tagName: NameOf;
     tagAliases?: TagAliases;
+    adultSeen?: AdultSeen;
     onClear: () => void;
   } = $props();
 
   const android = new AndroidPhone();
   const labels = $derived(
-    chipsOf(filter, tagName, tagAliases).map(({ label }) => label),
+    chipsOf(filter, tagName, tagAliases, adultSeen).map(({ label }) => label),
   );
   const body = $derived.by(() => {
     const [only] = labels;

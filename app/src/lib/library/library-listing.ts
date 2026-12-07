@@ -86,8 +86,29 @@ export function filteredBy(
   return { ...listing, filter: { ...listing.filter, [condition]: inclusion } };
 }
 
-export function withoutFilters(listing: LibraryListing): LibraryListing {
-  return { ...listing, filter: NEW_LIBRARY_LISTING.filter };
+export interface AdultSeen {
+  readonly leavesOutAdult: boolean;
+}
+
+export const ADULT_LISTED: AdultSeen = { leavesOutAdult: false };
+
+export function appliedFilter(
+  filter: LibraryFilter,
+  { leavesOutAdult }: AdultSeen,
+): LibraryFilter {
+  return leavesOutAdult ? { ...filter, adult: "any" } : filter;
+}
+
+export function withoutFilters(
+  listing: LibraryListing,
+  { leavesOutAdult }: AdultSeen = ADULT_LISTED,
+): LibraryListing {
+  return {
+    ...listing,
+    filter: leavesOutAdult
+      ? { ...NEW_LIBRARY_LISTING.filter, adult: listing.filter.adult }
+      : NEW_LIBRARY_LISTING.filter,
+  };
 }
 
 export type ChosenFrom = "formats" | "languages" | "smart";
@@ -160,7 +181,12 @@ function readFiltersOn(filter: LibraryFilter): number {
     .length;
 }
 
-export function filtersOn(filter: LibraryFilter, aliases?: TagAliases): number {
+export function filtersOn(
+  saved: LibraryFilter,
+  aliases?: TagAliases,
+  adult: AdultSeen = ADULT_LISTED,
+): number {
+  const filter = appliedFilter(saved, adult);
   const included = [filter.adult, filter.bookmarked].filter(
     (inclusion) => inclusion !== "any",
   ).length;

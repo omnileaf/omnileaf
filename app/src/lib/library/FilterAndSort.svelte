@@ -26,7 +26,12 @@
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
   import { GROUPED_GROUP_LOOK } from "./group-look";
-  import { filtersOn, NEW_LIBRARY_LISTING } from "./library-listing";
+  import {
+    ADULT_LISTED,
+    type AdultSeen,
+    filtersOn,
+    NEW_LIBRARY_LISTING,
+  } from "./library-listing";
   import OptionsPopover from "./OptionsPopover.svelte";
   import { type SheetScrollRules, scrollRulesOf } from "./sheet-scroll-rules";
   import { viewPanelLook } from "./view-panel";
@@ -37,6 +42,7 @@
   let {
     listing,
     choices,
+    adultSeen = ADULT_LISTED,
     tagName,
     matching,
     docks,
@@ -50,6 +56,7 @@
   }: {
     listing: LibraryListing;
     choices: LibraryFilterChoices;
+    adultSeen?: AdultSeen;
     tagName: NameOf;
     matching: number | undefined;
     docks: boolean;
@@ -81,7 +88,9 @@
   );
   let scrollRules = $state<SheetScrollRules>({ above: false, below: false });
   const bar = commandBarLook(platform);
-  const filtersCount = $derived(filtersOn(listing.filter, choices.tagAliases));
+  const filtersCount = $derived(
+    filtersOn(listing.filter, choices.tagAliases, adultSeen),
+  );
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
   const buttonLabel = $derived(
     filtersCount === 0

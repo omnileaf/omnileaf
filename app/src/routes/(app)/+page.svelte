@@ -89,6 +89,7 @@
   import { noteRemoval, seriesTargets } from "#lib/library/removal-notice.ts";
   import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import {
+    type AdultSeen,
     filtersOn,
     selectedTags,
     tagChoice,
@@ -629,6 +630,12 @@
   const chosenListing = $derived(
     listing.reading.kind === "read" ? listing.reading.value : undefined,
   );
+  const adultSeen = $derived<AdultSeen>({
+    leavesOutAdult:
+      screenshotMode.isOn ||
+      (adultContent.reading.kind === "read" &&
+        adultContent.reading.value.treatment === "hide"),
+  });
   const tagName = $derived.by(() => {
     if (!screenshotMode.isOn) {
       return OWN_NAME;
@@ -653,7 +660,7 @@
   const filtersCount = $derived(
     chosenListing === undefined
       ? 0
-      : filtersOn(chosenListing.filter, filterChoices.tagAliases),
+      : filtersOn(chosenListing.filter, filterChoices.tagAliases, adultSeen),
   );
   const isListingFiltered = $derived(filtersCount > 0);
   const emptyBesideTabs = $derived(
@@ -1292,7 +1299,10 @@
     }
     chooseListing({
       ...chosenListing,
-      filter: { ...withoutFilters(chosenListing).filter, tags: [tag] },
+      filter: {
+        ...withoutFilters(chosenListing, adultSeen).filter,
+        tags: [tag],
+      },
     });
     await navigateTo(resolve("/(app)"), { replace: true, state: {} });
   }
@@ -1461,8 +1471,9 @@
       filter={chosenListing.filter}
       {tagName}
       tagAliases={filterChoices.tagAliases}
+      {adultSeen}
       onClear={() => {
-        chooseListing(withoutFilters(chosenListing));
+        chooseListing(withoutFilters(chosenListing, adultSeen));
       }}
     />
   {/if}
@@ -1501,6 +1512,7 @@
       listing={chosenListing}
       {tagName}
       tagAliases={filterChoices.tagAliases}
+      {adultSeen}
       onChoose={chooseListing}
       onMore={() => {
         isCountWanted = true;
@@ -1641,6 +1653,7 @@
           docks={docksFilter}
           panelId={FILTER_PANEL_ID}
           choices={filterChoices}
+          {adultSeen}
           {tagName}
           listing={chosenListing}
           matching={seriesCount.count}
