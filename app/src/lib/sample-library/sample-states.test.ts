@@ -1,0 +1,203 @@
+import { expect, test } from "vitest";
+
+import type { LibraryFilter } from "#lib/ipc/bindings.ts";
+import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
+
+import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
+import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+
+const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
+const WHOLE_LIBRARY = 21;
+
+function backendFor(search = "") {
+  return sampleBackend(scenarioFrom(new URLSearchParams(search)), {
+    emit: () => undefined,
+  });
+}
+
+function harbourSearch() {
+  return { text: "harbour", filter: EVERYTHING };
+}
+
+async function chapterTitlesFound(backend: FakeBackend): Promise<string[]> {
+  const found = await backend.librarySearchChapters(harbourSearch(), null);
+  return found.hits.map(({ seriesTitle, title }) => `${seriesTitle}: ${title}`);
+}
+
+test("answers no wallpaper colours until asked for a swatch", async () => {
+  expect(await backendFor().wallpaperColours()).toBeNull();
+  expect(await backendFor("?wallpaper=sideways").wallpaperColours()).toBeNull();
+});
+
+test("answers a swatch for the light and dark theme when asked", async () => {
+  const swatch = await backendFor("?wallpaper=swatch").wallpaperColours();
+
+  expect(Object.keys(swatch?.light ?? {})).toHaveLength(18);
+  expect(Object.keys(swatch?.dark ?? {})).toHaveLength(18);
+  expect(swatch?.light.surface).toBeGreaterThan(swatch?.dark.surface ?? 0);
+  expect(swatch?.light.primary).not.toBe(swatch?.dark.primary);
+});
+
+test("lets the phone's clock follow the language until asked for another", async () => {
+  expect(await backendFor().systemClock()).toBe("followsLanguage");
+  expect(await backendFor("?clock=sideways").systemClock()).toBe(
+    "followsLanguage",
+  );
+});
+
+test("answers a 24-hour or a 12-hour phone clock when asked", async () => {
+  expect(await backendFor("?clock=24h").systemClock()).toBe("twentyFourHour");
+  expect(await backendFor("?clock=12h").systemClock()).toBe("twelveHour");
+});
+
+test("links one healthy folder and no scans until asked for folders in trouble", async () => {
+  const backend = backendFor();
+
+  const { folders } = await backend.libraryFolders(null);
+
+  expect(folders.map(({ name }) => name)).toEqual([
+    "Omnileaf",
+    "Sample Comics",
+  ]);
+  expect(await backend.libraryFolderScans()).toEqual([]);
+});
+
+test("links a folder that looks empty and starts adding one still being counted when asked", async () => {
+  const backend = backendFor("?folders=trouble");
+
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name, kind }) => [name, kind])).toEqual([
+    ["Omnileaf", "home"],
+    ["Sample Comics", "linked"],
+    ["Sample Archive", "linked"],
+  ]);
+  expect(folders[2]?.isAvailable).toBe(false);
+  expect(scans).toHaveLength(2);
+  expect(scans[0]?.task).toMatchObject({
+    kind: "rescanning",
+    folder: folders[2]?.id,
+    step: { kind: "finished", result: { outcome: { kind: "foundEmpty" } } },
+  });
+  expect(scans[1]?.task).toMatchObject({
+    kind: "adding",
+    beingAdded: { name: "Sample Weekly", location: "/media/Sample Weekly" },
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+});
+
+test("holds the library as it is while searching for harbour finds nothing of its own", async () => {
+  const backend = backendFor();
+
+  expect(await backend.librarySeriesCount(EVERYTHING)).toBe(WHOLE_LIBRARY);
+  expect(await backend.librarySearchCount(harbourSearch())).toBe(0);
+  expect(await chapterTitlesFound(backend)).toEqual([
+    expect.stringMatching(/Arrival at the Harbour Gate$/u),
+    "Sample Series 11: Chapter 147 · Fog over the Harbour",
+    "Sample Series 11: Chapter 148 · The Harbour Gate at Night",
+  ]);
+});
+
+test("finds three series and two chapter titles for harbour when asked", async () => {
+  const backend = backendFor("?search=harbour");
+
+  const series = await backend.librarySearch(null, harbourSearch());
+
+  expect(series.series.map(({ title }) => title)).toEqual([
+    "Sample Series 01",
+    LONG_TITLE,
+    "The Harbour Letters",
+  ]);
+  expect(await backend.librarySearchCount(harbourSearch())).toBe(3);
+  expect(await chapterTitlesFound(backend)).toEqual([
+    "Sample Series 04: Volume 3 · The Harbour Gate at Night",
+    "Sample Series 02: Volume 4 · Salt and Harbour Lights",
+  ]);
+});
+
+test("still finds three series for harbour with Series 04's details from its file", async () => {
+  const backend = backendFor("?search=harbour&details=file");
+
+  expect(await backend.librarySearchCount(harbourSearch())).toBe(3);
+});
+
+test("gives The Harbour Letters three books", async () => {
+  const backend = backendFor("?search=harbour");
+  const found = await backend.librarySearch(null, harbourSearch());
+  const letters = found.series.find(
+    ({ title }) => title === "The Harbour Letters",
+  );
+
+  expect(letters?.bookCount).toBe(3);
+  expect(await backend.librarySeriesCount(EVERYTHING)).toBe(WHOLE_LIBRARY + 1);
+});
+
+test("keeps Series 04's details as the folder gives them until asked for a file's", async () => {
+  const backend = backendFor();
+
+  const details = await backend.seriesDetails(sampleSeriesId(4));
+
+  expect(details.title).toEqual({
+    fromFile: "Sample Series 04",
+    source: "folderName",
+    edited: null,
+  });
+  expect(details.tags.edited).toBeNull();
+  expect(details.summary.edited).toBeNull();
+});
+
+test("answers Series 04's details from its file, with two people, an added tag and an edited summary when asked", async () => {
+  const backend = backendFor("?details=file");
+
+  const details = await backend.seriesDetails(sampleSeriesId(4));
+
+  expect(details.title).toMatchObject({
+    fromFile: "Sample Series 04 (2019 edition)",
+    edited: "Sample Series 04",
+  });
+  expect(details.people).toEqual({
+    fromFile: [
+      { name: "Author A", role: "story" },
+      { name: "Author C", role: "art" },
+    ],
+    edited: null,
+  });
+  expect(details.tags.fromFile).toEqual(["Seinen", "Sea"]);
+  expect(details.tags.edited).toEqual(["Seinen", "Sea", "Slice of life"]);
+  expect(details.summary.edited).not.toBeNull();
+  expect(details.summary.fromFile).not.toBe(details.summary.edited);
+});
+
+test("leaves the other series' details alone when asked for a file's", async () => {
+  const backend = backendFor("?details=file");
+
+  const details = await backend.seriesDetails(sampleSeriesId(1));
+
+  expect(details.title.edited).toBeNull();
+  expect(details.tags.edited).toBeNull();
+});
+
+test("hides the series of a folder found empty and lists the folder as missing, as the engine does", async () => {
+  const before = backendFor();
+  const backend = backendFor("?folders=trouble");
+
+  const missing = await backend.missingLibraryFolders();
+
+  expect(await before.missingLibraryFolders()).toEqual([]);
+  expect(missing).toMatchObject([
+    {
+      folder: { name: "Sample Archive", isAvailable: false },
+      problem: { kind: "missing" },
+      hiddenSeries: 2,
+      isShownAnyway: false,
+    },
+  ]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(2);
+  expect(await backend.librarySeriesCount(EVERYTHING)).toBe(WHOLE_LIBRARY - 2);
+  expect(await backend.seriesMissingFolder(sampleSeriesId(8))).toMatchObject({
+    folder: { name: "Sample Archive" },
+  });
+  expect(await backend.seriesMissingFolder(sampleSeriesId(1))).toBeNull();
+});
