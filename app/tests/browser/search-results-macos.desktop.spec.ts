@@ -22,6 +22,7 @@ const CHAPTER_HITS = Array.from({ length: 8 }, (_, index) => ({
   matchedIn: "fileName",
   file: { kind: "present" },
   cover: null,
+  isAdult: false,
 })) as never[];
 
 testOnlyInItsWebview("macos");

@@ -18,6 +18,7 @@ const AWAY: ChapterHit = {
   matchedIn: "fileName",
   file: { kind: "notConnected" },
   cover: null,
+  isAdult: false,
 };
 
 const THERE: ChapterHit = {
@@ -51,6 +52,7 @@ async function renderHits(
     words: "harbour",
     coverUrl: () => "",
     usesStandIns: false,
+    adultTreatment: "show",
   });
 }
 

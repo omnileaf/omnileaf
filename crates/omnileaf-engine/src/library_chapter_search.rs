@@ -2,7 +2,7 @@ use omnileaf_db::catalog::{self, Cursor, Page};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
-use crate::{BookFileState, BookId, CoverPath, SeriesId, ipc_brand::branded_string};
+use crate::{AdultContent, BookFileState, BookId, CoverPath, SeriesId, ipc_brand::branded_string};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +22,7 @@ pub struct ChapterHit {
     pub matched_in: ChapterTitleSource,
     pub file: BookFileState,
     pub cover: Option<CoverPath>,
+    pub is_adult: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -45,8 +46,8 @@ impl From<catalog::ChapterTitleSource> for ChapterTitleSource {
     }
 }
 
-impl From<catalog::ChapterHit> for ChapterHit {
-    fn from(hit: catalog::ChapterHit) -> Self {
+impl ChapterHit {
+    fn new(hit: catalog::ChapterHit, adult: AdultContent) -> Self {
         Self {
             series: SeriesId(hit.series),
             series_title: hit.series_title,
@@ -56,14 +57,23 @@ impl From<catalog::ChapterHit> for ChapterHit {
             matched_in: hit.matched_in.into(),
             file: BookFileState::of_connection(hit.is_connected),
             cover: hit.cover.map(CoverPath),
+            is_adult: adult.counts_as_adult(hit.is_rated_adult, hit.is_marked_adult),
         }
     }
 }
 
 impl ChapterHitPage {
-    pub(crate) fn new(page: Page<catalog::ChapterHit>, count: Option<u32>) -> Self {
+    pub(crate) fn new(
+        page: Page<catalog::ChapterHit>,
+        count: Option<u32>,
+        adult: AdultContent,
+    ) -> Self {
         Self {
-            hits: page.items.into_iter().map(ChapterHit::from).collect(),
+            hits: page
+                .items
+                .into_iter()
+                .map(|hit| ChapterHit::new(hit, adult))
+                .collect(),
             next: page.next.map(ChapterCursor),
             count,
         }
@@ -101,6 +111,7 @@ impl Type for ChapterCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::AdultTreatment;
 
     fn stored_series() -> omnileaf_sync_proto::SeriesId {
         omnileaf_sync_proto::SeriesId::local("Sample Series 01").unwrap()
@@ -126,6 +137,15 @@ mod tests {
             matched_in: catalog::ChapterTitleSource::ComicInfo,
             is_connected: true,
             cover: None,
+            is_rated_adult: false,
+            is_marked_adult: false,
+        }
+    }
+
+    fn counting_age_ratings(counts_age_ratings: bool) -> AdultContent {
+        AdultContent {
+            treatment: AdultTreatment::Blur,
+            counts_age_ratings,
         }
     }
 
@@ -133,7 +153,7 @@ mod tests {
     fn hands_a_hit_over_with_its_ids_position_and_the_title_it_matched_in() {
         let stored = stored_hit();
 
-        let hit = ChapterHit::from(stored);
+        let hit = ChapterHit::new(stored, counting_age_ratings(true));
 
         assert_eq!(
             hit,
@@ -146,6 +166,7 @@ mod tests {
                 matched_in: ChapterTitleSource::ComicInfo,
                 file: BookFileState::Present,
                 cover: None,
+                is_adult: false,
             }
         );
     }
@@ -157,8 +178,29 @@ mod tests {
             ..stored_hit()
         };
 
-        let json = serde_json::to_value(ChapterHit::from(stored)).unwrap();
+        let json =
+            serde_json::to_value(ChapterHit::new(stored, counting_age_ratings(true))).unwrap();
 
         assert_eq!(json["file"], serde_json::json!({ "kind": "notConnected" }));
+    }
+
+    #[test]
+    fn counts_a_hit_s_series_as_18_plus_when_marked_or_rated_and_ratings_count() {
+        let rated = catalog::ChapterHit {
+            is_rated_adult: true,
+            ..stored_hit()
+        };
+        let marked = catalog::ChapterHit {
+            is_marked_adult: true,
+            ..stored_hit()
+        };
+
+        let counted = [
+            ChapterHit::new(rated.clone(), counting_age_ratings(true)).is_adult,
+            ChapterHit::new(rated, counting_age_ratings(false)).is_adult,
+            ChapterHit::new(marked, counting_age_ratings(false)).is_adult,
+        ];
+
+        assert_eq!(counted, [true, false, true]);
     }
 }

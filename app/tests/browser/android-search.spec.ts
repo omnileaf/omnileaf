@@ -31,6 +31,7 @@ const CHAPTER_HITS = [1, 2].map((position) => ({
   matchedIn: "fileName" as const,
   file: { kind: "present" as const },
   cover: CATALOG[0]?.cover ?? null,
+  isAdult: false,
 }));
 
 test.use({

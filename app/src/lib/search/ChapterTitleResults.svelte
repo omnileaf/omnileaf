@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import type { ChapterHit } from "#lib/ipc/bindings.ts";
+  import type { AdultTreatment, ChapterHit } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -29,6 +29,7 @@
     words,
     coverUrl,
     usesStandIns,
+    adultTreatment,
   }: {
     hits: readonly ChapterHit[];
     isComplete: boolean;
@@ -38,6 +39,7 @@
     words: string;
     coverUrl: CoverUrl;
     usesStandIns: boolean;
+    adultTreatment: AdultTreatment;
   } = $props();
 
   const android = new AndroidPhone();
@@ -67,6 +69,7 @@
         cover: hit.cover,
       }).cover}
       {coverUrl}
+      isBlurred={adultTreatment === "blur" && hit.isAdult}
       class={[look.cover, away?.cover]}
     />
   {/if}

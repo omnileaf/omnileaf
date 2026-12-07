@@ -38,6 +38,8 @@ pub struct ChapterHit {
     pub matched_in: ChapterTitleSource,
     pub is_connected: bool,
     pub cover: Option<Cover>,
+    pub is_rated_adult: bool,
+    pub is_marked_adult: bool,
 }
 
 macro_rules! candidate_tables {
@@ -76,6 +78,8 @@ const HITS_AMONG: &str = concat!(
     "SELECT book_title_search.id, book.id AS book, series.id AS series,
         series.title AS series_title, book_title_search.kind = 'comic_info' AS is_comic_info,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
+        series.marked_adult = 1 AS is_marked_adult,
         book_title_search.title,
         book_title_search.kind = 'file_name' AND EXISTS (
             SELECT 1 FROM book_title_search AS comic_info
@@ -202,6 +206,8 @@ struct HitAwaitingPosition {
     title: String,
     matched_in: ChapterTitleSource,
     cover: Option<Cover>,
+    is_rated_adult: bool,
+    is_marked_adult: bool,
 }
 
 impl HitAwaitingPosition {
@@ -215,6 +221,8 @@ impl HitAwaitingPosition {
             matched_in: self.matched_in,
             is_connected: true,
             cover: self.cover,
+            is_rated_adult: self.is_rated_adult,
+            is_marked_adult: self.is_marked_adult,
         }
     }
 }
@@ -353,6 +361,8 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
             ChapterTitleSource::FileName
         },
         cover: stored_cover(row)?,
+        is_rated_adult: row.get("is_rated_adult")?,
+        is_marked_adult: row.get("is_marked_adult")?,
     }))
 }
 

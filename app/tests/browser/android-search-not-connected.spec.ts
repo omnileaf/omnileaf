@@ -48,6 +48,7 @@ const CHAPTER_HITS = [
     title: "The Harbour Gate at Night",
     matchedIn: "fileName" as const,
     cover: null,
+    isAdult: false,
     file: { kind: "present" as const },
   },
   {
@@ -58,6 +59,7 @@ const CHAPTER_HITS = [
     title: AWAY_CHAPTER,
     matchedIn: "fileName" as const,
     cover: null,
+    isAdult: false,
     file: { kind: "notConnected" as const },
   },
 ];

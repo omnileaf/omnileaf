@@ -3360,6 +3360,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         matchedIn: "fileName",
         file: { kind: "present" },
         cover: "covers/19-4",
+        isAdult: false,
       },
       {
         series: sampleSeriesId(11),
@@ -3370,6 +3371,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         matchedIn: "fileName",
         file: { kind: "present" },
         cover: "covers/11-1",
+        isAdult: false,
       },
     ],
     next: null,
