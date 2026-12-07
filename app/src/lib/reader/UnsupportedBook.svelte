@@ -147,13 +147,7 @@
       >
         {m.reader_unsupported_title()}
       </ProblemHeading>
-      <p
-        class={[
-          "wrap-anywhere",
-          look.text.lead,
-          PROBLEM_TEXT[layout],
-        ]}
-      >
+      <p class={["wrap-anywhere", look.text.lead, PROBLEM_TEXT[layout]]}>
         {body}
       </p>
       <Card class={["flex flex-col gap-md py-lg", look.card]}>

@@ -670,9 +670,9 @@ test("sets a missing book's words in Android's body type with its letter spacing
   await onAndroid();
   const screen = await bookProblem("missing");
 
-  expect(typeOf(screen.getByText(/^It may have been removed/).element())).toEqual(
-    BODY_MEDIUM,
-  );
+  expect(
+    typeOf(screen.getByText(/^It may have been removed/).element()),
+  ).toEqual(BODY_MEDIUM);
 });
 
 test("fills an unsupported file's card with the highest surface container and no outline", async () => {

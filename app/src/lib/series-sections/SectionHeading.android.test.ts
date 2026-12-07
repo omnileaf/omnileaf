@@ -37,7 +37,9 @@ async function findButtonWhile(isFinding: boolean): Promise<string> {
 test("lights Find a book in the accent ink while a book is being found", async () => {
   const colour = await findButtonWhile(true);
 
-  expect(colour).toBe(resolvedColour("--native-color-on-button-plain", "color"));
+  expect(colour).toBe(
+    resolvedColour("--native-color-on-button-plain", "color"),
+  );
 });
 
 test("keeps Find a book in the muted ink while no book is being found", async () => {
