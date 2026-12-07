@@ -15,6 +15,7 @@ import {
   type LibrarySortBy,
   type LibraryView,
   type Platform,
+  type ReadTo,
   type RemovalFailure,
   type SeriesBook,
   type SeriesConnection,
@@ -57,9 +58,15 @@ import {
   type SampleReading,
   type SampleSeries,
   sampleBookId,
-  sampleLibrary,
   sampleSeriesId,
 } from "./sample-library.ts";
+import {
+  CONTENT_KINDS,
+  type ContentKind,
+  type HistoryPlace,
+  type SampleContent,
+  contentFor,
+} from "./sample-content.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
   CLOCK_KINDS,
@@ -74,7 +81,6 @@ import {
   type SearchKind,
   SYSTEM_CLOCKS,
   EMPTIED_FOLDER_SERIES,
-  TROUBLED_FOLDERS,
   WALLPAPER_KINDS,
   type WallpaperKind,
   FILE_SERIES_NUMBER,
@@ -106,6 +112,7 @@ export interface SampleScenario {
   readonly folders: FolderKind;
   readonly search: SearchKind;
   readonly details: DetailKind;
+  readonly content: ContentKind;
 }
 
 export interface SampleEvents {
@@ -322,6 +329,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     folders: oneOf(FOLDER_KINDS, search.get("folders"), "healthy"),
     search: oneOf(SEARCH_KINDS, search.get("search"), "none"),
     details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
+    content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
   };
 }
 
@@ -347,8 +355,6 @@ const HOME_FOLDER_LOCATIONS = {
 } as const satisfies Record<Platform, string>;
 const ANDROID_PICKED_HOME = "Internal storage › Folder";
 const SAMPLE_FOLDERS_HOLDING_BOOKS = 1;
-const LIBRARY_FOLDER_NAME = "Sample Comics";
-const LIBRARY_FOLDER_LOCATION = "/media/Sample Comics";
 const LIBRARY_GROUP_ID = "5a4d1e00-0000-4000-8003-000000000000";
 const WRITER_GROUP_ID = "5a4d1e00-0000-4000-8003-000000000001";
 const WRITER_GROUP_FOLDER = "Author A";
@@ -366,18 +372,24 @@ const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
 
-function shelfFor(scenario: SampleScenario): SampleSeries[] {
-  const shelf = sampleLibrary(scenario.sixthVolume);
+function shelfFor(
+  scenario: SampleScenario,
+  content: SampleContent,
+): SampleSeries[] {
+  const shelf = content.shelf(scenario.sixthVolume);
   const found =
     scenario.search === "harbour" ? withHarbourSearch(shelf) : shelf;
   return scenario.details === "file" ? withFileDetails(found) : found;
 }
 
-function libraryFor(scenario: SampleScenario): SampleSeries[] {
+function libraryFor(
+  scenario: SampleScenario,
+  content: SampleContent,
+): SampleSeries[] {
   if (scenario.library === "empty") {
     return [];
   }
-  const shelf = shelfFor(scenario);
+  const shelf = shelfFor(scenario, content);
   if (scenario.library !== "thousands") {
     return shelf;
   }
@@ -528,7 +540,6 @@ interface SampleCategory {
 
 const SAMPLE_LANGUAGES = ["ja", "ja", "en", "fr", "ja", "en", "de"] as const;
 const SERIES_WITH_DOWNLOADS = new Set([1, 4, 6, 15]);
-const ADULT_SERIES = new Set([13, 17]);
 
 function pagesLeftIn(series: SampleSeries): number {
   return series.books.reduce((pages, book) => {
@@ -802,7 +813,8 @@ export function sampleBackend(
   scenario: SampleScenario,
   events: SampleEvents,
 ): FakeBackend {
-  const library: SampleSeries[] = libraryFor(scenario);
+  const content = contentFor(scenario.content);
+  const library: SampleSeries[] = libraryFor(scenario, content);
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
     sort: { by: "dateAdded", direction: "descending" },
@@ -810,7 +822,9 @@ export function sampleBackend(
   let view: LibraryView = defaultLibraryView(scenario.platform);
   let isFullScreen = false;
   let hasFinishedFirstLaunch = scenario.launch === "returning";
-  let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
+  let homeLocation: string =
+    content.homeLocations[scenario.platform] ??
+    HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
@@ -830,7 +844,7 @@ export function sampleBackend(
   const removedBooks = new Map<string, RemovedBook>();
 
   function troubledFolder() {
-    const { id, name, location } = TROUBLED_FOLDERS.empty;
+    const { id, name, location } = content.troubledFolders.empty;
     return { id, kind: "linked" as const, name, location, isAvailable: false };
   }
 
@@ -838,7 +852,7 @@ export function sampleBackend(
     if (scenario.folders !== "trouble" || library.length === 0) {
       return undefined;
     }
-    const { empty, counting } = TROUBLED_FOLDERS;
+    const { empty, counting } = content.troubledFolders;
     return scans
       .rescan(empty.id, "untilForgotten", () =>
         Promise.resolve({
@@ -1143,13 +1157,17 @@ export function sampleBackend(
 
   function categoryHolds(category: string): (series: SampleSeries) => boolean {
     const rule = SAMPLE_CATEGORIES.find(({ id }) => id === category)?.holds;
+    const members = content.categories.get(category);
     return (series) => {
       const changes = categoryChanges.get(category);
       if (changes?.removed.has(series.number) === true) {
         return false;
       }
       return (
-        changes?.added.has(series.number) === true || rule?.(series) === true
+        changes?.added.has(series.number) === true ||
+        (members === undefined
+          ? rule?.(series) === true
+          : members.has(series.number))
       );
     };
   }
@@ -1158,12 +1176,15 @@ export function sampleBackend(
     series.books.some(
       (_, index) => (bookmarks.get(bookIdIn(series, index))?.size ?? 0) > 0,
     );
-  let adultContent: AdultContent = NEW_ADULT_CONTENT;
+  let adultContent: AdultContent = {
+    ...NEW_ADULT_CONTENT,
+    treatment: content.adultTreatment,
+  };
   let libraryTabs: Parameters<FakeBackend["setLibraryTabs"]>[0] = [
     ...NEW_LIBRARY_TABS,
   ];
   const isAdultNumbered = (series: number): boolean =>
-    (adultContent.countsAgeRatings && ADULT_SERIES.has(series)) ||
+    (adultContent.countsAgeRatings && content.adultSeries.has(series)) ||
     detailEdits.get(series)?.isMarkedAdult === true;
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
@@ -1642,33 +1663,45 @@ export function sampleBackend(
     return index === -1 ? null : wireBook(series, index);
   }
 
+  function historyEntryOf(
+    series: SampleSeries,
+    index: number,
+    seriesTitle: string,
+    readTo: ReadTo,
+  ) {
+    const book = series.books[index];
+    return book === undefined
+      ? []
+      : [
+          {
+            book: bookIdIn(series, index),
+            bookTitle: book.title,
+            series: sampleSeriesId(series.number),
+            seriesTitle,
+            position: index + 1,
+            cover: bookCoverOf(series, slotOf(series, index)),
+            startedAtMs: addedAt(series),
+            utcOffsetMinutes: 0,
+            readSeconds: SESSION_SECONDS,
+            readTo,
+            reading: wireReading(book.reading),
+            day: {
+              day: Math.floor(addedAt(series) / DAY_MS),
+              readSeconds: SESSION_SECONDS,
+            },
+          },
+        ];
+  }
+
   function historyEntries() {
     return shownLibrary().flatMap((series) =>
       series.books.flatMap((book, index) =>
         book.reading.state === "started"
-          ? [
-              {
-                book: bookIdIn(series, index),
-                bookTitle: book.title,
-                series: sampleSeriesId(series.number),
-                seriesTitle: titleOf(series),
-                position: index + 1,
-                cover: bookCoverOf(series, slotOf(series, index)),
-                startedAtMs: addedAt(series),
-                utcOffsetMinutes: 0,
-                readSeconds: SESSION_SECONDS,
-                readTo: {
-                  state: "page" as const,
-                  page: book.reading.page,
-                  pageCount: book.pageCount,
-                },
-                reading: wireReading(book.reading),
-                day: {
-                  day: Math.floor(addedAt(series) / DAY_MS),
-                  readSeconds: SESSION_SECONDS,
-                },
-              },
-            ]
+          ? historyEntryOf(series, index, titleOf(series), {
+              state: "page",
+              page: book.reading.page,
+              pageCount: book.pageCount,
+            })
           : [],
       ),
     );
@@ -1686,41 +1719,43 @@ export function sampleBackend(
 
   function lastFinished(series: SampleSeries) {
     const index = series.books.findLastIndex((book) => isRead(book));
-    const book = series.books[index];
-    if (book === undefined) {
+    return historyEntryOf(series, index, series.title, { state: "end" });
+  }
+
+  function designedHistory({ series: number, book, isFinished }: HistoryPlace) {
+    const series = library.find((one) => one.number === number);
+    const reading = series?.books[book]?.reading;
+    if (series === undefined) {
       return [];
     }
-    return [
-      {
-        book: bookIdIn(series, index),
-        bookTitle: book.title,
-        series: sampleSeriesId(series.number),
-        seriesTitle: series.title,
-        position: index + 1,
-        cover: bookCoverOf(series, slotOf(series, index)),
-        startedAtMs: addedAt(series),
-        utcOffsetMinutes: 0,
-        readSeconds: SESSION_SECONDS,
-        readTo: { state: "end" as const },
-        reading: wireReading(book.reading),
-        day: {
-          day: Math.floor(addedAt(series) / DAY_MS),
-          readSeconds: SESSION_SECONDS,
-        },
-      },
-    ];
+    return historyEntryOf(
+      series,
+      book,
+      titleOf(series),
+      isFinished || reading?.state !== "started"
+        ? { state: "end" }
+        : {
+            state: "page",
+            page: reading.page,
+            pageCount: series.books[book]?.pageCount ?? 0,
+          },
+    );
   }
 
   function booksRead(matching: string) {
     const now = Date.now();
     const typed = matching.trim().toLocaleLowerCase();
     const started = new Set(historyEntries().map(({ series }) => series));
-    return [
-      ...historyEntries(),
-      ...shownLibrary()
-        .filter((series) => !started.has(sampleSeriesId(series.number)))
-        .flatMap(lastFinished),
-    ]
+    const read =
+      content.history === null
+        ? [
+            ...historyEntries(),
+            ...shownLibrary()
+              .filter((series) => !started.has(sampleSeriesId(series.number)))
+              .flatMap(lastFinished),
+          ]
+        : content.history.flatMap(designedHistory);
+    return read
       .map((entry, rank) => {
         const startedAtMs = now - hoursAgoRead(rank) * HOUR_MS;
         const utcOffsetMinutes = -new Date(startedAtMs).getTimezoneOffset();
@@ -1786,7 +1821,7 @@ export function sampleBackend(
       const skipped =
         scenario.skipped === "types"
           ? {
-              name: LIBRARY_FOLDER_NAME,
+              name: content.libraryFolder.name,
               series: 0,
               books: 0,
               unreadableBooks: 0,
@@ -1803,7 +1838,7 @@ export function sampleBackend(
       events.emit("library-changed", null);
       return scans.add(kept, () =>
         Promise.resolve({
-          name: LIBRARY_FOLDER_NAME,
+          name: content.libraryFolder.name,
           unreadableBooks: 0,
           unsupportedBooks: 0,
           unreadableFolders: 0,
@@ -1887,8 +1922,8 @@ export function sampleBackend(
               {
                 id: LIBRARY_FOLDER_ID,
                 kind: "linked" as const,
-                name: LIBRARY_FOLDER_NAME,
-                location: LIBRARY_FOLDER_LOCATION,
+                name: content.libraryFolder.name,
+                location: content.libraryFolder.location,
                 isAvailable: true,
               },
               ...(scenario.missing === "none"
@@ -1936,7 +1971,7 @@ export function sampleBackend(
     bookMissingFolder: (id) => missingFolderHolding(locateBook(id)?.series),
     libraryHiddenSeriesCount: hiddenSeries,
     showMissingLibraryFolder: (id, isShown) => {
-      if (id === TROUBLED_FOLDERS.empty.id) {
+      if (id === content.troubledFolders.empty.id) {
         emptiedFolder.isShownAnyway = isShown;
       } else {
         missingFolder.isShownAnyway = isShown;
@@ -1954,10 +1989,10 @@ export function sampleBackend(
       return scenario.signIn;
     },
     relocateLibraryFolder: (id) => {
-      if (id === TROUBLED_FOLDERS.empty.id) {
+      if (id === content.troubledFolders.empty.id) {
         return {
           id,
-          name: TROUBLED_FOLDERS.empty.name,
+          name: content.troubledFolders.empty.name,
           outcome: { kind: "foundEmpty" },
         };
       }
@@ -2072,7 +2107,7 @@ export function sampleBackend(
         year: { fromFile: yearOf(series), source: "files" },
         language: languageNamed(series),
         isMarkedAdult: edits?.isMarkedAdult ?? false,
-        isRatedAdult: ADULT_SERIES.has(series.number),
+        isRatedAdult: content.adultSeries.has(series.number),
       };
     },
     editSeriesDetails: async (id, edits) => {
@@ -2474,7 +2509,7 @@ export function sampleBackend(
       const groups = FOLDER_GROUPS.map(({ id, path }) => ({
         id,
         folder: LIBRARY_FOLDER_ID,
-        folderName: LIBRARY_FOLDER_NAME,
+        folderName: content.libraryFolder.name,
         path: [...path],
         seriesCount: seriesInGroup(id).length,
       })).filter(({ seriesCount }) => seriesCount > 0);
@@ -2654,7 +2689,7 @@ export function sampleBackend(
           .length,
         connection: connectionOf(series),
         cover: coverOf(series),
-        folder: LIBRARY_FOLDER_NAME,
+        folder: content.libraryFolder.name,
         folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
@@ -3119,7 +3154,7 @@ export function sampleBackend(
       bookCount(
         library.filter((series) => {
           const folder = isEmptied(series)
-            ? TROUBLED_FOLDERS.empty.id
+            ? content.troubledFolders.empty.id
             : scenario.missing !== "none" &&
                 MISSING_FOLDER_SERIES.has(series.number)
               ? MISSING_FOLDER_ID
@@ -3134,7 +3169,7 @@ export function sampleBackend(
           name:
             id === MISSING_FOLDER_ID && scenario.missing !== "none"
               ? MISSING_FOLDERS[scenario.missing].name
-              : LIBRARY_FOLDER_NAME,
+              : content.libraryFolder.name,
           outcome: {
             kind: "rescanned",
             added: 0,
