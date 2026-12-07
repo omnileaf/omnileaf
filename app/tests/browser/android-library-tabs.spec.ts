@@ -26,6 +26,8 @@ const CATEGORIES = [
   { id: "manga", name: "Manga" },
 ] satisfies Awaited<ReturnType<FakeBackend["libraryCategories"]>>;
 const DRAG_STEPS = 8;
+const MATERIAL_LEVEL_FOUR =
+  "rgba(0, 0, 0, 0.3) 0px 2px 3px 0px, rgba(0, 0, 0, 0.15) 0px 6px 10px 4px";
 const PART_OF_A_ROW = 20;
 const INSIDE_THE_ROW = 2;
 const SHORT_OF_HALF = 3;
@@ -184,7 +186,9 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20);
 
     await expect(row).toHaveCSS("translate", "0px -6px");
-    await expect(row).not.toHaveCSS("box-shadow", "none");
+    expect(
+      await row.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toMatch(new RegExp(`${RegExp.escape(MATERIAL_LEVEL_FOUR)}$`, "u"));
     await expect(row).toHaveCSS("scale", "none");
     await expect(row).toHaveCSS("border-top-left-radius", "12px");
     await expect(row).toHaveCSS(
