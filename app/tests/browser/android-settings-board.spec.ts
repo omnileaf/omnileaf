@@ -80,6 +80,17 @@ test.describe(
       expect(heading.y).toBeCloseTo(await barBottom(page), 0);
     });
 
+    test("sets the Settings list's section headings as title small, tracked 0.1px", async ({
+      page,
+    }) => {
+      await page.goto("/settings");
+      const heading = page.getByRole("heading", { name: "App" });
+
+      await expect(heading).toHaveCSS("font-size", "14px");
+      await expect(heading).toHaveCSS("font-weight", "500");
+      await expect(heading).toHaveCSS("letter-spacing", "0.1px");
+    });
+
     for (const route of SUB_PAGES) {
       test(`sets ${route}'s large title 4px under its top app bar`, async ({
         page,
