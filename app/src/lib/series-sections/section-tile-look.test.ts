@@ -222,7 +222,7 @@ test("draws a volume's own cover", async () => {
   );
 });
 
-test("draws a stand-in over a volume's own cover in screenshot mode", async () => {
+test("draws a stand-in over a volume's own cover and names it by its stand-in in screenshot mode", async () => {
   followCorePlatform("linux");
   await render(SectionCoversHarness, {
     tiles: TILES,
@@ -230,7 +230,7 @@ test("draws a stand-in over a volume's own cover in screenshot mode", async () =
     usesStandIns: true,
   });
   const started = page
-    .getByRole("link", { name: "Volume 7 Page 42 of 190" })
+    .getByRole("link", { name: "Book 7 Page 42 of 190" })
     .element();
 
   expect({

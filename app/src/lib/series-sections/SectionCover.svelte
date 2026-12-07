@@ -11,6 +11,7 @@
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
+  import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { bookWords, volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
@@ -36,7 +37,7 @@
     order: () => readonly PickKey[];
   } = $props();
 
-  const name = $derived(isStandIn ? book.title : bookWords(book));
+  const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
 
   const meta = $derived(
     [volumeWords(book), progressWords(book)]
