@@ -258,6 +258,32 @@ for (const [books, words] of [
 }
 
 test.describe(
+  "the series More menu on an Android phone, for a series with no books",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfBackend(new FakeShelf([])) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's series menu");
+    });
+
+    test("offers the one Mark as read item, as other platforms offer marking", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await page
+        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .click();
+
+      await expect(
+        page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+      ).toHaveText(["Mark as read"]);
+    });
+  },
+);
+
+test.describe(
   "the series More menu on an Android phone, once every book is marked read",
   { tag: "@native" },
   () => {

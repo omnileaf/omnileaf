@@ -629,9 +629,9 @@
       isLoading={shown === undefined}
       bind:height={barHeight}
       onMarkAll={found === undefined ? undefined : markAll}
-      isEveryBookRead={overview === undefined || overview.bookCount === 0
+      isEveryBookRead={overview === undefined
         ? undefined
-        : overview.readCount === overview.bookCount}
+        : overview.bookCount > 0 && overview.readCount === overview.bookCount}
       onLabel={labelAction("categories")}
       onEditDetails={keepsDetailEdits &&
       holdsBooks &&
