@@ -1,8 +1,8 @@
 import {
-  Accessibility,
   BookOpen,
   HardDrive,
   Info,
+  PersonWheelchairMobility,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -135,7 +135,7 @@ const READING: SettingsSection = {
 const ACCESSIBILITY: SettingsSection = {
   route: "/(app)/settings/accessibility",
   label: m.accessibility_title,
-  icon: Accessibility,
+  icon: PersonWheelchairMobility,
   iconName: "accessibility",
   chip: "blue",
   isAndroidOnly: true,
