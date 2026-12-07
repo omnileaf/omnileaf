@@ -18,6 +18,7 @@
 
   const PREVIEW = 5;
   const MATCH_WEIGHT = "font-medium";
+  const BLEED = "-ms-page-start -me-page-end";
 
   let {
     hits,
@@ -105,7 +106,7 @@
       </Button>
     {/if}
   </div>
-  <ul class="flex flex-col">
+  <ul class={["flex flex-col", android.isOn && BLEED]}>
     {#each shown as hit (hit.book)}
       {@const away =
         hit.file.kind === "notConnected" ? look.notConnected : undefined}

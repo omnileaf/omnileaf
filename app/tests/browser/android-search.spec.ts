@@ -853,6 +853,24 @@ test.describe(
       ]).toEqual([RESULT_COVER.x, RESULT_COVER.width, RESULT_COVER.height]);
       expect(Math.round(title.x)).toBe(RESULT_TEXT_START);
     });
+
+    test("runs each chapter title row across the screen with its series' 37 by 56 cover, as a series result", async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const chapter = page.getByRole("link", { name: /Harbour chapter 1/ });
+      const row = await boxOf(chapter);
+      const cover = await boxOf(chapter.locator('[data-slot="list-cover"]'));
+      const title = await boxOf(chapter.getByText("Harbour chapter 1"));
+
+      expect([row.x, row.width]).toEqual([0, page.viewportSize()?.width ?? 0]);
+      expect([
+        cover.x,
+        Math.round(cover.width),
+        Math.round(cover.height),
+      ]).toEqual([RESULT_COVER.x, RESULT_COVER.width, RESULT_COVER.height]);
+      expect(Math.round(title.x)).toBe(RESULT_TEXT_START);
+    });
   },
 );
 
