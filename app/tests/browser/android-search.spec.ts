@@ -574,6 +574,24 @@ test.describe(
       );
     });
 
+    test("says how a typed filter narrows the results before the count it announces", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" });
+      const status = page.getByRole("main").getByRole("status");
+
+      await field.fill("sample");
+      await expect(status).toHaveText(`${String(CATALOG.length)} series found`);
+      await field.fill("unread sample");
+
+      await expect(status).toHaveText(
+        `Unread only, matching “sample”. ${String(CATALOG.length)} series found`,
+      );
+    });
+
     test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
       page,
     }) => {

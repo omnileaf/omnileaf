@@ -231,6 +231,13 @@
     };
   });
   const announcement = $derived.by(() => {
+    const said = answerSaid();
+    return isAndroidPhone && said !== "" && narrowed !== undefined
+      ? `${narrowed} ${said}`
+      : said;
+  });
+
+  function answerSaid(): string {
     if (!isLookingFor) {
       return "";
     }
@@ -246,7 +253,7 @@
     return found.count === undefined
       ? ""
       : m.search_found({ count: found.count });
-  });
+  }
   const listId = $props.id();
   let activeKey: string | undefined = $state();
   let drawnKey: string | undefined = $state();
