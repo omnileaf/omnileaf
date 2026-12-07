@@ -14,6 +14,7 @@ export interface JumpListLook {
   readonly list: string;
   readonly row: ItemLook;
   readonly rowLayout: string;
+  readonly progressRow: string;
   readonly current: string;
   readonly titleLine: string;
   readonly title: string;
@@ -47,6 +48,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   list: "flex flex-col overflow-hidden max-expanded:divide-y max-expanded:divide-border max-expanded:rounded-shadcn-control max-expanded:border max-expanded:border-border expanded:gap-2xs",
   row: "reader-jump-row",
   rowLayout: "",
+  progressRow: "",
   current: "border-accent bg-hover",
   titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate text-body font-medium expanded:text-small",
@@ -71,6 +73,7 @@ const PHONE_LOOK: JumpListLook = {
   list: "row-rules flex flex-col overflow-hidden",
   row: "row",
   rowLayout: "flex-col items-stretch gap-2xs",
+  progressRow: "",
   current: "",
   titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate",
@@ -101,10 +104,8 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     ...PHONE_LOOK,
     root: "flex flex-1 flex-col gap-md min-block-none",
     list: "row-rules flex flex-1 flex-col overflow-y-auto pbe-sheet-bottom min-block-none",
-    rowLayout: cn(
-      PHONE_LOOK.rowLayout,
-      "has-[[role=progressbar]]:py-md has-[[role=progressbar]]:min-block-list-row-progress",
-    ),
+    progressRow:
+      "data-progress:py-md data-progress:min-block-list-row-progress",
     titleLine: "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
     bookmark: "text-muted",
     current:

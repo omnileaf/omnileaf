@@ -44,7 +44,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { booksMatching } from "#lib/series/book-search.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
-  import { bookSummary } from "#lib/series/book-reading.ts";
+  import { bookSummary, progressOf } from "#lib/series/book-reading.ts";
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { isShownBy } from "#lib/series/books-shown.ts";
 
@@ -288,7 +288,12 @@
         {:else}
           <Item
             look={look.row}
-            class={cn(look.rowLayout, isCurrent && look.current)}
+            data-progress={progressOf(book) === undefined ? undefined : ""}
+            class={cn(
+              look.rowLayout,
+              look.progressRow,
+              isCurrent && look.current,
+            )}
           >
             {#snippet child({ props })}
               <a

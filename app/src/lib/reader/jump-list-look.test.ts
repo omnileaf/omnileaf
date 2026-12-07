@@ -19,7 +19,10 @@ const LONG_TITLE =
   "Chapter 148 · The Harbour Gate at Night, Where the Lanterns Burn";
 const DETAIL_ICON = 16;
 
-const ListWithAppContext = WithAppContext<{ platform: Platform }>;
+const ListWithAppContext = WithAppContext<{
+  platform: Platform;
+  currentTitle?: string | undefined;
+}>;
 
 async function openList(
   platform: Platform,

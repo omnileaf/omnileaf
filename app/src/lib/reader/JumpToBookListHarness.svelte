@@ -9,7 +9,7 @@
   let {
     platform,
     currentTitle = "Volume 2",
-  }: { platform: Platform; currentTitle?: string } = $props();
+  }: { platform: Platform; currentTitle?: string | undefined } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
