@@ -48,7 +48,7 @@ export const NATIVE_FILTER_CHIP_LOOK: FilterChipLook = {
 
 export const ANDROID_FILTER_CHIP_LOOK: FilterChipLook = {
   chip: `gap-sm rounded-native-segment border-0 bg-transparent ps-md pe-xs text-muted inset-ring inset-ring-native-button-outline-edge ${NATIVE_TYPE} block-auto min-block-native-button-small`,
-  more: `shrink-0 justify-center rounded-native-segment border border-native-button-outline-edge px-md text-muted ${NATIVE_TYPE} block-auto min-block-native-button-small touch:touch-target-around`,
+  more: `shrink-0 justify-center rounded-native-segment border-0 px-lg text-muted inset-ring inset-ring-native-button-outline-edge ${NATIVE_TYPE} block-auto min-block-native-button-small touch:touch-target-around`,
   moreLabel: (count) => `+${String(count)}`,
   moreName: (folded) =>
     m.library_more_filters_named({

@@ -347,6 +347,34 @@ test.describe(
       ).toHaveText("+1");
     });
 
+    test("draws the +1 chip 32px tall with 16px either side of its words and a 1px inset outline", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+      const more = chips.getByRole("button", { name: /^\d+ more:/ });
+
+      const drawn = await more.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const words = range.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return {
+          start: words.left - box.left,
+          end: box.right - words.right,
+          height: box.height,
+        };
+      });
+
+      expect(drawn).toEqual({ start: 16, end: 16, height: 32 });
+      await expect(more).toHaveCSS("border-top-width", "0px");
+      await expect(more).toHaveCSS(
+        "box-shadow",
+        new RegExp(
+          `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
+        ),
+      );
+    });
+
     test("names a chip's cross for the filter it removes", async ({ page }) => {
       const chips = await openLibrary(page);
 
