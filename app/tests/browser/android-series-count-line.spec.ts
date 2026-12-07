@@ -24,6 +24,10 @@ function seriesTile(page: Page, title: string) {
     .filter({ hasText: title });
 }
 
+function drawnLine(page: Page, title: string, words: string) {
+  return seriesTile(page, title).locator("p", { hasText: words });
+}
+
 test.describe(
   "The count under each series name on Android",
   { tag: "@native" },
@@ -51,15 +55,13 @@ test.describe(
       storedView = VIEW_WITH_COUNTS_UNDER_COVERS;
       await page.goto("/");
 
-      await expect(seriesTile(page, "Sample Series 01")).toContainText(
-        "12 volumes",
-      );
-      await expect(seriesTile(page, "Sample Series 11")).toContainText(
-        "154 chapters",
-      );
-      await expect(seriesTile(page, "Sample Series 01")).not.toContainText(
-        "books",
-      );
+      await expect(
+        drawnLine(page, "Sample Series 01", "12 volumes"),
+      ).toBeVisible();
+      await expect(
+        drawnLine(page, "Sample Series 11", "154 chapters"),
+      ).toBeVisible();
+      await expect(drawnLine(page, "Sample Series 01", "books")).toHaveCount(0);
     });
 
     test("draws only each series' title under its cover until the option is on", async ({
@@ -67,19 +69,15 @@ test.describe(
     }) => {
       await page.goto("/");
 
-      await expect(seriesTile(page, "Sample Series 01")).toContainText(
-        "Sample Series 01",
+      await expect(
+        drawnLine(page, "Sample Series 01", "Sample Series 01"),
+      ).toBeVisible();
+      await expect(drawnLine(page, "Sample Series 01", "volumes")).toHaveCount(
+        0,
       );
-      await expect(
-        seriesTile(page, "Sample Series 01").locator("p", {
-          hasText: "volumes",
-        }),
-      ).toHaveCount(0);
-      await expect(
-        seriesTile(page, "Sample Series 11").locator("p", {
-          hasText: "chapters",
-        }),
-      ).toHaveCount(0);
+      await expect(drawnLine(page, "Sample Series 11", "chapters")).toHaveCount(
+        0,
+      );
       const options = await openViewOptions(page);
       await expect(
         options.getByRole("switch", { name: COUNTS_SWITCH }),
@@ -94,13 +92,13 @@ test.describe(
 
       await choose(options, COUNTS_SWITCH);
 
-      await expect(seriesTile(page, "Sample Series 01")).toContainText(
-        "12 volumes",
-      );
+      await expect(
+        drawnLine(page, "Sample Series 01", "12 volumes"),
+      ).toBeVisible();
       await page.reload();
-      await expect(seriesTile(page, "Sample Series 01")).toContainText(
-        "12 volumes",
-      );
+      await expect(
+        drawnLine(page, "Sample Series 01", "12 volumes"),
+      ).toBeVisible();
     });
 
     for (const [state, view] of [
@@ -175,7 +173,7 @@ test.describe(
       }) => {
         await page.goto("/");
 
-        await expect(seriesTile(page, title)).toContainText(line);
+        await expect(drawnLine(page, title, line)).toBeVisible();
       });
     }
   },
