@@ -1800,6 +1800,10 @@
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
 }
 
+@utility grid-cols-folder-path {
+  grid-template-columns: repeat(2, minmax(0, max-content));
+}
+
 /* Material 3 list items centre a leading icon beside two lines of text and set it at the top beside three or more. */
 @utility list-row-lead {
   container-type: size;

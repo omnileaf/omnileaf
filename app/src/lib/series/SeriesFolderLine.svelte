@@ -31,10 +31,10 @@
     </span>
   {:else}
     <span
-      class="flex font-mono text-native-series-path/native-series-path min-inline-none"
+      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none"
     >
-      <span class="truncate min-inline-none">{above}</span>
-      <span class="shrink-0 truncate max-inline-full">{ownAfterAbove}</span>
+      <span class="truncate">{above}</span>
+      <span class="truncate">{ownAfterAbove}</span>
     </span>
   {/if}
 </p>
