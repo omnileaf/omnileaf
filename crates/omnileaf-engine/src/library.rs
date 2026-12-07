@@ -785,10 +785,7 @@ impl Library {
             .store
             .database()
             .read(move |connection| {
-                let hiding = adult_seen
-                    .view(connection)?
-                    .hiding_every_hidden_adult_series();
-                visible_root_book_count(connection, id.0, hiding)
+                visible_root_book_count(connection, id.0, adult_seen.hiding(connection)?)
             })
             .await?)
     }
@@ -1698,11 +1695,19 @@ impl Library {
     #[tracing::instrument(skip_all)]
     pub async fn set_adult_content(&self, content: AdultContent) -> Result<(), LibraryError> {
         let stored = content.into();
-        Ok(self
+        let changed = self
             .store
             .database()
-            .write(move |transaction| set_adult_content(transaction, &stored))
-            .await?)
+            .write(move |transaction| {
+                let was = AdultSeen::stored_setting(transaction)?;
+                set_adult_content(transaction, &stored)?;
+                Ok(was != content)
+            })
+            .await?;
+        if changed {
+            self.note_catalog_written();
+        }
+        Ok(())
     }
 
     pub(crate) async fn cover_file(
