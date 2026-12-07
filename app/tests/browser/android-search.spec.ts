@@ -1010,3 +1010,70 @@ for (const [bar, inset] of [
     },
   );
 }
+
+test.describe(
+  "a spelling suggestion on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: () => ({ series: CATALOG, next: null }),
+        librarySearch: () => ({ series: [], next: null }),
+        librarySearchCount: () => 0,
+        librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
+        librarySpellingSuggestion: () => ({
+          text: "harbour gate",
+          chapterOf: "Sample Series 04",
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material search");
+    });
+
+    test("fills each line of the hint before wrapping, as wide as its column allows", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" })
+        .fill("harbor gat");
+      const hint = page.getByText("Did you mean", { exact: false });
+      await expect(hint).toBeVisible();
+
+      const wrap = await hint.evaluate((element) => {
+        const words: DOMRect[] = [];
+        const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (
+          let text = texts.nextNode();
+          text !== null;
+          text = texts.nextNode()
+        ) {
+          if (text instanceof Text) {
+            for (const word of text.data.matchAll(/\S+/gu)) {
+              const range = document.createRange();
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              words.push(range.getBoundingClientRect());
+            }
+          }
+        }
+        const first = words[0];
+        const wrapped = words.findIndex(
+          (word) => first !== undefined && word.top > first.top + 1,
+        );
+        return {
+          line: (words[wrapped - 1]?.right ?? 0) - (first?.left ?? 0),
+          nextWord: words[wrapped]?.width ?? 0,
+          column: element.getBoundingClientRect().width,
+        };
+      });
+
+      expect(wrap.nextWord).toBeGreaterThan(0);
+      expect(wrap.line + wrap.nextWord).toBeGreaterThan(wrap.column);
+    });
+  },
+);
