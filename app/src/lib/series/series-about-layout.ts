@@ -1,5 +1,8 @@
-export const ABOUT_COLUMN =
-  "flex flex-col gap-xl expanded:gap-native-series-gap @series-split:shrink-0 @series-split:inline-native-series-aside";
+const ABOUT_GAP = "gap-xl expanded:gap-native-series-gap";
+
+export const ABOUT_COLUMN = `flex flex-col ${ABOUT_GAP} @series-split:shrink-0 @series-split:inline-native-series-aside`;
+
+export const ABOUT_SUMMARY_AND_DETAILS = `flex flex-col ${ABOUT_GAP} android:max-medium:gap-md`;
 
 export const ABOUT_HEAD =
   "flex flex-col items-center gap-native-series-gap text-center expanded:items-start expanded:text-start android:max-medium:flex-row android:max-medium:items-start android:max-medium:text-start";

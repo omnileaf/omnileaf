@@ -171,6 +171,25 @@ test("keeps an iPhone's tags 22px chips", async () => {
   expect(tag.height).toBe(22);
 });
 
+async function tagRowGapsOn(platform: Platform) {
+  await summaryOn(platform);
+  const more = page.getByRole("button", { name: "More" }).element();
+  const tags = page.getByRole("list", { name: "Tags" }).element();
+  const details = page.getByRole("button", { name: "Details" }).element();
+  return [
+    tags.getBoundingClientRect().top - more.getBoundingClientRect().bottom,
+    details.getBoundingClientRect().top - tags.getBoundingClientRect().bottom,
+  ];
+}
+
+test("keeps an Android phone's tags 12px under More and 12px over Details", async () => {
+  expect(await tagRowGapsOn("android")).toEqual([12, 12]);
+});
+
+test("keeps an iPhone's tags 24px under More and 24px over Details", async () => {
+  expect(await tagRowGapsOn("ios")).toEqual([24, 24]);
+});
+
 async function detailsOn(platform: Platform) {
   await heroOn(platform);
   await page.getByRole("button", { name: "Details" }).click();
