@@ -267,4 +267,5 @@ export const ANDROID_SEARCH_VIEW = {
   clear: "relative shrink-0 text-muted block-touch-target inline-touch-target",
   clearAtEdge:
     "relative shrink-0 text-muted -me-sm block-touch-target inline-touch-target",
+  narrowed: "mbe-md text-native-row-subtitle text-muted",
 } as const;

@@ -19,6 +19,8 @@ const CHIP_FONT = "14px";
 const CHIP_LINE = "20px";
 const CHIP_WEIGHT = "500";
 const SCOPE_GAP = 8;
+const LINE_UNDER_SCOPE = 12;
+const HEADING_UNDER_LINE = 16;
 
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const NOTHING = "nothing-here";
@@ -537,6 +539,38 @@ test.describe(
       expect(heading.height).toBe(HEADING_HEIGHT);
       expect(heading.y - (everything.y + everything.height)).toBe(
         HEADING_UNDER_SCOPE,
+      );
+    });
+
+    test("says under the scope chips how a typed filter narrows the results, 12px under them and 16px over the results heading", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" })
+        .fill("unread sample");
+      const line = page.getByText("Unread only, matching “sample”.", {
+        exact: true,
+      });
+      await expect(line).toBeVisible();
+      const everything = await boxOf(
+        scope(page).getByRole("button", { name: "Everything" }),
+      );
+      const said = await boxOf(line);
+      const heading = await boxOf(sectionHeading(page, /^Series and books/));
+
+      expect(said.y - (everything.y + everything.height)).toBe(
+        LINE_UNDER_SCOPE,
+      );
+      expect(heading.y - (said.y + said.height)).toBe(HEADING_UNDER_LINE);
+      expect(said.x).toBe(heading.x);
+      await expect(line).toHaveCSS("font-size", "14px");
+      await expect(line).toHaveCSS("line-height", "20px");
+      await expect(line).toHaveCSS("letter-spacing", "0.25px");
+      await expect(line).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
       );
     });
 

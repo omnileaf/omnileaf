@@ -64,6 +64,7 @@
   import { filterWords } from "#lib/search/condition-labels.ts";
   import KeyHints from "#lib/search/KeyHints.svelte";
   import NothingFound from "#lib/search/NothingFound.svelte";
+  import { narrowedLine } from "#lib/search/narrowed-line.ts";
   import { nothingFoundTitle } from "#lib/search/nothing-found.ts";
   import {
     ANDROID_SEARCH_VIEW,
@@ -168,6 +169,7 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
+  const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
   const marksNotConnected = $derived(
     searchLook(
       data.appInfo.platform,
@@ -576,6 +578,9 @@
         query.narrowTo(scope);
       }}
     />
+    {#if isAndroidPhone && narrowed !== undefined}
+      <p class={ANDROID_SEARCH_VIEW.narrowed}>{narrowed}</p>
+    {/if}
     {#if results.list.kind === "failed"}
       <p class="text-body text-muted">{m.search_failed()}</p>
     {:else if results.list.kind === "loaded" && results.list.items.length === 0}
