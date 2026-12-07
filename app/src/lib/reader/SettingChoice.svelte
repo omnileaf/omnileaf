@@ -5,6 +5,7 @@
     ToggleGroup,
     ToggleGroupItem,
   } from "#lib/components/ui/toggle-group/index.ts";
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
 
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
@@ -28,6 +29,7 @@
     control = "toggle",
     onChoose,
     children,
+    class: className,
   }: {
     label: string;
     hint?: string;
@@ -40,6 +42,7 @@
     control?: SettingChoiceControl;
     onChoose: (choice: Choice) => void;
     children?: Snippet;
+    class?: string | undefined;
   } = $props();
 
   const id = $props.id();
@@ -54,6 +57,9 @@
         () => choice.phoneLabel ?? choice.label,
       ]),
     ) as Record<Choice, () => string>,
+  );
+  const labelType = $derived(
+    isPills ? FILTER_SETTING_LABEL_TYPE : "text-small font-medium",
   );
   const disabledValues = $derived(
     choices.filter((choice) => choice.disabled).map((choice) => choice.value),
@@ -70,13 +76,14 @@
     !isStacked &&
       !isPills &&
       "expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row",
+    className,
   ]}
 >
   {#if hint === undefined}
-    <p {id} class="text-small font-medium">{label}</p>
+    <p {id} class={labelType}>{label}</p>
   {:else}
     <div class="flex flex-col gap-2xs">
-      <p {id} class="text-small font-medium">{label}</p>
+      <p {id} class={labelType}>{label}</p>
       <p class="text-detail text-muted">{hint}</p>
     </div>
   {/if}

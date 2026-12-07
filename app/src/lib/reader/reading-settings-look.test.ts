@@ -82,7 +82,7 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
 });
 
 const TITLE_BELOW_SHEET_TOP = 48;
-const LIST_BELOW_TITLE = 16;
+const LIST_BELOW_TITLE = 8;
 const PREVIEW_HEIGHT_SHARE = 628 / 844;
 const FULLY_OPEN_TOP = 88;
 const SHORT_WINDOW = 200;
@@ -105,7 +105,7 @@ function list(): HTMLElement {
   return element;
 }
 
-test("heads Android's sheet 48px below its top and starts the list 16px under the title", async () => {
+test("heads Android's sheet 48px below its top and starts the list 8px under the title", async () => {
   await openSheet("android");
 
   const sheetTop = dialog().getBoundingClientRect().top;
