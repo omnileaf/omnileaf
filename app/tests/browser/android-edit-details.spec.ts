@@ -501,7 +501,7 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(people.getByText("Story · Author A")).toBeVisible();
   });
 
-  test("moves the focus to the next tag's ✕ when one is taken off from the keyboard, then to Add a tag", async ({
+  test("moves the focus to the next tag's ✕ when one is taken off from the keyboard, and to Add a tag once none is left", async ({
     page,
   }) => {
     await open(page);
@@ -515,6 +515,25 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await page.keyboard.press("Space");
 
     await expect(page.getByRole("button", { name: "Add a tag" })).toBeFocused();
+  });
+
+  test("moves the focus to the tag before when the last tag is taken off from the keyboard", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+    await tags.getByRole("button", { name: "Remove Slice of life" }).focus();
+
+    await page.keyboard.press("Enter");
+
+    await expect(
+      tags.getByRole("button", { name: "Remove Sea", exact: true }),
+    ).toBeFocused();
+    await expect(tags.getByText("Slice of life", { exact: true })).toHaveCount(
+      0,
+    );
   });
 
   test("sets each field's From the file line 16px in from both edges at 0.4px tracking", async ({
