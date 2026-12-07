@@ -6,7 +6,8 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use crate::{
     Error,
     catalog::{
-        BookFileId, BookReading, native_path,
+        BookFileId, BookReading, Numbering, native_path,
+        numbering::stored_numbering,
         root::{RootLocator, stored_locator},
         series_books::stored_reading,
         stored_id::stored_id,
@@ -17,7 +18,9 @@ const BOOK_TO_READ: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
         library_root.tree_name, library_root.tree_place, book_file.location, book.title, series.id AS series_id, series.title AS series_title,
         book_file.id AS file_id, book_file.rev, book_file.size_bytes, book_file.modified_at_ms,
-        book_state.is_read, book_state.is_started, book_state.position_page, book.page_count
+        book_state.is_read, book_state.is_started, book_state.position_page, book.page_count,
+        book.kind, book.first_number, book.last_number, book.number_source,
+        book.volume_number, book.volume_source
     FROM book
     JOIN series ON series.local_id = book.series_local_id
     JOIN book_file ON book_file.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = ?1)
@@ -41,6 +44,8 @@ pub struct BookToRead {
     pub location: PathBuf,
     pub reading: BookReading,
     pub page_count: Option<u32>,
+    /// Absent for a book found before the library read numbers from names, until it is scanned again.
+    pub numbering: Option<Numbering>,
 }
 
 /// None for a book missing from the catalog or left with no file to read.
@@ -65,6 +70,7 @@ fn stored_book(book: BookId, row: &Row<'_>) -> rusqlite::Result<BookToRead> {
         location: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
         reading: stored_reading(row)?,
         page_count: row.get("page_count")?,
+        numbering: stored_numbering(row)?,
     })
 }
 

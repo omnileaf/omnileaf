@@ -194,6 +194,8 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
     pages: [],
     startPage: 0,
     reading: { state: "notStarted" },
+    kind: null,
+    numbers: null,
     position: 4,
     previous: null,
     next: {
@@ -201,6 +203,8 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
       title: "Hidden Story v05",
       cover,
       reading: { state: "notStarted" },
+      kind: null,
+      numbers: null,
       pageCount: null,
     },
     readingDirection: null,

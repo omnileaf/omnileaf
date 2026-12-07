@@ -15,6 +15,8 @@ export const PREVIOUS_BOOK = {
   title: "Sample Series 01 v01",
   cover: null,
   reading: { state: "read" },
+  kind: null,
+  numbers: null,
   pageCount: null,
 } as const;
 export const NEXT_BOOK = {
@@ -22,6 +24,8 @@ export const NEXT_BOOK = {
   title: "Sample Series 01 v03",
   cover: null,
   reading: { state: "notStarted" },
+  kind: null,
+  numbers: null,
   pageCount: null,
 } as const;
 export const BOOK_SERIES_TITLE = "Sample Series 01";
@@ -75,6 +79,8 @@ export function readerBook(
     })),
     startPage,
     reading,
+    kind: null,
+    numbers: null,
     position: BOOK_POSITION,
     previous: PREVIOUS_BOOK,
     next: NEXT_BOOK,

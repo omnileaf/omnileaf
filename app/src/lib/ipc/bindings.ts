@@ -913,6 +913,9 @@ export type OpenedBook = {
 	/**  The page the reader opens on, counting from 0. */
 	startPage: number,
 	reading: BookReading,
+	/**  Absent for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	/**  Counting from 1 in the series' order. */
 	position: number,
 	previous: SeriesNeighbour | null,
@@ -1160,6 +1163,9 @@ export type SeriesNeighbour = {
 	/**  The book's own cover, absent while it has no file. */
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	reading: BookReading,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
 	/**  Absent until the library keeps how many pages each book has. */
 	pageCount: number | null,
 };
