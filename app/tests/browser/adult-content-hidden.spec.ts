@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
@@ -162,5 +163,65 @@ test.describe("18+ content set to Hide", { tag: "@native" }, () => {
       "data-loaded-once",
       "yes",
     );
+  });
+});
+
+const ONLY_ADULT = {
+  ...NEW_LIBRARY_LISTING,
+  filter: { ...NEW_LIBRARY_LISTING.filter, adult: "only" },
+} as const;
+
+function adultOnlyChip(page: Page): Locator {
+  return page.getByText("18+ only", { exact: true });
+}
+
+function filtersOnLabel(page: Page): Locator {
+  return page.getByLabel(/filters? on$/u);
+}
+
+test.describe("a saved 18+ only filter", { tag: "@native" }, () => {
+  test.beforeEach(async () => {
+    await sample.backend.setLibraryListing(ONLY_ADULT);
+  });
+
+  for (const treatment of ["Show", "Blur covers"]) {
+    test(`shows as an active filter under ${treatment}`, async ({ page }) => {
+      await chooseTreatment(page, treatment);
+
+      await openLibrary(page);
+
+      await expect(seriesCount(page, 2)).toBeVisible();
+      await expect(adultOnlyChip(page).first()).toBeVisible();
+    });
+  }
+
+  test("is neither shown nor counted under Hide, and comes back under Show", async ({
+    page,
+  }) => {
+    await chooseTreatment(page, "Hide");
+    await openLibrary(page);
+
+    await expect(seriesCount(page, 19)).toBeVisible();
+    await expect(adultOnlyChip(page)).toHaveCount(0);
+    await expect(filtersOnLabel(page)).toHaveCount(0);
+    await chooseTreatment(page, "Show");
+    await openLibrary(page);
+    await expect(seriesCount(page, 2)).toBeVisible();
+    await expect(adultOnlyChip(page).first()).toBeVisible();
+  });
+
+  test("is neither shown nor counted in Screenshot mode", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.screenshotMode",
+        JSON.stringify({ activity: { kind: "on" } }),
+      );
+    });
+
+    await openLibrary(page);
+
+    await expect(seriesCount(page, 19)).toBeVisible();
+    await expect(adultOnlyChip(page)).toHaveCount(0);
+    await expect(filtersOnLabel(page)).toHaveCount(0);
   });
 });
