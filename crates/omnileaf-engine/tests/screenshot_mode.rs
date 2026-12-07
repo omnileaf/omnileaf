@@ -62,6 +62,8 @@ struct Seen {
     books_opened: u32,
     read_seconds: u32,
     read_between: u32,
+    days_in_a_row: u32,
+    adult_book_reads: Vec<(bool, u32, bool)>,
     creator_series: Vec<String>,
     suggestion: Option<String>,
 }
@@ -71,12 +73,17 @@ struct Scanned {
     router: ResourceRouter,
     clock: SteppedClock,
     comics: ScratchFolder,
+    adult_books: Vec<omnileaf_engine::BookId>,
     _home: ScratchFolder,
     _cache: ScratchFolder,
 }
 
 impl Scanned {
     async fn read_in_every_series(name: &str) -> Self {
+        Self::read_in(name, &[SHOWN, RATED, MARKED, OTHER]).await
+    }
+
+    async fn read_in(name: &str, read: &[&str]) -> Self {
         let comics = ScratchFolder::new(&format!("{name}-comics"));
         let series = [
             (SHOWN, PLAIN_WRITER, SHOWN.to_owned()),
@@ -99,11 +106,12 @@ impl Scanned {
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
         let router = ResourceRouter::open(cache.path()).unwrap();
-        let scanned = Self {
+        let mut scanned = Self {
             library,
             router,
             clock,
             comics,
+            adult_books: Vec::new(),
             _home: home,
             _cache: cache,
         };
@@ -122,8 +130,11 @@ impl Scanned {
             )
             .await
             .unwrap();
-        for (title, _, _) in &series {
-            scanned.read(title).await;
+        for title in read {
+            let book = scanned.read(title).await;
+            if [RATED, MARKED].contains(title) {
+                scanned.adult_books.push(book);
+            }
         }
         scanned
     }
@@ -175,7 +186,7 @@ impl Scanned {
             .id
     }
 
-    async fn read(&self, title: &str) {
+    async fn read(&self, title: &str) -> omnileaf_engine::BookId {
         let series = self.series_named(title).await;
         let books = self
             .library
@@ -211,6 +222,19 @@ impl Scanned {
             .await
             .unwrap();
         self.clock.0.fetch_add(MINUTE_MS, Ordering::Relaxed);
+        opened.id
+    }
+
+    async fn adult_book_reads(&self) -> Vec<(bool, u32, bool)> {
+        let mut reads = Vec::new();
+        for book in &self.adult_books {
+            reads.push((
+                self.library.book_sessions(*book).await.unwrap().is_some(),
+                self.library.book_read_time(*book).await.unwrap(),
+                self.library.reading_summary(*book).await.unwrap().is_some(),
+            ));
+        }
+        reads
     }
 
     async fn group_reads(&self) -> (Vec<(String, u32)>, Vec<(String, u32, usize)>) {
@@ -347,6 +371,8 @@ impl Scanned {
                 .reading_time_between(support_day(), support_day())
                 .await
                 .unwrap(),
+            days_in_a_row: week.days_in_a_row,
+            adult_book_reads: self.adult_book_reads().await,
             creator_series: library
                 .creator_series("Pat Writer".to_owned())
                 .await
@@ -397,6 +423,15 @@ fn assert_rated_and_marked_left_out(hidden: &Seen) {
     assert_eq!(hidden.books_read, names(&[OTHER, SHOWN]));
     assert_eq!(hidden.series_read, names(&[SHOWN, OTHER]));
     assert_eq!(hidden.books_opened, 2);
+    assert_eq!(
+        (
+            hidden.read_seconds,
+            hidden.read_between,
+            hidden.days_in_a_row
+        ),
+        (120, 120, 1)
+    );
+    assert_eq!(hidden.adult_book_reads, [(false, 0, false); 2]);
     assert_eq!(hidden.creator_series, names(&[SHOWN, OTHER]));
     assert_eq!(hidden.suggestion, None);
 }
@@ -416,6 +451,8 @@ async fn leaves_18_plus_series_out_of_every_read_while_screenshot_mode_is_on() {
     );
     assert_eq!(before.folder_count, 4);
     assert_eq!(before.chapters_count, Some(4));
+    assert_eq!((before.read_seconds, before.read_between), (240, 240));
+    assert_eq!(before.adult_book_reads, [(true, 60, true); 2]);
     assert_rated_and_marked_left_out(&hidden);
 }
 
@@ -770,6 +807,18 @@ async fn leaves_only_series_marked_by_hand_out_while_hide_ignores_age_ratings() 
     assert_eq!(hidden.books_read, names(&[OTHER, RATED, SHOWN]));
     assert_eq!(hidden.series_read, names(&[RATED, SHOWN, OTHER]));
     assert_eq!(hidden.books_opened, 3);
+    assert_eq!(
+        (
+            hidden.read_seconds,
+            hidden.read_between,
+            hidden.days_in_a_row
+        ),
+        (180, 180, 1)
+    );
+    assert_eq!(
+        hidden.adult_book_reads,
+        [(true, 60, true), (false, 0, false)]
+    );
     assert_eq!(hidden.creator_series, names(&[RATED, SHOWN, OTHER]));
     assert_eq!(hidden.suggestion.as_deref(), Some("forbidden"));
 }
@@ -880,4 +929,30 @@ async fn tells_the_interface_the_library_changed_only_when_the_adult_setting_cha
     assert!(matches!(heard_hide, Ok(Some(_))));
     assert!(heard_again.is_err());
     assert!(matches!(heard_show, Ok(Some(_))));
+}
+
+#[tokio::test]
+async fn counts_no_day_read_only_in_18_plus_series_while_they_are_left_out() {
+    let scanned = Scanned::read_in("adult-only-days", &[RATED, MARKED]).await;
+    let days = || async {
+        scanned
+            .library
+            .reading_week(support_day(), support_day())
+            .await
+            .unwrap()
+            .days_in_a_row
+    };
+    let shown = days().await;
+
+    scanned.library.set_screenshot_mode(true);
+    let in_screenshot_mode = days().await;
+    scanned.library.set_screenshot_mode(false);
+    scanned
+        .library
+        .set_adult_content(HIDE_EVERY_18_PLUS)
+        .await
+        .unwrap();
+    let hidden = days().await;
+
+    assert_eq!((shown, in_screenshot_mode, hidden), (1, 0, 0));
 }
