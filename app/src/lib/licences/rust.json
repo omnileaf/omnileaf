@@ -1428,7 +1428,7 @@
     },
     {
       "name": "icu_collator",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "licence": "Unicode-3.0",
       "texts": [
         149
@@ -1548,7 +1548,7 @@
     },
     {
       "name": "image-webp",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
@@ -2754,7 +2754,7 @@
     },
     {
       "name": "rustls",
-      "version": "0.23.46",
+      "version": "0.23.47",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
         29
