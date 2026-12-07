@@ -374,6 +374,42 @@ test.describe("a creator on a phone", { tag: "@native" }, () => {
     await expect(backToSeries(page)).toHaveText(SERIES_TITLE);
   });
 
+  test("sets an Android phone's tile name and role in the library tile's type, 4px apart", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's library tile type");
+
+    await openCreatorFromSeries(page);
+    const tile = page
+      .getByRole("list", { name: `Series by ${CREATOR}` })
+      .getByRole("link")
+      .first();
+    const name = tile.getByText(SERIES_TITLE, { exact: true });
+    const role = tile.getByText("Story and art", { exact: true });
+    const typeOf = (text: Locator) =>
+      text.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [
+          style.fontSize,
+          style.lineHeight,
+          style.fontWeight,
+          style.letterSpacing,
+        ];
+      });
+    const [nameBox, roleBox] = await Promise.all([boxOf(name), boxOf(role)]);
+
+    expect({
+      name: await typeOf(name),
+      role: await typeOf(role),
+      gap: roleBox.y - (nameBox.y + nameBox.height),
+    }).toEqual({
+      name: ["14px", "20px", "400", "0.25px"],
+      role: ["12px", "16px", "400", "0.4px"],
+      gap: 4,
+    });
+  });
+
   test("rounds each cover as the phone's own tile", async ({
     page,
     platform,
