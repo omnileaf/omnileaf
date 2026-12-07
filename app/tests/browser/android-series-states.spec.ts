@@ -76,6 +76,58 @@ function backButton(page: Page): Locator {
   return page.getByRole("link", { name: "Back to the library" });
 }
 
+async function wrapsLineByLine(text: Locator): Promise<boolean> {
+  return text.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const column =
+      element.clientWidth -
+      Number.parseFloat(style.paddingInlineStart) -
+      Number.parseFloat(style.paddingInlineEnd);
+    const words: DOMRect[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (
+      let node = walker.nextNode();
+      node !== null;
+      node = walker.nextNode()
+    ) {
+      for (const match of (node.textContent ?? "").matchAll(/\S+/gu)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        words.push(range.getBoundingClientRect());
+      }
+    }
+    const lines: DOMRect[][] = [];
+    for (const word of words) {
+      const line = lines.at(-1);
+      const last = line?.at(-1);
+      if (
+        line !== undefined &&
+        last !== undefined &&
+        Math.abs(last.top - word.top) < 1
+      ) {
+        line.push(word);
+      } else {
+        lines.push([word]);
+      }
+    }
+    const spaced = lines.find((line) => line.length > 1);
+    const space =
+      spaced === undefined
+        ? 0
+        : (spaced[1]?.left ?? 0) - (spaced[0]?.right ?? 0);
+    return lines.slice(0, -1).every((line, index) => {
+      const first = line[0];
+      const last = line.at(-1);
+      const next = lines[index + 1]?.[0];
+      if (first === undefined || last === undefined || next === undefined) {
+        return false;
+      }
+      return last.right - first.left + space + next.width > column + 0.5;
+    });
+  });
+}
+
 async function expectTopAppBarOverHero(page: Page, hero: Locator) {
   const [bar, back, below] = await Promise.all([
     boxOf(topAppBar(page)),
@@ -123,6 +175,16 @@ test.describe(
           page.getByRole("link", { name: "Back to the library" }),
         ).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       });
+
+      test("wraps its message line by line, as far as each line goes", async ({
+        page,
+      }) => {
+        await page.goto(`/series/${SERIES_ID}`);
+        const message = page.getByRole("alert").getByRole("heading");
+        await expect(message).toBeVisible();
+
+        expect(await wrapsLineByLine(message)).toBe(true);
+      });
     });
 
     test.describe("when its books have gone", () => {
@@ -146,6 +208,16 @@ test.describe(
         await expect(
           page.getByRole("region", { name: "Also in your library" }),
         ).toHaveCount(0);
+      });
+
+      test("wraps the empty card's words line by line, as far as each line goes", async ({
+        page,
+      }) => {
+        await page.goto(`/series/${SERIES_ID}`);
+        const words = page.getByText(/^Its folder is empty/);
+        await expect(words).toBeVisible();
+
+        expect(await wrapsLineByLine(words)).toBe(true);
       });
     });
   },

@@ -123,7 +123,7 @@
   const SHOWS_FOLDERS: readonly Platform[] = [...DESKTOPS, "android"];
   const TRY_AGAIN_ICON_SIZE = 16;
   const TRY_AGAIN_ICON_SIZE_ANDROID = 20;
-  const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift";
+  const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift text-wrap";
   const TRY_AGAIN = {
     look: "outline",
     class:
