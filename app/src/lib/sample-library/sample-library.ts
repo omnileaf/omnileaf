@@ -40,6 +40,8 @@ export interface SampleSeries {
   readonly isStrip: boolean;
   readonly related: readonly SampleRelation[];
   readonly books: readonly SampleBook[];
+  readonly language?: string | null;
+  readonly year?: number;
 }
 
 export interface SampleRelation {

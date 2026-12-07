@@ -32,6 +32,13 @@ export interface TroubledFolders {
   };
 }
 
+export interface LinkedFolder {
+  readonly id: string;
+  readonly name: string;
+  readonly location: string;
+  readonly series: ReadonlySet<number>;
+}
+
 export interface SampleContent {
   readonly shelf: (sixthVolume: SampleFile) => SampleSeries[];
   readonly adultSeries: ReadonlySet<number>;
@@ -42,6 +49,8 @@ export interface SampleContent {
   readonly homeLocations: Partial<Record<Platform, string>>;
   readonly troubledFolders: TroubledFolders;
   readonly recentSearches: readonly string[];
+  readonly linkedFolders: readonly LinkedFolder[];
+  readonly missingFolderSeries: ReadonlySet<number> | null;
 }
 
 const SAMPLE_CONTENT: SampleContent = {
@@ -54,6 +63,8 @@ const SAMPLE_CONTENT: SampleContent = {
   homeLocations: {},
   troubledFolders: TROUBLED_FOLDERS,
   recentSearches: [],
+  linkedFolders: [],
+  missingFolderSeries: null,
 };
 
 export function contentFor(kind: ContentKind): SampleContent {
