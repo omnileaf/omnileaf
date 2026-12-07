@@ -13,6 +13,7 @@
 
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
+  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import {
     Empty,
     EmptyDescription,
@@ -49,7 +50,7 @@
     column: "px-xl pbe-xl",
     stack: "",
     words: "gap-sm",
-    body: "",
+    body: "text-small",
     actions: "",
     media: undefined,
     iconSize: undefined,
@@ -59,7 +60,7 @@
     column: "px-lg pbe-3xl",
     stack: "px-xl text-wrap max-inline-full",
     words: "gap-lg",
-    body: "self-stretch",
+    body: `self-stretch ${ROW_SUBTITLE_TYPE}`,
     actions: "gap-lg",
     media: "bg-transparent text-muted block-auto inline-auto",
     iconSize: 48,
@@ -159,7 +160,7 @@
         <h1 tabindex="-1" class={frame.title ?? look.bookTitle}>
           {saying.title()}
         </h1>
-        <EmptyDescription class={["text-small", frame.body]}>
+        <EmptyDescription class={frame.body}>
           {saying.body()}
         </EmptyDescription>
       </div>

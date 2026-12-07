@@ -5,6 +5,10 @@ import {
   type ButtonVariant,
   variantClasses,
 } from "#lib/components/ui/button/looks.ts";
+import {
+  ROW_SUBTITLE_TYPE,
+  ROW_TITLE_TYPE,
+} from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { type ActionGroupLook, actionGroupLook } from "./action-group.ts";
@@ -33,7 +37,16 @@ export interface ProblemLook {
   readonly button: ProblemButton;
 }
 
+export interface BookProblemText {
+  readonly lead: string;
+  readonly cardTitle: string;
+  readonly note: string;
+  readonly noticeTitle: string;
+  readonly noticeBody: string;
+}
+
 export interface BookProblemLook extends ProblemLook {
+  readonly text: BookProblemText;
   readonly chip: string;
   readonly noticeTone: AlertTone;
   readonly hasKitIcons: boolean;
@@ -59,6 +72,14 @@ const TODAYS_LOOK: ProblemLook = {
   },
 };
 
+const TODAYS_BOOK_PROBLEM_TEXT: BookProblemText = {
+  lead: "text-body expanded:text-small",
+  cardTitle: "text-body expanded:text-small",
+  note: "text-small",
+  noticeTitle: "text-small font-semibold",
+  noticeBody: "text-small",
+};
+
 const ANDROID_PHONE_LOOK: BookProblemLook = {
   ...TODAYS_LOOK,
   iconSize: 28,
@@ -66,6 +87,16 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
     "rounded-full bg-native-button-secondary text-native-on-button-secondary block-problem-media inline-problem-media",
   bookTitle:
     "text-native-page-title/native-page-title font-native-page-title tracking-native-page-title",
+  text: {
+    lead: ROW_TITLE_TYPE,
+    cardTitle:
+      "text-native-group-heading/native-group-heading font-native-group-heading tracking-native-group-heading",
+    note: ROW_SUBTITLE_TYPE,
+    noticeTitle:
+      "text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label",
+    noticeBody:
+      "text-native-notice-body/native-notice-body tracking-native-notice-body",
+  },
   chip: "inline-flex items-center rounded-native-segment border border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
   noticeTone: "warning",
   hasKitIcons: true,
@@ -106,6 +137,7 @@ export function bookProblemLook(
     ? ANDROID_PHONE_LOOK
     : {
         ...problemLook(platform),
+        text: TODAYS_BOOK_PROBLEM_TEXT,
         chip: "",
         noticeTone: "plain",
         hasKitIcons: false,

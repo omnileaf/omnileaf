@@ -149,7 +149,8 @@
       </ProblemHeading>
       <p
         class={[
-          "text-body wrap-anywhere expanded:text-small",
+          "wrap-anywhere",
+          look.text.lead,
           PROBLEM_TEXT[layout],
         ]}
       >
@@ -157,9 +158,7 @@
       </p>
       <Card class="flex flex-col gap-md py-lg">
         <CardHeader class="px-lg">
-          <CardTitle
-            class="text-body expanded:text-small android:max-medium:font-medium"
-          >
+          <CardTitle class={look.text.cardTitle}>
             {m.reader_opens_title()}
           </CardTitle>
         </CardHeader>
@@ -171,7 +170,7 @@
               </li>
             {/each}
           </ul>
-          <p class="text-small text-muted">{m.reader_not_yet()}</p>
+          <p class={[look.text.note, "text-muted"]}>{m.reader_not_yet()}</p>
         </CardContent>
       </Card>
       <div class={group}>
@@ -206,7 +205,7 @@
         {/if}
       </div>
       {#if place !== null}
-        <p class={["text-small text-muted", PROBLEM_CAPTION[layout]]}>
+        <p class={[look.text.note, "text-muted", PROBLEM_CAPTION[layout]]}>
           {caption}
         </p>
       {/if}
