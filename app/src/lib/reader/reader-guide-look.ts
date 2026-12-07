@@ -69,8 +69,9 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   edgeZone: `${EDGE_LABEL} ${EDGE_COLUMN} ${EDGE_TINT}`,
   controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,
   hasBadge: false,
-  card: "inset-be-native-reader-guide-card-end gap-sm",
-  title: "text-native-row-title leading-native-row-title font-medium",
+  card: "inset-be-native-reader-guide-card-end gap-sm border-0",
+  title:
+    "text-native-group-heading/native-group-heading font-native-group-heading tracking-native-group-heading",
   body: ROW_SUBTITLE_TYPE,
   doneButton: { variant: "plain" },
   done: "ms-auto",

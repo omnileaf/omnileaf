@@ -9,7 +9,7 @@
   import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
-  import type { HistoryEntryLook } from "./history-entry-look.ts";
+  import { ENTRY_WORDS, type HistoryEntryLook } from "./history-entry-look.ts";
   import type { HistoryGroupName } from "./history-groups.ts";
   import { historyLine, type WhenFormats } from "./history-line.ts";
   import HistoryEntryMenu from "./HistoryEntryMenu.svelte";
@@ -58,12 +58,13 @@
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}
     class={[
-      "flex flex-1 items-center gap-md rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      "flex flex-1 items-center rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      look.coverGap,
       look.link,
     ]}
   >
     <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
-    <span class="flex flex-1 flex-col gap-2xs min-inline-none">
+    <span class={[ENTRY_WORDS, look.words]}>
       <span class={look.title}>
         {entry.seriesTitle}
       </span>

@@ -197,7 +197,7 @@
     {/if}
     {#if !hidesSlider}
       <span
-        class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide"
+        class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
       >
         <span class="invisible col-start-1 row-start-1" aria-hidden="true">
           {widestPosition}

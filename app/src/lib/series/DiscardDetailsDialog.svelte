@@ -63,7 +63,7 @@
           {series.title}
         </span>
         <span
-          class="text-footnote text-muted android:max-medium:text-native-row-subtitle/native-row-subtitle android:max-medium:tracking-native-row-subtitle"
+          class="text-footnote text-muted android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle"
         >
           {changedWording(changed)}
         </span>
@@ -71,7 +71,7 @@
     </span>
   {/if}
   <span
-    class="text-label text-muted max-medium:text-body android:max-medium:text-native-row-subtitle/native-row-subtitle android:max-medium:tracking-native-row-subtitle"
+    class="text-label text-muted max-medium:text-body android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle"
   >
     {m.edit_details_discard_note()}
   </span>

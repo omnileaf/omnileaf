@@ -4,6 +4,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { wordsBoxOf } from "../../../tests/components/words-box";
+
 import type {
   Platform,
   SeriesDetailSources,
@@ -95,6 +97,18 @@ test("draws an Android phone's series hero as a cover with the title beside it",
   });
 });
 
+test("tracks an Android phone's credit and count lines 0.25px, as body medium", async () => {
+  await heroOn("android", undefined, {
+    ...OVERVIEW,
+    creators: [{ name: "Author A", role: "story", seriesCount: 1 }],
+  });
+  const lines = [/^Story: Author A/, /^Manga · /].map(
+    (words) => getComputedStyle(page.getByText(words).element()).letterSpacing,
+  );
+
+  expect(lines).toEqual(["0.25px", "0.25px"]);
+});
+
 test("keeps an iPhone's series hero a centred stack under the cover", async () => {
   const drawn = await heroOn("ios");
 
@@ -169,6 +183,56 @@ test("keeps an iPhone's tags 22px chips", async () => {
   const { tag } = await summaryOn("ios");
 
   expect(tag.height).toBe(22);
+});
+
+test("puts an Android phone's chevron 8px after More, as a text button's gap", async () => {
+  await summaryOn("android");
+  const more = page.getByRole("button", { name: "More" }).element();
+  const chevron = more.querySelector("[data-icon='chevron-down']");
+  if (chevron === null) {
+    throw new Error("More drew no chevron");
+  }
+
+  expect(
+    Math.round(chevron.getBoundingClientRect().left - wordsBoxOf(more).right),
+  ).toBe(8);
+});
+
+test("draws an Android phone's tag outline inside the chip, 16px either side of its name", async () => {
+  await summaryOn("android");
+  const chip = page
+    .getByRole("link", { name: "Seinen" })
+    .element().firstElementChild;
+  if (chip === null) {
+    throw new Error("the tag drew no chip");
+  }
+  const box = chip.getBoundingClientRect();
+  const words = wordsBoxOf(chip);
+
+  expect([
+    Math.round(words.left - box.left),
+    Math.round(box.right - words.right),
+  ]).toEqual([16, 16]);
+  expect(getComputedStyle(chip).boxShadow).toContain("rgb(115, 125, 117)");
+});
+
+async function tagRowGapsOn(platform: Platform) {
+  await summaryOn(platform);
+  const more = page.getByRole("button", { name: "More" }).element();
+  const tags = page.getByRole("list", { name: "Tags" }).element();
+  const details = page.getByRole("button", { name: "Details" }).element();
+  return [
+    tags.getBoundingClientRect().top - more.getBoundingClientRect().bottom,
+    details.getBoundingClientRect().top - tags.getBoundingClientRect().bottom,
+  ];
+}
+
+test("keeps an Android phone's tags 12px under More and 12px over Details", async () => {
+  expect(await tagRowGapsOn("android")).toEqual([12, 12]);
+});
+
+test("keeps an iPhone's tags 24px under More and 24px over Details", async () => {
+  expect(await tagRowGapsOn("ios")).toEqual([24, 24]);
 });
 
 async function detailsOn(platform: Platform) {

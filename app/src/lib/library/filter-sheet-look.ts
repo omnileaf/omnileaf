@@ -20,14 +20,13 @@ export const ANDROID_SUBHEADING = `text-native-on-button-plain ${FILTER_SETTING_
 export const ANDROID_FILTER_HEADING = `pbs-md pbe-sm ps-lg ${ANDROID_SUBHEADING}`;
 
 export const ANDROID_FILTER_CHIP = {
-  chip: "flex shrink-0 items-center gap-sm rounded-native-segment border px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",
-  chosen:
-    "border-transparent bg-native-accent-soft text-native-on-button-secondary",
-  other: "border-native-button-outline-edge text-muted",
+  chip: "flex shrink-0 items-center gap-sm rounded-native-segment border-0 px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",
+  chosen: "bg-native-accent-soft ps-sm text-native-on-button-secondary",
+  other: "text-muted inset-ring inset-ring-native-button-outline-edge",
 } as const;
 
 export const ANDROID_SUGGESTION_CHIP = {
-  chip: `${ANDROID_FILTER_CHIP.chip} border-0 bg-transparent ps-sm pe-lg text-foreground inset-ring inset-ring-native-button-outline-edge max-inline-full`,
+  chip: `${ANDROID_FILTER_CHIP.chip} bg-transparent ps-sm pe-lg text-foreground inset-ring inset-ring-native-button-outline-edge max-inline-full`,
   plus: "shrink-0 text-native-on-button-plain",
   plusSize: 18,
 } as const;

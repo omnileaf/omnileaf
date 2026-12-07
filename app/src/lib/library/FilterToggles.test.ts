@@ -5,6 +5,7 @@ import { render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
+import { wordsBoxOf } from "../../../tests/components/words-box";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -132,4 +133,39 @@ test("keeps the Lucide check in a chosen chip on a Windows window", async () => 
 
   expect(chip().querySelector("svg")).not.toBeNull();
   expect(chip().querySelector("[data-icon='check']")).toBeNull();
+});
+
+async function androidChipInsets(chosen: readonly string[]) {
+  await page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await renderToggles(chosen);
+  const box = chip().getBoundingClientRect();
+  const words = wordsBoxOf(chip());
+  const check = chip().querySelector("[data-icon='check']");
+  return {
+    check:
+      check === null
+        ? undefined
+        : Math.round(check.getBoundingClientRect().left - box.left),
+    words: Math.round(words.left - box.left),
+    end: Math.round(box.right - words.right),
+  };
+}
+
+test("puts a chosen chip's check 8px in and its name 34px in on an Android phone", async () => {
+  expect(await androidChipInsets(["cbz"])).toEqual({
+    check: 8,
+    words: 34,
+    end: 16,
+  });
+});
+
+test("draws an unchosen chip's outline inside it, 16px either side of its name, on an Android phone", async () => {
+  const insets = await androidChipInsets([]);
+
+  expect(insets).toEqual({ check: undefined, words: 16, end: 16 });
+  expect(getComputedStyle(chip()).boxShadow).toContain(
+    resolvedColour("--native-color-button-outline-edge", "color"),
+  );
 });

@@ -68,7 +68,7 @@
   class={[
     "flex flex-wrap items-center",
     android.isOn
-      ? "gap-x-lg gap-y-sm text-native-row-subtitle/native-row-subtitle text-muted"
+      ? "gap-x-lg gap-y-sm text-native-row-subtitle text-muted"
       : "gap-x-md gap-y-2xs text-label",
   ]}
 >

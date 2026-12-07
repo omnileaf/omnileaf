@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
@@ -59,7 +60,7 @@
       <h2
         id={meterHeadingId}
         class={android.isOn
-          ? "text-native-row-subtitle/native-row-subtitle font-medium"
+          ? FILTER_SETTING_LABEL_TYPE
           : "text-label font-semibold"}
       >
         {deviceName}
@@ -94,7 +95,7 @@
         class={[
           "px-lg text-muted max-inline-prose",
           android.isOn
-            ? "pbs-sm pbe-lg text-native-row-subtitle/native-row-subtitle"
+            ? "pbs-sm pbe-lg text-native-row-subtitle"
             : "pbe-md text-detail",
         ]}
       >

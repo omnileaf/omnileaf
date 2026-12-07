@@ -6,6 +6,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
@@ -23,6 +24,7 @@
   const ANDROID_ROW = "flex items-center gap-sm -my-xs min-block-touch-target";
   const ANDROID_FIELD_ROW = "flex justify-end mbe-sm";
   const LABEL = "flex-1 text-label font-medium";
+  const ANDROID_LABEL = `flex-1 ${FILTER_SETTING_LABEL_TYPE}`;
   const UNDO =
     "flex items-center justify-center rounded-full text-accent transition-control block-pointer-button inline-pointer-button hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed touch:block-touch-target touch:inline-touch-target";
   const MACOS_LABEL =
@@ -77,7 +79,7 @@
   {/if}
 {:else if isAndroid}
   <div class={ANDROID_ROW}>
-    <p id={labelId} class={LABEL}>{label}</p>
+    <p id={labelId} class={ANDROID_LABEL}>{label}</p>
     {#if isEdited}
       {@render androidEditedChip()}
       <AndroidDetailUndo label={useFileLabel} onUndo={onUseFile} />

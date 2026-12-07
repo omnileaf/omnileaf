@@ -47,7 +47,7 @@
       look="bar-icon"
       aria-expanded={isOpen}
       aria-controls={summaryId}
-      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
+      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target android:max-medium:gap-sm android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
       onclick={() => {
         isOpen = !isOpen;
       }}

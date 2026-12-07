@@ -68,6 +68,7 @@
     ABOUT_HEAD_AND_CONTINUE,
     ABOUT_LINES,
     ABOUT_META,
+    ABOUT_SUMMARY_AND_DETAILS,
     ABOUT_TAG,
     ABOUT_TITLE,
   } from "./series-about-layout.ts";
@@ -229,144 +230,150 @@
   {#if overview.bookCount > 0}
     <SeriesActions {overview} {isWide} {onMarkAll} {onLabel} />
   {/if}
-  {#if overview.bookCount > 0 && overview.summary !== null}
-    <SeriesSummary summary={overview.summary} />
-  {/if}
-  {#if overview.bookCount > 0 && overview.tags.length > 0}
-    <ul aria-label={m.series_tags()} class="flex flex-wrap gap-icon-gap">
-      {#each overview.tags as tag (tag)}
-        <li>
-          <a
-            href={resolve("/(app)")}
-            onclick={(event) => {
-              event.preventDefault();
-              void navigateTo(resolve("/(app)"), {
-                state: { libraryTag: tag },
-              });
-            }}
-            class="rounded-full focus-visible:focus-ring"
-          >
-            <Badge
-              look="outline"
-              class={[
-                "windows:rounded-none windows:border-0 windows:bg-transparent windows:px-none windows:text-caption windows:text-muted",
-                ABOUT_TAG,
-              ]}
-            >
-              {tag}
-            </Badge>
-          </a>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#if overview.bookCount > 0 && isWide}
-    <Card
-      role="region"
-      aria-label={m.series_details()}
-      class={[
-        "flex flex-col gap-md py-lg shadow-card-rest",
-        WINDOWS_CARD_PLATE,
-      ]}
-    >
-      <CardHeader class="px-lg">
-        <CardTitle class="text-title">{m.series_details()}</CardTitle>
-        <CardAction>
-          {#if editing.kind === "comingSoon"}
-            <ComingSoonControl
-              label={m.series_edit_details()}
-              class="flex items-center justify-center rounded-shadcn-control block-pointer-target inline-pointer-target"
-            >
-              <Pencil size={ICON_SIZE} aria-hidden="true" />
-            </ComingSoonControl>
-          {:else if editing.kind === "offered"}
-            <Tooltip
-              label={m.series_edit_details()}
-              type="button"
-              aria-label={m.series_edit_details()}
-              class="flex items-center justify-center rounded-shadcn-control text-foreground transition-control block-pointer-target inline-pointer-target hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed"
-              onclick={editing.onEdit}
-            >
-              <Pencil size={ICON_SIZE} aria-hidden="true" />
-            </Tooltip>
-          {/if}
-        </CardAction>
-      </CardHeader>
-      <CardContent class="px-lg">
-        <SeriesDetailsList
-          {overview}
-          creators={credited}
-          {usesStandIns}
-          {sources}
-          hasOrderLineAbove={orderLinePlace === "aboveDetails"}
-          bind:ref={details}
-        />
-      </CardContent>
-    </Card>
-  {:else if overview.bookCount > 0}
-    <Collapsible bind:open={areDetailsOpen} class="flex flex-col gap-md">
-      {#if detailsRow === undefined}
-        <CollapsibleTrigger
-          class={cn(SERIES_CONTROL, "justify-between text-foreground")}
-        >
-          <span class="flex items-center gap-sm">
-            <Info size={ICON_SIZE} aria-hidden="true" />
-            {m.series_details()}
-          </span>
-          {#if areDetailsOpen}
-            <ChevronUp size={ICON_SIZE} aria-hidden="true" />
-          {:else}
-            <ChevronDown size={ICON_SIZE} aria-hidden="true" />
-          {/if}
-        </CollapsibleTrigger>
-      {:else}
-        <div class={detailsRow.plate}>
-          <Item look="row" class={ROW_FOCUS_RING}>
-            {#snippet child({ props })}
-              <CollapsibleTrigger {...props}>
-                <ItemMedia><Icon name="info" /></ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{m.series_details()}</ItemTitle>
-                </ItemContent>
-                <Icon
-                  name={areDetailsOpen ? detailsRow.open : detailsRow.closed}
-                  class="shrink-0 text-muted"
-                />
-              </CollapsibleTrigger>
-            {/snippet}
-          </Item>
-        </div>
+  {#if overview.bookCount > 0}
+    <div class={ABOUT_SUMMARY_AND_DETAILS}>
+      {#if overview.summary !== null}
+        <SeriesSummary summary={overview.summary} />
       {/if}
-      <CollapsibleContent>
+      {#if overview.tags.length > 0}
+        <ul aria-label={m.series_tags()} class="flex flex-wrap gap-icon-gap">
+          {#each overview.tags as tag (tag)}
+            <li>
+              <a
+                href={resolve("/(app)")}
+                onclick={(event) => {
+                  event.preventDefault();
+                  void navigateTo(resolve("/(app)"), {
+                    state: { libraryTag: tag },
+                  });
+                }}
+                class="rounded-full focus-visible:focus-ring"
+              >
+                <Badge
+                  look="outline"
+                  class={[
+                    "windows:rounded-none windows:border-0 windows:bg-transparent windows:px-none windows:text-caption windows:text-muted",
+                    ABOUT_TAG,
+                  ]}
+                >
+                  {tag}
+                </Badge>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if isWide}
         <Card
+          role="region"
+          aria-label={m.series_details()}
           class={[
-            "p-lg shadow-card-rest",
+            "flex flex-col gap-md py-lg shadow-card-rest",
             WINDOWS_CARD_PLATE,
-            ABOUT_DETAILS_CARD,
           ]}
         >
-          <SeriesDetailsList
-            {overview}
-            creators={credited}
-            {usesStandIns}
-            {sources}
-            hasOrderLineAbove={orderLinePlace === "aboveDetails"}
-            bind:ref={details}
-          />
-          {#if isAndroidPhone && editing.kind === "offered"}
-            <div class="ps-native-row-start pe-native-row-end pbs-sm">
-              <Button
-                variant="secondary"
-                class="inline-full"
-                onclick={editing.onEdit}
-              >
-                <Icon name="pencil" />
-                {m.series_edit_details()}
-              </Button>
+          <CardHeader class="px-lg">
+            <CardTitle class="text-title">{m.series_details()}</CardTitle>
+            <CardAction>
+              {#if editing.kind === "comingSoon"}
+                <ComingSoonControl
+                  label={m.series_edit_details()}
+                  class="flex items-center justify-center rounded-shadcn-control block-pointer-target inline-pointer-target"
+                >
+                  <Pencil size={ICON_SIZE} aria-hidden="true" />
+                </ComingSoonControl>
+              {:else if editing.kind === "offered"}
+                <Tooltip
+                  label={m.series_edit_details()}
+                  type="button"
+                  aria-label={m.series_edit_details()}
+                  class="flex items-center justify-center rounded-shadcn-control text-foreground transition-control block-pointer-target inline-pointer-target hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed"
+                  onclick={editing.onEdit}
+                >
+                  <Pencil size={ICON_SIZE} aria-hidden="true" />
+                </Tooltip>
+              {/if}
+            </CardAction>
+          </CardHeader>
+          <CardContent class="px-lg">
+            <SeriesDetailsList
+              {overview}
+              creators={credited}
+              {usesStandIns}
+              {sources}
+              hasOrderLineAbove={orderLinePlace === "aboveDetails"}
+              bind:ref={details}
+            />
+          </CardContent>
+        </Card>
+      {:else}
+        <Collapsible bind:open={areDetailsOpen} class="flex flex-col gap-md">
+          {#if detailsRow === undefined}
+            <CollapsibleTrigger
+              class={cn(SERIES_CONTROL, "justify-between text-foreground")}
+            >
+              <span class="flex items-center gap-sm">
+                <Info size={ICON_SIZE} aria-hidden="true" />
+                {m.series_details()}
+              </span>
+              {#if areDetailsOpen}
+                <ChevronUp size={ICON_SIZE} aria-hidden="true" />
+              {:else}
+                <ChevronDown size={ICON_SIZE} aria-hidden="true" />
+              {/if}
+            </CollapsibleTrigger>
+          {:else}
+            <div class={detailsRow.plate}>
+              <Item look="row" class={ROW_FOCUS_RING}>
+                {#snippet child({ props })}
+                  <CollapsibleTrigger {...props}>
+                    <ItemMedia><Icon name="info" /></ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{m.series_details()}</ItemTitle>
+                    </ItemContent>
+                    <Icon
+                      name={areDetailsOpen
+                        ? detailsRow.open
+                        : detailsRow.closed}
+                      class="shrink-0 text-muted"
+                    />
+                  </CollapsibleTrigger>
+                {/snippet}
+              </Item>
             </div>
           {/if}
-        </Card>
-      </CollapsibleContent>
-    </Collapsible>
+          <CollapsibleContent>
+            <Card
+              class={[
+                "p-lg shadow-card-rest",
+                WINDOWS_CARD_PLATE,
+                ABOUT_DETAILS_CARD,
+              ]}
+            >
+              <SeriesDetailsList
+                {overview}
+                creators={credited}
+                {usesStandIns}
+                {sources}
+                hasOrderLineAbove={orderLinePlace === "aboveDetails"}
+                bind:ref={details}
+              />
+              {#if isAndroidPhone && editing.kind === "offered"}
+                <div class="ps-native-row-start pe-native-row-end pbs-sm">
+                  <Button
+                    variant="secondary"
+                    class="inline-full"
+                    onclick={editing.onEdit}
+                  >
+                    <Icon name="pencil" />
+                    {m.series_edit_details()}
+                  </Button>
+                </div>
+              {/if}
+            </Card>
+          </CollapsibleContent>
+        </Collapsible>
+      {/if}
+    </div>
   {/if}
 </section>

@@ -63,7 +63,7 @@ export const POPOVER_GROUP_LOOK: GroupLook = {
   followingHeading: "",
   pageHeading: "sr-only",
   itemLabel:
-    "text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle font-normal",
+    "text-native-row-subtitle tracking-native-row-subtitle font-normal",
   footnote: GROUPED_FOOTNOTE_TYPE,
   itemRows: true,
 };

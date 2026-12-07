@@ -120,7 +120,7 @@
                     {#if summary !== undefined}
                       <ItemDescription
                         lang={summary.lang}
-                        class="text-footnote ios:flex-1 ios:truncate ios:text-end ios:text-body ios:min-inline-settings-value android:text-native-row-subtitle/native-row-subtitle"
+                        class="text-footnote ios:flex-1 ios:truncate ios:text-end ios:text-body ios:min-inline-settings-value android:text-native-row-subtitle"
                       >
                         {summary.text}
                       </ItemDescription>

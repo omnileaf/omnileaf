@@ -101,7 +101,9 @@
     {#if drawn !== undefined}
       <p
         class={[
-          footnoteClass ?? "text-small text-muted",
+          "text-muted",
+          footnoteClass ??
+            (android.isOn ? "text-native-row-subtitle" : "text-small"),
           android.isOn && androidLook.line,
         ]}
       >

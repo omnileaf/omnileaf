@@ -59,7 +59,7 @@
   const TERM =
     "text-muted android:max-medium:text-native-row-title/native-row-title android:max-medium:font-native-row-title android:max-medium:tracking-native-row-title android:max-medium:text-foreground";
   const VALUE =
-    "android:max-medium:text-native-row-subtitle/native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted";
+    "android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle android:max-medium:text-muted";
 </script>
 
 {#snippet source(line: SourceLine)}
@@ -90,7 +90,7 @@
 <div bind:this={ref} tabindex="-1" class="outline-none">
   {#if hasOrderLineAbove}
     <p
-      class="ps-native-row-start pe-native-row-start pbe-sm text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle text-muted"
+      class="ps-native-row-start pe-native-row-start pbe-sm text-native-row-subtitle tracking-native-row-subtitle text-muted"
     >
       {m.series_detail_order()}
     </p>

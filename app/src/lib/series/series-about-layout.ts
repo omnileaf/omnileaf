@@ -1,5 +1,8 @@
-export const ABOUT_COLUMN =
-  "flex flex-col gap-xl expanded:gap-native-series-gap @series-split:shrink-0 @series-split:inline-native-series-aside";
+const ABOUT_GAP = "gap-xl expanded:gap-native-series-gap";
+
+export const ABOUT_COLUMN = `flex flex-col ${ABOUT_GAP} @series-split:shrink-0 @series-split:inline-native-series-aside`;
+
+export const ABOUT_SUMMARY_AND_DETAILS = `flex flex-col ${ABOUT_GAP} android:max-medium:gap-md`;
 
 export const ABOUT_HEAD =
   "flex flex-col items-center gap-native-series-gap text-center expanded:items-start expanded:text-start android:max-medium:flex-row android:max-medium:items-start android:max-medium:text-start";
@@ -16,10 +19,10 @@ export const ABOUT_TITLE =
   "line-clamp-3 text-native-series-title/native-series-title font-bold tracking-native-series-title text-balance expanded:text-pretty android:max-medium:mbe-xs android:max-medium:text-native-page-title/native-page-title android:max-medium:font-native-page-title android:max-medium:tracking-native-page-title";
 
 export const ABOUT_META =
-  "text-native-series-meta/native-series-meta text-muted";
+  "text-native-series-meta/native-series-meta text-muted android:max-medium:text-native-row-subtitle";
 
 export const ABOUT_TAG =
-  "android:max-medium:rounded-native-segment android:max-medium:border-native-button-outline-edge android:max-medium:px-lg android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-foreground android:max-medium:min-block-native-button-small";
+  "android:max-medium:rounded-native-segment android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-native-button-outline-edge android:max-medium:px-lg android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-foreground android:max-medium:min-block-native-button-small";
 
 export const ABOUT_DETAILS_CARD =
   "android:max-medium:-ms-page-start android:max-medium:-me-page-end android:max-medium:rounded-none android:max-medium:border-0 android:max-medium:bg-transparent! android:max-medium:p-none android:max-medium:shadow-none";

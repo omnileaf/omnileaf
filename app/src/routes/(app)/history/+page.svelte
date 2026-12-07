@@ -27,7 +27,10 @@
   } from "#lib/history/history-groups.ts";
   import { readingTime } from "#lib/history/reading-time.ts";
   import { whenFormats } from "#lib/history/history-line.ts";
-  import { historyEntryLook } from "#lib/history/history-entry-look.ts";
+  import {
+    ENTRY_WORDS,
+    historyEntryLook,
+  } from "#lib/history/history-entry-look.ts";
   import { historyList } from "#lib/history/history-list.svelte.ts";
   import {
     deviceLocale,
@@ -339,10 +342,13 @@
   >
     {#each { length: SKELETON_ROWS }, row (row)}
       <div
-        class="flex items-center gap-md ps-xs android:ps-none android:max-medium:py-sm"
+        class={[
+          "flex items-center ps-xs android:ps-none android:max-medium:py-sm",
+          entryLook.coverGap,
+        ]}
       >
         <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
-        <div class="flex flex-1 flex-col gap-xs">
+        <div class={[ENTRY_WORDS, "gap-xs"]}>
           <Skeleton class="block-sm inline-3/5" />
           <Skeleton class="block-sm inline-4/5" />
         </div>

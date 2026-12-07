@@ -21,6 +21,12 @@ export const GOTO_OPTIONS_THROUGH_NAVIGATE_TO = {
     "Pass goto's options through navigateTo, so a navigation held back by an overlay keeps them.",
 };
 
+export const ROW_SUBTITLE_WITHOUT_LEADING = {
+  pattern: String.raw`text-native-row-subtitle/.*`,
+  message:
+    "text-native-row-subtitle brings its own leading and tracking, and a leading after the slash drops the tracking. Write text-native-row-subtitle on its own.",
+};
+
 export default defineConfig(
   {
     ignores: [
@@ -97,6 +103,7 @@ export default defineConfig(
               message:
                 "Arbitrary values bypass the design tokens. Add a token to src/app.css instead.",
             },
+            ROW_SUBTITLE_WITHOUT_LEADING,
           ],
         },
       ],
