@@ -307,7 +307,7 @@
                   );
                 }}
               >
-                <span class="flex items-center gap-sm min-inline-none">
+                <span class={look.titleLine}>
                   <ItemTitle
                     class={cn(
                       look.title,
@@ -321,7 +321,7 @@
                     <span
                       role="img"
                       aria-label={m.series_book_bookmarked()}
-                      class="flex shrink-0"
+                      class={cn("flex shrink-0", look.bookmark)}
                     >
                       {#if look.hasKitIcons}
                         <Icon name="bookmark" filled class={look.detailIcon} />

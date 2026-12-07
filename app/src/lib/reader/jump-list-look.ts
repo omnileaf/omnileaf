@@ -15,7 +15,9 @@ export interface JumpListLook {
   readonly row: ItemLook;
   readonly rowLayout: string;
   readonly current: string;
+  readonly titleLine: string;
   readonly title: string;
+  readonly bookmark: string;
   readonly currentTitle: string;
   readonly currentDetail: string;
   readonly missingRow: string;
@@ -46,7 +48,9 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   row: "reader-jump-row",
   rowLayout: "",
   current: "border-accent bg-hover",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate text-body font-medium expanded:text-small",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
   missingRow: "text-muted",
@@ -68,7 +72,9 @@ const PHONE_LOOK: JumpListLook = {
   row: "row",
   rowLayout: "flex-col items-stretch gap-2xs",
   current: "",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
   missingRow: "text-muted",
@@ -93,6 +99,13 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
   },
   android: {
     ...PHONE_LOOK,
+    rowLayout: cn(
+      PHONE_LOOK.rowLayout,
+      "has-[[role=progressbar]]:py-md has-[[role=progressbar]]:min-block-list-row-progress",
+    ),
+    titleLine:
+      "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
+    bookmark: "text-muted",
     current:
       "bg-native-jump-current [--native-color-progress-rest:var(--native-color-jump-current-progress-rest)]",
     currentTitle: "text-native-on-jump-current",
@@ -103,7 +116,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     missingRow: "",
     missingTitle: "opacity-38",
     readingBadge:
-      "bg-native-button-primary px-sm text-native-on-button-primary block-filter-badge",
+      "bg-native-button-primary px-sm py-none text-native-tab leading-native-tab font-native-tab tracking-native-tab text-native-on-button-primary block-xl",
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
     sort: "plain",
