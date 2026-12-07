@@ -24,6 +24,9 @@ const ABOVE_THE_BUTTONS = 24;
 const CHOICE_ICON = 20;
 const ICON_TO_WORDS = 12;
 const BLACK = [0, 0, 0, 255];
+const PAGE_MARGIN_INSET = 4;
+const UNLIT_PAGE_RED = 0xf4;
+const UNLIT_PAGE_BLUE = 0xea;
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -170,8 +173,19 @@ test.describe(
         height: 1,
       });
 
+      const pageBox = await boxOf(shown);
+      const onPage = await screenshotPixels(page, {
+        x: Math.ceil(pageBox.x) + PAGE_MARGIN_INSET,
+        y: Math.ceil(pageBox.y) + PAGE_MARGIN_INSET,
+        width: 1,
+        height: 1,
+      });
+
       expect(top).toBeGreaterThan(1);
       expect(pixelAt(pixels, 0, 0)).toEqual(BLACK);
+      const [red = 0, , blue = 0] = pixelAt(onPage, 0, 0);
+      expect(blue).toBeLessThan(UNLIT_PAGE_BLUE);
+      expect(red - blue).toBeGreaterThan(UNLIT_PAGE_RED - UNLIT_PAGE_BLUE);
     });
   },
 );
