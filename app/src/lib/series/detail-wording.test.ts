@@ -4,6 +4,7 @@ import {
   changedWording,
   fileValuesWording,
   personLabel,
+  removeFromRoleLabel,
   removePersonLabel,
 } from "./detail-wording.ts";
 
@@ -13,6 +14,21 @@ test("names a person by what they did", () => {
   expect([personLabel(story), removePersonLabel(story)]).toEqual([
     "Story · Author A",
     "Remove Story · Author A",
+  ]);
+});
+
+test("says which role a person is removed from", () => {
+  const roles = ["story", "art", "storyAndArt", null] as const;
+
+  const removed = roles.map((role) =>
+    removeFromRoleLabel({ name: "Author C", role }),
+  );
+
+  expect(removed).toEqual([
+    "Remove Author C as story",
+    "Remove Author C as art",
+    "Remove Author C as story and art",
+    "Remove Author C",
   ]);
 });
 

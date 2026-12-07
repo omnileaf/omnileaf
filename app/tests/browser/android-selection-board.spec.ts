@@ -26,6 +26,7 @@ const LIBRARY = sampleSeries(6);
 const BAR_BUTTON = 40;
 const BAR_EDGE_TO_BUTTON = 8;
 const BUTTON_TO_TITLE = 4;
+const BUTTON_TO_TITLE_WORDS = 8;
 const TOP_APP_BAR = 64;
 const ACTION_ROW = 64;
 const DOCKED_CORNER = "28px";
@@ -91,6 +92,28 @@ test.describe(
       expect([close.width, close.height]).toEqual([BAR_BUTTON, BAR_BUTTON]);
       expect(close.x).toBeCloseTo(BAR_EDGE_TO_BUTTON, 0);
       expect(count.x - (close.x + close.width)).toBeCloseTo(BUTTON_TO_TITLE, 0);
+    });
+
+    test("starts the count's words 8px after the close button, as Material's small top app bar sets its title", async ({
+      page,
+    }) => {
+      await startSelecting(page);
+
+      const [close, wordsX] = await Promise.all([
+        boxOf(page.getByRole("button", { name: "Cancel selecting" })),
+        topBar(page)
+          .getByText("1 selected")
+          .evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getBoundingClientRect().x;
+          }),
+      ]);
+
+      expect(wordsX - (close.x + close.width)).toBeCloseTo(
+        BUTTON_TO_TITLE_WORDS,
+        0,
+      );
     });
 
     test("ends the bar with Select all and Invert the selection as 40px icons, the last 8px from the edge", async ({

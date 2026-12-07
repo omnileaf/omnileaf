@@ -104,6 +104,7 @@ export const TOKEN_THEME = {
     "menu",
     "native-bar-button-lift",
     "native-dialog-lift",
+    "native-dragged-row-lift",
     "native-field-rim",
     "native-info-bar-floating-lift",
     "native-menu-lift",

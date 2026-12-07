@@ -452,6 +452,7 @@
   --native-spacing-tile-check-bleed: 0px;
   --native-spacing-tile-hit-corner: 0px;
   --native-spacing-drag-lift: 6px;
+  --native-shadow-dragged-row-lift: 0px 2px 3px 0px rgba(0, 0, 0, 0.3), 0px 6px 10px 4px rgba(0, 0, 0, 0.15);
   --native-color-tile-picked: transparent;
   --native-spacing-tile-picked: 0px;
   --native-radius-tile-picked-title: 0px;

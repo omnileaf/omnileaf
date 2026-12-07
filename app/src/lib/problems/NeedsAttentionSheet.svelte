@@ -59,14 +59,12 @@
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
-      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-sm android:px-none android:pbe-safe-bottom"}
+      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={close}
   >
-    <div
-      class="flex items-center gap-md android:max-medium:px-lg android:max-medium:pbs-sm"
-    >
+    <div class="flex items-center gap-md android:max-medium:px-lg">
       <span
         aria-hidden="true"
         class={cn(

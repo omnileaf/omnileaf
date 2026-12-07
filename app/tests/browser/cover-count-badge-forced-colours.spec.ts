@@ -30,7 +30,9 @@ async function openUnderForcedColours(page: Page): Promise<Locator> {
   await page.emulateMedia({ forcedColors: "active" });
   await page.goto("/");
   await expect(page.getByText(FIRST_TITLE, { exact: true })).toBeVisible();
-  return page.getByRole("img", { name: "1 unread" }).first();
+  return page
+    .getByRole("img", { name: "1 unread", includeHidden: true })
+    .first();
 }
 
 function drawnEdge(badge: Locator): Promise<string> {

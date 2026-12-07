@@ -39,6 +39,19 @@ export function removePersonLabel(person: SeriesPerson): string {
   return m.edit_details_remove_named({ name: personLabel(person) });
 }
 
+export function removeFromRoleLabel({ name, role }: SeriesPerson): string {
+  switch (role) {
+    case "story":
+      return m.edit_details_remove_story({ name });
+    case "art":
+      return m.edit_details_remove_art({ name });
+    case "storyAndArt":
+      return m.edit_details_remove_story_and_art({ name });
+    case null:
+      return m.edit_details_remove_named({ name });
+  }
+}
+
 export function fileValuesWording(values: readonly string[]): string {
   return m.edit_details_from_file_listed({
     values: unitList().format(values),

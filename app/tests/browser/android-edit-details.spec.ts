@@ -396,17 +396,144 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await open(page);
-    const chip = page
+    const remove = page
       .getByRole("group", { name: "Tags" })
       .getByRole("button", { name: "Remove Seinen" });
+    const chip = remove.locator("xpath=..");
 
     expect((await boxOf(chip)).height).toBeCloseTo(32, 0);
     await expect(chip).toHaveCSS("border-top-left-radius", "8px");
-    expect((await boxOf(chip.locator("[data-icon='x']"))).width).toBeCloseTo(
+    expect(
+      await chip.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(
+      `${await tokenColour(page, "--native-color-button-outline-edge")} 0px 0px 0px 1px inset`,
+    );
+    expect((await boxOf(remove.locator("[data-icon='x']"))).width).toBeCloseTo(
       18,
       0,
     );
     await expect(chip.locator("svg")).toHaveCount(0);
+  });
+
+  function wordsOf(chip: Locator): Promise<{ x: number }> {
+    return chip.evaluate((element) => {
+      const words = [...element.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (words === undefined) {
+        throw new Error("the chip holds no words");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      return { x: range.getBoundingClientRect().x };
+    });
+  }
+
+  test("starts Add a person's and Add a tag's plus 8px in, in the accent, and their words 34px in", async ({
+    page,
+  }) => {
+    await open(page);
+
+    for (const name of ["Add a person", "Add a tag"]) {
+      const add = page.getByRole("button", { name });
+      const plus = add.locator("[data-icon='plus']");
+      const [chip, plusBox, words] = await Promise.all([
+        boxOf(add),
+        boxOf(plus),
+        wordsOf(add),
+      ]);
+
+      expect(plusBox.x - chip.x).toBeCloseTo(8, 0);
+      expect(words.x - chip.x).toBeCloseTo(34, 0);
+      await expect(plus).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-plain"),
+      );
+    }
+  });
+
+  test("keeps a tag when its name is tapped and takes it off from its ✕", async ({
+    page,
+  }) => {
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+
+    await tags.getByText("Seinen", { exact: true }).click();
+    await expect(tags.getByText("Seinen", { exact: true })).toBeVisible();
+    await tags.getByRole("button", { name: "Remove Seinen" }).click();
+
+    await expect(tags.getByText("Seinen", { exact: true })).toHaveCount(0);
+    await expect(tags.getByText("Sea", { exact: true })).toBeVisible();
+  });
+
+  test("sets a tag's ✕ as a 24px button with a 48px touch area, 4px from the chip's end and the name 12px in", async ({
+    page,
+  }) => {
+    await open(page);
+    const remove = page
+      .getByRole("group", { name: "Tags" })
+      .getByRole("button", { name: "Remove Seinen" });
+    const chip = await boxOf(remove.locator("xpath=.."));
+    const cross = await boxOf(remove);
+    const name = await wordsOf(remove.locator("xpath=.."));
+
+    expect(cross).toMatchObject({ width: 24, height: 24 });
+    expect(await targetOf(remove)).toMatchObject({ width: 48, height: 48 });
+    expect(chip.x + chip.width - (cross.x + cross.width)).toBeCloseTo(4, 0);
+    expect(name.x - chip.x).toBeCloseTo(12, 0);
+  });
+
+  test("names each person's ✕ for the person and their role, and reads the chip's words once", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await open(page);
+    const people = page.getByRole("group", { name: "People" });
+
+    await expect(people.getByRole("button")).toHaveText(["", "", /Add/u]);
+    await expect(
+      people.getByRole("button", { name: "Remove Author A as story" }),
+    ).toBeVisible();
+    await expect(
+      people.getByRole("button", { name: "Remove Author C as art" }),
+    ).toBeVisible();
+    await expect(people.getByText("Story · Author A")).toBeVisible();
+  });
+
+  test("moves the focus to the next tag's ✕ when one is taken off from the keyboard, and to Add a tag once none is left", async ({
+    page,
+  }) => {
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+    await tags.getByRole("button", { name: "Remove Seinen" }).focus();
+
+    await page.keyboard.press("Enter");
+    await expect(
+      tags.getByRole("button", { name: "Remove Sea", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Space");
+
+    await expect(page.getByRole("button", { name: "Add a tag" })).toBeFocused();
+  });
+
+  test("moves the focus to the tag before when the last tag is taken off from the keyboard", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+    await tags.getByRole("button", { name: "Remove Slice of life" }).focus();
+
+    await page.keyboard.press("Enter");
+
+    await expect(
+      tags.getByRole("button", { name: "Remove Sea", exact: true }),
+    ).toBeFocused();
+    await expect(tags.getByText("Slice of life", { exact: true })).toHaveCount(
+      0,
+    );
   });
 
   test("sets each field's From the file line 16px in from both edges at 0.4px tracking", async ({
@@ -421,14 +548,14 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   });
 
   for (const name of ["Add a person", "Add a tag"]) {
-    test(`draws ${name} as a 32px outlined button with 16px sides and an 18px Material plus`, async ({
+    test(`draws ${name} as a 32px outlined button, 8px before its plus and 16px after its words, with an 18px Material plus`, async ({
       page,
     }) => {
       await open(page);
       const add = page.getByRole("button", { name, exact: true });
 
       expect((await boxOf(add)).height).toBeCloseTo(32, 0);
-      await expect(add).toHaveCSS("padding-left", "16px");
+      await expect(add).toHaveCSS("padding-left", "8px");
       await expect(add).toHaveCSS("padding-right", "16px");
       await expect(add).toHaveCSS("border-top-left-radius", "8px");
       expect(
@@ -488,6 +615,19 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     ]) {
       expect(centreOf(await boxOf(part))).toBeCloseTo(BAR_HEIGHT / 2, 0);
     }
+  });
+
+  test("starts the title's words 8px after Close, as Material's small top app bar sets its title", async ({
+    page,
+  }) => {
+    await open(page);
+
+    const [close, title] = await Promise.all([
+      boxOf(page.getByRole("button", { name: "Close" })),
+      wordsOf(page.getByRole("heading", { name: "Edit details" })),
+    ]);
+
+    expect(title.x - (close.x + close.width)).toBeCloseTo(8, 0);
   });
 
   test("ends Save 12px from the screen's end", async ({ page }) => {

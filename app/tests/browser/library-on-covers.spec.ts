@@ -121,7 +121,10 @@ function seriesNamed(page: Page, title: string): Locator {
 }
 
 function unreadBadge(series: Locator, count: number): Locator {
-  return series.getByRole("img", { name: `${String(count)} unread` });
+  return series.getByRole("img", {
+    name: `${String(count)} unread`,
+    includeHidden: true,
+  });
 }
 
 async function openWith(page: Page, view: Partial<LibraryView>) {
@@ -390,7 +393,9 @@ test.describe("unread count", () => {
 
     const second = seriesNamed(page, SECOND_TITLE);
 
-    await expect(second.getByRole("img", { name: /unread/ })).toHaveCount(0);
+    await expect(
+      second.getByRole("img", { name: /unread/, includeHidden: true }),
+    ).toHaveCount(0);
   });
 
   test("takes the unread counts off the covers once they're turned off", async ({

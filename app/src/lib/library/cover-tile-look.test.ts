@@ -117,7 +117,8 @@ function coversOf(series: LibrarySeries, display: LibraryDisplay) {
 async function coverOf(series: LibrarySeries): Promise<Element> {
   const screen = await render(SeriesCovers, coversOf(series, "grid"));
   return (
-    screen.getByRole("presentation").element().parentElement ?? document.body
+    screen.container.querySelector("[data-series-id] img")?.parentElement ??
+    document.body
   );
 }
 

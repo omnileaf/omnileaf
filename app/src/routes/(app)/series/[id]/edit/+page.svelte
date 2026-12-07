@@ -23,6 +23,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
+  import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
   import {
     noticeFailure,
     noticeFailureOf,
@@ -291,6 +292,7 @@
         <h1
           class={[
             "flex-1 text-bar-title",
+            isAndroidPhone && ANDROID_BAR_TITLE_INSET,
             isIosPhone &&
               "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
           ]}

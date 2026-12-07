@@ -384,6 +384,7 @@
   "library_on_covers_reading_progress": "Reading progress",
   "library_on_covers_continue_button": "Continue reading button",
   "library_books_read": "{read} of {count} books read",
+  "library_read_share": "{share} read",
   "library_unread_count": [
     {
       "declarations": [
@@ -2534,6 +2535,9 @@
   "edit_details_summary_left_empty": "Left empty, the file’s summary shows.",
   "edit_details_person": "{role} · {name}",
   "edit_details_remove_named": "Remove {name}",
+  "edit_details_remove_story": "Remove {name} as story",
+  "edit_details_remove_art": "Remove {name} as art",
+  "edit_details_remove_story_and_art": "Remove {name} as story and art",
   "edit_details_show_all": "Show all {count}",
   "edit_details_add_person": "Add a person",
   "edit_details_add_tag": "Add a tag",

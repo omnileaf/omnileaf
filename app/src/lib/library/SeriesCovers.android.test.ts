@@ -392,3 +392,61 @@ test("ends an Android phone list row with Continue as a muted 40px icon button a
     fill: "rgba(0, 0, 0, 0)",
   });
 });
+
+test("names a cover tile by its title, then its language, books, unread and how much is read", async () => {
+  await drawn("grid");
+
+  await expect
+    .element(
+      page.getByRole("link", {
+        name: `${STARTED}, Japanese, 4 books, 3 unread, 25% read`,
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByRole("link", {
+        name: `${UNOPENED}, English, 5 books, 5 unread`,
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});
+
+test("leaves the language out of a cover tile's name when covers do not show it", async () => {
+  await render(SeriesCovers, {
+    series: await listed(),
+    isComplete: true,
+    coverUrl: (path: CoverPath) => `omni://localhost/${path}`,
+    view: {
+      ...viewOf("grid"),
+      onCovers: { ...viewOf("grid").onCovers, showsLanguage: false },
+    },
+    usesStandIns: false,
+  });
+
+  await expect
+    .element(
+      page.getByRole("link", {
+        name: `${UNOPENED}, 5 books, 5 unread`,
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});
+
+test("leaves a named cover tile's unread badge and progress bar out of what is read inside it", async () => {
+  await drawn("grid");
+
+  const link = cellOf(STARTED).querySelector("a");
+
+  expect(
+    link?.querySelector("[role='img']")?.closest("[aria-hidden='true']"),
+  ).not.toBeNull();
+  expect(
+    link
+      ?.querySelector("[role='progressbar']")
+      ?.closest("[aria-hidden='true']"),
+  ).not.toBeNull();
+});
