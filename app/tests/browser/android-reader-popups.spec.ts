@@ -87,15 +87,16 @@ test.describe(
       const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
       const icon = await boxOf(choice.locator("svg").first());
       const wordsStart = await choice.evaluate((item) => {
-        const text = [...item.querySelectorAll("span")].flatMap((span) =>
-          [...span.childNodes].filter(
-            (node) =>
-              node.nodeType === Node.TEXT_NODE &&
-              node.textContent.trim() !== "",
-          ),
-        )[0];
+        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node !== null && (node.textContent ?? "").trim() === "") {
+          node = walker.nextNode();
+        }
+        if (node === null) {
+          throw new Error("the choice drew no words");
+        }
         const range = document.createRange();
-        range.selectNodeContents(text);
+        range.selectNodeContents(node);
         return range.getBoundingClientRect().x;
       });
 
