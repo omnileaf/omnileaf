@@ -9,9 +9,12 @@ import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 import { ANDROID_PHONE_ICON_BUTTON_STATES } from "#lib/search/search-look.ts";
 
+export const ENTRY_WORDS = "flex flex-1 flex-col min-inline-none";
+
 export interface HistoryEntryLook {
   readonly row: string;
   readonly link: string;
+  readonly coverGap: string;
   readonly words: string;
   readonly title: string;
   readonly line: string;
@@ -29,7 +32,8 @@ const TODAYS_COVER_SKELETON = `${TODAYS_COVER} block-history-cover`;
 
 const TODAYS_LOOK: HistoryEntryLook = {
   row: "gap-xs",
-  link: "gap-md",
+  link: "",
+  coverGap: "gap-md",
   words: "gap-2xs",
   title: "line-clamp-2 text-small font-semibold",
   line: "line-clamp-2 text-detail text-muted tabular-nums",
@@ -44,7 +48,8 @@ const TODAYS_LOOK: HistoryEntryLook = {
 
 const ANDROID_LOOK: HistoryEntryLook = {
   row: "gap-lg",
-  link: "gap-md pe-sm",
+  link: "pe-sm",
+  coverGap: "gap-md",
   words: "gap-2xs",
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
   line: `line-clamp-2 text-muted tabular-nums ${ROW_SUBTITLE_TYPE}`,
@@ -60,7 +65,7 @@ const ANDROID_LOOK: HistoryEntryLook = {
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
-  link: "gap-lg pe-sm",
+  coverGap: "gap-lg",
   words: "",
   bar: "inline-full mbs-sm",
   menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`,

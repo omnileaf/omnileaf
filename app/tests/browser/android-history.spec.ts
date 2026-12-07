@@ -9,6 +9,11 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
+import {
   entry,
   seriesTitle,
   THURSDAY_EVENING,
@@ -557,6 +562,54 @@ test.describe("History loading on an Android phone", { tag: "@native" }, () => {
     expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
   });
 });
+
+test.describe(
+  "History arriving on an Android phone",
+  { tag: "@native" },
+  () => {
+    const reads: HeldReads = { isHolding: true, waiting: [] };
+
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: async () => {
+          await answerOnceReleased(reads);
+          return { entries: [...BOOKS], next: null };
+        },
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's History rows");
+      reads.isHolding = true;
+    });
+
+    test.afterEach(() => {
+      releaseEvery(reads);
+    });
+
+    test("starts the skeleton's words where the loaded row's words start", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const loading = page.getByRole("status", { name: "Loading History" });
+      const skeletonWords = await boxOf(
+        loading.locator('[data-slot="skeleton"]').nth(1),
+      );
+
+      releaseEvery(reads);
+      const name = await boxOf(
+        page
+          .getByRole("main")
+          .getByRole("listitem")
+          .first()
+          .getByText(seriesTitle(FIRST_BOOK), { exact: true }),
+      );
+
+      expect(skeletonWords.x).toBeCloseTo(name.x, 0);
+    });
+  },
+);
 
 test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
   test.use({
