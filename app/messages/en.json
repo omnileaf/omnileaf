@@ -879,7 +879,7 @@
   "history_pages": "{page} / {count}",
   "history_finished": "Finished",
   "history_back": "Back to History",
-  "history_more": "More for {book}",
+  "history_more": "More for {series}, {book}",
   "history_more_short": "More",
   "history_continue_label": "Continue {series}, {book}",
   "history_under_a_minute": "under 1 min",
@@ -2739,7 +2739,8 @@
   "reader_page_turn": "Page turn",
   "reader_page_turn_instant": "Instant",
   "reader_page_turn_slide": "Slide",
-  "reader_page_turn_help": "Follows your finger.",
+  "reader_page_turn_help": "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.",
+  "reader_page_turn_help_short": "Slide follows your finger.",
   "reader_screen_title": "Screen",
   "reader_smart_features": "Smart features",
   "reader_learn_speed": "Learn my reading speed",
@@ -2866,21 +2867,7 @@
   "reader_shortcuts_close": "Close keyboard shortcuts",
   "reader_jump_to_book": "Jump to a book",
   "reader_jump_from_book": "{title}, Jump to a book",
-  "reader_jump_from_series_book": [
-    {
-      "declarations": [
-        "input series",
-        "input title",
-        "input page",
-        "input count",
-        "local formattedPage = page: number",
-        "local formattedCount = count: number"
-      ],
-      "match": {
-        "*": "{series} {title} · Page {formattedPage} of {formattedCount}, Jump to a book"
-      }
-    }
-  ],
+  "reader_jump_from_series_book": "{series} {title} {page}, Jump to a book",
   "reader_page_after_book": "· {page}",
   "reader_jump_close": "Close Jump to a book",
   "reader_jump_loading": "Loading the series’ books",
@@ -3099,6 +3086,19 @@
       ],
       "match": {
         "*": "Page {formattedPage} of {formattedCount}"
+      }
+    }
+  ],
+  "reader_page_of_short": [
+    {
+      "declarations": [
+        "input page",
+        "input count",
+        "local formattedPage = page: number",
+        "local formattedCount = count: number"
+      ],
+      "match": {
+        "*": "{formattedPage} of {formattedCount}"
       }
     }
   ],

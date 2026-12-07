@@ -973,8 +973,11 @@ impl Library {
             .read(move |connection| {
                 let adult = adult_seen.view(connection)?;
                 let seconds_per_page = pace_seen.needed_by(connection, &search.filter.smart)?;
-                StoredSearch::parse(&search, now_ms, adult, seconds_per_page)?
-                    .chapters(connection, &request)
+                StoredSearch::parse(&search, now_ms, adult, seconds_per_page)?.chapters(
+                    connection,
+                    &request,
+                    adult.setting(),
+                )
             })
             .await?)
     }

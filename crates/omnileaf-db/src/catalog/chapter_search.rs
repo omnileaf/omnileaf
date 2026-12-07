@@ -5,6 +5,7 @@ use crate::{
     Error,
     catalog::{
         chapter_positions::{ReadingOrder, places},
+        cover::{Cover, join_series_cover, stored_cover},
         cursor::{Cursor, Position},
         page::{Page, PageRequest},
         search_text::Lookup,
@@ -36,6 +37,9 @@ pub struct ChapterHit {
     pub title: String,
     pub matched_in: ChapterTitleSource,
     pub is_connected: bool,
+    pub cover: Option<Cover>,
+    pub is_rated_adult: bool,
+    pub is_marked_adult: bool,
 }
 
 macro_rules! candidate_tables {
@@ -70,8 +74,12 @@ const CANDIDATES_AFTER: &str = concat!(
     " ORDER BY book_title_fts.rowid"
 );
 
-const HITS_AMONG: &str = "SELECT book_title_search.id, book.id AS book, series.id AS series,
+const HITS_AMONG: &str = concat!(
+    "SELECT book_title_search.id, book.id AS book, series.id AS series,
         series.title AS series_title, book_title_search.kind = 'comic_info' AS is_comic_info,
+        cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
+        series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
+        series.marked_adult = 1 AS is_marked_adult,
         book_title_search.title,
         book_title_search.kind = 'file_name' AND EXISTS (
             SELECT 1 FROM book_title_search AS comic_info
@@ -85,8 +93,10 @@ const HITS_AMONG: &str = "SELECT book_title_search.id, book.id AS book, series.i
     FROM json_each(:ids)
     CROSS JOIN book_title_search ON book_title_search.id = json_each.value
     CROSS JOIN book ON book.id = book_title_search.book_id
-    CROSS JOIN series ON series.local_id = book.series_local_id
-    ORDER BY json_each.key";
+    CROSS JOIN series ON series.local_id = book.series_local_id ",
+    join_series_cover!(),
+    " ORDER BY json_each.key"
+);
 
 const BOOKS_COUNT: &str = concat!(
     "SELECT count(DISTINCT book.id) FROM ",
@@ -195,6 +205,9 @@ struct HitAwaitingPosition {
     book: BookId,
     title: String,
     matched_in: ChapterTitleSource,
+    cover: Option<Cover>,
+    is_rated_adult: bool,
+    is_marked_adult: bool,
 }
 
 impl HitAwaitingPosition {
@@ -207,6 +220,9 @@ impl HitAwaitingPosition {
             title: self.title,
             matched_in: self.matched_in,
             is_connected: true,
+            cover: self.cover,
+            is_rated_adult: self.is_rated_adult,
+            is_marked_adult: self.is_marked_adult,
         }
     }
 }
@@ -344,6 +360,9 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
         } else {
             ChapterTitleSource::FileName
         },
+        cover: stored_cover(row)?,
+        is_rated_adult: row.get("is_rated_adult")?,
+        is_marked_adult: row.get("is_marked_adult")?,
     }))
 }
 
@@ -396,7 +415,8 @@ mod tests {
     }
 
     #[test]
-    fn reads_each_hit_by_primary_key_and_checks_a_book_found_by_both_titles_once() {
+    fn reads_each_hit_and_its_series_cover_by_primary_key_and_checks_a_book_found_by_both_titles_once()
+     {
         let scratch = ScratchLibrary::new("chapter-hits-plan");
 
         let plan = scratch.query_plan(HITS_AMONG);
@@ -414,6 +434,7 @@ mod tests {
                 "SEARCH book_title_search USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book USING PRIMARY KEY (id=?)",
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
+                "SEARCH cover USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
             ]
             .into_iter()
             .chain(for_each_hit_returned)

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
   import { isPhone, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     isAnswered,
     type KeptReport,
@@ -61,7 +61,7 @@
       : m.your_reports_intro_tablet();
   });
   const madeAt = $derived(
-    new Intl.DateTimeFormat(getLocale(), {
+    new Intl.DateTimeFormat(dateLocale(), {
       dateStyle: "long",
       timeStyle: "short",
       ...(timeFormat.hourCycle === undefined

@@ -132,7 +132,9 @@ async function openHistory(page: Page): Promise<void> {
 
 async function openMenuOf(page: Page, number: number): Promise<Locator> {
   await rowOf(page, number)
-    .getByRole("button", { name: `More for ${bookTitle(number)}` })
+    .getByRole("button", {
+      name: `More for ${seriesTitle(number)}, ${bookTitle(number)}`,
+    })
     .click();
   return isDesktop(page) ? page.getByRole("menu") : page.getByRole("dialog");
 }

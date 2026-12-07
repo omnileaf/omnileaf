@@ -65,7 +65,9 @@ test("says an entry couldn't be removed from History, keeps it and offers no err
   await openHistory(page);
   await rows(page)
     .filter({ hasText: seriesTitle(7) })
-    .getByRole("button", { name: `More for ${bookTitle(7)}` })
+    .getByRole("button", {
+      name: `More for ${seriesTitle(7)}, ${bookTitle(7)}`,
+    })
     .click();
   const menu = isDesktop(page)
     ? page.getByRole("menu")
@@ -124,7 +126,9 @@ test.describe("History when its Undo is refused", () => {
     await openHistory(page);
     await rows(page)
       .filter({ hasText: seriesTitle(7) })
-      .getByRole("button", { name: `More for ${bookTitle(7)}` })
+      .getByRole("button", {
+        name: `More for ${seriesTitle(7)}, ${bookTitle(7)}`,
+      })
       .click();
     const menu = isDesktop(page)
       ? page.getByRole("menu")

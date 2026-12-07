@@ -2,17 +2,23 @@
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import type { ChapterHit } from "#lib/ipc/bindings.ts";
+  import type { AdultTreatment, ChapterHit } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import type { CoverUrl } from "#lib/library/cover-url.ts";
+  import ListCover from "#lib/library/ListCover.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import RowActionButton from "#lib/library/RowActionButton.svelte";
+  import { realLook, standInLook } from "#lib/library/series-look.ts";
 
+  import { matchedWords } from "./matched-words";
   import { ANDROID_SEARCH_LOOK, searchLook } from "./search-look";
 
   const PREVIEW = 5;
+  const MATCH_WEIGHT = "font-medium";
+  const BLEED = "-ms-page-start -me-page-end";
 
   let {
     hits,
@@ -20,12 +26,20 @@
     onShowAll,
     onNotConnected,
     onFind,
+    words,
+    coverUrl,
+    usesStandIns,
+    adultTreatment,
   }: {
     hits: readonly ChapterHit[];
     isComplete: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
     onFind: (hit: ChapterHit) => void;
+    words: string;
+    coverUrl: CoverUrl;
+    usesStandIns: boolean;
+    adultTreatment: AdultTreatment;
   } = $props();
 
   const android = new AndroidPhone();
@@ -33,9 +47,10 @@
     android.isOn ? ANDROID_SEARCH_LOOK : searchLook("macos", undefined),
   );
   const rowLook = $derived([
-    "flex flex-1 flex-col rounded-control min-inline-none hover:bg-hover focus-visible:focus-ring",
-    android.isOn ? "px-lg py-sm" : "px-sm py-xs",
+    "flex flex-1 items-center rounded-control min-inline-none hover:bg-hover focus-visible:focus-ring",
+    android.isOn ? "gap-lg px-lg py-sm" : "px-sm py-xs",
   ]);
+  const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const headingId = $props.id();
   const numbers = new Intl.NumberFormat(getLocale());
   let isExpanded = $state(false);
@@ -44,6 +59,36 @@
     !isExpanded && (hits.length > PREVIEW || !isComplete),
   );
 </script>
+
+{#snippet chapter(hit: ChapterHit, away: typeof look.notConnected)}
+  {#if android.isOn}
+    <ListCover
+      cover={lookOf({
+        id: hit.series,
+        title: hit.seriesTitle,
+        cover: hit.cover,
+      }).cover}
+      {coverUrl}
+      isBlurred={adultTreatment !== "show" && hit.isAdult}
+      class={[look.cover, away?.cover]}
+    />
+  {/if}
+  <span class="flex flex-1 flex-col min-inline-none">
+    <span class={[look.title, away?.title]}>
+      {#each matchedWords(hit.title, words) as part, index (index)}
+        <span class={[part.isMatch && android.isOn && MATCH_WEIGHT]}>
+          {part.text}
+        </span>
+      {/each}
+    </span>
+    <span class={[look.line, away?.line]}>
+      {hit.seriesTitle}
+      {#if away !== undefined}
+        <NotConnectedTag class={away.tag} />
+      {/if}
+    </span>
+  </span>
+{/snippet}
 
 <section aria-labelledby={headingId} class={look.section}>
   <div class="flex items-baseline justify-between">
@@ -64,15 +109,14 @@
       </Button>
     {/if}
   </div>
-  <ul class="flex flex-col">
+  <ul class={["flex flex-col", android.isOn && BLEED]}>
     {#each shown as hit (hit.book)}
       {@const away =
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
       <li class="flex items-center">
         {#if away === undefined}
           <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
-            <span class={look.title}>{hit.title}</span>
-            <span class={look.line}>{hit.seriesTitle}</span>
+            {@render chapter(hit, away)}
           </a>
         {:else}
           <button
@@ -82,11 +126,7 @@
               onNotConnected(hit);
             }}
           >
-            <span class={[look.title, away.title]}>{hit.title}</span>
-            <span class={[look.line, away.line]}>
-              {hit.seriesTitle}
-              <NotConnectedTag class={away.tag} />
-            </span>
+            {@render chapter(hit, away)}
           </button>
           <RowActionButton
             label={m.missing_find_folder_for({ title: hit.seriesTitle })}

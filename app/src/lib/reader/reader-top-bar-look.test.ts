@@ -36,7 +36,7 @@ function jumpTrigger(): HTMLElement {
 }
 
 function textOf(text: string): HTMLElement {
-  const element = [...jumpTrigger().querySelectorAll("span")].find(
+  const element = [...jumpTrigger().querySelectorAll("span")].findLast(
     (span) => span.textContent.trim() === text,
   );
   if (!(element instanceof HTMLElement)) {

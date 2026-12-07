@@ -2,10 +2,10 @@
   import { Library } from "@lucide/svelte";
 
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
-  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import FolderWell from "./FolderWell.svelte";
   import type { FoundHome } from "./home-folder-change.svelte";
@@ -31,7 +31,7 @@
     if (lastBackupAtMs === null) {
       return m.home_use_found_detail({ series, books });
     }
-    const date = new Intl.DateTimeFormat(getLocale(), {
+    const date = new Intl.DateTimeFormat(dateLocale(), {
       dateStyle: "long",
     }).format(lastBackupAtMs);
     return m.home_use_found_detail_backed_up({ series, books, date });

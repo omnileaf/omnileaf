@@ -401,6 +401,8 @@ export type ChapterHit = {
 	title: string,
 	matchedIn: ChapterTitleSource,
 	file: BookFileState,
+	cover: string & { readonly __brand: "CoverPath" } | null,
+	isAdult: boolean,
 };
 
 export type ChapterHitPage = {

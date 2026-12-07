@@ -166,6 +166,8 @@ test("keeps the other platforms' switch rows in the small type", async () => {
 });
 
 const HELPER_TYPE = ["14px", "20px", "0.25px"];
+const PAGE_TURN_HELP =
+  "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
 
 function helperType(text: string | RegExp): string[] {
   const style = getComputedStyle(
@@ -183,7 +185,20 @@ test("sets every helper line of a paged book's settings at 14px on a 20px line, 
   expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
     HELPER_TYPE,
   );
-  expect(helperType("Follows your finger.")).toEqual(HELPER_TYPE);
+  expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
+});
+
+test("says what Slide does under Page turn while Instant is chosen too", async () => {
+  await openSheet();
+  const pageTurn = page.getByRole("radiogroup", { name: "Page turn" });
+
+  await expect
+    .element(pageTurn.getByRole("radio", { name: "Instant" }))
+    .toBeChecked();
+  await expect
+    .element(page.getByText(PAGE_TURN_HELP, { exact: true }))
+    .toBeVisible();
+  await expect.element(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
 });
 
 test("sets every helper line of a long strip's settings at 14px on a 20px line, as a row's supporting text", async () => {
@@ -290,5 +305,16 @@ describe.each(TEXT_SCALES)("at %sx text", (scale) => {
 
       expect(switchPlace(row("A"))).toBe(place);
     },
+  );
+});
+
+test("says only that Slide follows your finger on Linux, as its board does", async () => {
+  await openSheet("linux");
+
+  await expect
+    .element(page.getByText("Slide follows your finger.", { exact: true }))
+    .toBeVisible();
+  expect(page.getByText(PAGE_TURN_HELP, { exact: true }).elements()).toEqual(
+    [],
   );
 });

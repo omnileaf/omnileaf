@@ -17,6 +17,8 @@ const AWAY: ChapterHit = {
   title: "Salt and Harbour Lights",
   matchedIn: "fileName",
   file: { kind: "notConnected" },
+  cover: null,
+  isAdult: false,
 };
 
 const THERE: ChapterHit = {
@@ -47,6 +49,10 @@ async function renderHits(
     onShowAll: () => undefined,
     onNotConnected: handlers.onNotConnected ?? (() => undefined),
     onFind: handlers.onFind ?? (() => undefined),
+    words: "harbour",
+    coverUrl: () => "",
+    usesStandIns: false,
+    adultTreatment: "show",
   });
 }
 
@@ -86,4 +92,40 @@ test("keeps opening a chapter that isn't connected off an Android phone", async 
     links: screen.getByRole("link").elements().length,
     tags: screen.getByText("Not connected").elements().length,
   }).toEqual({ links: 2, tags: 0 });
+});
+
+test("leads an Android phone's chapter row with its series' cover, the words 16px after it", async () => {
+  const screen = await renderHits("android");
+  const row = screen.getByRole("link", { name: /The Harbour Gate at Night/ });
+  const cover = row.element().querySelector("[data-slot='list-cover']");
+  const title = row
+    .getByText("Harbour", { exact: true })
+    .element().parentElement;
+  if (cover === null || title === null) {
+    throw new Error("the row drew no cover or title");
+  }
+  const coverBox = cover.getBoundingClientRect();
+
+  expect(coverBox.height).toBeCloseTo(56, 0);
+  expect(title.getBoundingClientRect().left - coverBox.right).toBeCloseTo(
+    16,
+    0,
+  );
+});
+
+test("sets the letters an Android phone's search matched in a chapter's title in medium weight, read out as the plain title", async () => {
+  const screen = await renderHits("android");
+  const row = screen.getByRole("link", { name: /The Harbour Gate at Night/ });
+  const matched = row.getByText("Harbour", { exact: true }).element();
+  const title = matched.parentElement;
+  if (title === null) {
+    throw new Error("the match has no title around it");
+  }
+
+  expect(getComputedStyle(matched).fontWeight).toBe("500");
+  expect(getComputedStyle(title).fontWeight).toBe("400");
+  expect(title.textContent).toBe("The Harbour Gate at Night");
+  await expect
+    .element(row)
+    .toHaveAccessibleName("The Harbour Gate at Night Sample Series 04");
 });

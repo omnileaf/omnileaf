@@ -1254,3 +1254,61 @@ async fn walks_books_found_by_both_titles_once_each_when_their_rows_pass_the_win
     assert!(pages.last().unwrap().next.is_none());
     assert_eq!(counted, None);
 }
+
+#[tokio::test]
+async fn hands_each_hit_the_cover_its_series_shows() {
+    let library = Library::open("chapters-series-cover").await;
+    library
+        .record(Chapter::titled(1, LANTERNS, "Arrival 01"))
+        .await;
+    library
+        .record(Chapter::titled(2, LANTERNS, "Harbor Gate 02"))
+        .await;
+
+    let pages = library
+        .pages(&search("harbor gate", SeriesFilter::NONE), WHOLE_LIBRARY)
+        .await;
+    let covers: Vec<Option<BookId>> = pages
+        .iter()
+        .flat_map(|page| {
+            page.hits
+                .iter()
+                .map(|hit| hit.cover.map(|cover| cover.book))
+        })
+        .collect();
+
+    assert_eq!(covers, [Some(BookId::local(&fingerprint_of(1)))]);
+}
+
+#[tokio::test]
+async fn says_whether_each_hit_s_series_is_rated_or_marked_18_plus() {
+    let library = Library::open("chapters-series-adult").await;
+    library
+        .record(Chapter::titled(1, LANTERNS, "Harbor Gate 01"))
+        .await;
+    library
+        .record(Chapter::titled(2, MARKET, "Harbor Gate 02").rated_adult())
+        .await;
+    library
+        .record(Chapter::titled(3, FORBIDDEN, "Harbor Gate 03"))
+        .await;
+    library.mark_adult(FORBIDDEN).await;
+
+    let pages = library
+        .pages(&search("harbor gate", SeriesFilter::NONE), WHOLE_LIBRARY)
+        .await;
+    let adult: Vec<(String, bool, bool)> = pages
+        .into_iter()
+        .flat_map(|page| page.hits)
+        .map(|hit| (hit.series_title, hit.is_rated_adult, hit.is_marked_adult))
+        .collect();
+
+    assert_eq!(
+        adult,
+        [
+            (LANTERNS.to_owned(), false, false),
+            (MARKET.to_owned(), true, false),
+            (FORBIDDEN.to_owned(), false, true),
+        ]
+    );
+}

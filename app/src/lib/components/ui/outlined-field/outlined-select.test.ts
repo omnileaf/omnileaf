@@ -41,3 +41,13 @@ test("ends the field in Material's filled drop-down arrow", async () => {
   expect(field?.querySelector("[data-icon='arrow-drop-down']")).not.toBeNull();
   expect(field?.querySelectorAll("svg, [data-icon]")).toHaveLength(1);
 });
+
+test("tracks an Android phone's chosen value 0.5px, as a typed field's text", async () => {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+  await render(OutlinedSelectHarness);
+
+  const value = page.getByRole("combobox").getByText("Paged").element();
+
+  expect(getComputedStyle(value).letterSpacing).toBe("0.5px");
+});

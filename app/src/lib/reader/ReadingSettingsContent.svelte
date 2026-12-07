@@ -288,9 +288,9 @@
           onChoose={(turn: PageTurnStyle) => {
             settings.change("pageTurn", turn);
           }}
-          note={look.pageTurn === "slide"
-            ? m.reader_page_turn_help()
-            : undefined}
+          note={chrome.platform === "linux"
+            ? m.reader_page_turn_help_short()
+            : m.reader_page_turn_help()}
           noteClass={`col-span-full ${content.helper}`}
         />
       </div>

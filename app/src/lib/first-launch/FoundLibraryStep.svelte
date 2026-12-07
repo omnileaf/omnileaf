@@ -2,6 +2,7 @@
   import { Library } from "@lucide/svelte";
 
   import type { FoundLibrary, Platform } from "#lib/ipc/bindings.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { folderLocation } from "#lib/library/folder-location.ts";
   import type { FolderList } from "#lib/library/library-folders.svelte.ts";
   import { isPointer } from "#lib/page/platform.ts";
@@ -57,7 +58,7 @@
 
   const facts: readonly HomeFact[] = $derived.by(() => {
     const numbers = new Intl.NumberFormat(getLocale());
-    const dates = new Intl.DateTimeFormat(getLocale(), { dateStyle: "long" });
+    const dates = new Intl.DateTimeFormat(dateLocale(), { dateStyle: "long" });
     const lastBackup =
       found.lastBackupAtMs === null
         ? []

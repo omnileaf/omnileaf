@@ -71,3 +71,21 @@ test("draws an Android phone's other series as the series page's own tiles", asy
     badgeText: getComputedStyle(badge).color,
   }).toEqual(BOARD);
 });
+
+test("tracks an Android phone's reason badge 0.5px and its progress line 0.4px, as the board's tile labels", async () => {
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  await render(RelatedSeries, {
+    related: [RELATED],
+    usesStandIns: false,
+    adultTreatment: "show",
+  });
+  const reason = page.getByText("Same writer").element();
+  const progress = page.getByText("60% read").element();
+
+  expect(getComputedStyle(reason).letterSpacing).toBe("0.5px");
+  expect([
+    ...typeOf(progress),
+    getComputedStyle(progress).letterSpacing,
+  ]).toEqual(["12px", "16px", "400", "0.4px"]);
+});

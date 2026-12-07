@@ -23,6 +23,7 @@
     SeriesBookListing,
   } from "#lib/ipc/bindings.ts";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { noteRemoval } from "#lib/library/removal-notice.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -194,7 +195,7 @@
       : headingId;
   });
   const dates = $derived(
-    new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium" }),
+    new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }),
   );
   let ownSearch = $state("");
   const search = $derived(

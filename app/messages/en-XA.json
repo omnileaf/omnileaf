@@ -879,7 +879,7 @@
   "history_pages": "⟦{page} / {count}·······⟧",
   "history_finished": "⟦Ƒíñíšĥéð····⟧",
   "history_back": "⟦Ɓáçķ ţö Ĥíšţöŕý······⟧",
-  "history_more": "⟦Ṁöŕé ƒöŕ {book}······⟧",
+  "history_more": "⟦Ṁöŕé ƒöŕ {series}, {book}··········⟧",
   "history_more_short": "⟦Ṁöŕé··⟧",
   "history_continue_label": "⟦Çöñţíñûé {series}, {book}··········⟧",
   "history_under_a_minute": "⟦ûñðéŕ 1 ɱíñ·····⟧",
@@ -2738,7 +2738,8 @@
   "reader_page_turn": "⟦Þáĝé ţûŕñ····⟧",
   "reader_page_turn_instant": "⟦Íñšţáñţ···⟧",
   "reader_page_turn_slide": "⟦Šļíðé··⟧",
-  "reader_page_turn_help": "⟦Ƒöļļöŵš ýöûŕ ƒíñĝéŕ.········⟧",
+  "reader_page_turn_help": "⟦Šļíðé ƒöļļöŵš ýöûŕ ƒíñĝéŕ. Ŵíţĥ ŕéðûçéð ɱöţíöñ á ðŕáĝ šţíļļ ƒöļļöŵš íţ, ţĥéñ šéţţļéš áţ öñçé.······································⟧",
+  "reader_page_turn_help_short": "⟦Šļíðé ƒöļļöŵš ýöûŕ ƒíñĝéŕ.···········⟧",
   "reader_screen_title": "⟦Šçŕééñ···⟧",
   "reader_smart_features": "⟦Šɱáŕţ ƒéáţûŕéš······⟧",
   "reader_learn_speed": "⟦Ļéáŕñ ɱý ŕéáðíñĝ šþééð·········⟧",
@@ -2865,21 +2866,7 @@
   "reader_shortcuts_close": "⟦Çļöšé ķéýƀöáŕð šĥöŕţçûţš··········⟧",
   "reader_jump_to_book": "⟦Ĵûɱþ ţö á ƀööķ······⟧",
   "reader_jump_from_book": "⟦{title}, Ĵûɱþ ţö á ƀööķ··········⟧",
-  "reader_jump_from_series_book": [
-    {
-      "declarations": [
-        "input series",
-        "input title",
-        "input page",
-        "input count",
-        "local formattedPage = page: number",
-        "local formattedCount = count: number"
-      ],
-      "match": {
-        "*": "⟦{series} {title} · Þáĝé {formattedPage} öƒ {formattedCount}, Ĵûɱþ ţö á ƀööķ······························⟧"
-      }
-    }
-  ],
+  "reader_jump_from_series_book": "⟦{series} {title} {page}, Ĵûɱþ ţö á ƀööķ················⟧",
   "reader_page_after_book": "⟦· {page}····⟧",
   "reader_jump_close": "⟦Çļöšé Ĵûɱþ ţö á ƀööķ········⟧",
   "reader_jump_loading": "⟦Ļöáðíñĝ ţĥé šéŕíéš’ ƀööķš··········⟧",
@@ -3098,6 +3085,19 @@
       ],
       "match": {
         "*": "⟦Þáĝé {formattedPage} öƒ {formattedCount}················⟧"
+      }
+    }
+  ],
+  "reader_page_of_short": [
+    {
+      "declarations": [
+        "input page",
+        "input count",
+        "local formattedPage = page: number",
+        "local formattedCount = count: number"
+      ],
+      "match": {
+        "*": "⟦{formattedPage} öƒ {formattedCount}··············⟧"
       }
     }
   ],

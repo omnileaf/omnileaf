@@ -93,7 +93,7 @@
 <StepFrame step="home" {onBack}>
   <StepHeader>
     {#snippet badge()}
-      <StepBadge icon={House} />
+      <StepBadge icon={House} androidIcon="house" />
     {/snippet}
     {isInFiles ? m.first_launch_home_title_ios() : m.first_launch_home_title()}
     {#snippet lead()}

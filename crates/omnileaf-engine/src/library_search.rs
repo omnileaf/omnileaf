@@ -10,7 +10,7 @@ use omnileaf_db::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{ChapterHitPage, LibraryFilter, adult_content::AdultView};
+use crate::{AdultContent, ChapterHitPage, LibraryFilter, adult_content::AdultView};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +100,7 @@ impl StoredSearch {
         &self,
         connection: &Connection,
         request: &PageRequest,
+        adult: AdultContent,
     ) -> Result<ChapterHitPage, omnileaf_db::Error> {
         let Self::Text(search) = self else {
             return Ok(ChapterHitPage::empty());
@@ -107,6 +108,7 @@ impl StoredSearch {
         Ok(ChapterHitPage::new(
             search_chapters(connection, search, request)?,
             search_chapters_count(connection, search)?,
+            adult,
         ))
     }
 

@@ -1615,6 +1615,8 @@ export function sampleBackend(
       title: book.title,
       matchedIn: "fileName" as const,
       file: wireFileState(series, book),
+      cover: coverOf(series),
+      isAdult: isAdult(series),
     };
   }
 

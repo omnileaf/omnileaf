@@ -37,8 +37,9 @@
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
   import ReaderCommandLabel from "./ReaderCommandLabel.svelte";
+  import ReaderBookLine from "./ReaderBookLine.svelte";
   import ReaderIcon from "./ReaderIcon.svelte";
-  import { jumpTriggerLook } from "./jump-trigger-look.ts";
+  import { jumpTriggerLook, type PageStage } from "./jump-trigger-look.ts";
   import {
     WINDOWS_BACK_KEYS,
     WINDOWS_BAR,
@@ -112,12 +113,22 @@
   const commandButton = $derived(readerCommandButton(platform, chrome.width));
   const iconSize = $derived(readerIconSize(platform));
   const isWindows = $derived(chrome.isCommandBar);
+  let pageStage = $state<PageStage>("full");
+  const fullPage = $derived(
+    m.reader_page_after_book({
+      page: m.reader_page_of({ page: pageNumber, count: pageCount }),
+    }),
+  );
+  const shortPage = $derived(
+    m.reader_page_after_book({
+      page: m.reader_page_of_short({ page: pageNumber, count: pageCount }),
+    }),
+  );
   const jumpLabel = $derived(
     m.reader_jump_from_series_book({
       series: seriesTitle,
       title: bookTitle,
-      page: pageNumber,
-      count: pageCount,
+      page: pageStage === "short" ? shortPage : fullPage,
     }),
   );
 </script>
@@ -210,28 +221,13 @@
       <span class={jumpLook.series}>
         {seriesTitle}
       </span>
-      <span class={jumpLook.book}>
-        <span class={jumpLook.bookName}>{bookTitle}</span>
-        <span
-          class={[
-            "flex shrink-0 items-center gap-2xs max-inline-full",
-            jumpLook.page,
-          ]}
-        >
-          <ReaderIcon
-            name="chevron-down"
-            fallback={ChevronDown}
-            isKit={jumpLook.hasKitChevron}
-            size={JUMP_ICON_SIZE}
-            class={jumpLook.chevron}
-          />
-          <span class="truncate">
-            {m.reader_page_after_book({
-              page: m.reader_page_of({ page: pageNumber, count: pageCount }),
-            })}
-          </span>
-        </span>
-      </span>
+      <ReaderBookLine
+        {bookTitle}
+        {fullPage}
+        {shortPage}
+        look={jumpLook}
+        bind:stage={pageStage}
+      />
     </button>
   {:else}
     <div

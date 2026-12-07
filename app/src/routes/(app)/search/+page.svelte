@@ -14,6 +14,8 @@
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import {
+    type AdultContent,
+    type AdultTreatment,
     type ChapterHit,
     type ChapterHitPage,
     commands,
@@ -23,6 +25,7 @@
     type Platform,
     type SpellingSuggestion,
   } from "#lib/ipc/bindings.ts";
+  import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
@@ -95,6 +98,19 @@
   const screenshotMode = getScreenshotMode();
   const lookOf = $derived(screenshotMode.isOn ? standInLook : realLook);
   const recent = new RecentSearches(browserPreferenceStore());
+  const adultContent = new StoredChoice<AdultContent>(
+    {
+      read: () => commands.libraryAdultContent(),
+      store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
+      fallback: { ...NEW_ADULT_CONTENT, treatment: "blur" },
+    },
+    choiceFailures(getNotices()),
+  );
+  const adultTreatment = $derived<AdultTreatment>(
+    adultContent.reading.kind === "read"
+      ? adultContent.reading.value.treatment
+      : "blur",
+  );
   const libraryView = new StoredChoice<LibraryView>(
     {
       read: () => commands.libraryView(),
@@ -387,6 +403,7 @@
 
   onMount(() => {
     void libraryView.load();
+    void adultContent.load();
   });
 
   $effect(() => {
@@ -587,6 +604,7 @@
         onSelect={select}
         onFind={findSeriesFolder}
         words={query.search.text}
+        {adultTreatment}
         view={libraryView.reading.kind === "read"
           ? libraryView.reading.value
           : undefined}
@@ -606,6 +624,10 @@
             });
           }}
           onFind={findChapterFolder}
+          words={query.search.text}
+          {coverUrl}
+          usesStandIns={screenshotMode.isOn}
+          {adultTreatment}
         />
       {/if}
     {/if}

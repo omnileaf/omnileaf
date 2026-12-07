@@ -35,7 +35,10 @@
   <p
     bind:this={text}
     id={summaryId}
-    class={["text-body expanded:text-small", !isOpen && "line-clamp-2"]}
+    class={[
+      "text-body expanded:text-small android:max-medium:tracking-native-row-title",
+      !isOpen && "line-clamp-2",
+    ]}
   >
     {summary}
   </p>
@@ -51,7 +54,10 @@
     >
       {isOpen ? m.series_summary_less() : m.series_summary_more()}
       {#if androidPhone.isOn}
-        <Icon name={isOpen ? "chevron-up" : "chevron-down"} />
+        <Icon
+          name={isOpen ? "chevron-up" : "chevron-down"}
+          class="block-native-button-icon inline-native-button-icon"
+        />
       {:else if isOpen}
         <ChevronUp size={ICON_SIZE} aria-hidden="true" />
       {:else}
