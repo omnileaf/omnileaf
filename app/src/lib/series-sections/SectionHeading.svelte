@@ -52,7 +52,10 @@
     label={m.series_find_book()}
     aria-expanded={isFinding}
     aria-controls={isFinding ? fieldId : undefined}
-    class={[ICON_BUTTON, "aria-expanded:text-native-on-button-plain"]}
+    class={[
+      ICON_BUTTON,
+      "android:max-medium:aria-expanded:text-native-on-button-plain",
+    ]}
     onclick={onFind}
   >
     <Icon name="search" />

@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
@@ -16,10 +17,17 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function findButtonWhile(isFinding: boolean): Promise<string> {
-  await page.viewport(390, 844);
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 800 };
+
+async function findButtonWhile(
+  isFinding: boolean,
+  platform: Platform = "android",
+  screen = PHONE,
+): Promise<string> {
+  await page.viewport(screen.width, screen.height);
   document.documentElement.dataset.theme = "light";
-  followCorePlatform("android");
+  followCorePlatform(platform);
   await render(SectionHeading, {
     id: "books",
     fieldId: "find",
@@ -47,3 +55,18 @@ test("keeps Find a book in the muted ink while no book is being found", async ()
 
   expect(colour).toBe(resolvedColour("--muted-foreground", "color"));
 });
+
+test.each([
+  ["ios", PHONE],
+  ["linux", DESKTOP],
+] as const)(
+  "keeps Find a book in its resting ink while a book is being found on %s",
+  async (platform, screen) => {
+    const resting = await findButtonWhile(false, platform, screen);
+    document.body.replaceChildren();
+
+    const finding = await findButtonWhile(true, platform, screen);
+
+    expect(finding).toBe(resting);
+  },
+);
