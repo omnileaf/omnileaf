@@ -4,6 +4,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
+  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { BookSection, BooksShown } from "#lib/ipc/bindings.ts";
   import type { PhonePlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -11,6 +12,7 @@
   import { SERIES_CONTROL } from "./series-control.ts";
 
   interface PhoneAction {
+    readonly words: string;
     readonly variant: ButtonVariant;
     readonly hasIcon: boolean;
     readonly iconSize: number;
@@ -19,8 +21,15 @@
 
   const ICON_SIZE = 18;
   const PHONE_ACTIONS: Readonly<Record<PhonePlatform, PhoneAction>> = {
-    ios: { variant: "plain", hasIcon: false, iconSize: ICON_SIZE, box: "" },
+    ios: {
+      words: "text-body",
+      variant: "plain",
+      hasIcon: false,
+      iconSize: ICON_SIZE,
+      box: "",
+    },
     android: {
+      words: ROW_TITLE_TYPE,
       variant: "secondary",
       hasIcon: true,
       iconSize: 20,
@@ -58,6 +67,7 @@
       : { variant: phone.variant },
   );
   const hasIcon = $derived(phone?.hasIcon !== false);
+  const words = $derived(phone?.words ?? "text-body");
   const searched = $derived(search.trim());
   const iconSize = $derived(phone?.iconSize ?? ICON_SIZE);
   const noMatch = $derived(
@@ -75,7 +85,7 @@
   ]}
 >
   {#if searched !== ""}
-    <p class="text-body">{noMatch}</p>
+    <p class={words}>{noMatch}</p>
     <Button type="button" {...action} onclick={onClearSearch}>
       {#if hasIcon}
         <X size={iconSize} aria-hidden="true" />
@@ -83,7 +93,7 @@
       {m.series_clear_search()}
     </Button>
   {:else}
-    <p class="text-body">
+    <p class={words}>
       {shown === "bookmarked" ? m.series_no_bookmarked() : m.series_no_unread()}
     </p>
     <Button type="button" {...action} onclick={onShowAll}>
