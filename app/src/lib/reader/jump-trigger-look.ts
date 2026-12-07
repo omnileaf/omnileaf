@@ -6,6 +6,7 @@ export interface JumpTriggerLook {
   readonly button: string;
   readonly series: string;
   readonly book: string;
+  readonly named: string;
   readonly bookName: string;
   readonly page: string;
   readonly chevron: string;
@@ -17,8 +18,9 @@ const IOS_LOOK: JumpTriggerLook = {
     "flex flex-1 flex-col items-center justify-center rounded-full text-center text-native-on-top-bar transition-control min-block-native-target min-inline-none focus-visible:focus-ring active:opacity-50",
   series: "truncate text-small font-semibold max-inline-full",
   book: "flex items-center overflow-hidden text-caption font-medium text-muted max-inline-full",
+  named: "min-inline-none",
   bookName: "truncate",
-  page: "ps-2xs",
+  page: "shrink-0 max-inline-full",
   chevron: "shrink-0",
   hasKitChevron: false,
 };
@@ -29,8 +31,9 @@ const ANDROID_PHONE_LOOK: JumpTriggerLook = {
   series:
     "truncate text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   book: "flex items-center overflow-hidden text-native-tab leading-native-tab font-native-tab tracking-native-tab text-muted max-inline-full",
+  named: "shrink-0 min-inline-none max-inline-full",
   bookName: "truncate text-foreground",
-  page: "ps-2xs",
+  page: "min-inline-none",
   chevron: "block-lg inline-lg shrink-0",
   hasKitChevron: true,
 };

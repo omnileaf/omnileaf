@@ -211,13 +211,8 @@
         {seriesTitle}
       </span>
       <span class={jumpLook.book}>
-        <span class={jumpLook.bookName}>{bookTitle}</span>
-        <span
-          class={[
-            "flex shrink-0 items-center gap-2xs max-inline-full",
-            jumpLook.page,
-          ]}
-        >
+        <span class={["flex items-center gap-2xs", jumpLook.named]}>
+          <span class={jumpLook.bookName}>{bookTitle}</span>
           <ReaderIcon
             name="chevron-down"
             fallback={ChevronDown}
@@ -225,11 +220,11 @@
             size={JUMP_ICON_SIZE}
             class={jumpLook.chevron}
           />
-          <span class="truncate">
-            {m.reader_page_after_book({
-              page: m.reader_page_of({ page: pageNumber, count: pageCount }),
-            })}
-          </span>
+        </span>
+        <span class={["truncate ms-2xs", jumpLook.page]}>
+          {m.reader_page_after_book({
+            page: m.reader_page_of({ page: pageNumber, count: pageCount }),
+          })}
         </span>
       </span>
     </button>

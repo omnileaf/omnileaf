@@ -1109,6 +1109,66 @@ test.describe(
   },
 );
 
+const USUAL_BOOKS = [
+  { title: "Chapter 12", page: 41, pageCount: 64 },
+  { title: "Volume 3", page: 14, pageCount: 192 },
+] as const;
+const PHONE_WIDTHS = [390, 360] as const;
+
+for (const book of USUAL_BOOKS) {
+  test.describe(
+    `Android's top app bar reading ${book.title}`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...readerBackend(DEFAULT_BACKEND),
+          openBook: () => ({
+            ...readerBook(
+              {
+                reading: { state: "started", page: book.page - 1 },
+                startPage: book.page - 1,
+              },
+              book.pageCount,
+            ),
+            title: book.title,
+          }),
+        },
+      });
+
+      for (const width of PHONE_WIDTHS) {
+        test(`draws ${book.title} whole beside its page on a ${String(width)} wide phone`, async ({
+          page,
+          platform,
+        }) => {
+          if (platform !== "android") {
+            test.skip();
+            return;
+          }
+          await page.setViewportSize({ width, height: 800 });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          const title = topBar(page).getByRole("button", {
+            name: /Jump to a book/,
+          });
+          const name = title.getByText(book.title, { exact: true });
+          await expect(
+            title.getByText(
+              `· Page ${String(book.page)} of ${String(book.pageCount)}`,
+            ),
+          ).toBeVisible();
+
+          expect(
+            await name.evaluate(
+              (element) => element.scrollWidth <= element.clientWidth,
+            ),
+          ).toBe(true);
+        });
+      }
+    },
+  );
+}
+
 test.describe(
   "Android's top app bar for a long book name",
   { tag: "@native" },
@@ -1130,22 +1190,27 @@ test.describe(
       const title = topBar(page).getByRole("button", {
         name: /Jump to a book/,
       });
-      const count = title.getByText(`· ${FIRST_PAGE}`);
-      await expect(count).toBeVisible();
+      const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
+      const chevron = title.locator('[data-icon="chevron-down"]');
+      await expect(name).toBeVisible();
+      await expect(chevron).toBeVisible();
       const cut = (element: Element) =>
         element.scrollWidth > element.clientWidth;
-      const line = await boxOf(count);
+      const ends = await Promise.all(
+        [chevron, title.getByText(`· ${FIRST_PAGE}`)].map(async (part) => {
+          const box = await boxOf(part);
+          return box.x + box.width;
+        }),
+      );
       const button = await boxOf(title);
       return {
-        isNameCut: await title
-          .getByText(LONG_BOOK_TITLE, { exact: true })
-          .evaluate(cut),
-        isCountCut: await count.evaluate(cut),
-        overrun: line.x + line.width - (button.x + button.width),
+        isNameCut: await name.evaluate(cut),
+        isCountCut: await title.getByText(`· ${FIRST_PAGE}`).evaluate(cut),
+        overrun: Math.max(...ends) - (button.x + button.width),
       };
     }
 
-    test("shortens a long book name first and keeps the page whole", async ({
+    test("gives a long book name the line, its ▾ kept, before the page", async ({
       page,
       platform,
     }) => {
@@ -1155,7 +1220,7 @@ test.describe(
       }
       const drawn = await bookLineAt(page, 1);
 
-      expect(drawn).toMatchObject({ isNameCut: true, isCountCut: false });
+      expect(drawn).toMatchObject({ isNameCut: true, isCountCut: true });
       expect(drawn.overrun).toBeLessThanOrEqual(0);
     });
 
