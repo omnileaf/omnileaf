@@ -4,6 +4,8 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  pixelAt,
+  screenshotPixels,
   settle,
   test,
   viewportOf,
@@ -21,6 +23,7 @@ const SCREEN_EDGE_GAP = 16;
 const ABOVE_THE_BUTTONS = 24;
 const CHOICE_ICON = 20;
 const ICON_TO_WORDS = 12;
+const BLACK = [0, 0, 0, 255];
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -131,6 +134,33 @@ test.describe(
         "font-weight",
         "400",
       );
+    });
+
+    test("keeps the black ground around the page black at the warmest light", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({
+            light: { isOn: true, brightness: 100, warmth: 100 },
+          }),
+        );
+      });
+      await openBook(page);
+      const shown = page.getByRole("img", { name: "Page 1", exact: true });
+      await expect(shown).toBeVisible();
+      const top = (await boxOf(shown)).y;
+
+      const pixels = await screenshotPixels(page, {
+        x: 1,
+        y: Math.floor(top / 2),
+        width: 1,
+        height: 1,
+      });
+
+      expect(top).toBeGreaterThan(1);
+      expect(pixelAt(pixels, 0, 0)).toEqual(BLACK);
     });
   },
 );
