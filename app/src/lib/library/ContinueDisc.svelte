@@ -3,6 +3,7 @@
   import type { ClassValue } from "svelte/elements";
 
   import { resolve } from "$app/paths";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -44,7 +45,15 @@
         className,
       ]}
     >
-      <Play size={ICON_SIZE} aria-hidden="true" class={["ms-2xs", markClass]} />
+      <Play
+        size={ICON_SIZE}
+        aria-hidden="true"
+        class={["ms-2xs android:max-medium:hidden", markClass]}
+      />
+      <Icon
+        name="play"
+        class={["hidden android:max-medium:block", markClass]}
+      />
     </a>
   {/snippet}
 </Tooltip>
