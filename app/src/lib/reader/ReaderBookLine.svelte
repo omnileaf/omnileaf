@@ -27,13 +27,6 @@
   let shortPage: HTMLElement | undefined = $state();
   let floor: HTMLElement | undefined = $state();
 
-  function wholeWidth(element: HTMLElement): number {
-    return (
-      element.offsetWidth +
-      Number.parseFloat(getComputedStyle(element).marginInlineStart)
-    );
-  }
-
   $effect(() => {
     if (
       !look.shortensPage ||
@@ -57,12 +50,12 @@
     const fit = () => {
       const besideName = group.offsetWidth - title.clientWidth;
       const room = shown.clientWidth - besideName;
-      if (title.scrollWidth + wholeWidth(full) <= room) {
+      if (title.scrollWidth + full.offsetWidth <= room) {
         stage = "full";
         return;
       }
       const nameFloor = Math.min(least.offsetWidth, title.scrollWidth);
-      stage = room - wholeWidth(short) >= nameFloor ? "short" : "tight";
+      stage = room - short.offsetWidth >= nameFloor ? "short" : "tight";
     };
     const watching = new ResizeObserver(fit);
     for (const element of [shown, group, full, short, least]) {
@@ -74,39 +67,55 @@
   });
 </script>
 
-<span bind:this={line} class={["relative", look.book]}>
-  <span bind:this={named} class={["flex items-center gap-2xs", look.named]}>
-    <span bind:this={name} class={look.bookName}>{bookTitle}</span>
-    <ReaderIcon
-      name="chevron-down"
-      fallback={ChevronDown}
-      isKit={look.hasKitChevron}
-      size={ICON_SIZE}
-      class={look.chevron}
-    />
-  </span>
-  {#if stage !== "tight"}
-    <span class={["ms-2xs truncate", look.page]}>
-      {stage === "short" ? shortText : fullText}
+{#if look.shortensPage}
+  <span bind:this={line} class={look.book}>
+    <span bind:this={named} class={look.named}>
+      <span bind:this={name} class={look.bookName}>{bookTitle}</span>
+      <ReaderIcon
+        name="chevron-down"
+        fallback={ChevronDown}
+        isKit={look.hasKitChevron}
+        size={ICON_SIZE}
+        class={look.chevron}
+      />
     </span>
-  {/if}
-  {#if look.shortensPage}
+    {#if stage !== "tight"}
+      <span class={look.page}>
+        {stage === "short" ? shortText : fullText}
+      </span>
+    {/if}
     <span
       bind:this={fullPage}
       data-label={fullText}
       aria-hidden="true"
-      class="invisible absolute ms-2xs measured-label"
+      class="invisible absolute ps-2xs measured-label"
     ></span>
     <span
       bind:this={shortPage}
       data-label={shortText}
       aria-hidden="true"
-      class="invisible absolute ms-2xs measured-label"
+      class="invisible absolute ps-2xs measured-label"
     ></span>
     <span
       bind:this={floor}
       aria-hidden="true"
       class="invisible absolute inline-xl"
     ></span>
-  {/if}
-</span>
+  </span>
+{:else}
+  <span class={look.book}>
+    <span class={look.bookName}>{bookTitle}</span>
+    <span
+      class={["flex shrink-0 items-center gap-2xs max-inline-full", look.page]}
+    >
+      <ReaderIcon
+        name="chevron-down"
+        fallback={ChevronDown}
+        isKit={look.hasKitChevron}
+        size={ICON_SIZE}
+        class={look.chevron}
+      />
+      <span class="truncate">{fullText}</span>
+    </span>
+  </span>
+{/if}

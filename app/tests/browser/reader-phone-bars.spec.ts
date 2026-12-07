@@ -288,10 +288,14 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
     const name = await boxOf(title.getByText(BOOK_TITLE, { exact: true }));
     const chevron = await boxOf(title.locator('[data-icon="chevron-down"]'));
-    const count = await boxOf(title.getByText(PAGE_ON_THE_LINE));
+    const pageText = title.getByText(PAGE_ON_THE_LINE);
+    const count = await boxOf(pageText);
+    const countStart = await pageText.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).paddingInlineStart),
+    );
 
     expect(chevron.x - (name.x + name.width)).toBeCloseTo(BOOK_LINE_GAP_PX, 1);
-    expect(count.x - (chevron.x + chevron.width)).toBeCloseTo(
+    expect(count.x + countStart - (chevron.x + chevron.width)).toBeCloseTo(
       BOOK_LINE_GAP_PX,
       1,
     );
@@ -1267,6 +1271,71 @@ test.describe(
       expect(named).toContain(drawn);
       expect(drawn).toContain(`· ${FIRST_PAGE}`);
     });
+  },
+);
+
+test.describe(
+  "the phones' book line in a longer language",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    for (const width of [390, 360]) {
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`keeps every part of a long title's book line inside it in en-XA on a ${String(width)} wide phone at ${String(scale * 100)}% text`, async ({
+          page,
+          platform,
+        }) => {
+          if (
+            platform === undefined ||
+            !["ios", "android"].includes(platform) ||
+            (platform === "ios" && scale !== 1)
+          ) {
+            test.skip();
+            return;
+          }
+          await page.addInitScript(() => {
+            window.localStorage.setItem("omnileaf.language", "en-XA");
+          });
+          await page.setViewportSize({ width, height: 800 });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          await zoomTextLikeAndroid(page, scale);
+          const title = topBar(page).locator(
+            "button[aria-keyshortcuts=G]:visible",
+          );
+          await expect(title).toBeVisible();
+          await framesPassed(page);
+
+          const spills = await title.evaluate((button) => {
+            const line = button.lastElementChild;
+            if (line === null) {
+              return ["no book line"];
+            }
+            const edge = line.getBoundingClientRect();
+            return [...line.querySelectorAll(":scope > *")]
+              .filter((part) => getComputedStyle(part).visibility !== "hidden")
+              .flatMap((part) => {
+                const box = part.getBoundingClientRect();
+                return box.right > edge.right + 0.5 ||
+                  box.left < edge.left - 0.5
+                  ? [`${part.className} runs past the line`]
+                  : [];
+              });
+          });
+
+          expect(spills).toEqual([]);
+        });
+      }
+    }
   },
 );
 
