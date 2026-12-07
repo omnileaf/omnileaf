@@ -9,6 +9,9 @@ import {
 } from "./reader-book.ts";
 
 const SECONDS_PER_PAGE = 15;
+const SECONDS_PER_PAGE_FOR_HOURS = 459;
+const SECONDS_PER_PAGE_FOR_WHOLE_HOURS = 424;
+const SECONDS_PER_PAGE_JUST_UNDER_HALF_PAST = 317;
 const STARTED_ON_14 = {
   reading: { state: "started", page: 14 },
   startPage: 13,
@@ -46,6 +49,42 @@ test.describe("once the library times reading", () => {
 
     await expect(
       page.getByText("Less than a minute left in this chapter"),
+    ).toBeAttached();
+  });
+});
+
+test.describe("once the rest takes an hour or more", () => {
+  test.use({ backend: backendTiming(SECONDS_PER_PAGE_FOR_HOURS) });
+
+  test("says it in hours and minutes", async ({ page }) => {
+    await page.goto(`/read/${BOOK_ID}`);
+
+    await expect(
+      page.getByText("About 2 h 10 min left in this chapter"),
+    ).toBeAttached();
+  });
+});
+
+test.describe("once the rest takes whole hours", () => {
+  test.use({ backend: backendTiming(SECONDS_PER_PAGE_FOR_WHOLE_HOURS) });
+
+  test("says it in hours alone", async ({ page }) => {
+    await page.goto(`/read/${BOOK_ID}`);
+
+    await expect(
+      page.getByText("About 2 h left in this chapter"),
+    ).toBeAttached();
+  });
+});
+
+test.describe("once the rest takes part of a minute past whole ones", () => {
+  test.use({ backend: backendTiming(SECONDS_PER_PAGE_JUST_UNDER_HALF_PAST) });
+
+  test("counts only whole minutes, as History does", async ({ page }) => {
+    await page.goto(`/read/${BOOK_ID}`);
+
+    await expect(
+      page.getByText("About 1 h 29 min left in this chapter"),
     ).toBeAttached();
   });
 });

@@ -13,16 +13,19 @@
     seriesTitle,
     control,
     helper,
+    rowClass,
   }: {
     settings: ReaderSettings;
     seriesTitle: string;
     control: SettingChoiceControl;
     helper: string;
+    rowClass?: string | undefined;
   } = $props();
 </script>
 
 <SettingChoice
   isStacked
+  class={rowClass}
   {control}
   label={m.reader_apply_to()}
   choices={[

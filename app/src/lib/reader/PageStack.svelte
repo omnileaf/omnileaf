@@ -854,7 +854,7 @@
       />
     </div>
     {#if pageLight !== undefined}
-      <div class="pointer-events-none fixed inset-none">
+      <div class="pointer-events-none fixed inset-none mix-blend-multiply">
         {@render pageLight()}
       </div>
     {/if}

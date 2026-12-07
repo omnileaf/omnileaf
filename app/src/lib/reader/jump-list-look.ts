@@ -14,8 +14,11 @@ export interface JumpListLook {
   readonly list: string;
   readonly row: ItemLook;
   readonly rowLayout: string;
+  readonly progressRow: string;
   readonly current: string;
+  readonly titleLine: string;
   readonly title: string;
+  readonly bookmark: string;
   readonly currentTitle: string;
   readonly currentDetail: string;
   readonly missingRow: string;
@@ -45,8 +48,11 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   list: "flex flex-col overflow-hidden max-expanded:divide-y max-expanded:divide-border max-expanded:rounded-shadcn-control max-expanded:border max-expanded:border-border expanded:gap-2xs",
   row: "reader-jump-row",
   rowLayout: "",
+  progressRow: "",
   current: "border-accent bg-hover",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate text-body font-medium expanded:text-small",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
   missingRow: "text-muted",
@@ -67,8 +73,11 @@ const PHONE_LOOK: JumpListLook = {
   list: "row-rules flex flex-col overflow-hidden",
   row: "row",
   rowLayout: "flex-col items-stretch gap-2xs",
+  progressRow: "",
   current: "",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
   missingRow: "text-muted",
@@ -87,12 +96,18 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     currentTitle: "text-native-on-jump-current",
     sort: "secondary",
     sortTone: "",
-    sheetList: "pbs-md",
+    sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
     crowdedShow: "menu",
     crowdedButton: "secondary",
   },
   android: {
     ...PHONE_LOOK,
+    root: "flex flex-1 flex-col gap-sm min-block-none",
+    list: "row-rules flex flex-1 flex-col overflow-y-auto mbs-xs pbe-sheet-bottom min-block-none",
+    progressRow:
+      "data-progress:py-md data-progress:min-block-list-row-progress",
+    titleLine: "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
+    bookmark: "text-muted",
     current:
       "bg-native-jump-current [--native-color-progress-rest:var(--native-color-jump-current-progress-rest)]",
     currentTitle: "text-native-on-jump-current",
@@ -103,12 +118,12 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     missingRow: "",
     missingTitle: "opacity-38",
     readingBadge:
-      "bg-native-button-primary px-sm text-native-on-button-primary block-filter-badge",
+      "bg-native-button-primary px-sm py-none text-native-tab leading-native-tab font-native-tab tracking-native-tab text-native-on-button-primary block-xl",
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
     sort: "plain",
     sortTone: "text-muted",
-    sheetList: "pbs-sm",
+    sheetList: "flex flex-1 flex-col pbs-sm min-block-none",
     crowdedShow: "own-row",
     crowdedButton: "outline",
   },

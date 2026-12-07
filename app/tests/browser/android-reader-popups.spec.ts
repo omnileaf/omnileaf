@@ -4,6 +4,8 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  pixelAt,
+  screenshotPixels,
   settle,
   test,
   viewportOf,
@@ -19,6 +21,12 @@ const MENU_WIDTH = 280;
 const PANEL_WIDTH = 288;
 const SCREEN_EDGE_GAP = 16;
 const ABOVE_THE_BUTTONS = 24;
+const CHOICE_ICON = 20;
+const ICON_TO_WORDS = 12;
+const BLACK = [0, 0, 0, 255];
+const PAGE_MARGIN_INSET = 4;
+const UNLIT_PAGE_RED = 0xf4;
+const UNLIT_PAGE_BLUE = 0xea;
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -66,6 +74,42 @@ test.describe(
       await expect(pill).not.toHaveCSS("background-color", restingPill);
     });
 
+    test("keeps Direction's words muted while its menu is open, and leads each choice with a 20px icon 12px before its words", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button").first();
+      const name = direction.getByText("Left to right", { exact: true }).last();
+      const restingInk = await name.evaluate(
+        (element) => getComputedStyle(element).color,
+      );
+
+      await direction.click();
+      const menu = page.getByRole("menu", { name: "Reading direction" });
+      await settle(menu);
+      const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
+      const icon = await boxOf(choice.locator("svg").first());
+      const wordsStart = await choice.evaluate((item) => {
+        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node !== null && (node.textContent ?? "").trim() === "") {
+          node = walker.nextNode();
+        }
+        if (node === null) {
+          throw new Error("the choice drew no words");
+        }
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect().x;
+      });
+
+      await expect(name).toHaveCSS("color", restingInk);
+      expect(Math.round(icon.width)).toBe(CHOICE_ICON);
+      expect(Math.round(wordsStart - (icon.x + icon.width))).toBe(
+        ICON_TO_WORDS,
+      );
+    });
+
     test("opens Light as a 288px panel 16px from the screen's edge and 24px above the buttons, its words as the board sets them", async ({
       page,
     }) => {
@@ -94,6 +138,54 @@ test.describe(
         "font-weight",
         "400",
       );
+      await expect(panel.getByText("Light, for this reader only")).toHaveCSS(
+        "letter-spacing",
+        "0.1px",
+      );
+      for (const label of ["Brightness", "Warmth"]) {
+        await expect(panel.getByText(label)).toHaveCSS(
+          "letter-spacing",
+          "0.25px",
+        );
+      }
+    });
+
+    test("keeps the black ground around the page black at the warmest light", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({
+            light: { isOn: true, brightness: 100, warmth: 100 },
+          }),
+        );
+      });
+      await openBook(page);
+      const shown = page.getByRole("img", { name: "Page 1", exact: true });
+      await expect(shown).toBeVisible();
+      const top = (await boxOf(shown)).y;
+
+      const pixels = await screenshotPixels(page, {
+        x: 1,
+        y: Math.floor(top / 2),
+        width: 1,
+        height: 1,
+      });
+
+      const pageBox = await boxOf(shown);
+      const onPage = await screenshotPixels(page, {
+        x: Math.ceil(pageBox.x) + PAGE_MARGIN_INSET,
+        y: Math.ceil(pageBox.y) + PAGE_MARGIN_INSET,
+        width: 1,
+        height: 1,
+      });
+
+      expect(top).toBeGreaterThan(1);
+      expect(pixelAt(pixels, 0, 0)).toEqual(BLACK);
+      const [red = 0, , blue = 0] = pixelAt(onPage, 0, 0);
+      expect(blue).toBeLessThan(UNLIT_PAGE_BLUE);
+      expect(red - blue).toBeGreaterThan(UNLIT_PAGE_RED - UNLIT_PAGE_BLUE);
     });
   },
 );

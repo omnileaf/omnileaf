@@ -52,7 +52,9 @@
   )}
 >
   {#each stats as { value, label } (label)}
-    <div class="flex flex-col min-inline-none">
+    <div
+      class={["flex flex-col min-inline-none", isOnAndroidPhone && "gap-xs"]}
+    >
       <p
         class={[
           isOnPhone

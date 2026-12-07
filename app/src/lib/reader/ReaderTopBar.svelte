@@ -396,6 +396,7 @@
             class={cn(
               commandButton,
               bookmark.isPressed && !isOnPhone && !isWindows && "bg-hover",
+              bookmark.isPressed && chrome.spans && "text-accent",
             )}
           >
             <ReaderIcon

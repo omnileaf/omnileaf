@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowDownUp, Bookmark, Check, FileX, Search } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
@@ -44,7 +44,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { booksMatching } from "#lib/series/book-search.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
-  import { bookSummary } from "#lib/series/book-reading.ts";
+  import { bookSummary, progressOf } from "#lib/series/book-reading.ts";
   import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { isShownBy } from "#lib/series/books-shown.ts";
 
@@ -102,6 +102,15 @@
       ? { ...book, reading: { state: "started", page: currentPage } }
       : book;
   }
+
+  let filterShown: string | undefined;
+  $effect(() => {
+    const filter = [search, shown, direction].join("\n");
+    if (filterShown !== undefined && filterShown !== filter) {
+      untrack(() => list)?.scrollTo({ top: 0 });
+    }
+    filterShown = filter;
+  });
 
   $effect(() => {
     if (list === undefined || books === undefined) {
@@ -288,7 +297,12 @@
         {:else}
           <Item
             look={look.row}
-            class={cn(look.rowLayout, isCurrent && look.current)}
+            data-progress={progressOf(book) === undefined ? undefined : ""}
+            class={cn(
+              look.rowLayout,
+              look.progressRow,
+              isCurrent && look.current,
+            )}
           >
             {#snippet child({ props })}
               <a
@@ -307,7 +321,7 @@
                   );
                 }}
               >
-                <span class="flex items-center gap-sm min-inline-none">
+                <span class={look.titleLine}>
                   <ItemTitle
                     class={cn(
                       look.title,
@@ -321,7 +335,7 @@
                     <span
                       role="img"
                       aria-label={m.series_book_bookmarked()}
-                      class="flex shrink-0"
+                      class={cn("flex shrink-0", look.bookmark)}
                     >
                       {#if look.hasKitIcons}
                         <Icon name="bookmark" filled class={look.detailIcon} />

@@ -188,7 +188,13 @@
   </div>
 {:else}
   <div class={content.group}>
-    <ApplyToChoice {settings} {seriesTitle} {control} helper={content.helper} />
+    <ApplyToChoice
+      {settings}
+      {seriesTitle}
+      {control}
+      helper={content.pagedNote}
+      rowClass={content.firstRow}
+    />
     <ReadingModeSelect {reading} field={content.modeField} />
     <SettingChoice
       {control}
@@ -224,7 +230,7 @@
         settings.change("fit", fit);
       }}
     >
-      <p class={[content.helper, "expanded:hidden"]}>
+      <p class={[content.pagedNote, "expanded:hidden"]}>
         {m.reader_fit_zoom_hint()}
       </p>
     </SettingChoice>

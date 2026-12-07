@@ -39,7 +39,7 @@ const STRIP_PEEK_SHARE = "452 / 844";
 
 const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
   backdrop: "clear",
-  header: `flex ${SHEET_DRAG_ZONE_CLASS} items-center px-lg pbe-lg`,
+  header: `flex ${SHEET_DRAG_ZONE_CLASS} items-center px-lg pbe-sm`,
   title:
     "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ANDROID_SHEET_INLINE,

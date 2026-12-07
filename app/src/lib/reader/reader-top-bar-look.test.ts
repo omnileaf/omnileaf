@@ -7,6 +7,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 import ReaderTopBarHarness from "./ReaderTopBarHarness.svelte";
 
 const PHONE = { width: 400, height: 800 };
@@ -17,12 +18,15 @@ const BACK_FACE = 40;
 const BACK_HIT_OUTSET = 4;
 const ACTION_GAP = 8;
 
-async function openBar(platform: Platform): Promise<void> {
+async function openBar(
+  platform: Platform,
+  isBookmarked = false,
+): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
   await page.viewport(PHONE.width, PHONE.height);
-  await render(ReaderTopBarHarness, { platform });
+  await render(ReaderTopBarHarness, { platform, isBookmarked });
 }
 
 function jumpTrigger(): HTMLElement {
@@ -138,4 +142,15 @@ test("runs Android's title up to the actions, which sit 8 apart and 4 from the e
   expect(settings.left - bookmark.right).toBe(ACTION_GAP);
   expect(more.left - settings.right).toBe(ACTION_GAP);
   expect(PHONE.width - more.right).toBe(BAR_EDGE);
+});
+
+test("draws Android's bookmarked page's icon in the accent", async () => {
+  await openBar("android", true);
+  const bookmark = page
+    .getByRole("button", { name: "Bookmark this page" })
+    .element();
+
+  expect(getComputedStyle(bookmark).color).toBe(
+    resolvedColour("--color-accent", "color"),
+  );
 });

@@ -6,7 +6,10 @@
   import JumpToBookList from "./JumpToBookList.svelte";
   import { ReaderChrome, setReaderChrome } from "./reader-chrome.svelte.ts";
 
-  let { platform }: { platform: Platform } = $props();
+  let {
+    platform,
+    currentTitle = "Volume 2",
+  }: { platform: Platform; currentTitle?: string | undefined } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -34,7 +37,10 @@
     };
   }
 
-  const started = bookWith(2, { state: "started", page: 14 }, false);
+  const started = {
+    ...bookWith(2, { state: "started", page: 14 }, false),
+    title: untrack(() => currentTitle),
+  };
   const books = [
     bookWith(1, { state: "read" }, true),
     started,

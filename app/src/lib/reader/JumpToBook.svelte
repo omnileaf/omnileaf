@@ -184,7 +184,7 @@
       <div
         class={phoneLook === undefined
           ? "overflow-y-auto px-sheet-inline pbs-md pbe-sheet-bottom"
-          : ["flex-1 overflow-y-auto pbe-sheet-bottom", phoneLook.sheetList]}
+          : phoneLook.sheetList}
       >
         <JumpToBookList
           books={shownBooks}

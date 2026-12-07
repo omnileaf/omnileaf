@@ -166,6 +166,9 @@ test("keeps the other platforms' switch rows in the small type", async () => {
 });
 
 const HELPER_TYPE = ["14px", "20px", "0.25px"];
+const FOOTNOTE_TYPE = ["12px", "16px", "0.4px"];
+const LABEL_TRACKING = "0.1px";
+const TITLE_TO_FIRST_LABEL = 8;
 const PAGE_TURN_HELP =
   "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
 
@@ -176,16 +179,40 @@ function helperType(text: string | RegExp): string[] {
   return [style.fontSize, style.lineHeight, style.letterSpacing];
 }
 
-test("sets every helper line of a paged book's settings at 14px on a 20px line, as a row's supporting text", async () => {
+test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, and Page turn's help as a row's supporting text", async () => {
   await openSheet();
   await page.getByRole("radio", { name: "This series" }).click();
   await page.getByRole("radio", { name: "Slide" }).click();
 
-  expect(helperType("For Sample Series only.")).toEqual(HELPER_TYPE);
+  expect(helperType("For Sample Series only.")).toEqual(FOOTNOTE_TYPE);
   expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
-    HELPER_TYPE,
+    FOOTNOTE_TYPE,
   );
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
+});
+
+test("starts Apply to 8px below the sheet's title", async () => {
+  await openSheet();
+  const title = asElement(
+    page.getByRole("heading", { name: "Reading settings" }).element(),
+  ).getBoundingClientRect();
+  const applyTo = asElement(
+    page.getByText("Apply to", { exact: true }).element(),
+  ).getBoundingClientRect();
+
+  expect(applyTo.top - title.bottom).toBe(TITLE_TO_FIRST_LABEL);
+});
+
+test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
+  await openSheet();
+
+  for (const label of ["Apply to", "Page turn", "Brightness", "Warmth"]) {
+    expect(
+      getComputedStyle(
+        asElement(page.getByText(label, { exact: true }).element()),
+      ).letterSpacing,
+    ).toBe(LABEL_TRACKING);
+  }
 });
 
 test("says what Slide does under Page turn while Instant is chosen too", async () => {

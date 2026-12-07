@@ -42,7 +42,6 @@
     inline: "invisible",
     behind: "hidden",
   } as const satisfies Record<AutoMarkRoom, string>;
-  const CHOICE_ICON_SIZE = 16;
   const CHOICE_ICONS = {
     automatic: Scan,
     leftToRight: ArrowRight,
@@ -121,9 +120,8 @@
   <DropdownMenu.Trigger
     class={cn(
       look.button,
-      (reading.direction === "rightToLeft" ||
-        (isOpen && popup.isLitWhileOpen)) &&
-        look.lit,
+      reading.direction === "rightToLeft" && look.lit,
+      isOpen && popup.isLitWhileOpen && look.open,
     )}
   >
     <QuickSettingIcon
@@ -165,8 +163,8 @@
       {#each DIRECTION_CHOICES as choice (choice)}
         {@const Icon = CHOICE_ICONS[choice]}
         <DropdownMenuRadioItem value={choice}>
-          <span class="flex items-center gap-sm">
-            <Icon size={CHOICE_ICON_SIZE} aria-hidden="true" />
+          <span class={popup.choice}>
+            <Icon size={popup.choiceIconSize} aria-hidden="true" />
             {choiceName(choice)}
           </span>
         </DropdownMenuRadioItem>

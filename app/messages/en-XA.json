@@ -2732,6 +2732,27 @@
       }
     }
   ],
+  "reader_time_left_hours": [
+    {
+      "declarations": ["input hours", "local formattedHours = hours: number"],
+      "match": {
+        "*": "⟦Áƀöûţ {formattedHours} ĥ ļéƒţ íñ ţĥíš çĥáþţéŕ··················⟧"
+      }
+    }
+  ],
+  "reader_time_left_hours_and_minutes": [
+    {
+      "declarations": [
+        "input hours",
+        "input minutes",
+        "local formattedHours = hours: number",
+        "local formattedMinutes = minutes: number"
+      ],
+      "match": {
+        "*": "⟦Áƀöûţ {formattedHours} ĥ {formattedMinutes} ɱíñ ļéƒţ íñ ţĥíš çĥáþţéŕ····························⟧"
+      }
+    }
+  ],
   "reader_time_left_short": "⟦Ļéšš ţĥáñ á ɱíñûţé ļéƒţ íñ ţĥíš çĥáþţéŕ················⟧",
   "reader_blank_page": "⟦Þáĝé {page} öƒ {count}·········⟧",
   "reader_pages_title": "⟦Þáĝéš··⟧",
