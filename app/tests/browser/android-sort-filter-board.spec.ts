@@ -118,6 +118,23 @@ test.describe(
       expect(gaps).toEqual([ROW_GAP, ROW_GAP]);
     });
 
+    test("sets a chosen filter chip's words in the colour that goes on its soft accent fill", async ({
+      page,
+    }) => {
+      const sheet = await openSheet(page);
+      const manga = sheet
+        .getByRole("group", { name: "Format", exact: true })
+        .getByRole("button", { name: "Manga" });
+
+      await manga.click();
+
+      await expect(manga).toHaveAttribute("aria-pressed", "true");
+      await expect(manga).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-secondary"),
+      );
+    });
+
     test("gives the order button a 48px touch target round its 40px circle", async ({
       page,
     }) => {
