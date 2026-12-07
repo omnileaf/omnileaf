@@ -1,5 +1,6 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 
 import type { SliderLayout } from "./slider-layout.ts";
@@ -31,7 +32,7 @@ const TODAYS_LOOK: ReaderPopupLook = {
 const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   menu: "inline-reader-menu",
   panel: "flex flex-col gap-lg p-lg inline-reader-light-card",
-  panelTitle: "text-small font-medium",
+  panelTitle: FILTER_SETTING_LABEL_TYPE,
   sliders: "card",
   openerGap: 24,
   screenEdgeGap: 16,

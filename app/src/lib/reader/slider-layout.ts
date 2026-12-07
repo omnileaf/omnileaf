@@ -1,3 +1,4 @@
+import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
 import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
 
 export type SliderLayout = "panel" | "card" | "beside" | "above";
@@ -20,7 +21,7 @@ const SLIDER_LAYOUTS = {
     list: "flex flex-col gap-lg",
     row: "flex flex-col gap-xs",
     control: undefined,
-    label: "text-small",
+    label: ROW_SUBTITLE_TYPE,
   },
   beside: {
     list: "flex flex-col divide-y divide-border",

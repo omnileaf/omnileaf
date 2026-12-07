@@ -134,6 +134,16 @@ test.describe(
         "font-weight",
         "400",
       );
+      await expect(panel.getByText("Light, for this reader only")).toHaveCSS(
+        "letter-spacing",
+        "0.1px",
+      );
+      for (const label of ["Brightness", "Warmth"]) {
+        await expect(panel.getByText(label)).toHaveCSS(
+          "letter-spacing",
+          "0.25px",
+        );
+      }
     });
 
     test("keeps the black ground around the page black at the warmest light", async ({
