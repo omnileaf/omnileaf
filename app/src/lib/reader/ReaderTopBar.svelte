@@ -144,7 +144,7 @@
           chrome.spans
             ? [
                 EDGE_TO_EDGE_BARS,
-                "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
+                "box-content gap-none px-xs pbs-safe-top min-block-native-top-bar",
               ]
             : [
                 READER_GLASS,

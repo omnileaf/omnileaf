@@ -15,7 +15,7 @@ const SERIES = "Sample Series";
 const BAR_EDGE = 4;
 const BACK_FACE = 40;
 const BACK_HIT_OUTSET = 4;
-const ACTION_GAP = 8;
+const ACTION_WIDTH = 40;
 
 async function openBar(platform: Platform): Promise<void> {
   document.body.replaceChildren();
@@ -126,16 +126,14 @@ test("leads Android's top bar with a 40px back face inside a 48px target, follow
   );
 });
 
-test("runs Android's title up to the actions, which sit 8 apart and 4 from the end", async () => {
+test("runs Android's title up to the actions, which sit 40 apart and 4 from the end", async () => {
   await openBar("android");
   const bookmark = boxNamed("button", "Bookmark this page");
   const settings = boxNamed("button", "Reading settings");
   const more = boxNamed("button", "More");
 
-  expect(bookmark.left - jumpTrigger().getBoundingClientRect().right).toBe(
-    ACTION_GAP,
-  );
-  expect(settings.left - bookmark.right).toBe(ACTION_GAP);
-  expect(more.left - settings.right).toBe(ACTION_GAP);
+  expect(jumpTrigger().getBoundingClientRect().right).toBe(bookmark.left);
+  expect(settings.left - bookmark.left).toBe(ACTION_WIDTH);
+  expect(more.left - settings.left).toBe(ACTION_WIDTH);
   expect(PHONE.width - more.right).toBe(BAR_EDGE);
 });
