@@ -9,6 +9,7 @@ import {
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
   test,
@@ -252,6 +253,10 @@ test.describe("on a phone", () => {
     test("numbers each step in label medium on the soft accent, in its ink", async ({
       page,
     }) => {
+      test.skip(
+        viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+        "an Android phone's sheet",
+      );
       await openLibraryOnAPhone(page);
       await dot(page).click();
       await sheet(page)
