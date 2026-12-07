@@ -1989,7 +1989,7 @@ test.describe(
       test.skip(platform === "ios", "an iPhone sets its own chips");
       test.skip(
         platform === "android",
-        "an Android chip draws its outline as a ring around its ✕",
+        "an Android chip draws its outline as an inset ring, checked in its own spec",
       );
       const shown = await openEditor(page, platform);
 
