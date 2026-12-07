@@ -544,6 +544,44 @@ test.describe(
         await list.evaluate((element) => element.scrollTop),
       ).toBeGreaterThan(0);
     });
+
+    test("brings the first match into view when Find a book narrows the list", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet.getByRole("searchbox", { name: "Find a book" }).fill("v1");
+
+      const first = sheet.getByRole("listitem").first();
+      await expect(first).toContainText(`${BOOK_SERIES_TITLE} v10`);
+      await expect(first).toBeInViewport();
+    });
+
+    test("brings the first book into view when Show changes", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet
+        .getByRole("radiogroup", { name: "Show" })
+        .getByRole("radio", { name: "Unread" })
+        .click();
+
+      await expect(sheet.getByRole("listitem").first()).toBeInViewport();
+    });
+
+    test("brings the first book into view when the order turns round", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet.getByRole("button", { name: /^Sort/ }).click();
+
+      await expect(sheet.getByRole("listitem").first()).toBeInViewport();
+    });
   },
 );
 

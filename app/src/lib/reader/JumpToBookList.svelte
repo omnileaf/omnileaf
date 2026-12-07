@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowDownUp, Bookmark, Check, FileX, Search } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
@@ -102,6 +102,15 @@
       ? { ...book, reading: { state: "started", page: currentPage } }
       : book;
   }
+
+  let filterShown: string | undefined;
+  $effect(() => {
+    const filter = [search, shown, direction].join("\n");
+    if (filterShown !== undefined && filterShown !== filter) {
+      untrack(() => list)?.scrollTo({ top: 0 });
+    }
+    filterShown = filter;
+  });
 
   $effect(() => {
     if (list === undefined || books === undefined) {
