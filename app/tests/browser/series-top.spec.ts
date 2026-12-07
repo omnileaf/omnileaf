@@ -408,7 +408,7 @@ test.describe(
       ).toHaveCount(0);
     });
 
-    test("colours a creator's name as the phone's own link, still underlined", async ({
+    test("colours a creator's name as the phone's own plain link, with no underline", async ({
       page,
       platform,
     }) => {
@@ -423,10 +423,7 @@ test.describe(
         "color",
         await tokenColour(page, "--native-color-on-button-plain"),
       );
-      await expect(creatorLink(page)).toHaveCSS(
-        "text-decoration-line",
-        "underline",
-      );
+      await expect(creatorLink(page)).toHaveCSS("text-decoration-line", "none");
     });
 
     test("keeps a creator's name underlined on a tablet", async ({

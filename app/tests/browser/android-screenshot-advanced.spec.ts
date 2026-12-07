@@ -87,7 +87,7 @@ test.describe("Screenshot mode on an Android phone", { tag: "@native" }, () => {
     await expect(row).toContainText("Never");
   });
 
-  test("heads Turn it on quickly in the accent and shows the long-press row with a bare icon", async ({
+  test("heads Turn it on quickly in the accent and shows the long-press row with a bare icon, its name tracked as a row title", async ({
     page,
   }) => {
     await page.goto("/settings/privacy/screenshot-mode");
@@ -103,6 +103,7 @@ test.describe("Screenshot mode on an Android phone", { tag: "@native" }, () => {
     );
     await expect(name).toHaveCSS("font-size", "16px");
     await expect(name).toHaveCSS("font-weight", "400");
+    await expect(name).toHaveCSS("letter-spacing", "0.5px");
   });
 });
 

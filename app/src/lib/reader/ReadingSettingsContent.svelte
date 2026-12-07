@@ -68,7 +68,12 @@
         {m.reader_reading_title()}
       </h3>
       <div class={content.group}>
-        <ApplyToChoice {settings} {seriesTitle} {control} />
+        <ApplyToChoice
+          {settings}
+          {seriesTitle}
+          {control}
+          helper={content.helper}
+        />
         <ReadingModeSelect {reading} field={content.stripModeField} />
         <SettingChoice
           {control}
@@ -83,7 +88,7 @@
             settings.change("tapToScroll", tapToScroll);
           }}
         >
-          <p class="col-span-full text-caption text-muted">
+          <p class={["col-span-full", content.helper]}>
             {m.reader_tap_to_scroll_help()}
           </p>
         </SettingChoice>
@@ -136,7 +141,7 @@
             settings.change("autoScrollSpeed", choice);
           }}
         >
-          <p class="col-span-full text-caption text-muted">
+          <p class={["col-span-full", content.helper]}>
             {m.reader_auto_scroll_help()}
           </p>
         </SettingChoice>
@@ -146,6 +151,7 @@
             {seriesTitle}
             {control}
             sliders={content.sliders}
+            helper={content.helper}
           />
         {/if}
         <SheetSwitchRow
@@ -182,7 +188,7 @@
   </div>
 {:else}
   <div class={content.group}>
-    <ApplyToChoice {settings} {seriesTitle} {control} />
+    <ApplyToChoice {settings} {seriesTitle} {control} helper={content.helper} />
     <ReadingModeSelect {reading} field={content.modeField} />
     <SettingChoice
       {control}
@@ -218,7 +224,7 @@
         settings.change("fit", fit);
       }}
     >
-      <p class="text-caption text-muted expanded:hidden">
+      <p class={[content.helper, "expanded:hidden"]}>
         {m.reader_fit_zoom_hint()}
       </p>
     </SettingChoice>
@@ -285,7 +291,7 @@
           note={look.pageTurn === "slide"
             ? m.reader_page_turn_help()
             : undefined}
-          noteClass="col-span-full text-caption text-muted"
+          noteClass={`col-span-full ${content.helper}`}
         />
       </div>
     </section>

@@ -66,6 +66,7 @@
             creators={people}
             {from}
             {usesStandIns}
+            isPlainOnPhone
           />{after}
         </span>
         {#if index === lines.length - 1 && credits.more > 0}

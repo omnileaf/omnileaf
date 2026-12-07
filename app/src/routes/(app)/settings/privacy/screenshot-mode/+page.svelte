@@ -3,7 +3,10 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -210,7 +213,7 @@
           class="shrink-0 text-muted"
         />
         <span class="flex flex-1 flex-col min-inline-none">
-          <span class="text-body">{m.screenshot_mode_long_press()}</span>
+          <span class={ROW_TITLE_TYPE}>{m.screenshot_mode_long_press()}</span>
           <span class={ROW_SUBTITLE_MUTED_TYPE}>
             {m.screenshot_mode_long_press_help()}
           </span>

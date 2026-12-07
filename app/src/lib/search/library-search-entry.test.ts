@@ -63,7 +63,7 @@ for (const look of LOOKS) {
     await render(LibrarySearchEntry, { platform: look.platform });
 
     const field = page
-      .getByRole("searchbox", { name: "Search the library" })
+      .getByRole("searchbox", { name: "Search your library" })
       .element().parentElement;
     if (field === null) {
       throw new Error("the search box sits in no field");
@@ -88,7 +88,7 @@ test("leaves iOS with the search button alone, as its tab bar sits at the top", 
     .element(page.getByRole("link", { name: "Search" }))
     .toBeVisible();
   expect(
-    page.getByRole("searchbox", { name: "Search the library" }).query(),
+    page.getByRole("searchbox", { name: "Search your library" }).query(),
   ).toBeNull();
 });
 
@@ -99,7 +99,7 @@ test("fills the field faintly in the dark theme, as shadcn does", async () => {
   await render(LibrarySearchEntry, { platform: "linux" });
 
   const field = page
-    .getByRole("searchbox", { name: "Search the library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .element().parentElement;
 
   expect(field && getComputedStyle(field).backgroundColor).toBe(

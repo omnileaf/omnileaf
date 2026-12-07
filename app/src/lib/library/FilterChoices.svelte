@@ -22,8 +22,8 @@
     READ_STATE_LABELS,
   } from "./filter-labels";
   import {
-    ANDROID_FILTER_CHIP,
     ANDROID_FILTER_HEADING,
+    ANDROID_SUGGESTION_CHIP,
     MAC_INSPECTOR,
     MAC_INSPECTOR_CHIP,
     MAC_INSPECTOR_SMART,
@@ -120,13 +120,16 @@
       return "px-native-inspector-chip-inline";
     }
     if (isAndroidPhone) {
-      return [
-        ANDROID_FILTER_CHIP.chip,
-        ANDROID_FILTER_CHIP.other,
-        "text-native-on-button-plain",
-      ];
+      return ANDROID_SUGGESTION_CHIP.chip;
     }
     return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-outline ios:max-medium:block-native-segment touch:touch-target-around";
+  }
+
+  function plusSizeOf(): number {
+    if (isInspector) {
+      return MAC_INSPECTOR_CHIP.iconSize;
+    }
+    return isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plusSize : PLUS_SIZE;
   }
 
   const headingClass = $derived(headingClassOf());
@@ -305,8 +308,9 @@
             }}
           >
             <Plus
-              size={isInspector ? MAC_INSPECTOR_CHIP.iconSize : PLUS_SIZE}
+              size={plusSizeOf()}
               aria-hidden="true"
+              class={isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plus : undefined}
             />
             {m.library_more_tags()}
           </Button>

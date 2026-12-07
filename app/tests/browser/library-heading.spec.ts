@@ -106,7 +106,7 @@ function controlsOf(heading: Locator): Locator {
 
 function searchEntryIn(scope: Locator): Locator {
   return scope
-    .getByRole("searchbox", { name: english.search_library_field })
+    .getByRole("searchbox", { name: english.search_field })
     .or(scope.getByRole("link", { name: english.search_open }));
 }
 
@@ -753,7 +753,7 @@ test.describe("the heading's search on linux", () => {
 
     const field = await borderOf(
       heading
-        .getByRole("searchbox", { name: english.search_library_field })
+        .getByRole("searchbox", { name: english.search_field })
         .locator(".."),
     );
     const viewOptions = await borderOf(

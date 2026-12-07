@@ -1,3 +1,4 @@
+import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
@@ -19,6 +20,7 @@ export interface ReadingSettingsContentLook {
   readonly section: string;
   readonly firstSection: string;
   readonly heading: string;
+  readonly helper: string;
   readonly smartFeatures: string;
   readonly smartFeaturesSize: "small" | "flat";
   readonly switchRow: SheetSwitchRowLook;
@@ -37,6 +39,7 @@ const TODAYS_LOOK: ReadingSettingsContentLook = {
   section: `${SECTION} pbs-xl`,
   firstSection: SECTION,
   heading: "text-small font-semibold",
+  helper: "text-caption text-muted",
   smartFeatures: "pbs-xl",
   smartFeaturesSize: "small",
   switchRow: TODAYS_SWITCH_ROW,
@@ -51,6 +54,7 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   section: SECTION,
   firstSection: SECTION,
   heading: ANDROID_LIST_HEADING,
+  helper: ROW_SUBTITLE_MUTED_TYPE,
   smartFeatures: "",
   smartFeaturesSize: "flat",
   switchRow: ANDROID_SHEET_SWITCH_ROW,

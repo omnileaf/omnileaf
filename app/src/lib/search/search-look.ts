@@ -167,6 +167,7 @@ export interface StartLook {
   readonly row: string;
   readonly staticRow: string;
   readonly lead: string;
+  readonly note: string;
   readonly iconSize: number;
   readonly filterSection: string;
   readonly example: string;
@@ -195,6 +196,7 @@ export const TODAYS_START_LOOK: StartLook = {
   row: `${TODAYS_ROW} rounded-control text-start transition-control inline-full hover:tint-hover active:tint-pressed`,
   staticRow: TODAYS_ROW,
   lead: "flex shrink-0 text-muted",
+  note: "text-detail text-muted",
   iconSize: 16,
   filterSection: "flex flex-col gap-sm",
   example: "text-detail text-muted",
@@ -214,6 +216,7 @@ export const NATIVE_START_LOOK: StartLook = {
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
   lead: "flex shrink-0 items-center justify-center text-muted inline-native-row-lead",
+  note: "text-detail text-muted",
   iconSize: 20,
   filterSection: "flex flex-col",
   example: `px-lg mbe-sm ${GROUPED_FOOTNOTE_TYPE}`,
@@ -233,6 +236,7 @@ export const ANDROID_START_LOOK: StartLook = {
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
   lead: "flex shrink-0 items-center justify-center text-muted",
+  note: "text-overline font-medium tracking-native-row-title text-muted",
   iconSize: 24,
   filterSection: "flex flex-col",
   example: `${ROW_SUBTITLE_MUTED_TYPE} pbe-sm`,

@@ -165,6 +165,48 @@ test("keeps the other platforms' switch rows in the small type", async () => {
   expect(crop.getBoundingClientRect().width).toBeLessThan(sheet().width);
 });
 
+const HELPER_TYPE = ["14px", "20px", "0.25px"];
+
+function helperType(text: string | RegExp): string[] {
+  const style = getComputedStyle(
+    asElement(page.getByText(text, { exact: true }).element()),
+  );
+  return [style.fontSize, style.lineHeight, style.letterSpacing];
+}
+
+test("sets every helper line of a paged book's settings at 14px on a 20px line, as a row's supporting text", async () => {
+  await openSheet();
+  await page.getByRole("radio", { name: "This series" }).click();
+  await page.getByRole("radio", { name: "Slide" }).click();
+
+  expect(helperType("For Sample Series only.")).toEqual(HELPER_TYPE);
+  expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
+    HELPER_TYPE,
+  );
+  expect(helperType("Follows your finger.")).toEqual(HELPER_TYPE);
+});
+
+test("sets every helper line of a long strip's settings at 14px on a 20px line, as a row's supporting text", async () => {
+  await openSheet();
+  await page.getByRole("combobox", { name: "Reading mode" }).click();
+  await page.getByRole("option", { name: "Long strip", exact: true }).click();
+  await page.getByRole("radio", { name: /^Set speed/ }).click();
+
+  expect(helperType("The middle always shows the controls.")).toEqual(
+    HELPER_TYPE,
+  );
+  expect(helperType(/^Keeps scrolling with reduced motion/)).toEqual(
+    HELPER_TYPE,
+  );
+  expect(helperType(/^Saved for /)).toEqual(HELPER_TYPE);
+});
+
+test("keeps the other platforms' helper lines in caption type", async () => {
+  await openSheet("ios");
+
+  expect(helperType("Pinch or double-tap a page to zoom.")[0]).toBe("12px");
+});
+
 const SLIDER_INSET = 16;
 
 function sliderRoot(name: string | RegExp): HTMLElement {

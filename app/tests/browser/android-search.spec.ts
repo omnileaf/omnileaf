@@ -58,7 +58,7 @@ async function openSearch(page: Page): Promise<Locator> {
   await page.goto("/search");
   await page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search the library" })
+    .getByRole("combobox", { name: "Search your library" })
     .fill("sample");
   const chips = scope(page);
   await expect(chips).toBeVisible();
@@ -225,7 +225,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" });
+        .getByRole("combobox", { name: "Search your library" });
       await field.fill("unread sample");
       const inField = field.locator("xpath=..");
       const chip = inField.getByRole("listitem").filter({ hasText: "Unread" });
@@ -261,7 +261,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill(NOTHING);
       const title = page.getByRole("heading", { name: /^Nothing matches/ });
       await expect(title).toBeVisible();
@@ -346,6 +346,30 @@ test.describe(
       await expect(match).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
+    test("names and hints the field with the same Search your library", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("combobox", { name: "Search your library" }),
+      ).toHaveAttribute("placeholder", "Search your library");
+    });
+
+    test("notes Coming with books in label small, 11px on a 16px line at 500 with 0.5px tracking", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const note = page.getByText("Coming with books", { exact: true });
+
+      await expect(note).toHaveCSS("font-size", "11px");
+      await expect(note).toHaveCSS("line-height", "16px");
+      await expect(note).toHaveCSS("font-weight", "500");
+      await expect(note).toHaveCSS("letter-spacing", "0.5px");
+    });
+
     test("heads the start screen's sections in the green accent and sets its rows at 16px with 24px icons", async ({
       page,
     }) => {
@@ -405,7 +429,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill("sample");
 
       await expect(
@@ -528,7 +552,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill(NOTHING);
       const icon = page.locator("[data-slot=empty-media]");
       const title = page.getByRole("heading", { name: /^Nothing matches/ });
@@ -570,7 +594,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" });
+        .getByRole("combobox", { name: "Search your library" });
       await field.fill("unread sample");
       const chip = field
         .locator("xpath=..")
@@ -607,7 +631,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill("unread started sample");
       const removes = [
         page.getByRole("button", { name: "Remove the Unread filter" }),
@@ -658,7 +682,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" });
+        .getByRole("combobox", { name: "Search your library" });
       const scrolled = () =>
         page.evaluate(() =>
           Math.max(
@@ -690,7 +714,7 @@ test.describe(
         await page.goto("/search");
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search the library" })
+          .getByRole("combobox", { name: "Search your library" })
           .fill("unread sample");
         const remove = page.getByRole("button", {
           name: "Remove the Unread filter",
@@ -721,7 +745,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search the library" })
+        .getByRole("combobox", { name: "Search your library" })
         .fill("unread started finished sample");
       const row = page.getByRole("list", { name: "Filters" });
       await expect(row.getByRole("listitem")).toHaveCount(3);
@@ -902,7 +926,7 @@ for (const [bar, inset] of [
         await page.goto("/search");
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search the library" })
+          .getByRole("combobox", { name: "Search your library" })
           .fill("sample");
         const results = page.getByRole("listbox", { name: "Series found" });
         await expect(results.getByRole("option").first()).toBeVisible();
