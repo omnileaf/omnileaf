@@ -68,6 +68,7 @@ test("shows a stand-in for each title and no cover while Screenshot mode is on",
     onFind: () => undefined,
     words: "",
     view: undefined,
+    adultTreatment: "show",
   });
 
   const found = screen.getByRole("option").nth(0);
@@ -91,6 +92,7 @@ test("shows each real title and cover while Screenshot mode is off", async () =>
     onFind: () => undefined,
     words: "",
     view: undefined,
+    adultTreatment: "show",
   });
 
   const found = screen.getByRole("option").nth(0);
@@ -116,6 +118,7 @@ test("marks the matched word on the accent-soft fill on an iPhone", async () => 
     onFind: () => undefined,
     words: "hidden",
     view: undefined,
+    adultTreatment: "show",
   });
 
   const mark = screen.getByText("Hidden", { exact: true }).element();
@@ -143,6 +146,7 @@ test("sets a result in 17 point regular type over two 15 point muted lines, unde
     onFind: () => undefined,
     words: "hidden",
     view: undefined,
+    adultTreatment: "show",
   });
 
   const found = screen.getByRole("option").nth(0);
@@ -209,6 +213,7 @@ async function renderOn(
     onFind: () => undefined,
     words: "hidden",
     view: undefined,
+    adultTreatment: "show",
   });
 }
 
@@ -389,6 +394,7 @@ async function renderAway(
     onFind: handlers.onFind ?? (() => undefined),
     words: "",
     view: undefined,
+    adultTreatment: "show",
   });
 }
 

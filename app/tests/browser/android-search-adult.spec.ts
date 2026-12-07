@@ -55,6 +55,13 @@ async function search(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+function seriesCover(page: Page): Locator {
+  return page
+    .getByRole("listbox", { name: "Series found" })
+    .getByRole("option", { name: new RegExp(ADULT_TITLE) })
+    .locator('[data-slot="list-cover"] img');
+}
+
 function chapterCover(page: Page): Locator {
   return page
     .getByRole("link", { name: new RegExp(ADULT_CHAPTER) })
@@ -85,6 +92,24 @@ test.describe(
       await search(page);
 
       await expect(chapterCover(page)).toHaveCSS("filter", "none");
+    });
+
+    test("blurs an 18+ series' cover in its series result while 18+ covers are blurred", async ({
+      page,
+    }) => {
+      stored = { ...NEW_ADULT_CONTENT, treatment: "blur" };
+      await search(page);
+
+      await expect(seriesCover(page)).toHaveCSS("filter", /blur/);
+    });
+
+    test("shows an 18+ series' cover in its series result while 18+ covers are shown", async ({
+      page,
+    }) => {
+      stored = { ...NEW_ADULT_CONTENT, treatment: "show" };
+      await search(page);
+
+      await expect(seriesCover(page)).toHaveCSS("filter", "none");
     });
   },
 );

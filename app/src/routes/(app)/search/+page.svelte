@@ -604,6 +604,7 @@
         onSelect={select}
         onFind={findSeriesFolder}
         words={query.search.text}
+        {adultTreatment}
         view={libraryView.reading.kind === "read"
           ? libraryView.reading.value
           : undefined}

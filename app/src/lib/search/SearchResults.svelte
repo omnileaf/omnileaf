@@ -1,6 +1,10 @@
 <script lang="ts">
   import { cn } from "#lib/components/cn.ts";
-  import type { LibrarySeries, LibraryView } from "#lib/ipc/bindings.ts";
+  import type {
+    AdultTreatment,
+    LibrarySeries,
+    LibraryView,
+  } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import ListCover from "#lib/library/ListCover.svelte";
@@ -32,6 +36,7 @@
     onFind,
     words,
     view,
+    adultTreatment,
   }: {
     series: readonly LibrarySeries[];
     count: number | undefined;
@@ -47,6 +52,7 @@
     onFind: (series: LibrarySeries) => void;
     words: string;
     view: LibraryView | undefined;
+    adultTreatment: AdultTreatment;
   } = $props();
 
   const platform = currentPlatform();
@@ -86,6 +92,7 @@
   <ListCover
     cover={shown.cover}
     {coverUrl}
+    isBlurred={adultTreatment === "blur" && one.isAdult}
     class={[look.cover, isChosen && look.selectedCover, away?.cover]}
   />
   <div class={["flex flex-1 flex-col min-inline-none", look.words]}>
