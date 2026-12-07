@@ -3341,7 +3341,7 @@ test("finds no chapter for fewer than three characters, answering an empty page 
   expect(page).toEqual({ hits: [], next: null, count: 0 });
 });
 
-test("finds a chapter by its file name, naming its series, book and position", async () => {
+test("finds a chapter by its file name, naming its series, book and position with its series' cover", async () => {
   const { backend } = backendFor();
 
   const page = await backend.librarySearchChapters(
@@ -3359,7 +3359,7 @@ test("finds a chapter by its file name, naming its series, book and position", a
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
         file: { kind: "present" },
-        cover: expect.any(String),
+        cover: "covers/19-4",
       },
       {
         series: sampleSeriesId(11),
@@ -3369,7 +3369,7 @@ test("finds a chapter by its file name, naming its series, book and position", a
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
         file: { kind: "present" },
-        cover: expect.any(String),
+        cover: "covers/11-1",
       },
     ],
     next: null,
