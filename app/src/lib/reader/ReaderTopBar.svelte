@@ -221,7 +221,7 @@
             class={jumpLook.chevron}
           />
         </span>
-        <span class={["truncate ms-2xs", jumpLook.page]}>
+        <span class={["ms-2xs truncate", jumpLook.page]}>
           {m.reader_page_after_book({
             page: m.reader_page_of({ page: pageNumber, count: pageCount }),
           })}
