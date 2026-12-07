@@ -171,6 +171,33 @@ test("keeps an iPhone's tags 22px chips", async () => {
   expect(tag.height).toBe(22);
 });
 
+function textBoxOf(element: Element): DOMRect {
+  const words = [...element.childNodes].find(
+    (node) =>
+      node.nodeType === Node.TEXT_NODE &&
+      (node.textContent ?? "").trim() !== "",
+  );
+  if (words === undefined) {
+    throw new Error("the element drew no words");
+  }
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  return range.getBoundingClientRect();
+}
+
+test("puts an Android phone's chevron 8px after More, as a text button's gap", async () => {
+  await summaryOn("android");
+  const more = page.getByRole("button", { name: "More" }).element();
+  const chevron = more.querySelector("[data-icon='chevron-down']");
+  if (chevron === null) {
+    throw new Error("More drew no chevron");
+  }
+
+  expect(
+    Math.round(chevron.getBoundingClientRect().left - textBoxOf(more).right),
+  ).toBe(8);
+});
+
 async function tagRowGapsOn(platform: Platform) {
   await summaryOn(platform);
   const more = page.getByRole("button", { name: "More" }).element();
