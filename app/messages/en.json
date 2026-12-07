@@ -2733,6 +2733,27 @@
       }
     }
   ],
+  "reader_time_left_hours": [
+    {
+      "declarations": ["input hours", "local formattedHours = hours: number"],
+      "match": {
+        "*": "About {formattedHours} h left in this chapter"
+      }
+    }
+  ],
+  "reader_time_left_hours_and_minutes": [
+    {
+      "declarations": [
+        "input hours",
+        "input minutes",
+        "local formattedHours = hours: number",
+        "local formattedMinutes = minutes: number"
+      ],
+      "match": {
+        "*": "About {formattedHours} h {formattedMinutes} min left in this chapter"
+      }
+    }
+  ],
   "reader_time_left_short": "Less than a minute left in this chapter",
   "reader_blank_page": "Page {page} of {count}",
   "reader_pages_title": "Pages",

@@ -22,6 +22,7 @@
   } from "./reader-bar.ts";
   import { quickSettingLook } from "./quick-setting.ts";
   import { readerPanelLook } from "./reader-panel-look.ts";
+  import { timeLeftWords } from "./time-left.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import {
@@ -34,7 +35,6 @@
     WINDOWS_MUTED_INK,
   } from "./windows-reader-bar.ts";
 
-  const SECONDS_IN_A_MINUTE = 60;
 
   let {
     pages,
@@ -233,11 +233,7 @@
       )}
     >
       <Clock size={panelLook.timeIconSize} aria-hidden="true" />
-      {secondsLeft < SECONDS_IN_A_MINUTE
-        ? m.reader_time_left_short()
-        : m.reader_time_left({
-            minutes: Math.round(secondsLeft / SECONDS_IN_A_MINUTE),
-          })}
+      {timeLeftWords(secondsLeft)}
     </p>
   {/if}
 </div>
