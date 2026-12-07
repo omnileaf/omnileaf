@@ -56,6 +56,22 @@ test.describe(
       await expect(path).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
+    test("starts the footnote's words at the page's margin, where the folder list starts", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Get started" }).click();
+      const note = page.getByText(/^Tap the folder to choose another/);
+      const wordsStart = await note.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().left;
+      });
+      const list = await page.locator("main dl").boundingBox();
+
+      expect(Math.round(wordsStart)).toBe(Math.round(list?.x ?? 0));
+    });
+
     test("names the home folder by the folders Files shows, under the internal storage", async ({
       page,
     }) => {
