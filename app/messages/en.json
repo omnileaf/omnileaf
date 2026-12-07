@@ -2740,6 +2740,7 @@
   "reader_page_turn_instant": "Instant",
   "reader_page_turn_slide": "Slide",
   "reader_page_turn_help": "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.",
+  "reader_page_turn_help_short": "Slide follows your finger.",
   "reader_screen_title": "Screen",
   "reader_smart_features": "Smart features",
   "reader_learn_speed": "Learn my reading speed",

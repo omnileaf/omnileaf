@@ -307,3 +307,14 @@ describe.each(TEXT_SCALES)("at %sx text", (scale) => {
     },
   );
 });
+
+test("says only that Slide follows your finger on Linux, as its board does", async () => {
+  await openSheet("linux");
+
+  await expect
+    .element(page.getByText("Slide follows your finger.", { exact: true }))
+    .toBeVisible();
+  expect(page.getByText(PAGE_TURN_HELP, { exact: true }).elements()).toEqual(
+    [],
+  );
+});
