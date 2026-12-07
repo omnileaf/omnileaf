@@ -20,6 +20,7 @@
     class: className,
     choices,
     value,
+    menuNote,
     onChoose,
     ...triggerProps
   }: Omit<
@@ -31,6 +32,7 @@
     class?: ClassValue;
     choices: readonly SelectChoice<Value>[];
     value: Value;
+    menuNote?: string | undefined;
     onChoose: (value: Value) => void;
   } = $props();
 
@@ -72,6 +74,7 @@
     </SelectPrimitive.Trigger>
     <SelectMenu
       {choices}
+      note={menuNote}
       aria-labelledby={labelId}
       class="inline-(--bits-select-anchor-width)"
     />
