@@ -1,23 +1,23 @@
 <script lang="ts">
   import { ChevronDown } from "@lucide/svelte";
 
-  import { m } from "#lib/paraglide/messages.js";
-
-  import type { JumpTriggerLook } from "./jump-trigger-look.ts";
+  import type { JumpTriggerLook, PageStage } from "./jump-trigger-look.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
 
   const ICON_SIZE = 12;
 
   let {
     bookTitle,
-    pageNumber,
-    pageCount,
+    fullPage: fullText,
+    shortPage: shortText,
     look,
+    stage = $bindable("full"),
   }: {
     bookTitle: string;
-    pageNumber: number;
-    pageCount: number;
+    fullPage: string;
+    shortPage: string;
     look: JumpTriggerLook;
+    stage?: PageStage;
   } = $props();
 
   let line: HTMLElement | undefined = $state();
@@ -26,18 +26,6 @@
   let fullPage: HTMLElement | undefined = $state();
   let shortPage: HTMLElement | undefined = $state();
   let floor: HTMLElement | undefined = $state();
-  let stage: "full" | "short" | "tight" = $state("full");
-
-  const fullText = $derived(
-    m.reader_page_after_book({
-      page: m.reader_page_of({ page: pageNumber, count: pageCount }),
-    }),
-  );
-  const shortText = $derived(
-    m.reader_page_after_book({
-      page: m.reader_page_of_short({ page: pageNumber, count: pageCount }),
-    }),
-  );
 
   function wholeWidth(element: HTMLElement): number {
     return (

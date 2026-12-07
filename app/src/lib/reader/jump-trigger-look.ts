@@ -2,6 +2,8 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 
+export type PageStage = "full" | "short" | "tight";
+
 export interface JumpTriggerLook {
   readonly button: string;
   readonly series: string;

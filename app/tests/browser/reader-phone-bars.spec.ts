@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
@@ -45,7 +46,7 @@ const LAST_PAIR_END = LONG_BOOK_PAGES - 1;
 const BACK_TO_SERIES = `Back to ${BOOK_SERIES_TITLE}`;
 const FIRST_PAGE = `Page 1 of ${String(PAGE_COUNT)}`;
 const PAGE_ON_THE_LINE = new RegExp(
-  `^· (${FIRST_PAGE}|1 / ${String(PAGE_COUNT)})$`,
+  `^· (${FIRST_PAGE}|1 of ${String(PAGE_COUNT)})$`,
 );
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
 const TABLET_MENU_RULE_INSET = "-4px";
@@ -447,7 +448,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     );
   });
 
-  test("words the iPhone's title and its page from whole messages in a longer language", async ({
+  test("words the iPhone's title from whole messages in a longer language, its page as the line draws it", async ({
     page,
     platform,
   }) => {
@@ -462,10 +463,15 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
 
     const title = topBar(page).locator("button[aria-keyshortcuts=G]:visible");
 
-    await expect(title).toHaveAccessibleName(
-      new RegExp(`^⟦${BOOK_SERIES_TITLE} ${BOOK_TITLE} [^⟦⟧]*⟧$`),
-    );
-    await expect(title.getByText(/^⟦·/)).toBeVisible();
+    const pageText = title.getByText(/^⟦·/);
+    await expect(pageText).toBeVisible();
+    const drawn = (await pageText.textContent())?.trim() ?? "";
+    const named = (await title.getAttribute("aria-label")) ?? "";
+
+    expect(
+      named.startsWith(`⟦${BOOK_SERIES_TITLE} ${BOOK_TITLE} ${drawn}, `),
+    ).toBe(true);
+    expect(named.endsWith("⟧")).toBe(true);
   });
 
   test("draws no plate behind the phone's Reading settings while its sheet is open", async ({
@@ -1158,7 +1164,7 @@ for (const book of USUAL_BOOKS) {
           const name = title.getByText(book.title, { exact: true });
           const pageText = title.getByText(
             new RegExp(
-              `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} / ${String(book.pageCount)})$`,
+              `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} of ${String(book.pageCount)})$`,
             ),
           );
           await expect(pageText).toBeVisible();
@@ -1186,6 +1192,83 @@ for (const book of USUAL_BOOKS) {
     },
   );
 }
+
+async function drawnAndNamed(
+  page: Page,
+  width: number,
+  scale: number,
+): Promise<{ drawn: string; named: string }> {
+  await page.setViewportSize({ width, height: 800 });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await zoomTextLikeAndroid(page, scale);
+  const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
+  await expect(title).toBeVisible();
+  await framesPassed(page);
+  return title.evaluate((button: HTMLElement) => ({
+    drawn: button.innerText.replace(/\s+/gu, " ").trim(),
+    named: button.getAttribute("aria-label") ?? "",
+  }));
+}
+
+test.describe(
+  "the words Android's jump button draws, in its name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    for (const scale of [1, LARGEST_TEXT_SCALE]) {
+      test(`names the button with everything a long title's line draws at ${String(scale * 100)}% text`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        const { drawn, named } = await drawnAndNamed(page, 390, scale);
+
+        expect(named).toContain(drawn);
+        expect(named).toContain("1 of 30");
+      });
+    }
+  },
+);
+
+test.describe(
+  "the words Android's jump button draws for a short name, in its name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({ ...readerBook(NOT_STARTED), title: "Vol 3" }),
+      },
+    });
+
+    test("names the button with everything a short title's line draws", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      const { drawn, named } = await drawnAndNamed(page, 390, 1);
+
+      expect(named).toContain(drawn);
+      expect(drawn).toContain(`· ${FIRST_PAGE}`);
+    });
+  },
+);
 
 test.describe(
   "Android's top app bar for a long book name",

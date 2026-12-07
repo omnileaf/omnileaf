@@ -2867,21 +2867,7 @@
   "reader_shortcuts_close": "Close keyboard shortcuts",
   "reader_jump_to_book": "Jump to a book",
   "reader_jump_from_book": "{title}, Jump to a book",
-  "reader_jump_from_series_book": [
-    {
-      "declarations": [
-        "input series",
-        "input title",
-        "input page",
-        "input count",
-        "local formattedPage = page: number",
-        "local formattedCount = count: number"
-      ],
-      "match": {
-        "*": "{series} {title} · Page {formattedPage} of {formattedCount}, Jump to a book"
-      }
-    }
-  ],
+  "reader_jump_from_series_book": "{series} {title} {page}, Jump to a book",
   "reader_page_after_book": "· {page}",
   "reader_jump_close": "Close Jump to a book",
   "reader_jump_loading": "Loading the series’ books",
@@ -3112,7 +3098,7 @@
         "local formattedCount = count: number"
       ],
       "match": {
-        "*": "{formattedPage} / {formattedCount}"
+        "*": "{formattedPage} of {formattedCount}"
       }
     }
   ],
