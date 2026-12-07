@@ -93,18 +93,19 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     currentTitle: "text-native-on-jump-current",
     sort: "secondary",
     sortTone: "",
-    sheetList: "pbs-md",
+    sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
     crowdedShow: "menu",
     crowdedButton: "secondary",
   },
   android: {
     ...PHONE_LOOK,
+    root: "flex flex-1 flex-col gap-md min-block-none",
+    list: "row-rules flex flex-1 flex-col overflow-y-auto pbe-sheet-bottom min-block-none",
     rowLayout: cn(
       PHONE_LOOK.rowLayout,
       "has-[[role=progressbar]]:py-md has-[[role=progressbar]]:min-block-list-row-progress",
     ),
-    titleLine:
-      "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
+    titleLine: "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
     bookmark: "text-muted",
     current:
       "bg-native-jump-current [--native-color-progress-rest:var(--native-color-jump-current-progress-rest)]",
@@ -121,7 +122,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     detailIcon: "shrink-0 block-lg inline-lg",
     sort: "plain",
     sortTone: "text-muted",
-    sheetList: "pbs-sm",
+    sheetList: "flex flex-1 flex-col pbs-sm min-block-none",
     crowdedShow: "own-row",
     crowdedButton: "outline",
   },

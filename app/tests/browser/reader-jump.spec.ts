@@ -510,6 +510,38 @@ test.describe("a long series read to its end", { tag: "@native" }, () => {
   });
 });
 
+test.describe(
+  "a long series read to its end on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfOf(CURRENT_LAST) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's sheet");
+    });
+
+    test("keeps Find a book and Show above the list, which opens on the book being read", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+      const find = sheet.getByRole("searchbox", { name: "Find a book" });
+      const show = sheet.getByRole("radiogroup", { name: "Show" });
+      const list = sheet.getByRole("list");
+
+      await expect(sheet.locator("[aria-current='true']")).toBeInViewport();
+      await expect(find).toBeInViewport({ ratio: 1 });
+      await expect(show).toBeInViewport({ ratio: 1 });
+      expect((await boxOf(list)).y).toBeGreaterThanOrEqual(
+        (await boxOf(show)).y + (await boxOf(show)).height,
+      );
+      expect(
+        await list.evaluate((element) => element.scrollTop),
+      ).toBeGreaterThan(0);
+    });
+  },
+);
+
 test.describe("a long series on an Android phone", { tag: "@native" }, () => {
   test.use({ backend: shelfOf(LONG_SERIES) });
 
