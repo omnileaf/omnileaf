@@ -96,15 +96,15 @@ fn numbered(book: &impl serde::Serialize) -> Value {
     ])
 }
 
-fn neighbour(neighbour: &Option<SeriesNeighbour>) -> Value {
-    neighbour.as_ref().map_or(Value::Null, numbered)
+fn neighbour(neighbour: Option<&SeriesNeighbour>) -> Value {
+    neighbour.map_or(Value::Null, numbered)
 }
 
 fn around(opened: &OpenedBook) -> [Value; 3] {
     [
-        neighbour(&opened.previous),
+        neighbour(opened.previous.as_ref()),
         numbered(opened),
-        neighbour(&opened.next),
+        neighbour(opened.next.as_ref()),
     ]
 }
 
