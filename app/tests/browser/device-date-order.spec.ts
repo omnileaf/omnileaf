@@ -6,14 +6,12 @@ import { entry, seriesTitle, THURSDAY_EVENING } from "./history-entries.ts";
 const EARLIER_BOOK = 2;
 const REPORT_MADE_AT = Date.UTC(2026, 9, 15, 18, 5);
 
+const BRITISH_REPORT = /^15 October 2026.* 0?6:05\s?pm$/i;
 const DATE_ORDERS = [
-  { locale: "en-GB", day: "1 Oct", report: /^15 October 2026.* 0?6:05\s?pm$/i },
-  { locale: "en-US", day: "Oct 1", report: /^October 15, 2026.* 0?6:05\s?PM$/ },
-  {
-    locale: "de-DE",
-    day: "1. Okt.",
-    report: /^15\. Oktober 2026.* 0?6:05\s?PM$/,
-  },
+  { locale: "en-GB", day: "1 Oct", report: BRITISH_REPORT },
+  { locale: "en-US", day: "Oct 1", report: /^October 15, 2026.* 6:05\s?PM$/ },
+  { locale: "de-DE", day: "1 Oct", report: BRITISH_REPORT },
+  { locale: "de", day: "1 Oct", report: BRITISH_REPORT },
 ] as const;
 
 test.use({
@@ -47,7 +45,7 @@ for (const order of DATE_ORDERS) {
   test.describe(`dates on a device set to ${order.locale}`, () => {
     test.use({ locale: order.locale });
 
-    test("writes History's dates in the device's day and month order, the words around them in English", async ({
+    test("writes History's dates in English, in the order of the device's region", async ({
       page,
     }) => {
       const line = await earlierLine(page);
@@ -56,7 +54,7 @@ for (const order of DATE_ORDERS) {
       expect(line).toContain("page 3 of 24");
     });
 
-    test("writes a report's date in the device's order and its time on the app's clock", async ({
+    test("writes a report's date in English in the device's order, its time on the app's clock", async ({
       page,
     }) => {
       await page.addInitScript(
@@ -77,3 +75,20 @@ for (const order of DATE_ORDERS) {
     });
   });
 }
+
+test.describe("dates in the pseudo-locale on a British device", () => {
+  test.use({ locale: "en-GB" });
+
+  test("writes History's dates as a British device does", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("omnileaf.language", "en-XA");
+    });
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: seriesTitle(EARLIER_BOOK) });
+
+    await expect(row).toContainText("1 Oct");
+  });
+});

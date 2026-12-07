@@ -1,5 +1,3 @@
-import { dateLocale } from "#lib/general/date-locale.ts";
-
 /** A day counted from 1970-01-01 on a local calendar, the way the core counts one. */
 export type LocalDay = number;
 
@@ -27,7 +25,7 @@ export function weekStartOf(day: LocalDay, firstDay: number): LocalDay {
 
 /** The locale the device formats dates in, whose region sets where its weeks start whatever language the app shows. */
 export function deviceLocale(): Intl.Locale {
-  return new Intl.Locale(dateLocale());
+  return new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale);
 }
 
 interface WeekInfo {
