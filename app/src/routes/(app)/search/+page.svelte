@@ -419,6 +419,9 @@
       if (isLookingFor) {
         void results.load();
         void found.load();
+        if (listsChapterTitles) {
+          void chapters.load();
+        }
       }
     }, reportFailure),
   );
