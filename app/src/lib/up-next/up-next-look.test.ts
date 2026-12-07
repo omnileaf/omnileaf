@@ -181,6 +181,23 @@ test("leaves the board's gap between the heading, the card, Skip this screen and
   ]).toEqual([BOARD.blockGap, BOARD.blockGap, BOARD.blockGap]);
 });
 
+test.each([false, true])(
+  "sets the hint to turn the page again in Material's 14px body type with 0.25px letter spacing at the end of a series: %s",
+  async (isSeriesEnd) => {
+    const screen = await onAndroidPhone({ isSeriesEnd });
+    const style = getComputedStyle(
+      screen.getByText(/^Turn the page again/).element(),
+    );
+
+    expect([
+      style.fontSize,
+      style.lineHeight,
+      style.fontWeight,
+      style.letterSpacing,
+    ]).toEqual(["14px", "20px", "400", "0.25px"]);
+  },
+);
+
 test("fills the Up next card with the highest surface container, as the board does", async () => {
   const screen = await onAndroidPhone();
 
