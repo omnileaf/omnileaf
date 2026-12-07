@@ -48,6 +48,7 @@
     backToSeries,
     restingPlacement = "band",
     markWords = SERIES_MARK_ALL_WORDS,
+    isEveryBookRead,
   }: {
     title: string | undefined;
     isTitleUnderBar: boolean;
@@ -63,6 +64,7 @@
     backToSeries?: Pick<SeriesOverview, "id" | "title"> | undefined;
     restingPlacement?: BarPlacement;
     markWords?: MarkAllWords;
+    isEveryBookRead?: boolean | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -144,6 +146,7 @@
       {showFolder}
       {placement}
       {markWords}
+      {isEveryBookRead}
     />
   {:else if isLoading && isAndroidPhone}
     <Button

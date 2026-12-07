@@ -2577,6 +2577,8 @@
   "series_mark_every_unread": "⟦Ṁáŕķ éṽéŕý ƀööķ ûñŕéáð·········⟧",
   "series_mark_every_chapter_read": "⟦Ṁáŕķ éṽéŕý çĥáþţéŕ ŕéáð··········⟧",
   "series_mark_every_chapter_unread": "⟦Ṁáŕķ éṽéŕý çĥáþţéŕ ûñŕéáð··········⟧",
+  "series_mark_as_read": "⟦Ṁáŕķ áš ŕéáð·····⟧",
+  "series_mark_as_unread": "⟦Ṁáŕķ áš ûñŕéáð······⟧",
   "series_mark_failed": "⟦Çöûļðñ’ţ ɱáŕķ ţĥöšé ƀööķš. Ţŕý áĝáíñ.···············⟧",
   "series_marked_read": [
     {

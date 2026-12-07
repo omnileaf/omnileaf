@@ -43,6 +43,7 @@
     showFolder,
     placement,
     markWords,
+    isEveryBookRead,
   }: {
     title: string;
     placement: BarPlacement;
@@ -54,6 +55,7 @@
       readonly onShow: (() => void) | undefined;
     };
     markWords: MarkAllWords;
+    isEveryBookRead: boolean | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -65,6 +67,11 @@
     isAndroidPhone
       ? { size: PHONE_ITEM_ICON_SIZE, class: "text-muted" }
       : { size: ITEM_ICON_SIZE },
+  );
+  const oneMarkItem = $derived(
+    isAndroidPhone && isEveryBookRead !== undefined
+      ? markWords.oneItem
+      : undefined,
   );
   const menuPlace = $derived(
     isAndroidPhone ? { sideOffset: PHONE_MENU_GAP_PX } : {},
@@ -93,22 +100,38 @@
     {/snippet}
   </DropdownMenuTrigger>
   <DropdownMenuContent to="main" align="end" {...menuPlace}>
-    <DropdownMenuItem
-      onSelect={() => {
-        void onMarkAll("read");
-      }}
-    >
-      <Eye {...itemIcon} aria-hidden="true" />
-      {markWords.read()}
-    </DropdownMenuItem>
-    <DropdownMenuItem
-      onSelect={() => {
-        void onMarkAll("unread");
-      }}
-    >
-      <EyeOff {...itemIcon} aria-hidden="true" />
-      {markWords.unread()}
-    </DropdownMenuItem>
+    {#if oneMarkItem !== undefined}
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll(isEveryBookRead === true ? "unread" : "read");
+        }}
+      >
+        {#if isEveryBookRead === true}
+          <EyeOff {...itemIcon} aria-hidden="true" />
+          {oneMarkItem.unread()}
+        {:else}
+          <Eye {...itemIcon} aria-hidden="true" />
+          {oneMarkItem.read()}
+        {/if}
+      </DropdownMenuItem>
+    {:else}
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll("read");
+        }}
+      >
+        <Eye {...itemIcon} aria-hidden="true" />
+        {markWords.read()}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll("unread");
+        }}
+      >
+        <EyeOff {...itemIcon} aria-hidden="true" />
+        {markWords.unread()}
+      </DropdownMenuItem>
+    {/if}
     {#if !isAndroidPhone && (onLabel !== undefined || onEditDetails !== undefined)}
       <DropdownMenuSeparator />
     {/if}
