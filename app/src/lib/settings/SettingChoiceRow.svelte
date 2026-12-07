@@ -51,10 +51,7 @@
 >
   <span class="flex flex-1 flex-col min-inline-none">
     <span class="text-body tracking-native-row-title">{title}</span>
-    <span
-      lang={valueLang}
-      class="text-native-row-subtitle text-muted"
-    >
+    <span lang={valueLang} class="text-native-row-subtitle text-muted">
       {value}
     </span>
     {#if help !== undefined}

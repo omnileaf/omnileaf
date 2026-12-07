@@ -69,9 +69,7 @@
   >
     {look.title({ name })}
   </h3>
-  <p
-    class="col-start-2 text-native-row-subtitle tracking-native-row-subtitle"
-  >
+  <p class="col-start-2 text-native-row-subtitle tracking-native-row-subtitle">
     {look.body({ name })}
   </p>
   <div class="col-span-full -mx-native-row-start mbs-md flex flex-col">

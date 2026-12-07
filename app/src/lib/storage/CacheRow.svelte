@@ -44,9 +44,7 @@
     <span
       class={[
         "text-muted",
-        android.isOn
-          ? "text-native-row-subtitle"
-          : "text-detail",
+        android.isOn ? "text-native-row-subtitle" : "text-detail",
       ]}
     >
       {detail}

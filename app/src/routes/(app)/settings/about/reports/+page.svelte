@@ -100,9 +100,7 @@
           >
             {madeAt.format(report.madeAtMs)}
           </span>
-          <span
-            class="text-detail text-muted android:text-native-row-subtitle"
-          >
+          <span class="text-detail text-muted android:text-native-row-subtitle">
             {reportLine(report)}
           </span>
         </li>

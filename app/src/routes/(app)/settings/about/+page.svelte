@@ -113,9 +113,7 @@
     <p
       class={[
         "text-muted select-text",
-        look === "android"
-          ? "text-native-row-subtitle"
-          : "text-footnote",
+        look === "android" ? "text-native-row-subtitle" : "text-footnote",
       ]}
     >
       {versionLine}
