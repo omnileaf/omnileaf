@@ -674,3 +674,23 @@ test("sets a missing book's words in Android's body type with its letter spacing
     BODY_MEDIUM,
   );
 });
+
+test("fills an unsupported file's card with the highest surface container and no outline", async () => {
+  await onAndroid();
+  const screen = await unsupported();
+
+  const card = drawn(
+    screen
+      .getByText("Files Omnileaf opens")
+      .element()
+      .closest("[data-slot=card]"),
+  );
+
+  expect([
+    getComputedStyle(card).backgroundColor,
+    getComputedStyle(card).borderTopWidth,
+  ]).toEqual([
+    resolvedColour("--android-container-highest", "backgroundColor"),
+    "0px",
+  ]);
+});

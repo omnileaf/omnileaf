@@ -47,6 +47,7 @@ export interface BookProblemText {
 
 export interface BookProblemLook extends ProblemLook {
   readonly text: BookProblemText;
+  readonly card: string;
   readonly chip: string;
   readonly noticeTone: AlertTone;
   readonly hasKitIcons: boolean;
@@ -97,6 +98,7 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
     noticeBody:
       "text-native-notice-body/native-notice-body tracking-native-notice-body",
   },
+  card: "border-0 grouped:bg-android-container-highest",
   chip: "inline-flex items-center rounded-native-segment border border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
   noticeTone: "warning",
   hasKitIcons: true,
@@ -138,6 +140,7 @@ export function bookProblemLook(
     : {
         ...problemLook(platform),
         text: TODAYS_BOOK_PROBLEM_TEXT,
+        card: "",
         chip: "",
         noticeTone: "plain",
         hasKitIcons: false,

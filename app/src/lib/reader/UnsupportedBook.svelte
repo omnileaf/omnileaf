@@ -156,7 +156,7 @@
       >
         {body}
       </p>
-      <Card class="flex flex-col gap-md py-lg">
+      <Card class={["flex flex-col gap-md py-lg", look.card]}>
         <CardHeader class="px-lg">
           <CardTitle class={look.text.cardTitle}>
             {m.reader_opens_title()}
