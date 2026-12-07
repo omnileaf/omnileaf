@@ -857,6 +857,9 @@ test.describe(
           sheet.getByText(/^Fits as many as the width allows/),
         );
 
+        await expect(
+          sheet.getByText(/^Fits as many as the width allows/),
+        ).toHaveCSS("letter-spacing", "0.25px");
         expect(helper.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
         expect(helper.y - (groupBox.y + groupBox.height)).toBeCloseTo(
           SETTING_ROW_GAP,

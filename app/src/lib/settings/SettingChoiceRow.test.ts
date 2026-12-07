@@ -38,6 +38,9 @@ test("sets the title, the value and the help as three lines, the title at 16px w
   expect(getComputedStyle(title).letterSpacing).toBe("0.5px");
   expect(getComputedStyle(title).fontSize).toBe("16px");
   expect(getComputedStyle(help).fontSize).toBe("14px");
+  expect(
+    getComputedStyle(screen.getByText(PROPS.value).element()).letterSpacing,
+  ).toBe("0.25px");
   expect(help.getBoundingClientRect().top).toBeGreaterThan(
     screen.getByText(PROPS.value).element().getBoundingClientRect().bottom - 1,
   );

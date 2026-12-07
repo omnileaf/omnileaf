@@ -59,7 +59,7 @@
       <h2
         id={meterHeadingId}
         class={android.isOn
-          ? "text-native-row-subtitle/native-row-subtitle font-medium"
+          ? "text-native-row-subtitle font-medium"
           : "text-label font-semibold"}
       >
         {deviceName}
@@ -94,7 +94,7 @@
         class={[
           "px-lg text-muted max-inline-prose",
           android.isOn
-            ? "pbs-sm pbe-lg text-native-row-subtitle/native-row-subtitle"
+            ? "pbs-sm pbe-lg text-native-row-subtitle"
             : "pbe-md text-detail",
         ]}
       >

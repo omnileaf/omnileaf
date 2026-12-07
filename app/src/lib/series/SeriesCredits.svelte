@@ -57,7 +57,7 @@
 
 {#if credits !== undefined}
   <p
-    class="text-native-series-meta/native-series-meta text-muted android:max-medium:self-stretch android:max-medium:min-inline-none"
+    class="text-native-series-meta/native-series-meta text-muted android:max-medium:self-stretch android:max-medium:text-native-row-subtitle android:max-medium:min-inline-none"
   >
     {#each lines as { before, people, after }, index (index)}
       {#if index > 0}{BETWEEN_ROLES}{/if}<span data-credit class={PHONE_CREDIT}>

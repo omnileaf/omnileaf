@@ -649,6 +649,18 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     expect(intro.y - (bar.y + bar.height)).toBeCloseTo(PAGE_INSET, 0);
   });
 
+  test("sets the page's intro as body medium, 14px tracked 0.25px", async ({
+    page,
+  }) => {
+    await open(page);
+    const intro = page.getByText(
+      "Your changes show only in Omnileaf; the files stay as they are.",
+    );
+
+    await expect(intro).toHaveCSS("font-size", "14px");
+    await expect(intro).toHaveCSS("letter-spacing", "0.25px");
+  });
+
   test("gives the top app bar its scrolled colour once the page scrolls", async ({
     page,
     detailEdits,

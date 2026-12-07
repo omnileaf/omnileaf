@@ -58,7 +58,7 @@
     {content.title}
   </p>
   <p
-    class="col-start-2 pe-xl text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle"
+    class="col-start-2 pe-xl text-native-row-subtitle tracking-native-row-subtitle"
   >
     {content.body}
   </p>

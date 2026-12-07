@@ -38,7 +38,7 @@
     </h2>
     {#if heading.line !== ""}
       <p
-        class="text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle text-muted"
+        class="text-native-row-subtitle tracking-native-row-subtitle text-muted"
       >
         {heading.line}
       </p>

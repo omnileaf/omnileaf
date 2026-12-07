@@ -317,7 +317,7 @@
               }
             }
           />
-          <p class="text-native-row-subtitle/native-row-subtitle text-muted">
+          <p class="text-native-row-subtitle text-muted">
             {m.reading_long_strip_speed_help({
               slowest: SCREENS_PER_MINUTE.slowest,
               fastest: SCREENS_PER_MINUTE.fastest,

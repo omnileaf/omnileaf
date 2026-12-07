@@ -92,7 +92,7 @@
           </h2>
           <code
             id={pathId}
-            class="font-mono text-native-row-subtitle/native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
+            class="font-mono text-native-row-subtitle wrap-anywhere whitespace-break-spaces text-muted"
           >
             {location}
           </code>
@@ -126,7 +126,7 @@
             {fact.term}
           </dt>
           <dd
-            class="text-small android:max-medium:text-native-row-subtitle/native-row-subtitle android:max-medium:text-muted"
+            class="text-small android:max-medium:text-native-row-subtitle android:max-medium:text-muted"
           >
             {fact.detail}
           </dd>

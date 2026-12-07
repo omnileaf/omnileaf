@@ -114,7 +114,7 @@
       class={[
         "text-muted select-text",
         look === "android"
-          ? "text-native-row-subtitle/native-row-subtitle"
+          ? "text-native-row-subtitle"
           : "text-footnote",
       ]}
     >

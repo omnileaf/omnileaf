@@ -24,8 +24,8 @@
   const LOOKS = {
     android: {
       title: "text-native-row-title/native-row-title font-regular",
-      description: "text-native-row-subtitle/native-row-subtitle wrap-anywhere",
-      detail: "text-native-row-subtitle/native-row-subtitle text-muted",
+      description: "text-native-row-subtitle wrap-anywhere",
+      detail: "text-native-row-subtitle text-muted",
     },
     ios: {
       title: "truncate",

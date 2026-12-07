@@ -232,7 +232,7 @@
             {m.screenshot_mode_long_press()}
           </span>
           <span
-            class="text-detail text-muted android:text-native-row-subtitle/native-row-subtitle"
+            class="text-detail text-muted android:text-native-row-subtitle"
           >
             {m.screenshot_mode_long_press_help()}
           </span>

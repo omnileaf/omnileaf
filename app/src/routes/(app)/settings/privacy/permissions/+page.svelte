@@ -56,7 +56,7 @@
     "flex items-start gap-native-row-gap py-md ps-native-row-start pe-native-row-end min-block-native-row-two";
   const ANDROID_LABEL = "font-regular tracking-native-row-title";
   const ANDROID_LINE =
-    "text-native-row-subtitle/native-row-subtitle text-muted";
+    "text-native-row-subtitle text-muted";
   const TILE =
     "flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted";
 

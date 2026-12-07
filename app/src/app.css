@@ -1216,6 +1216,10 @@
 }
 
 @theme inline {
+  --text-native-row-subtitle--line-height: var(--native-leading-row-subtitle);
+  --text-native-row-subtitle--letter-spacing: var(
+    --native-tracking-row-subtitle
+  );
   --animate-ready-settle: ready-settle var(--transition-duration-move)
     var(--ease-emphasized)
     calc(

@@ -45,7 +45,7 @@
       class={[
         "text-muted",
         android.isOn
-          ? "text-native-row-subtitle/native-row-subtitle"
+          ? "text-native-row-subtitle"
           : "text-detail",
       ]}
     >

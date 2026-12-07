@@ -42,7 +42,7 @@
     m.privacy_nothing_leaves_computer,
   );
   const NOTE_ICON_SIZE = 14;
-  const ANDROID_NOTE = `${FLUSH_BLEED} gap-native-row-gap px-lg py-sm text-native-row-subtitle/native-row-subtitle`;
+  const ANDROID_NOTE = `${FLUSH_BLEED} gap-native-row-gap px-lg py-sm text-native-row-subtitle`;
 
   let { data }: PageProps = $props();
 

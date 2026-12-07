@@ -55,7 +55,7 @@
       </DialogTitle>
     </div>
     <AlertDialog.Description
-      class="text-dialog-body text-muted android:max-medium:text-native-row-subtitle/native-row-subtitle"
+      class="text-dialog-body text-muted android:max-medium:text-native-row-subtitle"
     >
       {m.first_launch_pick_folder_body()}
     </AlertDialog.Description>

@@ -53,7 +53,7 @@
       dir={isAddress ? "ltr" : undefined}
       translate={isAddress ? "no" : undefined}
       class={look === "android"
-        ? "text-native-row-subtitle/native-row-subtitle"
+        ? "text-native-row-subtitle"
         : "text-footnote"}
     >
       {hint}

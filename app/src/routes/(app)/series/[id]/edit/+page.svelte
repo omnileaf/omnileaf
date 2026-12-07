@@ -329,7 +329,14 @@
           : undefined}
       >
         <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
-          <p class="text-label text-muted">{m.edit_details_intro()}</p>
+          <p
+            class={[
+              "text-muted",
+              isAndroidPhone ? "text-native-row-subtitle" : "text-label",
+            ]}
+          >
+            {m.edit_details_intro()}
+          </p>
           {#if editing !== undefined}
             <EditDetailsFields
               details={editing.details}

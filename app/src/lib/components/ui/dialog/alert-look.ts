@@ -141,7 +141,7 @@ const ANDROID_LOOK: AlertLook = {
     "max-medium:pbe-lg max-medium:text-native-large-title/native-large-title max-medium:font-native-large-title max-medium:tracking-native-large-title",
   body: "max-medium:gap-xl",
   description:
-    "max-medium:text-muted max-medium:text-native-row-subtitle/native-row-subtitle",
+    "max-medium:text-muted max-medium:text-native-row-subtitle",
   actions:
     "max-medium:mbs-none max-medium:flex max-medium:flex-wrap max-medium:justify-end max-medium:gap-sm",
   cancel: ANDROID_TEXT_BUTTON,

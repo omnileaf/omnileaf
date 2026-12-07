@@ -97,6 +97,18 @@ test("draws an Android phone's series hero as a cover with the title beside it",
   });
 });
 
+test("tracks an Android phone's credit and count lines 0.25px, as body medium", async () => {
+  await heroOn("android", undefined, {
+    ...OVERVIEW,
+    creators: [{ name: "Author A", role: "story", seriesCount: 1 }],
+  });
+  const lines = [/^Story: Author A/, /^Manga · /].map(
+    (words) => getComputedStyle(page.getByText(words).element()).letterSpacing,
+  );
+
+  expect(lines).toEqual(["0.25px", "0.25px"]);
+});
+
 test("keeps an iPhone's series hero a centred stack under the cover", async () => {
   const drawn = await heroOn("ios");
 

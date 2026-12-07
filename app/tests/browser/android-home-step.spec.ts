@@ -38,6 +38,7 @@ test.describe(
       await expect(term).toHaveCSS("font-size", "16px");
       await expect(detail).toHaveCSS("font-size", "14px");
       await expect(detail).toHaveCSS("line-height", "20px");
+      await expect(detail).toHaveCSS("letter-spacing", "0.25px");
       const termBox = await term.boundingBox();
       const detailBox = await detail.boundingBox();
       expect(detailBox?.y ?? 0).toBeGreaterThan(

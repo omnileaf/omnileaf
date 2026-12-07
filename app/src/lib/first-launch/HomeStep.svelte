@@ -113,7 +113,7 @@
     >
       {#snippet counting()}
         {#if isCounting}
-          <div class="text-native-row-subtitle/native-row-subtitle text-muted">
+          <div class="text-native-row-subtitle text-muted">
             <FolderCounting outcome={scan} inList />
           </div>
         {/if}

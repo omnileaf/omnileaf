@@ -53,12 +53,12 @@
     <span class="text-body tracking-native-row-title">{title}</span>
     <span
       lang={valueLang}
-      class="text-native-row-subtitle/native-row-subtitle text-muted"
+      class="text-native-row-subtitle text-muted"
     >
       {value}
     </span>
     {#if help !== undefined}
-      <span class="text-native-row-subtitle/native-row-subtitle text-muted">
+      <span class="text-native-row-subtitle text-muted">
         {help}
       </span>
     {/if}

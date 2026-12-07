@@ -26,7 +26,7 @@
   const ANDROID_SETTINGS = {
     section: FLUSH_BLEED,
     title: FLUSH_HEADING,
-    hint: "px-lg text-native-row-subtitle/native-row-subtitle text-muted",
+    hint: "px-lg text-native-row-subtitle text-muted",
     control: "mx-lg",
   };
 

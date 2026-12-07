@@ -97,6 +97,11 @@ export default defineConfig(
               message:
                 "Arbitrary values bypass the design tokens. Add a token to src/app.css instead.",
             },
+            {
+              pattern: String.raw`text-native-row-subtitle/.*`,
+              message:
+                "text-native-row-subtitle brings its own leading and tracking; a leading after the slash drops the tracking.",
+            },
           ],
         },
       ],
