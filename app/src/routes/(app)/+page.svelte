@@ -43,7 +43,7 @@
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import FilterAndSort from "#lib/library/FilterAndSort.svelte";
   import LibraryMore from "#lib/library/LibraryMore.svelte";
-  import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { ADULT_CONTENT_UNREAD } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
@@ -272,7 +272,7 @@
     {
       read: () => commands.libraryAdultContent(),
       store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
-      fallback: NEW_ADULT_CONTENT,
+      fallback: ADULT_CONTENT_UNREAD,
     },
     choiceFailures(getNotices()),
     returnedTo?.adultContent,
@@ -734,7 +734,7 @@
     adultTreatment:
       adultContent.reading.kind === "read"
         ? adultContent.reading.value.treatment
-        : "show",
+        : "blur",
   });
   const besideCovers = $derived<CoversLook>({ ...looks, isInactive: true });
   const covers = $derived<CoversLook>({

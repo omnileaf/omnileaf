@@ -91,7 +91,7 @@
     view: saved,
     usesStandIns,
     menu,
-    adultTreatment = "show",
+    adultTreatment = "blur",
     isInactive = false,
   }: {
     series: readonly LibrarySeries[];
