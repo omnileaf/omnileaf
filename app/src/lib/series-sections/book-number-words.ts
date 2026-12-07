@@ -3,10 +3,9 @@ import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-export type NumberedBook = Pick<
-  SeriesBook,
-  "kind" | "numbers" | "volume" | "title"
->;
+export type NamedBook = Pick<SeriesBook, "kind" | "numbers" | "title">;
+
+export type NumberedBook = NamedBook & Pick<SeriesBook, "volume">;
 
 export interface GapWords {
   readonly title: string;
@@ -34,7 +33,7 @@ function rangeWords(range: NumberRange, names: RangeNames): string {
     : names.many(range);
 }
 
-export function bookWords(book: NumberedBook): string {
+export function bookWords(book: NamedBook): string {
   if (book.numbers === null) {
     return book.title;
   }

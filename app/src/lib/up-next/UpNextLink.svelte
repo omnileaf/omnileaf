@@ -18,12 +18,14 @@
     class: className,
     replaceState = false,
     hint,
+    describedBy,
     children,
   }: {
     href: ResolvedPathname;
     class: string;
     replaceState?: boolean;
     hint?: KeyHint;
+    describedBy?: string | undefined;
     children: Snippet;
   } = $props();
 
@@ -33,6 +35,7 @@
     class: className,
     onclick: replaceState ? movesWithinReader(href) : undefined,
     "aria-keyshortcuts": isWindows ? hint?.shortcut : undefined,
+    "aria-describedby": describedBy,
   });
 </script>
 

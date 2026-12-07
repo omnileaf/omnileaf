@@ -57,6 +57,7 @@
   import ReaderBackArrow from "#lib/reader/ReaderBackArrow.svelte";
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import ReadingStats from "./ReadingStats.svelte";
@@ -199,6 +200,9 @@
         }
       : look;
   }
+
+  const nextWords = $derived(next === null ? "" : bookWords(next));
+  const nextTitleId = `${id}-next-title`;
 
   function nextDetails(next: SeriesNeighbour): string {
     return next.pageCount === null
@@ -403,6 +407,7 @@
                 ]}
               >
                 <span
+                  id={nextTitleId}
                   class={[
                     "line-clamp-2",
                     isOnPhone
@@ -427,8 +432,9 @@
                 href={nextHref}
                 replaceState
                 class={actions.main}
+                describedBy={nextWords === next.title ? undefined : nextTitleId}
                 hint={{
-                  label: m.reader_read_next({ title: next.title }),
+                  label: m.reader_read_next({ title: nextWords }),
                   keys: [nextKey],
                   shortcut:
                     direction === "rightToLeft" ? "ArrowLeft" : "ArrowRight",
@@ -436,7 +442,7 @@
               >
                 {@render buttonIcon("play", Play)}
                 <span class={actionLabel}>
-                  {m.reader_read_next({ title: next.title })}
+                  {m.reader_read_next({ title: nextWords })}
                 </span>
                 {#if !isWindows}
                   <Kbd
@@ -561,12 +567,12 @@
           <span class="block desktop:hidden">
             {next === null
               ? m.reader_turn_again_to_series()
-              : m.reader_turn_again({ title: next.title })}
+              : m.reader_turn_again({ title: nextWords })}
           </span>
           <span class="hidden desktop:block">
             {next === null
               ? m.reader_press_again_to_series({ key: nextKey })
-              : m.reader_press_again({ key: nextKey, title: next.title })}
+              : m.reader_press_again({ key: nextKey, title: nextWords })}
           </span>
         </p>
       </section>
