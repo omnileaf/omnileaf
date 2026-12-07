@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { AdultContent } from "../../src/lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
+import { refused } from "./failed-actions.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
@@ -28,6 +29,7 @@ const CHAPTER_HITS = [
 ];
 
 let stored: AdultContent = NEW_ADULT_CONTENT;
+let isReadRefused = false;
 
 test.use({
   backend: {
@@ -40,7 +42,7 @@ test.use({
       next: null,
       count: CHAPTER_HITS.length,
     }),
-    libraryAdultContent: () => stored,
+    libraryAdultContent: () => (isReadRefused ? refused() : stored),
   },
 });
 
@@ -74,6 +76,7 @@ test.describe(
   () => {
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's search rows");
+      isReadRefused = false;
     });
 
     test("blurs an 18+ series' cover in a chapter result while 18+ covers are blurred", async ({
@@ -110,6 +113,27 @@ test.describe(
       await search(page);
 
       await expect(seriesCover(page)).toHaveCSS("filter", "none");
+    });
+
+    test("blurs an 18+ series' cover in both results while 18+ series are hidden, should one reach them", async ({
+      page,
+    }) => {
+      stored = { ...NEW_ADULT_CONTENT, treatment: "hide" };
+      await search(page);
+
+      await expect(seriesCover(page)).toHaveCSS("filter", /blur/);
+      await expect(chapterCover(page)).toHaveCSS("filter", /blur/);
+    });
+
+    test("keeps an 18+ series' cover blurred in both results when the setting can't be read", async ({
+      page,
+    }) => {
+      stored = { ...NEW_ADULT_CONTENT, treatment: "show" };
+      isReadRefused = true;
+      await search(page);
+
+      await expect(seriesCover(page)).toHaveCSS("filter", /blur/);
+      await expect(chapterCover(page)).toHaveCSS("filter", /blur/);
     });
   },
 );

@@ -69,7 +69,7 @@
         cover: hit.cover,
       }).cover}
       {coverUrl}
-      isBlurred={adultTreatment === "blur" && hit.isAdult}
+      isBlurred={adultTreatment !== "show" && hit.isAdult}
       class={[look.cover, away?.cover]}
     />
   {/if}

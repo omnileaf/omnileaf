@@ -92,7 +92,7 @@
   <ListCover
     cover={shown.cover}
     {coverUrl}
-    isBlurred={adultTreatment === "blur" && one.isAdult}
+    isBlurred={adultTreatment !== "show" && one.isAdult}
     class={[look.cover, isChosen && look.selectedCover, away?.cover]}
   />
   <div class={["flex flex-1 flex-col min-inline-none", look.words]}>

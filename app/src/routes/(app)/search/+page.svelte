@@ -102,7 +102,7 @@
     {
       read: () => commands.libraryAdultContent(),
       store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
-      fallback: NEW_ADULT_CONTENT,
+      fallback: { ...NEW_ADULT_CONTENT, treatment: "blur" },
     },
     choiceFailures(getNotices()),
   );
