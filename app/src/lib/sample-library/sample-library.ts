@@ -59,10 +59,10 @@ export function sampleBookId(series: number, book: number): string {
   return `${ID_PREFIX}-8001-${String(series).padStart(BOOK_DIGITS, "0")}${String(book).padStart(BOOK_DIGITS, "0")}`;
 }
 
-const NOT_STARTED: SampleReading = { state: "notStarted" };
-const READ: SampleReading = { state: "read" };
+export const NOT_STARTED: SampleReading = { state: "notStarted" };
+export const READ: SampleReading = { state: "read" };
 
-function book(
+export function book(
   title: string,
   pageCount: number,
   reading: SampleReading = NOT_STARTED,
@@ -77,7 +77,11 @@ function book(
   };
 }
 
-function volumes(count: number, readUpTo: number, pages = 180): SampleBook[] {
+export function volumes(
+  count: number,
+  readUpTo: number,
+  pages = 180,
+): SampleBook[] {
   return Array.from({ length: count }, (_, index) =>
     book(
       `Volume ${String(index + 1)}`,
@@ -196,7 +200,7 @@ function filedChapters(): SampleBook[] {
   );
 }
 
-function series(
+export function series(
   number: number,
   title: string,
   art: SampleArt,
