@@ -4,6 +4,7 @@ export interface TitlePart {
 }
 
 const SHORTEST_ALONE = 3;
+const COMBINING_MARK = /^\p{M}$/u;
 
 interface FoldedText {
   readonly letters: readonly string[];
@@ -60,7 +61,23 @@ function matchedLetters(title: FoldedText, typed: string): boolean[] {
       }
     }
   }
-  return marked;
+  return marked.map((isMarked, index) =>
+    index > 0 && COMBINING_MARK.test(title.letters[index] ?? "")
+      ? findBase(marked, title.letters, index)
+      : isMarked,
+  );
+}
+
+function findBase(
+  marked: readonly boolean[],
+  letters: readonly string[],
+  index: number,
+): boolean {
+  let base = index - 1;
+  while (base > 0 && COMBINING_MARK.test(letters[base] ?? "")) {
+    base -= 1;
+  }
+  return marked[base] ?? false;
 }
 
 /** Splits a title into the runs the search matched and the runs between them. */

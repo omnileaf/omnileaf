@@ -52,3 +52,19 @@ test("keeps a title whole around a letter whose lower case is longer", () => {
     { text: "Harbour", isMatch: true },
   ]);
 });
+
+test("keeps a separate accent mark with the letter it sits on", () => {
+  expect([
+    matchedWords("Café Harbour", "cafe"),
+    matchedWords("Café Harbour", "́ harbour"),
+  ]).toEqual([
+    [
+      { text: "Café", isMatch: true },
+      { text: " Harbour", isMatch: false },
+    ],
+    [
+      { text: "Café", isMatch: false },
+      { text: " Harbour", isMatch: true },
+    ],
+  ]);
+});
