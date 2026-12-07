@@ -20,6 +20,7 @@ const SERIES_WITH_EVERYTHING = 4;
 const SAMPLE_WRITER = "Author A";
 const STAND_IN_SERIES = /^Series \d{2,3}$/;
 const STAND_IN_WRITER = /^Writer \d{2,3}$/;
+const STAND_IN_BOOK = /Book \d+/;
 const REAL_CATEGORY_TAB = /^Sample Category /;
 const EDIT_DETAILS = /^Edit details/;
 const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS];
@@ -360,6 +361,28 @@ test.describe(
     });
 
     walkOn("android");
+
+    test.describe("turned on before a series opens", () => {
+      test.use({ backend: backendOn("android") });
+
+      test.beforeEach(async ({ page }) => {
+        await serveSampleArt(page);
+        await turnOnScreenshotMode(page);
+      });
+
+      test("a series' page names its books by one stand-in on the covers and in Continue", async ({
+        page,
+      }) => {
+        await openSeries(page, STAND_IN_SERIES);
+        const covers = page.locator("[data-book-link]");
+        await expect(covers.first()).toBeVisible();
+
+        await expect(covers.first()).toContainText(STAND_IN_BOOK);
+        await expect(covers.filter({ hasNotText: STAND_IN_BOOK })).toHaveCount(
+          0,
+        );
+      });
+    });
   },
 );
 
