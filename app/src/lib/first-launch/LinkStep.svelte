@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Link2 } from "@lucide/svelte";
+  import { LinkHorizontal } from "@lucide/svelte";
 
   import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
   import { linkFolder } from "#lib/library/add-folder.ts";
@@ -88,7 +88,7 @@
   <div class="flex flex-col gap-lg">
     <StepHeader>
       {#snippet badge()}
-        <StepBadge icon={Link2} />
+        <StepBadge icon={LinkHorizontal} />
       {/snippet}
       {m.first_launch_link_title()}
       {#snippet lead()}
