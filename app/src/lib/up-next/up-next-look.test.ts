@@ -8,6 +8,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
+import ReadingStats from "./ReadingStats.svelte";
 import UpNextHarness from "./UpNextHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
@@ -24,6 +25,7 @@ const BOARD = {
   cardFill: [31, 40, 34],
 } as const;
 const CLOSE_PX = 1;
+const STAT_VALUE_TO_LABEL = 4;
 const CHANNEL_TOLERANCE = 1;
 const LONG_NEXT_TITLE = "Volume 4 · A Quiet Season by the Northern Sea";
 const LARGEST_TEXT_SCALE = "2";
@@ -312,4 +314,30 @@ test("centres the end of the series in its column, its title 16px over its words
 
   expectCentredInItsColumn(sectionOf(heading));
   expect(body.y - title.bottom).toBe(BOARD.cardTitleGap);
+});
+
+test("sets each reading stat's value 4px over its label, as the board does", async () => {
+  document.body.replaceChildren();
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "dark";
+  await page.viewport(PHONE.width, PHONE.height);
+  await render(ReadingStats, {
+    title: "Volume 3",
+    readSeconds: 4320,
+    pageCount: 192,
+    secondsPerPage: 23,
+    isOnPhone: true,
+  });
+
+  for (const label of ["reading", "pages", "a page"]) {
+    const labelBox = page.getByText(label, { exact: true }).element();
+    const valueBox = labelBox.previousElementSibling;
+    if (valueBox === null) {
+      throw new Error(`the card drew no value over ${label}`);
+    }
+    expect(
+      labelBox.getBoundingClientRect().top -
+        valueBox.getBoundingClientRect().bottom,
+    ).toBe(STAT_VALUE_TO_LABEL);
+  }
 });
