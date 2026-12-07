@@ -3102,6 +3102,19 @@
       }
     }
   ],
+  "reader_page_of_short": [
+    {
+      "declarations": [
+        "input page",
+        "input count",
+        "local formattedPage = page: number",
+        "local formattedCount = count: number"
+      ],
+      "match": {
+        "*": "⟦{formattedPage} / {formattedCount}··············⟧"
+      }
+    }
+  ],
   "reader_not_found": "⟦Ţĥíš ƀööķ íšñ’ţ íñ ýöûŕ ļíƀŕáŕý·············⟧",
   "reader_not_found_body": "⟦Íţ ɱáý ĥáṽé ƀééñ ŕéɱöṽéð, öŕ ţĥé ƒöļðéŕ ĥöļðíñĝ íţ ţáķéñ öûţ öƒ ţĥé ļíƀŕáŕý.·······························⟧",
   "reader_not_connected": "⟦Ţĥíš ƀööķ íšñ’ţ çöññéçţéð··········⟧",

@@ -43,6 +43,9 @@ const LONG_BOOK_PAGES = 120;
 const LAST_PAIR_END = LONG_BOOK_PAGES - 1;
 const BACK_TO_SERIES = `Back to ${BOOK_SERIES_TITLE}`;
 const FIRST_PAGE = `Page 1 of ${String(PAGE_COUNT)}`;
+const PAGE_ON_THE_LINE = new RegExp(
+  `^· (${FIRST_PAGE}|1 / ${String(PAGE_COUNT)})$`,
+);
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
 const TABLET_MENU_RULE_INSET = "-4px";
 const CAPSULE_INLINE_PADDING = "12px";
@@ -283,7 +286,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
     const name = await boxOf(title.getByText(BOOK_TITLE, { exact: true }));
     const chevron = await boxOf(title.locator('[data-icon="chevron-down"]'));
-    const count = await boxOf(title.getByText(`· ${FIRST_PAGE}`));
+    const count = await boxOf(title.getByText(PAGE_ON_THE_LINE));
 
     expect(chevron.x - (name.x + name.width)).toBeCloseTo(BOOK_LINE_GAP_PX, 1);
     expect(count.x - (chevron.x + chevron.width)).toBeCloseTo(
@@ -1154,7 +1157,9 @@ for (const book of USUAL_BOOKS) {
           const name = title.getByText(book.title, { exact: true });
           await expect(
             title.getByText(
-              `· Page ${String(book.page)} of ${String(book.pageCount)}`,
+              new RegExp(
+                `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} / ${String(book.pageCount)})$`,
+              ),
             ),
           ).toBeVisible();
 
@@ -1183,7 +1188,8 @@ test.describe(
       },
     });
 
-    async function bookLineAt(page: Page, scale: number) {
+    async function bookLineAt(page: Page, width: number, scale: number) {
+      await page.setViewportSize({ width, height: 800 });
       await servePages(page);
       await page.goto(`/read/${BOOK_ID}`);
       await zoomTextLikeAndroid(page, scale);
@@ -1191,52 +1197,49 @@ test.describe(
         name: /Jump to a book/,
       });
       const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
-      const chevron = title.locator('[data-icon="chevron-down"]');
-      await expect(name).toBeVisible();
-      await expect(chevron).toBeVisible();
+      const pageText = title.getByText(PAGE_ON_THE_LINE);
+      await expect(name).toBeAttached();
+      await expect(pageText).toBeVisible();
       const cut = (element: Element) =>
         element.scrollWidth > element.clientWidth;
-      const ends = await Promise.all(
-        [chevron, title.getByText(`· ${FIRST_PAGE}`)].map(async (part) => {
-          const box = await boxOf(part);
-          return box.x + box.width;
-        }),
-      );
+      const line = await boxOf(pageText);
       const button = await boxOf(title);
       return {
         isNameCut: await name.evaluate(cut),
-        isCountCut: await title.getByText(`· ${FIRST_PAGE}`).evaluate(cut),
-        overrun: Math.max(...ends) - (button.x + button.width),
+        isPageCut: await pageText.evaluate(cut),
+        overrun: line.x + line.width - (button.x + button.width),
       };
     }
 
-    test("gives a long book name the line, its ▾ kept, before the page", async ({
-      page,
-      platform,
-    }) => {
-      if (platform !== "android") {
-        test.skip();
-        return;
-      }
-      const drawn = await bookLineAt(page, 1);
+    for (const width of [390, 360]) {
+      test(`shortens a long book name and keeps its page number whole on a ${String(width)} wide phone`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        const drawn = await bookLineAt(page, width, 1);
 
-      expect(drawn).toMatchObject({ isNameCut: true, isCountCut: true });
-      expect(drawn.overrun).toBeLessThanOrEqual(0);
-    });
+        expect(drawn).toMatchObject({ isNameCut: true, isPageCut: false });
+        expect(drawn.overrun).toBeLessThanOrEqual(0);
+      });
 
-    test("keeps the book line inside its button at the largest text, the name shortened", async ({
-      page,
-      platform,
-    }) => {
-      if (platform !== "android") {
-        test.skip();
-        return;
-      }
-      const drawn = await bookLineAt(page, LARGEST_TEXT_SCALE);
+      test(`keeps the page number whole inside the button on a ${String(width)} wide phone at the largest text`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        const drawn = await bookLineAt(page, width, LARGEST_TEXT_SCALE);
 
-      expect(drawn.isNameCut).toBe(true);
-      expect(drawn.overrun).toBeLessThanOrEqual(0);
-    });
+        expect(drawn.isPageCut).toBe(false);
+        expect(drawn.overrun).toBeLessThanOrEqual(0);
+      });
+    }
   },
 );
 

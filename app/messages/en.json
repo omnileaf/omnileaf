@@ -3103,6 +3103,19 @@
       }
     }
   ],
+  "reader_page_of_short": [
+    {
+      "declarations": [
+        "input page",
+        "input count",
+        "local formattedPage = page: number",
+        "local formattedCount = count: number"
+      ],
+      "match": {
+        "*": "{formattedPage} / {formattedCount}"
+      }
+    }
+  ],
   "reader_not_found": "This book isn’t in your library",
   "reader_not_found_body": "It may have been removed, or the folder holding it taken out of the library.",
   "reader_not_connected": "This book isn’t connected",

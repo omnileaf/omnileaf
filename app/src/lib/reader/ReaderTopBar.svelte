@@ -37,6 +37,7 @@
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
   import ReaderCommandLabel from "./ReaderCommandLabel.svelte";
+  import ReaderBookLine from "./ReaderBookLine.svelte";
   import ReaderIcon from "./ReaderIcon.svelte";
   import { jumpTriggerLook } from "./jump-trigger-look.ts";
   import {
@@ -210,23 +211,7 @@
       <span class={jumpLook.series}>
         {seriesTitle}
       </span>
-      <span class={jumpLook.book}>
-        <span class={["flex items-center gap-2xs", jumpLook.named]}>
-          <span class={jumpLook.bookName}>{bookTitle}</span>
-          <ReaderIcon
-            name="chevron-down"
-            fallback={ChevronDown}
-            isKit={jumpLook.hasKitChevron}
-            size={JUMP_ICON_SIZE}
-            class={jumpLook.chevron}
-          />
-        </span>
-        <span class={["ms-2xs truncate", jumpLook.page]}>
-          {m.reader_page_after_book({
-            page: m.reader_page_of({ page: pageNumber, count: pageCount }),
-          })}
-        </span>
-      </span>
+      <ReaderBookLine {bookTitle} {pageNumber} {pageCount} look={jumpLook} />
     </button>
   {:else}
     <div
