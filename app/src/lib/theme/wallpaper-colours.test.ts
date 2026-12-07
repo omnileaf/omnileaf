@@ -198,6 +198,9 @@ const PAGE_TEXT: readonly Pair[] = [
   ["--foreground", "--android-container-highest"],
   ["--muted-foreground", "--android-container-highest"],
   ["--foreground", "--popover"],
+  ["--muted-foreground", "--popover"],
+  ["--primary", "--card"],
+  ["--primary", "--popover"],
   ["--accent-foreground", "--accent"],
   ["--primary", "--background"],
 ];
