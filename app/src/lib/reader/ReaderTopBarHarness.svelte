@@ -19,7 +19,12 @@
   let {
     platform,
     onShowFile,
-  }: { platform: Platform; onShowFile?: (() => void) | undefined } = $props();
+    isBookmarked = false,
+  }: {
+    platform: Platform;
+    onShowFile?: (() => void) | undefined;
+    isBookmarked?: boolean;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -93,7 +98,7 @@
     onShortcuts={() => {
       areShortcutsOpen = !areShortcutsOpen;
     }}
-    bookmark={{ label: "Bookmark this page", isPressed: false }}
+    bookmark={{ label: "Bookmark this page", isPressed: isBookmarked }}
     onBookmark={nothing}
     isJumpOpen={false}
     onJump={nothing}
