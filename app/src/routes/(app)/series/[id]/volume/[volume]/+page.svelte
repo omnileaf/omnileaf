@@ -216,6 +216,7 @@
         {coverUrl}
         isWide={isWide.current}
         onFind={findBookFolder}
+        usesStandIns={screenshotMode.isOn}
       />
     {/snippet}
     <VolumeAbout

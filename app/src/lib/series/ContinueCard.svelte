@@ -37,6 +37,7 @@
     isWide,
     onFind,
     place = "pageOfPages",
+    usesStandIns = false,
   }: {
     progress: ContinueProgress;
     words: ContinueWords;
@@ -45,6 +46,7 @@
     isWide: boolean;
     onFind: (book: SeriesBook) => void;
     place?: ContinuePlace;
+    usesStandIns?: boolean;
   } = $props();
 
   const NO_COVER_ICON_SIZE = 24;
@@ -149,6 +151,7 @@
       <ContinueLink
         book={next}
         class="col-span-full mbs-sm android:max-medium:mbs-none"
+        isStandIn={usesStandIns}
         {onFind}
       />
     {/if}
@@ -186,12 +189,17 @@
         })}
       </p>
       {#if next !== null && isWide}
-        <ContinueLink book={next} {onFind} />
+        <ContinueLink book={next} isStandIn={usesStandIns} {onFind} />
       {/if}
     </CardContent>
     {#if next !== null && !isWide}
       <CardFooter class="px-series-card">
-        <ContinueLink book={next} class="flex-1" {onFind} />
+        <ContinueLink
+          book={next}
+          class="flex-1"
+          isStandIn={usesStandIns}
+          {onFind}
+        />
       </CardFooter>
     {/if}
   </Card>

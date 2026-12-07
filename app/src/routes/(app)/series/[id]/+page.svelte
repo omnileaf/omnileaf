@@ -568,6 +568,7 @@
     isWide={isWide.current}
     onFind={findBookFolder}
     place={continuePlace}
+    usesStandIns={screenshotMode.isOn}
   />
 {/snippet}
 

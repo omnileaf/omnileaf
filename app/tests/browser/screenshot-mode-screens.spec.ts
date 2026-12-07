@@ -21,6 +21,8 @@ const SAMPLE_WRITER = "Author A";
 const STAND_IN_SERIES = /^Series \d{2,3}$/;
 const STAND_IN_WRITER = /^Writer \d{2,3}$/;
 const STAND_IN_BOOK = /Book \d+/;
+const NEXT_STAND_IN_BOOK = /^Book \d+$/;
+const SERIES_NOT_STARTED = 8;
 const REAL_CATEGORY_TAB = /^Sample Category /;
 const EDIT_DETAILS = /^Edit details/;
 const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS];
@@ -370,7 +372,7 @@ test.describe(
         await turnOnScreenshotMode(page);
       });
 
-      test("a series' page names its books by one stand-in on the covers and in Continue", async ({
+      test("a series' page names its books by one stand-in on the covers", async ({
         page,
       }) => {
         await openSeries(page, STAND_IN_SERIES);
@@ -381,6 +383,23 @@ test.describe(
         await expect(covers.filter({ hasNotText: STAND_IN_BOOK })).toHaveCount(
           0,
         );
+      });
+
+      test("a series' page names its next book the same in the card's words, its button and its cover", async ({
+        page,
+      }) => {
+        await page.goto(`/series/${sampleSeriesId(SERIES_NOT_STARTED)}`);
+        const start = page.getByRole("link", { name: /^Start / });
+        await expect(start).toBeVisible();
+        const card = page.locator("[data-slot=card]", { has: start });
+        const name = (await start.innerText()).replace(/^Start /u, "");
+
+        expect(name).toMatch(NEXT_STAND_IN_BOOK);
+        await expect(card).toContainText(name);
+        await expect(card).not.toContainText(/Volume \d/u);
+        await expect(
+          page.locator("[data-book-link]", { hasText: name }),
+        ).toHaveCount(1);
       });
     });
   },
