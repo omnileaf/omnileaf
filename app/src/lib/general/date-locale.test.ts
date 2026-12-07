@@ -30,6 +30,13 @@ test("keeps the pseudo-locale's dates readable in the device's order", () => {
   expect(written("en-XA", "en-GB")).toBe("7 Dec 2026");
 });
 
-test("falls back to the app's language alone for a pairing the runtime doesn't know", () => {
-  expect(written("en", "pt-BR")).toBe("Dec 7, 2026");
-});
+test.each([
+  ["pt-BR", "7 Dec 2026"],
+  ["tr-TR", "7 Dec 2026"],
+  ["ko-KR", "Dec 7, 2026"],
+])(
+  "writes an English date day first where a device set to %s does, though English has no form for its region",
+  (device, date) => {
+    expect(written("en", device)).toBe(date);
+  },
+);
