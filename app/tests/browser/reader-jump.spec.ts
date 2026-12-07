@@ -36,6 +36,7 @@ const ANDROID_TITLE_BELOW_TOP = 48;
 const ANDROID_FIND_HEIGHT = 56;
 const ANDROID_FIND_ICON = 24;
 const ANDROID_FIND_BELOW_HEADER = 8;
+const ANDROID_FIND_TO_SHOW = 8;
 
 function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
   const id = `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`;
@@ -534,6 +535,10 @@ test.describe(
       await expect(show).toBeInViewport({ ratio: 1 });
       expect((await boxOf(list)).y).toBeGreaterThanOrEqual(
         (await boxOf(show)).y + (await boxOf(show)).height,
+      );
+      const field = await boxOf(sheet.locator("[data-slot=input-group]"));
+      expect(Math.round((await boxOf(show)).y - (field.y + field.height))).toBe(
+        ANDROID_FIND_TO_SHOW,
       );
       expect(
         await list.evaluate((element) => element.scrollTop),
