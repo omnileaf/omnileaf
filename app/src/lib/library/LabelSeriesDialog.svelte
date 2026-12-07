@@ -86,7 +86,7 @@
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
   const ANDROID_FIELD =
-    "mx-lg mbe-sm mbs-sm rounded-native-outlined-field border border-native-button-outline-edge bg-transparent px-lg text-foreground block-native-outlined-field focus-within:border-accent";
+    "mx-lg rounded-native-outlined-field border border-native-button-outline-edge bg-transparent px-lg text-foreground block-native-outlined-field focus-within:border-accent";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
@@ -243,7 +243,7 @@
         class={[
           "flex flex-1 flex-col overflow-y-auto min-block-none",
           view !== "wide" && android.isOn
-            ? "gap-sm"
+            ? undefined
             : ["gap-md", view === "wide" ? "p-lg" : "px-sheet-inline pbs-md"],
         ]}
       >
@@ -345,7 +345,12 @@
             {/each}
           </div>
           {#if !screenshotMode.isOn}
-            <InputGroup class={["mbs-sm", fieldClass(view === "wide")]}>
+            <InputGroup
+              class={[
+                !(android.isOn && view !== "wide") && "mbs-sm",
+                fieldClass(view === "wide"),
+              ]}
+            >
               {#if !(android.isOn && view !== "wide")}
                 <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
               {/if}
