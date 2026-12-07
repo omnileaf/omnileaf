@@ -58,12 +58,12 @@
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}
     class={[
-      "flex flex-1 items-center gap-md rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      "flex flex-1 items-center rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
       look.link,
     ]}
   >
     <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
-    <span class="flex flex-1 flex-col gap-2xs min-inline-none">
+    <span class={["flex flex-1 flex-col min-inline-none", look.words]}>
       <span class={look.title}>
         {entry.seriesTitle}
       </span>

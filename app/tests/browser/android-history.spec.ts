@@ -38,6 +38,8 @@ const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
 const TRACK_THICKNESS = 4;
 const TRACK_TO_MORE = 24;
+const COVER_TO_WORDS = 16;
+const LINE_TO_TRACK = 8;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -360,6 +362,24 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
     expect(Math.abs(centreOf(cover) - textCentre)).toBeLessThanOrEqual(1);
     expect(Math.abs(centreOf(more) - centreOf(cover))).toBeLessThanOrEqual(1);
+  });
+
+  test("sets each row's words 16px after its cover, the line straight under the name and the track 8px under the line", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
+    const title = row.getByText(seriesTitle(FIRST_BOOK), { exact: true });
+    const name = await boxOf(title);
+    const line = await boxOf(title.locator("xpath=following-sibling::*[1]"));
+    const track = await boxOf(row.getByRole("progressbar"));
+
+    expect([
+      Math.round(name.x - (cover.x + cover.width)),
+      Math.round(line.y - (name.y + name.height)),
+      Math.round(track.y - (line.y + line.height)),
+    ]).toEqual([COVER_TO_WORDS, 0, LINE_TO_TRACK]);
   });
 
   test("fills one continuous track from its start up to the page reached", async ({
