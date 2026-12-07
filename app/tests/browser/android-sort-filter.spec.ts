@@ -417,14 +417,16 @@ test.describe(
 
         expect((await boxOf(chip)).height).toBeCloseTo(CHIP_HEIGHT, 0);
         await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
-        await expect(chip).toHaveCSS("border-top-width", "1px");
         await expect(chip).toHaveCSS("font-size", HEADING_SIZE);
         await expect(chip).toHaveCSS("line-height", HEADING_LINE);
         await expect(chip).toHaveCSS("font-weight", HEADING_WEIGHT);
-        await expect(chip).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+        const outline = await tokenColour(
+          page,
+          "--native-color-button-outline-edge",
         );
+        expect(
+          await chip.evaluate((element) => getComputedStyle(element).boxShadow),
+        ).toContain(`${outline} 0px 0px 0px 1px inset`);
       });
 
       test("fills a chosen chip with the soft accent and ticks it", async ({
