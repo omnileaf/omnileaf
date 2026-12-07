@@ -17,6 +17,7 @@ import { openLongStrip, tallStripBackend } from "./reader-book.ts";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const FEW_SECONDS_MS = 2000;
+const FIRST_FRAMES_MS = 100;
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
@@ -99,6 +100,22 @@ test.describe(
       await expect(speedSheet(page)).toBeVisible();
 
       await page.goBack();
+
+      await expect(speedSheet(page)).toBeHidden();
+      await expect(readout(page, 3)).toBeFocused();
+    });
+
+    test("puts focus back on the readout when Back closes the sheet before its first frame", async ({
+      page,
+    }) => {
+      await startAutoScrollAtASetSpeed(page);
+      await holdClockStill(page);
+      await readout(page, 3).focus();
+      await page.keyboard.press("Enter");
+      await expect(speedSheet(page)).toBeVisible();
+
+      await page.goBack();
+      await page.clock.runFor(FIRST_FRAMES_MS);
 
       await expect(speedSheet(page)).toBeHidden();
       await expect(readout(page, 3)).toBeFocused();
