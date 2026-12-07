@@ -33,6 +33,9 @@ updates:
     ignore:
       - dependency-name: "@playwright/test"
         versions: ["1.65.x"]
+      # Tauri's CLI refuses an npm minor ahead of the Rust crate, so a minor moves with the crate by hand
+      - dependency-name: "@tauri-apps/*"
+        update-types: ["version-update:semver-minor"]
     commit-message:
       prefix: build
       include: scope
