@@ -1155,19 +1155,31 @@ for (const book of USUAL_BOOKS) {
             name: /Jump to a book/,
           });
           const name = title.getByText(book.title, { exact: true });
-          await expect(
-            title.getByText(
-              new RegExp(
-                `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} / ${String(book.pageCount)})$`,
-              ),
+          const pageText = title.getByText(
+            new RegExp(
+              `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} / ${String(book.pageCount)})$`,
             ),
-          ).toBeVisible();
+          );
+          await expect(pageText).toBeVisible();
+          const line = await name.evaluate((element) => {
+            const named = element.parentElement;
+            const whole = named?.parentElement;
+            return {
+              nameNeeds: element.scrollWidth,
+              besideName: (named?.offsetWidth ?? 0) - element.clientWidth,
+              room: whole?.clientWidth ?? 0,
+              isCut: element.scrollWidth > element.clientWidth,
+            };
+          });
+          const pageBox = await boxOf(pageText);
+          const fitsBesidePage =
+            line.nameNeeds +
+              line.besideName +
+              BOOK_LINE_GAP_PX +
+              pageBox.width <=
+            line.room;
 
-          expect(
-            await name.evaluate(
-              (element) => element.scrollWidth <= element.clientWidth,
-            ),
-          ).toBe(true);
+          expect(line.isCut).toBe(!fitsBesidePage);
         });
       }
     },
