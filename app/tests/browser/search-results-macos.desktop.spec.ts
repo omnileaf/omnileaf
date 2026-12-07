@@ -21,6 +21,7 @@ const CHAPTER_HITS = Array.from({ length: 8 }, (_, index) => ({
   title: `Harbour chapter ${String(index + 1)}`,
   matchedIn: "fileName",
   file: { kind: "present" },
+  cover: null,
 })) as never[];
 
 testOnlyInItsWebview("macos");

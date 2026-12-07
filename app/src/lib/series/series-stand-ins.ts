@@ -101,6 +101,7 @@ export function standInChapterHit(hit: ChapterHit): ChapterHit {
     ...hit,
     title: standInBookTitles(series)(hit.position),
     seriesTitle: standInLook(series).title,
+    cover: null,
   };
 }
 

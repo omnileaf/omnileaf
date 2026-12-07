@@ -2,7 +2,7 @@ use omnileaf_db::catalog::{self, Cursor, Page};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
-use crate::{BookFileState, BookId, SeriesId, ipc_brand::branded_string};
+use crate::{BookFileState, BookId, CoverPath, SeriesId, ipc_brand::branded_string};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +21,7 @@ pub struct ChapterHit {
     pub title: String,
     pub matched_in: ChapterTitleSource,
     pub file: BookFileState,
+    pub cover: Option<CoverPath>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -54,6 +55,7 @@ impl From<catalog::ChapterHit> for ChapterHit {
             title: hit.title,
             matched_in: hit.matched_in.into(),
             file: BookFileState::of_connection(hit.is_connected),
+            cover: hit.cover.map(CoverPath),
         }
     }
 }
@@ -123,6 +125,7 @@ mod tests {
             title: "Chapter 3".to_owned(),
             matched_in: catalog::ChapterTitleSource::ComicInfo,
             is_connected: true,
+            cover: None,
         }
     }
 
@@ -142,6 +145,7 @@ mod tests {
                 title: "Chapter 3".to_owned(),
                 matched_in: ChapterTitleSource::ComicInfo,
                 file: BookFileState::Present,
+                cover: None,
             }
         );
     }

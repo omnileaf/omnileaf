@@ -606,6 +606,9 @@
             });
           }}
           onFind={findChapterFolder}
+          words={query.search.text}
+          {coverUrl}
+          usesStandIns={screenshotMode.isOn}
         />
       {/if}
     {/if}

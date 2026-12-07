@@ -3359,6 +3359,7 @@ test("finds a chapter by its file name, naming its series, book and position", a
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
         file: { kind: "present" },
+        cover: expect.any(String),
       },
       {
         series: sampleSeriesId(11),
@@ -3368,6 +3369,7 @@ test("finds a chapter by its file name, naming its series, book and position", a
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
         file: { kind: "present" },
+        cover: expect.any(String),
       },
     ],
     next: null,
