@@ -45,6 +45,10 @@ struct MembershipAnswer {
 }
 
 /// Roots come from `webpki-roots`, so the service needs no certificates in its image.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; this build stays on ring until another provider is chosen"
+)]
 pub(crate) fn http_client() -> anyhow::Result<Client> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());

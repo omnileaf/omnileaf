@@ -217,6 +217,10 @@ fn relay_base() -> String {
 }
 
 /// Reads roots from `webpki-roots` rather than the platform verifier, which on Android needs a JNI start-up step and would set this one platform apart.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; this build stays on ring until another provider is chosen"
+)]
 fn http_client() -> Result<Client, RelayError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
