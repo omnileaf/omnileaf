@@ -36,6 +36,8 @@ const EMPTY_TITLE_GAP = 16;
 const HEADING_START = 16;
 const LIST_HEADER_GAP = 16;
 const COVER_HEIGHT = 56;
+const TRACK_THICKNESS = 4;
+const TRACK_TO_MORE = 24;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 
@@ -287,6 +289,20 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     await expectTrackAcrossTheColumn(page, PHONE);
   });
 
+  test("draws each entry's progress track 4px thick, ending 24px before its more button", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const track = await boxOf(row.getByRole("progressbar"));
+    const more = await boxOf(
+      row.getByRole("button", { name: "More for Volume 4" }),
+    );
+
+    expect(track.height).toBe(TRACK_THICKNESS);
+    expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
+  });
+
   test("ends every row's progress track at the same place, whatever its text", async ({
     page,
   }) => {
@@ -477,6 +493,20 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
 
   test("spans the progress track across the text column", async ({ page }) => {
     await expectTrackAcrossTheColumn(page, TABLET);
+  });
+
+  test("draws the progress track 4px thick, ending 24px before its more button", async ({
+    page,
+  }) => {
+    await openHistory(page, TABLET);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const track = await boxOf(row.getByRole("progressbar"));
+    const more = await boxOf(
+      row.getByRole("button", { name: "More for Volume 4" }),
+    );
+
+    expect(track.height).toBe(TRACK_THICKNESS);
+    expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
   });
 });
 

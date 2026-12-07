@@ -2,6 +2,7 @@
   import { Check } from "@lucide/svelte";
   import { tick } from "svelte";
 
+  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import {
     RadioGroup,
     RadioGroupItem,
@@ -128,9 +129,7 @@
               lang={system}
               class={[
                 "font-regular text-muted",
-                phone.isOn
-                  ? "text-native-row-subtitle/native-row-subtitle"
-                  : "text-detail",
+                phone.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
               ]}
             >
               {systemName}

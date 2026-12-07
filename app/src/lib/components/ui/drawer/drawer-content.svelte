@@ -36,6 +36,7 @@
     ground = "plain",
     stops,
     onOpenAutoFocus,
+    onCloseAutoFocus,
     onInteractOutside,
     children,
     ...restProps
@@ -60,6 +61,7 @@
     phoneOf(platform, width.current) === "android",
   );
   let handle = $state<HTMLElement | null>(null);
+  let firstControlFrame: number | undefined;
   let isExpanded = $state(false);
   let stopGap = $state<DOMRectReadOnly>();
   const stopSizes = $derived.by(() => {
@@ -130,7 +132,8 @@
       return;
     }
     event.preventDefault();
-    requestAnimationFrame(() => {
+    firstControlFrame = requestAnimationFrame(() => {
+      firstControlFrame = undefined;
       const sheet = ref;
       if (sheet === null || sheet.contains(document.activeElement)) {
         return;
@@ -139,6 +142,14 @@
         preventScroll: true,
       });
     });
+  }
+
+  function returnFocus(event: Event): void {
+    if (firstControlFrame !== undefined) {
+      cancelAnimationFrame(firstControlFrame);
+      firstControlFrame = undefined;
+    }
+    onCloseAutoFocus?.(event);
   }
 
   function sheetOf(event: PointerEvent): HTMLElement | undefined {
@@ -244,6 +255,7 @@
       }
     }}
     onOpenAutoFocus={focusFirstControl}
+    onCloseAutoFocus={returnFocus}
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >

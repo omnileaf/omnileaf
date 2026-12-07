@@ -85,8 +85,8 @@
   <Search size={FIELD_ICON_SIZE} aria-hidden="true" class="shrink-0" />
   <Input
     type="search"
-    aria-label={m.search_library_field()}
-    placeholder={m.search_library_placeholder()}
+    aria-label={m.search_field()}
+    placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
     class="no-search-cancel text-small text-foreground"
     oninput={openSearch}

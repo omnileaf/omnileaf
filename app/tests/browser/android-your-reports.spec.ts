@@ -15,7 +15,7 @@ test.describe("Your reports on an Android phone", { tag: "@native" }, () => {
     );
   });
 
-  test("lists each report as a flat two-line row, the date in regular weight over a 14px code line", async ({
+  test("lists each report as a flat two-line row, the date in regular weight tracked 0.5px over a 14px code line", async ({
     page,
   }) => {
     await page.goto("/settings/about/reports");
@@ -28,6 +28,7 @@ test.describe("Your reports on an Android phone", { tag: "@native" }, () => {
 
     await expect(date).toHaveCSS("font-weight", "400");
     await expect(date).toHaveCSS("font-size", "16px");
+    await expect(date).toHaveCSS("letter-spacing", "0.5px");
     await expect(code).toHaveCSS("font-size", "14px");
     await expect(code).toHaveCSS("line-height", "20px");
     expect((await boxOf(row)).height).toBeGreaterThanOrEqual(72);

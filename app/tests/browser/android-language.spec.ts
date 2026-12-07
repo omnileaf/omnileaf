@@ -54,6 +54,25 @@ test.describe("Language on an Android phone", { tag: "@native" }, () => {
     await expect(systemName).toHaveCSS("line-height", "20px");
   });
 
+  test("sets every radio row's label in the row title's type, 16px with 0.5px tracking", async ({
+    page,
+  }) => {
+    await page.goto("/settings/general/language");
+    const labels = [
+      page
+        .getByRole("radio", { name: /Use the system language/ })
+        .getByText("Use the system language", { exact: true }),
+      page
+        .getByRole("radio", { name: "English", exact: true })
+        .getByText("English", { exact: true }),
+    ];
+
+    for (const label of labels) {
+      await expect(label).toHaveCSS("font-size", "16px");
+      await expect(label).toHaveCSS("letter-spacing", "0.5px");
+    }
+  });
+
   test("sets each language as a 56px row", async ({ page }) => {
     await page.goto("/settings/general/language");
     const english = page.getByRole("radio", { name: "English", exact: true });

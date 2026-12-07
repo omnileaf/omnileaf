@@ -10,6 +10,7 @@
   import { onMount } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { ROW_TITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { commands } from "#lib/ipc/bindings.ts";
@@ -134,7 +135,7 @@
           size={PHONE_ICON_SIZE}
           class="shrink-0 text-muted"
         />
-        <span class="flex-1 text-body">{label}</span>
+        <span class={["flex-1", ROW_TITLE_TYPE]}>{label}</span>
         <Icon
           name="external-link"
           size={PHONE_ICON_SIZE}

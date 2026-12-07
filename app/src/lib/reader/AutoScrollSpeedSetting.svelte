@@ -17,11 +17,13 @@
     seriesTitle,
     control,
     sliders,
+    helper,
   }: {
     settings: ReaderSettings;
     seriesTitle: string;
     control: SettingChoiceControl;
     sliders: SliderLayout;
+    helper: string;
   } = $props();
 
   const id = $props.id();
@@ -62,7 +64,7 @@
     settings.saveSpeedFor(scope);
   }}
 >
-  <p class="text-caption text-muted">
+  <p class={helper}>
     {settings.speedSavedFor === "series"
       ? m.reader_speed_saved_for_series({ series: seriesTitle, ...range })
       : m.reader_speed_saved_for_all(range)}
