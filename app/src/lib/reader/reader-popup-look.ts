@@ -12,6 +12,8 @@ export interface ReaderPopupLook {
   readonly openerGap: number;
   readonly screenEdgeGap: number;
   readonly isLitWhileOpen: boolean;
+  readonly choice: string;
+  readonly choiceIconSize: number;
 }
 
 const TODAYS_LOOK: ReaderPopupLook = {
@@ -22,6 +24,8 @@ const TODAYS_LOOK: ReaderPopupLook = {
   openerGap: 8,
   screenEdgeGap: 8,
   isLitWhileOpen: false,
+  choice: "flex items-center gap-sm",
+  choiceIconSize: 16,
 };
 
 const ANDROID_PHONE_LOOK: ReaderPopupLook = {
@@ -32,6 +36,8 @@ const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   openerGap: 24,
   screenEdgeGap: 16,
   isLitWhileOpen: true,
+  choice: "flex items-center gap-md",
+  choiceIconSize: 20,
 };
 
 export function readerPopupLook(

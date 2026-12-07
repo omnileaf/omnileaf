@@ -19,6 +19,8 @@ const MENU_WIDTH = 280;
 const PANEL_WIDTH = 288;
 const SCREEN_EDGE_GAP = 16;
 const ABOVE_THE_BUTTONS = 24;
+const CHOICE_ICON = 20;
+const ICON_TO_WORDS = 12;
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -64,6 +66,41 @@ test.describe(
         ABOVE_THE_BUTTONS,
       );
       await expect(pill).not.toHaveCSS("background-color", restingPill);
+    });
+
+    test("keeps Direction's words muted while its menu is open, and leads each choice with a 20px icon 12px before its words", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button").first();
+      const name = direction.getByText("Left to right", { exact: true }).last();
+      const restingInk = await name.evaluate(
+        (element) => getComputedStyle(element).color,
+      );
+
+      await direction.click();
+      const menu = page.getByRole("menu", { name: "Reading direction" });
+      await settle(menu);
+      const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
+      const icon = await boxOf(choice.locator("svg").first());
+      const wordsStart = await choice.evaluate((item) => {
+        const text = [...item.querySelectorAll("span")].flatMap((span) =>
+          [...span.childNodes].filter(
+            (node) =>
+              node.nodeType === Node.TEXT_NODE &&
+              node.textContent.trim() !== "",
+          ),
+        )[0];
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getBoundingClientRect().x;
+      });
+
+      await expect(name).toHaveCSS("color", restingInk);
+      expect(Math.round(icon.width)).toBe(CHOICE_ICON);
+      expect(Math.round(wordsStart - (icon.x + icon.width))).toBe(
+        ICON_TO_WORDS,
+      );
     });
 
     test("opens Light as a 288px panel 16px from the screen's edge and 24px above the buttons, its words as the board sets them", async ({

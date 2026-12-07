@@ -20,6 +20,7 @@ export interface QuickSettingLook {
   readonly toggleLabel: string;
   readonly lit: string;
   readonly on: string;
+  readonly open: string;
   readonly iconSize: number;
   readonly hasKitIcons: boolean;
   readonly hasChevron: boolean;
@@ -44,6 +45,7 @@ const SEGMENT_LOOK: QuickSettingLook = {
   toggleLabel: "",
   lit: SEGMENT_LIT,
   on: `${SEGMENT_LIT} font-semibold`,
+  open: "",
   iconSize: 16,
   hasKitIcons: false,
   hasChevron: true,
@@ -66,6 +68,7 @@ const CAPSULE_LOOK: QuickSettingLook = {
   toggleLabel: "sr-only",
   lit: CAPSULE_LIT,
   on: CAPSULE_LIT,
+  open: "",
   iconSize: 22,
   hasKitIcons: true,
   hasChevron: true,
@@ -84,6 +87,7 @@ const WINDOWS_LOOK: QuickSettingLook = {
   toggleLabel: WINDOWS_COMMAND_LABEL,
   lit: WINDOWS_TOGGLED_ON,
   on: "",
+  open: "",
   iconSize: WINDOWS_ICON_SIZE,
   hasKitIcons: false,
   hasChevron: false,
@@ -108,6 +112,7 @@ const STRIP_LOOK: QuickSettingLook = {
   toggleLabel: "",
   lit: STRIP_LIT,
   on: STRIP_LIT,
+  open: STRIP_PILL_TINT,
   iconSize: 24,
   hasKitIcons: true,
   hasChevron: false,
