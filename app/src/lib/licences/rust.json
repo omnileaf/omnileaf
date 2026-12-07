@@ -2754,7 +2754,7 @@
     },
     {
       "name": "rustls",
-      "version": "0.23.48",
+      "version": "0.23.47",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
         29
