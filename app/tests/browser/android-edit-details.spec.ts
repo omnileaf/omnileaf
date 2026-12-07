@@ -396,17 +396,102 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await open(page);
-    const chip = page
+    const remove = page
       .getByRole("group", { name: "Tags" })
       .getByRole("button", { name: "Remove Seinen" });
+    const chip = remove.locator("xpath=..");
 
     expect((await boxOf(chip)).height).toBeCloseTo(32, 0);
     await expect(chip).toHaveCSS("border-top-left-radius", "8px");
-    expect((await boxOf(chip.locator("[data-icon='x']"))).width).toBeCloseTo(
+    expect(
+      await chip.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(
+      `${await tokenColour(page, "--native-color-button-outline-edge")} 0px 0px 0px 1px inset`,
+    );
+    expect((await boxOf(remove.locator("[data-icon='x']"))).width).toBeCloseTo(
       18,
       0,
     );
     await expect(chip.locator("svg")).toHaveCount(0);
+  });
+
+  function wordsOf(chip: Locator): Promise<{ x: number }> {
+    return chip.evaluate((element) => {
+      const words = [...element.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (words === undefined) {
+        throw new Error("the chip holds no words");
+      }
+      const range = document.createRange();
+      range.selectNodeContents(words);
+      return { x: range.getBoundingClientRect().x };
+    });
+  }
+
+  test("keeps a tag when its name is tapped and takes it off from its ✕", async ({
+    page,
+  }) => {
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+
+    await tags.getByText("Seinen", { exact: true }).click();
+    await expect(tags.getByText("Seinen", { exact: true })).toBeVisible();
+    await tags.getByRole("button", { name: "Remove Seinen" }).click();
+
+    await expect(tags.getByText("Seinen", { exact: true })).toHaveCount(0);
+    await expect(tags.getByText("Sea", { exact: true })).toBeVisible();
+  });
+
+  test("sets a tag's ✕ as a 24px button with a 48px touch area, 4px from the chip's end and the name 12px in", async ({
+    page,
+  }) => {
+    await open(page);
+    const remove = page
+      .getByRole("group", { name: "Tags" })
+      .getByRole("button", { name: "Remove Seinen" });
+    const chip = await boxOf(remove.locator("xpath=.."));
+    const cross = await boxOf(remove);
+    const name = await wordsOf(remove.locator("xpath=.."));
+
+    expect(cross).toMatchObject({ width: 24, height: 24 });
+    expect(await targetOf(remove)).toMatchObject({ width: 48, height: 48 });
+    expect(chip.x + chip.width - (cross.x + cross.width)).toBeCloseTo(4, 0);
+    expect(name.x - chip.x).toBeCloseTo(12, 0);
+  });
+
+  test("names each person's ✕ for the person and their role, and reads the chip's words once", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = EDITED;
+    await open(page);
+    const people = page.getByRole("group", { name: "People" });
+
+    await expect(people.getByRole("button")).toHaveText(["", "", /Add/u]);
+    await expect(
+      people.getByRole("button", { name: "Remove Author A as story" }),
+    ).toBeVisible();
+    await expect(
+      people.getByRole("button", { name: "Remove Author C as art" }),
+    ).toBeVisible();
+    await expect(people.getByText("Story · Author A")).toBeVisible();
+  });
+
+  test("moves the focus to the next tag's ✕ when one is taken off from the keyboard, then to Add a tag", async ({
+    page,
+  }) => {
+    await open(page);
+    const tags = page.getByRole("group", { name: "Tags" });
+    await tags.getByRole("button", { name: "Remove Seinen" }).focus();
+
+    await page.keyboard.press("Enter");
+    await expect(
+      tags.getByRole("button", { name: "Remove Sea", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Space");
+
+    await expect(page.getByRole("button", { name: "Add a tag" })).toBeFocused();
   });
 
   test("sets each field's From the file line 16px in from both edges at 0.4px tracking", async ({

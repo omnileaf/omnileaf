@@ -29,15 +29,19 @@
     backToFileTitle,
     fileValuesWording,
     personLabel,
+    removeFromRoleLabel,
     removePersonLabel,
     useFileLabel,
   } from "./detail-wording.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
+  import { focusAfterRemoval } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
   import {
     ANDROID_CHIP_CROSS_SIZE,
+    ANDROID_CHIP_REMOVE,
     ANDROID_DETAIL_CHIP,
+    ANDROID_INPUT_CHIP,
     DETAIL_CHIP,
     GROUPED_DETAIL_CHIP,
     MACOS_CHIP_CROSS,
@@ -167,8 +171,10 @@
   const crossClass = $derived(
     isSheet ? SHEET_CHIP_CROSS : isMacos ? MACOS_CHIP_CROSS : undefined,
   );
+  const removesByCross = $derived(isAndroid);
   const adultMark: Snippet = markAdult;
   const cross: Snippet = crossIcon;
+  const removable: Snippet<[string, string, () => void]> = removableChip;
   const titleField: Snippet = titleArea;
   const summaryField: Snippet = summaryArea;
   const isAdultLocked = $derived(details.isRatedAdult && countsAgeRatings);
@@ -187,6 +193,8 @@
   };
   const adder: Snippet<[string, (name: string) => void]> = addDetail;
   let isShowingEveryone = $state(false);
+  let peopleChips = $state<HTMLElement>();
+  let tagChips = $state<HTMLElement>();
 
   const edited = $derived({
     title: isEdited("title", details, draft),
@@ -246,6 +254,9 @@
       ...draft,
       people: draft.people.filter((_, index) => index !== at),
     });
+    if (removesByCross) {
+      void focusAfterRemoval(peopleChips, at);
+    }
   }
 
   function addPerson(name: string): void {
@@ -258,8 +269,11 @@
     }
   }
 
-  function removeTag(tag: string): void {
+  function removeTag(tag: string, at: number): void {
     onDraft({ ...draft, tags: draft.tags.filter((kept) => kept !== tag) });
+    if (removesByCross) {
+      void focusAfterRemoval(tagChips, at);
+    }
   }
 </script>
 
@@ -268,6 +282,37 @@
     <Icon name="x" size={crossSize} />
   {:else}
     <X size={crossSize} class={crossClass} aria-hidden="true" />
+  {/if}
+{/snippet}
+
+{#snippet removableChip(
+  words: string,
+  removeLabel: string,
+  onRemove: () => void,
+)}
+  {#if removesByCross}
+    <span class={ANDROID_INPUT_CHIP}>
+      {words}
+      <button
+        type="button"
+        data-chip-remove
+        aria-label={removeLabel}
+        class={ANDROID_CHIP_REMOVE}
+        onclick={onRemove}
+      >
+        {@render cross()}
+      </button>
+    </span>
+  {:else}
+    <button
+      type="button"
+      aria-label={removeLabel}
+      class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
+      onclick={onRemove}
+    >
+      {words}
+      {@render cross()}
+    </button>
   {/if}
 {/snippet}
 
@@ -406,19 +451,22 @@
     />
     <DetailBox {isGrouped} cardClass={listCardClass}>
       {#if !isSheet || peopleShown.length > 0}
-        <div role="group" aria-labelledby="{id}-people" class={chipsClass}>
+        <div
+          bind:this={peopleChips}
+          role="group"
+          aria-labelledby="{id}-people"
+          class={chipsClass}
+        >
           {#each peopleShown as person, index (`${String(index)}·${person.name}`)}
-            <button
-              type="button"
-              aria-label={removePersonLabel(person)}
-              class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
-              onclick={() => {
+            {@render removable(
+              personLabel(person),
+              removesByCross
+                ? removeFromRoleLabel(person)
+                : removePersonLabel(person),
+              () => {
                 removePerson(index);
-              }}
-            >
-              {personLabel(person)}
-              {@render cross()}
-            </button>
+              },
+            )}
           {/each}
           {#if peopleShown.length < draft.people.length}
             <button
@@ -459,19 +507,20 @@
     />
     <DetailBox {isGrouped} cardClass={listCardClass}>
       {#if !isSheet || draft.tags.length > 0}
-        <div role="group" aria-labelledby="{id}-tags" class={chipsClass}>
-          {#each draft.tags as tag (tag)}
-            <button
-              type="button"
-              aria-label={m.edit_details_remove_named({ name: tag })}
-              class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
-              onclick={() => {
-                removeTag(tag);
-              }}
-            >
-              {tag}
-              {@render cross()}
-            </button>
+        <div
+          bind:this={tagChips}
+          role="group"
+          aria-labelledby="{id}-tags"
+          class={chipsClass}
+        >
+          {#each draft.tags as tag, index (tag)}
+            {@render removable(
+              tag,
+              m.edit_details_remove_named({ name: tag }),
+              () => {
+                removeTag(tag, index);
+              },
+            )}
           {/each}
           {#if !isSheet}
             {@render adder(m.edit_details_add_tag(), addTag)}
