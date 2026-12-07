@@ -22,7 +22,7 @@ export const ANDROID_FILTER_HEADING = `pbs-md pbe-sm ps-lg ${ANDROID_SUBHEADING}
 export const ANDROID_FILTER_CHIP = {
   chip: "flex shrink-0 items-center gap-sm rounded-native-segment border px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",
   chosen:
-    "border-transparent bg-native-accent-soft text-native-on-button-secondary",
+    "border-0 bg-native-accent-soft ps-sm text-native-on-button-secondary",
   other: "border-native-button-outline-edge text-muted",
 } as const;
 
