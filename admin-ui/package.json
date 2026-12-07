@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@lucide/svelte": "1.87.0",
+    "@lucide/svelte": "1.81.0",
     "cn": "0.5.2"
   },
   "devDependencies": {

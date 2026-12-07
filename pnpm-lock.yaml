@@ -169,8 +169,8 @@ importers:
   admin-ui:
     dependencies:
       '@lucide/svelte':
-        specifier: 1.87.0
-        version: 1.87.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))
+        specifier: 1.81.0
+        version: 1.81.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))
       cn:
         specifier: 0.5.2
         version: 0.5.2
@@ -242,8 +242,8 @@ importers:
         specifier: 3.12.4
         version: 3.12.4
       '@lucide/svelte':
-        specifier: 1.87.0
-        version: 1.87.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))
+        specifier: 1.81.0
+        version: 1.81.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))
       bits-ui:
         specifier: 2.22.0
         version: 2.22.0(@internationalized/date@3.12.4)(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.1(@typescript-eslint/types@8.74.0))(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)))(svelte@5.60.1(@typescript-eslint/types@8.74.0))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)))(svelte@5.60.1(@typescript-eslint/types@8.74.0))
@@ -651,8 +651,8 @@ packages:
   '@lix-js/sdk@0.20.1':
     resolution: {integrity: sha512-oscOFP8Cr1My6Wh2KVYC9+aJ1mHs+d7vnD+7PPJaA4L+Y1FR37Sm99SrFGfvUizaj/XtRi2GlDF2IOFt9iXMNQ==}
 
-  '@lucide/svelte@1.87.0':
-    resolution: {integrity: sha512-kGHC6/Q94uvpSD+rull5WG5zRc3lufOH0vMtRV1+y2wMX52rAfhFB6Rz8J1PNvMpHTXFQIWvS8nHH3D2HLXxnw==}
+  '@lucide/svelte@1.81.0':
+    resolution: {integrity: sha512-q8rljlyKNiZP6oYt4gQkUQQ1K3QsKHS/uCv7TjaRgxW8cY+S9i0+VW32DiH5RTDQgnlZBaZf2qklL1Dj/0J/qw==}
     peerDependencies:
       svelte: ^5
 
@@ -2541,7 +2541,7 @@ snapshots:
       binaryen: 130.0.0
       fflate: 0.8.3
 
-  '@lucide/svelte@1.87.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))':
+  '@lucide/svelte@1.81.0(svelte@5.60.1(@typescript-eslint/types@8.74.0))':
     dependencies:
       svelte: 5.60.1(@typescript-eslint/types@8.74.0)
 

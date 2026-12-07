@@ -30,6 +30,8 @@ updates:
     groups:
       npm:
         update-types: [minor, patch]
+        # Icon redraws change the visual baselines, so each update needs its own pull request that refreshes them
+        exclude-patterns: ["@lucide/svelte"]
     ignore:
       - dependency-name: "@playwright/test"
         versions: ["1.65.x"]
