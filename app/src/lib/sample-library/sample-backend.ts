@@ -1723,7 +1723,7 @@ export function sampleBackend(
   }
 
   function designedHistory({ series: number, book, isFinished }: HistoryPlace) {
-    const series = library.find((one) => one.number === number);
+    const series = shownLibrary().find((one) => one.number === number);
     const reading = series?.books[book]?.reading;
     if (series === undefined) {
       return [];

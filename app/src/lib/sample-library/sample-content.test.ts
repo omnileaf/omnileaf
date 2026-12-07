@@ -119,28 +119,131 @@ test("tells the designs' Series 04 summary, tags and writer", async () => {
   expect(details.creators.map(({ name }) => name)).toEqual(["Author A"]);
 });
 
-test("lists the six reads the designs' History draws, newest first", async () => {
-  const { entries } = await designs().readingHistory(null, {
+const HISTORY_READS = [
+  ["Sample Series 04", "Volume 3", 14, 192],
+  ["Sample Series 07", "Volume 2", 41, 180],
+  ["Sample Series 01", "Volume 1", "end", 0],
+  ["Sample Series 06", "Issue 8", 3, 24],
+  ["Sample Series 03", "Chapter 4", 18, 40],
+  ["Sample Series 10", "Book 1", 120, 310],
+];
+
+async function historyReads(backend: FakeBackend) {
+  const { entries } = await backend.readingHistory(null, {
     kind: "books",
     matching: "",
   });
-
-  expect(
-    entries.map(({ seriesTitle, bookTitle, readTo }) => [
-      seriesTitle,
-      bookTitle,
-      readTo.state === "page" ? readTo.page : "end",
-      readTo.state === "page" ? readTo.pageCount : 0,
-    ]),
-  ).toEqual([
-    ["Sample Series 04", "Volume 3", 14, 192],
-    ["Sample Series 07", "Volume 2", 41, 180],
-    ["Sample Series 01", "Volume 1", "end", 0],
-    ["Sample Series 06", "Issue 8", 3, 24],
-    ["Sample Series 03", "Chapter 4", 18, 40],
-    ["Sample Series 10", "Book 1", 120, 310],
+  return entries.map(({ seriesTitle, bookTitle, readTo }) => [
+    seriesTitle,
+    bookTitle,
+    readTo.state === "page" ? readTo.page : "end",
+    readTo.state === "page" ? readTo.pageCount : 0,
   ]);
+}
+
+async function showAdult(backend: FakeBackend): Promise<void> {
+  await backend.setLibraryAdultContent({
+    treatment: "show",
+    countsAgeRatings: true,
+  });
+}
+
+test("lists the reads the designs' History draws, newest first, leaving out the 18+ series under Hide", async () => {
+  const backend = designs();
+
+  expect(await historyReads(backend)).toEqual(
+    HISTORY_READS.filter(([title]) => title !== "Sample Series 07"),
+  );
+
+  await showAdult(backend);
+
+  expect(await historyReads(backend)).toEqual(HISTORY_READS);
 });
+
+const HIDING_WAYS = [
+  {
+    way: "screenshot mode is on",
+    hide: (backend: FakeBackend) => backend.setScreenshotMode(true),
+  },
+  {
+    way: "18+ content is set to Hide",
+    hide: (backend: FakeBackend) =>
+      backend.setLibraryAdultContent({
+        treatment: "hide",
+        countsAgeRatings: true,
+      }),
+  },
+];
+
+async function whatIsShown(backend: FakeBackend) {
+  const everything = { kind: "everything" } as const;
+  const text = { text: "Sample Series 0", filter: NEWEST_FIRST.filter };
+  const [overview, categories] = await Promise.all([
+    backend.seriesOverview(sampleSeriesId(4)),
+    backend.libraryCategories(),
+  ]);
+  const reading = categories.find(({ name }) => name === "Reading")?.id ?? "";
+  return {
+    listed: (await tiles(backend)).map(({ title }) => title),
+    count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
+    history: await historyReads(backend),
+    started: (await backend.readingHistory(null, everything)).entries.map(
+      ({ seriesTitle }) => seriesTitle,
+    ),
+    historySeries: (await backend.historySeries()).map(({ title }) => title),
+    found: (await backend.librarySearch(null, text)).series.map(
+      ({ title }) => title,
+    ),
+    foundCount: await backend.librarySearchCount(text),
+    related: overview.related.map(({ title }) => title),
+    reading: (
+      await backend.categorySeries(reading, null, NEWEST_FIRST)
+    ).series.map(({ title }) => title),
+    readingCount: await backend.categorySeriesCount(
+      reading,
+      NEWEST_FIRST.filter,
+    ),
+  };
+}
+
+test.each(HIDING_WAYS)(
+  "leaves Series 07 out of every read while $way, as the default sample leaves out its 18+ series",
+  async ({ hide }) => {
+    const backend = designs();
+    await showAdult(backend);
+    const before = await whatIsShown(backend);
+
+    await hide(backend);
+    const hidden = await whatIsShown(backend);
+
+    const holdsSeven = (titles: readonly string[]) =>
+      titles.includes("Sample Series 07");
+    expect(Object.values(before).filter(Array.isArray).every(holdsSeven)).toBe(
+      false,
+    );
+    expect(holdsSeven(before.listed)).toBe(true);
+    expect(holdsSeven(before.started)).toBe(true);
+    expect(holdsSeven(before.historySeries)).toBe(true);
+    expect(holdsSeven(before.found)).toBe(true);
+    expect(holdsSeven(before.related)).toBe(true);
+    expect(holdsSeven(before.reading)).toBe(true);
+    expect(holdsSeven(before.history.map(([title]) => String(title)))).toBe(
+      true,
+    );
+    expect(holdsSeven(hidden.listed)).toBe(false);
+    expect(holdsSeven(hidden.started)).toBe(false);
+    expect(holdsSeven(hidden.historySeries)).toBe(false);
+    expect(holdsSeven(hidden.found)).toBe(false);
+    expect(holdsSeven(hidden.related)).toBe(false);
+    expect(holdsSeven(hidden.reading)).toBe(false);
+    expect(holdsSeven(hidden.history.map(([title]) => String(title)))).toBe(
+      false,
+    );
+    expect(hidden.count).toBe(before.count - 1);
+    expect(hidden.foundCount).toBe(before.foundCount - 1);
+    expect(hidden.readingCount).toBe(before.readingCount - 1);
+  },
+);
 
 test("opens the reader at Volume 3, page 14 of 192, with Volume 4 next", async () => {
   const backend = designs();
