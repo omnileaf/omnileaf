@@ -1,6 +1,6 @@
 import { assertNever } from "#lib/assert-never.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
+import { dateLocale } from "#lib/general/date-locale.ts";
 
 import type { ScreenshotModeActivity } from "./screenshot-mode";
 
@@ -8,7 +8,7 @@ export function timeOfDay(
   instant: number,
   hourCycle: Intl.LocaleHourCycleKey | undefined,
 ): string {
-  return new Intl.DateTimeFormat(getLocale(), {
+  return new Intl.DateTimeFormat(dateLocale(), {
     hour: "numeric",
     minute: "2-digit",
     ...(hourCycle === undefined ? {} : { hourCycle }),

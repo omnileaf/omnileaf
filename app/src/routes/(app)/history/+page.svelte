@@ -49,7 +49,6 @@
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
@@ -77,9 +76,7 @@
   const notices = getNotices();
   const undo = getUndoSetting();
   const timeFormat = getTimeFormatSetting();
-  const formats = $derived(
-    whenFormats(getLocale(), dateLocale(), timeFormat.hourCycle),
-  );
+  const formats = $derived(whenFormats(dateLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
   const goToLibraryLook = $derived(
     platform === "android"

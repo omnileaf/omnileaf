@@ -64,9 +64,9 @@
     new Intl.DateTimeFormat(dateLocale(), {
       dateStyle: "long",
       timeStyle: "short",
-      ...(timeFormat.appClockHourCycle === undefined
+      ...(timeFormat.hourCycle === undefined
         ? {}
-        : { hourCycle: timeFormat.appClockHourCycle }),
+        : { hourCycle: timeFormat.hourCycle }),
     }),
   );
 </script>

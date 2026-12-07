@@ -4,9 +4,10 @@ import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { entry, seriesTitle, THURSDAY_EVENING } from "./history-entries.ts";
 
 const EARLIER_BOOK = 2;
+const TODAYS_BOOK = 4;
 const REPORT_MADE_AT = Date.UTC(2026, 9, 15, 18, 5);
 
-const BRITISH_REPORT = /^15 October 2026.* 0?6:05\s?pm$/i;
+const BRITISH_REPORT = /^15 October 2026.* 18:05$/;
 const DATE_ORDERS = [
   { locale: "en-GB", day: "1 Oct", report: BRITISH_REPORT },
   { locale: "en-US", day: "Oct 1", report: /^October 15, 2026.* 6:05\s?PM$/ },
@@ -20,6 +21,11 @@ test.use({
     ...DEFAULT_BACKEND,
     readingHistory: () => ({
       entries: [
+        entry(TODAYS_BOOK, "2026-10-08T18:05:00.000Z", {
+          state: "page",
+          page: 5,
+          pageCount: 24,
+        }),
         entry(EARLIER_BOOK, "2026-10-01T20:00:00.000Z", {
           state: "page",
           page: 3,
@@ -54,7 +60,7 @@ for (const order of DATE_ORDERS) {
       expect(line).toContain("page 3 of 24");
     });
 
-    test("writes a report's date in English in the device's order, its time on the app's clock", async ({
+    test("writes a report's date in English in the device's order, its time on the device's clock", async ({
       page,
     }) => {
       await page.addInitScript(
@@ -90,5 +96,21 @@ test.describe("dates in the pseudo-locale on a British device", () => {
       .filter({ hasText: seriesTitle(EARLIER_BOOK) });
 
     await expect(row).toContainText("1 Oct");
+  });
+});
+
+test.describe("times on a British device", () => {
+  test.use({ locale: "en-GB" });
+
+  test("writes History's times on the clock a report's time uses", async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(THURSDAY_EVENING);
+    await page.goto("/history");
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: seriesTitle(TODAYS_BOOK) });
+
+    await expect(row).toContainText("page 5 of 24 · 18:05");
   });
 });

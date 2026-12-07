@@ -2,7 +2,7 @@ import { createContext } from "svelte";
 
 import type { SystemClock } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
+import { dateLocale } from "./date-locale.ts";
 import {
   browserPreferenceStore,
   type PreferenceStore,
@@ -28,8 +28,8 @@ const CLOCK_HOUR_CYCLES = {
   ...CHOSEN_HOUR_CYCLES,
 } as const satisfies Record<SystemClock, Intl.LocaleHourCycleKey | undefined>;
 
-function languageHourCycle(): Intl.LocaleHourCycleKey | undefined {
-  return new Intl.DateTimeFormat(getLocale(), {
+function localeHourCycle(): Intl.LocaleHourCycleKey | undefined {
+  return new Intl.DateTimeFormat(dateLocale(), {
     hour: "numeric",
   }).resolvedOptions().hourCycle;
 }
@@ -61,11 +61,6 @@ export class TimeFormatSetting {
       : CHOSEN_HOUR_CYCLES[this.choice];
   }
 
-  /** The hour cycle times show on, spelled out for a date and time written in the device's locale rather than the app's language. */
-  get appClockHourCycle(): Intl.LocaleHourCycleKey | undefined {
-    return this.hourCycle ?? languageHourCycle();
-  }
-
   get labels(): Record<TimeFormat, string> {
     return {
       system: this.#isSystemTwelveHour()
@@ -82,7 +77,7 @@ export class TimeFormatSetting {
 
   #isSystemTwelveHour(): boolean {
     return isTwelveHour(
-      CLOCK_HOUR_CYCLES[this.#systemClock] ?? languageHourCycle(),
+      CLOCK_HOUR_CYCLES[this.#systemClock] ?? localeHourCycle(),
     );
   }
 

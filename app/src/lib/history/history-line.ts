@@ -11,17 +11,16 @@ export interface WhenFormats {
 }
 
 export function whenFormats(
-  language: string,
-  datesIn: string,
+  locale: string,
   hourCycle?: Intl.LocaleHourCycleKey,
 ): WhenFormats {
   return {
-    time: startedAtFormats(language, hourCycle).time,
-    weekday: new Intl.DateTimeFormat(datesIn, {
+    time: startedAtFormats(locale, hourCycle).time,
+    weekday: new Intl.DateTimeFormat(locale, {
       weekday: "long",
       timeZone: "UTC",
     }),
-    date: new Intl.DateTimeFormat(datesIn, {
+    date: new Intl.DateTimeFormat(locale, {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
