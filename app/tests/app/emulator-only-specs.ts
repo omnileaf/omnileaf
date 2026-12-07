@@ -172,12 +172,32 @@ function guardFaults(source: string): string[] {
     : [...faults, `${EMULATOR_ONLY_HELPER} is never called`];
 }
 
-function reachableSources(
+interface FileFacts {
+  readonly imports: readonly LocalImport[];
+  readonly changesAPhone: boolean;
+}
+
+function factsOf(path: string, source: string): FileFacts {
+  const tree = parsed(source);
+  const commands = commandText(tree);
+  const identifiers = identifierText(tree);
+  return {
+    imports: localImports(path, tree),
+    changesAPhone:
+      COMMANDS_THAT_CHANGE_A_PHONE.some((pattern) => pattern.test(commands)) ||
+      APPIUM_CALLS_THAT_CHANGE_A_PHONE.some(
+        (pattern) => pattern.test(identifiers) || pattern.test(commands),
+      ),
+  };
+}
+
+function reachableFacts(
   file: string,
   files: ReadonlyMap<string, string>,
-): ts.SourceFile[] {
+  known: Map<string, FileFacts>,
+): FileFacts[] {
   const visited = new Set<string>();
-  const sources: ts.SourceFile[] = [];
+  const reached: FileFacts[] = [];
   const pending: LocalImport[] = [
     { path: file, specifier: file, typeOnly: false },
   ];
@@ -192,38 +212,25 @@ function reachableSources(
         `${file} reaches ${next.specifier}, which is not among the files the guard read`,
       );
     }
-    const tree = parsed(source);
-    sources.push(tree);
-    pending.push(...localImports(next.path, tree));
+    const facts = known.get(next.path) ?? factsOf(next.path, source);
+    known.set(next.path, facts);
+    reached.push(facts);
+    pending.push(...facts.imports);
   }
-  return sources;
-}
-
-function changesWhatAPhoneHolds(
-  file: string,
-  files: ReadonlyMap<string, string>,
-): boolean {
-  return reachableSources(file, files).some(
-    (source) =>
-      COMMANDS_THAT_CHANGE_A_PHONE.some((pattern) =>
-        pattern.test(commandText(source)),
-      ) ||
-      APPIUM_CALLS_THAT_CHANGE_A_PHONE.some(
-        (pattern) =>
-          pattern.test(identifierText(source)) ||
-          pattern.test(commandText(source)),
-      ),
-  );
+  return reached;
 }
 
 export function specsConsidered(
   files: ReadonlyMap<string, string>,
 ): readonly string[] {
+  const known = new Map<string, FileFacts>();
   return [...files.keys()]
     .filter(
       (file) => SPEC_FILE.test(file) && !SPEC_FOR_OTHER_PLATFORMS.test(file),
     )
-    .filter((file) => changesWhatAPhoneHolds(file, files));
+    .filter((file) =>
+      reachableFacts(file, files, known).some((facts) => facts.changesAPhone),
+    );
 }
 
 export function unguardedSpecs(
