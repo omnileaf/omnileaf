@@ -1,0 +1,217 @@
+import { CircleCheck } from "@lucide/svelte";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import { clearToasts } from "../../../tests/components/clear-toasts";
+import "../../app.css";
+
+import NoticeOverConfirmHarness from "./NoticeOverConfirmHarness.svelte";
+import NoticeOverSheetHarness from "./NoticeOverSheetHarness.svelte";
+import { Notices } from "./notices";
+
+const PHONE = { width: 390, height: 844 };
+const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
+const EDGE_INSET_PX = 2;
+const CORNER_INSET_PX = 1;
+const LEAST_GLASS_FILL = 0.8;
+
+beforeEach(async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+});
+
+afterEach(async () => {
+  await clearToasts();
+  delete document.documentElement.dataset.platform;
+  document.body.replaceChildren();
+});
+
+async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
+  followCorePlatform(platform);
+  const notices = new Notices(undefined, "toasts", false);
+  const onDismiss = vi.fn();
+  const undone = vi.fn();
+  await render(NoticeOverSheetHarness, {
+    notices,
+    platform,
+    isMenuOpen,
+    onDismiss,
+  });
+  await expect
+    .element(page.getByRole("dialog", { name: "Sample sheet" }))
+    .toBeVisible();
+  notices.show({
+    tone: "plain",
+    icon: CircleCheck,
+    title: "Details saved",
+    action: { label: "Undo", run: undone },
+  });
+  const notice = page
+    .getByRole("listitem")
+    .filter({ hasText: "Details saved" });
+  await expect.element(notice).toBeVisible();
+  await expect
+    .poll(() => notice.element().getAnimations({ subtree: true }).length)
+    .toBe(0);
+  return { notice, onDismiss, undone };
+}
+
+function isUncovered(element: Element): boolean {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  const middleX = (left + right) / 2;
+  const middleY = (top + bottom) / 2;
+  const points = [
+    [middleX, middleY],
+    [middleX, top + EDGE_INSET_PX],
+    [middleX, bottom - EDGE_INSET_PX],
+    [left + EDGE_INSET_PX, middleY],
+    [right - EDGE_INSET_PX, middleY],
+    [left + CORNER_INSET_PX, top + CORNER_INSET_PX],
+    [right - CORNER_INSET_PX, top + CORNER_INSET_PX],
+    [left + CORNER_INSET_PX, bottom - CORNER_INSET_PX],
+    [right - CORNER_INSET_PX, bottom - CORNER_INSET_PX],
+  ] as const;
+  return points.every(([x, y]) => {
+    const found = document.elementFromPoint(x, y);
+    return (
+      found !== null && (element.contains(found) || found.contains(element))
+    );
+  });
+}
+
+function overlaps(one: Element, other: Element): boolean {
+  const a = one.getBoundingClientRect();
+  const b = other.getBoundingClientRect();
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
+}
+
+function cutsOffBackdrop(element: Element): boolean {
+  const style = getComputedStyle(element);
+  return (
+    style.filter !== "none" ||
+    Number(style.opacity) < 1 ||
+    style.maskImage !== "none" ||
+    style.clipPath !== "none" ||
+    style.mixBlendMode !== "normal" ||
+    /filter|opacity|mask|clip-path/u.test(style.willChange)
+  );
+}
+
+function alphaOf(colour: string): number {
+  const alpha = /rgba\([^)]*,\s*([\d.]+)\)/u.exec(colour)?.[1];
+  return alpha === undefined ? 1 : Number(alpha);
+}
+
+test.each(PHONES)(
+  "draws a notice above an open sheet on %s, where a tap reaches it",
+  async (platform) => {
+    const { notice } = await noticeOverSheet(platform);
+
+    expect(isUncovered(notice.element())).toBe(true);
+  },
+);
+
+test.each(PHONES)(
+  "keeps a notice clear of the open sheet's Done on %s",
+  async (platform) => {
+    const { notice } = await noticeOverSheet(platform);
+    const done = page
+      .getByRole("dialog", { name: "Sample sheet" })
+      .getByRole("button", { name: "Done" });
+
+    expect(overlaps(notice.element(), done.element())).toBe(false);
+  },
+);
+
+test.each(PHONES)(
+  "keeps the sheet open when the notice's action is tapped on %s",
+  async (platform) => {
+    const { notice, onDismiss, undone } = await noticeOverSheet(platform);
+
+    await notice.getByRole("button", { name: "Undo" }).click();
+
+    expect(undone).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
+    await expect
+      .element(page.getByRole("dialog", { name: "Sample sheet" }))
+      .toBeVisible();
+  },
+);
+
+test.each(PHONES)(
+  "draws a menu opened in a sheet above a notice on %s",
+  async (platform) => {
+    const { notice } = await noticeOverSheet(platform, true);
+    const menu = page.getByRole("menu", { name: "Order" });
+    await expect.element(menu).toBeVisible();
+    await expect
+      .poll(() => menu.element().getAnimations({ subtree: true }).length)
+      .toBe(0);
+
+    expect(overlaps(menu.element(), notice.element())).toBe(true);
+    for (const item of menu.getByRole("menuitem").elements()) {
+      expect(isUncovered(item), item.textContent).toBe(true);
+    }
+  },
+);
+
+test("sets the iPhone notice's glass over an open sheet: a blur, a fill and no ancestor that cuts off the backdrop", async () => {
+  const { notice } = await noticeOverSheet("ios");
+  const card = notice.element().querySelector("[class*='backdrop-blur']");
+  if (card === null) {
+    throw new Error("the notice has no glass card");
+  }
+  const style = getComputedStyle(card);
+
+  expect(style.backdropFilter).toMatch(/blur\(\d+px\)/u);
+  expect(alphaOf(style.backgroundColor)).toBeGreaterThanOrEqual(
+    LEAST_GLASS_FILL,
+  );
+  const cutting: string[] = [];
+  for (let up = card.parentElement; up !== null; up = up.parentElement) {
+    if (cutsOffBackdrop(up)) {
+      cutting.push(up.tagName);
+    }
+  }
+  expect(cutting).toEqual([]);
+});
+
+test.each(["android", "linux"] as const)(
+  "keeps a scrolling confirmation's confirm button clear of a notice on %s",
+  async (platform) => {
+    followCorePlatform(platform);
+    const notices = new Notices(undefined, "toasts", false);
+    await render(NoticeOverConfirmHarness, { notices, platform });
+    notices.show({
+      tone: "warning",
+      icon: CircleCheck,
+      title: "Couldn’t delete Sample. Try again.",
+      body: "Sample words that run over several lines, so the notice stands as tall as the buttons under it.",
+    });
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Couldn’t delete Sample" });
+    await expect.element(notice).toBeVisible();
+    const confirm = page.getByRole("button", { name: "Delete", exact: true });
+    const scrolls = [...document.querySelectorAll("*")].some(
+      (element) =>
+        getComputedStyle(element).overflowY === "auto" &&
+        element.scrollHeight > element.clientHeight + 1,
+    );
+    expect(scrolls).toBe(true);
+
+    confirm.element().scrollIntoView({ block: "nearest" });
+
+    await expect.poll(() => isUncovered(confirm.element())).toBe(true);
+    await expect
+      .poll(() => notice.element().getAnimations({ subtree: true }).length)
+      .toBe(0);
+    expect(isUncovered(confirm.element())).toBe(true);
+    expect(isUncovered(notice.element())).toBe(true);
+  },
+);

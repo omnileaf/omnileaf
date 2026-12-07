@@ -5,14 +5,16 @@ import type {
   LibraryCategory,
   LibraryTab,
   LibraryTag,
+  Platform,
 } from "../../src/lib/ipc/bindings.ts";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheFailureSaidIn,
   refused,
 } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
@@ -64,13 +66,122 @@ function rowOf(page: Page, name: string): Locator {
 async function chooseFromMenu(
   page: Page,
   name: string,
-  item: string,
+  item: string | RegExp,
 ): Promise<void> {
   await rowOf(page, name)
     .getByRole("button", { name: `More for ${name}` })
     .click();
   await page.getByRole("menuitem", { name: item }).click();
 }
+
+function rowOfTag(page: Page, tag: string): Locator {
+  return page
+    .getByRole("list", { name: "Tags" })
+    .getByRole("listitem")
+    .filter({ hasText: tag });
+}
+
+async function renameCategory(page: Page): Promise<Locator> {
+  await page.goto("/settings/library/tabs");
+  await chooseFromMenu(page, "Manga", /^Rename/u);
+  const dialog = page.getByRole("dialog", { name: "Rename category" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+  await dialog.getByRole("button", { name: "Rename", exact: true }).click();
+  return dialog;
+}
+
+type IosRename = "keyboard" | "swipe";
+
+async function swipeOpen(row: Locator): Promise<void> {
+  const swiped = row.locator("[data-swiped]");
+  const box = await boxOf(swiped);
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const at = (moved: number) => ({
+    pointerType: "touch",
+    pointerId: 7,
+    isPrimary: true,
+    clientX: start.x + moved,
+    clientY: start.y,
+  });
+  const across = -box.width / 4;
+  await swiped.dispatchEvent("pointerdown", at(0));
+  for (const moved of [across / 4, across / 2, across]) {
+    await swiped.dispatchEvent("pointermove", at(moved));
+  }
+  await swiped.dispatchEvent("pointerup", at(across));
+}
+
+async function renameTag(
+  page: Page,
+  platform: Platform | undefined,
+  onIos: IosRename = "keyboard",
+): Promise<Locator> {
+  await page.goto("/settings/library/tags");
+  const row = rowOfTag(page, "Sea");
+  const rename = row.getByRole("button", { name: "Rename Sea" });
+  if (platform === "ios" && onIos === "keyboard") {
+    await rename.press("Enter");
+  } else {
+    if (platform === "ios") {
+      await swipeOpen(row);
+    }
+    await rename.click();
+  }
+  const dialog = page.getByRole("dialog", { name: "Rename Sea" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  return dialog;
+}
+
+test.describe(
+  "a rename the core refuses on a phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: settingsBackend({
+        renameLibraryCategoryUndoable: refused,
+        renameLibraryTagUndoable: refused,
+      }),
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === undefined, "a phone's own sheet and dialog");
+    });
+
+    test("says a category couldn't be renamed inside its dialog", async ({
+      page,
+    }) => {
+      const dialog = await renameCategory(page);
+
+      await expectTheFailureSaidIn(
+        page,
+        dialog,
+        "Couldn’t rename Manga. Try again.",
+        reports,
+      );
+    });
+
+    for (const onIos of ["keyboard", "swipe"] as const) {
+      test(`says a tag couldn't be renamed inside its sheet, opened by ${onIos} on an iPhone`, async ({
+        page,
+        platform,
+      }) => {
+        test.skip(
+          platform !== "ios" && onIos === "swipe",
+          "only an iPhone row swipes",
+        );
+        const dialog = await renameTag(page, platform, onIos);
+
+        await expectTheFailureSaidIn(
+          page,
+          dialog,
+          "Couldn’t rename Sea. Try again.",
+          reports,
+        );
+      });
+    }
+  },
+);
 
 function rowNames(page: Page): Promise<string[]> {
   return tabList(page)
@@ -99,18 +210,14 @@ test.describe("library tabs the core refuses to change", () => {
     );
   });
 
-  test("says a category couldn't be renamed, in one notice and no error dialog", async ({
+  test("says a category couldn't be renamed inside its dialog, and no error dialog", async ({
     page,
   }) => {
-    await page.goto("/settings/library/tabs");
-    await chooseFromMenu(page, "Manga", "Rename…");
-    const dialog = page.getByRole("dialog", { name: "Rename category" });
-    await dialog.getByRole("textbox", { name: "Name" }).fill("Later");
+    const dialog = await renameCategory(page);
 
-    await dialog.getByRole("button", { name: "Rename", exact: true }).click();
-
-    await expectOnlyTheFailureNotice(
+    await expectTheFailureSaidIn(
       page,
+      dialog,
       "Couldn’t rename Manga. Try again.",
       reports,
     );
@@ -118,6 +225,19 @@ test.describe("library tabs the core refuses to change", () => {
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
       "Later",
     );
+  });
+
+  test("says a failed category rename under the name, and clears it when the name changes", async ({
+    page,
+  }) => {
+    const dialog = await renameCategory(page);
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText("Couldn’t rename Manga. Try again.");
+
+    expect((await boxOf(alert)).y).toBeGreaterThan((await boxOf(name)).y);
+    await name.fill("Later on");
+    await expect(alert).toHaveCount(0);
   });
 
   test("says a category couldn't be deleted, in one notice and no error dialog", async ({
@@ -182,27 +302,15 @@ test.describe("tags the core refuses to change", () => {
     }),
   });
 
-  function rowOfTag(page: Page, tag: string): Locator {
-    return page
-      .getByRole("list", { name: "Tags" })
-      .getByRole("listitem")
-      .filter({ hasText: tag });
-  }
-
-  test("says a tag couldn't be renamed, in one notice and no error dialog", async ({
+  test("says a tag couldn't be renamed inside its sheet, and no error dialog", async ({
     page,
+    platform,
   }) => {
-    await page.goto("/settings/library/tags");
-    await rowOfTag(page, "Sea")
-      .getByRole("button", { name: "Rename Sea" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Rename Sea" });
-    await dialog.getByRole("textbox", { name: "Tag" }).fill("Ocean");
+    const dialog = await renameTag(page, platform);
 
-    await dialog.getByRole("button", { name: "Rename" }).click();
-
-    await expectOnlyTheFailureNotice(
+    await expectTheFailureSaidIn(
       page,
+      dialog,
       "Couldn’t rename Sea. Try again.",
       reports,
     );
@@ -210,6 +318,20 @@ test.describe("tags the core refuses to change", () => {
     await expect(dialog.getByRole("textbox", { name: "Tag" })).toHaveValue(
       "Ocean",
     );
+  });
+
+  test("says a failed tag rename under the name, and clears it when the name changes", async ({
+    page,
+    platform,
+  }) => {
+    const dialog = await renameTag(page, platform);
+    const name = dialog.getByRole("textbox", { name: "Tag" });
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText("Couldn’t rename Sea. Try again.");
+
+    expect((await boxOf(alert)).y).toBeGreaterThan((await boxOf(name)).y);
+    await name.fill("Oceans");
+    await expect(alert).toHaveCount(0);
   });
 
   test("says a tag couldn't be deleted, in one notice and no error dialog", async ({

@@ -17,12 +17,17 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import type { RenameFailure } from "#lib/library/rename-failure.ts";
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
   import { type ShownTag, shownTags } from "#lib/library/shown-tag.ts";
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    failureTitleOf,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
@@ -60,7 +65,13 @@
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
+  let renameFailure = $state<RenameFailure | undefined>();
   let isRenaming = false;
+  $effect(() => {
+    if (renaming === undefined) {
+      renameFailure = undefined;
+    }
+  });
   const offersRenaming = $derived(offersNameEditing(screenshotMode.isOn));
   $effect(() => {
     if (!offersRenaming) {
@@ -94,16 +105,21 @@
     }
     const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
     isRenaming = true;
+    renameFailure = undefined;
     try {
       const renamed = await commands.renameLibraryTagUndoable(tag, to);
       if (renamed.status === "error") {
-        noticeFailureOf(
-          notices,
+        const said = failureTitleOf(
           renamed.error,
           m.manage_tags_rename_failed({
             tag: screenshotMode.isOn ? standIn : tag,
           }),
         );
+        if (said !== undefined && renaming === tag) {
+          renameFailure = { name: to, message: said };
+        } else if (said !== undefined) {
+          noticeFailure(notices, said);
+        }
         return;
       }
       renaming = undefined;
@@ -349,6 +365,7 @@
   <RenameTagDialog
     usesStandIns={screenshotMode.isOn}
     tag={renamed}
+    failure={renameFailure}
     onRename={(tag: string, to: string) => {
       void rename(tag, to);
     }}

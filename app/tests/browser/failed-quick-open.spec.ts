@@ -2,9 +2,10 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   ErrorReports,
-  expectOnlyTheFailureNotice,
+  expectTheFailureSaidIn,
   refused,
 } from "./failed-actions.ts";
+import { commandsAsked } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -47,33 +48,42 @@ function searchBox(quickOpen: Locator): Locator {
   return quickOpen.getByRole("combobox", { name: "Search or go to a page" });
 }
 
-async function typeInQuickOpen(page: Page, text: string): Promise<void> {
-  await searchBox(await openQuickOpen(page)).fill(text);
-}
-
-test("says the search failed, in one notice and no error dialog", async ({
+test("says the search failed inside Quick open, and no error dialog", async ({
   page,
 }) => {
-  await typeInQuickOpen(page, "sample");
+  const quickOpen = await openQuickOpen(page);
 
-  await expectOnlyTheFailureNotice(
+  await searchBox(quickOpen).fill("sample");
+
+  await expectTheFailureSaidIn(
     page,
+    quickOpen,
     "Couldn’t search your library. Try again.",
     reports,
   );
 });
 
-test("leaves out the words for no match while the search keeps failing, and keeps one notice", async ({
+test("leaves out the words for no match while the search keeps failing, and says it once", async ({
   page,
 }) => {
   const quickOpen = await openQuickOpen(page);
 
-  await searchBox(quickOpen).pressSequentially("zzzzz", { delay: 80 });
+  await searchBox(quickOpen).fill("z");
+  const line = quickOpen.getByRole("alert");
+  await expect(line).toBeVisible();
+  const first = await line.elementHandle();
+  await searchBox(quickOpen).pressSequentially("zzzz", { delay: 80 });
+  await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
+  expect(await first.evaluate((element) => element.isConnected)).toBe(true);
 
-  await expectOnlyTheFailureNotice(
+  await expectTheFailureSaidIn(
     page,
+    quickOpen,
     "Couldn’t search your library. Try again.",
     reports,
   );
+  await expect(
+    page.getByText("Couldn’t search your library. Try again."),
+  ).toHaveCount(1);
   await expect(quickOpen.getByText(/^Nothing called/u)).toHaveCount(0);
 });

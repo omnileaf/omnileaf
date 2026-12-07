@@ -11,11 +11,14 @@
   import { shortcut } from "#lib/shortcut.ts";
 
   import { NoticeRegion } from "./notice-region.svelte";
+  import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
     setSnackbarRoom,
+    SHEET_BAR_TOAST_ROOM,
+    SHEET_FOOT_TOAST_ROOM,
   } from "./toast-room";
   import { setUndoShortcut, undoShortcutOn } from "./undo-shortcut";
   import WindowsInfoBars from "./WindowsInfoBars.svelte";
@@ -31,8 +34,11 @@
     windows: "bottom",
   } as const satisfies Record<Platform, Edge>;
 
-  const SHARED_PHONE_BOTTOM = `calc(var(${DOCKED_BAR_TOAST_ROOM}, 0px) + var(--spacing-md))`;
-  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), var(--spacing-safe-bottom))`;
+  const SHEET_FOOT = `var(${SHEET_FOOT_TOAST_ROOM}, 0px)`;
+  const SHARED_PHONE_BOTTOM = `calc(max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), ${SHEET_FOOT}) + var(--spacing-md))`;
+  const CORNER_BOTTOM = `max(var(--spacing-page-bottom), calc(${SHEET_FOOT} + var(--spacing-md)))`;
+  const ABOVE_EVERY_BAR = `max(var(${DOCKED_BAR_TOAST_ROOM}, 0px), var(${NAVIGATION_TOAST_ROOM}, 0px), ${SHEET_FOOT}, var(--spacing-safe-bottom))`;
+  const BELOW_A_SHEET_BAR = `max(var(--spacing-safe-top), var(${SHEET_BAR_TOAST_ROOM}, 0px))`;
   const SNACKBAR_BOTTOM = `calc(${ABOVE_EVERY_BAR} - var(${NAVIGATION_TOAST_ROOM}, 0px) + var(--spacing-lg))`;
 
   const PHONE_BOTTOM = {
@@ -59,17 +65,21 @@
     bottom?: string;
   } = $props();
 
+  const clearOfSheet = $derived(
+    bottom === undefined
+      ? undefined
+      : `max(${bottom}, calc(${SHEET_FOOT} + var(--spacing-md)))`,
+  );
   const phoneOffset = $derived({
     left: 0,
     right: 0,
-    top:
-      top ?? "calc(var(--spacing-safe-top) + var(--native-spacing-notice-top))",
-    bottom: bottom ?? PHONE_BOTTOM[platform],
+    top: top ?? `calc(${BELOW_A_SHEET_BAR} + var(--native-spacing-notice-top))`,
+    bottom: clearOfSheet ?? PHONE_BOTTOM[platform],
   });
   const cornerOffset = $derived({
     left: "var(--spacing-notice-end)",
     right: "var(--spacing-notice-end)",
-    bottom: bottom ?? "var(--spacing-page-bottom)",
+    bottom: clearOfSheet ?? CORNER_BOTTOM,
   });
 
   setUndoShortcut(untrack(() => undoShortcutOn(platform)));
@@ -109,6 +119,7 @@
   <div
     bind:this={region.element}
     role="presentation"
+    {...MARKS_NOTICE_REGION}
     onfocusin={region.noteFocusArriving}
     onfocusout={region.noteFocusLeaving}
     onclickcapture={region.returnFocusFromButton}
@@ -127,7 +138,9 @@
       class={isBannerFromTop
         ? "medium:toast-list-width!"
         : "max-medium:absolute! medium:toast-list-width!"}
-      toastOptions={{ class: "max-medium:px-native-notice-inline" }}
+      toastOptions={{
+        class: `max-medium:px-native-notice-inline ${TAKES_TAPS_ABOVE_MODALS}`,
+      }}
     />
   </div>
 {/if}

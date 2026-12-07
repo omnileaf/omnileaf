@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { WRITE_REFUSED, notices } from "./failed-actions.ts";
+import {
+  expectTheFailureSaidIn,
+  notices,
+  refused,
+  WRITE_REFUSED,
+} from "./failed-actions.ts";
 import {
   CommandFailure,
   commandsAsked,
@@ -218,6 +223,42 @@ test(
       0,
     );
     await expect(page.getByText(TAGS_CHANGED)).toHaveCount(1);
+  },
+);
+
+test(
+  "says a failed save inside the Series editor, where a person sees it, and nowhere else",
+  { tag: "@native" },
+  async ({ page }) => {
+    saveLabels = refused;
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    await stageTag(dialog);
+
+    await dialog.getByRole("button", { name: "Done" }).press("Enter");
+
+    await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
+    await expect(
+      dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
+    ).toBeVisible();
+  },
+);
+
+test(
+  "clears the failed-save line at the next change in the Series editor",
+  { tag: "@native" },
+  async ({ page }) => {
+    saveLabels = refused;
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    await stageTag(dialog);
+    await dialog.getByRole("button", { name: "Done" }).press("Enter");
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText(SAVE_FAILED);
+
+    await dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }).click();
+
+    await expect(alert).toHaveCount(0);
   },
 );
 
@@ -515,9 +556,7 @@ test.describe(
       ).toBeDisabled();
       pending.reject(WRITE_REFUSED);
 
-      await expect(notices(page).filter({ hasText: SAVE_FAILED })).toHaveCount(
-        1,
-      );
+      await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
       await expect(
         dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
       ).toBeVisible();

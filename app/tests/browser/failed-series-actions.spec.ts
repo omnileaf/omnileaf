@@ -9,6 +9,7 @@ import type {
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheFailureSaidIn,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -137,11 +138,20 @@ test.describe("saving details that the core refuses", () => {
 
     await shown.getByRole("button", { name: "Save" }).click();
 
-    await expectOnlyTheFailureNotice(
-      page,
-      "Couldn’t save the details. Try again.",
-      reports,
-    );
+    if (isWide(page)) {
+      await expectTheFailureSaidIn(
+        page,
+        shown,
+        "Couldn’t save the details. Try again.",
+        reports,
+      );
+    } else {
+      await expectOnlyTheFailureNotice(
+        page,
+        "Couldn’t save the details. Try again.",
+        reports,
+      );
+    }
     await expect(title).toHaveValue("The Harbour Gate");
     await expect(shown.getByRole("button", { name: "Save" })).toBeEnabled();
   });
@@ -166,7 +176,7 @@ test.describe("opening details the core can't read", () => {
 test.describe("changing labels that the core refuses", () => {
   test.use({ backend: seriesBackend({ labelSeries: refused }) });
 
-  test("says the categories and tags weren't changed, in one notice and no error dialog", async ({
+  test("says the categories and tags weren't changed inside the editor, and no error dialog", async ({
     page,
   }) => {
     test.skip(isWide(page), "a wide desktop page has no series bar");
@@ -178,9 +188,10 @@ test.describe("changing labels that the core refuses", () => {
 
     await sheet.getByRole("button", { name: "Done" }).click();
 
-    await expectOnlyTheFailureNotice(
+    await expectTheFailureSaidIn(
       page,
-      "Couldn’t change the categories and tags",
+      sheet,
+      "Couldn’t change the categories and tags. Try again.",
       reports,
     );
   });

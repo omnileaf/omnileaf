@@ -19,7 +19,9 @@
   import { ANDROID_FILTER_CHIP_LOOK } from "./filter-chip-look";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -63,14 +65,14 @@
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
   let editorSession: AbortSignal | undefined;
-  let tagsChangedAt = $state<string | undefined>();
+  let problem = $state<{ readonly message: string; readonly at: string }>();
   const editorState = $derived(
     JSON.stringify([draft.changes(), newCategory, newTag]),
   );
 
   $effect(() => {
-    if (tagsChangedAt !== undefined && tagsChangedAt !== editorState) {
-      tagsChangedAt = undefined;
+    if (problem !== undefined && problem.at !== editorState) {
+      problem = undefined;
     }
   });
 
@@ -112,7 +114,7 @@
     const openedFrom = from;
     untrack(() => {
       failures.open(signal);
-      tagsChangedAt = undefined;
+      problem = undefined;
       draft.load(undefined);
       isSaving = false;
       clearFields();
@@ -172,8 +174,8 @@
     sheet?.focus();
   }
 
-  function sayTagsChanged(): void {
-    tagsChangedAt = editorState;
+  function say(message: string): void {
+    problem = { message, at: editorState };
   }
 
   function isCurrentSession(session: AbortSignal): boolean {
@@ -191,7 +193,7 @@
       return;
     }
     isSaving = true;
-    tagsChangedAt = undefined;
+    problem = undefined;
     try {
       const applied = await commands.labelSeries([...series], draft.changes());
       if (applied.status !== "ok") {
@@ -199,7 +201,15 @@
           const labels = await read([...series], session);
           if (labels !== undefined) {
             draft.reload(labels);
-            sayTagsChanged();
+            say(m.library_tags_changed());
+          }
+        } else if (isCurrentSession(session)) {
+          const message = failureTitleOf(
+            applied.error,
+            m.library_labels_failed(),
+          );
+          if (message !== undefined) {
+            say(message);
           }
         } else {
           failures.report(applied.error, session);
@@ -261,9 +271,9 @@
             </div>
           </div>
         {/if}
-        {#if tagsChangedAt !== undefined}
+        {#if problem !== undefined}
           <InlineProblem
-            message={m.library_tags_changed()}
+            message={problem.message}
             class={android.isOn && view !== "wide" ? "ps-lg pe-lg" : undefined}
           />
         {/if}
@@ -514,6 +524,7 @@
               ? ANDROID_FILTER_SHEET.foot
               : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
         ]}
+        {@attach marksActionRow}
       >
         {#each actionOrder as action (action)}
           {#if action === "cancel"}

@@ -20,6 +20,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import AppIcon from "#lib/first-launch/AppIcon.svelte";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
 
@@ -153,6 +154,7 @@
         {@render children()}
       </AlertDialog.Description>
       <div
+        {@attach marksActionRow}
         class={cn(
           "mbs-xs",
           isAlert

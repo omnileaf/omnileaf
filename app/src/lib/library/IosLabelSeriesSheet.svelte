@@ -9,6 +9,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
+  import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
@@ -51,14 +52,14 @@
   let categoryField = $state<HTMLInputElement | null>(null);
   let sheet = $state<HTMLElement | null>(null);
   let editorSession: AbortSignal | undefined;
-  let tagsChangedAt = $state<string | undefined>();
+  let problem = $state<{ readonly message: string; readonly at: string }>();
   const editorState = $derived(
     JSON.stringify([draft.changes(), newCategory, newTag]),
   );
 
   $effect(() => {
-    if (tagsChangedAt !== undefined && tagsChangedAt !== editorState) {
-      tagsChangedAt = undefined;
+    if (problem !== undefined && problem.at !== editorState) {
+      problem = undefined;
     }
   });
 
@@ -72,7 +73,7 @@
     const openedFrom = from;
     untrack(() => {
       failures.open(signal);
-      tagsChangedAt = undefined;
+      problem = undefined;
       draft.load(undefined);
       isSaving = false;
       clearFields();
@@ -132,8 +133,8 @@
     sheet?.focus();
   }
 
-  function sayTagsChanged(): void {
-    tagsChangedAt = editorState;
+  function say(message: string): void {
+    problem = { message, at: editorState };
   }
 
   function isCurrentSession(session: AbortSignal): boolean {
@@ -151,7 +152,7 @@
       return;
     }
     isSaving = true;
-    tagsChangedAt = undefined;
+    problem = undefined;
     try {
       const applied = await commands.labelSeries([...series], draft.changes());
       if (applied.status !== "ok") {
@@ -159,7 +160,15 @@
           const labels = await read([...series], session);
           if (labels !== undefined) {
             draft.reload(labels);
-            sayTagsChanged();
+            say(m.library_tags_changed());
+          }
+        } else if (isCurrentSession(session)) {
+          const message = failureTitleOf(
+            applied.error,
+            m.library_labels_failed(),
+          );
+          if (message !== undefined) {
+            say(message);
           }
         } else {
           failures.report(applied.error, session);
@@ -211,9 +220,9 @@
           {m.library_labels_for({ count })}
         </span>
       </Dialog.Description>
-      {#if tagsChangedAt !== undefined}
+      {#if problem !== undefined}
         <div class={GROUPED_GROUP_LOOK.section}>
-          <InlineProblem message={m.library_tags_changed()} class="ps-lg" />
+          <InlineProblem message={problem.message} class="ps-lg" />
         </div>
       {/if}
       <section class={["flex flex-col", GROUPED_GROUP_LOOK.section]}>

@@ -19,6 +19,7 @@
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -297,6 +298,7 @@
           </div>
           <div
             class="flex items-center border-bs border-border px-filter-panel-inline pbs-md pbe-lg"
+            {@attach marksActionRow}
           >
             <p role="status" class="flex-1 text-detail text-muted">
               {#if matching !== undefined}
@@ -370,6 +372,7 @@
               : isIos
                 ? "px-lg pbs-sm pbe-sheet-bottom"
                 : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom"}
+            {@attach marksActionRow}
           >
             <p role="status" class="sr-only">
               {#if matching !== undefined}

@@ -10,13 +10,18 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
+  import InlineProblem from "#lib/library/InlineProblem.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { changesBetween, type DetailDraft } from "./detail-edits.ts";
   import {
@@ -59,6 +64,16 @@
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
+  let problem = $state<{ readonly message: string; readonly at: string }>();
+  const draftState = $derived(
+    editing === undefined ? undefined : JSON.stringify(editing.draft),
+  );
+
+  $effect(() => {
+    if (problem !== undefined && problem.at !== draftState) {
+      problem = undefined;
+    }
+  });
 
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
@@ -70,6 +85,7 @@
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
+      problem = undefined;
       if (id !== undefined) {
         void load(id);
       }
@@ -103,13 +119,28 @@
     }
     const { id } = series;
     const sent = editing;
+    problem = undefined;
     const saved = await saveDetails(id, sent, notices);
-    if (sent === editing) {
-      if (saved === "saved") {
-        onSaved();
-      }
-    } else if (saved !== "failed") {
+    if (saved.kind === "failed") {
+      sayFailure(saved.said, sent);
+    } else if (sent !== editing) {
       await showSavedDetails(id);
+    } else if (saved.kind === "saved") {
+      onSaved();
+    }
+  }
+
+  function sayFailure(
+    said: string | undefined,
+    sent: DetailsBeingEdited,
+  ): void {
+    if (said === undefined) {
+      return;
+    }
+    if (sent === editing) {
+      problem = { message: said, at: JSON.stringify(sent.draft) };
+    } else {
+      noticeFailure(notices, said);
     }
   }
 
@@ -218,6 +249,9 @@
                 <span class="sr-only">{shown.current?.title ?? ""}. </span>
                 {m.edit_details_intro()}
               </Dialog.Description>
+              {#if problem !== undefined}
+                <InlineProblem message={problem.message} class="ps-lg" />
+              {/if}
               {@render detailFields(true, false)}
             </div>
           </div>
@@ -238,10 +272,13 @@
             </Dialog.Description>
           </div>
           <div class={look.body}>
+            {#if problem !== undefined}
+              <InlineProblem message={problem.message} class="pbe-md" />
+            {/if}
             {@render detailFields(false, view === "wide")}
             {@render undoNotice(false)}
           </div>
-          <div class={look.actions}>
+          <div class={look.actions} {@attach marksActionRow}>
             <Button type="button" {...look.cancel} onclick={leave}>
               {m.library_cancel()}
             </Button>

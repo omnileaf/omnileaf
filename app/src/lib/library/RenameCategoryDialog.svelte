@@ -20,12 +20,15 @@
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import {
     type CategoryNameProblem,
     categoryNameProblem,
     type RefusedName,
   } from "./category-name.ts";
+  import InlineProblem from "./InlineProblem.svelte";
+  import type { RenameFailure } from "./rename-failure.ts";
 
   const REASON_ICON_SIZE = 16;
   const CONFIRM_LOOK =
@@ -39,6 +42,7 @@
     refused,
     isBusy = false,
     usesStandIns = false,
+    failure,
     onRename,
     onClose,
   }: {
@@ -47,6 +51,7 @@
     refused?: RefusedName | undefined;
     isBusy?: boolean;
     usesStandIns?: boolean;
+    failure?: RenameFailure | undefined;
     onRename: (to: string) => void;
     onClose: () => void;
   } = $props();
@@ -190,8 +195,14 @@
               <span>{reason}</span>
             {/if}
           </p>
+          {#if failure !== undefined && failure.name === typed.trim()}
+            <InlineProblem message={failure.message} />
+          {/if}
         </div>
-        <div class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}>
+        <div
+          class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}
+          {@attach marksActionRow}
+        >
           {#each look.actionOrder as action (action)}
             {#if action === "cancel"}
               <Button

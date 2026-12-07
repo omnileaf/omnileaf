@@ -7,17 +7,22 @@
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
+  import InlineProblem from "./InlineProblem.svelte";
+  import type { RenameFailure } from "./rename-failure.ts";
   import type { ShownTag } from "./shown-tag.ts";
 
   let {
     tag,
     usesStandIns = false,
+    failure,
     onRename,
     onClose,
   }: {
     tag: Pick<ShownTag, "name" | "label"> | undefined;
     usesStandIns?: boolean;
+    failure?: RenameFailure | undefined;
     onRename: (tag: string, to: string) => void;
     onClose: () => void;
   } = $props();
@@ -78,7 +83,10 @@
             }}
             class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
           />
-          <div class="flex gap-sm">
+          {#if failure !== undefined && failure.name === typed.trim()}
+            <InlineProblem message={failure.message} />
+          {/if}
+          <div class="flex gap-sm" {@attach marksActionRow}>
             <DialogActionPair>
               {#snippet cancel()}
                 <Button

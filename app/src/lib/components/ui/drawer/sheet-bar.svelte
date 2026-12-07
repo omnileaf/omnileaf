@@ -4,6 +4,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { keepsToastsBelowBar } from "#lib/notices/toast-room.ts";
 
   const CLOSE_ICON_SIZE = 20;
 
@@ -32,7 +33,10 @@
   } = $props();
 </script>
 
-<div class="grid grid-cols-sheet-header items-center gap-sm px-lg py-md">
+<div
+  class="grid grid-cols-sheet-header items-center gap-sm px-lg py-md"
+  {@attach keepsToastsBelowBar}
+>
   <Button
     type="button"
     look="header-control"

@@ -7,6 +7,7 @@
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import DialogActionPair from "#lib/page/DialogActionPair.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let {
     isOpen,
@@ -74,7 +75,7 @@
           }}
           class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target"
         />
-        <div class="flex gap-sm">
+        <div class="flex gap-sm" {@attach marksActionRow}>
           <DialogActionPair>
             {#snippet cancel()}
               <Button

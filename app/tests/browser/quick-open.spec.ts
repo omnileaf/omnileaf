@@ -7,7 +7,7 @@ import {
   type LibrarySearch,
   SEARCH_MAX_CHARS,
 } from "../../src/lib/ipc/bindings.ts";
-import { notices, refused } from "./failed-actions.ts";
+import { refused } from "./failed-actions.ts";
 import {
   CommandFailure,
   commandsAsked,
@@ -669,9 +669,9 @@ test.describe("when Quick open cannot search", () => {
     await pressQuickOpen(page);
     await field(page).fill("zzz");
     const summary = quickOpen(page).getByRole("status");
-    const failed = notices(page).filter({
-      hasText: "Couldn’t search your library",
-    });
+    const failed = quickOpen(page)
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t search your library" });
     await expect(summary).toHaveText("Nothing called “zzz”");
 
     refusing = true;
@@ -711,7 +711,7 @@ test.describe("when Quick open cannot search", () => {
 
     await expect(selected(page)).toContainText("Sample Series 0001");
     await expect(
-      notices(page).filter({ hasText: "Couldn’t search your library" }),
+      page.getByText("Couldn’t search your library", { exact: false }),
     ).toHaveCount(0);
   });
 });

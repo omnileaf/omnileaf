@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { expectTheFailureSaidIn } from "./failed-actions.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
   boxOf,
@@ -306,9 +307,11 @@ test.describe(
       await tap(sheet(page).getByRole("checkbox", { name: "Comics" }));
       await tap(sheet(page).getByRole("button", { name: "Done", exact: true }));
 
-      await expect(
-        page.getByText("Couldn’t change the categories and tags"),
-      ).toBeVisible();
+      await expectTheFailureSaidIn(
+        page,
+        sheet(page),
+        "Couldn’t change the categories and tags. Try again.",
+      );
       await expect(sheet(page)).toBeVisible();
       await expect(page.getByText("3 selected").first()).toBeVisible();
     });

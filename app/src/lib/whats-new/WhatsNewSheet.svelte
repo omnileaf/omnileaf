@@ -14,6 +14,7 @@
   import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
   import { firstChangeGroups } from "./change-groups.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const MOST_NOTES_SHOWN = 5;
   const PHONE_HEADER = "max-medium:pbe-lg";
@@ -93,6 +94,7 @@
       {/each}
     </div>
     <div
+      {@attach marksActionRow}
       class="flex justify-end gap-sm px-lg pbs-sm pbe-native-sheet-foot-bottom"
     >
       <Button type="button" variant="plain" onclick={onSeeAll}>

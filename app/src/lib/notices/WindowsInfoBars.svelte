@@ -7,6 +7,7 @@
   import { shortcut } from "#lib/shortcut.ts";
 
   import type { NoticeRegion } from "./notice-region.svelte";
+  import { MARKS_NOTICE_REGION } from "./notice-taps";
   import type { Notices, Politeness, ShownNotice } from "./notices";
   import { pageNoticeSlot } from "./page-notice-slot.svelte";
 
@@ -48,7 +49,8 @@
     aria-keyshortcuts={JUMP_KEY}
     tabindex="-1"
     data-floating={slot === undefined || undefined}
-    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-native-info-bar-floating-top data-floating:z-notice"
+    {...MARKS_NOTICE_REGION}
+    class="group/info-bars flex flex-col focus-visible:focus-ring data-floating:pointer-events-auto data-floating:fixed data-floating:inset-x-sm data-floating:inset-bs-native-info-bar-floating-top data-floating:z-notice"
   >
     {#each POLITENESS_ORDER as politeness (politeness)}
       <div

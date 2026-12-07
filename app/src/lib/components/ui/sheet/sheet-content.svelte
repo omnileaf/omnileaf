@@ -7,6 +7,7 @@
   import type { Snippet } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
+  import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
   import { resolveFirstStyle } from "#lib/components/resolve-first-style.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
 
@@ -15,6 +16,7 @@
     class: className,
     to = "body",
     dimsBehind = false,
+    onInteractOutside,
     children,
     ...restProps
   }: WithoutChildrenOrChild<DialogPrimitive.ContentProps> & {
@@ -39,6 +41,7 @@
       "fixed inset-none inset-s-auto z-dialog flex flex-col overflow-hidden border-s border-border bg-card text-foreground side-panel-shadow max-inline-full motion-sheets:transition-transform motion-sheets:duration-pane motion-sheets:ease-pane motion-sheets:data-starting-style:translate-x-full motion-sheets:rtl:data-starting-style:-translate-x-full motion-sheets:closed:translate-x-full motion-sheets:rtl:closed:-translate-x-full",
       className,
     )}
+    onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >
     {@render children()}

@@ -942,8 +942,9 @@
   --z-index-touch-target: 1;
   --z-index-veil: 1;
   --z-index-drag-box: 5;
-  --z-index-notice: 10;
   --z-index-dialog: 20;
+  --z-index-notice: 25;
+  --z-index-menu: 27;
   --z-index-tooltip: 30;
 
   --blur-glass: 24px;
@@ -2323,6 +2324,11 @@
   --spacing-toolbar: calc(
     var(--native-spacing-command-button-block) + var(--native-spacing-hairline)
   );
+}
+
+[data-bits-floating-content-wrapper]:has(> [data-state="closed"]) {
+  z-index: var(--z-index-dialog) !important;
+  pointer-events: none !important;
 }
 
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {

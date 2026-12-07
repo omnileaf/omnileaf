@@ -9,6 +9,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import StepButton from "./StepButton.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let {
     isOpen,
@@ -58,7 +59,10 @@
     >
       {m.first_launch_pick_folder_body()}
     </AlertDialog.Description>
-    <div class="flex flex-col gap-xs android:max-medium:gap-sm">
+    <div
+      {@attach marksActionRow}
+      class="flex flex-col gap-xs android:max-medium:gap-sm"
+    >
       <StepButton kind="primary" onclick={onContinue}>
         {m.first_launch_continue()}
       </StepButton>

@@ -3,8 +3,14 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap } from "svelte/reactivity";
 
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
+export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
+export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
+
+const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
 const RISE_STEPS = 100;
 const RISE_SHARES = Array.from(
@@ -85,6 +91,123 @@ export function makesToastRoom(property: string): Attachment<HTMLElement> {
     };
   };
 }
+
+function restingTop(element: HTMLElement): number {
+  let top = 0;
+  for (
+    let at: Element | null = element;
+    at instanceof HTMLElement;
+    at = at.offsetParent
+  ) {
+    top += at.offsetTop;
+  }
+  return top;
+}
+
+export const ACTION_ROW = "data-action-row";
+const NOTICE_EDGE_PX = 112;
+const NOTICE_BLOCK_PX = 120;
+
+function noticeBlock(): number {
+  const heights = [...document.querySelectorAll("[data-sonner-toast]")].map(
+    (toast) => toast.getBoundingClientRect().height,
+  );
+  return Math.max(NOTICE_BLOCK_PX, ...heights);
+}
+
+function crossesNoticeColumn(row: DOMRect): boolean {
+  if (!matchMedia(MEDIUM_QUERY).matches) {
+    return true;
+  }
+  const column = document
+    .querySelector("[data-sonner-toaster]")
+    ?.getBoundingClientRect();
+  return (
+    column === undefined ||
+    column.width === 0 ||
+    (row.left < column.right && column.left < row.right)
+  );
+}
+
+function actionRowRoom(row: HTMLElement): number {
+  const box = row.getBoundingClientRect();
+  const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
+  return box.height > 0 &&
+    box.top < window.innerHeight &&
+    box.bottom > band &&
+    crossesNoticeColumn(box)
+    ? window.innerHeight - box.top
+    : 0;
+}
+
+function barRoom(bar: HTMLElement): number {
+  return restingTop(bar) + bar.offsetHeight;
+}
+
+function holdsRoom(
+  property: string,
+  roomOf: (element: HTMLElement) => number,
+): Attachment<HTMLElement> {
+  return (element) => {
+    const root = document.documentElement;
+    const rooms = sheetRooms.get(property) ?? new Map<HTMLElement, number>();
+    sheetRooms.set(property, rooms);
+    const write = (): void => {
+      root.style.setProperty(
+        property,
+        `${String(Math.max(0, ...rooms.values()))}px`,
+      );
+    };
+    const measure = (): void => {
+      rooms.set(element, roomOf(element));
+      write();
+    };
+    measure();
+    const resizes = new ResizeObserver(measure);
+    resizes.observe(element);
+    const modal =
+      element.closest("[role=dialog], [role=alertdialog]") ?? element;
+    if (modal !== element) {
+      resizes.observe(modal);
+    }
+    const stops = [
+      on(window, "resize", measure),
+      on(modal, "transitionend", measure),
+      on(modal, "scroll", measure, { capture: true, passive: true }),
+    ];
+    return () => {
+      resizes.disconnect();
+      for (const stop of stops) {
+        stop();
+      }
+      rooms.delete(element);
+      if (rooms.size === 0) {
+        root.style.removeProperty(property);
+      } else {
+        write();
+      }
+    };
+  };
+}
+
+export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
+  SHEET_BAR_TOAST_ROOM,
+  barRoom,
+);
+
+const keepsToastsAboveRow: Attachment<HTMLElement> = holdsRoom(
+  SHEET_FOOT_TOAST_ROOM,
+  actionRowRoom,
+);
+
+export const marksActionRow: Attachment<HTMLElement> = (row) => {
+  row.setAttribute(ACTION_ROW, "");
+  const stop = keepsToastsAboveRow(row);
+  return () => {
+    row.removeAttribute(ACTION_ROW);
+    stop?.();
+  };
+};
 
 export class SnackbarRoom {
   readonly #cards = new SvelteMap<HTMLElement, number>();

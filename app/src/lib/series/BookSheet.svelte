@@ -30,6 +30,7 @@
   import { bookActions } from "./book-actions";
   import { bookmarkToggleOf } from "./bookmark-toggle";
   import { bookSummary, readingWords } from "./book-reading";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
   const PHONE_ICON_SIZE = 20;
@@ -169,7 +170,7 @@
         </p>
       </div>
     </div>
-    <div class={look.rows}>
+    <div {@attach marksActionRow} class={look.rows}>
       {#if find !== undefined}
         <Button
           type="button"
