@@ -7,7 +7,10 @@ import type { WallpaperColours } from "#lib/ipc/bindings.ts";
 import { type Contrast, followContrast } from "#lib/page/display-modes.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
-import { contrastRatio } from "../../../tests/components/contrast-ratio";
+import {
+  contrastRatio,
+  opaqueChannels,
+} from "../../../tests/components/contrast-ratio";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 import {
   BLUE_WALLPAPER,
@@ -130,6 +133,89 @@ test.each(SAMPLES)(
         contrastRatio(ink, ground),
         `${ink} on ${ground}`,
       ).toBeGreaterThanOrEqual(MARK_RATIO);
+    }
+  },
+);
+
+const PAGE_ROLES = {
+  "--background": "surface",
+  "--foreground": "on-surface",
+  "--muted-foreground": "on-surface-variant",
+  "--card": "surface-container-low",
+  "--glass": "surface-container",
+  "--android-container-highest": "surface-container-highest",
+  "--accent": "secondary-container",
+  "--accent-foreground": "on-secondary-container",
+  "--border": "outline-variant",
+  "--input": "outline",
+  "--native-color-grouped-ground": "surface",
+  "--native-color-tile-check-fill": "surface",
+  "--native-color-accent-soft": "secondary-container",
+  "--native-color-focus-ring": "secondary",
+} as const;
+
+test.each(THEMES)(
+  "draws the page, its surfaces and its text from the wallpaper in %s",
+  async (theme) => {
+    await showWallpaper(theme, BLUE_WALLPAPER);
+
+    const drawn = Object.fromEntries(
+      Object.keys(PAGE_ROLES).map((property) => [
+        property,
+        resolvedColour(property, "color"),
+      ]),
+    );
+
+    expect(drawn).toEqual(
+      Object.fromEntries(
+        Object.entries(PAGE_ROLES).map(([property, role]) => [
+          property,
+          resolvedColour(`--android-wallpaper-${theme}-${role}`, "color"),
+        ]),
+      ),
+    );
+  },
+);
+
+test.each(THEMES)(
+  "draws dialogs on the tone between the wallpaper's container and its highest container in %s",
+  async (theme) => {
+    await showWallpaper(theme, BLUE_WALLPAPER);
+
+    expect(opaqueChannels([resolvedColour("--popover", "color")])).toEqual(
+      theme === "light" ? [229, 232, 240] : [28, 32, 38],
+    );
+  },
+);
+
+const PAGE_TEXT: readonly Pair[] = [
+  ["--foreground", "--background"],
+  ["--muted-foreground", "--background"],
+  ["--foreground", "--card"],
+  ["--muted-foreground", "--card"],
+  ["--foreground", "--glass"],
+  ["--muted-foreground", "--glass"],
+  ["--foreground", "--android-container-highest"],
+  ["--muted-foreground", "--android-container-highest"],
+  ["--foreground", "--popover"],
+  ["--muted-foreground", "--popover"],
+  ["--primary", "--card"],
+  ["--primary", "--popover"],
+  ["--accent-foreground", "--accent"],
+  ["--primary", "--background"],
+];
+
+test.each(SAMPLES)(
+  `holds the page's text at ${String(TEXT_RATIO)}:1 on its surfaces on the $sample wallpaper in $theme`,
+  async ({ theme, contrast, wallpaper }) => {
+    followContrast(contrast);
+    await showWallpaper(theme, wallpaper);
+
+    for (const [ink, ground] of PAGE_TEXT) {
+      expect(
+        contrastRatio(ink, ground),
+        `${ink} on ${ground}`,
+      ).toBeGreaterThanOrEqual(TEXT_RATIO);
     }
   },
 );

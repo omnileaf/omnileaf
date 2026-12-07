@@ -490,22 +490,35 @@ async function folderPartsOn(
   return { line, linked: part(folder), own: part(`› ${ownFolder}`) };
 }
 
-test.each(["1", LARGEST_TEXT_SCALE])(
-  "cuts a long linked folder's name to keep the series' own folder whole at text scale %s",
-  async (scale) => {
-    const { line, linked, own } = await folderPartsOn(
-      LONG_NAME,
-      OWN_FOLDER,
-      scale,
-    );
+test("cuts a long linked folder's name to keep the series' own folder whole", async () => {
+  const { line, linked, own } = await folderPartsOn(LONG_NAME, OWN_FOLDER, "1");
 
-    expect({
-      isLinkedCut: linked.isCut,
-      isOwnCut: own.isCut,
-      isOwnInside: own.box.right <= line.right + 0.5,
-    }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
-  },
-);
+  expect({
+    isLinkedCut: linked.isCut,
+    isOwnCut: own.isCut,
+    isOwnInside: own.box.right <= line.right + 0.5,
+  }).toEqual({ isLinkedCut: true, isOwnCut: false, isOwnInside: true });
+});
+
+test("shares the line equally between two folder names too long for half of it", async () => {
+  const { line, linked, own } = await folderPartsOn(
+    LONG_NAME,
+    OWN_FOLDER,
+    LARGEST_TEXT_SCALE,
+  );
+
+  expect({
+    isLinkedCut: linked.isCut,
+    isOwnCut: own.isCut,
+    widthDifference: Math.round(Math.abs(linked.box.width - own.box.width)),
+    isOwnInside: own.box.right <= line.right + 0.5,
+  }).toEqual({
+    isLinkedCut: true,
+    isOwnCut: true,
+    widthDifference: 0,
+    isOwnInside: true,
+  });
+});
 
 test.each(["1", LARGEST_TEXT_SCALE])(
   "cuts a series' own folder at its end only when it alone does not fit at text scale %s",
@@ -516,6 +529,18 @@ test.each(["1", LARGEST_TEXT_SCALE])(
       isOwnCut: own.isCut,
       isOwnInside: own.box.right <= line.right + 0.5,
     }).toEqual({ isOwnCut: true, isOwnInside: true });
+  },
+);
+
+test.each(["1", LARGEST_TEXT_SCALE])(
+  "keeps a short linked folder's name whole beside a series' own folder that is cut at text scale %s",
+  async (scale) => {
+    const { linked, own } = await folderPartsOn("Comics", LONG_NAME, scale);
+
+    expect({ isLinkedCut: linked.isCut, isOwnCut: own.isCut }).toEqual({
+      isLinkedCut: false,
+      isOwnCut: true,
+    });
   },
 );
 

@@ -11,6 +11,7 @@
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
+  import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { bookWords, volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
@@ -23,6 +24,7 @@
     selection,
     marksPicks,
     isJustRead = false,
+    isStandIn = false,
     order,
   }: {
     book: SeriesBook;
@@ -31,8 +33,11 @@
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
     isJustRead?: boolean;
+    isStandIn?: boolean;
     order: () => readonly PickKey[];
   } = $props();
+
+  const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
 
   const meta = $derived(
     [volumeWords(book), progressWords(book)]
@@ -48,7 +53,7 @@
   <PickableLink
     id={book.id}
     href={resolve("/read/[book]", { book: book.id })}
-    title={bookWords(book)}
+    title={name}
     {selection}
     {order}
     data-book-link
@@ -74,7 +79,7 @@
     </span>
     <span class={[look.caption, showsFinish && "items-start p-xs"]}>
       <span class={[look.title, showsFinish && "max-inline-full"]}>
-        {bookWords(book)}
+        {name}
       </span>
       {#if showsFinish}
         <JustReadBadge />

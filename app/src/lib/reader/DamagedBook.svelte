@@ -93,7 +93,7 @@
       >
         {m.reader_damaged_title({ title: book.title })}
       </ProblemHeading>
-      <p class={["text-body expanded:text-small", PROBLEM_TEXT[layout]]}>
+      <p class={[look.text.lead, PROBLEM_TEXT[layout]]}>
         {m.reader_damaged_count({
           readable,
           promised: damage.promisedPages,
@@ -105,15 +105,13 @@
         iconName="triangle-alert"
         role="alert"
       >
-        <AlertTitle
-          class="text-small font-semibold android:max-medium:font-medium"
-        >
+        <AlertTitle class={look.text.noticeTitle}>
           {m.reader_damaged_ends_early({
             first: readable + 1,
             last: damage.promisedPages,
           })}
         </AlertTitle>
-        <AlertDescription class="text-small">
+        <AlertDescription class={look.text.noticeBody}>
           {m.reader_damaged_ends_early_body()}
         </AlertDescription>
       </Alert>

@@ -51,6 +51,7 @@
     iconName="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
+    class={isAndroidPhone ? "text-wrap" : undefined}
   >
     {#if platform === "macos" || platform === "windows"}
       <div class="mbs-empty-button-macos flex flex-wrap justify-center gap-sm">

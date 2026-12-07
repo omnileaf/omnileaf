@@ -13,6 +13,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
+  import { standInBook } from "./series-stand-ins.ts";
+
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
     "flex items-center justify-center gap-sm rounded-shadcn-button bg-accent px-lg text-center text-body font-medium text-on-accent transition-control max-inline-full min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed expanded:text-small expanded:min-block-pointer-button ios:rounded-ios-button ios:min-block-ios-control";
@@ -20,10 +22,12 @@
   let {
     book,
     class: className,
+    isStandIn = false,
     onFind,
   }: {
     book: SeriesBook;
     class?: string;
+    isStandIn?: boolean;
     onFind: (book: SeriesBook) => void;
   } = $props();
 
@@ -63,11 +67,15 @@
       : m.series_continue_at({ title, page: reading.page });
   }
 
+  function phoneName(book: SeriesBook): string {
+    return isStandIn ? standInBook(book).title : bookWords(book);
+  }
+
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
       : m.series_start({
-          title: isAndroidPhone ? bookWords(book) : book.title,
+          title: isAndroidPhone ? phoneName(book) : book.title,
         });
   }
 </script>

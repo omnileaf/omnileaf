@@ -21,14 +21,17 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function searchOnAndroidPhone(tab: BookSection | undefined) {
+async function searchOnAndroidPhone(
+  tab: BookSection | undefined,
+  search = "harbour",
+) {
   await page.viewport(390, 844);
   document.documentElement.dataset.theme = "light";
   followCorePlatform("android");
   await render(NoShownBooks, {
     phone: "android",
-    search: "harbour",
-    shown: "all",
+    search,
+    shown: search === "" ? "unread" : "all",
     tab,
     onClearSearch: () => undefined,
     onShowAll: () => undefined,
@@ -74,3 +77,21 @@ test("fills an Android phone's no-match box in the highest container, with a 20p
     clearIcon: icon.getBoundingClientRect().width,
   }).toEqual(BOARD);
 });
+
+test.each([
+  ["harbour", "No book in this series matches “harbour”."],
+  ["", "Every book in this series is read."],
+])(
+  "sets an Android phone's words for search %j in Material's 16px body type with 0.5px letter spacing",
+  async (search, words) => {
+    await searchOnAndroidPhone(undefined, search);
+    const style = getComputedStyle(page.getByText(words).element());
+
+    expect([
+      style.fontSize,
+      style.lineHeight,
+      style.fontWeight,
+      style.letterSpacing,
+    ]).toEqual(["16px", "24px", "400", "0.5px"]);
+  },
+);

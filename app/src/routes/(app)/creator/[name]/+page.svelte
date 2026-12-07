@@ -274,11 +274,21 @@
                 <CoverImage cover={shown.cover} {coverUrl} />
               </span>
               <span class="flex flex-col min-inline-none">
-                <span class="line-clamp-2 text-small font-medium">
+                <span
+                  class={cn(
+                    "line-clamp-2 text-small font-medium",
+                    isAndroidPhone && tile.title,
+                  )}
+                >
                   {shown.title}
                 </span>
                 {#if series.role !== null}
-                  <span class="text-caption text-muted">
+                  <span
+                    class={cn(
+                      "text-caption text-muted",
+                      isAndroidPhone && tile.meta,
+                    )}
+                  >
                     {roleName(series.role)}
                   </span>
                 {/if}

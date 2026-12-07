@@ -103,3 +103,47 @@ test("sets an Android phone's more in the regular weight", async () => {
 
   expect(more === null ? "" : getComputedStyle(more).fontWeight).toBe("400");
 });
+
+const TWO_ROLES_AND_MORE: readonly SeriesCreator[] = [
+  { name: "Author A", role: "story", seriesCount: 1 },
+  { name: "Author B", role: "story", seriesCount: 1 },
+  { name: "Author C", role: "art", seriesCount: 1 },
+  { name: "Author D", role: "art", seriesCount: 1 },
+];
+
+test("moves an Android phone's more to the next line on its own when both credits just fit", async () => {
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const column = document.createElement("div");
+  column.style.inlineSize = "390px";
+  document.body.append(column);
+  await render(SeriesCredits, {
+    target: column,
+    props: {
+      creators: TWO_ROLES_AND_MORE,
+      from: SERIES,
+      onShowAll: () => undefined,
+    },
+  });
+  const line = column.querySelector("p");
+  const words = [...column.querySelectorAll("[data-credit-words]")];
+  const lastWords = words.at(-1);
+  if (line === null || lastWords === undefined) {
+    throw new Error("the credits are not drawn");
+  }
+  const bothCredits =
+    lastWords.getBoundingClientRect().right - line.getBoundingClientRect().left;
+  column.style.inlineSize = `${String(Math.ceil(bothCredits) + 1)}px`;
+
+  const tops = words.map((credit) =>
+    Math.round(credit.getBoundingClientRect().top),
+  );
+  const more = page.getByRole("button", { name: /show all 4 creators/ });
+
+  expect({
+    creditsOnOneLine: new Set(tops).size === 1,
+    isMoreBelow:
+      more.element().getBoundingClientRect().top >
+      lastWords.getBoundingClientRect().bottom - 1,
+  }).toEqual({ creditsOnOneLine: true, isMoreBelow: true });
+});

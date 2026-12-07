@@ -69,11 +69,10 @@
             isPlainOnPhone
           />{after}
         </span>
-        {#if index === lines.length - 1 && credits.more > 0}
-          {@render more(credits.more)}
-        {/if}
       </span>
-    {/each}
+    {/each}{#if credits.more > 0}{BETWEEN_ROLES}{@render more(
+        credits.more,
+      )}{/if}
   </p>
 {/if}
 

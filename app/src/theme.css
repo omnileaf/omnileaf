@@ -491,6 +491,118 @@
   --android-palette-on-error: #60000a;
 }
 
+[data-platform="android"][data-colours="wallpaper"] {
+  --android-wallpaper-light-surface-container-high: color-mix(
+    in oklab,
+    var(--android-wallpaper-light-surface-container),
+    var(--android-wallpaper-light-surface-container-highest)
+  );
+  --android-wallpaper-dark-surface-container-high: color-mix(
+    in oklab,
+    var(--android-wallpaper-dark-surface-container),
+    var(--android-wallpaper-dark-surface-container-highest)
+  );
+}
+
+[data-platform="android"][data-colours="wallpaper"],
+[data-platform="android"][data-colours="wallpaper"] [data-theme="light"],
+[data-platform="android"][data-colours="wallpaper"][data-theme="light"] {
+  --android-palette-window: var(--android-wallpaper-light-surface);
+  --android-palette-surface: var(--android-wallpaper-light-surface);
+  --android-palette-surface-raised: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-sheet: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-dialog: var(
+    --android-wallpaper-light-surface-container-high
+  );
+  --android-palette-surface-menu: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-field: var(
+    --android-wallpaper-light-surface-container-highest
+  );
+  --android-palette-surface-bar: var(
+    --android-wallpaper-light-surface-container
+  );
+  --android-palette-on-surface: var(--android-wallpaper-light-on-surface);
+  --android-palette-on-surface-muted: var(
+    --android-wallpaper-light-on-surface-variant
+  );
+  --android-palette-primary: var(--android-wallpaper-light-primary);
+  --android-palette-on-primary: var(--android-wallpaper-light-on-primary);
+  --android-palette-primary-container: var(
+    --android-wallpaper-light-secondary-container
+  );
+  --android-palette-on-primary-container: var(
+    --android-wallpaper-light-on-secondary-container
+  );
+  --android-palette-separator: var(--android-wallpaper-light-outline-variant);
+  --android-palette-outline: var(--android-wallpaper-light-outline);
+  --android-palette-focus-ring: var(--android-wallpaper-light-secondary);
+  --android-palette-state-hover: color-mix(
+    in srgb,
+    var(--android-wallpaper-light-on-surface) 8%,
+    transparent
+  );
+  --android-palette-state-pressed: color-mix(
+    in srgb,
+    var(--android-wallpaper-light-on-surface) 10%,
+    transparent
+  );
+}
+
+[data-platform="android"][data-colours="wallpaper"] [data-theme="dark"],
+[data-platform="android"][data-colours="wallpaper"][data-theme="dark"] {
+  --android-palette-window: var(--android-wallpaper-dark-surface);
+  --android-palette-surface: var(--android-wallpaper-dark-surface);
+  --android-palette-surface-raised: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-sheet: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-dialog: var(
+    --android-wallpaper-dark-surface-container-high
+  );
+  --android-palette-surface-menu: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-field: var(
+    --android-wallpaper-dark-surface-container-highest
+  );
+  --android-palette-surface-bar: var(
+    --android-wallpaper-dark-surface-container
+  );
+  --android-palette-on-surface: var(--android-wallpaper-dark-on-surface);
+  --android-palette-on-surface-muted: var(
+    --android-wallpaper-dark-on-surface-variant
+  );
+  --android-palette-primary: var(--android-wallpaper-dark-primary);
+  --android-palette-on-primary: var(--android-wallpaper-dark-on-primary);
+  --android-palette-primary-container: var(
+    --android-wallpaper-dark-secondary-container
+  );
+  --android-palette-on-primary-container: var(
+    --android-wallpaper-dark-on-secondary-container
+  );
+  --android-palette-separator: var(--android-wallpaper-dark-outline-variant);
+  --android-palette-outline: var(--android-wallpaper-dark-outline);
+  --android-palette-focus-ring: var(--android-wallpaper-dark-secondary);
+  --android-palette-state-hover: color-mix(
+    in srgb,
+    var(--android-wallpaper-dark-on-surface) 8%,
+    transparent
+  );
+  --android-palette-state-pressed: color-mix(
+    in srgb,
+    var(--android-wallpaper-dark-on-surface) 10%,
+    transparent
+  );
+}
+
 [data-platform="android"],
 [data-platform="android"] [data-theme] {
   --background: var(--android-palette-window);

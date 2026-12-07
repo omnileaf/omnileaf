@@ -552,7 +552,12 @@
             </span>
           </Switch>
         {/if}
-        <p class="text-center text-small text-muted">
+        <p
+          class={[
+            "text-center text-muted",
+            isOnAndroidPhone ? ROW_SUBTITLE_TYPE : "text-small",
+          ]}
+        >
           <span class="block desktop:hidden">
             {next === null
               ? m.reader_turn_again_to_series()

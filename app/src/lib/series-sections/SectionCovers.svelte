@@ -66,6 +66,7 @@
         tile.book.id === justRead &&
         tile.book.reading.state === "read"}
       cover={shownCover(tile.book)}
+      isStandIn={usesStandIns}
       {look}
       {selection}
       {marksPicks}

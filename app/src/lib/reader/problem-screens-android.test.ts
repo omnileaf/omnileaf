@@ -614,3 +614,83 @@ test("draws a missing book that still names its series with a 48px plain icon an
     )
     .toBeVisible();
 });
+
+function typeOf(element: Element): readonly string[] {
+  const style = getComputedStyle(element);
+  return [
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ];
+}
+
+const BODY_LARGE = ["16px", "24px", "400", "0.5px"];
+const BODY_MEDIUM = ["14px", "20px", "400", "0.25px"];
+const TITLE_MEDIUM = ["16px", "24px", "500", "0.15px"];
+const TITLE_SMALL = ["14px", "20px", "500", "0.1px"];
+
+test("sets a damaged book's words in Android's body and title type with their letter spacing", async () => {
+  await onAndroid();
+  const screen = await damaged();
+
+  const notice = page.getByRole("alert").element();
+
+  expect({
+    count: typeOf(screen.getByText(/of its 186 pages can be read/).element()),
+    noticeTitle: typeOf(drawn(notice.querySelector("[data-slot=alert-title]"))),
+    noticeBody: typeOf(
+      drawn(notice.querySelector("[data-slot=alert-description]")),
+    ),
+  }).toEqual({
+    count: BODY_LARGE,
+    noticeTitle: TITLE_SMALL,
+    noticeBody: BODY_MEDIUM,
+  });
+});
+
+test("sets an unsupported file's words in Android's body and title type with their letter spacing", async () => {
+  await onAndroid();
+  const screen = await unsupported();
+
+  expect({
+    words: typeOf(screen.getByText(/is a CBR file/).element()),
+    cardTitle: typeOf(screen.getByText("Files Omnileaf opens").element()),
+    notYet: typeOf(screen.getByText("Not yet: CBR and RAR files.").element()),
+    caption: typeOf(screen.getByText(/^Hiding keeps/).element()),
+  }).toEqual({
+    words: BODY_LARGE,
+    cardTitle: TITLE_MEDIUM,
+    notYet: BODY_MEDIUM,
+    caption: BODY_MEDIUM,
+  });
+});
+
+test("sets a missing book's words in Android's body type with its letter spacing", async () => {
+  await onAndroid();
+  const screen = await bookProblem("missing");
+
+  expect(
+    typeOf(screen.getByText(/^It may have been removed/).element()),
+  ).toEqual(BODY_MEDIUM);
+});
+
+test("fills an unsupported file's card with the highest surface container and no outline", async () => {
+  await onAndroid();
+  const screen = await unsupported();
+
+  const card = drawn(
+    screen
+      .getByText("Files Omnileaf opens")
+      .element()
+      .closest("[data-slot=card]"),
+  );
+
+  expect([
+    getComputedStyle(card).backgroundColor,
+    getComputedStyle(card).borderTopWidth,
+  ]).toEqual([
+    resolvedColour("--android-container-highest", "backgroundColor"),
+    "0px",
+  ]);
+});

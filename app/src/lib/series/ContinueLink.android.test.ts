@@ -22,10 +22,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function wordsOn(platform: Platform): Promise<string> {
+async function wordsOn(platform: Platform, isStandIn = false): Promise<string> {
   await page.viewport(390, 844);
   followCorePlatform(platform);
-  await render(ContinueLink, { book: LONG_NAMED, onFind: () => undefined });
+  await render(ContinueLink, {
+    book: LONG_NAMED,
+    isStandIn,
+    onFind: () => undefined,
+  });
   return page.getByRole("link").element().textContent.trim();
 }
 
@@ -35,4 +39,10 @@ test("starts the next book by its short name on an Android phone", async () => {
 
 test("keeps the next book's full name on an iPhone", async () => {
   expect(await wordsOn("ios")).toBe(`Start ${LONG_NAMED.title}`);
+});
+
+test("starts the next book by its stand-in name in Screenshot mode on an Android phone", async () => {
+  expect(await wordsOn("android", true)).toBe(
+    `Start Book ${String(LONG_NAMED.position)}`,
+  );
 });
