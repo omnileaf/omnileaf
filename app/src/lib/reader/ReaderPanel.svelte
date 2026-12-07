@@ -5,11 +5,7 @@
   import type { Snippet } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
-  import type {
-    BookKind,
-    BookPage,
-    SeriesNeighbour,
-  } from "#lib/ipc/bindings.ts";
+  import type { BookPage, SeriesNeighbour } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import BookStepLink from "#lib/reader/BookStepLink.svelte";
@@ -49,7 +45,6 @@
     direction,
     quickSettings,
     secondsLeft,
-    bookKind,
     isBlank,
     showsPreviews,
     isShown,
@@ -67,7 +62,6 @@
     direction: ReadingDirection;
     quickSettings: Snippet | undefined;
     secondsLeft: number | undefined;
-    bookKind: BookKind | null;
     isBlank: boolean;
     showsPreviews: boolean;
     isShown: boolean;
@@ -238,7 +232,7 @@
       )}
     >
       <Clock size={panelLook.timeIconSize} aria-hidden="true" />
-      {timeLeftWords(secondsLeft, bookKind)}
+      {timeLeftWords(secondsLeft)}
     </p>
   {/if}
 </div>

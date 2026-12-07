@@ -1995,7 +1995,6 @@
           isShown={controls.isShown}
           hidesSlider={isStripShown && chrome.spans}
           onPlay={isStrip ? startAutoScroll : undefined}
-          bookKind={book.kind}
           secondsLeft={book.secondsPerPage === null ||
           !smartFeatures.showsTimeLeft
             ? undefined

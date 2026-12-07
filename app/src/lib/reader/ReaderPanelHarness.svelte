@@ -63,7 +63,6 @@
       direction="leftToRight"
       {quickSettings}
       secondsLeft={600}
-      bookKind={null}
       isBlank={true}
       showsPreviews={true}
       isShown={true}

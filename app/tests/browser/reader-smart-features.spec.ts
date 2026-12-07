@@ -19,7 +19,7 @@ import {
 
 const FEATURES_KEY = "omnileaf.smartFeatures";
 const LOOK_KEY = "omnileaf.readerSettings.all";
-const TIME_LEFT = "About 4 min left in this book";
+const TIME_LEFT = "About 4 min left in this chapter";
 const STARTED_ON_14 = {
   reading: { state: "started", page: 14 },
   startPage: 13,

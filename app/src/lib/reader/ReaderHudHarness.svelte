@@ -85,7 +85,6 @@
       direction="leftToRight"
       {quickSettings}
       secondsLeft={SECONDS_LEFT}
-      bookKind={null}
       isBlank={true}
       {showsPreviews}
       isShown={true}
