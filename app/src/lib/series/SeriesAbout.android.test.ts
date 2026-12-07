@@ -4,6 +4,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { wordsBoxOf } from "../../../tests/components/words-box";
+
 import type {
   Platform,
   SeriesDetailSources,
@@ -171,20 +173,6 @@ test("keeps an iPhone's tags 22px chips", async () => {
   expect(tag.height).toBe(22);
 });
 
-function textBoxOf(element: Element): DOMRect {
-  const words = [...element.childNodes].find(
-    (node) =>
-      node.nodeType === Node.TEXT_NODE &&
-      (node.textContent ?? "").trim() !== "",
-  );
-  if (words === undefined) {
-    throw new Error("the element drew no words");
-  }
-  const range = document.createRange();
-  range.selectNodeContents(words);
-  return range.getBoundingClientRect();
-}
-
 test("puts an Android phone's chevron 8px after More, as a text button's gap", async () => {
   await summaryOn("android");
   const more = page.getByRole("button", { name: "More" }).element();
@@ -194,8 +182,26 @@ test("puts an Android phone's chevron 8px after More, as a text button's gap", a
   }
 
   expect(
-    Math.round(chevron.getBoundingClientRect().left - textBoxOf(more).right),
+    Math.round(chevron.getBoundingClientRect().left - wordsBoxOf(more).right),
   ).toBe(8);
+});
+
+test("draws an Android phone's tag outline inside the chip, 16px either side of its name", async () => {
+  await summaryOn("android");
+  const chip = page
+    .getByRole("link", { name: "Seinen" })
+    .element().firstElementChild;
+  if (chip === null) {
+    throw new Error("the tag drew no chip");
+  }
+  const box = chip.getBoundingClientRect();
+  const words = wordsBoxOf(chip);
+
+  expect([
+    Math.round(words.left - box.left),
+    Math.round(box.right - words.right),
+  ]).toEqual([16, 16]);
+  expect(getComputedStyle(chip).boxShadow).toContain("rgb(115, 125, 117)");
 });
 
 async function tagRowGapsOn(platform: Platform) {

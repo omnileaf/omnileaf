@@ -160,3 +160,12 @@ test("puts a chosen chip's check 8px in and its name 34px in on an Android phone
     end: 16,
   });
 });
+
+test("draws an unchosen chip's outline inside it, 16px either side of its name, on an Android phone", async () => {
+  const insets = await androidChipInsets([]);
+
+  expect(insets).toEqual({ check: undefined, words: 16, end: 16 });
+  expect(getComputedStyle(chip()).boxShadow).toContain(
+    resolvedColour("--native-color-button-outline-edge", "color"),
+  );
+});

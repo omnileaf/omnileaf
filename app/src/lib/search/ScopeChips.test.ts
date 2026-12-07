@@ -5,6 +5,7 @@ import { render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
+import { wordsBoxOf } from "../../../tests/components/words-box";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -87,14 +88,25 @@ test("keeps the scopes on one line that scrolls sideways when they do not fit on
   expect(group.scrollWidth).toBeGreaterThan(group.clientWidth);
 });
 
-test("keeps the bordered wrapping scopes on an iPad and an Android phone", async () => {
+test("keeps the bordered wrapping scopes on an iPad", async () => {
   await scopeChipsOn("ios", TABLET);
-  const onIpad = getComputedStyle(chip("Everything")).borderTopWidth;
-  document.body.replaceChildren();
-  await scopeChipsOn("android", PHONE);
-  const onAndroid = getComputedStyle(chip("Everything")).borderTopWidth;
 
-  expect([onIpad, onAndroid]).toEqual(["1px", "1px"]);
+  expect(getComputedStyle(chip("Everything")).borderTopWidth).toBe("1px");
+});
+
+test("draws an Android phone's scope outline inside the chip, 16px either side of its name", async () => {
+  await scopeChipsOn("android", PHONE);
+  const idle = chip("Everything");
+  const box = idle.getBoundingClientRect();
+  const words = wordsBoxOf(idle);
+
+  expect([
+    Math.round(words.left - box.left),
+    Math.round(box.right - words.right),
+  ]).toEqual([16, 16]);
+  expect(getComputedStyle(idle).boxShadow).toContain(
+    resolvedColour("--native-color-button-outline-edge", "color"),
+  );
 });
 
 test("scrolls the chosen scope into view at the largest text on a 360 point iPhone, and again as it changes", async () => {
