@@ -35,7 +35,6 @@
     WINDOWS_MUTED_INK,
   } from "./windows-reader-bar.ts";
 
-
   let {
     pages,
     shown,
