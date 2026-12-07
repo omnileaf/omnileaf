@@ -2931,7 +2931,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
