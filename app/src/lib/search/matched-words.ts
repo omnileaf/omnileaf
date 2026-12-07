@@ -17,7 +17,7 @@ function foldEachLetter(text: string): FoldedText {
   let offset = 0;
   for (const letter of text) {
     const lower = letter.toLowerCase();
-    letters.push([...lower].length === 1 ? lower : letter);
+    letters.push(Array.from(lower).length === 1 ? lower : letter);
     offsets.push(offset);
     offset += letter.length;
   }
@@ -26,7 +26,7 @@ function foldEachLetter(text: string): FoldedText {
 }
 
 function isShort(text: string): boolean {
-  return [...text].length < SHORTEST_ALONE;
+  return Array.from(text).length < SHORTEST_ALONE;
 }
 
 function searchedPhrases(typed: string): string[] {
