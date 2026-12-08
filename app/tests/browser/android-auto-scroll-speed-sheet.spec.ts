@@ -9,6 +9,7 @@ import {
 } from "./auto-scroll.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   test,
@@ -18,6 +19,7 @@ import { openLongStrip, tallStripBackend } from "./reader-book.ts";
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const FEW_SECONDS_MS = 2000;
 const FIRST_FRAMES_MS = 100;
+const USE_DEFAULT_GAP = 20;
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
@@ -69,6 +71,30 @@ test.describe(
       await expect(
         bar(page).getByText("4 screens a minute", { exact: true }),
       ).toBeVisible();
+    });
+
+    test("sets Use the default a row's padding apart from the speed's helper, 20px under it", async ({
+      page,
+    }) => {
+      await startAutoScrollAtASetSpeed(page);
+
+      await readout(page, 3).click();
+      const sheet = speedSheet(page);
+      const helper = sheet.getByText(/^Saved for/);
+      const useDefault = sheet.getByRole("button", {
+        name: "Use the default (3)",
+      });
+      await expect(useDefault).toBeVisible();
+
+      await expect
+        .poll(async () => {
+          const [helperBox, buttonBox] = await Promise.all([
+            boxOf(helper),
+            boxOf(useDefault),
+          ]);
+          return Math.round(buttonBox.y - (helperBox.y + helperBox.height));
+        })
+        .toBe(USE_DEFAULT_GAP);
     });
 
     test("pauses while the sheet is open, picks up after Back and still tucks the toolbar away after a tap", async ({
