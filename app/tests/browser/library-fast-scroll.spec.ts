@@ -41,6 +41,33 @@ const WHEEL_Y = 500;
 const WHEEL_DOWN = 600;
 const ANDROID_REST_MS = 1500;
 const CLOCK_STEP_MS = 100;
+const MOST_CLOCK_STEPS = 40;
+const PAUSED_AFTER_MS = 1000;
+const SETTLE_POLL_MS = 100;
+
+async function pauseTheClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt(
+    (await page.evaluate(() => Date.now())) + PAUSED_AFTER_MS,
+  );
+}
+
+async function untilTheListRests(page: Page): Promise<void> {
+  let last = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const now = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollTop);
+        const isResting = now === last;
+        last = now;
+        return isResting;
+      },
+      { intervals: [SETTLE_POLL_MS] },
+    )
+    .toBe(true);
+}
 
 async function scrollByWheel(page: Page): Promise<void> {
   await page.mouse.move(WHEEL_X, WHEEL_Y);
@@ -49,6 +76,7 @@ async function scrollByWheel(page: Page): Promise<void> {
 
 async function showThumb(page: Page): Promise<void> {
   await expect(handle(page)).toBeAttached();
+  await pauseTheClock(page);
   await scrollByWheel(page);
   await expect(handle(page)).toBeVisible();
 }
@@ -134,17 +162,24 @@ test.describe(
     test("draws no thumb until a person scrolls the library, then lets it go once the library rests", async ({
       page,
     }) => {
-      await page.clock.install();
       await page.goto("/");
       await expect(handle(page)).toBeAttached();
       await expect(handle(page)).toBeHidden();
+      await pauseTheClock(page);
 
       await scrollByWheel(page);
+      await untilTheListRests(page);
       await expect(handle(page)).toBeVisible();
-      for (let waited = 0; waited < ANDROID_REST_MS; waited += CLOCK_STEP_MS) {
+      let waited = 0;
+      while (
+        (await handle(page).isVisible()) &&
+        waited < CLOCK_STEP_MS * MOST_CLOCK_STEPS
+      ) {
         await page.clock.runFor(CLOCK_STEP_MS);
+        waited += CLOCK_STEP_MS;
       }
 
+      expect(waited).toBeGreaterThanOrEqual(ANDROID_REST_MS);
       await expect(handle(page)).toBeHidden();
     });
 
@@ -204,6 +239,7 @@ async function holdAtTheEnd(page: Page): Promise<void> {
   const box = await boxOf(handle(page));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
+  await page.clock.resume();
   await page.mouse.move(
     box.x + box.width / 2,
     (page.viewportSize()?.height ?? 800) - 1,
