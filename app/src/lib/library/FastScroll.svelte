@@ -202,8 +202,12 @@
     restAfterwards();
   }
 
-  function noteKey(event: KeyboardEvent): void {
-    if (!event.defaultPrevented && SCROLL_KEYS.has(event.key)) {
+  function noteKey(event: Event): void {
+    if (
+      event instanceof KeyboardEvent &&
+      !event.defaultPrevented &&
+      SCROLL_KEYS.has(event.key)
+    ) {
       noteMovingInput();
     }
   }
