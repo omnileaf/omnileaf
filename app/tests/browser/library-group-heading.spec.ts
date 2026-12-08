@@ -12,7 +12,7 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 const LIBRARY = sampleSeries(6);
 const GROUP_HEAD_GAP = 16;
 const GROUP_GAP = 40;
-const TITLE_TO_FIRST_GROUP = 32;
+const TITLE_TO_FIRST_GROUP = 24;
 const CHEVRON_END_GAP = 4;
 const FOLDER = {
   id: "comics-folder",
@@ -134,6 +134,20 @@ test.describe(
       const countBox = await boxOf(count);
       expect(countBox.y).toBeCloseTo(headingBox.y + headingBox.height, 0);
       expect(countBox.x).toBeCloseTo(headingBox.x, 0);
+    });
+
+    test("starts the first group's heading 8px into its section and each later one 16px in", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const inset = async (name: string) => {
+        const section = page.getByRole("region", { name });
+        const heading = await boxOf(section.getByRole("heading", { level: 2 }));
+        return heading.y - (await boxOf(section)).y;
+      };
+
+      expect(await inset("Author A")).toBeCloseTo(8, 0);
+      expect(await inset("No creator in the files")).toBeCloseTo(16, 0);
     });
 
     test("opens the writer's page from a chevron link 4px from the edge", async ({
