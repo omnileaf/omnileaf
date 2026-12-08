@@ -114,6 +114,21 @@ test.describe(
       await page.mouse.up();
     });
 
+    test("draws no thumb until the library scrolls, then shows it while it moves", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(handle(page)).toBeVisible();
+      const thumb = handle(page).locator("span");
+
+      await expect(thumb).toHaveCSS("opacity", "0");
+      await page.mouse.move(195, 500);
+      await page.mouse.wheel(0, 600);
+
+      await expect(thumb).toHaveCSS("opacity", "1");
+      await expect(thumb).toHaveCSS("opacity", "0", { timeout: 5_000 });
+    });
+
     test("shows the letter in a 64px accent bubble with a square corner at its foot, lifted above the thumb", async ({
       page,
     }) => {

@@ -9,6 +9,8 @@
   const EDGE_GAP_PX = 2;
   const MOST_OF_THE_SCREEN_ABOVE_THE_TRACK = 0.4;
   const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
+  /** Android's fast scroller lets its thumb go this long after the list comes to rest. */
+  const RESTS_AFTER_MS = 1500;
 
   interface Frame {
     readonly top: number;
@@ -32,6 +34,8 @@
   let isLong = $state(false);
   let grabbedAt = $state<number | undefined>();
   let letter = $state<string | undefined>();
+  let isScrolling = $state(false);
+  let resting: ReturnType<typeof setTimeout> | undefined;
   const handleTop = $derived(
     frame === undefined
       ? 0
@@ -131,6 +135,14 @@
     };
   }
 
+  function wake(): void {
+    isScrolling = true;
+    clearTimeout(resting);
+    resting = setTimeout(() => {
+      isScrolling = false;
+    }, RESTS_AFTER_MS);
+  }
+
   function grab(event: PointerEvent): void {
     if (event.button !== 0 || handle === null) {
       return;
@@ -161,6 +173,7 @@
   function drop(): void {
     grabbedAt = undefined;
     letter = undefined;
+    wake();
   }
 
   onMount(() => {
@@ -171,6 +184,7 @@
     follow();
     const target = scroller === document.scrollingElement ? document : scroller;
     target.addEventListener("scroll", follow, { passive: true });
+    target.addEventListener("scroll", wake, { passive: true });
     window.addEventListener("resize", follow, { passive: true });
     const stopFollowingMoves = MOVES_ENDING.map((ending) =>
       on(
@@ -193,6 +207,8 @@
       stopFollowingPlacement();
       stopFollowingLength?.();
       target.removeEventListener("scroll", follow);
+      target.removeEventListener("scroll", wake);
+      clearTimeout(resting);
       window.removeEventListener("resize", follow);
       for (const stop of stopFollowingMoves) {
         stop();
@@ -217,10 +233,11 @@
   >
     <span
       class={[
-        "rounded-full bg-native-fast-scroll-thumb block-native-fast-scroll-thumb-length",
+        "rounded-full bg-native-fast-scroll-thumb block-native-fast-scroll-thumb-length android:max-medium:transition-opacity android:max-medium:duration-fade android:max-medium:ease-out",
         grabbedAt === undefined
           ? "inline-native-fast-scroll-thumb"
           : "inline-native-fast-scroll-thumb-grabbed",
+        !isScrolling && grabbedAt === undefined && "android:max-medium:opacity-0",
       ]}
     ></span>
   </div>

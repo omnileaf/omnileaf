@@ -1,8 +1,12 @@
 import { tick } from "svelte";
-import { expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import FastScroll from "./FastScroll.svelte";
 
@@ -11,6 +15,10 @@ const SCREENS_OF_CONTENT = 10;
 const HANDLE_GAP_PX = 2;
 const MOVES_IN_ONE_FRAME = [4, 8, 12, 16];
 const AWAY_AND_BACK = ["translateY(24px)", "none"];
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const ANDROID_REST_MS = 1500;
+const SETTLED_MS = ANDROID_REST_MS + 1500;
 
 function screenDrawnMoving(): HTMLDivElement {
   const screen = document.createElement("div");
@@ -168,4 +176,122 @@ test("offers its handle once the covers under it are measured, a frame after the
   covers.style.blockSize = `${String(SCREEN_HEIGHT * SCREENS_OF_CONTENT)}px`;
 
   await expect.poll(() => handleIn(screen)).not.toBeNull();
+});
+
+function scrollingScreen(): HTMLDivElement {
+  const screen = document.createElement("div");
+  screen.style.cssText = `block-size: ${String(SCREEN_HEIGHT)}px; overflow-y: auto`;
+  const content = document.createElement("div");
+  content.style.blockSize = `${String(SCREEN_HEIGHT * SCREENS_OF_CONTENT)}px`;
+  screen.append(content);
+  document.body.append(screen);
+  onTestFinished(() => {
+    screen.remove();
+  });
+  return screen;
+}
+
+async function thumbOn(
+  platform: Platform,
+  size: { readonly width: number; readonly height: number },
+): Promise<{ screen: HTMLDivElement; handle: Element; thumb: Element }> {
+  await page.viewport(size.width, size.height);
+  followCorePlatform(platform);
+  const screen = scrollingScreen();
+  await render(
+    FastScroll,
+    { total: 100, letterAt: () => "A" },
+    { baseElement: screen },
+  );
+  const handle = await shownHandleIn(screen);
+  const thumb = handle.querySelector("span");
+  if (thumb === null) {
+    throw new Error("no fast-scroll thumb");
+  }
+  return { screen, handle, thumb };
+}
+
+function drawnOpacity(thumb: Element): number {
+  return Number(getComputedStyle(thumb).opacity);
+}
+
+function pressAt(handle: Element, type: "pointerdown" | "pointerup"): void {
+  const box = handle.getBoundingClientRect();
+  handle.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      button: 0,
+      pointerId: 1,
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+    }),
+  );
+}
+
+describe("on an Android phone", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+  });
+
+  test("draws no thumb before the list is scrolled", async () => {
+    const { thumb } = await thumbOn("android", PHONE);
+
+    expect(drawnOpacity(thumb)).toBe(0);
+  });
+
+  test("shows the thumb while the list scrolls, then lets it go once the list rests", async () => {
+    const { screen, thumb } = await thumbOn("android", PHONE);
+
+    screen.scrollTop = SCREEN_HEIGHT;
+
+    await expect.poll(() => drawnOpacity(thumb)).toBe(1);
+    await expect
+      .poll(() => drawnOpacity(thumb), { timeout: SETTLED_MS })
+      .toBe(0);
+  });
+
+  test("keeps the thumb shown while it is held, however long", async () => {
+    const { handle, thumb } = await thumbOn("android", PHONE);
+
+    pressAt(handle, "pointerdown");
+    await expect.poll(() => drawnOpacity(thumb)).toBe(1);
+    await new Promise((later) => setTimeout(later, SETTLED_MS));
+
+    expect(drawnOpacity(thumb)).toBe(1);
+    pressAt(handle, "pointerup");
+  });
+
+  test("hands the unseen thumb to a drag that starts on it at the edge", async () => {
+    const { handle, thumb } = await thumbOn("android", PHONE);
+    const box = handle.getBoundingClientRect();
+
+    expect(
+      document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      ),
+    ).toBe(handle);
+    pressAt(handle, "pointerdown");
+
+    await expect.poll(() => drawnOpacity(thumb)).toBe(1);
+    pressAt(handle, "pointerup");
+  });
+});
+
+describe("elsewhere", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+  });
+
+  for (const [platform, size, where] of [
+    ["android", TABLET, "an Android tablet"],
+    ["ios", PHONE, "an iPhone"],
+    ["windows", TABLET, "a desktop"],
+  ] as const) {
+    test(`draws the thumb at rest on ${where}`, async () => {
+      const { thumb } = await thumbOn(platform, size);
+
+      expect(drawnOpacity(thumb)).toBe(1);
+    });
+  }
 });
