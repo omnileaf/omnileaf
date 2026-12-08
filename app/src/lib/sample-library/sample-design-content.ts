@@ -2,21 +2,74 @@ import type { SampleContent, TroubledFolders } from "./sample-content.ts";
 import {
   NOT_STARTED,
   READ,
+  type SampleFile,
   type SampleSeries,
   book,
   sampleLibrary,
+  volumes,
 } from "./sample-library.ts";
-import { TROUBLED_FOLDERS } from "./sample-states.ts";
+import { SAMPLE_FILE_CONTENT, TROUBLED_FOLDERS } from "./sample-states.ts";
 
-const LISTED_SERIES: ReadonlySet<number> = new Set([
-  1, 4, 2, 19, 3, 5, 6, 8, 9, 10, 11, 12, 7,
-]);
-const ADULT_SERIES = new Set([7]);
+const SHELF_ORDER = [1, 4, 2, 7, 3, 5, 6, 8, 9, 10, 11, 12] as const;
+const ADULT_SERIES = new Set([7, 8]);
 const CHAPTERS_OF_SERIES_03 = 22;
 const PAGES_OF_A_SERIES_03_CHAPTER = 40;
 const ISSUES_OF_SERIES_06 = 9;
 const PAGES_OF_AN_ISSUE = 24;
 const PAGES_OF_A_SERIES_07_VOLUME = 180;
+const PAGES_OF_A_ONE_SHOT = 96;
+const SIXTH_BOOK_OF_SERIES_04 = 5;
+const UNSUPPORTED_FILE_NAME = "Extras.cbr";
+
+const LANGUAGES: ReadonlyMap<number, string | null> = new Map([
+  [1, "ja"],
+  [2, "en"],
+  [3, "ja"],
+  [4, "ja"],
+  [5, null],
+  [6, "en"],
+  [7, "fr"],
+  [8, "ja"],
+  [9, "en"],
+  [10, "de"],
+  [11, "ja"],
+  [12, "en"],
+]);
+
+const TAGS: ReadonlyMap<number, readonly string[]> = new Map([
+  [1, ["Romance"]],
+  [2, ["Mystery", "Humour"]],
+  [3, ["Sports", "School"]],
+  [5, ["Historical"]],
+  [6, ["Slice of life", "Sea"]],
+  [7, ["Sea", "Seinen", "Mystery"]],
+  [8, ["Fantasy", "Adventure"]],
+  [9, ["Horror"]],
+  [10, ["Science fiction"]],
+]);
+
+const MISSING_FOLDER_SERIES = new Set([2, 7]);
+
+const LINKED_FOLDERS = [
+  {
+    id: "5a4d1e00-0000-4000-8002-000000000010",
+    name: "Manga",
+    location: "SD card › Manga",
+    series: new Set([1, 3, 8, 11, 12]),
+  },
+  {
+    id: "5a4d1e00-0000-4000-8002-000000000011",
+    name: "Comics",
+    location: "Internal storage › Comics",
+    series: new Set([2, 4, 6, 7, 9]),
+  },
+  {
+    id: "5a4d1e00-0000-4000-8002-000000000012",
+    name: "Books",
+    location: "Internal storage › Books",
+    series: new Set([5, 10]),
+  },
+] as const;
 
 const withBooks = (
   series: SampleSeries,
@@ -25,6 +78,7 @@ const withBooks = (
 
 const REWRITTEN: ReadonlyMap<number, (series: SampleSeries) => SampleSeries> =
   new Map([
+    [1, (series) => withBooks(series, volumes(3, 0))],
     [
       3,
       (series) =>
@@ -38,6 +92,11 @@ const REWRITTEN: ReadonlyMap<number, (series: SampleSeries) => SampleSeries> =
             ),
           ),
         ),
+    ],
+    [
+      5,
+      (series) =>
+        withBooks(series, [book(series.title, PAGES_OF_A_ONE_SHOT, READ)]),
     ],
     [
       6,
@@ -66,7 +125,7 @@ const REWRITTEN: ReadonlyMap<number, (series: SampleSeries) => SampleSeries> =
             state: "started",
             page: 41,
           }),
-          book("Volume 3", PAGES_OF_A_SERIES_07_VOLUME),
+          book("Volume 3", PAGES_OF_A_SERIES_07_VOLUME, READ),
         ]),
     ],
     [
@@ -77,7 +136,30 @@ const REWRITTEN: ReadonlyMap<number, (series: SampleSeries) => SampleSeries> =
           book("Book 2", 300),
         ]),
     ],
+    [11, (series) => withBooks(series, volumes(6, 0))],
   ]);
+
+function named(series: SampleSeries, sixthVolume: SampleFile): SampleSeries {
+  const rewritten = REWRITTEN.get(series.number)?.(series) ?? series;
+  const tags = TAGS.get(series.number);
+  const language = LANGUAGES.get(series.number);
+  const unsupported =
+    series.number === 4 && sixthVolume === "unsupported"
+      ? {
+          books: rewritten.books.map((one, index) =>
+            index === SIXTH_BOOK_OF_SERIES_04
+              ? { ...one, title: UNSUPPORTED_FILE_NAME }
+              : one,
+          ),
+        }
+      : {};
+  return {
+    ...rewritten,
+    ...unsupported,
+    ...(tags === undefined ? {} : { tags }),
+    ...(language === undefined ? {} : { language }),
+  };
+}
 
 const TROUBLED: TroubledFolders = {
   empty: {
@@ -92,14 +174,17 @@ const TROUBLED: TroubledFolders = {
   },
 };
 
-/** The content the Android phone designs draw: twelve listed series, Series 07 an 18+ series left out of the library, and the reads, categories and folders the designs name. */
+/** The content the Android phone designs draw: twelve series with the reads, languages, categories, tags and three folders the designs name, and Series 07 and 08 as the 18+ series. */
 export const DESIGN_CONTENT: SampleContent = {
-  shelf: (sixthVolume) =>
-    sampleLibrary(sixthVolume)
-      .filter(({ number }) => LISTED_SERIES.has(number))
-      .map((series) => REWRITTEN.get(series.number)?.(series) ?? series),
+  shelf: (sixthVolume) => {
+    const library = sampleLibrary(sixthVolume);
+    return SHELF_ORDER.flatMap((number) => {
+      const found = library.find((series) => series.number === number);
+      return found === undefined ? [] : [named(found, sixthVolume)];
+    });
+  },
   adultSeries: ADULT_SERIES,
-  adultTreatment: "hide",
+  adultTreatment: "show",
   categories: new Map([
     ["reading", new Set([4, 6, 7])],
     ["manga", new Set([1, 3, 8, 11])],
@@ -118,4 +203,8 @@ export const DESIGN_CONTENT: SampleContent = {
   homeLocations: { android: "Internal storage › Documents › Omnileaf" },
   troubledFolders: TROUBLED,
   recentSearches: ["harbour gate", "unread manga", "Author A"],
+  linkedFolders: LINKED_FOLDERS,
+  missingFolderSeries: MISSING_FOLDER_SERIES,
+  file: SAMPLE_FILE_CONTENT,
+  reportLog: null,
 };

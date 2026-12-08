@@ -64,6 +64,7 @@ import {
   CONTENT_KINDS,
   type ContentKind,
   type HistoryPlace,
+  type LinkedFolder,
   type SampleContent,
   contentFor,
 } from "./sample-content.ts";
@@ -379,7 +380,9 @@ function shelfFor(
   const shelf = content.shelf(scenario.sixthVolume);
   const found =
     scenario.search === "harbour" ? withHarbourSearch(shelf) : shelf;
-  return scenario.details === "file" ? withFileDetails(found) : found;
+  return scenario.details === "file"
+    ? withFileDetails(found, content.file)
+    : found;
 }
 
 function libraryFor(
@@ -486,7 +489,9 @@ function holdsFormats(
 }
 
 function languageOf(series: SampleSeries): string | null {
-  return SAMPLE_LANGUAGES[series.number % SAMPLE_LANGUAGES.length] ?? null;
+  return series.language !== undefined
+    ? series.language
+    : (SAMPLE_LANGUAGES[series.number % SAMPLE_LANGUAGES.length] ?? null);
 }
 
 function languageNamed(series: SampleSeries): SourcedLanguage | null {
@@ -495,7 +500,7 @@ function languageNamed(series: SampleSeries): SourcedLanguage | null {
 }
 
 function yearOf(series: SampleSeries): number {
-  return SAMPLE_FIRST_YEAR + series.number;
+  return series.year ?? SAMPLE_FIRST_YEAR + series.number;
 }
 
 interface SeriesFacts {
@@ -712,6 +717,10 @@ function coverOf(series: SampleSeries): string {
   return `covers/${String(series.number)}-${String(series.art)}`;
 }
 
+function seriesCoverOf(series: SampleSeries): string | null {
+  return series.books.length === 0 ? null : coverOf(series);
+}
+
 function bookCoverOf(series: SampleSeries, number: number): string {
   return `covers/${String(series.number)}-${String(series.art)}-${String(number)}`;
 }
@@ -815,6 +824,23 @@ export function sampleBackend(
 ): FakeBackend {
   const content = contentFor(scenario.content);
   const library: SampleSeries[] = libraryFor(scenario, content);
+  const missingSeries = content.missingFolderSeries ?? MISSING_FOLDER_SERIES;
+  const linkedFolders: readonly LinkedFolder[] =
+    content.linkedFolders.length > 0
+      ? content.linkedFolders
+      : [
+          {
+            id: LIBRARY_FOLDER_ID,
+            name: content.libraryFolder.name,
+            location: content.libraryFolder.location,
+            series: new Set(),
+          },
+        ];
+  const hasOwnFolders = content.linkedFolders.length > 0;
+  const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
+    hasOwnFolders
+      ? linkedFolders.find((folder) => folder.series.has(series.number))
+      : undefined;
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
     sort: { by: "dateAdded", direction: "descending" },
@@ -905,7 +931,7 @@ export function sampleBackend(
   const fileDetails = (() => {
     const shown = library.find(({ number }) => number === FILE_SERIES_NUMBER);
     return scenario.details === "file" && shown !== undefined
-      ? fileDetailsFor(shown)
+      ? fileDetailsFor(shown, content.file)
       : undefined;
   })();
   if (fileDetails !== undefined) {
@@ -1110,7 +1136,9 @@ export function sampleBackend(
 
   function everyCategory(): { readonly id: string; readonly name: string }[] {
     return [
-      ...SAMPLE_CATEGORIES.map(({ id, name }) => ({ id, name })),
+      ...SAMPLE_CATEGORIES.filter(
+        ({ id }) => content.categories.size === 0 || content.categories.has(id),
+      ).map(({ id, name }) => ({ id, name })),
       ...categoriesCreated,
     ]
       .filter(({ id }) => !categoriesDeleted.has(id))
@@ -1210,10 +1238,10 @@ export function sampleBackend(
   const isOutOfReach = (series: SampleSeries): boolean =>
     (!missingFolder.isFound &&
       !missingFolder.isShownAnyway &&
-      MISSING_FOLDER_SERIES.has(series.number)) ||
+      missingSeries.has(series.number)) ||
     (isEmptied(series) && !emptiedFolder.isShownAnyway);
   const isConnected = (series: SampleSeries): boolean =>
-    (missingFolder.isFound || !MISSING_FOLDER_SERIES.has(series.number)) &&
+    (missingFolder.isFound || !missingSeries.has(series.number)) &&
     !isEmptied(series);
   const connectionOf = (series: SampleSeries): SeriesConnection =>
     isConnected(series) || booksOf(series).length === 0
@@ -1263,7 +1291,7 @@ export function sampleBackend(
     return {
       folder: missingFolderOf(kind),
       problem: MISSING_FOLDERS[kind].problem,
-      hiddenSeries: MISSING_FOLDER_SERIES.size,
+      hiddenSeries: missingSeries.size,
       isShownAnyway: missingFolder.isShownAnyway,
     };
   }
@@ -1348,7 +1376,7 @@ export function sampleBackend(
         series.books.map((book) => numberingOf(book.title)),
       ),
       unreadCount: unreadCountOf(series),
-      cover: coverOf(series),
+      cover: seriesCoverOf(series),
       language: languageOf(series),
       hasDownloads: SERIES_WITH_DOWNLOADS.has(series.number),
       isConnected: isConnected(series),
@@ -1379,7 +1407,18 @@ export function sampleBackend(
     );
   }
 
+  function holdsInFolder(folder: string, series: SampleSeries): boolean {
+    return hasOwnFolders
+      ? folderOf(series)?.id === folder
+      : folder === LIBRARY_FOLDER_ID;
+  }
+
   function seriesInGroup(group: string): SampleSeries[] {
+    if (hasOwnFolders) {
+      return shownLibrary().filter(
+        (series) => !isOutOfReach(series) && holdsInFolder(group, series),
+      );
+    }
     const isInWriterGroup = (series: SampleSeries): boolean =>
       WRITER_GROUP_SERIES.has(series.number);
     return shownLibrary().filter(
@@ -1919,13 +1958,13 @@ export function sampleBackend(
         ...(library.length === 0
           ? []
           : [
-              {
-                id: LIBRARY_FOLDER_ID,
+              ...linkedFolders.map(({ id, name, location }) => ({
+                id,
                 kind: "linked" as const,
-                name: content.libraryFolder.name,
-                location: content.libraryFolder.location,
+                name,
+                location,
                 isAvailable: true,
-              },
+              })),
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
@@ -2493,26 +2532,40 @@ export function sampleBackend(
     folderSeries: async (folder, after, chosen) => {
       await libraryReady();
       const page = pageOf(
-        folder === LIBRARY_FOLDER_ID ? sorted(chosen) : [],
+        sorted(chosen).filter((series) => holdsInFolder(folder, series)),
         after,
       );
       return { series: page.items.map(wireSeries), next: page.next };
     },
     folderSeriesCount: async (folder, filter) => {
       await libraryReady();
-      return folder === LIBRARY_FOLDER_ID
-        ? library.filter((series) => passes(series, filter, facts)).length
-        : 0;
+      return library.filter(
+        (series) =>
+          holdsInFolder(folder, series) && passes(series, filter, facts),
+      ).length;
     },
     folderGroups: async (after) => {
       await libraryReady();
-      const groups = FOLDER_GROUPS.map(({ id, path }) => ({
-        id,
-        folder: LIBRARY_FOLDER_ID,
-        folderName: content.libraryFolder.name,
-        path: [...path],
-        seriesCount: seriesInGroup(id).length,
-      })).filter(({ seriesCount }) => seriesCount > 0);
+      const groups = (
+        hasOwnFolders
+          ? linkedFolders.map(({ id, name }) => ({
+              id,
+              folder: id,
+              folderName: name,
+              path: [],
+            }))
+          : FOLDER_GROUPS.map(({ id, path }) => ({
+              id,
+              folder: LIBRARY_FOLDER_ID,
+              folderName: content.libraryFolder.name,
+              path: [...path],
+            }))
+      )
+        .map((group) => ({
+          ...group,
+          seriesCount: seriesInGroup(group.id).length,
+        }))
+        .filter(({ seriesCount }) => seriesCount > 0);
       const page = pageOf(groups, after);
       return { groups: page.items, next: page.next };
     },
@@ -2568,10 +2621,12 @@ export function sampleBackend(
     },
     folderSeriesCounts: async (folders, filter) => {
       await libraryReady();
-      return folders.map((folder) =>
-        folder === LIBRARY_FOLDER_ID
-          ? library.filter((series) => passes(series, filter, facts)).length
-          : 0,
+      return folders.map(
+        (folder) =>
+          library.filter(
+            (series) =>
+              holdsInFolder(folder, series) && passes(series, filter, facts),
+          ).length,
       );
     },
     writerlessSeries: async (after, chosen) => {
@@ -2688,8 +2743,8 @@ export function sampleBackend(
         bookmarkCount: booksOf(series).filter((book) => book.isBookmarked)
           .length,
         connection: connectionOf(series),
-        cover: coverOf(series),
-        folder: content.libraryFolder.name,
+        cover: seriesCoverOf(series),
+        folder: folderOf(series)?.name ?? content.libraryFolder.name,
         folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
@@ -3155,10 +3210,9 @@ export function sampleBackend(
         library.filter((series) => {
           const folder = isEmptied(series)
             ? content.troubledFolders.empty.id
-            : scenario.missing !== "none" &&
-                MISSING_FOLDER_SERIES.has(series.number)
+            : scenario.missing !== "none" && missingSeries.has(series.number)
               ? MISSING_FOLDER_ID
-              : LIBRARY_FOLDER_ID;
+              : (folderOf(series)?.id ?? LIBRARY_FOLDER_ID);
           return folder === id && !isHiddenAdult(series);
         }),
       ),
@@ -3256,7 +3310,7 @@ export function sampleBackend(
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
       system: SAMPLE_SYSTEMS[scenario.platform],
-      log: SAMPLE_LOG,
+      log: [...(content.reportLog ?? SAMPLE_LOG)],
     }),
     copyProblemReport: () => null,
     sendProblemReport: () => ({

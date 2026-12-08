@@ -3,13 +3,25 @@ import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 
 import { DESIGN_CONTENT } from "./sample-design-content.ts";
 import {
+  DESIGN_VARIANT_KINDS,
+  DESIGN_VARIANTS,
+} from "./sample-design-variants.ts";
+import {
   type SampleFile,
   type SampleSeries,
   sampleLibrary,
 } from "./sample-library.ts";
-import { TROUBLED_FOLDERS } from "./sample-states.ts";
+import {
+  type FileContent,
+  SAMPLE_FILE_CONTENT,
+  TROUBLED_FOLDERS,
+} from "./sample-states.ts";
 
-export const CONTENT_KINDS = ["sample", "designs"] as const;
+export const CONTENT_KINDS = [
+  "sample",
+  "designs",
+  ...DESIGN_VARIANT_KINDS,
+] as const;
 
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
@@ -32,6 +44,13 @@ export interface TroubledFolders {
   };
 }
 
+export interface LinkedFolder {
+  readonly id: string;
+  readonly name: string;
+  readonly location: string;
+  readonly series: ReadonlySet<number>;
+}
+
 export interface SampleContent {
   readonly shelf: (sixthVolume: SampleFile) => SampleSeries[];
   readonly adultSeries: ReadonlySet<number>;
@@ -42,6 +61,10 @@ export interface SampleContent {
   readonly homeLocations: Partial<Record<Platform, string>>;
   readonly troubledFolders: TroubledFolders;
   readonly recentSearches: readonly string[];
+  readonly linkedFolders: readonly LinkedFolder[];
+  readonly missingFolderSeries: ReadonlySet<number> | null;
+  readonly file: FileContent;
+  readonly reportLog: readonly string[] | null;
 }
 
 const SAMPLE_CONTENT: SampleContent = {
@@ -54,8 +77,19 @@ const SAMPLE_CONTENT: SampleContent = {
   homeLocations: {},
   troubledFolders: TROUBLED_FOLDERS,
   recentSearches: [],
+  linkedFolders: [],
+  missingFolderSeries: null,
+  file: SAMPLE_FILE_CONTENT,
+  reportLog: null,
 };
 
 export function contentFor(kind: ContentKind): SampleContent {
-  return kind === "designs" ? DESIGN_CONTENT : SAMPLE_CONTENT;
+  switch (kind) {
+    case "sample":
+      return SAMPLE_CONTENT;
+    case "designs":
+      return DESIGN_CONTENT;
+    default:
+      return DESIGN_VARIANTS[kind];
+  }
 }

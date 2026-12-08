@@ -170,3 +170,19 @@ test("counts the chapters filed in no volume, leaving out those a volume holds",
 
   expect(chapterCountOf(books)).toBe(2);
 });
+
+test("files a book titled Special and a number under the specials, counting no volume or chapter", () => {
+  const special = numberingOf("Special 2");
+
+  expect(special).toEqual({
+    kind: "special",
+    numbers: null,
+    volume: null,
+    section: "specials",
+  });
+  expect(volumeCountOf([special])).toBe(0);
+  expect(chapterCountOf([special])).toBe(0);
+  expect(sectionsOf([{ numbering: special, isRead: false }])).toEqual([
+    { section: "specials", bookCount: 1, readCount: 0 },
+  ]);
+});

@@ -1,0 +1,446 @@
+import { expect, test } from "vitest";
+
+import type { LibraryListing } from "#lib/ipc/bindings.ts";
+import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
+
+import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
+import { CONTENT_KINDS } from "./sample-content.ts";
+import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+
+const NEWEST_FIRST: LibraryListing = {
+  ...NEW_LIBRARY_LISTING,
+  sort: { by: "dateAdded", direction: "descending" },
+};
+const ALL_BOOKS = { shown: "all", direction: "ascending" } as const;
+
+function backendFor(content: string, more = "") {
+  return sampleBackend(
+    scenarioFrom(new URLSearchParams(`?content=${content}${more}`)),
+    { emit: () => undefined },
+  );
+}
+
+async function tiles(backend: FakeBackend) {
+  const found: Awaited<ReturnType<FakeBackend["librarySeries"]>>["series"] = [];
+  let after: string | null = null;
+  do {
+    const page = await backend.librarySeries(after, NEWEST_FIRST);
+    found.push(...page.series);
+    after = page.next;
+  } while (after !== null);
+  return found;
+}
+
+async function booksOf(backend: FakeBackend, series: number) {
+  const books: Awaited<ReturnType<FakeBackend["seriesBooks"]>>["books"] = [];
+  let after: string | null = null;
+  do {
+    const page = await backend.seriesBooks(
+      sampleSeriesId(series),
+      ALL_BOOKS,
+      after,
+    );
+    books.push(...page.books);
+    after = page.next;
+  } while (after !== null);
+  return books;
+}
+
+const NUMBERED = (number: number) =>
+  `Sample Series ${String(number).padStart(2, "0")}`;
+
+async function tilesApartFrom(
+  kind: string,
+  changed: readonly number[],
+): Promise<{ same: boolean; differing: string[] }> {
+  const [base, variant] = await Promise.all([
+    tiles(backendFor("designs")),
+    tiles(backendFor(kind)),
+  ]);
+  const idsChanged = new Set(changed.map(sampleSeriesId));
+  const keep = (list: typeof base) =>
+    list.filter(({ id }) => !idsChanged.has(id));
+  const differing = keep(variant)
+    .filter(
+      (tile) =>
+        JSON.stringify(tile) !==
+        JSON.stringify(base.find(({ id }) => id === tile.id)),
+    )
+    .map(({ title }) => title);
+  return {
+    same:
+      JSON.stringify(keep(variant).map(({ id }) => id)) ===
+      JSON.stringify(keep(base).map(({ id }) => id)),
+    differing,
+  };
+}
+
+test("offers the ordinary sample, the designs and the designs' named variants, and falls back to the sample for any other name", async () => {
+  expect(CONTENT_KINDS).toEqual([
+    "sample",
+    "designs",
+    "designs-chapters",
+    "designs-tabs",
+    "designs-all-read",
+    "designs-empty-series",
+    "designs-right-to-left",
+    "designs-200-chapters",
+    "designs-long-title",
+    "designs-128-series",
+    "designs-webtoon",
+    "designs-long-text",
+    "designs-edit-details",
+  ]);
+  const unknown = backendFor("designs-sideways");
+
+  expect(await unknown.librarySeriesCount(NEWEST_FIRST.filter)).toBe(21);
+});
+
+test("draws Series 04's chapters after its eight volumes in the chapters variant, and nothing else differently", async () => {
+  const backend = backendFor("designs-chapters");
+  const books = await booksOf(backend, 4);
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const [tile] = (await tiles(backend)).filter(
+    ({ title }) => title === NUMBERED(4),
+  );
+
+  expect(books).toHaveLength(14);
+  expect(books.slice(0, 8).map(({ title }) => title)).toEqual(
+    Array.from({ length: 8 }, (_, index) => `Volume ${String(index + 1)}`),
+  );
+  expect(books.slice(8).map(({ title }) => title)).toEqual(
+    [97, 98, 99, 100, 101, 102].map((number) => `Chapter ${String(number)}`),
+  );
+  expect(tile?.volumeCount).toBe(8);
+  expect(tile?.chapterCount).toBe(6);
+  expect(overview.sections.map(({ section }) => section)).toEqual([
+    "volumes",
+    "chapters",
+  ]);
+  expect(await tilesApartFrom("designs-chapters", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("draws Series 04 under tabs in the tabs variant: twelve volumes, six chapters and two specials", async () => {
+  const backend = backendFor("designs-tabs");
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const books = await booksOf(backend, 4);
+  const [tile] = (await tiles(backend)).filter(
+    ({ title }) => title === NUMBERED(4),
+  );
+
+  expect(overview.sections).toEqual([
+    { section: "volumes", bookCount: 19, readCount: 11 },
+    { section: "chapters", bookCount: 6, readCount: 2 },
+    { section: "specials", bookCount: 2, readCount: 0 },
+  ]);
+  expect(overview.volumesRead).toEqual({ volumes: 12, read: 9 });
+  expect(tile?.volumeCount).toBe(12);
+  expect(tile?.chapterCount).toBe(6);
+  expect(overview.year).toBe(2019);
+  expect(overview.folder).toBe("Comics");
+  expect(books.map(({ title }) => title).slice(2, 4)).toEqual([
+    "Volume 3 · Chapter 17",
+    "Volume 3 · Chapter 18",
+  ]);
+  const started = books.filter(({ reading }) => reading.state === "started");
+  expect(
+    started.map(({ title, reading }) => [
+      title,
+      reading.state === "started" ? reading.page : 0,
+    ]),
+  ).toEqual([
+    ["Volume 3 · Chapter 19", 6],
+    ["Volume 10", 42],
+    ["Chapter 99", 9],
+  ]);
+  expect(books.filter(({ isNew }) => isNew).map(({ title }) => title)).toEqual([
+    "Volume 12",
+    "Chapter 101",
+    "Chapter 102",
+  ]);
+  expect(await tilesApartFrom("designs-tabs", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("reads every book of Series 04, two of them bookmarked, in the all-read variant", async () => {
+  const backend = backendFor("designs-all-read");
+  const books = await booksOf(backend, 4);
+
+  expect(books).toHaveLength(8);
+  expect(books.every(({ reading }) => reading.state === "read")).toBe(true);
+  expect(books.filter(({ isBookmarked }) => isBookmarked)).toHaveLength(2);
+  expect((await backend.seriesOverview(sampleSeriesId(4))).upNext).toBeNull();
+  expect(await tilesApartFrom("designs-all-read", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("leaves Series 04 with no books and no cover in the empty-series variant", async () => {
+  const backend = backendFor("designs-empty-series");
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const [tile] = (await tiles(backend)).filter(
+    ({ title }) => title === NUMBERED(4),
+  );
+
+  expect(await booksOf(backend, 4)).toEqual([]);
+  expect(overview.cover).toBeNull();
+  expect(overview.bookCount).toBe(0);
+  expect(overview.folder).toBe("Comics");
+  expect(tile?.cover).toBeNull();
+  expect(tile?.bookCount).toBe(0);
+  expect(await tilesApartFrom("designs-empty-series", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("opens Volume 3 of Series 04 from right to left in the right-to-left variant", async () => {
+  const backend = backendFor("designs-right-to-left");
+  const [, , third] = await booksOf(backend, 4);
+  const baseThird = (await booksOf(backendFor("designs"), 4))[2];
+
+  expect(third?.reading).toEqual({ state: "started", page: 14 });
+  expect((await backend.openBook(third?.id ?? "", [])).readingDirection).toBe(
+    "rightToLeft",
+  );
+  expect(
+    (await backendFor("designs").openBook(baseThird?.id ?? "", []))
+      .readingDirection,
+  ).toBeNull();
+  expect(await tilesApartFrom("designs-right-to-left", [])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("gives Series 11 two hundred chapters, the 148th at page 9 of 24, in the 200-chapters variant", async () => {
+  const backend = backendFor("designs-200-chapters");
+  const books = await booksOf(backend, 11);
+
+  expect(books).toHaveLength(200);
+  expect(books[146]?.reading).toEqual({ state: "read" });
+  expect(books[147]).toMatchObject({
+    title: "Chapter 148",
+    pageCount: 24,
+    reading: { state: "started", page: 9 },
+  });
+  expect(books[148]?.reading).toEqual({ state: "notStarted" });
+  expect(await tilesApartFrom("designs-200-chapters", [11])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("lists the long-titled series fourth, with eight books, and credits Author A to three series, in the long-title variant", async () => {
+  const backend = backendFor("designs-long-title");
+  const shown = await tiles(backend);
+  const books = await booksOf(backend, 19);
+  const overview = await backend.seriesOverview(sampleSeriesId(19));
+
+  expect(shown.map(({ title }) => title)).toEqual([
+    NUMBERED(1),
+    NUMBERED(4),
+    NUMBERED(2),
+    LONG_TITLE,
+    NUMBERED(3),
+    NUMBERED(5),
+    NUMBERED(6),
+    NUMBERED(8),
+    NUMBERED(9),
+    NUMBERED(10),
+    NUMBERED(11),
+    NUMBERED(12),
+  ]);
+  expect(books).toHaveLength(8);
+  expect(books.slice(0, 2).map(({ reading }) => reading.state)).toEqual([
+    "read",
+    "read",
+  ]);
+  expect(books[2]).toMatchObject({
+    title: "Volume 3 · Letters from Across the Northern Sea",
+    pageCount: 192,
+    reading: { state: "started", page: 14 },
+  });
+  expect(books[3]?.pageCount).toBe(184);
+  expect(books.filter(({ isBookmarked }) => isBookmarked)).toHaveLength(2);
+  expect(overview.tags).toEqual(["Seinen"]);
+  expect(overview.format).toBe("Light novel");
+  expect(overview.folder).toBe("Comics");
+  const writers = await backend.libraryWriters(null);
+  expect(
+    writers.writers.find(({ name }) => name === "Author A")?.seriesCount,
+  ).toBe(3);
+  expect(
+    overview.creators.map(({ name, seriesCount }) => [name, seriesCount]),
+  ).toEqual([
+    ["Author A", 3],
+    ["Author B", 2],
+    ["Author C", 1],
+    ["Author D", 2],
+  ]);
+});
+
+test("lists 128 series, two of them 18+, in categories, tags and folders of the sizes the designs name, in the 128-series variant", async () => {
+  const backend = backendFor("designs-128-series");
+  const shown = await tiles(backend);
+  const categories = await backend.libraryCategories();
+  const counted = async (name: string) =>
+    backend.categorySeriesCount(
+      categories.find((category) => category.name === name)?.id ?? "",
+      NEWEST_FIRST.filter,
+    );
+
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(128);
+  expect(shown).toHaveLength(128);
+  expect(shown.filter(({ isAdult }) => isAdult)).toHaveLength(2);
+  expect(shown.slice(0, 12).map(({ title }) => title)).toEqual(
+    [1, 4, 2, 7, 3, 5, 6, 8, 9, 10, 11, 12].map(NUMBERED),
+  );
+  expect([
+    await counted("Reading"),
+    await counted("Manga"),
+    await counted("Comics"),
+    await counted("Plan to read"),
+  ]).toEqual([6, 64, 41, 12]);
+  const tags = new Map(
+    (await backend.libraryTags()).map(({ name, seriesCount }) => [
+      name,
+      seriesCount,
+    ]),
+  );
+  expect(tags.size).toBe(14);
+  expect(
+    [
+      "Slice of life",
+      "Seinen",
+      "Sea",
+      "Letters",
+      "Mystery",
+      "Romance",
+      "Sports",
+    ].map((name) => tags.get(name)),
+  ).toEqual([12, 7, 3, 2, 9, 5, 4]);
+  const { folders } = await backend.libraryFolders(null);
+  expect(folders.filter(({ kind }) => kind === "linked")).toHaveLength(3);
+  await backend.setScreenshotMode(true);
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(126);
+});
+
+test("holds 41 series, 02 and 07 among them, in the missing Comics folder of the 128-series variant", async () => {
+  const backend = backendFor("designs-128-series", "&missing=folder");
+
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(128 - 41);
+  const titles = (await tiles(backend)).map(({ title }) => title);
+  expect(titles).not.toContain(NUMBERED(2));
+  expect(titles).not.toContain(NUMBERED(7));
+});
+
+test("groups the series by creator and badges them as the designs do in the webtoon variant", async () => {
+  const backend = backendFor("designs-webtoon");
+  const shown = await tiles(backend);
+  const unread = Object.fromEntries(
+    shown.map(({ title, unreadCount }) => [title, unreadCount]),
+  );
+  const writers = await backend.libraryWriters(null);
+  const byWriter = async (name: string) =>
+    (await backend.writerSeries(name, null, NEWEST_FIRST)).series
+      .map(({ title }) => title)
+      .toSorted();
+
+  expect(unread).toMatchObject({
+    [NUMBERED(4)]: 9,
+    [NUMBERED(7)]: 5,
+    [NUMBERED(1)]: 3,
+    [NUMBERED(3)]: 22,
+    [NUMBERED(6)]: 2,
+    [NUMBERED(8)]: 1,
+  });
+  expect(writers.writers.map(({ name }) => name)).toEqual([
+    "Author A",
+    "Author B",
+  ]);
+  expect(await byWriter("Author A")).toEqual([1, 4, 7].map(NUMBERED));
+  expect(await byWriter("Author B")).toEqual([2, 5].map(NUMBERED));
+  expect(
+    (await backend.writerlessSeries(null, NEWEST_FIRST)).series.map(
+      ({ title }) => title,
+    ),
+  ).toEqual([3, 6, 8, 9, 10, 11, 12].map(NUMBERED));
+});
+
+test("makes Series 07 a webtoon of 142 chapters and Series 02 five volumes in the webtoon variant", async () => {
+  const backend = backendFor("designs-webtoon");
+  const seven = await booksOf(backend, 7);
+  const two = await booksOf(backend, 2);
+  const overview = await backend.seriesOverview(sampleSeriesId(7));
+
+  expect(seven).toHaveLength(142);
+  expect(overview.format).toBe("Webtoon");
+  expect(seven[136]?.reading.state).toBe("read");
+  expect(seven[137]?.reading.state).toBe("started");
+  expect(seven[140]?.isNew).toBe(true);
+  expect(seven[141]?.isNew).toBe(true);
+  expect(two.map(({ reading }) => reading.state)).toEqual([
+    "read",
+    "read",
+    "started",
+    "notStarted",
+    "notStarted",
+  ]);
+  expect(two[2]).toMatchObject({ pageCount: 190 });
+  expect(two[2]?.reading).toEqual({ state: "started", page: 42 });
+});
+
+test("titles the first three series with long names, and gives the report two hundred lines, in the long-text variant", async () => {
+  const backend = backendFor("designs-long-text");
+  const shown = await tiles(backend);
+  const [first, second, third] = shown;
+
+  expect(first?.title.startsWith("The Lighthouse Keeper’s Apprentice")).toBe(
+    true,
+  );
+  expect(second?.title.startsWith("A Very Long Series Title")).toBe(true);
+  expect(third?.title.startsWith("Sample Series With a Subtitle:")).toBe(true);
+  expect(shown.slice(0, 3).every(({ title }) => title.length > 50)).toBe(true);
+  expect((await backend.problemReport()).log).toHaveLength(200);
+  expect((await backendFor("designs").problemReport()).log.length).toBeLessThan(
+    10,
+  );
+  expect(await tilesApartFrom("designs-long-text", [1, 4, 2])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("keeps the file's own summary and twelve people under the long title edited over it, in the edit-details variant", async () => {
+  const backend = backendFor("designs-edit-details", "&details=file");
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const details = await backend.seriesDetails(sampleSeriesId(4));
+  const summary =
+    "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.";
+
+  expect(overview.title).toBe(LONG_TITLE);
+  expect(overview.creators).toHaveLength(12);
+  expect(overview.tags).toEqual(["Seinen", "Sea", "Slice of life"]);
+  expect(details.title).toEqual({
+    fromFile: "Sample Series 04 (2019 edition)",
+    source: "files",
+    edited: LONG_TITLE,
+  });
+  expect(details.people.fromFile).toHaveLength(12);
+  expect(details.people.edited).toBeNull();
+  expect(details.summary).toEqual({ fromFile: summary, edited: null });
+  expect(details.tags.fromFile).toEqual(["Seinen", "Sea"]);
+  expect(overview.summary).toBe(summary);
+  expect(await tilesApartFrom("designs-edit-details", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});

@@ -4,7 +4,11 @@ import type {
   WallpaperColours,
 } from "#lib/ipc/bindings.ts";
 
-import type { SampleBook, SampleSeries } from "./sample-library.ts";
+import type {
+  SampleBook,
+  SampleCreator,
+  SampleSeries,
+} from "./sample-library.ts";
 
 export const WALLPAPER_KINDS = ["none", "swatch"] as const;
 export const CLOCK_KINDS = ["language", "12h", "24h"] as const;
@@ -149,21 +153,34 @@ export function withHarbourSearch(shelf: SampleSeries[]): SampleSeries[] {
 }
 
 export const FILE_SERIES_NUMBER = 4;
-const FILE_TITLE = "Sample Series 04 (2019 edition)";
-const FILE_TAGS = ["Seinen", "Sea"] as const;
 const TAG_ADDED_BY_HAND = "Slice of life";
-const FILE_SUMMARY =
-  "A lighthouse keeper’s apprentice spends a winter writing letters.";
 
-export const FILE_PEOPLE = [
-  { name: "Author A", role: "story" },
-  { name: "Author C", role: "art" },
-] as const;
+export interface FileContent {
+  readonly title: string;
+  readonly summary: string;
+  readonly tags: readonly string[];
+  readonly people: readonly SampleCreator[];
+  readonly keepsSummary: boolean;
+}
 
-export function withFileDetails(shelf: SampleSeries[]): SampleSeries[] {
+export const SAMPLE_FILE_CONTENT: FileContent = {
+  title: "Sample Series 04 (2019 edition)",
+  summary: "A lighthouse keeper’s apprentice spends a winter writing letters.",
+  tags: ["Seinen", "Sea"],
+  people: [
+    { name: "Author A", role: "story" },
+    { name: "Author C", role: "art" },
+  ],
+  keepsSummary: false,
+};
+
+export function withFileDetails(
+  shelf: SampleSeries[],
+  file: FileContent = SAMPLE_FILE_CONTENT,
+): SampleSeries[] {
   return shelf.map((series) =>
     series.number === FILE_SERIES_NUMBER
-      ? { ...series, creators: FILE_PEOPLE, tags: FILE_TAGS }
+      ? { ...series, creators: file.people, tags: file.tags }
       : series,
   );
 }
@@ -176,16 +193,19 @@ export interface FileDetails {
 }
 
 /** What the sample's Series 04 keeps from its file and what was edited by hand, with the hand's tag and summary shown as the series shows them. */
-export function fileDetailsFor(shown: SampleSeries): FileDetails {
+export function fileDetailsFor(
+  shown: SampleSeries,
+  file: FileContent = SAMPLE_FILE_CONTENT,
+): FileDetails {
   return {
     series: FILE_SERIES_NUMBER,
-    title: FILE_TITLE,
-    summary: FILE_SUMMARY,
+    title: file.title,
+    summary: file.summary,
     edits: {
       title: shown.title,
       people: null,
-      tags: [...FILE_TAGS, TAG_ADDED_BY_HAND],
-      summary: shown.summary ?? null,
+      tags: [...file.tags, TAG_ADDED_BY_HAND],
+      summary: file.keepsSummary ? null : (shown.summary ?? null),
       isMarkedAdult: false,
     },
   };
