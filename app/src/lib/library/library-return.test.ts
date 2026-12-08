@@ -195,6 +195,24 @@ test("lets a copy of any other screen show though nothing of the Library is kept
   expect(library.comesBackAsCopied("/history")).toBe(true);
 });
 
+test("tells the Library comes back as it was left only while what it showed is kept", () => {
+  const library = libraryLeft();
+  const whileKept = library.comesBackAsLeft(LIBRARY_PATH);
+
+  library.forgetForChosenListing();
+
+  expect([whileKept, library.comesBackAsLeft(LIBRARY_PATH)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
+test("tells no other screen comes back as it was left", () => {
+  const library = libraryLeft();
+
+  expect(library.comesBackAsLeft("/history")).toBe(false);
+});
+
 test("gives each kept section to the first that asks for it only", () => {
   const sections = new KeptSections({
     ...screenDrawn(false),

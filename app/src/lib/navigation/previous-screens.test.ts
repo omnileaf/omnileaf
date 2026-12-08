@@ -50,6 +50,34 @@ test("shows no copy of a screen that would not come back as it was copied", () =
   expect(screens.of("/history")?.content.textContent).toBe("History");
 });
 
+test("keeps, after a stay away, only the screens a way back leads to that come back as they were left", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    () => true,
+    (pathname) => pathname === "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+  screens.keep("/history", screenSaying("History"));
+  screens.keep("/series/1", screenSaying("Series"));
+
+  screens.forgetAllButAsLeft(new Set(["/", "/history"]));
+
+  expect([
+    screens.of("/")?.content.textContent,
+    screens.of("/history"),
+    screens.of("/series/1"),
+  ]).toEqual(["Library", undefined, undefined]);
+});
+
+test("keeps nothing after a stay away when no screen comes back as it was left", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.keep("/", screenSaying("Library"));
+
+  screens.forgetAllButAsLeft(new Set(["/"]));
+
+  expect(screens.of("/")).toBeUndefined();
+});
+
 test("forgets every screen once it would show out of date", () => {
   const screens = new PreviousScreens(() => false);
   screens.keep("/settings", screenSaying("Settings"));

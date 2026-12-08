@@ -169,17 +169,13 @@
     }
   }
 
-  function forgetScreensNoWayBackReaches(): void {
-    previousScreens.forgetAllBut(
-      waysBackFrom({
-        pathname: page.url.pathname,
-        entries: backGoesUp.entries,
-        backPath:
-          swiped.element === undefined
-            ? undefined
-            : backPathFrom(swiped.element),
-      }),
-    );
+  function waysBackFromShownScreen(): ReadonlySet<string> {
+    return waysBackFrom({
+      pathname: page.url.pathname,
+      entries: backGoesUp.entries,
+      backPath:
+        swiped.element === undefined ? undefined : backPathFrom(swiped.element),
+    });
   }
 
   afterNavigate((navigation) => {
@@ -196,9 +192,9 @@
     swiped.arrived();
     androidBack.navigationArrived();
     if (hasArrivedInShell) {
-      forgetScreensNoWayBackReaches();
+      previousScreens.forgetAllBut(waysBackFromShownScreen());
     } else {
-      previousScreens.forgetAll();
+      previousScreens.forgetAllButAsLeft(waysBackFromShownScreen());
     }
     hasArrivedInShell = true;
   });

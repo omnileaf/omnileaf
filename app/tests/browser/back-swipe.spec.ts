@@ -505,7 +505,7 @@ test.describe("a screen whose way back is not above it", () => {
     );
   });
 
-  test("shows no Library behind a series come back to from the reader", async ({
+  test("shows the Library behind a series come back to from the reader", async ({
     page,
   }) => {
     await page.setViewportSize(PHONE);
@@ -521,8 +521,9 @@ test.describe("a screen whose way back is not above it", () => {
 
     await backSwipes.send({ kind: "moved", progress: 0.5 });
 
-    await expect(page.locator("[data-previous-screen]")).toBeAttached();
-    await expect(previousScreen(page).locator("h1")).toHaveCount(0);
+    await expect(previousScreen(page).locator("h1").first()).toHaveText(
+      "Library",
+    );
   });
 
   test("shows the series behind a creator opened from it", async ({ page }) => {

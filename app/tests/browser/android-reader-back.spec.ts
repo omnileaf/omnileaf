@@ -101,16 +101,26 @@ test("shows no error, keeps the book and goes back to the series when a back ges
   await expect(page).toHaveURL(SERIES_URL);
 });
 
-test("previews a back gesture again on the series after coming back from the reader", async ({
+test("shows the Library behind a back gesture on the series after coming back from the reader", async ({
   page,
 }) => {
-  await openSeries(page);
+  await servePages(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(SERIES_TITLE) })
+    .first()
+    .click();
+  await expect(seriesHeading(page)).toBeVisible();
   await openBook(page);
   await backToSeries(page);
 
   await backSwipes.send(started(), moved(HALFWAY));
 
-  await expect(page.locator("[data-previous-screen]")).toHaveCount(1);
+  await expect(page.locator("[data-previous-screen] h1").first()).toHaveText(
+    "Library",
+  );
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   expect(interfaceErrors).toEqual([]);
 });
