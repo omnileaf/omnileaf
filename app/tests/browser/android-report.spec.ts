@@ -85,6 +85,16 @@ test.describe(
       await expect(outline).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     });
 
+    test("leaves the reply email's field empty, with no example address in it", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const field = page.getByRole("textbox", { name: REPLY_EMAIL });
+
+      await expect(field).toBeVisible();
+      await expect(field).not.toHaveAttribute("placeholder");
+    });
+
     test("sets the reply email's label in the field's outline, 16px in, in 12px muted type", async ({
       page,
     }) => {

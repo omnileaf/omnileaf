@@ -38,12 +38,12 @@
   const isAddressRefused = $derived(failure?.code === "replyAddressInvalid");
 </script>
 
-{#snippet replyField(fieldClass: string)}
+{#snippet replyField(fieldClass: string, placeholder?: string)}
   <Input
     id={fieldId}
     type="email"
     autocomplete="email"
-    placeholder={m.report_reply_email_placeholder()}
+    {placeholder}
     aria-describedby={isAddressRefused ? `${hintId} ${refusalId}` : hintId}
     aria-invalid={isAddressRefused}
     value={sharing.replyTo}
@@ -73,7 +73,7 @@
       <label for={fieldId} class="text-label font-medium">
         {m.report_reply_email()}
       </label>
-      {@render replyField(look.field)}
+      {@render replyField(look.field, m.report_reply_email_placeholder())}
     {/if}
     <p
       id={hintId}
