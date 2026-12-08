@@ -179,6 +179,7 @@
 
   function noteFadeStopped(event: TransitionEvent): void {
     if (
+      handle !== null &&
       event.target === handle &&
       event.propertyName === "opacity" &&
       !isShown
