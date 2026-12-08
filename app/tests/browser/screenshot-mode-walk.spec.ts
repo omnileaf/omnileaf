@@ -146,7 +146,7 @@ function walkOn(platform: Platform): void {
 
         await expect(
           page.getByRole("button", {
-            name: /^Show the cover of Series \d{2,3}$/,
+            name: /^Show the 18\+ cover of Series \d{2,3}$/,
           }),
         ).toHaveCount(1);
         await expectNothingReal(page, "the veiled library", REAL_NAMES);

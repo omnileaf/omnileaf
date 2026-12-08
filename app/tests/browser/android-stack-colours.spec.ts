@@ -363,7 +363,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     await expectPlaceholderTint(page, tile);
     expect(artRequests.get(CATALOG[0]?.cover ?? "")).toBe(1);
 
-    await tile.getByRole("button", { name: /^Show the cover of/ }).click();
+    await tile.getByRole("button", { name: /^Show the 18\+ cover of/ }).click();
 
     await expectTint(page, sheets(tile).first(), {
       art: COVERS[0],
