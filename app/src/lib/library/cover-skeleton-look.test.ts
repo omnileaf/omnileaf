@@ -106,7 +106,7 @@ test("draws an Android phone's loading covers 8px apart with 4px corners and an 
 
   const screen = await render(CoverSkeletons, { showsCount: false });
   const [first, second] = screen.container.querySelectorAll(".aspect-cover");
-  const title = first?.nextElementSibling?.firstElementChild;
+  const [, title] = screen.container.querySelectorAll('[data-slot="skeleton"]');
   const firstBox = first?.getBoundingClientRect();
 
   expect({
@@ -121,27 +121,68 @@ test("draws an Android phone's loading covers 8px apart with 4px corners and an 
   }).toEqual({ gap: 8, corner: "4px", title: 85 });
 });
 
-test("draws an Android phone's loading name and count bars 14 and 12 tall, rounded 7 and 6, 8px apart", async () => {
-  followCorePlatform("android");
-  await page.viewport(PHONE.width, PHONE.height);
+interface DrawnBar {
+  readonly below: number;
+  readonly height: number;
+  readonly share: number;
+  readonly corner: number;
+}
 
-  const screen = await render(CoverSkeletons);
-  const [, title, meta] = screen.container.querySelectorAll(
+async function barsOn(
+  size: { readonly width: number; readonly height: number },
+  showsCount: boolean,
+): Promise<{ tile: number; bars: DrawnBar[] }> {
+  followCorePlatform("android");
+  await page.viewport(size.width, size.height);
+  const screen = await render(CoverSkeletons, { showsCount });
+  const [cover, ...lines] = screen.container.querySelectorAll(
     '[data-slot="skeleton"]',
   );
-  const box = (bar: Element | undefined) =>
-    bar?.getBoundingClientRect() ?? new DOMRect();
-  const drawnCorner = (bar: Element | undefined) =>
-    Math.min(
-      Number.parseFloat(
-        getComputedStyle(bar ?? document.body).borderTopLeftRadius,
+  const coverBox = cover?.getBoundingClientRect() ?? new DOMRect();
+  const tile = cover?.parentElement?.getBoundingClientRect().height ?? 0;
+  const bars = lines.slice(0, showsCount ? 2 : 1).map((line) => {
+    const box = line.getBoundingClientRect();
+    return {
+      below: Math.round(box.top - coverBox.bottom),
+      height: box.height,
+      share: Math.round((box.width / coverBox.width) * 100),
+      corner: Math.min(
+        Number.parseFloat(getComputedStyle(line).borderTopLeftRadius),
+        box.height / 2,
       ),
-      box(bar).height / 2,
-    );
+    };
+  });
+  return { tile, bars };
+}
 
-  expect({
-    heights: [box(title).height, box(meta).height],
-    corners: [drawnCorner(title), drawnCorner(meta)],
-    gap: box(meta).top - box(title).bottom,
-  }).toEqual({ heights: [14, 12], corners: [7, 6], gap: 8 });
+test("draws an Android phone's loading name bar 12 tall, 8px under the cover, with the counts off", async () => {
+  const { bars } = await barsOn(PHONE, false);
+
+  expect(bars).toEqual([{ below: 8, height: 12, share: 85, corner: 6 }]);
+});
+
+test("draws an Android phone's loading name and count bars 12 and 10 tall, 6px apart, with the counts on", async () => {
+  const { bars } = await barsOn(PHONE, true);
+
+  expect(bars).toEqual([
+    { below: 8, height: 12, share: 85, corner: 6 },
+    { below: 26, height: 10, share: 50, corner: 5 },
+  ]);
+});
+
+const TABLET = { width: 820, height: 1180 };
+
+test("keeps an Android tablet's loading captions as they were", async () => {
+  const [off, on] = [await barsOn(TABLET, false), await barsOn(TABLET, true)];
+
+  expect({ off, on }).toEqual({
+    off: { tile: 250, bars: [{ below: 12, height: 12, share: 80, corner: 6 }] },
+    on: {
+      tile: 264,
+      bars: [
+        { below: 12, height: 12, share: 80, corner: 6 },
+        { below: 30, height: 8, share: 45, corner: 4 },
+      ],
+    },
+  });
 });
