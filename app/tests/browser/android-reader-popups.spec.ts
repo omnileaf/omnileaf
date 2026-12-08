@@ -23,6 +23,7 @@ const SCREEN_EDGE_GAP = 16;
 const ABOVE_THE_BUTTONS = 24;
 const CHOICE_ICON = 20;
 const ICON_TO_WORDS = 12;
+const PANEL_WORDS_INSET = 16;
 const BLACK = [0, 0, 0, 255];
 const PAGE_MARGIN_INSET = 4;
 const UNLIT_PAGE_RED = 0xf4;
@@ -107,6 +108,23 @@ test.describe(
       expect(Math.round(icon.width)).toBe(CHOICE_ICON);
       expect(Math.round(wordsStart - (icon.x + icon.width))).toBe(
         ICON_TO_WORDS,
+      );
+    });
+
+    test("sets Light's words 16px inside its panel", async ({ page }) => {
+      await openBook(page);
+
+      await quickSettings(page).getByRole("button", { name: "Light" }).click();
+      const panel = page.getByRole("dialog", {
+        name: "Light, for this reader only",
+      });
+      await settle(panel);
+      const box = await boxOf(panel);
+      const title = await boxOf(panel.getByText("Light, for this reader only"));
+
+      expect(Math.round(title.x - box.x)).toBe(PANEL_WORDS_INSET);
+      expect(Math.round(box.x + box.width - (title.x + title.width))).toBe(
+        PANEL_WORDS_INSET,
       );
     });
 

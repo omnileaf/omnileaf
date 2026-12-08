@@ -31,7 +31,7 @@ const TODAYS_LOOK: ReaderPopupLook = {
 
 const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   menu: "inline-reader-menu",
-  panel: "flex flex-col gap-lg p-lg inline-reader-light-card",
+  panel: "flex flex-col gap-lg border-0 p-lg inline-reader-light-card",
   panelTitle: FILTER_SETTING_LABEL_TYPE,
   sliders: "card",
   openerGap: 24,
