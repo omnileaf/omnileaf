@@ -106,7 +106,7 @@
       stops={sheet.stops?.[
         reading.mode === "longStrip" ? "longStrip" : "paged"
       ]}
-      class={sheet.height}
+      class={[sheet.height, sheet.surface]}
     >
       <div {...sheetDragZone} class={sheet.header}>
         {#if sheet.hasBadge}

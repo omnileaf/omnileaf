@@ -57,7 +57,7 @@
       event.preventDefault();
       onReturnFocus();
     }}
-    class={sheet.height}
+    class={[sheet.height, sheet.surface]}
   >
     <div class={sheet.header}>
       <DialogTitle class={sheet.title}>
