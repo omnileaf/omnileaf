@@ -865,12 +865,18 @@ test.describe(
       });
       await expect(body).toBeVisible();
 
-      const [titleBox, bodyBox] = await Promise.all([
-        boxOf(title),
-        boxOf(body),
-      ]);
-      expect(bodyBox.y).toBeCloseTo(titleBox.y + titleBox.height, 0);
-      expect(bodyBox.x).toBeCloseTo(titleBox.x, 0);
+      await expect
+        .poll(async () => {
+          const [titleBox, bodyBox] = await Promise.all([
+            boxOf(title),
+            boxOf(body),
+          ]);
+          return [
+            Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+            Math.round(bodyBox.x - titleBox.x),
+          ];
+        })
+        .toEqual([0, 0]);
     });
   },
 );

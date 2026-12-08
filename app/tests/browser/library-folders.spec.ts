@@ -401,9 +401,18 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
     });
     await expect(body).toBeVisible();
 
-    const [titleBox, bodyBox] = await Promise.all([boxOf(title), boxOf(body)]);
-    expect(bodyBox.y).toBeCloseTo(titleBox.y + titleBox.height, 0);
-    expect(bodyBox.x).toBeCloseTo(titleBox.x, 0);
+    await expect
+      .poll(async () => {
+        const [titleBox, bodyBox] = await Promise.all([
+          boxOf(title),
+          boxOf(body),
+        ]);
+        return [
+          Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+          Math.round(bodyBox.x - titleBox.x),
+        ];
+      })
+      .toEqual([0, 0]);
   });
 
   test("names the removed folders on their own line under how many on an Android phone", async ({
@@ -426,8 +435,15 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
     );
     await expect(body).toBeVisible();
 
-    const [titleBox, bodyBox] = await Promise.all([boxOf(title), boxOf(body)]);
-    expect(bodyBox.y).toBeCloseTo(titleBox.y + titleBox.height, 0);
+    await expect
+      .poll(async () => {
+        const [titleBox, bodyBox] = await Promise.all([
+          boxOf(title),
+          boxOf(body),
+        ]);
+        return Math.round(bodyBox.y - (titleBox.y + titleBox.height));
+      })
+      .toBe(0);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
