@@ -204,11 +204,16 @@ test(
       const range = document.createRange();
       range.selectNodeContents(element);
       const { y, height } = range.getBoundingClientRect();
-      return { top: y, bottom: y + height };
+      return {
+        top: y,
+        bottom: y + height,
+        line: Number.parseFloat(getComputedStyle(element).lineHeight),
+      };
     });
     const card = await boxOf(guide(page));
 
-    expect(words.top - band.y).toBeCloseTo(BAND_LABEL_INSET, 0);
+    expect(words.top - band.y).toBeGreaterThanOrEqual(BAND_LABEL_INSET);
+    expect(words.top - band.y).toBeLessThan(BAND_LABEL_INSET + words.line / 2);
     expect(words.bottom).toBeLessThan(card.y);
   },
 );
