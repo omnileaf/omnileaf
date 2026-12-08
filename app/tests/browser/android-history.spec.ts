@@ -47,6 +47,7 @@ const TRACK_TO_MORE = 24;
 const COVER_TO_WORDS = 16;
 const LINE_TO_TRACK = 8;
 const SKELETON_END = 24;
+const SEARCH_WORDS_START = 56;
 const ACTION_ICON_SIZE = 20;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
@@ -447,6 +448,26 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(title.y).toBeGreaterThanOrEqual(STATUS_BAR_HEIGHT);
     expect([bar.y, bar.height]).toEqual([title.y, title.height]);
     expect((await boxOf(firstEntry)).y).toBe(entryBefore.y);
+  });
+
+  test("starts the typed words 56px in, 4px past the back arrow's own room, and keeps Clear 4px from the end", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Search History" }).click();
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.fill("harbor");
+
+    const back = await boxOf(
+      page.getByRole("button", { name: "Back to History" }),
+    );
+    const clear = await boxOf(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    );
+
+    expect((await boxOf(field)).x).toBe(SEARCH_WORDS_START);
+    expect(back.x + back.width).toBe(SEARCH_WORDS_START - 8);
+    expect(viewportOf(page).width - (clear.x + clear.width)).toBe(4);
   });
 
   test("puts the title back without moving the list when the search closes", async ({
