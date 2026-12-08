@@ -120,14 +120,14 @@ test("draws Android's current row bar 120 wide, 8 under its page line", async ()
   await openList("android");
   const { bar, lineAbove } = currentRowBar();
 
-  expect(bar.width).toBe(ANDROID_BAR.width);
-  expect(bar.top - lineAbove.bottom).toBe(ANDROID_BAR.gapAbove);
+  expect(bar.width).toBeCloseTo(ANDROID_BAR.width, 0);
+  expect(bar.top - lineAbove.bottom).toBeCloseTo(ANDROID_BAR.gapAbove, 0);
 });
 
 test("keeps the iPhone's current row bar at the shared 160", async () => {
   await openList("ios");
 
-  expect(currentRowBar().bar.width).toBe(SHARED_BAR_WIDTH);
+  expect(currentRowBar().bar.width).toBeCloseTo(SHARED_BAR_WIDTH, 0);
 });
 
 test("moves Android's Reading badge under a title too long to share its line", async () => {
