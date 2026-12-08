@@ -59,7 +59,7 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
   speedButton: variantClasses("secondary", "regular", true, "android"),
   stopButton: cn(
     variantClasses("plain", "regular", true, "android"),
-    "text-foreground",
+    "-ms-sm text-foreground",
   ),
   hasKitIcons: true,
 };

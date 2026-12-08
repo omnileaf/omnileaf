@@ -117,15 +117,89 @@ test("leaves the iPhone readout plain", async () => {
   ).toHaveLength(0);
 });
 
-test("keeps the Android readout's labels on one line beside Slower, Faster and Stop", async () => {
-  await openBar({ platform: "android", speed: THREE_SCREENS });
-  const title = page.getByRole("heading", { name: "Auto scroll" }).element();
-  const [, speedLine = document.body] =
-    title.parentElement?.querySelectorAll("p") ?? [];
+const CI_FONT = '"DejaVu Sans"';
+const DESKTOP: Viewport = { width: 1280, height: 800 };
 
-  for (const label of [title, speedLine]) {
-    expect(label.getBoundingClientRect().height).toBe(
-      Number.parseFloat(getComputedStyle(label).lineHeight),
-    );
+function readoutLines(): {
+  title: HTMLElement;
+  status: HTMLElement;
+  speed: HTMLElement;
+} {
+  const title = page.getByRole("heading", { name: "Auto scroll" }).element();
+  const [status, speed] = title.parentElement?.querySelectorAll("p") ?? [];
+  if (
+    !(title instanceof HTMLElement) ||
+    status === undefined ||
+    speed === undefined
+  ) {
+    throw new Error("the readout drew no title, status and speed lines");
   }
+  return { title, status, speed };
+}
+
+function lineCount(label: HTMLElement): number {
+  return Math.round(
+    label.getBoundingClientRect().height /
+      Number.parseFloat(getComputedStyle(label).lineHeight),
+  );
+}
+
+function buttonBox(name: string): DOMRect {
+  return page
+    .getByRole("button", { name, exact: true })
+    .element()
+    .getBoundingClientRect();
+}
+
+test.each([
+  ["the phone's own font", null],
+  ["CI's wider DejaVu Sans", CI_FONT],
+])(
+  "keeps the Android readout's title and speed on one line beside Slower, Faster and Stop at 390px in %s",
+  async (_font, family) => {
+    await openBar({ platform: "android", speed: THREE_SCREENS });
+    const { title, speed } = readoutLines();
+    if (family !== null) {
+      page
+        .getByRole("region", { name: "Auto scroll" })
+        .element()
+        .setAttribute("style", `font-family: ${family}`);
+    }
+
+    expect([
+      getComputedStyle(speed).fontFamily.startsWith(family ?? ""),
+      lineCount(title),
+      lineCount(speed),
+    ]).toEqual([true, 1, 1]);
+  },
+);
+
+test("known wrap: the Android readout's status takes two lines at 390px, wider than its room", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
+
+  expect(lineCount(readoutLines().status)).toBe(2);
 });
+
+test("puts Android's Stop right after Faster, their 40px boxes touching and not overlapping", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
+  const faster = buttonBox("Faster");
+  const stop = buttonBox("Stop auto scroll");
+
+  expect([faster.width, stop.width, stop.left - faster.right]).toEqual([
+    40, 40, 0,
+  ]);
+});
+
+test.each([
+  ["the iPhone", "ios", PHONE],
+  ["the desktop", "linux", DESKTOP],
+] as const)(
+  "keeps %s's Stop 4px after Faster",
+  async (_look, platform, viewport) => {
+    await openBar({ platform, speed: THREE_SCREENS, viewport });
+
+    expect(buttonBox("Stop auto scroll").left - buttonBox("Faster").right).toBe(
+      4,
+    );
+  },
+);
