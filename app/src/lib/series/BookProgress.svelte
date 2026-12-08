@@ -6,8 +6,11 @@
   import { progressOf, progressWords } from "./book-reading";
   import { ROW_PROGRESS } from "./row-progress";
 
-  let { book, class: className }: { book: SeriesBook; class?: string } =
-    $props();
+  let {
+    book,
+    class: className,
+    isSaidNearby = false,
+  }: { book: SeriesBook; class?: string; isSaidNearby?: boolean } = $props();
 
   const progress = $derived(progressOf(book));
 </script>
@@ -15,6 +18,7 @@
 {#if progress !== undefined}
   <Progress
     aria-label={progressWords(book)}
+    aria-hidden={isSaidNearby ? "true" : undefined}
     max={progress.pages}
     value={progress.page}
     class={cn(ROW_PROGRESS, className)}
