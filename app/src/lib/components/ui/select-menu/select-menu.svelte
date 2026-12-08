@@ -16,20 +16,24 @@
 
   let {
     choices,
+    note,
     class: className,
     ...name
   }: SelectName & {
     choices: readonly SelectChoice<Value>[];
+    note?: string | undefined;
     class?: ClassValue;
   } = $props();
 
   const look = menuLook(currentPlatform());
+  const noteId = $props.id();
 </script>
 
 <SelectPrimitive.Portal disabled>
   <SelectPrimitive.Content
     {@attach closesOnBack}
     {...name}
+    aria-describedby={note === undefined ? undefined : noteId}
     sideOffset={ANCHOR_GAP_PX}
     collisionPadding={SCREEN_EDGE_GAP_PX}
     class={cn(
@@ -66,5 +70,18 @@
         </SelectPrimitive.Item>
       {/each}
     </SelectPrimitive.Viewport>
+    {#if note !== undefined}
+      <div
+        role="none"
+        class="mx-native-menu-rule-inline my-native-menu-rule-block shrink-0 border-bs border-native-menu-rule"
+      ></div>
+      <div
+        id={noteId}
+        role="none"
+        class="shrink-0 px-native-menu-item-inline pbs-sm pbe-xs text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle text-muted"
+      >
+        {note}
+      </div>
+    {/if}
   </SelectPrimitive.Content>
 </SelectPrimitive.Portal>

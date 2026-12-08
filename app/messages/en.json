@@ -1034,6 +1034,8 @@
   "report_copy": "Copy report",
   "report_copied": "Report copied",
   "report_kept": "Code {code} · kept in Your reports",
+  "report_sent_code": "Code {code}",
+  "report_sent_kept": "Kept in Your reports",
   "report_copy_failed": "Couldn’t copy the report. Try again.",
   "report_save": "Save as a file",
   "report_saved": "Report saved",

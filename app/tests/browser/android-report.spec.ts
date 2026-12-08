@@ -77,12 +77,45 @@ test.describe(
         name: "Email for a reply (optional)",
       });
 
-      expect((await boxOf(field)).height).toBeCloseTo(56, 0);
-      await expect(field).toHaveCSS("border-top-left-radius", "4px");
+      const outline = field.locator("xpath=..");
+
+      expect((await boxOf(outline)).height).toBeCloseTo(56, 0);
+      await expect(outline).toHaveCSS("border-top-left-radius", "4px");
       await expect(field).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(field.locator("xpath=..").first()).toHaveCSS(
-        "background-color",
-        "rgba(0, 0, 0, 0)",
+      await expect(outline).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    });
+
+    test("leaves the reply email's field empty, with no example address in it", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const field = page.getByRole("textbox", { name: REPLY_EMAIL });
+
+      await expect(field).toBeVisible();
+      await expect(field).not.toHaveAttribute("placeholder");
+    });
+
+    test("sets the reply email's label in the field's outline, 16px in, in 12px muted type", async ({
+      page,
+    }) => {
+      await page.goto("/settings/about/report");
+      const outline = await boxOf(
+        page.getByRole("textbox", { name: REPLY_EMAIL }).locator("xpath=.."),
+      );
+      const label = page.getByText(REPLY_EMAIL, { exact: true });
+      const words = await label.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { x, y, height } = range.getBoundingClientRect();
+        return { x, middle: y + height / 2 };
+      });
+
+      expect(Math.abs(words.x - outline.x - 16)).toBeLessThanOrEqual(1);
+      expect(Math.abs(words.middle - outline.y)).toBeLessThanOrEqual(1);
+      await expect(label).toHaveCSS("font-size", "12px");
+      await expect(label).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
       );
     });
 
@@ -154,7 +187,7 @@ test.describe(
     }) => {
       await page.goto("/settings/about/report");
       const field = await boxOf(
-        page.getByRole("textbox", { name: REPLY_EMAIL }),
+        page.getByRole("textbox", { name: REPLY_EMAIL }).locator("xpath=.."),
       );
       const hint = page.getByText(/^Used only to answer you/);
       const start = await hint.evaluate((element) =>

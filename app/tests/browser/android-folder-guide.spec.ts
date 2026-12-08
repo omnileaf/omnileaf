@@ -15,7 +15,7 @@ import {
 } from "./fixtures.ts";
 
 const BAR_BACK_START = 8;
-const BAR_TITLE_START = 52;
+const PAGE_TITLE_START = 16;
 const CARD_INSET = 32;
 const DEPTH_STEP = 20;
 const ICON_SIZE = 24;
@@ -120,39 +120,40 @@ test.describe(
       test.skip(platform !== "android", "Android's folder tree");
     });
 
-    test("titles the page in the top bar beside the back arrow, with no large title under it", async ({
+    test("titles the page under the back arrow in the medium top bar's 24/32 type, 16px in", async ({
       page,
     }) => {
       await openGuide(page);
-      const bar = page.locator("[data-title-bar]");
-      const title = bar.getByRole("heading", {
+      const back = await boxOf(
+        page.getByRole("link", { name: "Back to Library" }),
+      );
+      const title = page.getByRole("heading", {
         name: "How folders are read",
         level: 1,
       });
-      const back = await boxOf(
-        bar.getByRole("link", { name: "Back to Library" }),
-      );
-      const titleBox = await boxOf(title);
+      const words = await title.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { x, y } = range.getBoundingClientRect();
+        return { x, y };
+      });
 
       await expect(title).toBeVisible();
-      await expect(title).toHaveCSS("font-size", "22px");
-      await expect(
-        page.getByRole("heading", { name: "How folders are read" }),
-      ).toHaveCount(1);
+      await expect(title).toHaveCSS("font-size", "24px");
+      await expect(title).toHaveCSS("line-height", "32px");
       expect(back.x).toBeCloseTo(BAR_BACK_START, 0);
-      expect(titleBox.x).toBeCloseTo(BAR_TITLE_START, 0);
-      expect(titleBox.y + titleBox.height / 2).toBeCloseTo(
-        back.y + back.height / 2,
-        0,
-      );
+      expect(words.x).toBeCloseTo(PAGE_TITLE_START, 0);
+      expect(words.y).toBeGreaterThanOrEqual(back.y + back.height);
     });
 
-    test("puts the intro straight under the top bar", async ({ page }) => {
+    test("puts the intro straight under the title", async ({ page }) => {
       await openGuide(page);
-      const bar = await boxOf(page.locator("[data-title-bar]"));
+      const title = await boxOf(
+        page.getByRole("heading", { name: "How folders are read", level: 1 }),
+      );
       const introBox = await boxOf(intro(page));
 
-      expect(introBox.y).toBeCloseTo(bar.y + bar.height, 0);
+      expect(introBox.y).toBeCloseTo(title.y + title.height, 0);
     });
 
     test("draws the example folder as a tree in an outlined card, not a table", async ({

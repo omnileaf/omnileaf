@@ -14,11 +14,13 @@ const SENT = {
 function context(
   platform: Platform,
   appleDevice: AppleDevice = "ipad",
+  isAndroidPhone = false,
 ): NoticeContext {
   return {
     code: "R-8M4T",
     platform,
     appleDevice,
+    isAndroidPhone,
     showFolder: { label: "Show in folder", run: () => undefined },
     copyCode: { label: "Copy code", run: () => undefined },
   };
@@ -30,6 +32,15 @@ test("says a sent report's code is kept in Your reports", () => {
   expect([notice?.title, notice?.body]).toEqual([
     "Report sent",
     "Code R-8M4T · kept in Your reports",
+  ]);
+});
+
+test("puts a sent report's code and where it is kept on two lines on an Android phone", () => {
+  const notice = sharedNotice(SENT, context("android", "ipad", true));
+
+  expect([notice?.body, notice?.detail]).toEqual([
+    "Code R-8M4T",
+    "Kept in Your reports",
   ]);
 });
 

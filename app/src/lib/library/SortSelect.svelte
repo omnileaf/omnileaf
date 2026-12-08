@@ -47,6 +47,7 @@
       aria-describedby={isTimedSort ? footnoteId : undefined}
       choices={sortChoices}
       value={sort.by}
+      menuNote={m.library_sort_time_left_footnote()}
       onChoose={onSortBy}
     />
     <SortDirectionButton {sort} look="material" {onReverse} />
@@ -87,7 +88,11 @@
   </div>
 {/if}
 {#if isTimedSort}
-  <p id={footnoteId} class="pbe-setting-grid-pad text-detail text-muted">
+  <p
+    id={footnoteId}
+    hidden={isAndroidPhone}
+    class="pbe-setting-grid-pad text-detail text-muted"
+  >
     {m.library_sort_time_left_footnote()}
   </p>
 {/if}

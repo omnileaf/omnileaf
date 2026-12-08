@@ -19,6 +19,7 @@ import {
 } from "./notices";
 import SelfDismissingToastHarness from "./SelfDismissingToastHarness.svelte";
 import Toasts from "./Toasts.svelte";
+import { NEW_UNDO_RULES } from "./undo-setting.svelte";
 
 const MIN_TEXT_CONTRAST = 4.5;
 
@@ -726,6 +727,67 @@ test("runs an Android phone Undo snackbar's title into its body as one paragraph
   await expect.element(paragraph).toBeVisible();
   expect(words.top - card.top).toBeCloseTo(SNACKBAR.wordsBlock, 0);
   expect(card.bottom - words.bottom).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+});
+
+test("keeps an Android phone snackbar's body on its own line under the title when the notice asks", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...READY, bodyOnOwnLine: true });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(body.left).toBeCloseTo(title.left, 0);
+});
+
+test("keeps an Undo-off Android phone snackbar's body on its own line when the offer asks", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  const notices = new Notices(() => ({ ...NEW_UNDO_RULES, isOffered: false }));
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    bodyOnOwnLine: true,
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+});
+
+test("sets an Android phone snackbar's detail as its own paragraph under the body", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({
+    ...READY,
+    body: "Code R-8M4T",
+    detail: "Kept in Your reports",
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = toast.getByText(READY.title, { exact: true }).element();
+  const body = toast.getByText("Code R-8M4T", { exact: true }).element();
+  const detail = toast
+    .getByText("Kept in Your reports", { exact: true })
+    .element();
+
+  expect(detail.tagName).toBe("P");
+  expect(boxOf(body).top).toBeCloseTo(boxOf(title).bottom, 0);
+  expect(boxOf(detail).top).toBeCloseTo(boxOf(body).bottom, 0);
+  expect(boxOf(detail).left).toBeCloseTo(boxOf(body).left, 0);
 });
 
 test("still gives screen readers an Android phone snackbar's title and body as two lines, each once", async () => {

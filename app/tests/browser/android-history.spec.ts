@@ -7,6 +7,7 @@ import {
   expect,
   test,
   tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   answerOnceReleased,
@@ -45,6 +46,10 @@ const TRACK_THICKNESS = 4;
 const TRACK_TO_MORE = 24;
 const COVER_TO_WORDS = 16;
 const LINE_TO_TRACK = 8;
+const SKELETON_END = 24;
+const SKELETON_COVER_TOP = 16;
+const SEARCH_WORDS_START = 56;
+const ACTION_ICON_SIZE = 20;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -446,6 +451,26 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect((await boxOf(firstEntry)).y).toBe(entryBefore.y);
   });
 
+  test("starts the typed words 56px in, 4px past the back arrow's own room, and keeps Clear 4px from the end", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Search History" }).click();
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.fill("harbor");
+
+    const back = await boxOf(
+      page.getByRole("button", { name: "Back to History" }),
+    );
+    const clear = await boxOf(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    );
+
+    expect((await boxOf(field)).x).toBe(SEARCH_WORDS_START);
+    expect(back.x + back.width).toBe(SEARCH_WORDS_START - 8);
+    expect(viewportOf(page).width - (clear.x + clear.width)).toBe(4);
+  });
+
   test("puts the title back without moving the list when the search closes", async ({
     page,
   }) => {
@@ -561,6 +586,36 @@ test.describe("History loading on an Android phone", { tag: "@native" }, () => {
     expect(cover.x).toBe(HEADING_START);
     expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
   });
+
+  test("starts the first skeleton cover 16px under the top bar, past the list's 8px and the row's 8px", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const loading = page.getByRole("status", { name: "Loading History" });
+    const status = await boxOf(loading);
+    const cover = await boxOf(
+      loading.locator('[data-slot="skeleton"]').first(),
+    );
+
+    expect(cover.y - status.y).toBe(SKELETON_COVER_TOP);
+  });
+
+  test("draws each skeleton row's lines 14 then 12 tall, 8px apart, 70% then 45% of the words' room up to 24px from the end", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const skeletons = page
+      .getByRole("status", { name: "Loading History" })
+      .locator('[data-slot="skeleton"]');
+    const first = await boxOf(skeletons.nth(1));
+    const second = await boxOf(skeletons.nth(2));
+    const room = viewportOf(page).width - SKELETON_END - first.x;
+
+    expect([first.height, second.height]).toEqual([14, 12]);
+    expect(second.y - (first.y + first.height)).toBeCloseTo(8, 0);
+    expect(first.width).toBeCloseTo(room * 0.7, 0);
+    expect(second.width).toBeCloseTo(room * 0.45, 0);
+  });
 });
 
 test.describe(
@@ -635,6 +690,33 @@ test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
     expect(colours).toEqual([
       await tokenColour(page, "--native-color-button-primary"),
       await tokenColour(page, "--native-color-on-button-primary"),
+    ]);
+  });
+
+  test("centres the empty note between the top bar and the navigation bar, Go to the library's icon 20px", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const bar = await boxOf(
+      page.locator("header").filter({
+        has: page.getByRole("heading", { level: 1, name: "History" }),
+      }),
+    );
+    const navigation = await boxOf(
+      page.getByRole("navigation", { name: "Main" }),
+    );
+    const note = page.getByRole("main").locator("section");
+    const glyph = await boxOf(note.locator("svg, [data-icon]").first());
+    const action = page.getByRole("link", { name: "Go to the library" });
+    const button = await boxOf(action);
+    const icon = await boxOf(action.locator("svg, [data-icon]").first());
+
+    const room = (bar.y + bar.height + navigation.y) / 2;
+    const block = (glyph.y + button.y + button.height) / 2;
+    expect(Math.abs(block - room)).toBeLessThanOrEqual(1);
+    expect([icon.width, icon.height]).toEqual([
+      ACTION_ICON_SIZE,
+      ACTION_ICON_SIZE,
     ]);
   });
 });
@@ -769,6 +851,32 @@ test.describe(
       await expect(
         page.getByText("Undo is off in Settings › Advanced."),
       ).toBeVisible();
+    });
+
+    test("puts where Undo is turned off on its own line under Removed from History", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: FIRST_MORE }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+      const title = page.getByText("Removed from History", { exact: true });
+      const body = page.getByText("Undo is off in Settings › Advanced.", {
+        exact: true,
+      });
+      await expect(body).toBeVisible();
+
+      await expect
+        .poll(async () => {
+          const [titleBox, bodyBox] = await Promise.all([
+            boxOf(title),
+            boxOf(body),
+          ]);
+          return [
+            Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+            Math.round(bodyBox.x - titleBox.x),
+          ];
+        })
+        .toEqual([0, 0]);
     });
   },
 );

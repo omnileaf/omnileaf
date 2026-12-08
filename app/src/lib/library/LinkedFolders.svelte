@@ -138,7 +138,7 @@
 
   function offerFor(
     removed: readonly LibraryFolder[],
-  ): Pick<UndoOffer, "title" | "body"> {
+  ): Pick<UndoOffer, "title" | "body" | "bodyOnOwnLine"> {
     const shown = removed.map((folder) =>
       libraryFolderShown(folder, usesStandIns),
     );
@@ -147,12 +147,14 @@
       return {
         title: m.library_folder_removed({ name: folderTitle(only) }),
         body: m.library_folder_removed_files_stay(),
+        bodyOnOwnLine: true,
       };
     }
     const names = joinedList(shown.map(folderTitle));
     return {
       title: m.library_folders_removed({ count: removed.length }),
       body: m.library_folders_removed_files_stay({ names }),
+      bodyOnOwnLine: true,
     };
   }
 

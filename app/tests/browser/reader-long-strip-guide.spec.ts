@@ -20,6 +20,7 @@ const STRIP_GUIDE_KEY = "omnileaf.readerGuide.strip";
 
 const TALL_PAGES = tallStripBackend(DEFAULT_BACKEND);
 const CARD_LIFT = 16;
+const BAND_LABEL_INSET = 16;
 const CARD_PADDING = 16;
 const CARD_BORDER = 1;
 const TEXT_BUTTON_HEIGHT = 40;
@@ -182,5 +183,37 @@ test(
 
     expect(drawn.height).toBe(TEXT_BUTTON_HEIGHT);
     expect(await touchTargetHeight(done)).toBe(TOUCH_TARGET);
+  },
+);
+
+test(
+  "names the bottom band at its top on an Android phone, clear of the tap guide's card",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "android" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look",
+    );
+    await openStrip(page, { [STRIP_FOUND_KEY]: "seen" });
+    await expect(guide(page)).toBeVisible();
+    const label = page
+      .locator('[aria-hidden="true"]')
+      .getByText("Scroll down", { exact: true });
+    const band = await boxOf(label);
+    const words = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { y, height } = range.getBoundingClientRect();
+      return {
+        top: y,
+        bottom: y + height,
+        line: Number.parseFloat(getComputedStyle(element).lineHeight),
+      };
+    });
+    const card = await boxOf(guide(page));
+
+    expect(words.top - band.y).toBeGreaterThanOrEqual(BAND_LABEL_INSET);
+    expect(words.top - band.y).toBeLessThan(BAND_LABEL_INSET + words.line / 2);
+    expect(words.bottom).toBeLessThan(card.y);
   },
 );

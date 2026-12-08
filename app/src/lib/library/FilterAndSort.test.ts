@@ -193,6 +193,48 @@ test("keeps the sort and filter sheet as it was on an Android phone", async () =
   expect(show.height).not.toBe(50);
 });
 
+test("notes under the open Sort by menu's choices, 16px in, that time left uses the reading speed on an Android phone", async () => {
+  await openSheetOn("android");
+
+  await userEvent.click(page.getByRole("combobox", { name: "Sort by" }));
+  const menu = page.getByRole("listbox");
+  await expect.element(menu).toBeVisible();
+  const note = menu
+    .getByText("Time left uses your reading speed.", { exact: true })
+    .element();
+  const lastChoice = boxOf(
+    menu.getByRole("option", { name: "Time left to finish" }).element(),
+  );
+  const words = document.createRange();
+  words.selectNodeContents(note);
+  const style = getComputedStyle(note);
+
+  expect(words.getBoundingClientRect().left - boxOf(menu.element()).left).toBe(
+    16,
+  );
+  expect(boxOf(note).top).toBeGreaterThan(lastChoice.bottom);
+  expect([
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ]).toEqual(["12px", "16px", "500", "0.5px"]);
+});
+
+test("keeps the time left note out of the sheet under the Sort by field on an Android phone, still describing it", async () => {
+  await openSheetOn("android", CHOICES, {
+    ...NEW_LIBRARY_LISTING,
+    sort: { by: "timeLeft", direction: "ascending" },
+  });
+
+  await expect
+    .element(page.getByText("Time left uses your reading speed."))
+    .not.toBeVisible();
+  await expect
+    .element(page.getByRole("combobox", { name: "Sort by" }))
+    .toHaveAccessibleDescription("Time left uses your reading speed.");
+});
+
 function groupAfter(heading: string): HTMLElement {
   const title = page.getByRole("heading", { name: heading, exact: true });
   const group = title.element().nextElementSibling;

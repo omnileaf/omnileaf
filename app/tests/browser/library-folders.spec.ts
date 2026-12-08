@@ -382,6 +382,70 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
     expect(await isUncovered(remove)).toBe(true);
   });
 
+  test("puts where a removed folder's files stay on its own line under the title on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's snackbar lines");
+    await page.goto("/settings/library");
+    await page
+      .getByRole("region", { name: "Folders" })
+      .getByRole("button", { name: "Remove Sample Comics" })
+      .click();
+    const bar = page
+      .getByRole("listitem")
+      .filter({ hasText: "Sample Comics removed" });
+    const title = bar.getByText("Sample Comics removed", { exact: true });
+    const body = bar.getByText("Its files stay where they are.", {
+      exact: true,
+    });
+    await expect(body).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const [titleBox, bodyBox] = await Promise.all([
+          boxOf(title),
+          boxOf(body),
+        ]);
+        return [
+          Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+          Math.round(bodyBox.x - titleBox.x),
+        ];
+      })
+      .toEqual([0, 0]);
+  });
+
+  test("names the removed folders on their own line under how many on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's snackbar lines");
+    library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+    await page.goto("/settings/library");
+    const folders = page.getByRole("region", { name: "Folders" });
+    await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+    await folders
+      .getByRole("button", { name: "Remove Sample Library" })
+      .click();
+    const bar = page.getByRole("listitem").filter({ hasText: "2 removed" });
+    const title = bar.getByText("2 removed", { exact: true });
+    const body = bar.getByText(
+      "Sample Comics and Sample Library. Their files stay where they are.",
+      { exact: true },
+    );
+    await expect(body).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const [titleBox, bodyBox] = await Promise.all([
+          boxOf(title),
+          boxOf(body),
+        ]);
+        return Math.round(bodyBox.y - (titleBox.y + titleBox.height));
+      })
+      .toBe(0);
+  });
+
   for (const colorScheme of ["light", "dark"] as const) {
     test(`has no accessibility violations in the ${colorScheme} theme`, async ({
       page,

@@ -16,6 +16,7 @@ export interface ReaderGuideLook {
   readonly overlay: string;
   readonly zone: string;
   readonly bottomZone: string;
+  readonly stripEndZone: string;
   readonly controlsZone: string;
   readonly edgeZone: string;
   readonly controlsEdgeZone: string;
@@ -39,6 +40,7 @@ const TODAYS_LOOK: ReaderGuideLook = {
   overlay: "bg-reader-black/40",
   zone: TODAYS_ZONE_LOOK,
   bottomZone: TODAYS_ZONE_LOOK,
+  stripEndZone: `${TODAYS_ZONE_LOOK} items-center`,
   controlsZone: TODAYS_ZONE_LOOK,
   controlsEdgeZone: TODAYS_EDGE_ZONE,
   edgeZone: TODAYS_EDGE_ZONE,
@@ -65,6 +67,7 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   overlay: "",
   zone: `${ZONE_LABEL} ${EDGE_TINT}`,
   bottomZone: `${ZONE_LABEL_TYPE} items-start ${EDGE_TINT}`,
+  stripEndZone: `${ZONE_LABEL_TYPE} items-start ${EDGE_TINT}`,
   controlsZone: `${ZONE_LABEL} ${CONTROLS_TINT}`,
   edgeZone: `${EDGE_LABEL} ${EDGE_COLUMN} ${EDGE_TINT}`,
   controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,

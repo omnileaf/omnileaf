@@ -50,6 +50,8 @@
   tone={notice.tone}
   title={notice.title}
   body={notice.body}
+  bodyOnOwnLine={notice.bodyOnOwnLine}
+  detail={notice.detail}
   action={actionUnderWords === undefined ? notice.action : undefined}
   actions={actionUnderWords === undefined ? undefined : underWords}
   onDismiss={toast.dismiss}

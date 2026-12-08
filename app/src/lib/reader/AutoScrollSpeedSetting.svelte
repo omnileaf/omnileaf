@@ -73,7 +73,7 @@
 <Button
   type="button"
   variant="plain"
-  class="self-start"
+  class="self-start android:max-medium:mbs-setting-grid-pad"
   onclick={() => {
     settings.useDefaultSpeed();
   }}

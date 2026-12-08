@@ -52,6 +52,8 @@
     icon,
     title,
     body,
+    bodyOnOwnLine = false,
+    detail,
     action,
     shortcut,
     children,
@@ -64,6 +66,8 @@
     icon?: Snippet | undefined;
     title: string | Snippet;
     body?: string | undefined;
+    bodyOnOwnLine?: boolean | undefined;
+    detail?: string | undefined;
     action?: NoticeAction | undefined;
     shortcut?: { readonly label: string; readonly keys: string } | undefined;
     children?: Snippet;
@@ -85,6 +89,8 @@
   const runsTitleIntoBody = $derived(
     isSnackbar &&
       !isStacked &&
+      !bodyOnOwnLine &&
+      detail === undefined &&
       children === undefined &&
       typeof title === "string" &&
       body !== undefined,
@@ -170,6 +176,11 @@
           {#if body !== undefined}
             <p class={["text-label", BODY_TONES[tone], look.body]}>
               {body}
+            </p>
+          {/if}
+          {#if detail !== undefined}
+            <p class={["text-label", BODY_TONES[tone], look.body]}>
+              {detail}
             </p>
           {/if}
         {/if}

@@ -78,6 +78,7 @@
         code,
         platform,
         appleDevice: appleDeviceOf(navigator.userAgent),
+        isAndroidPhone: phone.isOn,
         showFolder: {
           label: showFileLabel(platform),
           run: () => {

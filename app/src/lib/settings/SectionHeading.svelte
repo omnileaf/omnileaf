@@ -27,16 +27,14 @@
   import { barChip } from "#lib/series/series-chip.ts";
 
   import { showsSectionsBeside } from "./panes.ts";
-  import type { AndroidTitle, ParentPage } from "./sections";
+  import type { ParentPage } from "./sections";
 
   let {
     title,
     parent = { route: "/(app)/settings", title: m.settings_title() },
-    androidTitle = "large",
   }: {
     title: string;
     parent?: ParentPage;
-    androidTitle?: AndroidTitle;
   } = $props();
 
   const ARROW_SIZE = 24;
@@ -176,7 +174,7 @@
   <AndroidTopAppBar
     {title}
     back={{ href: resolve(parent.route), label: backLabel }}
-    size={androidTitle === "in-bar" ? "small" : "medium"}
+    size="medium"
   />
 {:else if !hasTitleBar}
   <header

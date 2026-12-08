@@ -5,6 +5,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+  } from "#lib/components/ui/outlined-field/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -34,6 +38,22 @@
   const isAddressRefused = $derived(failure?.code === "replyAddressInvalid");
 </script>
 
+{#snippet replyField(fieldClass: string, placeholder?: string)}
+  <Input
+    id={fieldId}
+    type="email"
+    autocomplete="email"
+    {placeholder}
+    aria-describedby={isAddressRefused ? `${hintId} ${refusalId}` : hintId}
+    aria-invalid={isAddressRefused}
+    value={sharing.replyTo}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      sharing.replyTo = event.currentTarget.value;
+    }}
+    class={fieldClass}
+  />
+{/snippet}
+
 <div
   class={[
     "mbe-xs flex flex-col android:mbe-none",
@@ -41,22 +61,20 @@
   ]}
 >
   <div class={["flex flex-col gap-sm", look.card]}>
-    <label for={fieldId} class="text-label font-medium">
-      {m.report_reply_email()}
-    </label>
-    <Input
-      id={fieldId}
-      type="email"
-      autocomplete="email"
-      placeholder={m.report_reply_email_placeholder()}
-      aria-describedby={isAddressRefused ? `${hintId} ${refusalId}` : hintId}
-      aria-invalid={isAddressRefused}
-      value={sharing.replyTo}
-      oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-        sharing.replyTo = event.currentTarget.value;
-      }}
-      class={look.field}
-    />
+    {#if phone.isOn}
+      <OutlinedField
+        label={m.report_reply_email()}
+        labelFor={fieldId}
+        isInvalid={isAddressRefused}
+      >
+        {@render replyField(OUTLINED_FIELD_CONTROL)}
+      </OutlinedField>
+    {:else}
+      <label for={fieldId} class="text-label font-medium">
+        {m.report_reply_email()}
+      </label>
+      {@render replyField(look.field, m.report_reply_email_placeholder())}
+    {/if}
     <p
       id={hintId}
       class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
