@@ -66,6 +66,8 @@ const OTHER_LOOKS: readonly {
 ];
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.style.removeProperty("--system-font-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.boldText;
   document.body.replaceChildren();
@@ -107,6 +109,19 @@ test("keeps a regular text's role when Bold text raises every weight on an Andro
     await trackingOf("android", PHONE, "text-body font-medium"),
   ]).toEqual(["0.5px", "0.15px"]);
 });
+
+test.each(["--text-scale", "--system-font-scale"])(
+  "grows an Android phone's tracking with the text when %s is 1.3, as Material's sp does",
+  async (scale) => {
+    document.documentElement.style.setProperty(scale, "1.3");
+
+    expect([
+      await trackingOf("android", PHONE, "text-body"),
+      await trackingOf("android", PHONE, "text-small"),
+      await trackingOf("android", PHONE, "text-caption font-medium"),
+    ]).toEqual(["0.65px", "0.325px", "0.65px"]);
+  },
+);
 
 test("lets a tracking class beside the size win on an Android phone", async () => {
   expect(

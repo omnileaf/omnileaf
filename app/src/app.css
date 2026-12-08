@@ -2417,13 +2417,13 @@
     --text-page-title--line-height: calc(36 / 30);
 
     @variant max-medium {
-      --phone-tracking-label-small: 0.5px;
-      --phone-tracking-label-medium: 0.5px;
-      --phone-tracking-body-small: 0.4px;
-      --phone-tracking-body-medium: 0.25px;
-      --phone-tracking-title-small: 0.1px;
-      --phone-tracking-body-large: 0.5px;
-      --phone-tracking-title-medium: 0.15px;
+      --phone-tracking-label-small: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-label-medium: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-body-small: calc(0.4px * var(--shown-text-scale));
+      --phone-tracking-body-medium: calc(0.25px * var(--shown-text-scale));
+      --phone-tracking-title-small: calc(0.1px * var(--shown-text-scale));
+      --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
       --phone-tracking-title-large: 0px;
     }
   }
