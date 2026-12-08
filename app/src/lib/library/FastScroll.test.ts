@@ -419,6 +419,79 @@ describe("on an Android phone", () => {
     });
   });
 
+  test("forgets a touch whose node the list removed mid-drag, so a scroll the app makes later leaves the thumb hidden", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+    const cover = document.createElement("div");
+    screen.firstElementChild?.append(cover);
+
+    cover.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+    await moveTo(screen, SCREEN_HEIGHT);
+    cover.remove();
+    cover.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    const rested = await settled(handle);
+    await moveTo(screen, SCREEN_HEIGHT * 2);
+
+    expect({ rested, restored: await settled(handle) }).toEqual({
+      rested: 0,
+      restored: 0,
+    });
+  });
+
+  test("takes no touch once its screen comes back after being hidden mid-fade", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    await settled(handle);
+
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    await tick();
+    holdFadeAt(handle, 1);
+    screen.style.display = "none";
+    await nextFrame();
+    await tick();
+    screen.style.display = "";
+    await nextFrame();
+    await tick();
+
+    expect({
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    }).toEqual({ fades: 0, drawn: 0, takes: false });
+  });
+
+  test("shows and lets go of the thumb with no fade when motion is removed, and takes no touch once gone", async () => {
+    document.documentElement.dataset.systemMotion = "removed";
+    onTestFinished(() => {
+      delete document.documentElement.dataset.systemMotion;
+    });
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    const shown = {
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    };
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    await tick();
+    const gone = {
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    };
+
+    expect({ shown, gone }).toEqual({
+      shown: { fades: 0, drawn: 1, takes: true },
+      gone: { fades: 0, drawn: 0, takes: false },
+    });
+  });
+
   test("keeps the thumb shown while it is held, however long", async () => {
     const { screen, handle } = await thumbOn("android", PHONE);
     onTheTestClock();

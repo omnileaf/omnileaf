@@ -177,6 +177,16 @@
     }
   }
 
+  function noteFadeStopped(event: TransitionEvent): void {
+    if (
+      event.target === handle &&
+      event.propertyName === "opacity" &&
+      !isShown
+    ) {
+      hasFadedAway = !isFading(handle);
+    }
+  }
+
   function restAfterwards(): void {
     clearTimeout(resting);
     resting = setTimeout(() => {
@@ -212,26 +222,58 @@
     }
   }
 
+  function endTouch(): void {
+    isTouching = false;
+  }
+
+  /** A touch's end goes to the node it started on, so it never reaches the window once the virtual grid has removed that node. */
+  function noteTouch(event: Event): void {
+    isTouching = true;
+    const touched = event.target;
+    if (touched === null) {
+      return;
+    }
+    const stopListening = (["touchend", "touchcancel"] as const).map((ending) =>
+      on(
+        touched,
+        ending,
+        () => {
+          endTouch();
+          for (const stop of stopListening) {
+            stop();
+          }
+        },
+        { passive: true },
+      ),
+    );
+  }
+
   function followPersonOn(target: EventTarget): () => void {
     const stops = [
-      on(target, "pointerdown", () => {
-        isPointerDown = true;
-      }),
-      on(target, "touchstart", () => {
-        isTouching = true;
-      }),
+      on(
+        target,
+        "pointerdown",
+        () => {
+          isPointerDown = true;
+        },
+        { passive: true },
+      ),
+      on(target, "touchstart", noteTouch, { passive: true }),
       on(target, "wheel", noteMovingInput, { passive: true }),
-      on(target, "keydown", noteKey),
+      on(target, "keydown", noteKey, { passive: true }),
       on(target, "scroll", wakeIfMovedByPerson, { passive: true }),
       ...(["pointerup", "pointercancel"] as const).map((ending) =>
-        on(window, ending, () => {
-          isPointerDown = false;
-        }),
+        on(
+          window,
+          ending,
+          () => {
+            isPointerDown = false;
+          },
+          { passive: true },
+        ),
       ),
       ...(["touchend", "touchcancel"] as const).map((ending) =>
-        on(window, ending, () => {
-          isTouching = false;
-        }),
+        on(window, ending, endTouch, { passive: true }),
       ),
     ];
     return () => {
@@ -333,6 +375,7 @@
     onpointerup={drop}
     onpointercancel={drop}
     ontransitionend={noteFadedAway}
+    ontransitioncancel={noteFadeStopped}
   >
     <span
       class={[
