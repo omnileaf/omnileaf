@@ -46,7 +46,7 @@ const ANDROID_PHONE_LOOK: RadiosLook = {
   row: `flex items-center gap-lg py-xs ps-lg pe-xl text-start ${ROW_TITLE_TYPE} transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed min-block-touch-target`,
   mark: "flex shrink-0 items-center justify-center rounded-full border-2 block-radio inline-radio",
   markOn: "border-radio-edge-on",
-  markOff: "border-control-edge",
+  markOff: "border-control-edge android:max-medium:border-muted",
   dot: ACCENT_DOT,
   words: "flex flex-col break-words min-inline-none",
   label: "tracking-native-row-title",

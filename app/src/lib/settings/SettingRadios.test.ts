@@ -34,7 +34,7 @@ const LOOKS: readonly RadioLook[] = [
     size: 20,
     dot: 10,
     edgeWidth: "2px",
-    edgeOff: "--android-outline",
+    edgeOff: "--color-muted",
     edgeOn: "--primary",
   },
   {
@@ -89,6 +89,7 @@ afterEach(() => {
 
 for (const look of LOOKS) {
   test(`draws the ${look.platform} radio at its own size and edge`, async () => {
+    await page.viewport(look.platform === "android" ? 400 : 1280, 800);
     document.documentElement.dataset.platform = look.platform;
     document.documentElement.dataset.theme = "light";
     await render(SettingRadios, {
@@ -192,3 +193,39 @@ test("marks itself as a settings group", async () => {
 
   expect(group).toHaveAttribute("data-settings-group");
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`keeps an Android tablet's unchosen radio in the outline in the ${theme} theme`, async () => {
+    followCorePlatform("android");
+    document.documentElement.dataset.theme = theme;
+    await page.viewport(820, 1180);
+    await render(SettingRadios, {
+      title: "Time format",
+      options: ["clock", "words"],
+      labels: { clock: "Clock", words: "Words" },
+      chosen: "clock",
+      onChoose: () => undefined,
+    });
+
+    expect(getComputedStyle(ringOf("Words")).borderTopColor).toBe(
+      resolvedColour("--android-outline", "color"),
+    );
+  });
+
+  test(`rings an Android phone's unchosen radio in the muted ink in the ${theme} theme`, async () => {
+    followCorePlatform("android");
+    document.documentElement.dataset.theme = theme;
+    await page.viewport(ANDROID_PHONE_WIDTH, 800);
+    await render(SettingRadios, {
+      title: "Time format",
+      options: ["clock", "words"],
+      labels: { clock: "Clock", words: "Words" },
+      chosen: "clock",
+      onChoose: () => undefined,
+    });
+
+    expect(getComputedStyle(ringOf("Words")).borderTopColor).toBe(
+      resolvedColour("--color-muted", "color"),
+    );
+  });
+}
