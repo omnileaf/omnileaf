@@ -743,6 +743,7 @@ export const TOKEN_THEME = {
     "reader-guide-edge-labels",
     "reader-guide-labels",
     "reader-guide-wide",
+    "reader-jump-progress",
     "reader-light",
     "reader-light-card",
     "reader-menu",

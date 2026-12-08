@@ -18,6 +18,8 @@ const PROGRESS_ROW = { height: 88, paddingBlock: "12px" };
 const LONG_TITLE =
   "Chapter 148 · The Harbour Gate at Night, Where the Lanterns Burn";
 const DETAIL_ICON = 16;
+const ANDROID_BAR = { width: 120, gapAbove: 8 };
+const SHARED_BAR_WIDTH = 160;
 
 const ListWithAppContext = WithAppContext<{
   platform: Platform;
@@ -55,6 +57,19 @@ function badge(): HTMLElement {
     throw new Error("the list drew no badge");
   }
   return element;
+}
+
+function currentRowBar(): { bar: DOMRect; lineAbove: DOMRect } {
+  const row = document.querySelector("[aria-current='true']");
+  const bar = row?.querySelector("[role='progressbar']");
+  const line = row?.querySelector("[data-slot='item-description']");
+  if (bar == null || line == null) {
+    throw new Error("the current row drew no bar under its page line");
+  }
+  return {
+    bar: bar.getBoundingClientRect(),
+    lineAbove: line.getBoundingClientRect(),
+  };
 }
 
 afterEach(() => {
@@ -99,6 +114,20 @@ test("gives Android's row with a progress bar 12 above and below and 88 in all",
     PROGRESS_ROW.paddingBlock,
   ]);
   expect(row.getBoundingClientRect().height).toBe(PROGRESS_ROW.height);
+});
+
+test("draws Android's current row bar 120 wide, 8 under its page line", async () => {
+  await openList("android");
+  const { bar, lineAbove } = currentRowBar();
+
+  expect(bar.width).toBe(ANDROID_BAR.width);
+  expect(bar.top - lineAbove.bottom).toBe(ANDROID_BAR.gapAbove);
+});
+
+test("keeps the iPhone's current row bar at the shared 160", async () => {
+  await openList("ios");
+
+  expect(currentRowBar().bar.width).toBe(SHARED_BAR_WIDTH);
 });
 
 test("moves Android's Reading badge under a title too long to share its line", async () => {
