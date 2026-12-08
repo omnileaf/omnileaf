@@ -321,7 +321,8 @@ test("fails to load the library when asked to", async () => {
 
 test("counts the library and names its categories while its covers are still loading", async () => {
   const { backend } = backendFor("library=loading");
-  const listing = backend.librarySeries(null, NEW_LIBRARY_LISTING);
+  const listing = (async () =>
+    backend.librarySeries(null, NEW_LIBRARY_LISTING))();
   const ready = backendFor().backend;
 
   const counted = await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter);
