@@ -24,9 +24,9 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
 });
 
-async function renderFirstLaunchListOnIphone() {
-  await page.viewport(390, 844);
-  followCorePlatform("ios");
+async function renderFirstLaunchList(platform: "ios" | "android", width = 390) {
+  await page.viewport(width, 844);
+  followCorePlatform(platform);
   const notices = new Notices();
   const folders = new LibraryFolders(
     () =>
@@ -39,7 +39,7 @@ async function renderFirstLaunchListOnIphone() {
   );
   await folders.load();
   const screen = await render(LinkedFolders, {
-    platform: "ios",
+    platform,
     folders,
     adding: new FolderAdding(
       () => Promise.resolve({ status: "ok", data: null }),
@@ -53,7 +53,7 @@ async function renderFirstLaunchListOnIphone() {
 }
 
 test("keeps Remove as an icon on the row, with no swipe layers, in the first launch's list on an iPhone", async () => {
-  const folders = await renderFirstLaunchListOnIphone();
+  const folders = await renderFirstLaunchList("ios");
 
   const remove = folders.getByRole("button", { name: "Remove Sample Comics" });
   await expect.element(remove).toBeVisible();
@@ -62,4 +62,24 @@ test("keeps Remove as an icon on the row, with no swipe layers, in the first lau
     text: remove.element().textContent.trim(),
     hasSwipeLayers: folders.element().querySelector("[data-swiped]") !== null,
   }).toEqual({ text: "", hasSwipeLayers: false });
+});
+
+test("tracks the first launch's Add a folder 0.15px on an Android phone, as a large button", async () => {
+  const folders = await renderFirstLaunchList("android");
+  const add = getComputedStyle(
+    folders.getByRole("button", { name: "Add a folder" }).element(),
+  );
+
+  expect([add.fontSize, add.fontWeight, add.letterSpacing]).toEqual([
+    "16px",
+    "500",
+    "0.15px",
+  ]);
+});
+
+test("keeps the first launch's Add a folder tracking on an Android tablet", async () => {
+  const folders = await renderFirstLaunchList("android", 820);
+  const add = folders.getByRole("button", { name: "Add a folder" }).element();
+
+  expect(getComputedStyle(add).letterSpacing).toBe("normal");
 });
