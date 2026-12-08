@@ -237,7 +237,9 @@
         grabbedAt === undefined
           ? "inline-native-fast-scroll-thumb"
           : "inline-native-fast-scroll-thumb-grabbed",
-        !isScrolling && grabbedAt === undefined && "android:max-medium:opacity-0",
+        !isScrolling &&
+          grabbedAt === undefined &&
+          "android:max-medium:opacity-0",
       ]}
     ></span>
   </div>
