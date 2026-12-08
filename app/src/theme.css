@@ -423,6 +423,8 @@
   --dialog-edge: var(--border);
   --dialog-radius: var(--radius-lg);
   --dialog-shadow: var(--shadow-lg);
+  --card-rest-shadow: var(--shadow-sm);
+  --reader-glass-shadow: var(--shadow-lg);
   --button-outline-edge: var(--input);
   --input-group-fill: var(--input-fill);
   --input-group-edge: var(--input);
