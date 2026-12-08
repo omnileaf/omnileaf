@@ -4,13 +4,20 @@
 
   import { cn } from "#lib/components/cn.ts";
 
-  import { OUTLINED_FIELD_BOX, OUTLINED_FIELD_LABEL } from "./looks.ts";
+  import {
+    OUTLINED_FIELD_BOX,
+    OUTLINED_FIELD_LABEL,
+    OUTLINED_FIELD_LABEL_RESTS,
+    OUTLINED_FIELD_LABEL_RESTS_AT_TOP,
+  } from "./looks.ts";
 
   let {
     label,
     labelFor,
     labelClass = "bg-background",
     isInvalid = false,
+    isEmpty,
+    restsAtTop = false,
     class: className,
     children,
     trailing,
@@ -19,6 +26,8 @@
     labelFor: string;
     labelClass?: ClassValue;
     isInvalid?: boolean;
+    isEmpty: boolean;
+    restsAtTop?: boolean;
     class?: ClassValue;
     children: Snippet;
     trailing?: Snippet;
@@ -27,6 +36,7 @@
 
 <div
   data-slot="outlined-field"
+  data-empty={isEmpty ? "" : undefined}
   class={cn(
     OUTLINED_FIELD_BOX,
     isInvalid
@@ -39,6 +49,8 @@
     for={labelFor}
     class={cn(
       OUTLINED_FIELD_LABEL,
+      OUTLINED_FIELD_LABEL_RESTS,
+      restsAtTop && OUTLINED_FIELD_LABEL_RESTS_AT_TOP,
       isInvalid
         ? "android:max-medium:group-focus-within/outlined-field:text-danger"
         : "android:max-medium:group-focus-within/outlined-field:text-accent",

@@ -425,6 +425,7 @@
       <OutlinedField
         label={m.edit_details_title()}
         labelFor="{id}-title"
+        isEmpty={draft.title === ""}
         trailing={titleUndo}
       >
         {@render titleField()}
@@ -553,6 +554,8 @@
       <OutlinedField
         label={m.edit_details_summary()}
         labelFor="{id}-summary"
+        isEmpty={draft.summary === ""}
+        restsAtTop
         trailing={summaryUndo}
       >
         {@render summaryField()}

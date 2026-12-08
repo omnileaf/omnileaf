@@ -66,6 +66,7 @@
         label={m.report_reply_email()}
         labelFor={fieldId}
         isInvalid={isAddressRefused}
+        isEmpty={sharing.replyTo === ""}
       >
         {@render replyField(OUTLINED_FIELD_CONTROL)}
       </OutlinedField>

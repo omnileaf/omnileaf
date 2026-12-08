@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { resolvedColour } from "../../../../../tests/components/resolved-colour";
@@ -15,26 +16,76 @@ const FIELD_CORNER = "4px";
 const LABEL_SIZE = "12px";
 const LABEL_LINE = "16px";
 const LABEL_TRACKING = "0.4px";
-const LABEL_INSET = 12;
+const WORDS_INSET = 16;
+const SHARED_LABEL_EDGE = 13;
 const CONTROL_INLINE_PADDING = 16;
+const RESTING_SIZE = "16px";
+const RESTING_LINE = "24px";
+const RESTING_TRACKING = "0.5px";
+const LONG_LABEL =
+  "Email for a reply if the maintainers have a question about it";
 
 afterEach(() => {
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.systemMotion;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
-async function drawField() {
+async function drawField(
+  props: {
+    label?: string;
+    value?: string;
+    placeholder?: string;
+    isInvalid?: boolean;
+    isTall?: boolean;
+  } = {},
+  platform: Platform = "android",
+  width = 400,
+) {
   document.documentElement.dataset.theme = "light";
-  followCorePlatform("android");
-  await page.viewport(400, 800);
-  await render(OutlinedFieldHarness);
+  document.documentElement.dataset.systemMotion = "removed";
+  followCorePlatform(platform);
+  await page.viewport(width, 800);
+  const screen = await render(OutlinedFieldHarness, props);
   const box = document.querySelector("[data-slot='outlined-field']");
-  const label = page.getByText("Title", { exact: true }).element();
+  const label = page
+    .getByText(props.label ?? "Title", { exact: true })
+    .element();
   const control = page.getByRole("textbox").element();
-  if (!(box instanceof HTMLElement)) {
+  if (!(box instanceof HTMLElement) || !(label instanceof HTMLElement)) {
     throw new Error("the field drew no box");
   }
-  return { box, label, control };
+  return { box, label, control, screen };
+}
+
+function wordsStartOf(label: HTMLElement): number {
+  return (
+    label.getBoundingClientRect().left +
+    Number.parseFloat(getComputedStyle(label).paddingLeft)
+  );
+}
+
+function middleOf(element: Element): number {
+  const rect = element.getBoundingClientRect();
+  return rect.top + rect.height / 2;
+}
+
+function expectLifted(label: HTMLElement, box: HTMLElement): void {
+  expect(getComputedStyle(label).fontSize).toBe(LABEL_SIZE);
+  expect(
+    Math.abs(middleOf(label) - box.getBoundingClientRect().top),
+  ).toBeLessThanOrEqual(1);
+}
+
+function expectResting(label: HTMLElement, box: HTMLElement): void {
+  const style = getComputedStyle(label);
+  expect(style.fontSize).toBe(RESTING_SIZE);
+  expect(Math.abs(middleOf(label) - middleOf(box))).toBeLessThanOrEqual(1);
+}
+
+function placeholderColourOf(control: Element): string {
+  return getComputedStyle(control, "::placeholder").color;
 }
 
 test("draws a 56px box with a 4px corner and a 1px outline", async () => {
@@ -49,7 +100,7 @@ test("draws a 56px box with a 4px corner and a 1px outline", async () => {
   );
 });
 
-test("floats the label on the top edge, 12px in, at 12px on a 16px line", async () => {
+test("floats a filled field's label on the top edge, its words 16px in, at 12px on a 16px line", async () => {
   const { box, label } = await drawField();
   const style = getComputedStyle(label);
   const labelBox = label.getBoundingClientRect();
@@ -61,7 +112,7 @@ test("floats the label on the top edge, 12px in, at 12px on a 16px line", async 
   expect(
     Math.abs(labelBox.top + labelBox.height / 2 - boxRect.top),
   ).toBeLessThanOrEqual(1);
-  expect(labelBox.left - boxRect.left).toBeGreaterThanOrEqual(LABEL_INSET);
+  expect(wordsStartOf(label) - boxRect.left).toBeCloseTo(WORDS_INSET, 0);
   expect(style.backgroundColor).toBe(
     resolvedColour("--color-background", "backgroundColor"),
   );
@@ -102,3 +153,170 @@ test("keeps the box at least 240px wide", async () => {
   box.style.inlineSize = "0px";
   expect(box.getBoundingClientRect().width).toBe(240);
 });
+
+test("rests an empty field's label inside it at 16px body type in the muted colour, its words 16px in", async () => {
+  const { box, label } = await drawField({ value: "" });
+  const style = getComputedStyle(label);
+
+  expectResting(label, box);
+  expect(style.lineHeight).toBe(RESTING_LINE);
+  expect(style.letterSpacing).toBe(RESTING_TRACKING);
+  expect(style.color).toBe(resolvedColour("--color-muted", "color"));
+  expect(wordsStartOf(label) - box.getBoundingClientRect().left).toBeCloseTo(
+    WORDS_INSET,
+    0,
+  );
+});
+
+test("lifts an empty field's label onto the outline on focus and rests it again on leaving, the field and its text unmoved", async () => {
+  const { box, label, control } = await drawField({ value: "" });
+  const resting = {
+    box: box.getBoundingClientRect().toJSON() as unknown,
+    control: control.getBoundingClientRect().toJSON() as unknown,
+  };
+
+  await page.getByRole("textbox").click();
+  expectLifted(label, box);
+  expect(getComputedStyle(label).color).toBe(
+    resolvedColour("--color-accent", "color"),
+  );
+  expect(box.getBoundingClientRect().toJSON()).toEqual(resting.box);
+  expect(control.getBoundingClientRect().toJSON()).toEqual(resting.control);
+
+  control.blur();
+  await expect.poll(() => getComputedStyle(label).fontSize).toBe(RESTING_SIZE);
+});
+
+test("keeps the label on the outline once the field holds typed text, after focus leaves", async () => {
+  const { box, label, control } = await drawField({ value: "" });
+
+  await page.getByRole("textbox").fill("Harbour");
+  control.blur();
+
+  expectLifted(label, box);
+});
+
+test("lifts the label once code fills the field, and rests it once code empties it", async () => {
+  const { box, label, screen } = await drawField({ value: "" });
+
+  await screen.rerender({ value: "Harbour" });
+  expectLifted(label, box);
+
+  await screen.rerender({ value: "" });
+  expectResting(label, box);
+});
+
+test("shows a placeholder only while the label is on the outline", async () => {
+  const { control } = await drawField({ value: "", placeholder: "Harbour" });
+  const transparent = "rgba(0, 0, 0, 0)";
+
+  expect(placeholderColourOf(control)).toBe(transparent);
+
+  await page.getByRole("textbox").click();
+  expect(placeholderColourOf(control)).not.toBe(transparent);
+});
+
+test("moves the label in Material's short time and at once with motion reduced", async () => {
+  const { label } = await drawField({ value: "" });
+  delete document.documentElement.dataset.systemMotion;
+
+  expect(getComputedStyle(label).transitionDuration).toBe("0.15s");
+  expect(getComputedStyle(label).transitionProperty).toContain("font-size");
+
+  document.documentElement.dataset.systemMotion = "removed";
+  expect(getComputedStyle(label).transitionDuration).toBe("0s");
+});
+
+test("keeps an invalid field's outline and label colours whether its label rests or is lifted", async () => {
+  const empty = await drawField({ value: "", isInvalid: true });
+  const resting = {
+    outline: getComputedStyle(empty.box).borderTopColor,
+    label: getComputedStyle(empty.label).color,
+  };
+  document.body.replaceChildren();
+  const filled = await drawField({ value: "x", isInvalid: true });
+
+  expect(resting.outline).toBe(resolvedColour("--color-danger", "color"));
+  expect(getComputedStyle(filled.box).borderTopColor).toBe(resting.outline);
+  expect(getComputedStyle(filled.label).color).toBe(resting.label);
+});
+
+test("names the field by its label whether the label rests or is lifted, once each", async () => {
+  await drawField({ value: "" });
+
+  await expect
+    .element(page.getByRole("textbox", { name: "Title" }))
+    .toBeInTheDocument();
+  expect(page.getByText("Title").elements()).toHaveLength(1);
+
+  await page.getByRole("textbox").fill("Harbour");
+  await expect
+    .element(page.getByRole("textbox", { name: "Title" }))
+    .toBeInTheDocument();
+});
+
+for (const textScale of ["1.3", "2"]) {
+  test(`keeps a long resting label inside the field, cut with an ellipsis, at text scale ${textScale}`, async () => {
+    document.documentElement.style.setProperty("--text-scale", textScale);
+    const { box, label } = await drawField(
+      { value: "", label: LONG_LABEL },
+      "android",
+      360,
+    );
+    const field = box.getBoundingClientRect();
+    const words = label.getBoundingClientRect();
+
+    expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    expect(words.left).toBeGreaterThanOrEqual(field.left);
+    expect(words.right).toBeLessThanOrEqual(field.right);
+    expect(words.top).toBeGreaterThanOrEqual(field.top);
+    expect(words.bottom).toBeLessThanOrEqual(field.bottom);
+  });
+}
+
+test("rests a tall empty field's label on its first line, where typed text starts", async () => {
+  const { box, label, control } = await drawField({ value: "", isTall: true });
+  const firstLine =
+    control.getBoundingClientRect().top +
+    Number.parseFloat(getComputedStyle(control).paddingTop);
+
+  expect(getComputedStyle(label).fontSize).toBe(RESTING_SIZE);
+  expect(label.getBoundingClientRect().top).toBeCloseTo(firstLine, 0);
+  expect(label.getBoundingClientRect().top).toBeGreaterThan(
+    box.getBoundingClientRect().top,
+  );
+});
+
+test("lifts a tall field's label onto the outline once it holds text", async () => {
+  const { box, label } = await drawField({ value: "Harbour", isTall: true });
+
+  expectLifted(label, box);
+});
+
+test("rests an empty field's label inside it on an Android tablet too", async () => {
+  const { box, label } = await drawField({ value: "" }, "android", 1024);
+
+  expectResting(label, box);
+});
+
+for (const platform of ["ios", "linux", "macos", "windows"] as const) {
+  test(`draws an empty field's label as a filled one's, on the outline 12px in, on ${platform}`, async () => {
+    const filled = await drawField({}, platform);
+    const lifted = {
+      size: getComputedStyle(filled.label).fontSize,
+      place: filled.label.getBoundingClientRect().toJSON() as unknown,
+    };
+    document.body.replaceChildren();
+    const { box, label } = await drawField({ value: "" }, platform);
+
+    expect(getComputedStyle(label).fontSize).toBe(lifted.size);
+    expect(label.getBoundingClientRect().toJSON()).toEqual(lifted.place);
+    expect(
+      Math.abs(middleOf(label) - box.getBoundingClientRect().top),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      label.getBoundingClientRect().left - box.getBoundingClientRect().left,
+    ).toBeCloseTo(SHARED_LABEL_EDGE, 0);
+  });
+}

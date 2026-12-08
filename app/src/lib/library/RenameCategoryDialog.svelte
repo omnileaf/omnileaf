@@ -158,6 +158,7 @@
               labelClass="bg-dialog"
               class={DIALOG_FIELD}
               isInvalid={problem !== undefined}
+              isEmpty={typed === ""}
             >
               <Input
                 id={fieldId}
