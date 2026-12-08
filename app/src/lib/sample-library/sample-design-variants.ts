@@ -137,7 +137,7 @@ const plainVolumeThree = (): SampleBook[] => [
   book("Volume 3", VOLUME_PAGES[2] ?? 192, started(14)),
 ];
 
-const seriesFourAsFlowFiveDrawsIt =
+const seriesFourInTabs =
   (volumeThree: () => SampleBook[]): ShelfRewrite =>
   (shelf, sixthVolume) =>
     rewriting(4, (one) => ({
@@ -382,7 +382,7 @@ function hundredAndTwentyEight(): SampleContent {
   });
 }
 
-const CREATORS_OF_FLOW_FIVE: ReadonlyMap<number, readonly SampleCreator[]> =
+const CREATORS_BY_GROUP: ReadonlyMap<number, readonly SampleCreator[]> =
   new Map([
     [1, [{ name: AUTHOR_A, role: "storyAndArt" }]],
     [2, [{ name: "Author B", role: "story" }]],
@@ -414,11 +414,11 @@ function webtoonChapters(): SampleBook[] {
 
 const SERIES_02_PAGES = [180, 187, 190, 201, 185] as const;
 
-const flowFiveLibrary: ShelfRewrite = inOrder(
-  seriesFourAsFlowFiveDrawsIt(plainVolumeThree),
+const webtoonLibrary: ShelfRewrite = inOrder(
+  seriesFourInTabs(plainVolumeThree),
   (shelf) =>
     shelf.map((one) => {
-      const creators = CREATORS_OF_FLOW_FIVE.get(one.number);
+      const creators = CREATORS_BY_GROUP.get(one.number);
       return creators === undefined ? one : { ...one, creators };
     }),
   rewriting(4, (one) => ({
@@ -491,7 +491,7 @@ const FILE_PEOPLE: readonly SampleCreator[] = [
 /** The named variants of the designs content, each a small rewrite of the base for the screens whose designs contradict it. */
 export const DESIGN_VARIANTS = {
   "designs-chapters": derived(rewriting(4, withChapters)),
-  "designs-tabs": derived(seriesFourAsFlowFiveDrawsIt(filedVolumeThree)),
+  "designs-tabs": derived(seriesFourInTabs(filedVolumeThree)),
   "designs-all-read": derived(
     rewriting(4, (one) =>
       withBooks(
@@ -512,7 +512,7 @@ export const DESIGN_VARIANTS = {
     adultTreatment: "hide",
   }),
   "designs-128-series": hundredAndTwentyEight(),
-  "designs-webtoon": derived(flowFiveLibrary),
+  "designs-webtoon": derived(webtoonLibrary),
   "designs-long-text": derived(
     (shelf) =>
       shelf.map((one) => {
