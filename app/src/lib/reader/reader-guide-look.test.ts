@@ -224,3 +224,25 @@ test("sets an Android phone's guide title as title medium, tracked 0.15px", asyn
     style.letterSpacing,
   ]).toEqual(["16px", "24px", "500", "0.15px"]);
 });
+
+test("veils an Android phone's page in the controls zone's colour, edgeless, while tap zones are off", async () => {
+  await openGuide("android", "off");
+  const style = getComputedStyle(
+    zoneNamed("Swipe to turn pages. A tap shows the controls."),
+  );
+
+  expect(style.backgroundColor).toBe(
+    resolvedColour("--native-color-reader-guide-menu-zone", "backgroundColor"),
+  );
+  expect(style.color).toBe(resolvedColour("--color-foreground", "color"));
+  expect(style.boxShadow).toBe("none");
+});
+
+test("keeps the dashed veil while tap zones are off on the other platforms", async () => {
+  await openGuide("linux", "off");
+  const style = getComputedStyle(
+    zoneNamed("Swipe to turn pages. A tap shows the controls."),
+  );
+
+  expect(style.borderTopStyle).toBe("dashed");
+});

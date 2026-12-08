@@ -171,7 +171,7 @@
     aria-hidden="true"
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
-    <div class={[look.zone, "flex-1 items-center"]}>
+    <div class={[look.offZone, "flex-1 items-center"]}>
       {m.reader_guide_off_zone()}
     </div>
   </div>

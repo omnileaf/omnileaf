@@ -15,6 +15,7 @@ type DoneButton =
 export interface ReaderGuideLook {
   readonly overlay: string;
   readonly zone: string;
+  readonly offZone: string;
   readonly bottomZone: string;
   readonly stripEndZone: string;
   readonly controlsZone: string;
@@ -40,6 +41,7 @@ const TODAYS_EDGE_ZONE =
 const TODAYS_LOOK: ReaderGuideLook = {
   overlay: "bg-reader-black/40",
   zone: TODAYS_ZONE_LOOK,
+  offZone: TODAYS_ZONE_LOOK,
   bottomZone: TODAYS_ZONE_LOOK,
   stripEndZone: `${TODAYS_ZONE_LOOK} items-center`,
   controlsZone: TODAYS_ZONE_LOOK,
@@ -54,8 +56,10 @@ const TODAYS_LOOK: ReaderGuideLook = {
   done: "flex-1 rounded-shadcn-button px-lg font-medium min-block-touch-target expanded:flex-none expanded:text-small expanded:min-block-pointer-button",
 };
 
-const ZONE_LABEL_TYPE =
-  "flex justify-center p-lg text-center text-native-tab-label leading-native-tab-label font-native-tab-label tracking-native-tab-label reader-zone-edge";
+const EDGELESS_ZONE_LABEL_TYPE =
+  "flex justify-center p-lg text-center text-native-tab-label leading-native-tab-label font-native-tab-label tracking-native-tab-label";
+
+const ZONE_LABEL_TYPE = `${EDGELESS_ZONE_LABEL_TYPE} reader-zone-edge`;
 
 const ZONE_LABEL = `${ZONE_LABEL_TYPE} items-center`;
 
@@ -68,6 +72,7 @@ const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";
 const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   overlay: "",
   zone: `${ZONE_LABEL} ${EDGE_TINT}`,
+  offZone: `${EDGELESS_ZONE_LABEL_TYPE} items-center ${CONTROLS_TINT}`,
   bottomZone: `${ZONE_LABEL_TYPE} items-start ${EDGE_TINT}`,
   stripEndZone: `${ZONE_LABEL_TYPE} items-start ${EDGE_TINT}`,
   controlsZone: `${ZONE_LABEL} ${CONTROLS_TINT}`,
