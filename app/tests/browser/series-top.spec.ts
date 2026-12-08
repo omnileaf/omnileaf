@@ -155,7 +155,11 @@ test.describe(
         await expect(markRead(page)).toHaveCSS("border-top-width", "0px");
       } else {
         expect(state.width).toBeGreaterThan(pageWidth / 2);
-        await expect(markRead(page)).toHaveCSS("border-top-width", "1px");
+        expect(
+          await markRead(page).evaluate(
+            (element) => getComputedStyle(element).boxShadow,
+          ),
+        ).toContain("0px 0px 0px 1px inset");
       }
     });
 

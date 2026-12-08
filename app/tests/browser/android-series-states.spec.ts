@@ -314,9 +314,10 @@ test.describe(
           "background-color",
           await tokenColour(page, "--native-color-button-primary"),
         );
-        await expect(show).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+        expect(
+          await show.evaluate((element) => getComputedStyle(element).boxShadow),
+        ).toContain(
+          `${await tokenColour(page, "--native-color-button-outline-edge")} 0px 0px 0px 1px inset`,
         );
         expect(outlined.y - (filled.y + filled.height)).toBe(EMPTY_STACK_GAP);
         expect(filled.x + filled.width / 2).toBeCloseTo(
