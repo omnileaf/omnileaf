@@ -115,6 +115,28 @@ test("previews a back gesture again on the series after coming back from the rea
   expect(interfaceErrors).toEqual([]);
 });
 
+test("steps back to the Library from the series' way back after the reader, leaving no series behind it", async ({
+  page,
+}) => {
+  await servePages(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(SERIES_TITLE) })
+    .first()
+    .click();
+  await expect(seriesHeading(page)).toBeVisible();
+  await openBook(page);
+  await backToSeries(page);
+
+  await page.locator("a[data-back-link]:visible").first().click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.goBack();
+
+  await expect(page).not.toHaveURL(SERIES_URL);
+});
+
 test("reuses the Back channel across books, Reading settings and the shell", async ({
   page,
 }) => {
