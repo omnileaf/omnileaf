@@ -191,6 +191,42 @@ test.each<[Platform, typeof PHONE, number]>([
   },
 );
 
+test.each<[Platform, typeof PHONE, number]>([
+  ["android", PHONE, 12],
+  ["ios", PHONE, 8],
+  ["android", TABLET, 8],
+])(
+  "keeps a menu opened at the screen's end on %s at %o %ipx from it",
+  async (platform, viewport, gap) => {
+    await page.viewport(viewport.width, viewport.height);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform(platform);
+    await render(PlatformSurfacesHarness);
+    const opener = page.getByRole("button", { name: "More" });
+    const openerElement = opener.element();
+    if (!(openerElement instanceof HTMLElement)) {
+      throw new Error("the menu has no opener");
+    }
+    Object.assign(openerElement.style, {
+      position: "fixed",
+      insetBlockStart: "0",
+      insetInlineEnd: "0",
+    });
+
+    await opener.click();
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+
+    await expect
+      .poll(
+        () =>
+          document.documentElement.clientWidth -
+          menu.element().getBoundingClientRect().right,
+      )
+      .toBeCloseTo(gap, 0);
+  },
+);
+
 test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
