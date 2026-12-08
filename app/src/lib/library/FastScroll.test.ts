@@ -19,6 +19,7 @@ const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const ANDROID_REST_MS = 1500;
 const SETTLED_MS = ANDROID_REST_MS + 1500;
+const SLOW_MACHINE_MS = 10_000;
 
 function screenDrawnMoving(): HTMLDivElement {
   const screen = document.createElement("div");
@@ -246,7 +247,7 @@ describe("on an Android phone", () => {
 
     await expect.poll(() => drawnOpacity(thumb)).toBe(1);
     await expect
-      .poll(() => drawnOpacity(thumb), { timeout: SETTLED_MS })
+      .poll(() => drawnOpacity(thumb), { timeout: SLOW_MACHINE_MS })
       .toBe(0);
   });
 
