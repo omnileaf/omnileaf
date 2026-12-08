@@ -4,6 +4,7 @@ import {
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
 import { ANDROID_SHEET_BLEED } from "#lib/settings/android-flush-look.ts";
+import { DISABLED_ROW } from "#lib/settings/setting-row-look.ts";
 
 export interface SheetSwitchRowLook {
   readonly row: string;
@@ -34,6 +35,6 @@ export const ANDROID_SHEET_SWITCH_ROW: SheetSwitchRowLook = {
   label: ROW_TITLE_TYPE,
   line: ROW_SUBTITLE_MUTED_TYPE,
   disabledRow: "",
-  disabledWords: "opacity-30",
+  disabledWords: DISABLED_ROW,
   alignsThreeLines: true,
 };

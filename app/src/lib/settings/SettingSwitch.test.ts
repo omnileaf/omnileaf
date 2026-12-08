@@ -180,13 +180,19 @@ test("disables the switch on an iPhone when the row is disabled", async () => {
     .toBeDisabled();
 });
 
-test("dims only the words of a disabled Android row, to Material's disabled level", async () => {
+test("dims only the words of a disabled Android phone row, to the board's 0.3", async () => {
   await renderOn("android", PHONE.width, { disabled: true });
 
   const row = getComputedStyle(page.getByRole("switch").element());
 
-  expect(getComputedStyle(wordsOf(LABEL)).opacity).toBe("0.38");
+  expect(getComputedStyle(wordsOf(LABEL)).opacity).toBe("0.3");
   expect(row.opacity).toBe("1");
+});
+
+test("leaves a disabled Android tablet row's words undimmed, as before", async () => {
+  await renderOn("android", 820, { disabled: true });
+
+  expect(getComputedStyle(wordsOf(LABEL)).opacity).toBe("1");
 });
 
 test("mutes a disabled row on the Mac without dimming its words", async () => {
