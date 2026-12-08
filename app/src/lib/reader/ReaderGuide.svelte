@@ -121,12 +121,11 @@
       look.overlay,
     ]}
   >
-    {#each stripZones as zone (zone.label)}
+    {#each stripZones as zone, index (zone.label)}
       <div
-        class={[
-          zone.isControls ? look.controlsZone : look.zone,
-          "items-center",
-        ]}
+        class={index === stripZones.length - 1
+          ? look.stripEndZone
+          : [zone.isControls ? look.controlsZone : look.zone, "items-center"]}
       >
         {zone.label}
       </div>
