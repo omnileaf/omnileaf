@@ -42,7 +42,20 @@ afterEach(() => {
 test("draws Android's empty series as an outlined card on the page colour", async () => {
   const card = await cardOn("android");
 
-  expect([card.backgroundColor, card.borderTopWidth]).toEqual([CLEAR, "1px"]);
+  expect(card.backgroundColor).toBe(CLEAR);
+  expect(card.boxShadow).toMatch(/0px 0px 0px 1px inset/);
+});
+
+test("lets an Android phone's empty series fill its card edge to edge, the outline drawn inside", async () => {
+  await cardOn("android");
+  const card = document.body.firstElementChild?.firstElementChild;
+  const empty = page
+    .getByRole("region", { name: "No books in this series" })
+    .element();
+
+  expect(empty.getBoundingClientRect().width).toBe(
+    card?.getBoundingClientRect().width,
+  );
 });
 
 test("keeps the filled card on an iPhone", async () => {
