@@ -163,6 +163,30 @@ test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the 
   expect(style(item("Mark read")).columnGap).toBe("12px");
 });
 
+function kitIconOf(name: string): Element {
+  const icon = item(name).querySelector("[data-icon]");
+  if (icon === null) {
+    throw new Error(`the ${name} item drew no kit icon`);
+  }
+  return icon;
+}
+
+test("draws a kit icon leading an Android phone menu item in the muted ink too", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  expect(style(kitIconOf("Edit details")).color).toBe("rgb(88, 97, 90)");
+});
+
+test("keeps a kit icon leading an Android tablet's menu item in the label's ink", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await openMenuOn("android", "light");
+
+  expect(style(kitIconOf("Edit details")).color).toBe(
+    style(item("Edit details")).color,
+  );
+});
+
 test("leads a chosen Android phone radio item with its check, 12 from the label as Android's menus space them", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");

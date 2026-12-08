@@ -64,7 +64,7 @@ const MENU_LOOKS = {
     item: `${NATIVE_LOOK.item} max-medium:gap-md`,
     leadingIcon:
       "max-medium:[&>svg:first-child]:block-native-menu-icon max-medium:[&>svg:first-child]:inline-native-menu-icon max-medium:[[role=menu]:has([role=menuitem]>svg:first-child)_&:not(:has(>svg:first-child))]:ps-[calc(var(--spacing-native-menu-item-inline)+var(--spacing-native-menu-icon)+var(--spacing-md))]",
-    leadingIconInk: "max-medium:[&>svg:first-child]:text-muted",
+    leadingIconInk: "max-medium:[&>:is(svg,[data-icon]):first-child]:text-muted",
     check: `${NATIVE_LOOK.check} max-medium:block-native-menu-icon max-medium:inline-native-menu-icon`,
     uncheckedCheck: "max-medium:hidden",
   },
