@@ -94,6 +94,9 @@ export const TOKEN_THEME = {
     "welcome-title",
   ],
   shadow: [
+    "android-level-1",
+    "android-level-2",
+    "android-level-3",
     "back-swipe",
     "back-swipe-rtl",
     "card",
