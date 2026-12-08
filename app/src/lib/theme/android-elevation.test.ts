@@ -137,9 +137,7 @@ test.each(SURFACES)(
   async ({ shadow, level }) => {
     document.documentElement.dataset.theme = "light";
 
-    expect(await shadowOf("android", PHONE, shadow, "dark")).toBe(
-      LEVEL[level],
-    );
+    expect(await shadowOf("android", PHONE, shadow, "dark")).toBe(LEVEL[level]);
   },
 );
 
