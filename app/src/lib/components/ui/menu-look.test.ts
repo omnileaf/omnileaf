@@ -8,6 +8,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import LibraryMore from "#lib/library/LibraryMore.svelte";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import KitMenuHarness from "./KitMenuHarness.svelte";
 import PlatformSurfacesHarness from "./PlatformSurfacesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
@@ -607,3 +608,28 @@ test.each<{ platform: Platform; duration: string; ease: string }>([
     ]);
   },
 );
+
+async function openKitMenuOn(screen: typeof PHONE): Promise<void> {
+  await page.viewport(screen.width, screen.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(KitMenuHarness);
+  await page.getByRole("button", { name: "Tag actions" }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+}
+
+test("sizes a kit icon leading an Android phone menu at the menu's 20 and lines the other labels up with its label", async () => {
+  await openKitMenuOn(PHONE);
+
+  const icon = kitIconOf("Edit tags").getBoundingClientRect();
+
+  expect([icon.width, icon.height]).toEqual([20, 20]);
+  expect(labelStartOf("Rename tags")).toBeCloseTo(labelStartOf("Edit tags"), 0);
+});
+
+test("leaves a kit icon leading an Android tablet menu its own size, the other labels unindented", async () => {
+  await openKitMenuOn(TABLET);
+
+  expect(kitIconOf("Edit tags").getBoundingClientRect().width).not.toBe(20);
+  expect(labelStartOf("Rename tags")).toBeLessThan(labelStartOf("Edit tags"));
+});
