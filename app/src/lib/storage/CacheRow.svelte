@@ -58,7 +58,7 @@
     class={[
       "shrink-0 rounded-full px-lg text-body font-medium disabled:opacity-60 desktop:rounded-shadcn-control desktop:px-md desktop:text-label desktop:min-block-pointer-button",
       android.isOn
-        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button text-native-on-button-secondary block-native-button"
+        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary block-native-button"
         : "min-block-touch-target",
     ]}
     onclick={onClear}
