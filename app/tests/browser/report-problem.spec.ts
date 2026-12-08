@@ -610,6 +610,28 @@ test.describe("on Android", () => {
     );
     await expect(notice.getByRole("button", { name: /^Show/ })).toHaveCount(0);
   });
+
+  test("sets where it was saved on its own line under Report saved on a phone", async ({
+    page,
+  }) => {
+    await openReport(page);
+
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" });
+    const title = await boxOf(
+      notice.getByText("Report saved", { exact: true }),
+    );
+    const place = await boxOf(
+      notice.getByText("In Downloads: omnileaf-report-2026-10-16.txt", {
+        exact: true,
+      }),
+    );
+    expect(Math.abs(place.y - (title.y + title.height))).toBeLessThanOrEqual(1);
+    expect(Math.abs(place.x - title.x)).toBeLessThanOrEqual(1);
+  });
 });
 
 test.describe("when the device turns the report down", () => {
