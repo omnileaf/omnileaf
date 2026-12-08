@@ -60,7 +60,7 @@ const ZONE_LABEL_TYPE =
 const ZONE_LABEL = `${ZONE_LABEL_TYPE} items-center`;
 
 const EDGE_LABEL =
-  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-native-row-title leading-native-row-title font-medium tracking-native-row-title reader-zone-edge";
+  "flex items-start justify-center px-lg pbs-reader-guide-edge-labels text-center text-native-row-title leading-native-row-title font-medium tracking-native-button-large reader-zone-edge";
 
 const EDGE_TINT = "bg-native-tab-pill/90 text-native-on-tab-pill";
 const CONTROLS_TINT = "bg-native-reader-guide-menu-zone text-foreground";
