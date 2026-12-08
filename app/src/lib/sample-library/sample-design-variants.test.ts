@@ -124,7 +124,7 @@ test("draws Series 04's chapters after its eight volumes in the chapters variant
   });
 });
 
-test("draws Series 04 as Flow 5 does in the tabs variant: twelve volumes, six chapters and two specials", async () => {
+test("draws Series 04 under tabs in the tabs variant: twelve volumes, six chapters and two specials", async () => {
   const backend = backendFor("designs-tabs");
   const overview = await backend.seriesOverview(sampleSeriesId(4));
   const books = await booksOf(backend, 4);
@@ -342,7 +342,7 @@ test("holds 41 series, 02 and 07 among them, in the missing Comics folder of the
   expect(titles).not.toContain(NUMBERED(7));
 });
 
-test("groups the series by creator and badges them as Flow 5 draws in the webtoon variant", async () => {
+test("groups the series by creator and badges them as the designs do in the webtoon variant", async () => {
   const backend = backendFor("designs-webtoon");
   const shown = await tiles(backend);
   const unread = Object.fromEntries(
@@ -413,6 +413,10 @@ test("titles the first three series with long names, and gives the report two hu
   expect((await backendFor("designs").problemReport()).log.length).toBeLessThan(
     10,
   );
+  expect(await tilesApartFrom("designs-long-text", [1, 4, 2])).toEqual({
+    same: true,
+    differing: [],
+  });
 });
 
 test("keeps the file's own summary and twelve people under the long title edited over it, in the edit-details variant", async () => {
@@ -435,4 +439,8 @@ test("keeps the file's own summary and twelve people under the long title edited
   expect(details.summary).toEqual({ fromFile: summary, edited: null });
   expect(details.tags.fromFile).toEqual(["Seinen", "Sea"]);
   expect(overview.summary).toBe(summary);
+  expect(await tilesApartFrom("designs-edit-details", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
 });
