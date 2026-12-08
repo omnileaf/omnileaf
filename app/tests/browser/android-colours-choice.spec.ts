@@ -140,6 +140,21 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
     await expect(swatch).toHaveCSS("background-image", /rgb\(65, 97, 137\)/);
   });
 
+  test("rims each swatch in the outline on a phone, as Material draws a swatch", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await openAppearance(page);
+    const outline = await tokenColour(page, "--android-outline");
+
+    for (const choice of ["omnileaf", "wallpaper"]) {
+      await expect(page.locator(`[data-colours-swatch="${choice}"]`)).toHaveCSS(
+        "border-top-color",
+        outline,
+      );
+    }
+  });
+
   test("keeps Omnileaf's own swatch in Omnileaf's colours once the wallpaper's are on", async ({
     page,
   }) => {

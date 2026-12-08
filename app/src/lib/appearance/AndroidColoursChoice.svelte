@@ -69,7 +69,7 @@
           style:background={choice === "wallpaper"
             ? WALLPAPER_SWATCH
             : OMNILEAF_SWATCH}
-          class="block shrink-0 rounded-full border border-border block-colour-swatch inline-colour-swatch"
+          class="block shrink-0 rounded-full border border-border block-colour-swatch inline-colour-swatch max-medium:border-control-edge"
         ></span>
       {/snippet}
     </SettingRadios>
