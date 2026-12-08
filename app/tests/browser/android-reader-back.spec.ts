@@ -58,12 +58,14 @@ test.beforeEach(() => {
   interfaceErrors.length = 0;
 });
 
+function seriesHeading(page: Page) {
+  return page.getByRole("heading", { level: 1, name: SERIES_TITLE });
+}
+
 async function openSeries(page: Page): Promise<void> {
   await servePages(page);
   await page.goto(`/series/${SERIES_ID}`);
-  await expect(
-    page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
-  ).toBeVisible();
+  await expect(seriesHeading(page)).toBeVisible();
 }
 
 async function openBook(page: Page, index = 0): Promise<void> {
@@ -73,7 +75,14 @@ async function openBook(page: Page, index = 0): Promise<void> {
     .first()
     .click();
   await expect(page).toHaveURL(READER_URL);
-  await expect(page.getByRole("main")).toBeVisible();
+  await expect(seriesHeading(page)).toBeHidden();
+}
+
+async function backToSeries(page: Page): Promise<void> {
+  await page.goBack();
+  await expect(page).toHaveURL(SERIES_URL);
+  await expect(seriesHeading(page)).toBeVisible();
+  await framesPassed(page);
 }
 
 test("shows no error, keeps the book and goes back to the series when a back gesture is made in the reader", async ({
@@ -97,8 +106,7 @@ test("previews a back gesture again on the series after coming back from the rea
 }) => {
   await openSeries(page);
   await openBook(page);
-  await page.goBack();
-  await expect(page).toHaveURL(SERIES_URL);
+  await backToSeries(page);
 
   await backSwipes.send(started(), moved(HALFWAY));
 
@@ -136,14 +144,9 @@ test("reuses the Back channel across books, Reading settings and the shell", asy
     await page.goBack();
     await expect(settings).toBeHidden();
     await expect(page).toHaveURL(READER_URL);
-    await page.goBack();
-    await expect(page).toHaveURL(SERIES_URL);
-    await expect(
-      page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
-    ).toBeVisible();
+    await backToSeries(page);
   }
 
-  await framesPassed(page);
   expect(backSwipes.watchers).toBe(1);
   await backSwipes.send(started(), moved(HALFWAY));
   await expect(behind).toHaveCount(1);
