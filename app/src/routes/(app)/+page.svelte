@@ -220,7 +220,7 @@
   const TRY_AGAIN_ICON_SIZE = 16;
   const ANDROID_TRY_AGAIN_ICON_SIZE = 20;
   const LIBRARY_EMPTY_STATE =
-    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:text-wrap android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
+    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
   const FILTER_PANEL_ID = "library-filter";
   const ALL_TAB: LibraryTabId = { kind: "all" };
   const BESIDE_PHONE_TABS = 1;
