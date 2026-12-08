@@ -206,6 +206,19 @@ test.describe("with books read", () => {
     );
   });
 
+  test("names each entry as continuing the book, saying the page once", async ({
+    page,
+  }) => {
+    await openHistory(page);
+
+    await expect(rowOf(page, 4).getByRole("link")).toHaveAccessibleName(
+      /^Continue Sample Series 04, Volume 4 · page 14 of 192 · 9:40\sPM$/,
+    );
+    await expect(rowOf(page, 7).getByRole("link")).toHaveAccessibleName(
+      /^Continue Sample Series 07, Volume 7 · finished · 8:12\sAM$/,
+    );
+  });
+
   test("continues a book from its entry", async ({ page }) => {
     await openHistory(page);
 

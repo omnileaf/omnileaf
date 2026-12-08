@@ -854,6 +854,7 @@
   "history_go_to_library": "Go to the library",
   "history_earlier": "Earlier",
   "history_entry_line": "{book} · {where} · {when}",
+  "history_entry_name": "Continue {series}, {line}",
   "history_entry_place": "{book} · {where}",
   "history_entry_page": "page {page} of {count}",
   "history_entry_finished": "finished",

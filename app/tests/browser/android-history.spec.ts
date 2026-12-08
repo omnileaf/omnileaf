@@ -184,6 +184,22 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     });
   }
 
+  test("names each entry as continuing the book, saying the page once", async ({
+    page,
+  }) => {
+    await openHistory(page);
+
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("link", { name: new RegExp(seriesTitle(FIRST_BOOK)) }),
+    ).toHaveAccessibleName(
+      new RegExp(
+        `^Continue ${seriesTitle(FIRST_BOOK)}, Volume 4 · page 14 of 192 · 9:40\\sPM$`,
+      ),
+    );
+  });
+
   test("sets the day headings in medium-weight muted text with no reading time", async ({
     page,
   }) => {
