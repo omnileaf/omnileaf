@@ -1509,6 +1509,7 @@
   );
   --color-warning-strong: var(--warning-strong);
   --color-on-warning: var(--warning-foreground);
+  --color-warning-icon: var(--warning-icon);
   --color-danger: var(--destructive);
   --color-danger-fill: var(--destructive-fill);
   --color-on-danger: var(--destructive-fill-foreground);
@@ -2444,6 +2445,14 @@
       --reader-glass-shadow: var(--shadow-android-level-1);
       --menu-shadow: var(--shadow-android-level-2);
       --dialog-shadow: var(--shadow-android-level-3);
+    }
+  }
+}
+
+[data-theme="dark"] {
+  @variant android {
+    @variant max-medium {
+      --warning-icon: var(--warning);
     }
   }
 }
