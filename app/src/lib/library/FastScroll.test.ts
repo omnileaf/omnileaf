@@ -1,5 +1,5 @@
 import { tick } from "svelte";
-import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -18,8 +18,7 @@ const AWAY_AND_BACK = ["translateY(24px)", "none"];
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
 const ANDROID_REST_MS = 1500;
-const SETTLED_MS = ANDROID_REST_MS + 1500;
-const SLOW_MACHINE_MS = 10_000;
+const LONG_HOLD_MS = ANDROID_REST_MS * 4;
 
 function screenDrawnMoving(): HTMLDivElement {
   const screen = document.createElement("div");
@@ -212,6 +211,13 @@ async function thumbOn(
   return { screen, handle, thumb };
 }
 
+function onTheTestClock(): void {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
 function drawnOpacity(thumb: Element): number {
   return Number(getComputedStyle(thumb).opacity);
 }
@@ -242,21 +248,27 @@ describe("on an Android phone", () => {
 
   test("shows the thumb while the list scrolls, then lets it go once the list rests", async () => {
     const { screen, thumb } = await thumbOn("android", PHONE);
+    onTheTestClock();
 
     screen.scrollTop = SCREEN_HEIGHT;
-
     await expect.poll(() => drawnOpacity(thumb)).toBe(1);
-    await expect
-      .poll(() => drawnOpacity(thumb), { timeout: SLOW_MACHINE_MS })
-      .toBe(0);
+    vi.advanceTimersByTime(ANDROID_REST_MS - 1);
+    await tick();
+    const shownJustBefore = drawnOpacity(thumb);
+    vi.advanceTimersByTime(1);
+
+    expect(shownJustBefore).toBe(1);
+    await expect.poll(() => drawnOpacity(thumb)).toBe(0);
   });
 
   test("keeps the thumb shown while it is held, however long", async () => {
     const { handle, thumb } = await thumbOn("android", PHONE);
+    onTheTestClock();
 
     pressAt(handle, "pointerdown");
     await expect.poll(() => drawnOpacity(thumb)).toBe(1);
-    await new Promise((later) => setTimeout(later, SETTLED_MS));
+    vi.advanceTimersByTime(LONG_HOLD_MS);
+    await tick();
 
     expect(drawnOpacity(thumb)).toBe(1);
     pressAt(handle, "pointerup");
