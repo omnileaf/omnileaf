@@ -204,3 +204,44 @@ for (const [closing, otherNames] of [
     expect(document.body.textContent).not.toContain("is already a category");
   });
 }
+
+async function dialogOnAndroidPhone(
+  width: number,
+  textScale = "1",
+): Promise<{ dialog: DOMRect; field: DOMRect }> {
+  await page.viewport(width, 844);
+  document.documentElement.style.setProperty("--text-scale", textScale);
+  followCorePlatform("android");
+  await showFor("Manga");
+  const dialog = page
+    .getByRole("dialog", { name: "Rename category" })
+    .element()
+    .getBoundingClientRect();
+  const field = nameField()
+    .element()
+    .closest("[data-slot=outlined-field]")
+    ?.getBoundingClientRect();
+  if (field === undefined) {
+    throw new Error("the name drew no outlined field");
+  }
+  return { dialog, field };
+}
+
+test("draws an Android phone's rename dialog 288 wide around a 240 wide field", async () => {
+  const { dialog, field } = await dialogOnAndroidPhone(390);
+
+  expect([dialog.width, field.width]).toEqual([288, 240]);
+});
+
+for (const textScale of ["1", "2"]) {
+  test(`keeps an Android phone's rename dialog and its field inside a 320 wide screen at text scale ${textScale}`, async () => {
+    const { dialog, field } = await dialogOnAndroidPhone(320, textScale);
+
+    expect(dialog.left).toBeGreaterThanOrEqual(24);
+    expect(dialog.right).toBeLessThanOrEqual(320 - 24);
+    expect(field.width).toBeLessThan(240);
+    expect(field.right).toBeLessThanOrEqual(dialog.right - 24);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    document.documentElement.style.removeProperty("--text-scale");
+  });
+}
