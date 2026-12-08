@@ -175,6 +175,22 @@ test("leads a chosen Android phone radio item with its check, 12 from the label 
   );
 });
 
+test.each<[Platform, typeof PHONE, number]>([
+  ["android", PHONE, 20],
+  ["ios", PHONE, 16],
+  ["android", TABLET, 16],
+])(
+  "draws a chosen radio item's check on %s at %o %ipx square",
+  async (platform, viewport, size) => {
+    await page.viewport(viewport.width, viewport.height);
+    await openMenuOn(platform, "light");
+
+    const check = checkOf(radio("Grid")).getBoundingClientRect();
+
+    expect([check.width, check.height]).toEqual([size, size]);
+  },
+);
+
 test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
