@@ -339,7 +339,7 @@
   <div
     role="status"
     aria-label={m.history_loading()}
-    class="mbs-lg flex flex-col gap-md android:max-medium:mbs-none android:max-medium:gap-none"
+    class="mbs-lg flex flex-col gap-md android:max-medium:mbs-none android:max-medium:gap-none android:max-medium:pbs-sm"
   >
     {#each { length: SKELETON_ROWS }, row (row)}
       <div
