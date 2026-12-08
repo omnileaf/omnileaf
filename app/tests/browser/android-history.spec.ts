@@ -47,6 +47,7 @@ const TRACK_TO_MORE = 24;
 const COVER_TO_WORDS = 16;
 const LINE_TO_TRACK = 8;
 const SKELETON_END = 24;
+const ACTION_ICON_SIZE = 20;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -654,6 +655,33 @@ test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
     expect(colours).toEqual([
       await tokenColour(page, "--native-color-button-primary"),
       await tokenColour(page, "--native-color-on-button-primary"),
+    ]);
+  });
+
+  test("centres the empty note between the top bar and the navigation bar, Go to the library's icon 20px", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const bar = await boxOf(
+      page.locator("header").filter({
+        has: page.getByRole("heading", { level: 1, name: "History" }),
+      }),
+    );
+    const navigation = await boxOf(
+      page.getByRole("navigation", { name: "Main" }),
+    );
+    const note = page.getByRole("main").locator("section");
+    const glyph = await boxOf(note.locator("svg, [data-icon]").first());
+    const action = page.getByRole("link", { name: "Go to the library" });
+    const button = await boxOf(action);
+    const icon = await boxOf(action.locator("svg, [data-icon]").first());
+
+    const room = (bar.y + bar.height + navigation.y) / 2;
+    const block = (glyph.y + button.y + button.height) / 2;
+    expect(Math.abs(block - room)).toBeLessThanOrEqual(1);
+    expect([icon.width, icon.height]).toEqual([
+      ACTION_ICON_SIZE,
+      ACTION_ICON_SIZE,
     ]);
   });
 });

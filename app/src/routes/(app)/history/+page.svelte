@@ -65,6 +65,7 @@
     "-ms-page-start -me-page-end -mbs-title-gap mbe-2xs px-sm block-native-top-bar";
   const ICON_SIZE = 18;
   const FIELD_ICON_SIZE = 16;
+  const ANDROID_ACTION_ICON_SIZE = 20;
   const SKELETON_ROWS = 6;
   const OUTLINED_GO_TO_LIBRARY =
     "flex items-center gap-sm rounded-full border border-border bg-card px-lg font-medium min-block-touch-target hover:tint-hover active:tint-pressed desktop:min-block-pointer-button";
@@ -370,12 +371,16 @@
   {:else}
     <EmptyState
       icon={RotateCcwClock}
+      class="android:max-medium:-mbe-xl"
       title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
       body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
     >
       <a href={resolve("/(app)")} class={[EMPTY_ACTION_GAP, goToLibraryLook]}>
         {#if platform === "android"}
-          <Icon name="library" size={FIELD_ICON_SIZE} />
+          <Icon
+            name="library"
+            size={android.isOn ? ANDROID_ACTION_ICON_SIZE : FIELD_ICON_SIZE}
+          />
         {:else}
           <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
         {/if}
