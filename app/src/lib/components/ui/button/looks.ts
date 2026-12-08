@@ -105,6 +105,12 @@ const NATIVE_VARIANTS = {
     "bg-native-button-destructive text-native-on-button-destructive not-disabled:not-aria-disabled:hover:tint-native-button-destructive-hover not-disabled:not-aria-disabled:active:tint-native-button-destructive-pressed",
 } satisfies Record<ButtonVariant, string>;
 
+const ANDROID_VARIANTS = {
+  ...NATIVE_VARIANTS,
+  outline:
+    "inset-ring inset-ring-native-button-outline-edge bg-native-button-outline text-native-on-button-outline not-disabled:not-aria-disabled:hover:tint-native-button-outline-hover not-disabled:not-aria-disabled:active:tint-native-button-outline-pressed",
+} satisfies Record<ButtonVariant, string>;
+
 const NATIVE_STANDARD_ICON =
   "bg-transparent text-native-on-icon-button-plain not-disabled:not-aria-disabled:hover:tint-native-icon-button-plain-hover not-disabled:not-aria-disabled:active:tint-native-icon-button-plain-pressed";
 
@@ -137,9 +143,10 @@ export function variantClasses(
       : DESKTOP_VARIANTS[variant];
   }
   const shape = isIconOnly ? NATIVE_ICON_ONLY[size] : "";
+  const variants = platform === "android" ? ANDROID_VARIANTS : NATIVE_VARIANTS;
   const colours = isStandardIconButton(variant, isIconOnly)
     ? NATIVE_STANDARD_ICON
-    : NATIVE_VARIANTS[variant];
+    : variants[variant];
   const states =
     platform === "android"
       ? androidButtonStates(variant, size, isIconOnly)
