@@ -1830,6 +1830,10 @@ export function sampleBackend(
     if (scenario.library === "loading") {
       await NEVER;
     }
+    libraryCounted();
+  }
+
+  function libraryCounted(): void {
     if (scenario.library === "failed") {
       throw failure("internal", "the library couldn't be read");
     }
@@ -2075,11 +2079,11 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     librarySeriesCount: async (filter) => {
-      await libraryReady();
+      libraryCounted();
       return library.filter((series) => passes(series, filter, facts)).length;
     },
     libraryCategories: async () => {
-      await libraryReady();
+      libraryCounted();
       return library.length === 0 ? [] : everyCategory();
     },
     seriesLabels: async (series) => {
@@ -2517,7 +2521,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     categorySeriesCount: async (category, filter) => {
-      await libraryReady();
+      libraryCounted();
       const holds = categoryHolds(category);
       return library.filter(
         (series) => passes(series, filter, facts) && holds(series),
@@ -2529,7 +2533,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     categorylessSeriesCount: async (filter) => {
-      await libraryReady();
+      libraryCounted();
       const isInNone = inNoCategory();
       return library.filter(
         (series) => passes(series, filter, facts) && isInNone(series),
@@ -2544,7 +2548,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     folderSeriesCount: async (folder, filter) => {
-      await libraryReady();
+      libraryCounted();
       return library.filter(
         (series) =>
           holdsInFolder(folder, series) && passes(series, filter, facts),
@@ -2585,7 +2589,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     folderGroupSeriesCount: async (group, filter) => {
-      await libraryReady();
+      libraryCounted();
       return seriesInGroup(group).filter((series) =>
         passes(series, filter, facts),
       ).length;
@@ -2611,13 +2615,13 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     writerSeriesCount: async (writer, filter) => {
-      await libraryReady();
+      libraryCounted();
       return seriesWrittenBy(writer).filter((series) =>
         passes(series, filter, facts),
       ).length;
     },
     writerSeriesCounts: async (writers, filter) => {
-      await libraryReady();
+      libraryCounted();
       return writers.map(
         (writer) =>
           seriesWrittenBy(writer).filter((series) =>
@@ -2626,7 +2630,7 @@ export function sampleBackend(
       );
     },
     folderSeriesCounts: async (folders, filter) => {
-      await libraryReady();
+      libraryCounted();
       return folders.map(
         (folder) =>
           library.filter(
@@ -2645,7 +2649,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     writerlessSeriesCount: async (filter) => {
-      await libraryReady();
+      libraryCounted();
       return seriesNamingNoWriter().filter((series) =>
         passes(series, filter, facts),
       ).length;
