@@ -7,6 +7,8 @@ import "../../app.css";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import { NEW_LIBRARY_LISTING, withReadState } from "./library-listing";
 import NoMatches from "./NoMatches.svelte";
 
@@ -48,5 +50,7 @@ test("draws Clear all filters' outline inside the button on an Android phone", a
   const style = getComputedStyle(clear);
 
   expect(style.borderTopWidth).toBe("0px");
-  expect(style.boxShadow).toContain("0px 0px 0px 1px inset");
+  expect(style.boxShadow).toContain(
+    `${resolvedColour("--native-color-button-outline-edge", "color")} 0px 0px 0px 1px inset`,
+  );
 });

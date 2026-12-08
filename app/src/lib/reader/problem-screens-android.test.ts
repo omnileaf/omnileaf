@@ -230,7 +230,9 @@ test("draws the file types as 32px chips with their outline inside the 16px padd
     words.getBoundingClientRect().width + 32,
     1,
   );
-  expect(getComputedStyle(chip).boxShadow).toContain("0px 0px 0px 1px inset");
+  expect(getComputedStyle(chip).boxShadow).toContain(
+    `${resolvedColour("--native-color-button-outline-edge", "color")} 0px 0px 0px 1px inset`,
+  );
 });
 
 test("sets the quiet actions of a problem in the muted ink", async () => {
