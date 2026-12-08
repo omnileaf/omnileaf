@@ -7,6 +7,9 @@ import type { SliderLayout } from "./slider-layout.ts";
 
 export interface ReaderPopupLook {
   readonly menu: string;
+  readonly menuHeading: string;
+  readonly menuRule: string;
+  readonly menuNote: string;
   readonly panel: string;
   readonly panelTitle: string;
   readonly sliders: SliderLayout;
@@ -19,6 +22,9 @@ export interface ReaderPopupLook {
 
 const TODAYS_LOOK: ReaderPopupLook = {
   menu: "",
+  menuHeading: "px-sm py-icon-gap text-caption font-medium text-muted",
+  menuRule: "-mx-xs my-xs border-bs border-border",
+  menuNote: "px-sm py-icon-gap text-caption text-muted max-inline-reader-note",
   panel: "flex flex-col gap-md p-lg inline-reader-light",
   panelTitle: "text-small font-semibold",
   sliders: "panel",
@@ -31,6 +37,12 @@ const TODAYS_LOOK: ReaderPopupLook = {
 
 const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   menu: "inline-reader-menu",
+  menuHeading:
+    "px-native-menu-item-inline pbs-sm pbe-xs text-caption font-medium text-muted",
+  menuRule:
+    "mx-native-menu-rule-inline my-native-menu-rule-block border-bs border-border",
+  menuNote:
+    "px-native-menu-item-inline py-sm text-caption text-muted max-inline-reader-note",
   panel: "flex flex-col gap-lg border-0 p-lg inline-reader-light-card",
   panelTitle: FILTER_SETTING_LABEL_TYPE,
   sliders: "card",
