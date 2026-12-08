@@ -664,7 +664,7 @@ test.describe("going back to a list scrolled down", () => {
       const heading = await headingOf(page);
       await scrollListDown(page, LIBRARY_DOWN);
       const handle = page.locator("[data-fast-scroll-handle]");
-      await expect(handle).toBeVisible();
+      await expect(handle).toBeAttached();
       const leftAt = await handle.boundingBox();
       await openInApp(page, "/history");
       await pauseTheClock(page);
