@@ -99,7 +99,7 @@ const ANDROID_PHONE_LOOK: BookProblemLook = {
       "text-native-notice-body/native-notice-body tracking-native-notice-body",
   },
   card: "border-0 grouped:bg-android-container-highest",
-  chip: "inline-flex items-center rounded-native-segment border border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
+  chip: "inline-flex items-center rounded-native-segment border-0 inset-ring inset-ring-native-button-outline-edge bg-transparent px-lg py-none text-native-button/native-button font-native-button tracking-native-button text-foreground min-block-native-button-small",
   noticeTone: "warning",
   hasKitIcons: true,
 };

@@ -217,14 +217,20 @@ test("draws a damaged book's notice on the warning fill", async () => {
   );
 });
 
-test("draws the file types as 32px outlined chips on Android", async () => {
+test("draws the file types as 32px chips with their outline inside the 16px padding", async () => {
   await onAndroid();
   const screen = await unsupported();
 
   const chip = screen.getByText("CBZ").element();
+  const words = document.createRange();
+  words.selectNodeContents(chip);
 
   expect(chip.getBoundingClientRect().height).toBe(32);
-  expect(getComputedStyle(chip).borderTopWidth).toBe("1px");
+  expect(chip.getBoundingClientRect().width).toBeCloseTo(
+    words.getBoundingClientRect().width + 32,
+    1,
+  );
+  expect(getComputedStyle(chip).boxShadow).toContain("0px 0px 0px 1px inset");
 });
 
 test("sets the quiet actions of a problem in the muted ink", async () => {
