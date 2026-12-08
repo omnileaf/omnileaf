@@ -53,7 +53,11 @@
 <Empty
   aria-labelledby={titleId}
   {role}
-  class={["flex-1 justify-center px-xl pbe-empty-lift", className]}
+  class={[
+    "flex-1 justify-center px-xl pbe-empty-lift",
+    android.isOn && "text-wrap",
+    className,
+  ]}
 >
   <EmptyMedia
     class={android.isOn
