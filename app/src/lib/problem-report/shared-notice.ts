@@ -51,7 +51,6 @@ export function sharedNotice(
               detail: m.report_sent_kept(),
             }
           : { body: m.report_kept({ code: context.code }) }),
-        bodyOnOwnLine: true,
         action: context.copyCode,
       };
     case "github":

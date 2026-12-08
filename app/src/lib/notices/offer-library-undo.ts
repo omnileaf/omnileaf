@@ -43,7 +43,7 @@ async function dismiss(id: LibraryUndoId): Promise<void> {
 
 export function offerLibraryUndo(
   notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry">,
-  message: string | Pick<UndoOffer, "title" | "body">,
+  message: string | Pick<UndoOffer, "title" | "body" | "runsIntoTitle">,
   id: LibraryUndoId,
   onRestored?: () => void | Promise<void>,
 ): void {

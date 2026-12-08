@@ -46,7 +46,7 @@ export interface Notice {
   readonly icon: Glyph;
   readonly title: string;
   readonly body?: string;
-  readonly bodyOnOwnLine?: boolean;
+  readonly runsIntoTitle?: boolean;
   readonly detail?: string;
   readonly action?: NoticeAction;
   readonly undoRetryExpired?: () => void;
@@ -55,7 +55,7 @@ export interface Notice {
 export interface UndoOffer {
   readonly title: string;
   readonly body?: string;
-  readonly bodyOnOwnLine?: boolean;
+  readonly runsIntoTitle?: boolean;
   readonly undo: () => void;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
@@ -164,9 +164,9 @@ export class Notices {
         icon: CircleCheck,
         title: offer.title,
         ...(offer.body === undefined ? {} : { body: offer.body }),
-        ...(offer.bodyOnOwnLine === undefined
+        ...(offer.runsIntoTitle === undefined
           ? {}
-          : { bodyOnOwnLine: offer.bodyOnOwnLine }),
+          : { runsIntoTitle: offer.runsIntoTitle }),
       });
       offer.commit?.();
       return;

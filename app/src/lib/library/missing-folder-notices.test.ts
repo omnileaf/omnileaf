@@ -63,3 +63,12 @@ test("says a share is back by its own name while names are shown", () => {
 
   expect(words).toContain("Sample Share Folder");
 });
+
+test("runs a folder's back notice into one sentence, as its board draws it", () => {
+  const notices = new Notices();
+  const show = vi.spyOn(notices, "show");
+
+  noticeFolderBack(notices, MISSING_SHARE, false);
+
+  expect(show.mock.calls.at(-1)?.[0].runsIntoTitle).toBe(true);
+});

@@ -75,6 +75,7 @@ export function noticeFolderBack(
     icon: FolderCheck,
     title: m.missing_back_title({ name: shown.folder.name }),
     body: m.missing_back_body({ share: placeOf(shown) }),
+    runsIntoTitle: true,
   });
 }
 

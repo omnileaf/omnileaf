@@ -56,6 +56,7 @@ const WIDE_FALLBACK_FONT = '"DejaVu Sans", "Verdana", serif';
 const IOS_SHEET_CORNER = 14;
 
 const PHONE = { width: 390, height: 844 };
+const NARROW_PHONE = { width: 360, height: 800 };
 const TABLET = { width: 820, height: 1180 };
 
 const START_OVER: NoticeAction = {
@@ -73,6 +74,7 @@ afterEach(async () => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty("--platform-font");
+  document.documentElement.style.removeProperty("--text-scale");
   await clearToasts();
 });
 
@@ -706,12 +708,13 @@ test("sets Undo 4px before a 40px Dismiss that ends 8px inside an Android phone'
   expect(getComputedStyle(dismissOf(toast)).opacity).toBe("1");
 });
 
-test("runs an Android phone Undo snackbar's title into its body as one paragraph, 14px above and below", async () => {
+test("runs an Android phone Undo snackbar's title into its body as one paragraph, 14px above and below, when the offer asks", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
   notices.offerUndo({
     title: READY.title,
     body: READY.body ?? "",
+    runsIntoTitle: true,
     undo: () => undefined,
   });
   const toast = toastSaying(READY.title);
@@ -729,10 +732,10 @@ test("runs an Android phone Undo snackbar's title into its body as one paragraph
   expect(card.bottom - words.bottom).toBeCloseTo(SNACKBAR.wordsBlock, 0);
 });
 
-test("keeps an Android phone snackbar's body on its own line under the title when the notice asks", async () => {
+test("sets an Android phone snackbar's body on its own line under the title", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
-  notices.show({ ...READY, bodyOnOwnLine: true });
+  notices.show(READY);
   const toast = toastSaying(READY.title);
   await expect.element(toast).toBeVisible();
 
@@ -741,11 +744,36 @@ test("keeps an Android phone snackbar's body on its own line under the title whe
     toast.getByText(READY.body ?? "", { exact: true }).element(),
   );
 
+  expect(
+    toast.getByText(`${READY.title}. ${READY.body ?? ""}`).elements(),
+  ).toEqual([]);
   expect(body.top).toBeCloseTo(title.bottom, 0);
   expect(body.left).toBeCloseTo(title.left, 0);
 });
 
-test("keeps an Undo-off Android phone snackbar's body on its own line when the offer asks", async () => {
+test("sets an Android phone Undo snackbar's body on its own line under the title, Undo beside them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+  const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(undo.left).toBeGreaterThanOrEqual(Math.max(title.right, body.right));
+  expect(undo.top).toBeLessThan(body.bottom);
+});
+
+test("sets an Undo-off Android phone snackbar's body on its own line", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   document.documentElement.dataset.platform = "android";
   const notices = new Notices(() => ({ ...NEW_UNDO_RULES, isOffered: false }));
@@ -753,7 +781,6 @@ test("keeps an Undo-off Android phone snackbar's body on its own line when the o
   notices.offerUndo({
     title: READY.title,
     body: READY.body ?? "",
-    bodyOnOwnLine: true,
     undo: () => undefined,
   });
   const toast = toastSaying(READY.title);
@@ -765,6 +792,52 @@ test("keeps an Undo-off Android phone snackbar's body on its own line when the o
   );
 
   expect(body.top).toBeCloseTo(title.bottom, 0);
+});
+
+for (const textScale of ["1", "1.3", "2"]) {
+  test(`keeps a two-line Android phone Undo snackbar's words clear of Undo and inside a 360 wide screen at text scale ${textScale}`, async () => {
+    await page.viewport(NARROW_PHONE.width, NARROW_PHONE.height);
+    document.documentElement.style.setProperty("--text-scale", textScale);
+    const notices = await renderToastsOn("android");
+    notices.offerUndo({
+      title: READY.title,
+      body: READY.body ?? "",
+      undo: () => undefined,
+    });
+    const toast = toastSaying(READY.title);
+    await expect.element(toast).toBeVisible();
+
+    const card = boxOf(cardOf(toast));
+    const title = boxOf(
+      toast.getByText(READY.title, { exact: true }).element(),
+    );
+    const body = boxOf(
+      toast.getByText(READY.body ?? "", { exact: true }).element(),
+    );
+    const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+
+    expect(undo.left).toBeGreaterThanOrEqual(Math.max(title.right, body.right));
+    expect(undo.right).toBeLessThanOrEqual(card.right);
+    expect(body.bottom).toBeLessThanOrEqual(card.bottom);
+    expect(card.left).toBeGreaterThanOrEqual(0);
+    expect(card.right).toBeLessThanOrEqual(NARROW_PHONE.width);
+  });
+}
+
+test("keeps the title and body apart on an iPhone even when a notice runs them together on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("ios");
+  notices.show({ ...READY, runsIntoTitle: true });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(body.top).toBeGreaterThanOrEqual(title.bottom - 1);
+  expect(body.left).toBeCloseTo(title.left, 0);
 });
 
 test("sets an Android phone snackbar's detail as its own paragraph under the body", async () => {
@@ -790,10 +863,10 @@ test("sets an Android phone snackbar's detail as its own paragraph under the bod
   expect(boxOf(detail).left).toBeCloseTo(boxOf(body).left, 0);
 });
 
-test("still gives screen readers an Android phone snackbar's title and body as two lines, each once", async () => {
+test("still gives screen readers a run-in Android phone snackbar's title and body as two lines, each once", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
-  notices.show(READY);
+  notices.show({ ...READY, runsIntoTitle: true });
   const toast = toastSaying(READY.title);
   await expect.element(toast).toBeVisible();
 
@@ -811,7 +884,7 @@ test("still gives screen readers an Android phone snackbar's title and body as t
 test("keeps the title and body apart on an Android tablet", async () => {
   await page.viewport(TABLET.width, TABLET.height);
   const notices = await renderToastsOn("android");
-  notices.show(READY);
+  notices.show({ ...READY, runsIntoTitle: true });
   const toast = toastSaying(READY.title);
   await expect.element(toast).toBeVisible();
 

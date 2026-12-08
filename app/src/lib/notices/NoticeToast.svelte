@@ -50,7 +50,7 @@
   tone={notice.tone}
   title={notice.title}
   body={notice.body}
-  bodyOnOwnLine={notice.bodyOnOwnLine}
+  runsIntoTitle={notice.runsIntoTitle}
   detail={notice.detail}
   action={actionUnderWords === undefined ? notice.action : undefined}
   actions={actionUnderWords === undefined ? undefined : underWords}
