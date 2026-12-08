@@ -56,11 +56,7 @@ interface ScreenPoint {
 describeOnEmulator("The reader's page slider on a phone", (appSession) => {
   let webViewOrigin: ScreenPoint = { x: 0, y: 0 };
 
-  function onScreen(
-    x: number,
-    y: number,
-    { scale }: BarLayout,
-  ): ScreenPoint {
+  function onScreen(x: number, y: number, { scale }: BarLayout): ScreenPoint {
     return {
       x: Math.round(webViewOrigin.x + x * scale),
       y: Math.round(webViewOrigin.y + y * scale),

@@ -83,7 +83,9 @@ export class PreviousScreens {
 
   forgetAllButAsLeft(waysBack: ReadonlySet<string>): void {
     this.forgetAllBut(
-      new Set([...waysBack].filter((pathname) => this.comesBackAsLeft(pathname))),
+      new Set(
+        [...waysBack].filter((pathname) => this.comesBackAsLeft(pathname)),
+      ),
     );
   }
 
