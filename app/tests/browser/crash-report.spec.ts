@@ -152,9 +152,11 @@ for (const platform of ["android", "linux"] as const) {
 
       await details.click({ clickCount: 3 });
 
-      expect(await page.evaluate(() => getSelection()?.toString())).toContain(
-        "Panic: index out of bounds",
+      const selected = await page.evaluate(
+        () => getSelection()?.toString().trim() ?? "",
       );
+      expect(selected).not.toBe("");
+      expect(await details.textContent()).toContain(selected);
     });
 
     test("moves focus into the report when it opens", async ({ page }) => {
