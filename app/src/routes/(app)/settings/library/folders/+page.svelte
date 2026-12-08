@@ -9,7 +9,6 @@
   <SectionHeading
     title={m.folder_guide_title()}
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
-    androidTitle="in-bar"
   />
   <FolderGuide class="mbs-pane-gap android:mbs-none" />
 </GroupedGround>
