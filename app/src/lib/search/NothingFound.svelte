@@ -58,7 +58,7 @@
   aria-labelledby={titleId}
   class={[
     "flex-1 justify-center",
-    isMaterial ? "gap-lg px-lg" : "px-2xl pbe-nothing-found-lift",
+    isMaterial ? "gap-lg px-lg text-wrap" : "px-2xl pbe-nothing-found-lift",
   ]}
 >
   <EmptyMedia

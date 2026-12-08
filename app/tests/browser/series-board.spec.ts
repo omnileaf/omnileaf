@@ -223,6 +223,95 @@ async function openSeries(page: Page): Promise<void> {
   await expect(title(page)).toBeVisible();
 }
 
+for (const [books, words] of [
+  [EIGHT_BOOKS, "Mark as read"],
+  [[READ, READ, READ], "Mark as unread"],
+] as const) {
+  test.describe(
+    `the series More menu on an Android phone, offering ${words}`,
+    { tag: "@native" },
+    () => {
+      test.use({ backend: shelfBackend(new FakeShelf([...books])) });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's series menu");
+      });
+
+      test(`offers one item that marks the books, reading ${words}`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await page
+          .getByRole("button", {
+            name: `More for ${SERIES_TITLE}`,
+            exact: true,
+          })
+          .click();
+
+        await expect(
+          page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+        ).toHaveText([words]);
+      });
+    },
+  );
+}
+
+test.describe(
+  "the series More menu on an Android phone, for a series with no books",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfBackend(new FakeShelf([])) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's series menu");
+    });
+
+    test("offers the one Mark as read item, as other platforms offer marking", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await page
+        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .click();
+
+      await expect(
+        page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+      ).toHaveText(["Mark as read"]);
+    });
+  },
+);
+
+test.describe(
+  "the series More menu on an Android phone, once every book is marked read",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfBackend(new FakeShelf(EIGHT_BOOKS)) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's series menu");
+    });
+
+    test("turns Mark as read into Mark as unread", async ({ page }) => {
+      await openSeries(page);
+      const more = page.getByRole("button", {
+        name: `More for ${SERIES_TITLE}`,
+        exact: true,
+      });
+      await more.click();
+
+      await page.getByRole("menuitem", { name: "Mark as read" }).click();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await more.click();
+
+      await expect(
+        page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+      ).toHaveText(["Mark as unread"]);
+    });
+  },
+);
+
 test.describe("a series whose reading the library has timed", () => {
   test.use({
     backend: shelfBackend(

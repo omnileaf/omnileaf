@@ -154,6 +154,19 @@ test.describe(
       await expect(row).toHaveCSS("padding-bottom", "4px");
     });
 
+    test("sets the 18+ content intro as body medium, 14px on a 20px line tracked 0.25px", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/adult-content");
+      const intro = page.getByText("A series counts as 18+ when its details ", {
+        exact: false,
+      });
+
+      await expect(intro).toHaveCSS("font-size", "14px");
+      await expect(intro).toHaveCSS("line-height", "20px");
+      await expect(intro).toHaveCSS("letter-spacing", "0.25px");
+    });
+
     test("tops each permission row 12px in, its icon level with its name", async ({
       page,
     }) => {

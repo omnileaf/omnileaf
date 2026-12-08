@@ -341,6 +341,18 @@ test.describe(
         );
       });
 
+      test("sets Not connected in label small, 11px on a 16px line at 500 with 0.5px tracking", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const words = tileOf(page, AWAY_TITLE).getByText("Not connected");
+
+        await expect(words).toHaveCSS("font-size", "11px");
+        await expect(words).toHaveCSS("line-height", "16px");
+        await expect(words).toHaveCSS("font-weight", "500");
+        await expect(words).toHaveCSS("letter-spacing", "0.5px");
+      });
+
       test("leaves a series from a folder that is there as it was", async ({
         page,
       }) => {

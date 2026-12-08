@@ -168,6 +168,48 @@ test.describe(
       await expect(note).toHaveCSS("font-size", "14px");
     });
 
+    test("sets what it does 4px under the title, then Categories, its rows, New category and Tags with no space between, and Add a tag 8px under Tags", async ({
+      page,
+    }) => {
+      const sheet = await openLabels(page);
+      const title = await boxOf(
+        sheet.getByRole("heading", { name: "Categories and tags" }),
+      );
+      const note = await boxOf(
+        sheet.getByText("For 1 series", { exact: true }),
+      );
+      const categories = await boxOf(
+        sheet.getByRole("heading", { name: "Categories", exact: true }),
+      );
+      const newCategory = await boxOf(
+        sheet.getByRole("textbox", { name: "New category" }).locator(".."),
+      );
+      const lastCategory = await boxOf(
+        sheet.getByRole("checkbox", { name: "Manga" }).locator("xpath=.."),
+      );
+      const tags = await boxOf(
+        sheet.getByRole("heading", { name: "Tags", exact: true }),
+      );
+      const addTag = await boxOf(
+        sheet.getByRole("textbox", { name: "Add a tag" }).locator(".."),
+      );
+
+      expect({
+        noteUnderTitle: note.y - (title.y + title.height),
+        categoriesUnderNote: categories.y - (note.y + note.height),
+        newCategoryUnderRows:
+          newCategory.y - (lastCategory.y + lastCategory.height),
+        tagsUnderNewCategory: tags.y - (newCategory.y + newCategory.height),
+        addTagUnderTags: addTag.y - (tags.y + tags.height),
+      }).toEqual({
+        noteUnderTitle: 4,
+        categoriesUnderNote: 0,
+        newCategoryUnderRows: 0,
+        tagsUnderNewCategory: 0,
+        addTagUnderTags: 8,
+      });
+    });
+
     test("heads Categories and Tags in the green accent", async ({ page }) => {
       const sheet = await openLabels(page);
 

@@ -131,7 +131,7 @@
               <li class="flex items-start gap-lg">
                 <span
                   aria-hidden="true"
-                  class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
+                  class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-native-tab/native-tab font-native-tab tracking-native-tab text-native-on-button-secondary block-xl inline-xl"
                 >
                   {index + 1}
                 </span>

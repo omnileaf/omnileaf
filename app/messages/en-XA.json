@@ -1742,6 +1742,11 @@
   "search_nothing_called": "⟦Ñöţĥíñĝ çáļļéð “{text}”··········⟧",
   "search_nothing_hint": "⟦Çĥéçķ ţĥé šþéļļíñĝ, öŕ šéáŕçĥ ƒöŕ þáŕţ öƒ á ţíţļé.····················⟧",
   "search_nothing_matches": "⟦Ñöţĥíñĝ ɱáţçĥéš “{text}”··········⟧",
+  "search_only_unread": "⟦Ûñŕéáð öñļý·····⟧",
+  "search_only_started": "⟦Šţáŕţéð öñļý·····⟧",
+  "search_only_finished": "⟦Ƒíñíšĥéð öñļý······⟧",
+  "search_narrowed": "⟦{filters}.····⟧",
+  "search_narrowed_matching": "⟦{filters}, ɱáţçĥíñĝ “{text}”.············⟧",
   "search_did_you_mean": "⟦Ðíð ýöû ɱéáñ {suggestion}?···········⟧",
   "search_chapter_title_in": "⟦Íţ’š á çĥáþţéŕ ţíţļé íñ {series}.··············⟧",
   "search_your_sources": "⟦Šéáŕçĥ ýöûŕ šöûŕçéš········⟧",
@@ -2577,6 +2582,8 @@
   "series_mark_every_unread": "⟦Ṁáŕķ éṽéŕý ƀööķ ûñŕéáð·········⟧",
   "series_mark_every_chapter_read": "⟦Ṁáŕķ éṽéŕý çĥáþţéŕ ŕéáð··········⟧",
   "series_mark_every_chapter_unread": "⟦Ṁáŕķ éṽéŕý çĥáþţéŕ ûñŕéáð··········⟧",
+  "series_mark_as_read": "⟦Ṁáŕķ áš ŕéáð·····⟧",
+  "series_mark_as_unread": "⟦Ṁáŕķ áš ûñŕéáð······⟧",
   "series_mark_failed": "⟦Çöûļðñ’ţ ɱáŕķ ţĥöšé ƀööķš. Ţŕý áĝáíñ.···············⟧",
   "series_marked_read": [
     {

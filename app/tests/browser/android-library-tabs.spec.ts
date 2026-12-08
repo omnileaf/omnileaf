@@ -333,6 +333,40 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(field.locator("label")).toHaveCSS("color", danger);
   });
 
+  test("sets a clashing name's reason under the field as its supporting text, 16px in and 24px over the actions", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Reading");
+    const reason = dialog.getByText("Reading is already a category.", {
+      exact: true,
+    });
+    await expect(reason).toBeVisible();
+    const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
+    const words = await reason.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      const line = element.getBoundingClientRect();
+      const { paddingTop, paddingBottom } = getComputedStyle(element);
+      return {
+        x: box.x,
+        top: line.top + Number.parseFloat(paddingTop),
+        bottom: line.bottom - Number.parseFloat(paddingBottom),
+      };
+    });
+    const cancel = await boxOf(dialog.getByRole("button", { name: "Cancel" }));
+
+    expect({
+      inset: words.x - field.x,
+      underField: words.top - (field.y + field.height),
+      overActions: cancel.y - words.bottom,
+    }).toEqual({ inset: 16, underField: 4, overActions: 24 });
+    await expect(reason).toHaveCSS("font-size", "12px");
+    await expect(reason).toHaveCSS("line-height", "16px");
+    await expect(reason).toHaveCSS("letter-spacing", "0.4px");
+  });
+
   test("fits the Rename field between the dialog's insets on a 320px phone", async ({
     page,
   }) => {

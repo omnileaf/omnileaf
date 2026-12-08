@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type {
   LibraryCategory,
+  Platform,
   SeriesLabels,
 } from "../../src/lib/ipc/bindings.ts";
 import {
@@ -29,6 +30,10 @@ const CATEGORY = { id: "manga", name: "Manga" } as LibraryCategory;
 
 let shelf = new SectionShelf([]);
 const reports = new ErrorReports();
+
+function markEveryBookRead(platform: Platform | undefined): string {
+  return platform === "android" ? "Mark as read" : "Mark every book read";
+}
 
 function refusingWrites(): FakeBackend {
   return {
@@ -187,6 +192,7 @@ test.describe(
 
     test("says the Undo failed, in a notice and with no error dialog", async ({
       page,
+      platform,
     }) => {
       await page.goto(`/series/${SERIES_ID}`);
       await expect(
@@ -197,7 +203,7 @@ test.describe(
         .first()
         .click();
       await page
-        .getByRole("menuitem", { name: "Mark every book read" })
+        .getByRole("menuitem", { name: markEveryBookRead(platform) })
         .click();
       const marked = notices(page).filter({ hasText: "Marked 3 books read" });
       await expect(marked).toBeVisible();
@@ -245,6 +251,7 @@ test.describe(
 
     test("says marking failed, in a notice and with no error dialog", async ({
       page,
+      platform,
     }) => {
       await page.goto(`/series/${SERIES_ID}`);
       await expect(
@@ -258,7 +265,7 @@ test.describe(
         .first()
         .click();
       await page
-        .getByRole("menuitem", { name: "Mark every book read" })
+        .getByRole("menuitem", { name: markEveryBookRead(platform) })
         .click();
 
       await expect(

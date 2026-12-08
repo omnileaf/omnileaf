@@ -148,7 +148,7 @@
           look.body,
         )}
       >
-        <div class="flex flex-col gap-sm">
+        <div class="flex flex-col gap-sm android:max-medium:gap-none">
           {#if isOutlined}
             <OutlinedField
               label={m.library_tabs_category_name()}
@@ -186,7 +186,7 @@
           <p
             id={reasonId}
             aria-live="polite"
-            class="flex items-center gap-xs text-footnote text-danger empty:hidden"
+            class="flex items-center gap-xs text-footnote text-danger empty:hidden android:max-medium:px-lg android:max-medium:pbs-xs android:max-medium:text-native-group-footer/native-group-footer android:max-medium:tracking-native-group-footer"
           >
             {#if reason !== undefined}
               {#if showsReasonIcon}
@@ -196,7 +196,10 @@
             {/if}
           </p>
           {#if failure !== undefined && failure.name === typed.trim()}
-            <InlineProblem message={failure.message} />
+            <InlineProblem
+              message={failure.message}
+              class="android:max-medium:mbs-sm"
+            />
           {/if}
         </div>
         <div

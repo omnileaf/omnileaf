@@ -1389,6 +1389,7 @@ test.describe(
 
       const notice = notices(page).filter({ hasText: DETAILS_SAVED });
       await expect(notice).toBeVisible();
+      await settle(notice);
       await expect(notice).toBeInViewport({ ratio: 1 });
       await framesPassed(page);
       expect(await isUncovered(notice)).toBe(true);

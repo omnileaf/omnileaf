@@ -13,6 +13,9 @@ import {
   DEFAULT_BACKEND,
   expect,
   onPlatform,
+  pixelAt,
+  pixelOf,
+  screenshotPixels,
   screenSizeOf,
   test,
   testOnlyInItsWebview,
@@ -422,6 +425,76 @@ test.describe("unread count", () => {
       ).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
+    });
+  }
+});
+
+const MATERIAL_PLAY_ARROW = { width: 10, height: 12.75 } as const;
+const INK_DISTANCE = 96;
+const GLYPH_TOLERANCE = 1;
+
+async function drawnInk(
+  page: Page,
+  mark: Locator,
+): Promise<{ readonly width: number; readonly height: number }> {
+  const box = await boxOf(mark);
+  const ink = await pixelOf(
+    page,
+    await mark.evaluate((element) => getComputedStyle(element).color),
+  );
+  const pixels = await screenshotPixels(page, box);
+  const scale = pixels.width / box.width;
+  const columns: number[] = [];
+  const rows: number[] = [];
+  for (let y = 0; y < pixels.height; y += 1) {
+    for (let x = 0; x < pixels.width; x += 1) {
+      const pixel = pixelAt(pixels, x, y);
+      const distance = Math.max(
+        ...[0, 1, 2].map((channel) =>
+          Math.abs((pixel[channel] ?? 0) - (ink[channel] ?? 0)),
+        ),
+      );
+      if (distance < INK_DISTANCE) {
+        columns.push(x);
+        rows.push(y);
+      }
+    }
+  }
+  return {
+    width: (Math.max(...columns) - Math.min(...columns) + 1) / scale,
+    height: (Math.max(...rows) - Math.min(...rows) + 1) / scale,
+  };
+}
+
+test.describe("Continue on an Android phone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's play arrow");
+  });
+
+  for (const display of ["grid", "list"] as const) {
+    test(`draws Material's play arrow in Continue on ${display}`, async ({
+      page,
+    }) => {
+      await openWith(page, {
+        display,
+        onCovers: {
+          ...DEFAULT_LIBRARY_VIEW.onCovers,
+          showsContinueButton: true,
+        },
+      });
+      const mark = seriesNamed(page, FIRST_TITLE)
+        .getByRole("link", { name: `Continue ${FIRST_TITLE}` })
+        .locator("svg, [data-icon]")
+        .filter({ visible: true });
+
+      const ink = await drawnInk(page, mark);
+
+      expect(
+        Math.abs(ink.width - MATERIAL_PLAY_ARROW.width),
+      ).toBeLessThanOrEqual(GLYPH_TOLERANCE);
+      expect(
+        Math.abs(ink.height - MATERIAL_PLAY_ARROW.height),
+      ).toBeLessThanOrEqual(GLYPH_TOLERANCE);
     });
   }
 });

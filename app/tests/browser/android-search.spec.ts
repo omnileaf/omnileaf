@@ -19,6 +19,8 @@ const CHIP_FONT = "14px";
 const CHIP_LINE = "20px";
 const CHIP_WEIGHT = "500";
 const SCOPE_GAP = 8;
+const LINE_UNDER_SCOPE = 12;
+const HEADING_UNDER_LINE = 16;
 
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const NOTHING = "nothing-here";
@@ -540,6 +542,56 @@ test.describe(
       );
     });
 
+    test("says under the scope chips how a typed filter narrows the results, 12px under them and 16px over the results heading", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" })
+        .fill("unread sample");
+      const line = page.getByText("Unread only, matching “sample”.", {
+        exact: true,
+      });
+      await expect(line).toBeVisible();
+      const everything = await boxOf(
+        scope(page).getByRole("button", { name: "Everything" }),
+      );
+      const said = await boxOf(line);
+      const heading = await boxOf(sectionHeading(page, /^Series and books/));
+
+      expect(said.y - (everything.y + everything.height)).toBe(
+        LINE_UNDER_SCOPE,
+      );
+      expect(heading.y - (said.y + said.height)).toBe(HEADING_UNDER_LINE);
+      expect(said.x).toBe(heading.x);
+      await expect(line).toHaveCSS("font-size", "14px");
+      await expect(line).toHaveCSS("line-height", "20px");
+      await expect(line).toHaveCSS("letter-spacing", "0.25px");
+      await expect(line).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    });
+
+    test("says how a typed filter narrows the results before the count it announces", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      const field = page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" });
+      const status = page.getByRole("main").getByRole("status");
+
+      await field.fill("sample");
+      await expect(status).toHaveText(`${String(CATALOG.length)} series found`);
+      await field.fill("unread sample");
+
+      await expect(status).toHaveText(
+        `Unread only, matching “sample”. ${String(CATALOG.length)} series found`,
+      );
+    });
+
     test("stacks nothing found 16px apart, centred 358px under the bar, with a 40px button and at most 320px of hint", async ({
       page,
     }) => {
@@ -976,3 +1028,70 @@ for (const [bar, inset] of [
     },
   );
 }
+
+test.describe(
+  "a spelling suggestion on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: () => ({ series: CATALOG, next: null }),
+        librarySearch: () => ({ series: [], next: null }),
+        librarySearchCount: () => 0,
+        librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
+        librarySpellingSuggestion: () => ({
+          text: "harbour gate",
+          chapterOf: "Sample Series 04",
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material search");
+    });
+
+    test("fills each line of the hint before wrapping, as wide as its column allows", async ({
+      page,
+    }) => {
+      await page.goto("/search");
+      await page
+        .getByRole("main")
+        .getByRole("combobox", { name: "Search your library" })
+        .fill("harbor gat");
+      const hint = page.getByText("Did you mean", { exact: false });
+      await expect(hint).toBeVisible();
+
+      const wrap = await hint.evaluate((element) => {
+        const words: DOMRect[] = [];
+        const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (
+          let text = texts.nextNode();
+          text !== null;
+          text = texts.nextNode()
+        ) {
+          if (text instanceof Text) {
+            for (const word of text.data.matchAll(/\S+/gu)) {
+              const range = document.createRange();
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              words.push(range.getBoundingClientRect());
+            }
+          }
+        }
+        const first = words[0];
+        const wrapped = words.findIndex(
+          (word) => first !== undefined && word.top > first.top + 1,
+        );
+        return {
+          line: (words[wrapped - 1]?.right ?? 0) - (first?.left ?? 0),
+          nextWord: words[wrapped]?.width ?? 0,
+          column: element.getBoundingClientRect().width,
+        };
+      });
+
+      expect(wrap.nextWord).toBeGreaterThan(0);
+      expect(wrap.line + wrap.nextWord).toBeGreaterThan(wrap.column);
+    });
+  },
+);

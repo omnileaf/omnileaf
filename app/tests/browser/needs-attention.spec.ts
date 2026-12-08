@@ -9,9 +9,11 @@ import {
   expect,
   fakeAppInfo,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   setTextScale,
   sidewaysOverflow,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
@@ -246,6 +248,34 @@ test.describe("on a phone", () => {
         page.getByRole("dialog", { name: "Choose Comics again" }),
       ).toBeVisible();
       expect(asked).toEqual([]);
+    });
+
+    test("numbers each step in label medium on the soft accent, in its ink", async ({
+      page,
+    }) => {
+      test.skip(
+        viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+        "an Android phone's sheet",
+      );
+      await openLibraryOnAPhone(page);
+      await dot(page).click();
+      await sheet(page)
+        .getByRole("button", { name: "Choose it again" })
+        .click();
+      const number = page
+        .getByRole("dialog", { name: "Choose Comics again" })
+        .getByRole("listitem")
+        .first()
+        .getByText("1", { exact: true });
+
+      await expect(number).toHaveCSS("font-size", "12px");
+      await expect(number).toHaveCSS("line-height", "16px");
+      await expect(number).toHaveCSS("font-weight", "500");
+      await expect(number).toHaveCSS("letter-spacing", "0.5px");
+      await expect(number).toHaveCSS(
+        "color",
+        await tokenColour(page, "--native-color-on-button-secondary"),
+      );
     });
 
     test("finds the folder once choosing it again goes on", async ({

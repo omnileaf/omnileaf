@@ -220,7 +220,7 @@ test.each([
 
     expect({
       size: [box.width, box.height],
-      mark: boxOf(button?.querySelector("svg")).width,
+      mark: boxOf(button?.querySelector('[data-icon="play"]')).width,
       inset: [cover.right - box.right, cover.bottom - box.bottom],
     }).toEqual({ size: [disc, disc], mark, inset: [4, 4] });
   },
@@ -380,7 +380,7 @@ test("ends an Android phone list row with Continue as a muted 40px icon button a
 
   expect({
     size: [box.width, box.height],
-    mark: boxOf(button?.querySelector("svg")).width,
+    mark: boxOf(button?.querySelector('[data-icon="play"]')).width,
     place: [row.right - box.right, box.top - row.top],
     colour: style.color,
     fill: style.backgroundColor,
