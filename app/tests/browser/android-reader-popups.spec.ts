@@ -28,6 +28,7 @@ const MENU_RULE_INSET = 16;
 const MENU_RULE_GAP = 4;
 const MENU_FIRST_CHOICE_TOP = 32;
 const PANEL_WORDS_INSET = 16;
+const PRESSED_STATE_FILL = "rgba(222, 232, 223, 0.1)";
 const BLACK = [0, 0, 0, 255];
 const PAGE_MARGIN_INSET = 4;
 const UNLIT_PAGE_RED = 0xf4;
@@ -148,6 +149,26 @@ test.describe(
       expect(Math.round(rule.y - (lastChoice.y + lastChoice.height))).toBe(
         MENU_RULE_GAP,
       );
+    });
+
+    test("draws Direction's button pressed while its menu is open, its icon still muted", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button").first();
+      const icon = direction.locator("[data-pill] > *").first();
+      const restingIcon = await icon.evaluate(
+        (element) => getComputedStyle(element).color,
+      );
+
+      await direction.click();
+      await settle(page.getByRole("menu", { name: "Reading direction" }));
+
+      await expect(direction.locator("[data-pill]")).toHaveCSS(
+        "background-color",
+        PRESSED_STATE_FILL,
+      );
+      await expect(icon).toHaveCSS("color", restingIcon);
     });
 
     test("sets Light's words 16px inside its panel", async ({ page }) => {

@@ -15,7 +15,7 @@ export interface ReaderPopupLook {
   readonly sliders: SliderLayout;
   readonly openerGap: number;
   readonly screenEdgeGap: number;
-  readonly isLitWhileOpen: boolean;
+  readonly isPressedWhileOpen: boolean;
   readonly choice: string;
   readonly choiceIconSize: number;
 }
@@ -30,7 +30,7 @@ const TODAYS_LOOK: ReaderPopupLook = {
   sliders: "panel",
   openerGap: 8,
   screenEdgeGap: 8,
-  isLitWhileOpen: false,
+  isPressedWhileOpen: false,
   choice: "flex items-center gap-sm",
   choiceIconSize: 16,
 };
@@ -48,7 +48,7 @@ const ANDROID_PHONE_LOOK: ReaderPopupLook = {
   sliders: "card",
   openerGap: 24,
   screenEdgeGap: 16,
-  isLitWhileOpen: true,
+  isPressedWhileOpen: true,
   choice: "flex items-center gap-md",
   choiceIconSize: 20,
 };

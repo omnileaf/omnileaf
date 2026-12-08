@@ -120,8 +120,9 @@
   <DropdownMenu.Trigger
     class={cn(
       look.button,
-      reading.direction === "rightToLeft" && look.lit,
-      isOpen && popup.isLitWhileOpen && look.open,
+      reading.direction === "rightToLeft"
+        ? look.lit
+        : isOpen && popup.isPressedWhileOpen && look.open,
     )}
   >
     <QuickSettingIcon
