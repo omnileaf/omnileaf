@@ -1,0 +1,141 @@
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import "../../app.css";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const DESKTOP = { width: 1280, height: 800 };
+
+const INHERITED_TRACKING = "3px";
+
+/** Chromium reports a zero tracking as normal. */
+const ZERO = "normal";
+
+/** Each generic size the Android phone draws, with Material's tracking for its regular and its medium weight. */
+const PHONE_ROLES = [
+  { size: "text-reader-thumbnail", regular: "0.5px", medium: "0.5px" },
+  { size: "text-cover-title-tiny", regular: "0.5px", medium: "0.5px" },
+  { size: "text-badge", regular: "0.5px", medium: "0.5px" },
+  { size: "text-overline", regular: "0.5px", medium: "0.5px" },
+  { size: "text-caption", regular: "0.4px", medium: "0.5px" },
+  { size: "text-cover-title-small", regular: "0.4px", medium: "0.5px" },
+  { size: "text-code", regular: "0.4px", medium: "0.5px" },
+  { size: "text-label", regular: "0.25px", medium: "0.1px" },
+  { size: "text-small", regular: "0.25px", medium: "0.1px" },
+  { size: "text-reading-small", regular: "0.25px", medium: "0.1px" },
+  { size: "text-dialog-body", regular: "0.25px", medium: "0.1px" },
+  { size: "text-cover-title-wide", regular: "0.25px", medium: "0.1px" },
+  { size: "text-body", regular: "0.5px", medium: "0.15px" },
+  { size: "text-step-body", regular: "0.5px", medium: "0.15px" },
+  { size: "text-bar-title", regular: ZERO, medium: ZERO },
+  { size: "text-heading", regular: ZERO, medium: ZERO },
+  { size: "text-headline", regular: ZERO, medium: ZERO },
+  { size: "text-problem-title", regular: ZERO, medium: ZERO },
+  { size: "text-series-title", regular: ZERO, medium: ZERO },
+  { size: "text-app-name", regular: ZERO, medium: ZERO },
+  { size: "text-crash-screen-title", regular: ZERO, medium: ZERO },
+  { size: "text-display", regular: ZERO, medium: ZERO },
+  { size: "text-welcome-title", regular: ZERO, medium: ZERO },
+] as const;
+
+/** Sizes Material has no role for; they keep inheriting on the phone too. */
+const SIZES_WITHOUT_A_ROLE = [
+  "text-detail",
+  "text-footnote",
+  "text-callout",
+  "text-lead",
+  "text-title",
+  "text-group-title",
+] as const;
+
+const OTHER_LOOKS: readonly {
+  readonly name: string;
+  readonly platform: Platform;
+  readonly screen: { readonly width: number; readonly height: number };
+}[] = [
+  { name: "the Android tablet", platform: "android", screen: TABLET },
+  { name: "the iPhone", platform: "ios", screen: PHONE },
+  { name: "the iPad", platform: "ios", screen: TABLET },
+  { name: "the macOS desktop", platform: "macos", screen: DESKTOP },
+  { name: "the Windows desktop", platform: "windows", screen: DESKTOP },
+  { name: "the Linux desktop", platform: "linux", screen: DESKTOP },
+];
+
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.boldText;
+  document.body.replaceChildren();
+});
+
+async function trackingOf(
+  platform: Platform,
+  screen: { readonly width: number; readonly height: number },
+  className: string,
+): Promise<string> {
+  await page.viewport(screen.width, screen.height);
+  followCorePlatform(platform);
+  const parent = document.createElement("div");
+  parent.style.letterSpacing = INHERITED_TRACKING;
+  const text = document.createElement("p");
+  text.className = className;
+  text.textContent = "Sample Series 04";
+  parent.append(text);
+  document.body.replaceChildren(parent);
+  return getComputedStyle(text).letterSpacing;
+}
+
+test.each(PHONE_ROLES)(
+  "draws $size in its Material role's tracking on an Android phone",
+  async ({ size, regular, medium }) => {
+    expect([
+      await trackingOf("android", PHONE, size),
+      await trackingOf("android", PHONE, `${size} font-medium`),
+      await trackingOf("android", PHONE, `${size} font-semibold`),
+    ]).toEqual([regular, medium, medium]);
+  },
+);
+
+test("keeps a regular text's role when Bold text raises every weight on an Android phone", async () => {
+  document.documentElement.dataset.boldText = "";
+
+  expect([
+    await trackingOf("android", PHONE, "text-body"),
+    await trackingOf("android", PHONE, "text-body font-medium"),
+  ]).toEqual(["0.5px", "0.15px"]);
+});
+
+test("lets a tracking class beside the size win on an Android phone", async () => {
+  expect(
+    await trackingOf("android", PHONE, "text-body tracking-native-tab-label"),
+  ).toBe("0.1px");
+});
+
+test.each(SIZES_WITHOUT_A_ROLE)(
+  "leaves %s inheriting its tracking on an Android phone",
+  async (size) => {
+    expect(await trackingOf("android", PHONE, size)).toBe(INHERITED_TRACKING);
+  },
+);
+
+test.each(OTHER_LOOKS)(
+  "leaves every size inheriting its tracking on $name",
+  async ({ platform, screen }) => {
+    const sizes = [
+      ...PHONE_ROLES.map(({ size }) => size),
+      ...SIZES_WITHOUT_A_ROLE,
+    ];
+    const drawn = [];
+    for (const size of sizes) {
+      drawn.push(
+        await trackingOf(platform, screen, size),
+        await trackingOf(platform, screen, `${size} font-medium`),
+      );
+    }
+
+    expect(drawn).toEqual(drawn.map(() => INHERITED_TRACKING));
+  },
+);
