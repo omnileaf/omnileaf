@@ -47,6 +47,7 @@ export interface Notice {
   readonly title: string;
   readonly body?: string;
   readonly bodyOnOwnLine?: boolean;
+  readonly detail?: string;
   readonly action?: NoticeAction;
   readonly undoRetryExpired?: () => void;
 }

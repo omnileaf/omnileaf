@@ -38,7 +38,7 @@ test("says a sent report's code is kept in Your reports", () => {
 test("puts a sent report's code and where it is kept on two lines on an Android phone", () => {
   const notice = sharedNotice(SENT, context("android", "ipad", true));
 
-  expect(notice?.body?.split("\n")).toEqual([
+  expect([notice?.body, notice?.detail]).toEqual([
     "Code R-8M4T",
     "Kept in Your reports",
   ]);

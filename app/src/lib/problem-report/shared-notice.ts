@@ -45,9 +45,12 @@ export function sharedNotice(
         tone: "plain",
         icon: CircleCheck,
         title: m.report_sent(),
-        body: context.isAndroidPhone
-          ? m.report_kept_on_two_lines({ code: context.code })
-          : m.report_kept({ code: context.code }),
+        ...(context.isAndroidPhone
+          ? {
+              body: m.report_sent_code({ code: context.code }),
+              detail: m.report_sent_kept(),
+            }
+          : { body: m.report_kept({ code: context.code }) }),
         bodyOnOwnLine: true,
         action: context.copyCode,
       };

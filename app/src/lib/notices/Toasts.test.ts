@@ -767,21 +767,27 @@ test("keeps an Undo-off Android phone snackbar's body on its own line when the o
   expect(body.top).toBeCloseTo(title.bottom, 0);
 });
 
-test("breaks an Android phone snackbar's body where its words break the line", async () => {
+test("sets an Android phone snackbar's detail as its own paragraph under the body", async () => {
   await page.viewport(PHONE.width, PHONE.height);
   const notices = await renderToastsOn("android");
   notices.show({
     ...READY,
-    body: "Code R-8M4T\nKept in Your reports",
-    bodyOnOwnLine: true,
+    body: "Code R-8M4T",
+    detail: "Kept in Your reports",
   });
   const toast = toastSaying(READY.title);
   await expect.element(toast).toBeVisible();
 
-  const body = toast.getByText(/^Code R-8M4T/).element();
-  const lines = Number.parseFloat(getComputedStyle(body).lineHeight);
+  const title = toast.getByText(READY.title, { exact: true }).element();
+  const body = toast.getByText("Code R-8M4T", { exact: true }).element();
+  const detail = toast
+    .getByText("Kept in Your reports", { exact: true })
+    .element();
 
-  expect(boxOf(body).height).toBeCloseTo(2 * lines, 0);
+  expect(detail.tagName).toBe("P");
+  expect(boxOf(body).top).toBeCloseTo(boxOf(title).bottom, 0);
+  expect(boxOf(detail).top).toBeCloseTo(boxOf(body).bottom, 0);
+  expect(boxOf(detail).left).toBeCloseTo(boxOf(body).left, 0);
 });
 
 test("still gives screen readers an Android phone snackbar's title and body as two lines, each once", async () => {
