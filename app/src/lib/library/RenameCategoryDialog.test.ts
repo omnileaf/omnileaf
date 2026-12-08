@@ -12,6 +12,7 @@ const OTHERS = ["Reading", "Manga"];
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--text-scale");
   document.body.replaceChildren();
 });
 
@@ -242,6 +243,5 @@ for (const textScale of ["1", "2"]) {
     expect(field.width).toBeLessThan(240);
     expect(field.right).toBeLessThanOrEqual(dialog.right - 24);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
-    document.documentElement.style.removeProperty("--text-scale");
   });
 }
