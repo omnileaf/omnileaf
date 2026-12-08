@@ -94,3 +94,32 @@ test("draws an Android phone's empty series with the folder glyph and muted 20px
     rescanIcon: 20,
   });
 });
+
+test("pads an Android phone's empty series 40px above its glyph, its title 104px down the card", async () => {
+  const card = await cardOn("android");
+  const box = document.body.firstElementChild?.firstElementChild;
+  const top = box?.getBoundingClientRect().top ?? 0;
+  const glyph = document.querySelector("[data-icon]");
+  const title = page
+    .getByRole("heading", { name: "No books in this series" })
+    .element();
+
+  expect({
+    padding: [card.paddingTop, card.paddingBottom],
+    glyph: (glyph?.getBoundingClientRect().top ?? 0) - top,
+    title: title.getBoundingClientRect().top - top,
+  }).toEqual({ padding: ["40px", "40px"], glyph: 40, title: 104 });
+});
+
+for (const [name, platform, viewport] of [
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+] as const) {
+  test(`keeps 32px above and below the empty series on ${name}`, async () => {
+    await page.viewport(viewport.width, viewport.height);
+
+    const card = await cardOn(platform);
+
+    expect([card.paddingTop, card.paddingBottom]).toEqual(["32px", "32px"]);
+  });
+}
