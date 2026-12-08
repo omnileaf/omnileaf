@@ -14,6 +14,7 @@ import {
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
   onPlatform,
+  settle,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -621,6 +622,8 @@ test.describe("on Android", () => {
     const notice = page
       .getByRole("listitem")
       .filter({ hasText: "Report saved" });
+    await expect(notice).toBeVisible();
+    await settle(notice);
     const title = await boxOf(
       notice.getByText("Report saved", { exact: true }),
     );
