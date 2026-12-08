@@ -464,6 +464,21 @@ test("names an Android phone's linked folder and then the series' own folder", a
   expect(line).toBe("Comics › Sample Series 04");
 });
 
+test("tracks an Android phone's folder line 0.4px, as body small, not the meta line's 0.25px", async () => {
+  await folderLineOn("android");
+  const folders = ["Comics", "› Sample Series 04"].map((words) => {
+    const style = getComputedStyle(
+      page.getByText(words, { exact: true }).element(),
+    );
+    return [style.fontSize, style.lineHeight, style.letterSpacing];
+  });
+
+  expect(folders).toEqual([
+    ["12px", "16px", "0.4px"],
+    ["12px", "16px", "0.4px"],
+  ]);
+});
+
 const LARGEST_TEXT_SCALE = "2";
 const LONG_NAME = "A Very Long Folder Name That Cannot Fit Beside The Cover";
 const OWN_FOLDER = "Folder 04";

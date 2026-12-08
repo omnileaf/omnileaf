@@ -26,12 +26,14 @@
     class="shrink-0 block-native-series-icon inline-native-series-icon"
   />
   {#if above === ""}
-    <span class="truncate font-mono text-native-series-path/native-series-path">
+    <span
+      class="truncate font-mono text-native-series-path/native-series-path android:max-medium:text-caption"
+    >
       {own}
     </span>
   {:else}
     <span
-      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none"
+      class="grid grid-cols-folder-path justify-start font-mono text-native-series-path/native-series-path min-inline-none android:max-medium:text-caption"
     >
       <span class="truncate">{above}</span>
       <span class="truncate">{ownAfterAbove}</span>
