@@ -15,11 +15,14 @@ const FIRST_SERIES_COVER = xpath(
   "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
 );
 const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
+const NEXT_CHAPTER = xpath("//a[starts-with(@aria-label, 'Next chapter')]");
 const WEB_VIEW = xpath("//android.webkit.WebView");
 
 const IN_THE_READER = "return location.pathname.startsWith('/read/');";
 const OUT_OF_THE_READER = "return !location.pathname.startsWith('/read/');";
 const BOOK_SHOWN = "return location.pathname;";
+const PREVIOUS_CHAPTER_SHOWN =
+  "return document.querySelector(\"a[aria-label^='Previous chapter']\") !== null;";
 const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }
@@ -31,9 +34,15 @@ const READ_LAYOUT = `const box = (selector) => {
   return { x, y, width, height };
 };
 const slider = box("[role=slider][aria-label=Page]");
-const next = box("a[aria-label^='Next chapter']");
-if (!slider || !next) { return null; }
-return { slider, next, scale: devicePixelRatio };`;
+const previousLink = document.querySelector("a[aria-label^='Previous chapter']");
+const previous = box("a[aria-label^='Previous chapter']");
+if (!slider || !previous || previousLink === null) { return null; }
+return {
+  slider,
+  previous,
+  previousBook: new URL(previousLink.href).pathname,
+  scale: devicePixelRatio,
+};`;
 
 interface Box {
   readonly x: number;
@@ -44,7 +53,8 @@ interface Box {
 
 interface BarLayout {
   readonly slider: Box;
-  readonly next: Box;
+  readonly previous: Box;
+  readonly previousBook: string;
   readonly scale: number;
 }
 
@@ -70,7 +80,7 @@ describeOnEmulator("The reader's page slider on a phone", (appSession) => {
         return found === null ? undefined : (found as BarLayout);
       },
       CONTROLS_TIMEOUT_MS,
-      "the reader's page slider and next chapter shown",
+      "the reader's page slider and previous chapter shown",
     );
   }
 
@@ -92,6 +102,16 @@ describeOnEmulator("The reader's page slider on a phone", (appSession) => {
     await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
     await (await appSession().waitFor(FIRST_BOOK)).click();
     await appSession().waitUntil(IN_THE_READER, "the reader");
+    const first = await appSession().run(BOOK_SHOWN);
+    await (await appSession().waitFor(NEXT_CHAPTER)).click();
+    await appSession().waitUntil(
+      `return location.pathname !== ${JSON.stringify(first)};`,
+      "the second book open",
+    );
+    await appSession().waitUntil(
+      PREVIOUS_CHAPTER_SHOWN,
+      "a way to the previous chapter",
+    );
   });
 
   afterEach(async () => {
@@ -101,15 +121,14 @@ describeOnEmulator("The reader's page slider on a phone", (appSession) => {
     }
   });
 
-  test("opens the next chapter on a tap straight after a flick along the slider", async () => {
-    const opened = await appSession().run(BOOK_SHOWN);
+  test("opens the previous chapter on a tap straight after a flick along the slider", async () => {
     const bar = await barLayout();
     const middle = bar.slider.y + bar.slider.height / 2;
     const from = onScreen(bar.slider.x + 2, middle, bar);
     const to = onScreen(bar.slider.x + bar.slider.width - 2, middle, bar);
-    const next = onScreen(
-      bar.next.x + bar.next.width / 2,
-      bar.next.y + bar.next.height / 2,
+    const previous = onScreen(
+      bar.previous.x + bar.previous.width / 2,
+      bar.previous.y + bar.previous.height / 2,
       bar,
     );
 
@@ -121,7 +140,7 @@ describeOnEmulator("The reader's page slider on a phone", (appSession) => {
           { type: "pointerMove", duration: FLICK_MS, ...to },
           { type: "pointerUp", button: 0 },
           { type: "pause", duration: TAP_AFTER_FLICK_MS },
-          { type: "pointerMove", duration: 0, ...next },
+          { type: "pointerMove", duration: 0, ...previous },
           { type: "pointerDown", button: 0 },
           { type: "pause", duration: TAP_HOLD_MS },
           { type: "pointerUp", button: 0 },
@@ -130,10 +149,10 @@ describeOnEmulator("The reader's page slider on a phone", (appSession) => {
     );
 
     await appSession().waitUntil(
-      `return location.pathname !== ${JSON.stringify(opened)};`,
-      "the next chapter opened",
+      `return location.pathname === ${JSON.stringify(bar.previousBook)};`,
+      "the previous chapter opened",
       CONTROLS_TIMEOUT_MS,
     );
-    expect(await appSession().run(BOOK_SHOWN)).not.toBe(opened);
+    expect(await appSession().run(BOOK_SHOWN)).toBe(bar.previousBook);
   });
 });
