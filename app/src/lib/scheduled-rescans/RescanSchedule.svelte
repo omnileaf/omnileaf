@@ -46,7 +46,7 @@
         isOpen = true;
       }}
     >
-      <Icon name="refresh-cw" class="shrink-0" />
+      <Icon name="refresh-cw" class="shrink-0 text-muted" />
       <ItemContent>
         <ItemTitle>{m.library_rescan_schedule_title()}</ItemTitle>
         <ItemDescription>{SCHEDULE_NAMES[chosen]()}</ItemDescription>

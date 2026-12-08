@@ -106,7 +106,7 @@
       ]}
     >
       {#if (placement === "list-row" || placement === "below-list") && android.isOn}
-        <Icon name="plus" />
+        <Icon name="plus" class={{ "text-muted": placement === "list-row" }} />
       {:else if placement === "empty-state" && android.isOn}
         <Icon name="folder-plus" size={EMPTY_STATE_ICON_SIZE} />
       {:else}
