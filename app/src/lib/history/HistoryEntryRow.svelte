@@ -76,6 +76,7 @@
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress
           aria-label={reached.label}
+          aria-hidden="true"
           max={reached.max}
           value={reached.value}
           track={look.barTrack}
