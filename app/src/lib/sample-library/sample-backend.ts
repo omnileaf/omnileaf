@@ -1680,6 +1680,11 @@ export function sampleBackend(
     };
   }
 
+  function kindAndNumbersOf(book: SampleBook) {
+    const { kind, numbers } = numberingOf(book.title);
+    return { kind, numbers };
+  }
+
   function neighbour(series: SampleSeries, index: number) {
     const book = series.books[index];
     return book === undefined
@@ -1689,6 +1694,7 @@ export function sampleBackend(
           title: book.title,
           cover: foundCoverOf(series, book, index),
           reading: wireReading(book.reading),
+          ...kindAndNumbersOf(book),
           pageCount: book.pageCount,
         };
   }
@@ -2980,6 +2986,7 @@ export function sampleBackend(
         }),
         startPage: book.reading.state === "started" ? book.reading.page - 1 : 0,
         reading: wireReading(book.reading),
+        ...kindAndNumbersOf(book),
         position: index + 1,
         previous: neighbour(series, index - 1),
         next: neighbour(series, index + 1),

@@ -25,6 +25,7 @@ use crate::{
     file_type::FileType,
     lane::{Job, Lane, LaneStopped},
     library::BookToOpen,
+    library_book::kind_and_numbers,
     library_folder::root_folder,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
@@ -1160,6 +1161,7 @@ fn opened_book(
             }
         })
         .collect();
+    let (kind, numbers) = kind_and_numbers(found.numbering);
     OpenedBook {
         id: BookId(found.id),
         title: found.title,
@@ -1168,6 +1170,8 @@ fn opened_book(
         pages,
         start_page,
         reading: found.reading.into(),
+        kind,
+        numbers,
         position: place.position,
         previous: place.previous.map(Into::into),
         next: place.next.map(Into::into),

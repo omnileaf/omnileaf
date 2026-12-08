@@ -26,6 +26,12 @@ const NEWEST_FIRST: LibraryListing = {
   sort: { by: "dateAdded", direction: "descending" },
 };
 
+function kindAndNumbers(
+  book: { kind: unknown; numbers: unknown } | null,
+): { kind: unknown; numbers: unknown } | null {
+  return book === null ? null : { kind: book.kind, numbers: book.numbers };
+}
+
 function backendFor(search = "") {
   const emitted: string[] = [];
   const backend = sampleBackend(scenarioFrom(new URLSearchParams(search)), {
@@ -138,6 +144,55 @@ test("opens Volume 3 of Sample Series 04 on its saved page beside its neighbours
   expect(opened.startPage).toBe(13);
   expect(opened.previous?.title).toBe("Volume 2");
   expect(opened.next?.title).toBe("Volume 4");
+});
+
+test("opens a volume with its kind and number and its neighbours' own", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(4, 3), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "volume", numbers: { first: 2, last: 2 } },
+    { kind: "volume", numbers: { first: 3, last: 3 } },
+    { kind: "volume", numbers: { first: 4, last: 4 } },
+  ]);
+});
+
+test("opens a chapter with its kind and number and its neighbours' own", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(11, 148), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "chapter", numbers: { first: 147, last: 147 } },
+    { kind: "chapter", numbers: { first: 148, last: 148 } },
+    { kind: "chapter", numbers: { first: 149, last: 149 } },
+  ]);
+});
+
+test("opens a chapter filed in a volume as a chapter, and the next one with its number", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(21, 8), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "chapter", numbers: { first: 7, last: 7 } },
+    { kind: "chapter", numbers: { first: 8, last: 8 } },
+    { kind: "chapter", numbers: { first: 9, last: 9 } },
+  ]);
+});
+
+test("leaves the book before the first and the book after the last out", async () => {
+  const { backend } = backendFor();
+
+  const first = await backend.openBook(sampleBookId(4, 1), []);
+  const last = await backend.openBook(sampleBookId(4, 8), []);
+
+  expect([first.previous, last.next]).toEqual([null, null]);
+  expect(kindAndNumbers(first.next)).toEqual({
+    kind: "volume",
+    numbers: { first: 2, last: 2 },
+  });
 });
 
 const VOLUME_3_START_PAGE = 13;

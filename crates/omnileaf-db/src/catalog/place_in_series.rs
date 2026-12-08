@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use crate::{
     Error,
     catalog::{
-        BookReading, Cover, cover::stored_cover, series_books::stored_reading,
-        staged_rows::snapshot, stored_id::stored_id,
+        BookReading, Cover, Numbering, cover::stored_cover, numbering::stored_numbering,
+        series_books::stored_reading, staged_rows::snapshot, stored_id::stored_id,
     },
 };
 
@@ -17,6 +17,8 @@ macro_rules! neighbour {
     ($beside:literal, $order:literal) => {
         concat!(
             "SELECT book.id, book.title,
+                book.kind, book.first_number, book.last_number, book.number_source,
+                book.volume_number, book.volume_source,
                 cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
                 book_state.is_read, book_state.is_started, book_state.position_page
             FROM book
@@ -50,6 +52,8 @@ pub struct SeriesNeighbour {
     /// The book's own cover, absent while it has no file.
     pub cover: Option<Cover>,
     pub reading: BookReading,
+    /// Absent for a book found before the library read numbers from names, until it is scanned again.
+    pub numbering: Option<Numbering>,
 }
 
 #[tracing::instrument(skip_all, fields(%book))]
@@ -91,6 +95,7 @@ fn neighbour(
                 title: row.get("title")?,
                 cover: stored_cover(row)?,
                 reading: stored_reading(row)?,
+                numbering: stored_numbering(row)?,
             })
         })
         .optional()?)

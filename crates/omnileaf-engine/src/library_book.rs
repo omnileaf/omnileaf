@@ -1,6 +1,6 @@
 use std::fmt;
 
-use omnileaf_db::catalog::{self, BookSummary, Cursor, Page};
+use omnileaf_db::catalog::{self, BookSummary, Cursor, Numbering, Page};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
@@ -140,6 +140,7 @@ pub struct BookCursor(pub(crate) Cursor);
 impl From<BookSummary> for SeriesBook {
     fn from(book: BookSummary) -> Self {
         let numbering = book.numbering;
+        let (kind, numbers) = kind_and_numbers(numbering);
         Self {
             id: BookId(book.id),
             position: book.position,
@@ -152,16 +153,26 @@ impl From<BookSummary> for SeriesBook {
             is_first_page_bookmarked: book.is_first_page_bookmarked,
             is_new: false,
             file: BookFileState::of_connection(book.is_connected),
-            kind: numbering.map(|numbering| numbering.kind().into()),
-            numbers: numbering
-                .and_then(|numbering| numbering.number())
-                .map(|numbers| numbers.value.into()),
+            kind,
+            numbers,
             volume: numbering
                 .and_then(|numbering| numbering.volume())
                 .map(|volume| volume.value.into()),
             section: numbering.map(|numbering| numbering.section().into()),
         }
     }
+}
+
+/// The kind and numbers a book's numbering gives, absent together when the library has not read them yet.
+pub(crate) fn kind_and_numbers(
+    numbering: Option<Numbering>,
+) -> (Option<BookKind>, Option<NumberRange>) {
+    (
+        numbering.map(|numbering| numbering.kind().into()),
+        numbering
+            .and_then(|numbering| numbering.number())
+            .map(|numbers| numbers.value.into()),
+    )
 }
 
 impl From<catalog::BookReading> for BookReading {

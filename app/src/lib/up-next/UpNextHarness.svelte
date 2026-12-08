@@ -45,6 +45,8 @@
         id: NEXT,
         title: nextTitle,
         cover: null,
+        kind: null,
+        numbers: null,
         pageCount: 184,
         reading: { state: "notStarted" },
       }}

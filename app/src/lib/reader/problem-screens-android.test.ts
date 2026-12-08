@@ -49,6 +49,8 @@ function damagedBook(): OpenedBook {
     pages: [],
     startPage: 0,
     reading: { state: "notStarted" },
+    kind: null,
+    numbers: null,
     position: 6,
     previous: null,
     next: null,

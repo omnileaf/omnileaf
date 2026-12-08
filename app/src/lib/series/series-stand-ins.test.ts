@@ -4,6 +4,7 @@ import type {
   HistoryEntry,
   OpenedBook,
   SeriesBook,
+  SeriesNeighbour,
   SeriesOverview,
   SeriesVolume,
 } from "#lib/ipc/bindings.ts";
@@ -194,6 +195,8 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
     pages: [],
     startPage: 0,
     reading: { state: "notStarted" },
+    kind: null,
+    numbers: null,
     position: 4,
     previous: null,
     next: {
@@ -201,6 +204,8 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
       title: "Hidden Story v05",
       cover,
       reading: { state: "notStarted" },
+      kind: null,
+      numbers: null,
       pageCount: null,
     },
     readingDirection: null,
@@ -213,6 +218,54 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
   const standIn = standInOpenedBook(book);
 
   expect(standIn.next?.cover).toBeNull();
+});
+
+test("leaves no kind or number on a book opened in Screenshot mode or the books either side, so nothing names a real volume", () => {
+  const id = bookIdIn("0190a3e4-0000-8000-8000-0000000000b2");
+  if (id === undefined) {
+    throw new Error("a sample book needs an id's shape");
+  }
+  const neighbour = (title: string, number: number): SeriesNeighbour => ({
+    id,
+    title,
+    cover: null,
+    reading: { state: "notStarted" },
+    kind: "volume",
+    numbers: { first: number, last: number },
+    pageCount: null,
+  });
+  const book: OpenedBook = {
+    id,
+    title: "Hidden Story v04",
+    series: SERIES,
+    seriesTitle: "Hidden Story",
+    pages: [],
+    startPage: 0,
+    reading: { state: "notStarted" },
+    kind: "volume",
+    numbers: { first: 4, last: 4 },
+    position: 4,
+    previous: neighbour("Hidden Story v03", 3),
+    next: neighbour("Hidden Story v05", 5),
+    readingDirection: null,
+    bookmarkedPages: null,
+    damage: null,
+    secondsPerPage: null,
+    isInLibrary: true,
+  };
+
+  const standIn = standInOpenedBook(book);
+
+  expect(
+    [standIn, standIn.previous, standIn.next].map((shown) => [
+      shown?.kind,
+      shown?.numbers,
+    ]),
+  ).toEqual([
+    [null, null],
+    [null, null],
+    [null, null],
+  ]);
 });
 
 test("hides a volume's folder, its cover and the chapter to go on with behind stand-ins", () => {

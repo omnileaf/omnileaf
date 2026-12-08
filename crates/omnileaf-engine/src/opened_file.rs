@@ -168,6 +168,7 @@ impl Library {
             location: opened.file_name,
             reading,
             page_count: Some(opened.page_count),
+            numbering: None,
         })
     }
 
