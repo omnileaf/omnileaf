@@ -204,7 +204,12 @@
               ? "pbe-md min-block-medium-bar-title-alone"
               : "pbe-lg min-block-medium-bar-title",
           ]
-        : "heading-two-rows:gap-y-2xs",
+        : [
+            "heading-two-rows:gap-y-2xs",
+            count === undefined &&
+              !showsLabel &&
+              "android:max-medium:heading-two-rows:gap-y-none",
+          ],
     ]}
   >
     <div
