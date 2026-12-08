@@ -183,6 +183,19 @@ test("draws the Android phone More rows' icons 20px and ends the sheet 8px under
     .toBeCloseTo(BELOW_THE_LAST_ROW, 0);
 });
 
+test("draws the Android phone More rows' icons in the muted ink, under ink labels", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  const rows = [...ROWS.map(actionRow), backRow()];
+  const icons = rows.map((row) => {
+    const icon = row.querySelector("[data-icon]");
+    return icon === null ? undefined : getComputedStyle(icon).color;
+  });
+
+  expect(icons).toEqual(Array(rows.length).fill("rgb(88, 97, 90)"));
+  expect(getComputedStyle(backRow()).color).toBe("rgb(44, 53, 46)");
+});
+
 test("keeps the iPhone's More as its menu", async () => {
   await openMore("ios", PHONE, vi.fn());
 
