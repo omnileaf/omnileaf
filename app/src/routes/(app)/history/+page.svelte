@@ -343,14 +343,18 @@
     {#each { length: SKELETON_ROWS }, row (row)}
       <div
         class={[
-          "flex items-center ps-xs android:ps-none android:max-medium:py-sm",
+          "flex items-center ps-xs android:ps-none android:max-medium:py-sm android:max-medium:pe-sm",
           entryLook.coverGap,
         ]}
       >
         <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
-        <div class={[ENTRY_WORDS, "gap-xs"]}>
-          <Skeleton class="block-sm inline-3/5" />
-          <Skeleton class="block-sm inline-4/5" />
+        <div class={[ENTRY_WORDS, "gap-xs android:max-medium:gap-sm"]}>
+          <Skeleton
+            class="block-sm inline-3/5 android:max-medium:block-skeleton-book-line-android android:max-medium:inline-7/10"
+          />
+          <Skeleton
+            class="block-sm inline-4/5 android:max-medium:block-md android:max-medium:inline-9/20"
+          />
         </div>
       </div>
     {/each}

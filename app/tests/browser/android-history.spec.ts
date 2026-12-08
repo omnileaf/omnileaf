@@ -7,6 +7,7 @@ import {
   expect,
   test,
   tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
 import {
   answerOnceReleased,
@@ -45,6 +46,7 @@ const TRACK_THICKNESS = 4;
 const TRACK_TO_MORE = 24;
 const COVER_TO_WORDS = 16;
 const LINE_TO_TRACK = 8;
+const SKELETON_END = 24;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -560,6 +562,23 @@ test.describe("History loading on an Android phone", { tag: "@native" }, () => {
     expect(status.y).toBe(bar.y + bar.height);
     expect(cover.x).toBe(HEADING_START);
     expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
+  });
+
+  test("draws each skeleton row's lines 14 then 12 tall, 8px apart, 70% then 45% of the words' room up to 24px from the end", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const skeletons = page
+      .getByRole("status", { name: "Loading History" })
+      .locator('[data-slot="skeleton"]');
+    const first = await boxOf(skeletons.nth(1));
+    const second = await boxOf(skeletons.nth(2));
+    const room = viewportOf(page).width - SKELETON_END - first.x;
+
+    expect([first.height, second.height]).toEqual([14, 12]);
+    expect(second.y - (first.y + first.height)).toBeCloseTo(8, 0);
+    expect(first.width).toBeCloseTo(room * 0.7, 0);
+    expect(second.width).toBeCloseTo(room * 0.45, 0);
   });
 });
 
