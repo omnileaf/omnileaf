@@ -838,6 +838,26 @@ test.describe(
         page.getByText("Undo is off in Settings › Advanced."),
       ).toBeVisible();
     });
+
+    test("puts where Undo is turned off on its own line under Removed from History", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: FIRST_MORE }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+      const title = page.getByText("Removed from History", { exact: true });
+      const body = page.getByText("Undo is off in Settings › Advanced.", {
+        exact: true,
+      });
+      await expect(body).toBeVisible();
+
+      const [titleBox, bodyBox] = await Promise.all([
+        boxOf(title),
+        boxOf(body),
+      ]);
+      expect(bodyBox.y).toBeCloseTo(titleBox.y + titleBox.height, 0);
+      expect(bodyBox.x).toBeCloseTo(titleBox.x, 0);
+    });
   },
 );
 

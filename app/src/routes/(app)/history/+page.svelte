@@ -134,7 +134,7 @@
     notices.offerUndo({
       title: m.history_removed(),
       ...(android.isOn && !undo.rules.isOffered
-        ? { body: m.history_undo_off() }
+        ? { body: m.history_undo_off(), bodyOnOwnLine: true }
         : {}),
       undo: retryableUndo(
         notices,

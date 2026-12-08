@@ -53,7 +53,11 @@ const TOAST_LOOKS = {
     ...NATIVE_LOOK,
     card: `${NATIVE_LOOK.card} max-medium:backdrop-blur-glass max-medium:backdrop-saturate-180`,
   },
-  android: { ...NATIVE_LOOK, icon: "max-medium:hidden" },
+  android: {
+    ...NATIVE_LOOK,
+    icon: "max-medium:hidden",
+    body: `${NATIVE_LOOK.body} max-medium:whitespace-pre-line`,
+  },
   linux: TODAYS_LOOK,
   macos: TODAYS_LOOK,
   windows: { ...TODAYS_LOOK, putsWarningActionUnderWords: false },

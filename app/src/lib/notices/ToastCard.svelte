@@ -52,6 +52,7 @@
     icon,
     title,
     body,
+    bodyOnOwnLine = false,
     action,
     shortcut,
     children,
@@ -64,6 +65,7 @@
     icon?: Snippet | undefined;
     title: string | Snippet;
     body?: string | undefined;
+    bodyOnOwnLine?: boolean | undefined;
     action?: NoticeAction | undefined;
     shortcut?: { readonly label: string; readonly keys: string } | undefined;
     children?: Snippet;
@@ -85,6 +87,7 @@
   const runsTitleIntoBody = $derived(
     isSnackbar &&
       !isStacked &&
+      !bodyOnOwnLine &&
       children === undefined &&
       typeof title === "string" &&
       body !== undefined,

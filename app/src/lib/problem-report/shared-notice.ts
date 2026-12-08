@@ -17,6 +17,7 @@ export interface NoticeContext {
   readonly code: string;
   readonly platform: Platform;
   readonly appleDevice: AppleDevice;
+  readonly isAndroidPhone: boolean;
   readonly showFolder: NoticeAction;
   readonly copyCode: NoticeAction;
 }
@@ -44,7 +45,10 @@ export function sharedNotice(
         tone: "plain",
         icon: CircleCheck,
         title: m.report_sent(),
-        body: m.report_kept({ code: context.code }),
+        body: context.isAndroidPhone
+          ? m.report_kept_on_two_lines({ code: context.code })
+          : m.report_kept({ code: context.code }),
+        bodyOnOwnLine: true,
         action: context.copyCode,
       };
     case "github":
