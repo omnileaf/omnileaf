@@ -21,6 +21,7 @@
     picksOnClick = false,
     crossesHoldSlop,
     isInactive = false,
+    onActivate,
     children,
     onpointerdown,
     onpointermove,
@@ -41,6 +42,7 @@
     picksOnClick?: boolean;
     crossesHoldSlop?: ((travel: number) => boolean) | undefined;
     isInactive?: boolean;
+    onActivate?: (() => void) | undefined;
     children: Snippet;
   } = $props();
 
@@ -171,6 +173,37 @@
     }}
     ondblclick={opensOnDoubleClick}
     onkeydown={opensOnReturn}
+  >
+    {@render children()}
+  </button>
+{:else if onActivate !== undefined}
+  <button
+    {@attach longPress.watchTarget}
+    bind:this={element}
+    data-pickable-link
+    type="button"
+    class={["text-start", focusRing, className]}
+    onpointerdown={(event) => {
+      longPress.pointerWentDown(event);
+      longPress.pressed(event, () => {
+        selection?.begin(id);
+      });
+    }}
+    onpointermove={movePress}
+    onpointerup={releasePress}
+    onpointercancel={releasePress}
+    onpointerleave={releasePress}
+    onclick={(event) => {
+      longPress.clicked(event);
+      if (event.defaultPrevented) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        startPicking(event);
+        return;
+      }
+      onActivate();
+    }}
   >
     {@render children()}
   </button>

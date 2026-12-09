@@ -52,11 +52,8 @@
   const isPicked = $derived(selection?.has(book.id) === true);
   const isAway = $derived(onNotConnected !== undefined);
 
-  function sayWhyAway(event: MouseEvent): void {
-    if (onNotConnected !== undefined) {
-      event.preventDefault();
-      onNotConnected({ ...book, title: name });
-    }
+  function sayWhyAway(): void {
+    onNotConnected?.({ ...book, title: name });
   }
 </script>
 
@@ -68,8 +65,7 @@
     {selection}
     {order}
     data-book-link
-    role={isAway ? "button" : undefined}
-    onclick={sayWhyAway}
+    onActivate={isAway ? sayWhyAway : undefined}
     class={[
       look.link,
       showsFinish && "bg-native-row-current text-native-on-row-current",

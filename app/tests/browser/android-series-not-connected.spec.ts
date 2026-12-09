@@ -363,6 +363,7 @@ test.describe(
 );
 
 const AWAY_VOLUMES = new SectionShelf(volumes(1, 2, 3));
+const HELD_LONG_ENOUGH_MS = 800;
 
 test.describe(
   "the volume covers of a series that isn't connected",
@@ -423,6 +424,23 @@ test.describe(
         "It can’t be opened until its folder or drive is back.",
       );
       expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
+    });
+
+    test("still starts picking from a cover held while it isn't connected", async ({
+      page,
+    }) => {
+      const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
+      await page.clock.install();
+      await volumeCovers(page)
+        .first()
+        .getByRole("button")
+        .first()
+        .dispatchEvent("pointerdown", touch);
+      await page.clock.runFor(HELD_LONG_ENOUGH_MS);
+
+      await expect(
+        volumeCovers(page).first().getByRole("checkbox"),
+      ).toBeChecked();
     });
   },
 );

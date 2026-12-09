@@ -1,6 +1,6 @@
 import { clearMocks, mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -704,14 +704,38 @@ test("keeps a volume that isn't connected from opening, dims and tags it on an A
 
   expect({
     said,
+    opener: opener.element().tagName,
+    readerLinks: tile.querySelectorAll('a[href^="/read/"]').length,
     cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
-    link: tile.querySelector("a")?.getAttribute("href"),
   }).toEqual({
     said: ["Volume 1"],
+    opener: "BUTTON",
+    readerLinks: 0,
     cover: "0.45",
-    link: "/read/0190a3e4-0000-8000-8000-000000000001",
   });
 });
+
+for (const key of ["Enter", "Space"] as const) {
+  test(`says why a volume that isn't connected won't open on ${key} on an Android phone`, async () => {
+    const { said } = await drawAwayTiles(
+      "android",
+      ANDROID_PHONE_WINDOW,
+      PHONE_BOOKS_COLUMN,
+    );
+    (
+      page
+        .getByRole("button", { name: "Volume 1 Read Not connected" })
+        .element() as HTMLElement
+    ).focus();
+
+    await userEvent.keyboard(`{${key}}`);
+
+    expect({
+      said,
+      picking: page.getByRole("checkbox").elements().length,
+    }).toEqual({ said: ["Volume 1"], picking: 0 });
+  });
+}
 
 for (const [where, window] of [
   ["a 360 px Android phone", { width: 360, height: 800 }],
