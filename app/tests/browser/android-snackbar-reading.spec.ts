@@ -69,6 +69,16 @@ test.describe(
       `);
     });
 
+    test("runs Details saved into its note as one sentence, as its board draws it", async ({
+      page,
+    }) => {
+      const notice = await saveDetails(page);
+
+      await expect(
+        notice.getByText(`${SAVED}. ${SAVED_NOTE}`, { exact: true }),
+      ).toBeVisible();
+    });
+
     test("finds the title and the body by their words once each", async ({
       page,
     }) => {

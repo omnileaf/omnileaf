@@ -26,7 +26,7 @@
   severity="success"
   title={batch.isCleared ? m.undo_available() : offer.title}
   body={batch.isCleared ? undefined : offer.body}
-  bodyOnOwnLine={offer.bodyOnOwnLine}
+  runsIntoTitle={offer.runsIntoTitle}
   action={{ label: m.undo_action(), run: offer.undo }}
   shortcut={{ label: shortcut.label(), keys: shortcut.keys }}
   onDismiss={toast.dismiss}

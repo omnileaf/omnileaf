@@ -129,8 +129,121 @@ function crossesNoticeColumn(row: DOMRect): boolean {
   );
 }
 
-function actionRowRoom(row: HTMLElement): number {
+const MOVING_PROPERTIES = [
+  "transform",
+  "translate",
+  "scale",
+  "rotate",
+] as const;
+type MovingProperty = (typeof MOVING_PROPERTIES)[number];
+
+function endsOfMotion(
+  sheet: HTMLElement,
+): Partial<Record<MovingProperty, string>> | undefined {
+  const ends: Partial<Record<MovingProperty, string>> = {};
+  for (const motion of sheet.getAnimations()) {
+    if (
+      motion.playState !== "running" ||
+      !(motion.effect instanceof KeyframeEffect)
+    ) {
+      continue;
+    }
+    const frames = motion.effect.getKeyframes();
+    const last = frames.at(-1);
+    for (const property of MOVING_PROPERTIES) {
+      if (!frames.some((frame) => property in frame)) {
+        continue;
+      }
+      const end = last?.[property];
+      if (typeof end !== "string") {
+        return undefined;
+      }
+      ends[property] = end;
+    }
+  }
+  return Object.keys(ends).length === 0 ? undefined : ends;
+}
+
+function placeWithin(
+  row: HTMLElement,
+  sheet: HTMLElement,
+): { x: number; y: number } | undefined {
+  let x = sheet.clientLeft;
+  let y = sheet.clientTop;
+  let at: Element | null = row;
+  while (at instanceof HTMLElement && at !== sheet) {
+    x += at.offsetLeft;
+    y += at.offsetTop;
+    at = at.offsetParent;
+    if (at instanceof HTMLElement && at !== sheet) {
+      x += at.clientLeft;
+      y += at.clientTop;
+    }
+  }
+  if (at !== sheet) {
+    return undefined;
+  }
+  for (
+    let up = row.parentElement;
+    up !== null && up !== sheet.parentElement;
+    up = up.parentElement
+  ) {
+    x -= up.scrollLeft;
+    y -= up.scrollTop;
+  }
+  return { x, y };
+}
+
+/** Where an action row comes to rest while its fixed sheet slides or drops in, drawn on a hidden copy of the sheet's box at its transforms' end values; at rest, or in any sheet this cannot follow, it is the row's own box. */
+export function restingBoxOf(row: HTMLElement): DOMRect {
   const box = row.getBoundingClientRect();
+  const sheet = row.closest("[role=dialog], [role=alertdialog]");
+  if (
+    !(sheet instanceof HTMLElement) ||
+    getComputedStyle(sheet).position !== "fixed"
+  ) {
+    return box;
+  }
+  const ends = endsOfMotion(sheet);
+  const place = ends === undefined ? undefined : placeWithin(row, sheet);
+  if (ends === undefined || place === undefined) {
+    return box;
+  }
+  const look = getComputedStyle(sheet);
+  const copy = document.createElement("div");
+  Object.assign(copy.style, {
+    position: "fixed",
+    visibility: "hidden",
+    pointerEvents: "none",
+    boxSizing: "border-box",
+    margin: "0",
+    left: `${String(sheet.offsetLeft)}px`,
+    top: `${String(sheet.offsetTop)}px`,
+    width: `${String(sheet.offsetWidth)}px`,
+    height: `${String(sheet.offsetHeight)}px`,
+    transformOrigin: look.transformOrigin,
+  });
+  for (const property of MOVING_PROPERTIES) {
+    copy.style[property] = ends[property] ?? look[property];
+  }
+  const mark = document.createElement("div");
+  Object.assign(mark.style, {
+    position: "absolute",
+    margin: "0",
+    left: `${String(place.x)}px`,
+    top: `${String(place.y)}px`,
+    width: `${String(row.offsetWidth)}px`,
+    height: `${String(row.offsetHeight)}px`,
+  });
+  copy.append(mark);
+  document.body.append(copy);
+  const resting = mark.getBoundingClientRect();
+  copy.remove();
+  return resting;
+}
+
+function actionRowRoom(row: HTMLElement): number {
+  const box = restingBoxOf(row);
   const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
   return box.height > 0 &&
     box.top < window.innerHeight &&
@@ -172,6 +285,8 @@ function holdsRoom(
     }
     const stops = [
       on(window, "resize", measure),
+      on(modal, "transitionrun", measure),
+      on(modal, "animationstart", measure),
       on(modal, "transitionend", measure),
       on(modal, "scroll", measure, { capture: true, passive: true }),
     ];

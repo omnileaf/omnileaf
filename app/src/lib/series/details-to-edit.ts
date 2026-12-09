@@ -106,6 +106,7 @@ export async function saveDetails(
   const notice = {
     title: m.edit_details_saved(),
     body: m.edit_details_saved_note(),
+    runsIntoTitle: true,
   };
   if (saved.data === null) {
     notices.show({ ...notice, tone: "plain", icon: CircleCheck });

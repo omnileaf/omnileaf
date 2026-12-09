@@ -12,6 +12,8 @@ import "../../app.css";
 import NoticeOverConfirmHarness from "./NoticeOverConfirmHarness.svelte";
 import NoticeOverSheetHarness from "./NoticeOverSheetHarness.svelte";
 import { Notices } from "./notices";
+import RestingRowHarness from "./RestingRowHarness.svelte";
+import { restingBoxOf } from "./toast-room";
 
 const PHONE = { width: 390, height: 844 };
 const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
@@ -29,7 +31,13 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
+const TWO_LINE_BODY = "Sample words on a second line under the title.";
+
+async function noticeOverSheet(
+  platform: Platform,
+  isMenuOpen = false,
+  form: "oneLine" | "body" | "bodyAndAction" | "undoWithBody" = "oneLine",
+) {
   followCorePlatform(platform);
   const notices = new Notices(undefined, "toasts", false);
   const onDismiss = vi.fn();
@@ -43,12 +51,21 @@ async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
   await expect
     .element(page.getByRole("dialog", { name: "Sample sheet" }))
     .toBeVisible();
-  notices.show({
-    tone: "plain",
-    icon: CircleCheck,
-    title: "Details saved",
-    action: { label: "Undo", run: undone },
-  });
+  if (form === "undoWithBody") {
+    notices.offerUndo({
+      title: "Details saved",
+      body: TWO_LINE_BODY,
+      undo: undone,
+    });
+  } else {
+    notices.show({
+      tone: "plain",
+      icon: CircleCheck,
+      title: "Details saved",
+      ...(form === "oneLine" ? {} : { body: TWO_LINE_BODY }),
+      ...(form === "body" ? {} : { action: { label: "Undo", run: undone } }),
+    });
+  }
   const notice = page
     .getByRole("listitem")
     .filter({ hasText: "Details saved" });
@@ -127,6 +144,118 @@ test.each(PHONES)(
     expect(overlaps(notice.element(), done.element())).toBe(false);
   },
 );
+
+for (const form of ["body", "bodyAndAction", "undoWithBody"] as const) {
+  test.each(PHONES)(
+    `keeps a two-line notice (${form}) above an open sheet and clear of its Done on %s`,
+    async (platform) => {
+      const { notice } = await noticeOverSheet(platform, false, form);
+      const done = page
+        .getByRole("dialog", { name: "Sample sheet" })
+        .getByRole("button", { name: "Done" });
+
+      await expect
+        .element(notice.getByText(TWO_LINE_BODY, { exact: true }))
+        .toBeVisible();
+      expect(isUncovered(notice.element())).toBe(true);
+      expect(overlaps(notice.element(), done.element())).toBe(false);
+    },
+  );
+}
+
+const SLOWED = 0.05;
+const MOST_FRAMES = 2000;
+
+function slowDown(element: Element): void {
+  for (const motion of element.getAnimations()) {
+    motion.playbackRate = SLOWED;
+  }
+}
+
+function finishMotion(element: Element): void {
+  for (const motion of element.getAnimations()) {
+    motion.finish();
+  }
+}
+
+function noticesColumn(): Element {
+  const toaster = document.querySelector("[data-sonner-toaster]");
+  if (toaster === null) {
+    throw new Error("no notices column");
+  }
+  return toaster;
+}
+
+test("keeps the notices above where the sheet's Done comes to rest while the sheet is still sliding in on android", async () => {
+  followCorePlatform("android");
+  const notices = new Notices(undefined, "toasts", false);
+  await render(NoticeOverSheetHarness, {
+    notices,
+    platform: "android",
+    onDismiss: vi.fn(),
+  });
+  const sheet = page.getByRole("dialog", { name: "Sample sheet" });
+  await expect.element(sheet).toBeInTheDocument();
+  expect(sheet.element().getAnimations().length).toBeGreaterThan(0);
+  slowDown(sheet.element());
+  notices.show({ tone: "plain", icon: CircleCheck, title: "Details saved" });
+  await expect
+    .element(page.getByRole("listitem").filter({ hasText: "Details saved" }))
+    .toBeInTheDocument();
+  const columnEndWhileSliding = noticesColumn().getBoundingClientRect().bottom;
+  const wasSliding = sheet.element().getAnimations().length > 0;
+  finishMotion(sheet.element());
+  const done = sheet.getByRole("button", { name: "Done" }).element();
+
+  expect(wasSliding).toBe(true);
+  expect(columnEndWhileSliding).toBeLessThanOrEqual(
+    done.getBoundingClientRect().top,
+  );
+});
+
+test("keeps a notice clear of Done from the first frame Done shows as a closed sheet opens on android", async () => {
+  followCorePlatform("android");
+  const notices = new Notices(undefined, "toasts", false);
+  const screen = await render(NoticeOverSheetHarness, {
+    notices,
+    platform: "android",
+    isOpen: false,
+    onDismiss: vi.fn(),
+  });
+  notices.show({ tone: "warning", icon: CircleCheck, title: "Details saved" });
+  const notice = page
+    .getByRole("listitem")
+    .filter({ hasText: "Details saved" });
+  await expect.element(notice).toBeVisible();
+  await expect
+    .poll(() => notice.element().getAnimations({ subtree: true }).length)
+    .toBe(0);
+
+  await screen.rerender({ isOpen: true });
+  const sheet = page.getByRole("dialog", { name: "Sample sheet" });
+  await expect.element(sheet).toBeInTheDocument();
+  const done = sheet.getByRole("button", { name: "Done" }).element();
+  const framesWithDoneShown: boolean[] = [];
+  let hasMoved = false;
+  for (let frame = 0; frame < MOST_FRAMES; frame++) {
+    const motions = sheet.element().getAnimations();
+    if (motions.length > 0) {
+      hasMoved = true;
+      slowDown(sheet.element());
+    } else if (hasMoved) {
+      break;
+    }
+    await new Promise(requestAnimationFrame);
+    if (done.getBoundingClientRect().top < window.innerHeight) {
+      framesWithDoneShown.push(overlaps(notice.element(), done));
+    }
+  }
+
+  expect(hasMoved).toBe(true);
+  expect(framesWithDoneShown.length).toBeGreaterThan(0);
+  expect(framesWithDoneShown.every((overlapped) => !overlapped)).toBe(true);
+  expect(overlaps(notice.element(), done)).toBe(false);
+});
 
 test.each(PHONES)(
   "keeps the sheet open when the notice's action is tapped on %s",
@@ -215,3 +344,38 @@ test.each(["android", "linux"] as const)(
     expect(isUncovered(notice.element())).toBe(true);
   },
 );
+
+const LOOKS = [
+  { platform: "android", width: 390, height: 844 },
+  { platform: "android", width: 1024, height: 1366 },
+  { platform: "ios", width: 390, height: 844 },
+  { platform: "ios", width: 1024, height: 1366 },
+  { platform: "linux", width: 1280, height: 800 },
+  { platform: "linux", width: 700, height: 800 },
+] as const satisfies readonly {
+  platform: Platform;
+  width: number;
+  height: number;
+}[];
+
+for (const kind of ["sheet", "dialog"] as const) {
+  for (const { platform, width, height } of LOOKS) {
+    test(`measures a ${kind}'s action row by its own box once it rests, on ${platform} at ${String(width)} wide`, async () => {
+      await page.viewport(width, height);
+      followCorePlatform(platform);
+      await render(RestingRowHarness, { kind });
+      const row = document.querySelector("[data-action-row]");
+      if (!(row instanceof HTMLElement)) {
+        throw new Error(`the ${kind} marked no action row`);
+      }
+      const overlay = row.closest("[role=dialog], [role=alertdialog]");
+      await expect
+        .poll(() => overlay?.getAnimations({ subtree: true }).length ?? 0)
+        .toBe(0);
+
+      expect(restingBoxOf(row).toJSON()).toEqual(
+        row.getBoundingClientRect().toJSON(),
+      );
+    });
+  }
+}

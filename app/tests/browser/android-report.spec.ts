@@ -95,28 +95,37 @@ test.describe(
       await expect(field).not.toHaveAttribute("placeholder");
     });
 
-    test("sets the reply email's label in the field's outline, 16px in, in 12px muted type", async ({
+    test("rests the empty reply email's label inside its field, 16px in, in 16px muted type, and lifts it onto the outline on focus", async ({
       page,
     }) => {
       await page.goto("/settings/about/report");
-      const outline = await boxOf(
-        page.getByRole("textbox", { name: REPLY_EMAIL }).locator("xpath=.."),
-      );
+      const field = page.getByRole("textbox", { name: REPLY_EMAIL });
+      const outline = await boxOf(field.locator("xpath=.."));
       const label = page.getByText(REPLY_EMAIL, { exact: true });
-      const words = await label.evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        const { x, y, height } = range.getBoundingClientRect();
-        return { x, middle: y + height / 2 };
-      });
+      const wordsOf = () =>
+        label.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const { x, y, height } = range.getBoundingClientRect();
+          return { x, middle: y + height / 2 };
+        });
 
-      expect(Math.abs(words.x - outline.x - 16)).toBeLessThanOrEqual(1);
-      expect(Math.abs(words.middle - outline.y)).toBeLessThanOrEqual(1);
-      await expect(label).toHaveCSS("font-size", "12px");
+      const resting = await wordsOf();
+      expect(Math.abs(resting.x - outline.x - 16)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(resting.middle - (outline.y + outline.height / 2)),
+      ).toBeLessThanOrEqual(1);
+      await expect(label).toHaveCSS("font-size", "16px");
       await expect(label).toHaveCSS(
         "color",
         await tokenColour(page, "--color-muted"),
       );
+
+      await field.focus();
+      await expect(label).toHaveCSS("font-size", "12px");
+      const lifted = await wordsOf();
+      expect(Math.abs(lifted.x - outline.x - 16)).toBeLessThanOrEqual(1);
+      expect(Math.abs(lifted.middle - outline.y)).toBeLessThanOrEqual(1);
     });
 
     test("leaves 8px and a line under Send to Omnileaf's note", async ({

@@ -86,6 +86,19 @@
 @custom-variant over-hero (&:where(main[data-holds-hero-bar] *));
 @custom-variant inactive (&:where([data-window-active="false"] *));
 @custom-variant drop-over (&:where([data-over="true"]));
+@custom-variant field-rests {
+  @variant android {
+    &:where(
+      [data-slot="outlined-field"][data-empty]:not(
+          :focus-within,
+          :has(:autofill)
+        )
+        *
+    ) {
+      @slot;
+    }
+  }
+}
 @custom-variant narrow-desktop {
   @variant desktop {
     @variant max-expanded {
