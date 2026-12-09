@@ -18,13 +18,11 @@
     BookSection,
     Platform,
     ReadMark,
-    RemovalTarget,
     SeriesBook,
     SeriesBookListing,
   } from "#lib/ipc/bindings.ts";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { dateLocale } from "#lib/general/date-locale.ts";
-  import { noteRemoval } from "#lib/library/removal-notice.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
@@ -48,10 +46,8 @@
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
   import { standInBook } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
-  import type {
-    BookmarkOutcome,
-    SeriesBookCommands,
-  } from "./series-book-commands";
+  import { bookmarksAnnounced, PickedBooks } from "./picked-books.svelte.ts";
+  import type { SeriesBookCommands } from "./series-book-commands";
   import BookTable from "./BookTable.svelte";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
@@ -304,21 +300,28 @@
     return isMarked;
   }
 
-  async function bookmarkSelected(picked: BookId[]): Promise<BookmarkOutcome> {
-    const result = await onBookmark(picked);
-    for (const id of result.newlyBookmarked) {
-      const book = lastSeenPicks.get(id);
-      if (book !== undefined) {
-        lastSeenPicks.set(id, { ...book, isBookmarked: true });
+  const picks = new PickedBooks({
+    commands: () => ({
+      bookmark: onBookmark,
+      removeBookmarks: onRemoveBookmarks,
+      restoreBookmarks: onRestoreBookmarks,
+      remove: onRemove,
+    }),
+    notices,
+    usesStandIns: () => usesStandIns,
+    onShown: (shown) => {
+      outcome = shown;
+    },
+    onRemoved: end,
+    onBookmarked: (newlyBookmarked) => {
+      for (const id of newlyBookmarked) {
+        const book = lastSeenPicks.get(id);
+        if (book !== undefined) {
+          lastSeenPicks.set(id, { ...book, isBookmarked: true });
+        }
       }
-    }
-    if (result.failed) {
-      outcome = { kind: "failed", action: "bookmark" };
-    } else if (result.newlyBookmarked.length > 0) {
-      outcome = { kind: "bookmarked", count: result.newlyBookmarked.length };
-    }
-    return result;
-  }
+    },
+  });
 
   async function markSwiped(book: SeriesBook, read: ReadMark): Promise<void> {
     const marked = await onMarkWithUndo([book.id], read, () => {
@@ -330,47 +333,13 @@
     outcome = marked ? { kind: "none" } : { kind: "failed", action: "mark" };
   }
 
-  async function removeBookmarks(
-    removed: readonly SeriesBook[],
-  ): Promise<boolean> {
-    const cleared = await onRemoveBookmarks(removed.map((book) => book.id));
-    if (cleared === undefined) {
-      outcome = { kind: "failed", action: "bookmark" };
-      return false;
-    }
-    if (cleared.length === 0) {
-      return true;
-    }
-    outcome = { kind: "unbookmarked", count: cleared.length };
-    const [only] = removed;
-    notices.offerUndo({
-      title:
-        removed.length === 1 && only !== undefined
-          ? m.series_removed_book_bookmark({ title: only.title })
-          : m.series_removed_books_bookmarks({ count: cleared.length }),
-      undo: () => {
-        void onRestoreBookmarks(cleared);
-      },
-    });
-    return true;
-  }
-
-  async function toggleBookmarks(
-    toggled: readonly SeriesBook[],
-  ): Promise<boolean> {
-    const toggle = bookmarkToggleOf(toggled);
-    return toggle.isBookmarking
-      ? !(await bookmarkSelected([...toggle.books])).failed
-      : await removeBookmarks(toggled);
-  }
-
   async function swipeBookmark(book: SeriesBook): Promise<void> {
     const toggle = bookmarkToggleOf([book]);
     if (!toggle.isBookmarking) {
-      await removeBookmarks([book]);
+      await picks.removeBookmarks([book]);
       return;
     }
-    const { newlyBookmarked } = await bookmarkSelected([...toggle.books]);
+    const { newlyBookmarked } = await picks.bookmark([...toggle.books]);
     if (newlyBookmarked.length === 0) {
       return;
     }
@@ -390,30 +359,8 @@
     }
   }
 
-  let removing = $state<RemovalTarget[] | undefined>();
-  let isRemoving = $state(false);
-
-  function askToRemoveBooks(ids: readonly BookId[]): void {
-    removing = ids.map((id) => ({ kind: "book", id }));
-  }
-
   function askToRemove(): void {
-    askToRemoveBooks(selection.picked);
-  }
-
-  async function remove(deleteFiles: boolean): Promise<void> {
-    if (removing === undefined) {
-      return;
-    }
-    const targets = removing;
-    isRemoving = true;
-    const report = await onRemove(targets, deleteFiles);
-    isRemoving = false;
-    removing = undefined;
-    if (report !== undefined) {
-      noteRemoval(notices, report, usesStandIns);
-      await end();
-    }
+    picks.askToRemove(selection.picked);
   }
 
   const booksById = $derived(new Map(books.map((book) => [book.id, book])));
@@ -446,7 +393,7 @@
   );
 
   async function toggleBookmarksPicked(): Promise<void> {
-    if (await toggleBookmarks(pickedBooks)) {
+    if (await picks.toggleBookmarks(pickedBooks)) {
       await end();
     }
   }
@@ -503,9 +450,8 @@
           ? m.series_marked_read({ count: shown.count })
           : m.series_marked_unread({ count: shown.count });
       case "bookmarked":
-        return m.series_bookmarked_books({ count: shown.count });
       case "unbookmarked":
-        return m.series_removed_books_bookmarks({ count: shown.count });
+        return bookmarksAnnounced(shown);
       case "failed":
         return shown.action === "mark"
           ? m.series_mark_failed()
@@ -740,13 +686,13 @@
       }}
       onBookmark={hasFileCommands
         ? (picked: BookId[]) => {
-            void bookmarkSelected(picked);
+            void picks.bookmark(picked);
           }
         : undefined}
       onShowInFolder={hasFileCommands ? onShowInFolder : undefined}
       onDelete={isRowDeletable
         ? (picked: BookId[]) => {
-            askToRemoveBooks(picked);
+            picks.askToRemove(picked);
           }
         : undefined}
       {onNotConnected}
@@ -789,7 +735,7 @@
       }}
       onToggleBookmark={isBookmarkedFromSheet
         ? (book: SeriesBook) => {
-            void toggleBookmarks([book]);
+            void picks.toggleBookmarks([book]);
           }
         : undefined}
       onSwipeBookmark={isBookmarkedFromSheet
@@ -799,7 +745,7 @@
         : undefined}
       onDelete={isRowDeletable
         ? (book: BookId) => {
-            askToRemoveBooks([book]);
+            picks.askToRemove([book]);
           }
         : undefined}
       onShowFile={platform === "android" ? onShowInFolder : undefined}
@@ -868,13 +814,13 @@
     {/if}
   {/if}
   <RemoveFromLibraryDialog
-    targets={removing}
-    isBusy={isRemoving}
+    targets={picks.removing}
+    isBusy={picks.isRemoving}
     onConfirm={(deleteFiles: boolean) => {
-      void remove(deleteFiles);
+      void picks.remove(deleteFiles);
     }}
     onCancel={() => {
-      removing = undefined;
+      picks.keepBooks();
     }}
   />
   <p
