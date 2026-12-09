@@ -635,6 +635,7 @@
   --font-weight-native-tile-meta: var(--native-weight-tile-meta);
   --tracking-native-tile-meta: var(--native-tracking-tile-meta);
   --text-native-count-badge: var(--native-text-count-badge);
+  --text-native-cover-count: var(--native-text-cover-count);
   --leading-native-count-badge: var(--native-leading-count-badge);
   --tracking-native-count-badge: var(--native-tracking-count-badge);
   --text-native-bar-subtitle: var(--native-text-bar-subtitle);

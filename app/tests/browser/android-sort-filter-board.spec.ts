@@ -28,6 +28,7 @@ const CHOICES: LibraryFilterChoices = {
 };
 const SETTING_END = 24;
 const TOUCH_TARGET = 48;
+const MORE_CHIP_PADDING = 12;
 const ROW_GAP = 16;
 const HUGGING_PADDING = 16;
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
@@ -347,13 +348,14 @@ test.describe(
       ).toHaveText("+1");
     });
 
-    test("draws the +1 chip 32px tall with 16px either side of its words and a 1px inset outline", async ({
-      page,
-    }) => {
-      const chips = await openLibrary(page);
-      const more = chips.getByRole("button", { name: /^\d+ more:/ });
-
-      const drawn = await more.evaluate((element) => {
+    async function moreChipDrawn(more: Locator): Promise<{
+      readonly start: number;
+      readonly end: number;
+      readonly words: number;
+      readonly width: number;
+      readonly height: number;
+    }> {
+      return more.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
         const words = range.getBoundingClientRect();
@@ -361,11 +363,33 @@ test.describe(
         return {
           start: words.left - box.left,
           end: box.right - words.right,
+          words: words.width,
+          width: box.width,
           height: box.height,
         };
       });
+    }
 
-      expect(drawn).toEqual({ start: 16, end: 16, height: 32 });
+    function expectMoreChipAroundItsWords(
+      drawn: Awaited<ReturnType<typeof moreChipDrawn>>,
+    ): void {
+      expect(drawn.width).toBeCloseTo(
+        Math.max(TOUCH_TARGET, drawn.words + 2 * MORE_CHIP_PADDING),
+        1,
+      );
+      expect(drawn.start).toBeCloseTo(drawn.end, 1);
+    }
+
+    test("draws the +1 chip 32px tall, 12px either side of its words and at least 48px wide, with a 1px inset outline", async ({
+      page,
+    }) => {
+      const chips = await openLibrary(page);
+      const more = chips.getByRole("button", { name: /^\d+ more:/ });
+
+      const drawn = await moreChipDrawn(more);
+
+      expect(drawn.height).toBe(32);
+      expectMoreChipAroundItsWords(drawn);
       await expect(more).toHaveCSS("border-top-width", "0px");
       await expect(more).toHaveCSS(
         "box-shadow",
@@ -373,6 +397,36 @@ test.describe(
           `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
         ),
       );
+    });
+
+    test.describe("at Android's font size 130%", () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          librarySeries: pagedSeries(() => LIBRARY),
+          librarySeriesCount: () => LIBRARY.length,
+          libraryFilterChoices: () => CHOICES,
+          libraryListing: () => FILTERED,
+          watchSystemFontScale: async (channel) => {
+            await channel.send(130);
+            return null;
+          },
+        },
+      });
+
+      test("keeps the +N chip 12px either side of its words and at least 48px wide", async ({
+        page,
+      }) => {
+        const chips = await openLibrary(page);
+        await page.addStyleTag({
+          content: "html { text-size-adjust: 130%; }",
+        });
+        const more = chips.getByRole("button", { name: /^\d+ more:/ });
+
+        const drawn = await moreChipDrawn(more);
+
+        expectMoreChipAroundItsWords(drawn);
+      });
     });
 
     test("names a chip's cross for the filter it removes", async ({ page }) => {

@@ -39,6 +39,8 @@ export interface JumpListPhoneLook extends JumpListLook {
   readonly sheetList: string;
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
+  readonly crowdedTools: string;
+  readonly isCrowdedAtLargeText: boolean;
 }
 
 export const JUMP_LIST_LOOK: JumpListLook = {
@@ -102,6 +104,8 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
     crowdedShow: "menu",
     crowdedButton: "secondary",
+    crowdedTools: "flex-wrap",
+    isCrowdedAtLargeText: false,
   },
   android: {
     ...PHONE_LOOK,
@@ -130,6 +134,8 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     sheetList: "flex flex-1 flex-col pbs-sm min-block-none",
     crowdedShow: "own-row",
     crowdedButton: "outline",
+    crowdedTools: "grid grid-cols-2",
+    isCrowdedAtLargeText: true,
   },
 };
 

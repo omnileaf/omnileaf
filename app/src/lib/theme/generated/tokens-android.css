@@ -209,7 +209,7 @@
   --native-color-on-tab-hover: var(--muted-foreground);
   --native-color-on-tab-disabled: var(--muted-foreground);
   --native-spacing-tab-bar: 64px;
-  --native-spacing-tab-bar-inset: 0px;
+  --native-spacing-tab-bar-inset: 6px;
   --native-spacing-tab-bar-inline: 0px;
   --native-spacing-top-tab-bar: 44px;
   --native-spacing-top-tab: 75px;
@@ -533,6 +533,7 @@
   --native-weight-tile-meta: var(--font-weight-regular);
   --native-tracking-tile-meta: 0.4px;
   --native-text-count-badge: calc(0.6875rem * var(--text-scale));
+  --native-text-cover-count: min(calc(0.6875rem * var(--text-scale)), calc(0.6875rem * 1.3 / var(--system-font-scale, 1)));
   --native-leading-count-badge: calc(16 / 11);
   --native-tracking-count-badge: 0.5px;
   --native-text-bar-subtitle: calc(0.75rem * var(--text-scale));

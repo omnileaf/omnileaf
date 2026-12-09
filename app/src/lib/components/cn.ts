@@ -39,6 +39,7 @@ export const TOKEN_THEME = {
     "native-command-label",
     "native-continue-title",
     "native-count-badge",
+    "native-cover-count",
     "native-empty",
     "native-end-book",
     "native-end-card-title",

@@ -181,8 +181,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   clearMocks();
-  document.documentElement.style.removeProperty("--system-font-scale");
-  document.documentElement.style.removeProperty("font-size");
+  document.documentElement.style.removeProperty("--text-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -199,17 +198,9 @@ test.each<LibraryDisplay>(["grid", "compact", "covers", "list"])(
   },
 );
 
-/** How many pixels one CSS pixel of the spacing scale takes at the page's text size. */
-function remScale(): number {
-  return (
-    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
-  );
-}
-
+/** Android's web view grows only the type at a larger font size, which the app's own text scale draws the same way here, since a desktop browser ignores `text-size-adjust`. */
 function zoomText(scale: number): void {
-  const root = document.documentElement.style;
-  root.setProperty("--system-font-scale", String(scale));
-  root.fontSize = `${String(scale * 100)}%`;
+  document.documentElement.style.setProperty("--text-scale", String(scale));
 }
 
 function linesOf(title: Element | null | undefined): number {
@@ -314,23 +305,22 @@ test.each(TEXT_SCALES)(
     zoomText(scale);
     const { root } = await choosingIn("grid", {
       titles: ["Harbour Lights", "Salt Roads", "Tide", "Gulls"],
-      picks: [0, 1, 3],
+      picks: [0, 1, 2, 3],
       stacks: false,
       perRow: 3,
     });
     const grid = gridOf(root);
-    const [first, second, , below] = tilesIn(root).map(frameOf);
-    const rem = remScale();
+    const columns = grid.gridTemplateColumns.split(" ").length;
+    const frames = tilesIn(root).map(frameOf);
+    const [first, second] = frames;
+    const below = frames[columns];
 
     expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
-      Math.round(
-        Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE * rem,
-      ),
+      Math.round(Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE),
     );
     expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
       Math.round(
-        Number.parseFloat(grid.rowGap) -
-          (FRAME_BESIDE_TILE + FRAME_BELOW_TILE) * rem,
+        Number.parseFloat(grid.rowGap) - (FRAME_BESIDE_TILE + FRAME_BELOW_TILE),
       ),
     );
     expect(
@@ -417,8 +407,6 @@ test.each<[LibraryDisplay, boolean, number]>(
 
     const chosen = tileOf(root, "true");
     const cover = coverOf(chosen);
-    const rem = remScale();
-    const inside = COVER_INSIDE_TILE * rem;
     const list = root.querySelector("ul");
     const moved = [...boxesUnder(root)].filter(
       ([element, box]) =>
@@ -440,9 +428,9 @@ test.each<[LibraryDisplay, boolean, number]>(
     ).toEqual([]);
     expect([now.left, now.top, now.width].map(Math.round)).toEqual(
       [
-        (was[0] ?? 0) + inside,
-        (was[1] ?? 0) + inside,
-        (was[2] ?? 0) - 2 * inside,
+        (was[0] ?? 0) + COVER_INSIDE_TILE,
+        (was[1] ?? 0) + COVER_INSIDE_TILE,
+        (was[2] ?? 0) - 2 * COVER_INSIDE_TILE,
       ].map(Math.round),
     );
   },
