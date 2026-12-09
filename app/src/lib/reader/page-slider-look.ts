@@ -35,7 +35,7 @@ export const ANDROID_PHONE_LOOK: ProgressSliderLook = {
     "absolute inset-none my-auto block-native-slider-track before:absolute before:inset-none before:rounded-slider-cap before:bg-native-tab-pill before:content-[''] reader-slider-rest",
   fill: "absolute inset-none rounded-slider-cap bg-native-button-primary reader-slider-fill",
   thumb:
-    "absolute inset-y-none block-native-slider inline-native-slider-thumb rounded-slider-join bg-native-button-primary reader-slider-handle",
+    "absolute inset-y-none block-native-slider rounded-slider-join bg-native-button-primary reader-slider-handle",
 };
 
 export function pageSliderLook(

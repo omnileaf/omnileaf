@@ -2260,8 +2260,14 @@
 }
 
 @utility reader-slider-handle {
+  --handle-width: var(--spacing-native-slider-thumb);
   inset-inline-start: var(--handle);
-  margin-inline-start: calc(var(--spacing-native-slider-thumb) / -2);
+  inline-size: var(--handle-width);
+  margin-inline-start: calc(var(--handle-width) / -2);
+
+  &:where([data-dragging] *) {
+    --handle-width: var(--spacing-2xs);
+  }
 }
 
 @utility reader-slider-fill {
