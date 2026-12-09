@@ -188,7 +188,7 @@ test.describe("with books read", () => {
   test("keeps a full bar under a finished book", async ({ page }) => {
     await openHistory(page);
 
-    await expect(rowOf(page, 7).getByRole("progressbar")).toHaveCount(1);
+    await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
   });
 
   test("says where each book was left and when", async ({ page }) => {
@@ -204,6 +204,21 @@ test.describe("with books read", () => {
     await expect(rowOf(page, 6)).toContainText(
       /Volume 6 · page 40 of 180 · Sep 29/,
     );
+  });
+
+  test("names each entry as continuing the book, saying the page once", async ({
+    page,
+  }) => {
+    await openHistory(page);
+
+    await expect(rowOf(page, 4).getByRole("link")).toHaveAccessibleName(
+      /^Continue Sample Series 04, Volume 4 · page 14 of 192 · 9:40\sPM$/,
+    );
+    await expect(rowOf(page, 7).getByRole("link")).toHaveAccessibleName(
+      /^Continue Sample Series 07, Volume 7 · finished · 8:12\sAM$/,
+    );
+    await expect(rowOf(page, 4).locator("[role='progressbar']")).toHaveCount(1);
+    await expect(rowOf(page, 4).getByRole("progressbar")).toHaveCount(0);
   });
 
   test("continues a book from its entry", async ({ page }) => {
@@ -533,6 +548,6 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
   test("keeps a full bar under a finished book", async ({ page }) => {
     await openHistory(page);
 
-    await expect(rowOf(page, 7).getByRole("progressbar")).toHaveCount(1);
+    await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
   });
 });

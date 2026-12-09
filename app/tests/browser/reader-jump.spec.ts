@@ -890,7 +890,9 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     await openBook(page);
     const sheet = await openJumpList(page);
     const current = sheet.getByRole("link", { name: new RegExp(BOOK_TITLE) });
-    const unread = current.getByRole("progressbar").locator("> :last-child");
+    const unread = current
+      .locator("[role='progressbar']")
+      .locator("> :last-child");
 
     const row = await current.evaluate(
       (element) => getComputedStyle(element).backgroundColor,

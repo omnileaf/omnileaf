@@ -39,6 +39,7 @@
       cover: listed.cover,
     }).cover,
   );
+  const line = $derived(historyLine(entry, group, formats));
   const reached = $derived(
     entry.readTo.state === "page"
       ? {
@@ -57,6 +58,7 @@
   <a
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}
+    aria-label={m.history_entry_name({ series: entry.seriesTitle, line })}
     class={[
       "flex flex-1 items-center rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
       look.coverGap,
@@ -69,11 +71,12 @@
         {entry.seriesTitle}
       </span>
       <span class={look.line}>
-        {historyLine(entry, group, formats)}
+        {line}
       </span>
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress
           aria-label={reached.label}
+          aria-hidden="true"
           max={reached.max}
           value={reached.value}
           track={look.barTrack}

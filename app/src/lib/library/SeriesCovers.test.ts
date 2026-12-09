@@ -301,7 +301,7 @@ test("veils an 18+ series' cover under every treatment but Show", async () => {
       adultTreatment,
     });
     const count = screen
-      .getByRole("button", { name: "Show the cover of Sample Series 01" })
+      .getByRole("button", { name: "Show the 18+ cover of Sample Series 01" })
       .elements().length;
     await screen.unmount();
     return count;
@@ -312,4 +312,23 @@ test("veils an 18+ series' cover under every treatment but Show", async () => {
     await veils("blur"),
     await veils("hide"),
   ]).toEqual([0, 1, 1]);
+});
+
+test("names a veiled cover's button with the 18+ it draws and the series", async () => {
+  const [first, ...others] = await listed();
+  if (first === undefined) {
+    throw new Error("the backend listed no series");
+  }
+  const screen = await render(SeriesCovers, {
+    series: [{ ...first, isAdult: true }, ...others],
+    isComplete: true,
+    coverUrl: fakeCoverUrl,
+    view: DEFAULT_LIBRARY_VIEW,
+    usesStandIns: false,
+    adultTreatment: "blur",
+  });
+
+  await expect
+    .element(screen.getByRole("button", { name: /Sample Series 01$/ }))
+    .toHaveAccessibleName("Show the 18+ cover of Sample Series 01");
 });
