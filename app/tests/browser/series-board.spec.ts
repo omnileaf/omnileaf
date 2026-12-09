@@ -12,6 +12,7 @@ import {
   onPlatform,
   setTextScale,
   test,
+  targetOf,
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
@@ -53,6 +54,9 @@ const DESKTOP_BAND = { width: 380, height: 220 };
 const TOOLBAR_HEIGHT = 56;
 const ASIDE_WIDTH = 280;
 const CHIP_SIZE = 48;
+const ANDROID_TARGET = 48;
+const ANDROID_CHIP = 32;
+const ANDROID_CHIP_GAP = 8;
 const LONG_TITLE =
   "The Lighthouse Keeper’s Apprentice Spends Every Winter Writing Letters to a Sister Across the Northern Sea";
 const TWO_HOURS_FORTY = 9600;
@@ -365,6 +369,50 @@ test.describe("a series whose reading isn't timed yet", () => {
     await expect(continueCard(page)).not.toContainText("left in the series");
   });
 });
+
+for (const width of [360] as const) {
+  test.describe(
+    `a series' tags on an Android phone ${String(width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: shelfBackend(
+          new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT),
+        ),
+        viewport: { width, height: 800 },
+      });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's tag chips");
+      });
+
+      test("draws each tag 32px tall, 8px under the row above, inside a 48px touch target", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tags = about(page).getByRole("list", { name: "Tags" });
+        const links = await tags.getByRole("link").all();
+        const chips = await Promise.all(
+          links.map((link) => boxOf(link.locator("> *"))),
+        );
+        const rows = [...new Set(chips.map((chip) => chip.y))];
+
+        for (const link of links) {
+          expect((await targetOf(link)).height).toBeGreaterThanOrEqual(
+            ANDROID_TARGET,
+          );
+        }
+        expect(chips.map((chip) => chip.height)).toEqual(
+          chips.map(() => ANDROID_CHIP),
+        );
+        expect(rows.length).toBeGreaterThan(1);
+        expect(rows.slice(1).map((y, row) => y - (rows[row] ?? 0))).toEqual(
+          rows.slice(1).map(() => ANDROID_CHIP + ANDROID_CHIP_GAP),
+        );
+      });
+    },
+  );
+}
 
 test.describe("a series with one creator, a summary and tags", () => {
   test.use({

@@ -70,6 +70,7 @@
     ABOUT_META,
     ABOUT_SUMMARY_AND_DETAILS,
     ABOUT_TAG,
+    ABOUT_TAG_LINK,
     ABOUT_TITLE,
   } from "./series-about-layout.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
@@ -256,7 +257,10 @@
                     state: { libraryTag: tag },
                   });
                 }}
-                class="rounded-full focus-visible:focus-ring"
+                class={[
+                  "rounded-full focus-visible:focus-ring",
+                  ABOUT_TAG_LINK,
+                ]}
               >
                 <Badge
                   look="outline"
