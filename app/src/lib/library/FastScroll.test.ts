@@ -566,5 +566,8 @@ describe("the held thumb", () => {
       expect((await heldThumbOn(platform, size)).letter).toBe(held.letter);
     });
 
+    test(`sits ${String(held.edgeGap)} px from the screen's edge on ${where}`, async () => {
+      expect((await heldThumbOn(platform, size)).edgeGap).toBe(held.edgeGap);
+    });
   }
 });

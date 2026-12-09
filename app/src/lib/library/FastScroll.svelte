@@ -2,11 +2,13 @@
   import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
 
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { dockedBarRoom } from "#lib/notices/toast-room.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   const SCREENS_FOR_A_HANDLE = 8;
   const EDGE_GAP_PX = 2;
+  const ANDROID_PHONE_EDGE_GAP_PX = 4;
   const MOST_OF_THE_SCREEN_ABOVE_THE_TRACK = 0.4;
   const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
   /** Android's fast scroller lets its thumb go this long after the list comes to rest. */
@@ -50,6 +52,10 @@
   let isMovedByPerson = false;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const isShown = $derived(isScrolling || grabbedAt !== undefined);
+  const androidPhone = new AndroidPhone();
+  const edgeGap = $derived(
+    androidPhone.isOn ? ANDROID_PHONE_EDGE_GAP_PX : EDGE_GAP_PX,
+  );
   const handleTop = $derived(
     frame === undefined
       ? 0
@@ -370,7 +376,7 @@
       !isShown && hasFadedAway && "android:max-medium:invisible",
     ]}
     style:inset-block-start="{handleTop}px"
-    style:inset-inline-end="{frame.end + EDGE_GAP_PX}px"
+    style:inset-inline-end="{frame.end + edgeGap}px"
     onpointerdown={grab}
     onpointermove={drag}
     onpointerup={drop}
