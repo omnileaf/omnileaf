@@ -29,7 +29,13 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
+const TWO_LINE_BODY = "Sample words on a second line under the title.";
+
+async function noticeOverSheet(
+  platform: Platform,
+  isMenuOpen = false,
+  form: "oneLine" | "body" | "bodyAndAction" | "undoWithBody" = "oneLine",
+) {
   followCorePlatform(platform);
   const notices = new Notices(undefined, "toasts", false);
   const onDismiss = vi.fn();
@@ -43,12 +49,21 @@ async function noticeOverSheet(platform: Platform, isMenuOpen = false) {
   await expect
     .element(page.getByRole("dialog", { name: "Sample sheet" }))
     .toBeVisible();
-  notices.show({
-    tone: "plain",
-    icon: CircleCheck,
-    title: "Details saved",
-    action: { label: "Undo", run: undone },
-  });
+  if (form === "undoWithBody") {
+    notices.offerUndo({
+      title: "Details saved",
+      body: TWO_LINE_BODY,
+      undo: undone,
+    });
+  } else {
+    notices.show({
+      tone: "plain",
+      icon: CircleCheck,
+      title: "Details saved",
+      ...(form === "oneLine" ? {} : { body: TWO_LINE_BODY }),
+      ...(form === "body" ? {} : { action: { label: "Undo", run: undone } }),
+    });
+  }
   const notice = page
     .getByRole("listitem")
     .filter({ hasText: "Details saved" });
@@ -127,6 +142,24 @@ test.each(PHONES)(
     expect(overlaps(notice.element(), done.element())).toBe(false);
   },
 );
+
+for (const form of ["body", "bodyAndAction", "undoWithBody"] as const) {
+  test.each(PHONES)(
+    `keeps a two-line notice (${form}) above an open sheet and clear of its Done on %s`,
+    async (platform) => {
+      const { notice } = await noticeOverSheet(platform, false, form);
+      const done = page
+        .getByRole("dialog", { name: "Sample sheet" })
+        .getByRole("button", { name: "Done" });
+
+      await expect
+        .element(notice.getByText(TWO_LINE_BODY, { exact: true }))
+        .toBeVisible();
+      expect(isUncovered(notice.element())).toBe(true);
+      expect(overlaps(notice.element(), done.element())).toBe(false);
+    },
+  );
+}
 
 test.each(PHONES)(
   "keeps the sheet open when the notice's action is tapped on %s",
