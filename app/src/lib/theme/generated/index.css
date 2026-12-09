@@ -436,6 +436,10 @@
   --leading-native-notice-label: var(--native-leading-notice-label);
   --font-weight-native-notice-label: var(--native-weight-notice-label);
   --tracking-native-notice-label: var(--native-tracking-notice-label);
+  --text-native-label-small: var(--native-text-label-small);
+  --leading-native-label-small: var(--native-leading-label-small);
+  --font-weight-native-label-small: var(--native-weight-label-small);
+  --tracking-native-label-small: var(--native-tracking-label-small);
   --spacing-native-search-token: var(--native-spacing-search-token);
   --spacing-native-search-token-inline: var(--native-spacing-search-token-inline);
   --spacing-native-search-field-gap: var(--native-spacing-search-field-gap);

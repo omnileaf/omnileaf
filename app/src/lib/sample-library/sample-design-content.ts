@@ -23,7 +23,7 @@ const PAGES_OF_AN_ISSUE = 24;
 const PAGES_OF_A_SERIES_07_VOLUME = 180;
 const PAGES_OF_A_ONE_SHOT = 96;
 const SIXTH_BOOK_OF_SERIES_04 = 5;
-const UNSUPPORTED_FILE_NAME = "Extras.cbr";
+const UNSUPPORTED_BOOK_TITLE = "Extras";
 
 const LANGUAGES: ReadonlyMap<number, string | null> = new Map([
   [1, "ja"],
@@ -157,7 +157,7 @@ function named(series: SampleSeries, sixthVolume: SampleFile): SampleSeries {
       ? {
           books: rewritten.books.map((one, index) =>
             index === SIXTH_BOOK_OF_SERIES_04
-              ? { ...one, title: UNSUPPORTED_FILE_NAME }
+              ? { ...one, title: UNSUPPORTED_BOOK_TITLE }
               : one,
           ),
         }

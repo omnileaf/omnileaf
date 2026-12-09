@@ -54,6 +54,17 @@ export const TRACKED_TEXT_WITHOUT_LEADING = {
     "This text size brings its own leading and tracking, and a leading after the slash drops the tracking. Write the size on its own, with a leading-* class beside it if it needs another leading.",
 };
 
+export const TRACKED_TEXT_IN_LOOK_CONSTANTS = {
+  restrict: [TRACKED_TEXT_WITHOUT_LEADING],
+  selectors: [
+    {
+      kind: "variable",
+      name: "^[A-Z][A-Z0-9_]*$",
+      match: [{ type: "strings" }, { type: "objectValues" }],
+    },
+  ],
+};
+
 export default defineConfig(
   {
     ignores: [
@@ -133,6 +144,20 @@ export default defineConfig(
             TRACKED_TEXT_WITHOUT_LEADING,
           ],
         },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,svelte}"],
+    ignores: ["src/**/*.test.ts"],
+    plugins: { "look-constants": betterTailwindcss },
+    settings: {
+      "better-tailwindcss": { entryPoint: "src/app.css" },
+    },
+    rules: {
+      "look-constants/no-restricted-classes": [
+        "error",
+        TRACKED_TEXT_IN_LOOK_CONSTANTS,
       ],
     },
   },

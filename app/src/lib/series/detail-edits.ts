@@ -122,6 +122,15 @@ function typedOver(typed: string, fromFile: string | null): string | null {
   return kept === "" || kept === fromFile ? null : kept;
 }
 
+export function titleOnSave(
+  details: SeriesDetails,
+  draft: DetailDraft,
+): string {
+  return (
+    typedOver(draft.title, details.title.fromFile) ?? details.title.fromFile
+  );
+}
+
 export function editsOf(
   details: SeriesDetails,
   draft: DetailDraft,

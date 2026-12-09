@@ -7,6 +7,7 @@ import {
   draftOf,
   editsOf,
   isEdited,
+  titleOnSave,
   withFileValue,
 } from "./detail-edits.ts";
 
@@ -115,5 +116,19 @@ describe("the edits a draft keeps", () => {
       title: null,
       summary: "Letters across the sea.",
     });
+  });
+});
+
+describe("the title a draft would save", () => {
+  it("is the typed title without its outer spaces", () => {
+    const draft = { ...draftOf(FROM_FILES), title: "  The Harbour Gate " };
+
+    expect(titleOnSave(FROM_FILES, draft)).toBe("The Harbour Gate");
+  });
+
+  it("is the file's title once the typed one is left empty", () => {
+    const draft = { ...draftOf(EDITED), title: "   " };
+
+    expect(titleOnSave(EDITED, draft)).toBe("Sample Series 04 (2019 edition)");
   });
 });

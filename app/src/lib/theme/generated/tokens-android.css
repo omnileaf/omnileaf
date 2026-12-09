@@ -339,6 +339,10 @@
   --native-leading-notice-label: calc(20 / 14);
   --native-weight-notice-label: var(--font-weight-medium);
   --native-tracking-notice-label: 0.1px;
+  --native-text-label-small: calc(0.6875rem * var(--text-scale));
+  --native-leading-label-small: calc(16 / 11);
+  --native-weight-label-small: var(--font-weight-medium);
+  --native-tracking-label-small: 0.5px;
   --native-spacing-search-token: 26px;
   --native-spacing-search-token-inline: 9px;
   --native-spacing-search-field-gap: 12px;

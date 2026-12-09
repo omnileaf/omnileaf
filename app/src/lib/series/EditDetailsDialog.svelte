@@ -23,7 +23,11 @@
   import { m } from "#lib/paraglide/messages.js";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
 
-  import { changesBetween, type DetailDraft } from "./detail-edits.ts";
+  import {
+    changesBetween,
+    type DetailDraft,
+    titleOnSave,
+  } from "./detail-edits.ts";
   import {
     type DetailsBeingEdited,
     detailsToEdit,
@@ -310,6 +314,9 @@
   <DiscardDetailsDialog
     isOpen={isAsking}
     series={shown.current}
+    title={editing === undefined
+      ? shown.current.title
+      : titleOnSave(editing.details, editing.draft)}
     {changed}
     {coverUrl}
     onDiscard={discard}

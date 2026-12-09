@@ -115,6 +115,25 @@ async function expectTrackAcrossTheColumn(
   expect(track.width).toBe(column.width);
 }
 
+async function expectRowSpacing(
+  page: Page,
+  screen: typeof PHONE,
+): Promise<void> {
+  await openHistory(page, screen);
+  const row = page.getByRole("main").getByRole("listitem").first();
+  const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
+  const title = row.getByText(seriesTitle(FIRST_BOOK), { exact: true });
+  const name = await boxOf(title);
+  const line = await boxOf(title.locator("xpath=following-sibling::*[1]"));
+  const track = await boxOf(row.locator("[role='progressbar']"));
+
+  expect([
+    Math.round(name.x - (cover.x + cover.width)),
+    Math.round(line.y - (name.y + name.height)),
+    Math.round(track.y - (line.y + line.height)),
+  ]).toEqual([COVER_TO_WORDS, 0, LINE_TO_TRACK]);
+}
+
 async function pressedLook(
   page: Page,
   selector: string,
@@ -396,19 +415,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
   test("sets each row's words 16px after its cover, the line straight under the name and the track 8px under the line", async ({
     page,
   }) => {
-    await openHistory(page);
-    const row = page.getByRole("main").getByRole("listitem").first();
-    const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
-    const title = row.getByText(seriesTitle(FIRST_BOOK), { exact: true });
-    const name = await boxOf(title);
-    const line = await boxOf(title.locator("xpath=following-sibling::*[1]"));
-    const track = await boxOf(row.locator("[role='progressbar']"));
-
-    expect([
-      Math.round(name.x - (cover.x + cover.width)),
-      Math.round(line.y - (name.y + name.height)),
-      Math.round(track.y - (line.y + line.height)),
-    ]).toEqual([COVER_TO_WORDS, 0, LINE_TO_TRACK]);
+    await expectRowSpacing(page, PHONE);
   });
 
   test("fills one continuous track from its start up to the page reached", async ({
@@ -559,6 +566,12 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
 
   test("spans the progress track across the text column", async ({ page }) => {
     await expectTrackAcrossTheColumn(page, TABLET);
+  });
+
+  test("sets each row's words 16px after its cover, the line straight under the name and the track 8px under the line, as on the phone", async ({
+    page,
+  }) => {
+    await expectRowSpacing(page, TABLET);
   });
 
   test("draws the progress track 4px thick, ending 24px before its more button", async ({

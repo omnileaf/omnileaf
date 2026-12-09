@@ -125,7 +125,7 @@ pub struct SeriesNeighbour {
     /// Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again.
     pub kind: Option<BookKind>,
     pub numbers: Option<NumberRange>,
-    /// Absent until the library keeps how many pages each book has.
+    /// Absent for a book found before the library kept page counts, until it is opened or scanned again.
     pub page_count: Option<u32>,
 }
 
@@ -186,7 +186,7 @@ impl From<catalog::SeriesNeighbour> for SeriesNeighbour {
             reading: neighbour.reading.into(),
             kind,
             numbers,
-            page_count: None,
+            page_count: neighbour.page_count,
         }
     }
 }

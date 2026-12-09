@@ -6,7 +6,10 @@ import svelte from "eslint-plugin-svelte";
 import tseslint from "typescript-eslint";
 import { expect, test } from "vitest";
 
-import { TRACKED_TEXT_WITHOUT_LEADING } from "../../eslint.config.js";
+import {
+  TRACKED_TEXT_IN_LOOK_CONSTANTS,
+  TRACKED_TEXT_WITHOUT_LEADING,
+} from "../../eslint.config.js";
 
 const linter = new Linter();
 
@@ -37,12 +40,19 @@ function flaggedLines(code: string, filename = "src/lib/look.ts"): number[] {
               : tseslint.parser,
             parserOptions: { parser: tseslint.parser },
           },
-          plugins: { "better-tailwindcss": betterTailwindcss },
+          plugins: {
+            "better-tailwindcss": betterTailwindcss,
+            "look-constants": betterTailwindcss,
+          },
           settings: { "better-tailwindcss": { entryPoint: "src/app.css" } },
           rules: {
             "better-tailwindcss/no-restricted-classes": [
               "error",
               { restrict: [TRACKED_TEXT_WITHOUT_LEADING] },
+            ],
+            "look-constants/no-restricted-classes": [
+              "error",
+              TRACKED_TEXT_IN_LOOK_CONSTANTS,
             ],
           },
         },
@@ -103,10 +113,20 @@ test("flags a leading after a tracked size in a Svelte class attribute", () => {
   expect(flaggedLines(code, "src/lib/Line.svelte")).toEqual([2, 3]);
 });
 
-test("does not see a plain constant in a look file, as the arbitrary-value rule does not", () => {
+test("flags a leading after a tracked size in a look file's constant and object property", () => {
   const code = [
     'export const TITLE = "text-body/setup-body";',
     'export const LOOK = { title: "text-small/setup-body" };',
+    'export const ANDROID_LOOK: Look = { ...LOOK, row: { title: "text-label/setup-body" } };',
+  ].join("\n");
+
+  expect(flaggedLines(code, "src/lib/line-look.ts")).toEqual([1, 2, 3]);
+});
+
+test("reads a look file's constants as classes only when the constant is named in capitals", () => {
+  const code = [
+    'const title = "text-body/setup-body";',
+    'export function lookOf() { return { title: "text-small/setup-body" }; }',
   ].join("\n");
 
   expect(flaggedLines(code, "src/lib/line-look.ts")).toEqual([]);
