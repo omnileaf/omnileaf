@@ -161,6 +161,36 @@ for (const form of ["body", "bodyAndAction", "undoWithBody"] as const) {
   );
 }
 
+test("keeps the notices above where the sheet's Done comes to rest while the sheet is still sliding in on android", async () => {
+  followCorePlatform("android");
+  const notices = new Notices(undefined, "toasts", false);
+  await render(NoticeOverSheetHarness, {
+    notices,
+    platform: "android",
+    onDismiss: vi.fn(),
+  });
+  const sheet = page.getByRole("dialog", { name: "Sample sheet" });
+  await expect.element(sheet).toBeInTheDocument();
+  expect(sheet.element().getAnimations().length).toBeGreaterThan(0);
+  notices.show({ tone: "plain", icon: CircleCheck, title: "Details saved" });
+  await expect
+    .element(page.getByRole("listitem").filter({ hasText: "Details saved" }))
+    .toBeInTheDocument();
+  const toaster = document.querySelector("[data-sonner-toaster]");
+  if (toaster === null) {
+    throw new Error("no notices column");
+  }
+  const columnEndWhileSliding = toaster.getBoundingClientRect().bottom;
+  const wasSliding = sheet.element().getAnimations().length > 0;
+  await expect.poll(() => sheet.element().getAnimations().length).toBe(0);
+  const done = sheet.getByRole("button", { name: "Done" }).element();
+
+  expect(wasSliding).toBe(true);
+  expect(columnEndWhileSliding).toBeLessThanOrEqual(
+    done.getBoundingClientRect().top,
+  );
+});
+
 test.each(PHONES)(
   "keeps the sheet open when the notice's action is tapped on %s",
   async (platform) => {

@@ -129,8 +129,19 @@ function crossesNoticeColumn(row: DOMRect): boolean {
   );
 }
 
-function actionRowRoom(row: HTMLElement): number {
+/** Where the row rests once its sheet stops moving, since a sheet slides in and is dragged by a transform that layout offsets leave out. */
+function restingBox(row: HTMLElement): DOMRect {
   const box = row.getBoundingClientRect();
+  const sheet = row.closest("[role=dialog], [role=alertdialog]");
+  if (!(sheet instanceof HTMLElement)) {
+    return box;
+  }
+  const motion = sheet.getBoundingClientRect().top - sheet.offsetTop;
+  return new DOMRect(box.x, box.y - motion, box.width, box.height);
+}
+
+function actionRowRoom(row: HTMLElement): number {
+  const box = restingBox(row);
   const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
   return box.height > 0 &&
     box.top < window.innerHeight &&
