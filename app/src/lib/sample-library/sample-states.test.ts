@@ -496,3 +496,22 @@ test("keeps the home folder's long path in the designs' long-home-path variant o
     "SD card › Backups › Reading › Omnileaf library (moved from the old phone)",
   );
 });
+
+test("leaves every new state off unless asked, and takes an unknown value for the default", () => {
+  const off = {
+    updates: "none",
+    shownMissing: "hidden",
+    reader: "fine",
+    homeRead: "done",
+    folders: "healthy",
+  };
+
+  expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
+  expect(
+    scenarioFrom(
+      new URLSearchParams(
+        "?updates=x&shownmissing=x&reader=x&homeread=x&folders=x",
+      ),
+    ),
+  ).toMatchObject(off);
+});

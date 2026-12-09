@@ -604,11 +604,10 @@ test("keeps the four categories and leaves Reading holding nothing in the empty-
 test("shares no tag or writer with another series, and lists nothing related, in the no-related variant", async () => {
   const backend = backendFor("designs-no-related");
   const four = await backend.seriesOverview(sampleSeriesId(4));
-  const others = await Promise.all(
-    [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12].map((number) =>
-      backend.seriesOverview(sampleSeriesId(number)),
-    ),
-  );
+  const others = [];
+  for (const number of [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    others.push(await backend.seriesOverview(sampleSeriesId(number)));
+  }
 
   expect(four.related).toEqual([]);
   expect(four.tags).toEqual(["Lighthouse"]);

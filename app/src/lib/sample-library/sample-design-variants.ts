@@ -549,8 +549,13 @@ const withArt =
   (art: SampleArt): Rewrite =>
   (one) => ({ ...one, art });
 
-const onlyCategory = (id: string, members?: ReadonlySet<number>) =>
-  new Map([[id, members ?? DESIGN_CONTENT.categories.get(id) ?? new Set()]]);
+const onlyCategory = (
+  id: string,
+  members?: ReadonlySet<number>,
+): ReadonlyMap<string, ReadonlySet<number>> =>
+  new Map([
+    [id, members ?? DESIGN_CONTENT.categories.get(id) ?? new Set<number>()],
+  ]);
 
 const FIRST_AWAY_BOOK = 6;
 const SEARCHED_AND_AWAY = new Set([2, 22]);
