@@ -238,7 +238,7 @@ export const ANDROID_START_LOOK: StartLook = {
   row: `${ITEM_LOOKS.row} ${ROW_FOCUS_RING}`,
   staticRow: ITEM_LOOKS["row-static"],
   lead: "flex shrink-0 items-center justify-center text-muted",
-  note: "text-overline font-medium tracking-native-row-title text-muted",
+  note: "text-native-label-small/native-label-small font-native-label-small tracking-native-label-small text-muted",
   iconSize: 24,
   filterSection: "flex flex-col",
   example: `${ROW_SUBTITLE_MUTED_TYPE} pbe-sm`,

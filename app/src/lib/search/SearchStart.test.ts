@@ -252,6 +252,22 @@ test("sets the Coming with books note on the title's line after it on an Android
   expect(note.right).toBeCloseTo(column.right, 0);
 });
 
+test("keeps the Coming with books note in label small, its tracking unscaled, at the largest text on an Android phone", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+  await startOn("android", PHONE);
+
+  const note = getComputedStyle(
+    page.getByText("Coming with books", { exact: true }).element(),
+  );
+
+  expect([
+    note.fontSize,
+    note.lineHeight,
+    note.fontWeight,
+    note.letterSpacing,
+  ]).toEqual(["22px", "32px", "500", "0.5px"]);
+});
+
 test("drops the Coming with books note under its title on an Android phone at the largest text", async () => {
   document.documentElement.style.setProperty("--text-scale", "2");
   await startOn("android", PHONE);
