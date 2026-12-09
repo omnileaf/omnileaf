@@ -87,11 +87,15 @@ export class PickedBooks {
     return true;
   }
 
-  async toggleBookmarks(toggled: readonly SeriesBook[]): Promise<boolean> {
-    const toggle = bookmarkToggleOf(toggled);
-    return toggle.isBookmarking
-      ? !(await this.bookmark([...toggle.books])).failed
-      : await this.removeBookmarks(toggled);
+  async toggleBookmarks(
+    toggled: readonly SeriesBook[],
+    isBookmarking = bookmarkToggleOf(toggled).isBookmarking,
+  ): Promise<boolean> {
+    if (!isBookmarking) {
+      return await this.removeBookmarks(toggled);
+    }
+    const unmarked = toggled.filter((book) => !book.isBookmarked);
+    return !(await this.bookmark(unmarked.map((book) => book.id))).failed;
   }
 
   askToRemove(books: readonly BookId[]): void {

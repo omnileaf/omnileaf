@@ -220,8 +220,9 @@
   }
 
   async function toggleBookmarks(): Promise<void> {
+    const isBookmarking = pickedBookmark.isBookmarking;
     await loadPickedVolumes();
-    if (await picks.toggleBookmarks(pickedBookList)) {
+    if (await picks.toggleBookmarks(pickedBookList, isBookmarking)) {
       await end();
     }
   }
