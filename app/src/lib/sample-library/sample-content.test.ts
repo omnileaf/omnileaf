@@ -5,7 +5,7 @@ import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
-import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
@@ -511,8 +511,13 @@ test("names the unsupported file Extras.cbr only while the sixth volume is unsup
     (await booksOf(backendFor(`?content=designs${search}`), 4)).map(
       ({ title }) => title,
     );
+  const unsupported = backendFor("?content=designs&volume6=unsupported");
 
-  expect((await titles("&volume6=unsupported"))[5]).toBe("Extras.cbr");
+  expect((await titles("&volume6=unsupported"))[5]).toBe("Extras");
+  expect(await unsupported.bookFile(sampleBookId(4, 6))).toEqual({
+    name: "Extras.cbr",
+    fileType: "cbr",
+  });
   expect((await titles(""))[5]).toBe("Volume 6");
   expect((await titles("&volume6=damaged"))[5]).toBe("Volume 6");
 });
