@@ -999,6 +999,59 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     expect((await boxOf(sort)).y).toBeGreaterThanOrEqual(show.y + show.height);
   });
 
+  for (const textZoom of [130, 100]) {
+    test.describe(`at Android's font size ${String(textZoom)}%`, () => {
+      const COLUMNS = 2;
+      const COLUMN_GAP = 8;
+
+      test.use({
+        backend: {
+          ...shelfOf(EIGHT_BOOKS),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(textZoom);
+            return null;
+          },
+        },
+      });
+
+      test(
+        textZoom === 130
+          ? "gives the Android phone's Show its own row and Sort its word in the row's first half"
+          : "keeps the Android phone's Sort an icon beside Show",
+        async ({ page, platform }) => {
+          test.skip(platform !== "android", "Android's font size");
+          await openBook(page);
+          await expect(page.locator("html")).toHaveCSS(
+            "--shown-text-scale",
+            String(textZoom / 100),
+          );
+          await page.addStyleTag({
+            content: `html { text-size-adjust: ${String(textZoom)}%; }`,
+          });
+          const sheet = await openJumpList(page);
+
+          const show = await boxOf(sheet.getByRole("radiogroup"));
+          const sort = sheet.getByRole("button", { name: /^Sort/ });
+          const sortBox = await boxOf(sort);
+
+          if (textZoom === 130) {
+            await expect(sort).toContainText("In order");
+            expect(sortBox.y).toBeGreaterThanOrEqual(show.y + show.height);
+            expect(sortBox.x).toBe(show.x);
+            expect(sortBox.width).toBeCloseTo(
+              (show.width - COLUMN_GAP) / COLUMNS,
+              0,
+            );
+          } else {
+            await expect(sort).not.toContainText("In order");
+            expect(sortBox.y).toBe(show.y);
+            expect(sortBox.width).toBe(sortBox.height);
+          }
+        },
+      );
+    });
+  }
+
   test("keeps the sheet's own header and toggle buttons on a tablet", async ({
     page,
   }) => {

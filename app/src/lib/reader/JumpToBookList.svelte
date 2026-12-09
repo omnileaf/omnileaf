@@ -34,6 +34,7 @@
     SortDirection,
   } from "#lib/ipc/bindings.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     isBooksShown,
@@ -76,11 +77,16 @@
   const look = $derived(phoneLook ?? JUMP_LIST_LOOK);
 
   let shown = $state<BooksShown>("all");
-  let isCrowded = $state(false);
+  let isWrapped = $state(false);
   let direction = $state<SortDirection>("ascending");
   let search = $state("");
   let list: HTMLUListElement | undefined = $state();
 
+  const textScale = new TextScale();
+  const isCrowded = $derived(
+    isWrapped ||
+      (phoneLook?.isCrowdedAtLargeText === true && textScale.isLarge),
+  );
   const isSearchable = $derived((books?.length ?? 0) >= SEARCHABLE_FROM);
   const listed = $derived.by(() => {
     const kept = booksMatching(
@@ -153,7 +159,7 @@
       />
     </InputGroup>
   {/if}
-  <div class={cn(look.tools, isCrowded && "flex-wrap")}>
+  <div class={cn(look.tools, isCrowded && phoneLook?.crowdedTools)}>
     {#if phoneLook !== undefined}
       {#if isCrowded && phoneLook.crowdedShow === "menu"}
         <DropdownMenu>
@@ -198,9 +204,12 @@
             shown = chosen;
           }}
           onFit={(isOneRow: boolean) => {
-            isCrowded ||= !isOneRow;
+            isWrapped ||= !isOneRow;
           }}
-          class={cn("flex-1 min-inline-none", isCrowded && "basis-full")}
+          class={cn(
+            "flex-1 min-inline-none",
+            isCrowded && "col-span-full basis-full",
+          )}
         />
       {/if}
       {#if isCrowded}
