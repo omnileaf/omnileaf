@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
+
   import { m } from "#lib/paraglide/messages.js";
 
   import { pageSliderLook } from "#lib/reader/page-slider-look.ts";
@@ -35,13 +38,27 @@
     onSeek(page - 1);
   }
 
+  function consumeTouchMove(event: TouchEvent): void {
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+  }
+
+  /** Chromium starts a fling from a fast swipe that the slider's touch-action blocks and then swallows the next tap anywhere on the page for about a second, so the slider consumes the moves of a touch that starts on it. */
+  const consumesTouchMoves: Attachment<HTMLElement> = (slider) =>
+    on(slider, "touchmove", consumeTouchMove, { passive: false });
+
   const chrome = getReaderChrome();
   const look = $derived(pageSliderLook(chrome.platform, chrome.width));
 </script>
 
 <svelte:window onpointerup={letGo} onpointercancel={letGo} />
 
-<div dir={DIR_ATTRIBUTES[direction]} class="flex flex-1 min-inline-none">
+<div
+  dir={DIR_ATTRIBUTES[direction]}
+  class="flex flex-1 min-inline-none"
+  {@attach consumesTouchMoves}
+>
   <ProgressSlider
     {look}
     value={shown + 1}

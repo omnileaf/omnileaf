@@ -79,22 +79,20 @@ const BROWSER: BackGuardEnvironment = {
 
 type Replacing = Extract<HistoryMove, { kind: "replace" }>;
 
-export interface BackGoesUp {
-  readonly isPassingThrough: boolean;
-  readonly isMoving: boolean;
-  readonly entries: readonly string[];
-  replaceWith(target: ResolvedPathname): Promise<void>;
-  followLinkTo(target: ResolvedPathname): Promise<void>;
+export type EntriesEnvironment = Pick<
+  BackGuardEnvironment,
+  "afterNavigate" | "onNavigate" | "isReplacing"
+>;
+
+export interface HistoryEntries {
+  readonly paths: readonly string[];
+  replaceAll(paths: readonly string[]): void;
 }
 
-export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
-  let entries: readonly string[] = [];
-  let isMoving = false;
-  let isPassingThrough = false;
-  let settle: (() => void) | undefined;
-  let followedWhileMoving: URL | undefined;
-  let savedState = env.historyState();
-  let didRecover = false;
+export function followHistoryEntries(
+  env: EntriesEnvironment = BROWSER,
+): HistoryEntries {
+  let paths: readonly string[] = [];
 
   function record(navigation: AfterNavigate): void {
     const arrivedAt = navigation.to?.url;
@@ -103,22 +101,60 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
     }
     const { pathname } = arrivedAt;
     if (navigation.type === "enter") {
-      entries = [pathname];
+      paths = [pathname];
     } else if (navigation.type === "popstate" && navigation.delta < 0) {
-      entries = entries.slice(0, navigation.delta);
+      paths = paths.slice(0, navigation.delta);
     } else if (env.isReplacing(arrivedAt)) {
-      entries = [...entries.slice(0, -1), pathname];
-    } else if (entries.at(-1) !== pathname) {
-      entries = [...entries, pathname];
+      paths = [...paths.slice(0, -1), pathname];
+    } else if (paths.at(-1) !== pathname) {
+      paths = [...paths, pathname];
     }
   }
 
+  env.onNavigate(record);
+  env.afterNavigate((navigation) => {
+    if (navigation.type === "enter") {
+      record(navigation);
+    }
+  });
+
+  return {
+    get paths() {
+      return paths;
+    },
+    replaceAll(kept) {
+      paths = kept;
+    },
+  };
+}
+
+export interface BackGoesUp {
+  readonly isPassingThrough: boolean;
+  readonly isMoving: boolean;
+  readonly entries: readonly string[];
+  replaceWith(target: ResolvedPathname): Promise<void>;
+  followLinkTo(target: ResolvedPathname): Promise<void>;
+}
+
+export function makeBackGoUp(
+  env: BackGuardEnvironment = BROWSER,
+  entries: HistoryEntries = followHistoryEntries(env),
+): BackGoesUp {
+  let isMoving = false;
+  let isPassingThrough = false;
+  let settle: (() => void) | undefined;
+  let followedWhileMoving: URL | undefined;
+  let savedState = env.historyState();
+  let didRecover = false;
+
   async function recoverFromTraversal(steps: number): Promise<void> {
     const here = env.browserAt();
-    entries =
-      entries.at(-1 - steps) === here.pathname
-        ? entries.slice(0, entries.length - steps)
-        : [here.pathname];
+    const paths = entries.paths;
+    entries.replaceAll(
+      paths.at(-1 - steps) === here.pathname
+        ? paths.slice(0, paths.length - steps)
+        : [here.pathname],
+    );
     didRecover = true;
     if (env.pageAt().pathname !== here.pathname) {
       await replaceWith(resolvedPathOf(here), env.gotoAcrossOverlays);
@@ -192,7 +228,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
       followedWhileMoving = undefined;
     }
     if (next !== undefined && next.href !== env.browserAt().href) {
-      await follow(moveTo(entries, next.pathname), next);
+      await follow(moveTo(entries.paths, next.pathname), next);
     }
   }
 
@@ -202,7 +238,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
     }
     didRecover = false;
     if (env.pageAt().pathname !== target.pathname) {
-      await follow(moveTo(entries, target.pathname), target, false);
+      await follow(moveTo(entries.paths, target.pathname), target, false);
     }
   }
 
@@ -244,7 +280,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
       followedWhileMoving = target;
       return Promise.resolve();
     }
-    return follow(moveTo(entries, target.pathname), target);
+    return follow(moveTo(entries.paths, target.pathname), target);
   }
 
   function followLinkTo(target: ResolvedPathname): Promise<void> {
@@ -279,7 +315,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
       void move(leaveOverlays());
       return;
     }
-    const planned = moveTo(entries, to.url.pathname);
+    const planned = moveTo(entries.paths, to.url.pathname);
     if (planned.kind === "push") {
       return;
     }
@@ -287,12 +323,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
     void follow(planned, to.url);
   });
 
-  env.onNavigate(record);
-
-  env.afterNavigate((navigation) => {
-    if (navigation.type === "enter") {
-      record(navigation);
-    }
+  env.afterNavigate(() => {
     savedState = env.historyState();
     settle?.();
     settle = undefined;
@@ -306,7 +337,7 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
       return isMoving;
     },
     get entries() {
-      return entries;
+      return entries.paths;
     },
     replaceWith,
     followLinkTo,
@@ -314,6 +345,9 @@ export function makeBackGoUp(env: BackGuardEnvironment = BROWSER): BackGoesUp {
 }
 
 export const [getBackGoesUp, setBackGoesUp] = createContext<BackGoesUp>();
+
+export const [getHistoryEntries, setHistoryEntries] =
+  createContext<HistoryEntries>();
 
 function assertNever(value: never): never {
   throw new Error(`unexpected history move ${JSON.stringify(value)}`);
