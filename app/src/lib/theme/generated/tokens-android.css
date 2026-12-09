@@ -435,6 +435,10 @@
   --native-spacing-fast-scroll-thumb-grabbed: 12px;
   --native-spacing-fast-scroll-thumb-length: 48px;
   --native-spacing-fast-scroll-letter: 64px;
+  --native-text-fast-scroll-letter-type: calc(1.75rem * var(--text-scale));
+  --native-leading-fast-scroll-letter-type: calc(36 / 28);
+  --native-tracking-fast-scroll-letter-type: 0px;
+  --native-weight-fast-scroll-letter-type: var(--font-weight-regular);
   --native-spacing-fast-scroll-letter-lift: -40px;
   --native-radius-fast-scroll-letter: 32px 32px 0 32px;
   --native-color-fast-scroll-thumb: var(--primary);

@@ -1,6 +1,6 @@
 import { clearMocks, mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -661,3 +661,118 @@ test("ends chosen Android volumes' frames on one line when only some have a coun
     new Set(chosen.map((tile) => Math.round(frameOf(tile).bottom))).size,
   ).toBe(1);
 });
+
+function awayVolume(first: number): SectionTile {
+  const tile = volume(first, { state: "read" });
+  return tile.kind === "book"
+    ? { ...tile, book: { ...tile.book, file: { kind: "notConnected" } } }
+    : tile;
+}
+
+async function drawAwayTiles(
+  platform: "android" | "ios",
+  window: { readonly width: number; readonly height: number },
+  booksColumn: number,
+): Promise<{ readonly said: string[]; readonly tile: HTMLElement }> {
+  await page.viewport(window.width, window.height);
+  followCorePlatform(platform);
+  const said: string[] = [];
+  await render(SectionCoversHarness, {
+    tiles: [awayVolume(1), awayVolume(2), awayVolume(3)],
+    width: booksColumn,
+    onNotConnected: ({ title }: SeriesBook) => said.push(title),
+  });
+  const tile = page
+    .getByRole("list", { name: "Volumes" })
+    .getByRole("listitem")
+    .first()
+    .element() as HTMLElement;
+  return { said, tile };
+}
+
+test("keeps a volume that isn't connected from opening, dims and tags it on an Android phone", async () => {
+  const { said, tile } = await drawAwayTiles(
+    "android",
+    ANDROID_PHONE_WINDOW,
+    PHONE_BOOKS_COLUMN,
+  );
+  const opener = page.getByRole("button", {
+    name: "Volume 1 Read Not connected",
+  });
+
+  await opener.click();
+
+  expect({
+    said,
+    opener: opener.element().tagName,
+    readerLinks: tile.querySelectorAll('a[href^="/read/"]').length,
+    cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
+  }).toEqual({
+    said: ["Volume 1"],
+    opener: "BUTTON",
+    readerLinks: 0,
+    cover: "0.45",
+  });
+});
+
+for (const key of ["Enter", "Space"] as const) {
+  test(`says why a volume that isn't connected won't open on ${key} on an Android phone`, async () => {
+    const { said } = await drawAwayTiles(
+      "android",
+      ANDROID_PHONE_WINDOW,
+      PHONE_BOOKS_COLUMN,
+    );
+    (
+      page
+        .getByRole("button", { name: "Volume 1 Read Not connected" })
+        .element() as HTMLElement
+    ).focus();
+
+    await userEvent.keyboard(`{${key}}`);
+
+    expect({
+      said,
+      picking: page.getByRole("checkbox").elements().length,
+    }).toEqual({ said: ["Volume 1"], picking: 0 });
+  });
+}
+
+for (const [where, window] of [
+  ["a 360 px Android phone", { width: 360, height: 800 }],
+  ["an Android phone at the largest text", ANDROID_PHONE_WINDOW],
+] as const) {
+  test(`keeps a volume's Not connected tag inside its tile on ${where}`, async () => {
+    if (window === ANDROID_PHONE_WINDOW) {
+      document.documentElement.style.setProperty(
+        "--text-scale",
+        LARGEST_TEXT_SCALE,
+      );
+    }
+    const { tile } = await drawAwayTiles("android", window, window.width - 32);
+    const tag = tile.querySelector('[data-slot="not-connected-tag"]');
+    const tileBox = tile.getBoundingClientRect();
+    const tagBox = tag?.getBoundingClientRect();
+
+    expect(tagBox?.right).toBeLessThanOrEqual(tileBox.right + 0.5);
+  });
+}
+
+for (const [platform, where, window] of [
+  ["ios", "an iPhone", { width: 390, height: 844 }],
+  ["android", "an Android tablet", { width: 900, height: 1200 }],
+] as const) {
+  test(`keeps opening a volume that isn't connected on ${where}`, async () => {
+    const { said, tile } = await drawAwayTiles(
+      platform,
+      window,
+      window.width - 32,
+    );
+
+    expect({
+      said,
+      opens: tile.querySelector("a")?.getAttribute("role") ?? "link",
+      tags: tile.querySelectorAll('[data-slot="not-connected-tag"]').length,
+      cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
+    }).toEqual({ said: [], opens: "link", tags: 0, cover: "1" });
+  });
+}

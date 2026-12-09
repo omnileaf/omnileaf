@@ -12,6 +12,7 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { PhonePlatform } from "#lib/page/platform.ts";
   import NoShownBooks from "#lib/series/NoShownBooks.svelte";
+  import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
   import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { type ChapterVolumes, foldsChapterVolumes } from "./chapter-volumes";
@@ -41,6 +42,8 @@
     justRead,
     usesStandIns,
     onMark,
+    bookCommands,
+    onNotConnected,
     onPickedCount,
     children,
     phone,
@@ -59,6 +62,8 @@
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
+    bookCommands: PickedBookCommands;
+    onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet;
     phone: PhonePlatform | undefined;
@@ -124,6 +129,8 @@
       {usesStandIns}
       volumePage={chapterVolumes.pageOf}
       {onMark}
+      {bookCommands}
+      {onNotConnected}
       {onPickedCount}
       onLoadAll={() => books.loadAll()}
     />

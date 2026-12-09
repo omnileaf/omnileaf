@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ClassValue } from "svelte/elements";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -19,11 +20,11 @@
 
 <span
   data-slot="not-connected-tag"
-  class={[
+  class={cn(
     "inline-flex shrink-0 items-center gap-xs rounded-full px-sm py-2xs text-caption font-semibold whitespace-nowrap text-danger",
     LOOKS[look],
     className,
-  ]}
+  )}
 >
   <Icon name="unplug" size={TAG_ICON_SIZE} />
   {m.library_not_connected()}

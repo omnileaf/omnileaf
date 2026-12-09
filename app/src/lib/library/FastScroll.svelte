@@ -2,11 +2,13 @@
   import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
 
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { dockedBarRoom } from "#lib/notices/toast-room.ts";
   import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
   const SCREENS_FOR_A_HANDLE = 8;
   const EDGE_GAP_PX = 2;
+  const ANDROID_PHONE_EDGE_GAP_PX = 0;
   const MOST_OF_THE_SCREEN_ABOVE_THE_TRACK = 0.4;
   const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
   /** Android's fast scroller lets its thumb go this long after the list comes to rest. */
@@ -50,6 +52,10 @@
   let isMovedByPerson = false;
   let resting: ReturnType<typeof setTimeout> | undefined;
   const isShown = $derived(isScrolling || grabbedAt !== undefined);
+  const androidPhone = new AndroidPhone();
+  const edgeGap = $derived(
+    androidPhone.isOn ? ANDROID_PHONE_EDGE_GAP_PX : EDGE_GAP_PX,
+  );
   const handleTop = $derived(
     frame === undefined
       ? 0
@@ -370,7 +376,7 @@
       !isShown && hasFadedAway && "android:max-medium:invisible",
     ]}
     style:inset-block-start="{handleTop}px"
-    style:inset-inline-end="{frame.end + EDGE_GAP_PX}px"
+    style:inset-inline-end="{frame.end + edgeGap}px"
     onpointerdown={grab}
     onpointermove={drag}
     onpointerup={drop}
@@ -381,6 +387,7 @@
     <span
       class={[
         "rounded-full bg-native-fast-scroll-thumb block-native-fast-scroll-thumb-length",
+        androidPhone.isOn && "me-xs",
         grabbedAt === undefined
           ? "inline-native-fast-scroll-thumb"
           : "inline-native-fast-scroll-thumb-grabbed",
@@ -391,9 +398,9 @@
     <span
       data-fast-scroll-letter
       aria-hidden="true"
-      class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title"
+      class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
       style:inset-block-start="{handleTop}px"
-      style:inset-inline-end="calc({frame.end + EDGE_GAP_PX}px +
+      style:inset-inline-end="calc({frame.end + edgeGap}px +
       var(--spacing-fast-scroll-hit))"
     >
       {letter}

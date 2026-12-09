@@ -1,6 +1,10 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import { CommandFailure, fakeProtocolRoute } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  type FakeBackend,
+  fakeProtocolRoute,
+} from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -24,19 +28,57 @@ const LATE_RELEASE_MS = 1_500;
 const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
+let bookmarked: { readonly books: string[]; readonly isBookmarked: boolean }[] =
+  [];
+let cleared: string[][] = [];
+let removed: {
+  readonly targets: Parameters<FakeBackend["removeFromLibrary"]>[0];
+  readonly deleteFiles: boolean;
+}[] = [];
+let isFirstBookmarked = false;
 
 test.beforeEach(() => {
   shelf = new SectionShelf(volumes(1, 2, 3));
+  bookmarked = [];
+  cleared = [];
+  removed = [];
+  isFirstBookmarked = false;
 });
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
-    seriesBooks: (id, listing, after) =>
-      shelf.backend().seriesBooks(id, listing, after),
+    seriesBooks: async (id, listing, after) => {
+      const listed = await shelf.backend().seriesBooks(id, listing, after);
+      return {
+        ...listed,
+        books: listed.books.map((book, index) =>
+          index === 0 && isFirstBookmarked
+            ? { ...book, isBookmarked: true }
+            : book,
+        ),
+      };
+    },
     markBooksUndoable: (books, mark) =>
       shelf.backend().markBooksUndoable(books, mark),
+    bookmarkPages: (book, _pages, isBookmarked) => {
+      bookmarked = [...bookmarked, { books: [book], isBookmarked }];
+      return null;
+    },
+    clearBookmarks: (books) => {
+      cleared = [...cleared, [...books]];
+      return books.map((book) => ({ book, pages: [0] }));
+    },
+    previewRemoval: (targets) => ({
+      books: targets.length,
+      files: targets.length,
+      folders: 1,
+    }),
+    removeFromLibrary: (targets, deleteFiles) => {
+      removed = [...removed, { targets: [...targets], deleteFiles }];
+      return { removedSeries: 0, removedBooks: targets.length, files: [] };
+    },
   },
 });
 
@@ -133,17 +175,83 @@ test.describe(
       ).toBeVisible();
     });
 
-    test("swaps the navigation bar for the docked Mark read and Mark unread", async ({
+    test("swaps the navigation bar for the docked Mark read, Mark unread, Bookmark and Delete", async ({
       page,
     }) => {
       await holdFirstCover(page);
 
       await expect(navigation(page)).toBeHidden();
       const actions = pickedActions(page).getByRole("button");
-      await expect(actions).toHaveCount(2);
-      await expect(actions.first()).toHaveAccessibleName("Mark read");
-      await expect(actions.last()).toHaveAccessibleName("Mark unread");
+      const names = ["Mark read", "Mark unread", "Bookmark", "Delete"];
+      await expect(actions).toHaveCount(names.length);
+      for (const [index, name] of names.entries()) {
+        await expect(actions.nth(index)).toHaveAccessibleName(name);
+      }
       await expect(page.locator("kbd")).toHaveCount(0);
+    });
+
+    test("asks before removing the picked covers' books, leaving their files by default, and ends picking", async ({
+      page,
+    }) => {
+      await holdFirstCover(page);
+      await pickBox(page, "Volume 2").click();
+
+      await pickedActions(page).getByRole("button", { name: "Delete" }).click();
+
+      const dialog = page.getByRole("alertdialog", {
+        name: "Remove from your library?",
+      });
+      await expect(dialog).toContainText("2 books leave your library.");
+      await dialog.getByRole("button", { name: "Remove" }).click();
+      await expect(dialog).toBeHidden();
+      expect(removed).toEqual([
+        {
+          targets: [
+            { kind: "book", id: shelf.idOf(0) },
+            { kind: "book", id: shelf.idOf(1) },
+          ],
+          deleteFiles: false,
+        },
+      ]);
+      await expect(
+        page.getByText("2 books removed from your library"),
+      ).toBeVisible();
+      await expect(contextualBar(page)).toHaveCount(0);
+    });
+
+    test("bookmarks the picked books from the docked toolbar and ends picking", async ({
+      page,
+    }) => {
+      await holdFirstCover(page);
+      await pickBox(page, "Volume 2").click();
+
+      await pickedActions(page)
+        .getByRole("button", { name: "Bookmark" })
+        .click();
+
+      await expect(contextualBar(page)).toHaveCount(0);
+      expect(bookmarked).toEqual([
+        { books: [shelf.idOf(0)], isBookmarked: true },
+        { books: [shelf.idOf(1)], isBookmarked: true },
+      ]);
+    });
+
+    test("takes the picked books' bookmarks off with Undo once every one is bookmarked", async ({
+      page,
+    }) => {
+      isFirstBookmarked = true;
+      await holdFirstCover(page);
+
+      await pickedActions(page)
+        .getByRole("button", { name: "Remove bookmark" })
+        .click();
+
+      await expect(contextualBar(page)).toHaveCount(0);
+      await expect.poll(() => cleared).toEqual([[shelf.idOf(0)]]);
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect
+        .poll(() => bookmarked)
+        .toEqual([{ books: [shelf.idOf(0)], isBookmarked: true }]);
     });
 
     test("frames the held cover in the accent, dimmed, with no check box on any cover", async ({

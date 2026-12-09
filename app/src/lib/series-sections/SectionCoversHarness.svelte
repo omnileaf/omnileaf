@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
 
+  import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
   import SectionCovers from "./SectionCovers.svelte";
@@ -11,11 +12,13 @@
     width,
     usesStandIns = false,
     selection,
+    onNotConnected,
   }: {
     tiles: readonly SectionTile[];
     width: number;
     usesStandIns?: boolean;
     selection?: Selection<PickKey> | undefined;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
   } = $props();
 </script>
 
@@ -32,5 +35,6 @@
         volume: String(volume),
       })}
     {selection}
+    {onNotConnected}
   />
 </div>

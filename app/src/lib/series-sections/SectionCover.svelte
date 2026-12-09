@@ -11,6 +11,7 @@
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
+  import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { bookWords, volumeWords } from "./book-number-words";
@@ -25,6 +26,7 @@
     marksPicks,
     isJustRead = false,
     isStandIn = false,
+    onNotConnected,
     order,
   }: {
     book: SeriesBook;
@@ -34,6 +36,7 @@
     marksPicks: boolean;
     isJustRead?: boolean;
     isStandIn?: boolean;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
     order: () => readonly PickKey[];
   } = $props();
 
@@ -47,6 +50,11 @@
   const isSelecting = $derived(selection?.isSelecting === true);
   const showsFinish = $derived(isJustRead && !isSelecting);
   const isPicked = $derived(selection?.has(book.id) === true);
+  const isAway = $derived(onNotConnected !== undefined);
+
+  function sayWhyAway(): void {
+    onNotConnected?.({ ...book, title: name });
+  }
 </script>
 
 <div data-pick-key={book.id} class={look.cell}>
@@ -57,12 +65,15 @@
     {selection}
     {order}
     data-book-link
+    onActivate={isAway ? sayWhyAway : undefined}
     class={[
       look.link,
       showsFinish && "bg-native-row-current text-native-on-row-current",
     ]}
   >
-    <span class={[look.cover, isPicked && look.pickedCover]}>
+    <span
+      class={[look.cover, isPicked && look.pickedCover, isAway && look.away]}
+    >
       <CoverImage {cover} {coverUrl} />
       {#if isSelecting}
         {#if marksPicks}
@@ -78,7 +89,13 @@
       <BookProgress {book} class="inline-full" />
     </span>
     <span class={[look.caption, showsFinish && "items-start p-xs"]}>
-      <span class={[look.title, showsFinish && "max-inline-full"]}>
+      <span
+        class={[
+          look.title,
+          showsFinish && "max-inline-full",
+          isAway && "text-muted",
+        ]}
+      >
         {name}
       </span>
       {#if showsFinish}
@@ -86,6 +103,9 @@
         <span class="text-native-tile-meta/native-tile-meta wrap-anywhere">
           {justReadWords(book.pageCount)}
         </span>
+      {:else if isAway}
+        <span class={look.meta}>{meta}</span>
+        <NotConnectedTag class={look.awayTag} />
       {:else}
         <span class={look.meta}>{meta}</span>
       {/if}
