@@ -23,6 +23,7 @@
     class: className,
     onChange,
     onCommit = () => undefined,
+    isDragged = false,
     onPointerDown,
     onFocusChange,
   }: {
@@ -37,6 +38,7 @@
     class?: string | undefined;
     onChange: (value: number) => void;
     onCommit?: (() => void) | undefined;
+    isDragged?: boolean | undefined;
     onPointerDown?: (() => void) | undefined;
     onFocusChange?: ((isFocused: boolean) => void) | undefined;
   } & (
@@ -59,6 +61,7 @@
   onValueCommit={onCommit}
   class={cn(look.root, className)}
   style={`--progress: ${String(progress)}`}
+  data-dragging={isDragged ? "" : undefined}
   onpointerdown={onPointerDown}
 >
   <div class={look.track}>

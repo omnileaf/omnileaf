@@ -27,6 +27,7 @@
   import ReaderIcon from "./ReaderIcon.svelte";
   import {
     type Spread,
+    spreadAt,
     spreadPosition,
     widestSpreadPosition,
   } from "./spreads.ts";
@@ -78,6 +79,13 @@
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
   const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
   let isDragged = $state(false);
+  let aimed = $state<number | undefined>();
+  const landing = $derived(aimed ?? shown);
+  const landingSpread = $derived(
+    aimed === undefined
+      ? spread
+      : (spreads[spreadAt(spreads, aimed)] ?? [aimed]),
+  );
   let isSliderFocused = $state(false);
   let isHovered = $state(false);
   let staysUp = $state(false);
@@ -140,7 +148,7 @@
     >
       <NearbyPages
         {pages}
-        {shown}
+        shown={landing}
         {isBlank}
         isReversed={direction === "rightToLeft"}
         isSliderHeld={isDragged}
@@ -150,7 +158,7 @@
   {:else if isPreviewing}
     <NearbyPages
       {pages}
-      {shown}
+      shown={landing}
       {isBlank}
       isReversed={direction === "rightToLeft"}
       isSliderHeld={isDragged}
@@ -202,7 +210,7 @@
           {widestPosition}
         </span>
         <span class="col-start-1 row-start-1" data-reader-count>
-          {spreadPosition(spread, count)}
+          {spreadPosition(landingSpread, count)}
         </span>
       </span>
       <PageSlider
@@ -210,6 +218,9 @@
         {count}
         {direction}
         {onSeek}
+        onAim={(index: number | undefined) => {
+          aimed = index;
+        }}
         onDrag={(dragged: boolean) => {
           isDragged = dragged;
           staysUp ||= dragged;

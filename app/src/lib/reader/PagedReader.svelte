@@ -322,6 +322,7 @@
         shownScreenHeight: () => number;
         place: () => StripPlace | undefined;
         scrubTo: (along: number) => void;
+        pageAlong: (along: number) => number;
       }
     | undefined = $state();
   let paged:
@@ -1954,6 +1955,8 @@
             onSeek={(index: number) => {
               turner.goTo(index);
             }}
+            pageAlong={(along: number) =>
+              strip?.pageAlong(along) ?? turner.shown}
             onSliderHeld={(isHeld: boolean) => {
               isSliderHeld = isHeld;
             }}

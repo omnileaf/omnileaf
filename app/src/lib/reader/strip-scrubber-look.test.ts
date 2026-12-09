@@ -257,3 +257,59 @@ test("does nothing when the press lands in the margin above or below the track",
 
   expect(onScrub).not.toHaveBeenCalled();
 });
+
+function pointerOnTrack(
+  target: EventTarget,
+  type: string,
+  share: number,
+): void {
+  const track = box("[data-scrubber-range]").x;
+  const scrubber = box("[data-scrubber]");
+  const height = scrubber.height - 2 * TRACK_INSET;
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: "touch",
+      clientX: track + TRACK_WIDTH / 2,
+      clientY: scrubber.top + TRACK_INSET + height * share,
+    }),
+  );
+}
+
+function countShown(): string {
+  return (
+    document.querySelector("[data-scrubber-count]")?.textContent.trim() ?? ""
+  );
+}
+
+test("keeps the strip where it is while the handle is held and counts the page under it", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+
+  pointerOnTrack(handle, "pointerdown", 0);
+  pointerOnTrack(document, "pointermove", 1);
+
+  expect(onScrub).not.toHaveBeenCalled();
+  await expect.poll(countShown).toBe("64 / 64");
+  expect(
+    page.getByRole("slider").element().getAttribute("aria-valuetext"),
+  ).toBe("Page 64 of 64");
+  pointerOnTrack(document, "pointerup", 1);
+  expect(onScrub.mock.calls).toEqual([[1]]);
+});
+
+test("leaves the strip where it was when the system cancels a held handle", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+  pointerOnTrack(handle, "pointerdown", 0);
+  pointerOnTrack(document, "pointermove", 1);
+
+  window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+
+  expect(onScrub).not.toHaveBeenCalled();
+  await expect.poll(countShown).toBe("41 / 64");
+});

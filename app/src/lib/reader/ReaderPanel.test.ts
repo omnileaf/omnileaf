@@ -1,0 +1,92 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+
+import "../../app.css";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import ReaderPanelHarness from "./ReaderPanelHarness.svelte";
+
+const SHOWN_PAGE = 5;
+const PAGE_COUNT = 12;
+const PLATFORMS = [
+  { platform: "android", viewport: { width: 400, height: 800 } },
+  { platform: "ios", viewport: { width: 390, height: 844 } },
+  { platform: "linux", viewport: { width: 1280, height: 800 } },
+] as const satisfies readonly {
+  platform: Platform;
+  viewport: { width: number; height: number };
+}[];
+
+function slider(): HTMLInputElement {
+  const input = page.getByRole("slider", { name: "Page" }).element();
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error("the panel drew no page slider");
+  }
+  return input;
+}
+
+function pointer(target: EventTarget, type: string, share: number): void {
+  const root = slider().closest("[data-slider-root]");
+  if (!(root instanceof HTMLElement)) {
+    throw new Error("the page slider drew no root");
+  }
+  const box = root.getBoundingClientRect();
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: "touch",
+      clientX: box.left + box.width * share,
+      clientY: box.top + box.height / 2,
+    }),
+  );
+}
+
+function count(): string {
+  return (
+    document.querySelector("[data-reader-count]")?.textContent.trim() ?? ""
+  );
+}
+
+function currentPreview(): string {
+  return (
+    page
+      .getByRole("list", { name: "Nearby pages" })
+      .element()
+      .querySelector('[aria-current="page"]')
+      ?.textContent.trim() ?? ""
+  );
+}
+
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+  document.body.replaceChildren();
+});
+
+for (const { platform, viewport } of PLATFORMS) {
+  test(`counts and previews the page the slider is held on, without opening it, on ${platform}`, async () => {
+    document.body.replaceChildren();
+    followCorePlatform(platform);
+    await page.viewport(viewport.width, viewport.height);
+    const onSeek = vi.fn();
+    await render(ReaderPanelHarness, { platform, controls: "dark", onSeek });
+
+    pointer(slider(), "pointerdown", 0.9);
+    pointer(document, "pointermove", 0.95);
+    await expect
+      .poll(count)
+      .not.toBe(`${String(SHOWN_PAGE)} / ${String(PAGE_COUNT)}`);
+    const aimed = Number(slider().value);
+
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(count()).toBe(`${String(aimed)} / ${String(PAGE_COUNT)}`);
+    await expect.poll(currentPreview).toBe(String(aimed));
+    pointer(document, "pointerup", 0.95);
+
+    expect(onSeek.mock.calls).toEqual([[aimed - 1]]);
+  });
+}

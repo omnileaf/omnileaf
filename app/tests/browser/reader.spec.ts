@@ -257,6 +257,39 @@ async function dragSliderTo(page: Page, across: number): Promise<void> {
   await page.mouse.move(track.x + track.width * across, y, { steps: 4 });
 }
 
+test("keeps the open page while the slider is dragged and opens the page it is let go on", async ({
+  page,
+}) => {
+  await openBook(page);
+
+  await dragSliderTo(page, 0.8);
+  const aimed = Number(await slider(page).inputValue());
+
+  expect(aimed).toBeGreaterThan(1);
+  await expect(shownPage(page, 1)).toBeVisible();
+  await expect(page.locator("[data-reader-count]")).toHaveText(
+    `${String(aimed)} / ${String(PAGE_COUNT)}`,
+  );
+  await page.mouse.up();
+  await expectOnPage(page, aimed);
+});
+
+test("stays on the open page when a drag along the slider ends where it began", async ({
+  page,
+}) => {
+  await openBook(page);
+  const track = await boxOf(slider(page));
+  const y = track.y + track.height / 2;
+  await page.mouse.move(track.x + DRAG_INSET_PX, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.8, y, { steps: 4 });
+
+  await page.mouse.move(track.x + DRAG_INSET_PX, y, { steps: 4 });
+  await page.mouse.up();
+
+  await expectOnPage(page, 1);
+});
+
 test("fills the previews from the first page while the slider is dragged to the start", async ({
   page,
 }) => {

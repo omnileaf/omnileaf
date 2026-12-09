@@ -3,6 +3,7 @@
 
   import { m } from "#lib/paraglide/messages.js";
 
+  import { spreadPosition } from "./spreads.ts";
   import { STRIP_SCRUBBER } from "./strip-scrubber-look.ts";
 
   type KeyHandler = (event: KeyboardEvent) => void;
@@ -17,6 +18,7 @@
     position,
     onScrub,
     onSeek,
+    pageAlong,
     onSliderHeld,
   }: {
     progress: number;
@@ -25,11 +27,47 @@
     position: string;
     onScrub: (along: number) => void;
     onSeek: (index: number) => void;
+    pageAlong: (along: number) => number;
     onSliderHeld: (isHeld: boolean) => void;
   } = $props();
 
-  function letGo(): void {
+  let isHeld = $state(false);
+  let aimed = $state<number | undefined>();
+  const along = $derived(aimed ?? progress);
+  const page = $derived(aimed === undefined ? shown : pageAlong(aimed));
+
+  function hold(): void {
+    isHeld = true;
+    onSliderHeld(true);
+  }
+
+  function scrubTo(value: number): void {
+    if (isHeld) {
+      aimed = value;
+    } else {
+      onScrub(value);
+    }
+  }
+
+  function release(scrubs: boolean): void {
+    if (!isHeld) {
+      return;
+    }
+    const target = aimed;
+    isHeld = false;
+    aimed = undefined;
     onSliderHeld(false);
+    if (scrubs && target !== undefined && target !== progress) {
+      onScrub(target);
+    }
+  }
+
+  function letGo(): void {
+    release(true);
+  }
+
+  function cancel(): void {
+    release(false);
   }
 
   function step(key: string): number | undefined {
@@ -71,7 +109,7 @@
   }
 </script>
 
-<svelte:window onpointerup={letGo} onpointercancel={letGo} />
+<svelte:window onpointerup={letGo} onpointercancel={cancel} />
 
 <div data-scrubber class={STRIP_SCRUBBER.root}>
   <Slider.Root
@@ -79,19 +117,17 @@
     min={0}
     max={RESOLUTION}
     step={1}
-    value={Math.round(progress * RESOLUTION)}
+    value={Math.round(along * RESOLUTION)}
     orientation="vertical"
     dir={VERTICAL_TOP_IS_START}
     thumbPositioning="exact"
     onValueChange={(value) => {
-      onScrub(value / RESOLUTION);
+      scrubTo(value / RESOLUTION);
     }}
     onValueCommit={letGo}
-    onpointerdown={() => {
-      onSliderHeld(true);
-    }}
+    onpointerdown={hold}
     class={STRIP_SCRUBBER.track}
-    style={`--progress: ${String(progress)}`}
+    style={`--progress: ${String(along)}`}
   >
     {#snippet child({ props: root }: { props: Record<string, unknown> })}
       <span {...withPageDirection(root)}>
@@ -111,8 +147,8 @@
               aria-label={m.reader_slider()}
               aria-valuemin={1}
               aria-valuemax={count}
-              aria-valuenow={shown + 1}
-              aria-valuetext={m.reader_slider_value({ page: shown + 1, count })}
+              aria-valuenow={page + 1}
+              aria-valuetext={m.reader_slider_value({ page: page + 1, count })}
               class={STRIP_SCRUBBER.handle}
               onkeydown={keyHandler(props)}
             ></span>
@@ -123,7 +159,7 @@
           data-scrubber-count
           class={STRIP_SCRUBBER.count}
         >
-          {position}
+          {aimed === undefined ? position : spreadPosition([page], count)}
         </span>
       </span>
     {/snippet}

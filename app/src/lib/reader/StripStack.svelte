@@ -134,6 +134,16 @@
     }
   }
 
+  export function pageAlong(along: number): number {
+    if (scroller === null) {
+      return shown;
+    }
+    const range = scroller.scrollHeight - scroller.clientHeight;
+    return along >= 1
+      ? pageElements.length - 1
+      : pageAt(along * range + scroller.clientHeight / 2);
+  }
+
   function dragTo(event: PointerEvent): void {
     if (track === null) {
       return;

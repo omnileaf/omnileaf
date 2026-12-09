@@ -239,7 +239,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
     expectRequestsBounded(traffic, before);
   });
 
-  test("shows the page the thumb rests on while the slider is still held", async ({
+  test("keeps the open page while the slider is held, previews where the thumb rests and opens it on letting go", async ({
     page,
   }) => {
     const traffic = await openLongBook(page);
@@ -255,11 +255,13 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
     });
 
     const resting = Number(await slider(page).inputValue());
-    await expectPageShown(page, resting);
     await expect
       .poll(() => traffic.thumbnails.asked.includes(resting - 1))
       .toBe(true);
+    await expect(pageImage(page, 1)).toBeVisible();
+    expect(traffic.pages.asked).not.toContain(resting - 1);
     await page.mouse.up();
+    await expectPageShown(page, resting);
   });
 
   test("asks only for the previews shown at this width where the thumb rests", async ({

@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
@@ -44,4 +45,120 @@ test("leaves the moves of a touch beside the page slider alone", async () => {
   await render(PageSliderHarness, { platform: "android" });
 
   expect(touchMoveOn(document.body).defaultPrevented).toBe(false);
+});
+
+const SHOWN_PAGE = 4;
+const PAGE_COUNT = 30;
+
+async function openSlider(): Promise<{
+  onSeek: ReturnType<typeof vi.fn>;
+  onAim: ReturnType<typeof vi.fn>;
+}> {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+  const onSeek = vi.fn();
+  const onAim = vi.fn();
+  await render(PageSliderHarness, { platform: "android", onSeek, onAim });
+  return { onSeek, onAim };
+}
+
+function pointAlong(share: number): { clientX: number; clientY: number } {
+  const root = rangeInput().closest("[data-slider-root]");
+  if (!(root instanceof HTMLElement)) {
+    throw new Error("the page slider drew no root");
+  }
+  const box = root.getBoundingClientRect();
+  return {
+    clientX: box.left + box.width * share,
+    clientY: box.top + box.height / 2,
+  };
+}
+
+function pointer(target: EventTarget, type: string, share: number): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: "touch",
+      ...pointAlong(share),
+    }),
+  );
+}
+
+function pressAt(share: number): void {
+  pointer(rangeInput(), "pointerdown", share);
+}
+
+function moveTo(share: number): void {
+  pointer(document, "pointermove", share);
+}
+
+function letGoAt(share: number): void {
+  pointer(document, "pointerup", share);
+}
+
+function pageAimedAt(): number {
+  return Number(rangeInput().getAttribute("aria-valuetext")?.match(/\d+/)?.[0]);
+}
+
+test("keeps the open page while the slider is dragged and opens the page it is let go on", async () => {
+  const { onSeek, onAim } = await openSlider();
+
+  pressAt(0.1);
+  moveTo(0.5);
+  moveTo(0.9);
+  await expect.poll(pageAimedAt).toBeGreaterThan(SHOWN_PAGE);
+  const aimed = pageAimedAt();
+
+  expect(onSeek).not.toHaveBeenCalled();
+  expect(onAim).toHaveBeenLastCalledWith(aimed - 1);
+  letGoAt(0.9);
+
+  expect(onSeek.mock.calls).toEqual([[aimed - 1]]);
+  expect(onAim).toHaveBeenLastCalledWith(undefined);
+});
+
+test("opens the page tapped on the track", async () => {
+  const { onSeek } = await openSlider();
+
+  pressAt(0.5);
+  letGoAt(0.5);
+
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek.mock.calls[0]?.[0]).toBeGreaterThan(SHOWN_PAGE);
+});
+
+test("opens nothing when a drag ends on the page it began on", async () => {
+  const { onSeek } = await openSlider();
+  const start = (SHOWN_PAGE - 1) / (PAGE_COUNT - 1);
+  pressAt(start);
+  moveTo(0.8);
+
+  moveTo(start);
+  letGoAt(start);
+
+  expect(onSeek).not.toHaveBeenCalled();
+  await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+});
+
+test("returns to the open page when the system cancels the drag", async () => {
+  const { onSeek, onAim } = await openSlider();
+  pressAt(0.1);
+  moveTo(0.8);
+
+  window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+
+  expect(onSeek).not.toHaveBeenCalled();
+  expect(onAim).toHaveBeenLastCalledWith(undefined);
+  await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+});
+
+test("still turns one page at a time from the keyboard", async () => {
+  const { onSeek } = await openSlider();
+  rangeInput().focus();
+
+  await userEvent.keyboard("{ArrowRight}");
+
+  expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
 });

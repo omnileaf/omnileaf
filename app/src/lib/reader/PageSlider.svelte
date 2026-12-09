@@ -19,6 +19,7 @@
     count,
     direction,
     onSeek,
+    onAim = () => undefined,
     onDrag,
     onFocusChange,
   }: {
@@ -26,16 +27,52 @@
     count: number;
     direction: ReadingDirection;
     onSeek: (index: number) => void;
+    onAim?: ((index: number | undefined) => void) | undefined;
     onDrag: (isDragged: boolean) => void;
     onFocusChange: (isFocused: boolean) => void;
   } = $props();
 
-  function letGo(): void {
-    onDrag(false);
+  let isHeld = $state(false);
+  let aimed = $state<number | undefined>();
+  const page = $derived(aimed ?? shown + 1);
+
+  function hold(): void {
+    isHeld = true;
+    onDrag(true);
   }
 
-  function seekTo(page: number): void {
-    onSeek(page - 1);
+  function aimAt(target: number | undefined): void {
+    aimed = target;
+    onAim(target === undefined ? undefined : target - 1);
+  }
+
+  function release(opens: boolean): void {
+    if (!isHeld) {
+      return;
+    }
+    const target = aimed;
+    isHeld = false;
+    aimAt(undefined);
+    onDrag(false);
+    if (opens && target !== undefined && target !== shown + 1) {
+      onSeek(target - 1);
+    }
+  }
+
+  function letGo(): void {
+    release(true);
+  }
+
+  function cancel(): void {
+    release(false);
+  }
+
+  function seekTo(target: number): void {
+    if (isHeld) {
+      aimAt(target);
+    } else {
+      onSeek(target - 1);
+    }
   }
 
   function consumeTouchMove(event: TouchEvent): void {
@@ -52,7 +89,7 @@
   const look = $derived(pageSliderLook(chrome.platform, chrome.width));
 </script>
 
-<svelte:window onpointerup={letGo} onpointercancel={letGo} />
+<svelte:window onpointerup={letGo} onpointercancel={cancel} />
 
 <div
   dir={DIR_ATTRIBUTES[direction]}
@@ -61,19 +98,18 @@
 >
   <ProgressSlider
     {look}
-    value={shown + 1}
+    value={page}
     min={1}
     max={count}
     step={1}
     dir={DIR_ATTRIBUTES[direction]}
     label={m.reader_slider()}
-    valueText={m.reader_slider_value({ page: shown + 1, count })}
+    valueText={m.reader_slider_value({ page, count })}
     inputClass="block-full android:block-touch-target desktop:expanded:block-pointer-minimum"
     onChange={seekTo}
     onCommit={letGo}
-    onPointerDown={() => {
-      onDrag(true);
-    }}
+    isDragged={isHeld}
+    onPointerDown={hold}
     {onFocusChange}
   />
 </div>

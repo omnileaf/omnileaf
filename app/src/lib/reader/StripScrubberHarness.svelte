@@ -13,6 +13,12 @@
     onSeek?: (index: number) => void;
   } = $props();
 
+  const LAST_PAGE = 63;
+
+  function pageAlong(along: number): number {
+    return Math.round(along * LAST_PAGE);
+  }
+
   function nothing(): void {}
 </script>
 
@@ -24,6 +30,7 @@
     position="41 / 64"
     {onScrub}
     {onSeek}
+    {pageAlong}
     onSliderHeld={nothing}
   />
 </main>
