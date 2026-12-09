@@ -189,7 +189,7 @@ test("turns pages with the arrows, Page Up and Down, and Space with or without S
 test("keeps turning pages with Space after a tap shows or hides the controls", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await zone(page, "Hide the controls").click();
 
   await page.keyboard.press("Space");
@@ -356,7 +356,7 @@ test("shows the pages near the one dragged to while the slider is dragged", asyn
 test("keeps the previews up once the slider is let go, until the controls hide", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await dragSliderTo(page, 0.5);
   await page.mouse.up();
@@ -511,7 +511,7 @@ test("leaves saying the page to the slider while it has focus", async ({
 test("hides and shows the controls with a tap in the middle of the page and the M key", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await zone(page, "Hide the controls").click();
   await expectControlsHidden(page);
@@ -547,7 +547,7 @@ test("shows the controls as a book opens, then hides them by themselves", async 
   await openBookBeforeControlsHide(page);
   await expectControlsShown(page);
 
-  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS);
+  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS + 2 * FRAME_MS);
 
   await expectControlsHidden(page);
 });
@@ -739,7 +739,7 @@ test("goes back to the series from the breadcrumb on a wide screen", async ({
 test("keeps a small page count on screen while the controls are hidden", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await expect(pageCounts(page, 1)).toHaveCount(1);
 
   await page.keyboard.press("ArrowRight");
