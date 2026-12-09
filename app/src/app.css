@@ -2259,6 +2259,14 @@
   );
 }
 
+@utility mbs-medium-title-slack {
+  margin-block-start: max(
+    0px,
+    var(--spacing-xs) - var(--text-native-large-title) *
+      var(--leading-native-large-title) * (1 - 1 / var(--text-scale))
+  );
+}
+
 @utility reader-slider-handle {
   --handle-width: var(--spacing-native-slider-thumb);
   inset-inline-start: var(--handle);

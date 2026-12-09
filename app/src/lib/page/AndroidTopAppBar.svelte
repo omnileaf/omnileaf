@@ -102,7 +102,7 @@
     class={[
       "wrap-anywhere",
       NATIVE_TOP_BAR.largeTitle,
-      isPhone(platform, width.current) && "mbs-xs",
+      isPhone(platform, width.current) && "mbs-medium-title-slack",
       subtitle === undefined && "pbe-md",
     ]}
   >

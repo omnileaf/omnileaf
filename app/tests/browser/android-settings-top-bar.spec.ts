@@ -116,6 +116,24 @@ test.describe(
       });
     }
 
+    test("rests the large title right under the top app bar at the largest text size, where it fills the medium bar's title row", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.localStorage.setItem("omnileaf.textSize", "largest");
+      });
+      await openUnderStatusBar(page, "/settings/accessibility");
+      const title = page.getByRole("heading", {
+        level: 1,
+        name: "Accessibility",
+      });
+
+      const heading = await boxOf(title);
+
+      await expect(title).toHaveCSS("line-height", "41.6px");
+      expect(heading.y).toBe(STATUS_BAR + TOP_APP_BAR);
+    });
+
     test("keeps the way back in the bar while a page scrolls", async ({
       page,
     }) => {
