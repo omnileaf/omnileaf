@@ -78,9 +78,7 @@ async function replyGaps(page: Page, isOutlined: boolean): Promise<ReplyGaps> {
     page.getByRole("region", { name: "What’s included" }),
   );
   const textbox = page.getByRole("textbox", { name: REPLY_EMAIL });
-  const field = await boxOf(
-    isOutlined ? textbox.locator("xpath=..") : textbox,
-  );
+  const field = await boxOf(isOutlined ? textbox.locator("xpath=..") : textbox);
   const hint = await boxOf(page.getByText(/^Used only to answer you/));
   const send = await boxOf(
     page.getByRole("button", { name: "Send to Omnileaf" }),

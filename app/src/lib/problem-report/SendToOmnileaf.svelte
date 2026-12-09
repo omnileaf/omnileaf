@@ -110,10 +110,7 @@
     </Button>
     <p
       id={noteId}
-      class={[
-        "text-small text-muted",
-        phone.isOn ? "mbs-sm pbe-sm" : "mbs-md",
-      ]}
+      class={["text-small text-muted", phone.isOn ? "mbs-sm pbe-sm" : "mbs-md"]}
     >
       {m.report_send_note()}
     </p>
