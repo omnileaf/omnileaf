@@ -1,5 +1,6 @@
 import { Compass } from "@lucide/svelte";
 import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -108,3 +109,32 @@ for (const theme of ["light", "dark"] as const) {
     expect(inkOnThePage(body)).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+const NO_MATCH = "Nothing in History matches “harbor”";
+
+async function titleLineWidthsOn(platform: Platform): Promise<number[]> {
+  await page.viewport(390, 844);
+  followCorePlatform(platform);
+  const screen = await render(EmptyState, {
+    icon: Compass,
+    title: NO_MATCH,
+    body: "History searches series and book titles.",
+  });
+  const title = screen.getByRole("heading", { level: 2 }).element();
+  const words = document.createRange();
+  words.selectNodeContents(title);
+  return [...words.getClientRects()].map((line) => line.width);
+}
+
+test("fills an Android phone's empty title line before wrapping, as the boards do", async () => {
+  const [first = 0, second = 0] = await titleLineWidthsOn("android");
+
+  expect(first).toBeGreaterThan(second * 2);
+});
+
+test("keeps an iPhone's empty title lines balanced", async () => {
+  await titleLineWidthsOn("ios");
+  const title = page.getByRole("heading", { level: 2 }).element();
+
+  expect(getComputedStyle(title).textWrapStyle).toBe("balance");
+});

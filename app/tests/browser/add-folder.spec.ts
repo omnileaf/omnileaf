@@ -200,6 +200,27 @@ test.describe("once a folder brings the library its first books", () => {
       page.getByRole("heading", { level: 1, name: "Library" }),
     ).toBeFocused();
   });
+
+  test.describe("on an Android phone", { tag: "@native" }, () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's count line");
+    });
+
+    test("counts the series it brings under the library's title", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await addFolderIn(page, EMPTY_LIBRARY).click();
+      await expect(scanToast(page, "Added")).toBeVisible();
+
+      await emitFakeEvent(page, LIBRARY_CHANGED);
+
+      await expect(
+        page.getByRole("paragraph").filter({ hasText: /^3 series$/ }),
+      ).toBeVisible();
+      await expect(page.getByText("No series")).toHaveCount(0);
+    });
+  });
 });
 
 test.describe("while the folder is being scanned", () => {

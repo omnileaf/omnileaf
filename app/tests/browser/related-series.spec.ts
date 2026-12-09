@@ -122,7 +122,7 @@ test.describe("a series with an 18+ series like it, while 18+ covers are blurred
 
   function showCover(page: Page): Locator {
     return section(page).getByRole("button", {
-      name: `Show the cover of ${ADULT_TITLE}`,
+      name: `Show the 18+ cover of ${ADULT_TITLE}`,
     });
   }
 
@@ -305,7 +305,7 @@ test.describe(
       test.skip(platform !== "android", "Android phones' series page");
       await openSeries(page);
       const veiled = section(page).getByRole("button", {
-        name: `Show the cover of ${ADULT_TITLE}`,
+        name: `Show the 18+ cover of ${ADULT_TITLE}`,
       });
       const back = page.getByRole("link", { name: "Back to the library" });
       await page.getByRole("main").evaluate((main, room) => {

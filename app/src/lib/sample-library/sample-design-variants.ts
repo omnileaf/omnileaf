@@ -1,6 +1,7 @@
 import type { SampleContent } from "./sample-content.ts";
 import { DESIGN_CONTENT } from "./sample-design-content.ts";
 import {
+  LONG_CHAPTER_TITLES,
   LONG_TITLE,
   NOT_STARTED,
   READ,
@@ -10,6 +11,7 @@ import {
   type SampleReading,
   type SampleSeries,
   book,
+  sampleLibrary,
   series,
   volumes,
 } from "./sample-library.ts";
@@ -27,6 +29,8 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-webtoon",
   "designs-long-text",
   "designs-edit-details",
+  "designs-not-connected",
+  "designs-long-title-library",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -153,6 +157,7 @@ const seriesFourInTabs =
 
 const CHAPTERS_OF_SERIES_11 = 200;
 const CURRENT_CHAPTER_OF_SERIES_11 = 148;
+const BOOKMARKED_OF_SERIES_11 = 146;
 
 function twoHundredChapters(): SampleBook[] {
   return Array.from({ length: CHAPTERS_OF_SERIES_11 }, (_, index) => {
@@ -169,7 +174,17 @@ function twoHundredChapters(): SampleBook[] {
         : number === CURRENT_CHAPTER_OF_SERIES_11
           ? 24
           : 26;
-    return book(`Chapter ${String(number)}`, pages, reading);
+    const name = LONG_CHAPTER_TITLES[number];
+    return {
+      ...book(
+        name === undefined
+          ? `Chapter ${String(number)}`
+          : `Chapter ${String(number)} · ${name}`,
+        pages,
+        reading,
+      ),
+      isBookmarked: number === BOOKMARKED_OF_SERIES_11,
+    };
   });
 }
 
@@ -218,7 +233,7 @@ const longTitle: ShelfRewrite = (shelf) => {
       ],
       summary:
         "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
-      tags: ["Seinen"],
+      tags: ["Slice of life", "Sea", "Letters"],
     },
   );
   const seven = pick(7);
@@ -268,6 +283,8 @@ const CATEGORY_SIZES = {
   comics: 41,
   "plan-to-read": 12,
 } as const;
+const JAPANESE_FILLERS = 21;
+const OTHER_LANGUAGES = ["en", "fr", "de"] as const;
 const EXTRA_TAGS: readonly (readonly [string, number])[] = [
   ["Slice of life", 10],
   ["Seinen", 5],
@@ -324,8 +341,8 @@ function fillersFor(): Fillers {
   }
   uncategorised.push(...rest);
   return {
-    series: numbers.map((number) =>
-      series(
+    series: numbers.map((number, index) => ({
+      ...series(
         number,
         `Sample Series ${String(number)}`,
         (((number - 1) % 5) + 1) as SampleSeries["art"],
@@ -335,7 +352,13 @@ function fillersFor(): Fillers {
           format: byCategory.comics.includes(number) ? "Comic" : "Manga",
         },
       ),
-    ),
+      language:
+        index < JAPANESE_FILLERS
+          ? "ja"
+          : (OTHER_LANGUAGES[
+              (index - JAPANESE_FILLERS) % OTHER_LANGUAGES.length
+            ] ?? null),
+    })),
     byCategory,
     uncategorised,
   };
@@ -471,6 +494,21 @@ function longReport(): string[] {
   );
 }
 
+const NOT_CONNECTED_SERIES = new Set([2, 4]);
+
+const LONG_TITLED_ART = 4;
+
+const longTitleInLibrary: ShelfRewrite = (shelf, sixthVolume) => {
+  const asTiled = sampleLibrary(sixthVolume).find(
+    ({ number }) => number === LONG_TITLED_SERIES,
+  );
+  return longTitle(shelf, sixthVolume).map((one) =>
+    one.number === LONG_TITLED_SERIES && asTiled !== undefined
+      ? { ...one, art: LONG_TITLED_ART, books: asTiled.books }
+      : one,
+  );
+};
+
 const FILE_SUMMARY =
   "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.";
 const FILE_PEOPLE: readonly SampleCreator[] = [
@@ -536,6 +574,13 @@ export const DESIGN_VARIANTS = {
       },
     },
   ),
+  "designs-long-title-library": derived(longTitleInLibrary, {
+    adultSeries: new Set([7]),
+    adultTreatment: "hide",
+  }),
+  "designs-not-connected": derived((shelf) => shelf, {
+    missingFolderSeries: NOT_CONNECTED_SERIES,
+  }),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent

@@ -42,7 +42,20 @@ afterEach(() => {
 test("draws Android's empty series as an outlined card on the page colour", async () => {
   const card = await cardOn("android");
 
-  expect([card.backgroundColor, card.borderTopWidth]).toEqual([CLEAR, "1px"]);
+  expect(card.backgroundColor).toBe(CLEAR);
+  expect(card.boxShadow).toMatch(/0px 0px 0px 1px inset/);
+});
+
+test("lets an Android phone's empty series fill its card edge to edge, the outline drawn inside", async () => {
+  await cardOn("android");
+  const card = document.body.firstElementChild?.firstElementChild;
+  const empty = page
+    .getByRole("region", { name: "No books in this series" })
+    .element();
+
+  expect(empty.getBoundingClientRect().width).toBe(
+    card?.getBoundingClientRect().width,
+  );
 });
 
 test("keeps the filled card on an iPhone", async () => {
@@ -81,3 +94,32 @@ test("draws an Android phone's empty series with the folder glyph and muted 20px
     rescanIcon: 20,
   });
 });
+
+test("pads an Android phone's empty series 40px above its glyph, its title 104px down the card", async () => {
+  const card = await cardOn("android");
+  const box = document.body.firstElementChild?.firstElementChild;
+  const top = box?.getBoundingClientRect().top ?? 0;
+  const glyph = document.querySelector("[data-icon]");
+  const title = page
+    .getByRole("heading", { name: "No books in this series" })
+    .element();
+
+  expect({
+    padding: [card.paddingTop, card.paddingBottom],
+    glyph: (glyph?.getBoundingClientRect().top ?? 0) - top,
+    title: title.getBoundingClientRect().top - top,
+  }).toEqual({ padding: ["40px", "40px"], glyph: 40, title: 104 });
+});
+
+for (const [name, platform, viewport] of [
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+] as const) {
+  test(`keeps 32px above and below the empty series on ${name}`, async () => {
+    await page.viewport(viewport.width, viewport.height);
+
+    const card = await cardOn(platform);
+
+    expect([card.paddingTop, card.paddingBottom]).toEqual(["32px", "32px"]);
+  });
+}

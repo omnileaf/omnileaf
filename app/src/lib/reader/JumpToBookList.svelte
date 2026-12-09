@@ -369,7 +369,7 @@
                   {/if}
                   {bookSummary(book)}
                 </ItemDescription>
-                <BookProgress {book} />
+                <BookProgress {book} isSaidNearby />
               </a>
             {/snippet}
           </Item>

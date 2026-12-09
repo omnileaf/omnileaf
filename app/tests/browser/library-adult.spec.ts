@@ -41,7 +41,7 @@ function seriesList(page: Page): Locator {
 
 function showCover(page: Page): Locator {
   return seriesList(page).getByRole("button", {
-    name: `Show the cover of ${ADULT_TITLE}`,
+    name: `Show the 18+ cover of ${ADULT_TITLE}`,
   });
 }
 

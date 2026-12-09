@@ -109,7 +109,7 @@ async function expectTrackAcrossTheColumn(
   const column = await boxOf(
     row.getByText(seriesTitle(FIRST_BOOK), { exact: true }).locator(".."),
   );
-  const track = await boxOf(row.getByRole("progressbar"));
+  const track = await boxOf(row.locator("[role='progressbar']"));
 
   expect(track.x).toBe(column.x);
   expect(track.width).toBe(column.width);
@@ -183,6 +183,25 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+
+  test("names each entry as continuing the book, saying the page once", async ({
+    page,
+  }) => {
+    await openHistory(page);
+
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("link", { name: new RegExp(seriesTitle(FIRST_BOOK)) }),
+    ).toHaveAccessibleName(
+      new RegExp(
+        `^Continue ${seriesTitle(FIRST_BOOK)}, Volume 4 · page 14 of 192 · 9:40\\sPM$`,
+      ),
+    );
+    const row = page.getByRole("main").getByRole("listitem").first();
+    await expect(row.locator("[role='progressbar']")).toHaveCount(1);
+    await expect(row.getByRole("progressbar")).toHaveCount(0);
+  });
 
   test("sets the day headings in medium-weight muted text with no reading time", async ({
     page,
@@ -307,7 +326,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
   }) => {
     await openHistory(page);
     const row = page.getByRole("main").getByRole("listitem").first();
-    const track = await boxOf(row.getByRole("progressbar"));
+    const track = await boxOf(row.locator("[role='progressbar']"));
     const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
 
     expect(track.height).toBe(TRACK_THICKNESS);
@@ -320,7 +339,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     await openHistory(page);
     const tracks = await page
       .getByRole("main")
-      .getByRole("progressbar")
+      .locator("[role='progressbar']")
       .evaluateAll((bars) =>
         bars.map((bar) => Math.round(bar.getBoundingClientRect().right)),
       );
@@ -362,7 +381,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const name = await boxOf(
       row.getByText("Sample Series 04", { exact: true }),
     );
-    const bar = await boxOf(row.getByRole("progressbar"));
+    const bar = await boxOf(row.locator("[role='progressbar']"));
     const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
     const centreOf = (box: { y: number; height: number }) =>
       box.y + box.height / 2;
@@ -383,7 +402,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const title = row.getByText(seriesTitle(FIRST_BOOK), { exact: true });
     const name = await boxOf(title);
     const line = await boxOf(title.locator("xpath=following-sibling::*[1]"));
-    const track = await boxOf(row.getByRole("progressbar"));
+    const track = await boxOf(row.locator("[role='progressbar']"));
 
     expect([
       Math.round(name.x - (cover.x + cover.width)),
@@ -400,7 +419,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
       .getByRole("main")
       .getByRole("listitem")
       .first()
-      .getByRole("progressbar");
+      .locator("[role='progressbar']");
     const trackBox = await boxOf(track);
     const parts = track.locator("> div");
     const fill = await boxOf(parts.first());
@@ -425,7 +444,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
       .filter({ hasText: "Sample Series 05" });
 
     await expect(finished).toBeVisible();
-    await expect(finished.getByRole("progressbar")).toHaveCount(0);
+    await expect(finished.locator("[role='progressbar']")).toHaveCount(0);
   });
 
   test("opens the search in place of the title, in the same bar, with nothing behind the field", async ({
@@ -529,13 +548,13 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
   }) => {
     await openHistory(page, TABLET);
     const rows = page.getByRole("main").getByRole("listitem");
-    const track = rows.first().getByRole("progressbar");
+    const track = rows.first().locator("[role='progressbar']");
 
     const finished = rows.filter({ hasText: seriesTitle(FINISHED_BOOK) });
 
     await expect(track.locator("> div")).toHaveCount(1);
     await expect(finished).toBeVisible();
-    await expect(finished.getByRole("progressbar")).toHaveCount(0);
+    await expect(finished.locator("[role='progressbar']")).toHaveCount(0);
   });
 
   test("spans the progress track across the text column", async ({ page }) => {
@@ -547,7 +566,7 @@ test.describe("History on an Android tablet", { tag: "@native" }, () => {
   }) => {
     await openHistory(page, TABLET);
     const row = page.getByRole("main").getByRole("listitem").first();
-    const track = await boxOf(row.getByRole("progressbar"));
+    const track = await boxOf(row.locator("[role='progressbar']"));
     const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
 
     expect(track.height).toBe(TRACK_THICKNESS);

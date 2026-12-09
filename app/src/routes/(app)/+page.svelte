@@ -220,7 +220,7 @@
   const TRY_AGAIN_ICON_SIZE = 16;
   const ANDROID_TRY_AGAIN_ICON_SIZE = 20;
   const LIBRARY_EMPTY_STATE =
-    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:text-wrap android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
+    "android:max-medium:-mbe-xl android:max-medium:px-sm android:max-medium:*:data-[slot=empty-description]:max-inline-empty-phone";
   const FILTER_PANEL_ID = "library-filter";
   const ALL_TAB: LibraryTabId = { kind: "all" };
   const BESIDE_PHONE_TABS = 1;
@@ -1231,10 +1231,17 @@
     selection.end();
     noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
+    recountSeries();
+    pages.refreshBeside();
+  }
+
+  /** A count left unread while it is not shown is dropped, so it is read afresh once it is. */
+  function recountSeries(): void {
     if (countsSeries) {
       void seriesCount.refresh();
+    } else {
+      seriesCount.clear();
     }
-    pages.refreshBeside();
   }
 
   async function markRead(series: SeriesId[]): Promise<void> {
@@ -1377,9 +1384,7 @@
         return;
       }
       void library.load();
-      if (countsSeries) {
-        void seriesCount.refresh();
-      }
+      recountSeries();
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);
