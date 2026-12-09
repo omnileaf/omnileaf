@@ -28,6 +28,7 @@ export interface JumpListLook {
   readonly hasKitIcons: boolean;
   readonly detailIcon: string;
   readonly detail: string;
+  readonly progress: string;
 }
 
 export type CrowdedShow = "menu" | "own-row";
@@ -63,6 +64,7 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   detailIcon: "shrink-0",
   detail:
     "flex items-center gap-xs text-small text-muted expanded:text-caption",
+  progress: "",
 };
 
 const PHONE_LOOK: JumpListLook = {
@@ -87,6 +89,7 @@ const PHONE_LOOK: JumpListLook = {
   hasKitIcons: false,
   detailIcon: "shrink-0",
   detail: "flex items-center gap-xs",
+  progress: "",
 };
 
 const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
@@ -121,6 +124,7 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
       "bg-native-button-primary px-sm py-none text-native-tab leading-native-tab font-native-tab tracking-native-tab text-native-on-button-primary block-xl",
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
+    progress: "mbs-icon-gap inline-reader-jump-progress",
     sort: "plain",
     sortTone: "text-muted",
     sheetList: "flex flex-1 flex-col pbs-sm min-block-none",

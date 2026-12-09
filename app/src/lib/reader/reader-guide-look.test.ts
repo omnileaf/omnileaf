@@ -177,6 +177,29 @@ test("sets an Android phone's guide words 16px inside the card on both sides", a
   expect([words.left - box.left, box.right - words.right]).toEqual([16, 16]);
 });
 
+function titleToWordsGap(): number {
+  const titleLine = page
+    .getByText("Tap zones: L shape")
+    .element().parentElement;
+  const words = page.getByText(/^Left and top go back/).element();
+  if (titleLine === null) {
+    throw new Error("the guide's title has no line of its own");
+  }
+  return (
+    words.getBoundingClientRect().top - titleLine.getBoundingClientRect().bottom
+  );
+}
+
+test.each<[Platform, number]>([
+  ["android", 8],
+  ["ios", 6],
+  ["linux", 6],
+])("leaves %s's guide words %ipx under the title", async (platform, gap) => {
+  await openGuide(platform, "lShape");
+
+  expect(titleToWordsGap()).toBeCloseTo(gap, 0);
+});
+
 test("sets an Android phone's guide title as title medium, tracked 0.15px", async () => {
   await openGuide("android", "lShape");
   const style = getComputedStyle(

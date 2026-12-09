@@ -120,8 +120,9 @@
   <DropdownMenu.Trigger
     class={cn(
       look.button,
-      reading.direction === "rightToLeft" && look.lit,
-      isOpen && popup.isLitWhileOpen && look.open,
+      reading.direction === "rightToLeft"
+        ? look.lit
+        : isOpen && popup.isPressedWhileOpen && look.open,
     )}
   >
     <QuickSettingIcon
@@ -156,7 +157,7 @@
     collisionPadding={popup.screenEdgeGap}
     class={popup.menu}
   >
-    <p class="px-sm py-icon-gap text-caption font-medium text-muted">
+    <p class={popup.menuHeading}>
       {m.reader_direction()}
     </p>
     <DropdownMenu.RadioGroup value={reading.choice} onValueChange={choose}>
@@ -170,8 +171,8 @@
         </DropdownMenuRadioItem>
       {/each}
     </DropdownMenu.RadioGroup>
-    <DropdownMenu.Separator class="-mx-xs my-xs border-bs border-border" />
-    <p class="px-sm py-icon-gap text-caption text-muted max-inline-reader-note">
+    <DropdownMenu.Separator class={popup.menuRule} />
+    <p class={popup.menuNote}>
       {reading.isDetected
         ? m.reader_direction_found({ series: seriesTitle })
         : m.reader_direction_remembered({ series: seriesTitle })}

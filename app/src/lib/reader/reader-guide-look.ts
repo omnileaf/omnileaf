@@ -22,6 +22,7 @@ export interface ReaderGuideLook {
   readonly controlsEdgeZone: string;
   readonly hasBadge: boolean;
   readonly card: string;
+  readonly header: string;
   readonly title: string;
   readonly body: string;
   readonly doneButton: DoneButton;
@@ -46,6 +47,7 @@ const TODAYS_LOOK: ReaderGuideLook = {
   edgeZone: TODAYS_EDGE_ZONE,
   hasBadge: true,
   card: "inset-be-reader-guide gap-lg",
+  header: "px-lg",
   title: "text-group-title",
   body: "text-body expanded:text-small",
   doneButton: { look: "primary" },
@@ -73,6 +75,7 @@ const ANDROID_PHONE_LOOK: ReaderGuideLook = {
   controlsEdgeZone: `${EDGE_LABEL} flex-1 ${CONTROLS_TINT}`,
   hasBadge: false,
   card: "inset-be-native-reader-guide-card-end gap-sm border-0",
+  header: "gap-sm px-lg",
   title:
     "text-native-group-heading/native-group-heading font-native-group-heading tracking-native-group-heading",
   body: ROW_SUBTITLE_TYPE,

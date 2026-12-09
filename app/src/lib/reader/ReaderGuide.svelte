@@ -184,7 +184,7 @@
     look.card,
   ]}
 >
-  <CardHeader class="px-lg">
+  <CardHeader class={look.header}>
     <div class="flex items-center gap-sm">
       {#if look.hasBadge}
         <span

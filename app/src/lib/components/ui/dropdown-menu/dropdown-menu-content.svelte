@@ -6,12 +6,14 @@
 
   import { cn } from "#lib/components/cn.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
 
   const OPENER_GAP_PX = 8;
   const SCREEN_EDGE_GAP_PX = 8;
+  const ANDROID_PHONE_SCREEN_EDGE_GAP_PX = 12;
 
   let {
     ref = $bindable(null),
@@ -19,7 +21,14 @@
     class: className,
     ...restProps
   }: DropdownMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
-  const look = menuLook(currentPlatform());
+  const platform = currentPlatform();
+  const look = menuLook(platform);
+  const width = new WindowWidth();
+  const screenEdgeGap = $derived(
+    phoneOf(platform, width.current) === "android"
+      ? ANDROID_PHONE_SCREEN_EDGE_GAP_PX
+      : SCREEN_EDGE_GAP_PX,
+  );
 </script>
 
 <DropdownMenuPrimitive.Portal {to}>
@@ -27,7 +36,7 @@
     bind:ref
     {@attach closesOnBack}
     sideOffset={OPENER_GAP_PX}
-    collisionPadding={SCREEN_EDGE_GAP_PX}
+    collisionPadding={screenEdgeGap}
     class={cn(
       "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:medium:px-none android:medium:py-sm",
       look.surface,

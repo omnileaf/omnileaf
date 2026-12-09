@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   boxOf,
@@ -23,6 +23,12 @@ const SCREEN_EDGE_GAP = 16;
 const ABOVE_THE_BUTTONS = 24;
 const CHOICE_ICON = 20;
 const ICON_TO_WORDS = 12;
+const MENU_WORDS_INSET = 16;
+const MENU_RULE_INSET = 16;
+const MENU_RULE_GAP = 4;
+const MENU_FIRST_CHOICE_TOP = 32;
+const PANEL_WORDS_INSET = 16;
+const PRESSED_STATE_FILL = "rgba(222, 232, 223, 0.1)";
 const BLACK = [0, 0, 0, 255];
 const PAGE_MARGIN_INSET = 4;
 const UNLIT_PAGE_RED = 0xf4;
@@ -40,6 +46,22 @@ async function openBook(page: Page): Promise<void> {
 
 function quickSettings(page: Page) {
   return page.getByRole("group", { name: "Quick settings" });
+}
+
+async function wordsStartOf(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node !== null && (node.textContent ?? "").trim() === "") {
+      node = walker.nextNode();
+    }
+    if (node === null) {
+      throw new Error("the element drew no words");
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect().x;
+  });
 }
 
 test.describe(
@@ -89,24 +111,80 @@ test.describe(
       await settle(menu);
       const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
       const icon = await boxOf(choice.locator("svg").first());
-      const wordsStart = await choice.evaluate((item) => {
-        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
-        let node = walker.nextNode();
-        while (node !== null && (node.textContent ?? "").trim() === "") {
-          node = walker.nextNode();
-        }
-        if (node === null) {
-          throw new Error("the choice drew no words");
-        }
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        return range.getBoundingClientRect().x;
-      });
+      const wordsStart = await wordsStartOf(choice);
 
       await expect(name).toHaveCSS("color", restingInk);
       expect(Math.round(icon.width)).toBe(CHOICE_ICON);
       expect(Math.round(wordsStart - (icon.x + icon.width))).toBe(
         ICON_TO_WORDS,
+      );
+    });
+
+    test("sets Direction's heading and note 16px inside the menu, under a rule 16px in from its sides", async ({
+      page,
+    }) => {
+      await openBook(page);
+
+      await quickSettings(page).getByRole("button").first().click();
+      const menu = page.getByRole("menu", { name: "Reading direction" });
+      await settle(menu);
+      const box = await boxOf(menu);
+      const heading = menu.getByText("Reading direction", { exact: true });
+      const note = menu.getByText(/^Remembered for /);
+      const rule = await boxOf(menu.getByRole("separator"));
+      const firstChoice = await boxOf(menu.getByRole("menuitemradio").first());
+      const lastChoice = await boxOf(menu.getByRole("menuitemradio").last());
+
+      expect(Math.round((await wordsStartOf(heading)) - box.x)).toBe(
+        MENU_WORDS_INSET,
+      );
+      expect(Math.round((await wordsStartOf(note)) - box.x)).toBe(
+        MENU_WORDS_INSET,
+      );
+      expect(Math.round(firstChoice.y - box.y)).toBe(MENU_FIRST_CHOICE_TOP);
+      expect(Math.round(rule.x - box.x)).toBe(MENU_RULE_INSET);
+      expect(Math.round(box.x + box.width - (rule.x + rule.width))).toBe(
+        MENU_RULE_INSET,
+      );
+      expect(Math.round(rule.y - (lastChoice.y + lastChoice.height))).toBe(
+        MENU_RULE_GAP,
+      );
+    });
+
+    test("draws Direction's button pressed while its menu is open, its icon still muted", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button").first();
+      const icon = direction.locator("[data-pill] > *").first();
+      const restingIcon = await icon.evaluate(
+        (element) => getComputedStyle(element).color,
+      );
+
+      await direction.click();
+      await settle(page.getByRole("menu", { name: "Reading direction" }));
+
+      await expect(direction.locator("[data-pill]")).toHaveCSS(
+        "background-color",
+        PRESSED_STATE_FILL,
+      );
+      await expect(icon).toHaveCSS("color", restingIcon);
+    });
+
+    test("sets Light's words 16px inside its panel", async ({ page }) => {
+      await openBook(page);
+
+      await quickSettings(page).getByRole("button", { name: "Light" }).click();
+      const panel = page.getByRole("dialog", {
+        name: "Light, for this reader only",
+      });
+      await settle(panel);
+      const box = await boxOf(panel);
+      const title = await boxOf(panel.getByText("Light, for this reader only"));
+
+      expect(Math.round(title.x - box.x)).toBe(PANEL_WORDS_INSET);
+      expect(Math.round(box.x + box.width - (title.x + title.width))).toBe(
+        PANEL_WORDS_INSET,
       );
     });
 

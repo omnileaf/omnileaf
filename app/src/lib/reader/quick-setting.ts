@@ -112,7 +112,7 @@ const STRIP_LOOK: QuickSettingLook = {
   toggleLabel: "",
   lit: STRIP_LIT,
   on: STRIP_LIT,
-  open: STRIP_PILL_TINT,
+  open: "[&>[data-pill]]:bg-native-row-pressed",
   iconSize: 24,
   hasKitIcons: true,
   hasChevron: false,
