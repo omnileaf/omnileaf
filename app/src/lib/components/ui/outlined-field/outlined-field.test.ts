@@ -235,6 +235,23 @@ test("keeps an empty one-line field one line tall at rest under a placeholder to
   expectResting(label, box);
 });
 
+test("focuses the field from a click on its resting label", async () => {
+  const { label, control } = await drawField({ value: "" });
+
+  await page.elementLocator(label).click({ force: true });
+
+  expect(document.activeElement).toBe(control);
+});
+
+test("focuses the field from a click on its raised label", async () => {
+  const { box, label, control } = await drawField({ value: "Harbour" });
+
+  expectLifted(label, box);
+  await page.elementLocator(label).click();
+
+  expect(document.activeElement).toBe(control);
+});
+
 test("moves the label in Material's short time and at once with motion reduced", async () => {
   const { label } = await drawField({ value: "" });
   delete document.documentElement.dataset.systemMotion;
