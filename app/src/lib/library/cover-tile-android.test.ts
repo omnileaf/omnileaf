@@ -198,13 +198,6 @@ test.each<LibraryDisplay>(["grid", "compact", "covers", "list"])(
   },
 );
 
-/** How many pixels one CSS pixel of the spacing scale takes at the page's text size. */
-function remScale(): number {
-  return (
-    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
-  );
-}
-
 /** Android's web view grows only the type at a larger font size, which the app's own text scale draws the same way here, since a desktop browser ignores `text-size-adjust`. */
 function zoomText(scale: number): void {
   document.documentElement.style.setProperty("--text-scale", String(scale));
@@ -321,17 +314,13 @@ test.each(TEXT_SCALES)(
     const frames = tilesIn(root).map(frameOf);
     const [first, second] = frames;
     const below = frames[columns];
-    const rem = remScale();
 
     expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
-      Math.round(
-        Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE * rem,
-      ),
+      Math.round(Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE),
     );
     expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
       Math.round(
-        Number.parseFloat(grid.rowGap) -
-          (FRAME_BESIDE_TILE + FRAME_BELOW_TILE) * rem,
+        Number.parseFloat(grid.rowGap) - (FRAME_BESIDE_TILE + FRAME_BELOW_TILE),
       ),
     );
     expect(
@@ -418,8 +407,6 @@ test.each<[LibraryDisplay, boolean, number]>(
 
     const chosen = tileOf(root, "true");
     const cover = coverOf(chosen);
-    const rem = remScale();
-    const inside = COVER_INSIDE_TILE * rem;
     const list = root.querySelector("ul");
     const moved = [...boxesUnder(root)].filter(
       ([element, box]) =>
@@ -441,9 +428,9 @@ test.each<[LibraryDisplay, boolean, number]>(
     ).toEqual([]);
     expect([now.left, now.top, now.width].map(Math.round)).toEqual(
       [
-        (was[0] ?? 0) + inside,
-        (was[1] ?? 0) + inside,
-        (was[2] ?? 0) - 2 * inside,
+        (was[0] ?? 0) + COVER_INSIDE_TILE,
+        (was[1] ?? 0) + COVER_INSIDE_TILE,
+        (was[2] ?? 0) - 2 * COVER_INSIDE_TILE,
       ].map(Math.round),
     );
   },
