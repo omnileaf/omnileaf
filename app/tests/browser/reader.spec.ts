@@ -279,12 +279,16 @@ test("stays on the open page when a drag along the slider ends where it began", 
 }) => {
   await openBook(page);
   const track = await boxOf(slider(page));
-  const y = track.y + track.height / 2;
-  await page.mouse.move(track.x + DRAG_INSET_PX, y);
+  const handle = await boxOf(page.locator("[data-progress-thumb]"));
+  const start = {
+    x: handle.x + handle.width / 2,
+    y: track.y + track.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(track.x + track.width * 0.8, y, { steps: 4 });
+  await page.mouse.move(track.x + track.width * 0.8, start.y, { steps: 4 });
 
-  await page.mouse.move(track.x + DRAG_INSET_PX, y, { steps: 4 });
+  await page.mouse.move(start.x, start.y, { steps: 4 });
   await page.mouse.up();
 
   await expectOnPage(page, 1);

@@ -250,7 +250,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
       steps: STEPS_PER_SWEEP,
     });
 
-    await page.mouse.move(track.grip.x, track.grip.y, {
+    await page.mouse.move(track.grip.x + NUDGE_PX, track.grip.y, {
       steps: STEPS_PER_SWEEP,
     });
 

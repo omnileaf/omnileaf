@@ -33,16 +33,22 @@
 
   let isHeld = $state(false);
   let aimed = $state<number | undefined>();
+  let firstAim: number | undefined;
+  let hasMoved = false;
   const along = $derived(aimed ?? progress);
   const page = $derived(aimed === undefined ? shown : pageAlong(aimed));
 
   function hold(): void {
     isHeld = true;
+    firstAim = undefined;
+    hasMoved = false;
     onSliderHeld(true);
   }
 
   function scrubTo(value: number): void {
     if (isHeld) {
+      firstAim ??= value;
+      hasMoved ||= value !== firstAim;
       aimed = value;
     } else {
       onScrub(value);
@@ -54,10 +60,16 @@
       return;
     }
     const target = aimed;
+    const endsWhereItBegan = hasMoved && target === firstAim;
     isHeld = false;
     aimed = undefined;
     onSliderHeld(false);
-    if (scrubs && target !== undefined && target !== progress) {
+    if (
+      scrubs &&
+      target !== undefined &&
+      target !== progress &&
+      !endsWhereItBegan
+    ) {
       onScrub(target);
     }
   }

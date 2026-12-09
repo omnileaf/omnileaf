@@ -34,10 +34,14 @@
 
   let isHeld = $state(false);
   let aimed = $state<number | undefined>();
+  let firstAim: number | undefined;
+  let hasMoved = false;
   const page = $derived(aimed ?? shown + 1);
 
   function hold(): void {
     isHeld = true;
+    firstAim = undefined;
+    hasMoved = false;
     onDrag(true);
   }
 
@@ -51,10 +55,16 @@
       return;
     }
     const target = aimed;
+    const endsWhereItBegan = hasMoved && target === firstAim;
     isHeld = false;
     aimAt(undefined);
     onDrag(false);
-    if (opens && target !== undefined && target !== shown + 1) {
+    if (
+      opens &&
+      target !== undefined &&
+      target !== shown + 1 &&
+      !endsWhereItBegan
+    ) {
       onSeek(target - 1);
     }
   }
@@ -69,6 +79,8 @@
 
   function seekTo(target: number): void {
     if (isHeld) {
+      firstAim ??= target;
+      hasMoved ||= target !== firstAim;
       aimAt(target);
     } else {
       onSeek(target - 1);

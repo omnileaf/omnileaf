@@ -313,3 +313,16 @@ test("leaves the strip where it was when the system cancels a held handle", asyn
   expect(onScrub).not.toHaveBeenCalled();
   await expect.poll(countShown).toBe("41 / 64");
 });
+
+test("leaves the strip where it was when a drag comes back to where it began", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+  pointerOnTrack(handle, "pointerdown", HALF);
+  pointerOnTrack(document, "pointermove", 1);
+
+  pointerOnTrack(document, "pointermove", HALF);
+  pointerOnTrack(document, "pointerup", HALF);
+
+  expect(onScrub).not.toHaveBeenCalled();
+});

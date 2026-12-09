@@ -162,3 +162,14 @@ test("still turns one page at a time from the keyboard", async () => {
 
   expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
 });
+
+test("opens nothing when a drag from a point on the track comes back to it", async () => {
+  const { onSeek } = await openSlider();
+  pressAt(0.5);
+  moveTo(0.9);
+
+  moveTo(0.5);
+  letGoAt(0.5);
+
+  expect(onSeek).not.toHaveBeenCalled();
+});
