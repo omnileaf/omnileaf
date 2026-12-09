@@ -39,9 +39,7 @@
     phoneClass="gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit android:max-medium:px-lg android:max-medium:pbe-first-launch-sheet-bottom"
     onDismiss={onNotNow}
   >
-    <div
-      class="flex items-center gap-md android:max-medium:-mbe-sm android:max-medium:pbs-sm"
-    >
+    <div class="flex items-center gap-md">
       {#if !android.isOn}
         <HeaderBadge icon={Folder} look="header-accent" />
       {/if}
