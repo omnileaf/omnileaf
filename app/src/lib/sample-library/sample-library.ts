@@ -132,7 +132,7 @@ function sample04Books(sixth: SampleFile): SampleBook[] {
   });
 }
 
-const LONG_CHAPTER_TITLES: Readonly<Record<number, string>> = {
+export const LONG_CHAPTER_TITLES: Readonly<Record<number, string>> = {
   144: "The Night Ferry",
   145: "Salt and Lanterns",
   146: "A Letter Unsent",
