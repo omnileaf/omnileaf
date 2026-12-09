@@ -20,7 +20,7 @@ const SWITCH_END = 24;
 const ONE_LINE_ROW = 56;
 const TWO_LINE_ROW = 72;
 const THREE_LINE_PADDING = 12;
-const DISABLED_OPACITY = "0.38";
+const DISABLED_OPACITY = "0.3";
 
 async function openSheet(platform: Platform = "android"): Promise<void> {
   document.body.replaceChildren();
@@ -124,7 +124,7 @@ test("pads a switch row of three lines 12px and lines its switch up with the tit
     .toBeCloseTo(THREE_LINE_PADDING, 0);
 });
 
-test("dims every word of a row that needs Learn my reading speed", async () => {
+test("dims every word of a row that needs Learn my reading speed to 0.3, as the board", async () => {
   await openSheet();
 
   await page.getByRole("switch", { name: "Learn my reading speed" }).click();

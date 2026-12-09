@@ -103,6 +103,19 @@ test("draws the Android drag handle and More button as 40px buttons with bare 24
   expect(row.querySelector("svg")).toBeNull();
 });
 
+test("draws the Android More icon in the muted colour, as its drag handle", async () => {
+  followCorePlatform("android");
+  const screen = await render(LibraryTabsList, PROPS);
+
+  const row = element("[data-tab-row]", screen.container);
+  const grip = element("[data-icon=grip-vertical]", row);
+  const dots = element("[data-icon=ellipsis]", row);
+  const name = screen.getByText("All", { exact: true }).element();
+
+  expect(getComputedStyle(dots).color).toBe(getComputedStyle(grip).color);
+  expect(getComputedStyle(dots).color).not.toBe(getComputedStyle(name).color);
+});
+
 test("sets the Android Hidden badge without a border, 12px medium on a filled 8px corner", async () => {
   followCorePlatform("android");
   const screen = await render(LibraryTabsList, PROPS);

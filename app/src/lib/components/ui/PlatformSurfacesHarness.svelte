@@ -16,6 +16,7 @@
     DropdownMenuSeparator,
     DropdownMenuTrigger,
   } from "./dropdown-menu/index.ts";
+  import { Icon } from "./icon/index.ts";
   import { Kbd } from "./kbd/index.ts";
   import { Switch } from "./switch/index.ts";
   import { Tooltip } from "./tooltip/index.ts";
@@ -36,6 +37,10 @@
     <DropdownMenuItem>
       <span class="flex-1">Move to</span>
       <ChevronRight size={ICON_SIZE} aria-hidden="true" />
+    </DropdownMenuItem>
+    <DropdownMenuItem>
+      <Icon name="pencil" size={20} />
+      Edit details
     </DropdownMenuItem>
     <DropdownMenuItem>Rename</DropdownMenuItem>
     <DropdownMenuSeparator />

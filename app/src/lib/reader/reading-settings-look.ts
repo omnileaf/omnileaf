@@ -15,6 +15,7 @@ export interface ReadingSettingsSheetLook {
   readonly body: string;
   readonly list: string;
   readonly height?: string;
+  readonly surface: string;
   readonly hasBadge: boolean;
   readonly hasDone: boolean;
   readonly stops?: Readonly<Record<"paged" | "longStrip", SheetStops>>;
@@ -27,6 +28,7 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   body: "px-sheet-inline",
   list: "pbs-md",
   height: "max-block-reader-sheet",
+  surface: "",
   hasBadge: true,
   hasDone: true,
 };
@@ -44,6 +46,7 @@ const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
     "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
   body: ANDROID_SHEET_INLINE,
   list: "",
+  surface: "shadow-android-level-1",
   stops: {
     paged: {
       peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${PAGED_PEEK_SHARE}))`,

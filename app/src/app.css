@@ -969,12 +969,16 @@
   --shadow-back-swipe: -10px 0 28px rgb(0 0 0 / 0.18);
   --shadow-back-swipe-rtl: 10px 0 28px rgb(0 0 0 / 0.18);
   --shadow-series-cover: var(--shadow-lg);
-  --shadow-card-rest: var(--shadow-sm);
-  --shadow-reader-glass: var(--shadow-lg);
   --shadow-reader-bar: 0 10px 30px rgb(0 0 0 / 0.35);
   --shadow-reader-bar-wide: 0 10px 30px rgb(0 0 0 / 0.3);
   --shadow-reader-thumb: 0 1px 4px rgb(0 0 0 / 0.5);
   --shadow-reader-thumb-wide: 0 1px 4px rgb(0 0 0 / 0.4);
+  --shadow-android-level-1:
+    0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --shadow-android-level-2:
+    0 1px 2px 0 rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --shadow-android-level-3:
+    0 1px 3px 0 rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
 
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
@@ -1424,6 +1428,8 @@
   --radius-select: var(--select-radius);
   --radius-panel: var(--dialog-radius);
   --shadow-dialog: var(--dialog-shadow);
+  --shadow-card-rest: var(--card-rest-shadow);
+  --shadow-reader-glass: var(--reader-glass-shadow);
   --radius-sidebar-row: var(--sidebar-row-radius);
   --spacing-sidebar-row: var(--sidebar-row-height);
   --radius-shadcn-control: var(--radius-md);
@@ -1503,6 +1509,7 @@
   );
   --color-warning-strong: var(--warning-strong);
   --color-on-warning: var(--warning-foreground);
+  --color-warning-icon: var(--warning-icon);
   --color-danger: var(--destructive);
   --color-danger-fill: var(--destructive-fill);
   --color-on-danger: var(--destructive-fill-foreground);
@@ -2425,6 +2432,27 @@
       --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
       --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
       --phone-tracking-title-large: 0px;
+    }
+  }
+}
+
+:root,
+[data-theme] {
+  @variant android {
+    @variant max-medium {
+      --shadow-series-cover: var(--shadow-android-level-2);
+      --card-rest-shadow: var(--shadow-android-level-1);
+      --reader-glass-shadow: var(--shadow-android-level-1);
+      --menu-shadow: var(--shadow-android-level-2);
+      --dialog-shadow: var(--shadow-android-level-3);
+    }
+  }
+}
+
+[data-theme="dark"] {
+  @variant android {
+    @variant max-medium {
+      --warning-icon: var(--warning);
     }
   }
 }

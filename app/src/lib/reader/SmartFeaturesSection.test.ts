@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -158,7 +158,8 @@ function colourOf(className: string): string {
 }
 
 for (const size of ["regular", "flat"] as const) {
-  test(`fades the Android ${size} row's icon and words once everything is off`, async () => {
+  test(`fades the Android phone ${size} row's icon to 0.38 and its words to 0.3 once everything is off`, async () => {
+    await page.viewport(390, 844);
     followCorePlatform("android");
     const screen = await render(SmartFeaturesSection, { heading: "h2", size });
     await screen.getByRole("button", { name: "Turn all off" }).click();
@@ -167,7 +168,7 @@ for (const size of ["regular", "flat"] as const) {
     const label = screen.getByText("All off").element();
 
     expect(fadeOf(row.querySelector("[data-icon='power']"))).toBe("0.38");
-    expect(fadeOf(label)).toBe("0.38");
+    expect(fadeOf(label)).toBe("0.3");
     expect(getComputedStyle(label).color).toBe(colourOf("text-foreground"));
   });
 }

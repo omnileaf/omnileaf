@@ -78,6 +78,8 @@
 
   interface DetailsRow {
     readonly plate: string;
+    readonly lead: string;
+    readonly chevron: string;
     readonly closed: IconName;
     readonly open: IconName;
   }
@@ -85,11 +87,15 @@
   const DETAILS_ROWS: Readonly<Record<Platform, DetailsRow | undefined>> = {
     ios: {
       plate: "overflow-hidden rounded-native-group bg-native-group",
+      lead: "",
+      chevron: "text-muted",
       closed: "chevron-right",
       open: "chevron-down",
     },
     android: {
       plate: "-ms-page-start -me-page-end",
+      lead: "text-muted",
+      chevron: "",
       closed: "chevron-down",
       open: "chevron-up",
     },
@@ -330,7 +336,9 @@
               <Item look="row" class={ROW_FOCUS_RING}>
                 {#snippet child({ props })}
                   <CollapsibleTrigger {...props}>
-                    <ItemMedia><Icon name="info" /></ItemMedia>
+                    <ItemMedia class={detailsRow.lead}>
+                      <Icon name="info" />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{m.series_details()}</ItemTitle>
                     </ItemContent>
@@ -338,7 +346,7 @@
                       name={areDetailsOpen
                         ? detailsRow.open
                         : detailsRow.closed}
-                      class="shrink-0 text-muted"
+                      class={["shrink-0", detailsRow.chevron]}
                     />
                   </CollapsibleTrigger>
                 {/snippet}

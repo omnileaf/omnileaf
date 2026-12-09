@@ -116,3 +116,43 @@ for (const platform of ["linux", "ios", "windows"] as const) {
     expect(getComputedStyle(description).paddingInlineEnd).toBe("0px");
   });
 }
+
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+
+async function warningIconColour(
+  platform: Platform,
+  screen: { readonly width: number; readonly height: number },
+  theme: "light" | "dark",
+): Promise<string> {
+  await page.viewport(screen.width, screen.height);
+  const { alert } = await showAlert(platform, "warning");
+  document.documentElement.dataset.theme = theme;
+  const icon = alert.querySelector(":scope > svg, :scope > [data-icon]");
+  return getComputedStyle(icon ?? alert).color;
+}
+
+test("draws a warning alert's icon in the warning amber on a dark Android phone", async () => {
+  expect(await warningIconColour("android", PHONE, "dark")).toBe(
+    resolvedColour("--color-warning", "color"),
+  );
+});
+
+test("keeps a warning alert's icon in the warning ink on a light Android phone", async () => {
+  expect(await warningIconColour("android", PHONE, "light")).toBe(
+    resolvedColour("--color-on-warning", "color"),
+  );
+});
+
+test.each([
+  ["an Android tablet", "android", TABLET],
+  ["an iPhone", "ios", PHONE],
+  ["a Linux desktop", "linux", { width: 1280, height: 800 }],
+] as const)(
+  "keeps a dark warning alert's icon in the warning ink on %s",
+  async (_name, platform, screen) => {
+    expect(await warningIconColour(platform, screen, "dark")).toBe(
+      resolvedColour("--color-on-warning", "color"),
+    );
+  },
+);

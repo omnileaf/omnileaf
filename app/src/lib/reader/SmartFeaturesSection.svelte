@@ -16,7 +16,11 @@
     FLUSH_BLEED,
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
-  import { DISABLED_ROW, TINTED } from "#lib/settings/setting-row-look.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+    TINTED,
+  } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import {
@@ -116,7 +120,8 @@
         : [ROW, "inline-full", "gap-md", allOffColour],
   );
   const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
-  const allOffIcon = $derived([!isIos && "text-muted", fade]);
+  const iconFade = $derived(allOff && fadesWhenOff && DISABLED_ICON);
+  const allOffIcon = $derived([!isIos && "text-muted", iconFade]);
   const allOffLabel = $derived(["flex-1 min-inline-none", look.label, fade]);
 
   function turnAllOff(): void {

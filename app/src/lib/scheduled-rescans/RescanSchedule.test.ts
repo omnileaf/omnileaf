@@ -65,3 +65,19 @@ test("turns scheduled rescans off from the same choice", async () => {
 
   expect(schedule.isOnFor("android")).toBe(false);
 });
+
+test("draws the rescan row's icon in its muted second line's ink, not its title's", async () => {
+  followCorePlatform("android");
+  const screen = await render(RescanSchedule, {
+    schedule: new ScheduledRescansSetting(memoryStore()),
+    platform: "android",
+  });
+
+  const row = screen.getByRole("button", { name: /^Rescan folders/ }).element();
+  const icon = row.querySelector("[data-icon]") ?? document.body;
+  const title = screen.getByText("Rescan folders").element();
+  const off = screen.getByText("Off").element();
+
+  expect(getComputedStyle(icon).color).toBe(getComputedStyle(off).color);
+  expect(getComputedStyle(icon).color).not.toBe(getComputedStyle(title).color);
+});

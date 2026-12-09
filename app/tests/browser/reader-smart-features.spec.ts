@@ -36,6 +36,7 @@ const ANDROID_ROW_START = 16;
 const ANDROID_WORDS_START = 56;
 const ANDROID_ICON_GAP = 16;
 const ANDROID_FADE = "0.38";
+const ANDROID_WORDS_FADE = "0.3";
 
 function turnAllOffRow(page: Page): Locator {
   return smartFeatures(page).getByRole("button", { name: "Turn all off" });
@@ -331,7 +332,10 @@ test.describe("in Settings > Reader", () => {
       const row = allOffRow(page);
       await expect(row).toHaveAttribute("aria-disabled", "true");
       await expect(row).toBeFocused();
-      await expect(row.getByText("All off")).toHaveCSS("opacity", ANDROID_FADE);
+      await expect(row.getByText("All off")).toHaveCSS(
+        "opacity",
+        ANDROID_WORDS_FADE,
+      );
       await expect(powerIcon(row)).toHaveCSS("opacity", ANDROID_FADE);
     });
   });

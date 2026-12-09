@@ -150,3 +150,22 @@ test("offers Close when Android's sheet already fills 85% of a short window", as
     .element(page.getByRole("button", { name: "Close", exact: true }))
     .toBeVisible();
 });
+
+/** Material's level 1, as Chromium reports it. */
+const LEVEL_1 =
+  "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px";
+
+test("lifts Android's sheet off the page at Material's level 1, as the board's standard sheet", async () => {
+  await openSheet("android");
+
+  expect(getComputedStyle(dialog()).boxShadow).toContain(LEVEL_1);
+});
+
+test.each(["linux", "ios"] as const)(
+  "keeps the sheet on %s without a shadow",
+  async (platform) => {
+    await openSheet(platform);
+
+    expect(getComputedStyle(dialog()).boxShadow).toBe("none");
+  },
+);

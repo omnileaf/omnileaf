@@ -455,7 +455,7 @@
                     look="icon"
                     class={[
                       android.isOn &&
-                        "native-target block-native-button inline-native-button",
+                        "native-target text-muted block-native-button inline-native-button",
                       ios.isOn && "block-native-button inline-native-button",
                     ]}
                     aria-label={m.library_tabs_more({

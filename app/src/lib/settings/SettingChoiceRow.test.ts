@@ -1,14 +1,19 @@
 import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import SettingChoiceRow from "./SettingChoiceRow.svelte";
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
 });
 
 const PROPS = {
@@ -64,3 +69,37 @@ test("reads a choice's hint out as the description of its radio", async () => {
     .element(screen.getByRole("radio", { name: "All" }))
     .toHaveAccessibleDescription("Every series in your library.");
 });
+
+async function unchosenRingOn(
+  platform: Platform,
+  screen: { readonly width: number; readonly height: number },
+): Promise<string> {
+  await page.viewport(screen.width, screen.height);
+  followCorePlatform(platform);
+  document.documentElement.dataset.theme = "light";
+  const shown = await render(SettingChoiceRow, PROPS);
+  await shown.getByRole("button").click();
+  const ring = shown
+    .getByRole("radio", { name: "All" })
+    .element()
+    .querySelector(":scope > span[aria-hidden]");
+  return getComputedStyle(ring ?? document.body).borderTopColor;
+}
+
+test("rings an Android phone's unchosen choice in the muted ink", async () => {
+  expect(await unchosenRingOn("android", { width: 390, height: 844 })).toBe(
+    resolvedColour("--color-muted", "color"),
+  );
+});
+
+test.each([
+  ["an Android tablet", "android", { width: 820, height: 1180 }],
+  ["an iPhone", "ios", { width: 390, height: 844 }],
+] as const)(
+  "keeps the unchosen choice's ring in the control edge on %s",
+  async (_name, platform, screen) => {
+    expect(await unchosenRingOn(platform, screen)).toBe(
+      resolvedColour("--control-edge", "color"),
+    );
+  },
+);

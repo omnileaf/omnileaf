@@ -55,6 +55,7 @@
     heading: "text-title font-bold",
     list: "flex flex-col px-sm pbs-sm pbe-sheet-bottom",
     iconSize: undefined,
+    icon: "",
     row: "reader-sheet-action",
     title: "font-medium",
     rule: "my-xs border-border",
@@ -67,6 +68,7 @@
       "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
     list: "flex flex-col pbs-sm pbe-native-reader-bar-end",
     iconSize: 20,
+    icon: "text-muted",
     row: "row",
     title: "",
     rule: "mx-lg my-sm border-native-menu-rule",
@@ -293,6 +295,7 @@
                   isKit={isOnPhone}
                   size={READER_ICON_SIZE}
                   kitSize={sheet.iconSize}
+                  class={sheet.icon}
                 />
                 <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
               </Button>
@@ -309,6 +312,7 @@
                 isKit={isOnPhone}
                 size={READER_ICON_SIZE}
                 kitSize={sheet.iconSize}
+                class={sheet.icon}
               />
               <ItemTitle class={sheet.title}>{m.reader_back_label()}</ItemTitle>
             </a>

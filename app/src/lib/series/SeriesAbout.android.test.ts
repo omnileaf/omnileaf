@@ -670,3 +670,26 @@ test("dims the cover and tags the count line of a series that isn't connected on
   await expect.element(screen.getByText("Not connected")).toBeVisible();
   expect(getComputedStyle(cover).opacity).toBe("0.45");
 });
+
+async function detailsRowIconsOn(platform: Platform): Promise<string[]> {
+  await heroOn(platform);
+  const row = page.getByRole("button", { name: "Details" }).element();
+  const icons = row.querySelectorAll("[data-icon]");
+  return [...icons].map((icon) => getComputedStyle(icon).color);
+}
+
+test("draws an Android phone's Details row with a muted lead icon and an ink chevron", async () => {
+  expect(await detailsRowIconsOn("android")).toEqual([
+    "rgb(88, 97, 90)",
+    "rgb(44, 53, 46)",
+  ]);
+});
+
+test("keeps an iPhone's Details row with an ink lead icon and a muted chevron", async () => {
+  const [lead, chevron] = await detailsRowIconsOn("ios");
+  const body = getComputedStyle(document.body);
+
+  expect([lead, chevron]).not.toContain(undefined);
+  expect(lead).not.toBe(chevron);
+  expect(body.color).toBe(lead);
+});

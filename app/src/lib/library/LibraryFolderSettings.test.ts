@@ -2241,3 +2241,22 @@ test("keeps the Android tonal circle tile on the home folder at tablet width", a
   expect(style?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(style?.borderTopColor).toBe("rgba(0, 0, 0, 0)");
 });
+
+test("draws the Add a folder row's plus in the muted ink under an ink label on an Android phone", async () => {
+  serveFolders([HOME, COMICS]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  const { folders } = await renderSettings({ platform: "android" });
+
+  const add = folders.getByRole("button", { name: "Add a folder" });
+  await expect.element(add).toBeVisible();
+  const plus = add.element().querySelector("[data-icon=plus]");
+
+  expect(getComputedStyle(plus ?? document.body).color).toBe(
+    resolvedColour("--color-muted", "color"),
+  );
+  expect(getComputedStyle(add.element()).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+});
