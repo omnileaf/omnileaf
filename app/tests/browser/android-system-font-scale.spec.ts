@@ -189,10 +189,15 @@ test.describe(
 );
 
 test.describe(
-  "The library's badge at Android's font size",
+  "The library's badge and bar at Android's font size",
   { tag: "@native" },
   () => {
     const BADGE = 16;
+    const BAR_AT_DEFAULT = 64;
+    const TAB_PADDING = 6;
+    const PILL = 32;
+    const PILL_TO_LABEL = 4;
+    const SUBPIXEL = 0.5;
 
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's font size");
@@ -214,6 +219,30 @@ test.describe(
         );
 
         expect(badge.height).toBe(BADGE);
+      });
+
+      test(`grows the navigation bar so its labels keep 6px under them when Android's font size is ${String(textZoom)}%`, async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await zoomTextLikeTheWebView(page, textZoom);
+        const navigation = page.getByRole("navigation", { name: "Main" });
+
+        const [bar, label] = await Promise.all([
+          boxOf(navigation),
+          boxOf(navigation.getByText("Library", { exact: true })),
+        ]);
+
+        expect(bar.height).toBeCloseTo(
+          Math.max(
+            BAR_AT_DEFAULT,
+            TAB_PADDING + PILL + PILL_TO_LABEL + label.height + TAB_PADDING,
+          ),
+          1,
+        );
+        expect(bar.y + bar.height - (label.y + label.height)).toBeGreaterThan(
+          TAB_PADDING - SUBPIXEL,
+        );
       });
     }
   },

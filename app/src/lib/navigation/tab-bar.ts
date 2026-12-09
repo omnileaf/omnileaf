@@ -65,7 +65,7 @@ const TAB_BAR_LOOKS = {
     bar: `${DOCKED_BAR} max-medium:keyboard-shown:hidden`,
     row: DOCKED_ROW,
     glassPill: "",
-    tab: NATIVE_TAB,
+    tab: `${NATIVE_TAB} max-medium:py-native-tab-bar-inset`,
     iconHolder: "",
     tone: "max-medium:bg-native-tab-pill medium:bg-android-tonal",
   },
