@@ -106,7 +106,7 @@ const ANDROID_COVER_LANGUAGE_TAG = `${ANDROID_LANGUAGE_TAG} max-medium:bg-backgr
 
 const NATIVE_COUNT_BADGE = `${BADGE_GEOMETRY} max-medium:rounded-full max-medium:min-block-native-cover-badge max-medium:min-inline-native-cover-badge`;
 
-const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-count-badge/native-count-badge max-medium:tracking-native-count-badge`;
+const ANDROID_COUNT_BADGE = `${NATIVE_COUNT_BADGE} max-medium:block-native-cover-badge max-medium:inset-s-xs max-medium:inset-bs-xs max-medium:px-xs max-medium:text-native-count-badge/native-count-badge max-medium:tracking-native-count-badge`;
 
 const LINUX_BADGE = `${COUNT_BADGE_ON_COVER} border border-transparent px-sm py-2xs`;
 
