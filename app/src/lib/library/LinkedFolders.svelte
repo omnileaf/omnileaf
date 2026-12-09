@@ -80,6 +80,9 @@
   const isInCard = $derived(addPlacement === "card");
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const android = androidListLook();
   const isSwipeable = $derived(isNative && isInCard);
 
@@ -138,7 +141,7 @@
 
   function offerFor(
     removed: readonly LibraryFolder[],
-  ): Pick<UndoOffer, "title" | "body"> {
+  ): Pick<UndoOffer, "title" | "body" | "detail"> {
     const shown = removed.map((folder) =>
       libraryFolderShown(folder, usesStandIns),
     );
@@ -150,10 +153,14 @@
       };
     }
     const names = joinedList(shown.map(folderTitle));
-    return {
-      title: m.library_folders_removed({ count: removed.length }),
-      body: m.library_folders_removed_files_stay({ names }),
-    };
+    const title = m.library_folders_removed({ count: removed.length });
+    return isAndroidPhone
+      ? {
+          title,
+          body: names,
+          detail: m.library_folders_removed_their_files_stay(),
+        }
+      : { title, body: m.library_folders_removed_files_stay({ names }) };
   }
 
   function removeWithUndo(folder: LibraryFolder): void {
@@ -348,7 +355,14 @@
       </ul>
     {/if}
     {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0}
-      <p class="px-lg pbe-xs text-body">{m.library_folders_none()}</p>
+      <p
+        class={[
+          "px-lg pbe-xs",
+          isAndroidPhone ? "text-native-row-subtitle text-muted" : "text-body",
+        ]}
+      >
+        {m.library_folders_none()}
+      </p>
     {/if}
     {#if isInCard}
       {#if isNative || android.isOn}

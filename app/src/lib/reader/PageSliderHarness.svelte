@@ -10,7 +10,14 @@
   let {
     platform,
     direction = "leftToRight",
-  }: { platform: Platform; direction?: ReadingDirection } = $props();
+    onSeek = nothing,
+    onAim = nothing,
+  }: {
+    platform: Platform;
+    direction?: ReadingDirection;
+    onSeek?: (index: number) => void;
+    onAim?: (index: number | undefined) => void;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -22,7 +29,8 @@
     shown={3}
     count={30}
     {direction}
-    onSeek={nothing}
+    {onSeek}
+    {onAim}
     onDrag={nothing}
     onFocusChange={nothing}
   />

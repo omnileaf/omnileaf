@@ -7,16 +7,23 @@
   import DirectionMenu from "./DirectionMenu.svelte";
   import { ReaderChrome, setReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderPanel from "./ReaderPanel.svelte";
-  import { SeriesReadingDirection } from "./reading-direction.svelte.ts";
+  import {
+    type ReadingDirection,
+    SeriesReadingDirection,
+  } from "./reading-direction.svelte.ts";
 
   let {
     platform,
     controls,
     canPlay = false,
+    onSeek = nothing,
+    direction = "leftToRight",
   }: {
     platform: Platform;
     controls: "dark" | "matchApp";
     canPlay?: boolean;
+    onSeek?: (index: number) => void;
+    direction?: ReadingDirection;
   } = $props();
 
   const PAGE_COUNT = 12;
@@ -57,10 +64,10 @@
       {pages}
       shown={4}
       spread={[4]}
-      spreads={[[4]]}
+      spreads={pages.map((_, index) => [index])}
       previous={null}
       next={null}
-      direction="leftToRight"
+      {direction}
       {quickSettings}
       secondsLeft={600}
       isBlank={true}
@@ -68,7 +75,7 @@
       isShown={true}
       hidesSlider={false}
       onPlay={canPlay ? nothing : undefined}
-      onSeek={nothing}
+      {onSeek}
       onSliderHeld={nothing}
     />
   </div>

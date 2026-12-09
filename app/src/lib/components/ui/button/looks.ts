@@ -23,7 +23,7 @@ const OUTLINED =
 
 const NATIVE_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-control not-disabled:active:opacity-50 ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
 
-const ANDROID_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
+const ANDROID_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed not-disabled:data-pointer-down:rounded-android-sm not-disabled:data-pointer-down:tint-native-icon-button-plain-pressed not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
 
 export const BUTTON_LOOKS = {
   text: `font-medium text-foreground android:text-accent ios:font-semibold ${FOCUS_RING}`,

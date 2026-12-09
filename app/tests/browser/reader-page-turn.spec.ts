@@ -1200,10 +1200,7 @@ const STEADY_TURN_MS = 200;
 const QUICK_TURNS = 5;
 const QUICK_TURN_GAP_MS = 60;
 const SLIDER_STEPS = 4;
-const SLIDER_PACES = [
-  { pace: "steady", stepMs: 150 },
-  { pace: "quick", stepMs: 50 },
-] as const;
+const SLIDER_STEP_MS = 150;
 const TURNS_BEFORE_THE_LAYOUT_CHANGES = 5;
 
 for (const { direction, next } of DIRECTIONS) {
@@ -1325,29 +1322,25 @@ async function dragSliderOnePageAtATime(
   }
 }
 
-for (const { pace, stepMs } of SLIDER_PACES) {
-  test(`says a page is on its way, not the page before, through a ${pace} drag of the slider`, async ({
-    page,
-  }) => {
-    await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-    await pauseTheClock(page);
+test("keeps the open page through a drag of the slider, then says the page let go on is on its way, not the page before", async ({
+  page,
+}) => {
+  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+  await pauseTheClock(page);
 
-    await dragSliderOnePageAtATime(page, stepMs);
-    await expectOnPage(page, 14 + SLIDER_STEPS);
-    const draggedForMs = SLIDER_STEPS * stepMs;
-    if (draggedForMs < LONGEST_DECODE_WAIT_MS) {
-      await expect(anyPage(page, 14)).toBeVisible();
-      await expect(loadingSaid(page)).toHaveCount(0);
-      await page.clock.runFor(LONGEST_DECODE_WAIT_MS - draggedForMs);
-    }
+  await dragSliderOnePageAtATime(page, SLIDER_STEP_MS);
+  await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
+  await expectOnPage(page, 14 + SLIDER_STEPS);
+  await expect(anyPage(page, 14)).toBeVisible();
+  await expect(loadingSaid(page)).toHaveCount(0);
+  await page.mouse.up();
+  await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
 
-    await expect(loadingSaid(page)).toHaveText([
-      `Loading page ${String(14 + SLIDER_STEPS)}`,
-    ]);
-    await expect(anyPage(page, 14)).toHaveCount(0);
-    await page.mouse.up();
-  });
-}
+  await expect(loadingSaid(page)).toHaveText([
+    `Loading page ${String(14 + SLIDER_STEPS)}`,
+  ]);
+  await expect(anyPage(page, 14)).toHaveCount(0);
+});
 
 test("lets go of the page kept up as soon as the layout changes", async ({
   page,

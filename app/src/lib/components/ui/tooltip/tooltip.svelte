@@ -54,8 +54,10 @@
 
   const longPress = new LongPress();
   let open = $state(false);
+  let isPointerDown = $state(false);
 
   function press(event: PointerEvent): void {
+    isPointerDown = true;
     onpointerdown?.(event);
     longPress.pointerWentDown();
     if (label === undefined) {
@@ -67,6 +69,7 @@
   }
 
   function release(): void {
+    isPointerDown = false;
     longPress.released();
   }
 
@@ -92,6 +95,7 @@
     <TooltipPrimitive.Trigger
       bind:ref
       {...restProps}
+      data-pointer-down={isPointerDown ? "" : undefined}
       onpointerdown={press}
       onpointerup={(event) => {
         if (longPress.wasHeld) {

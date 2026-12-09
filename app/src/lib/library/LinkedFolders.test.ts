@@ -8,9 +8,12 @@ import type { LibraryFolder } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import { FolderAdding } from "./folder-adding.svelte";
 import { LibraryFolders } from "./library-folders.svelte";
 import LinkedFolders from "./LinkedFolders.svelte";
+import LinkedFoldersInSettingsHarness from "./LinkedFoldersInSettingsHarness.svelte";
 
 const COMICS: LibraryFolder = {
   id: "2" as LibraryFolder["id"],
@@ -82,4 +85,92 @@ test("keeps the first launch's Add a folder tracking on an Android tablet", asyn
   const add = folders.getByRole("button", { name: "Add a folder" }).element();
 
   expect(getComputedStyle(add).letterSpacing).toBe("normal");
+});
+
+test("keeps No folders linked in the body ink on an Android tablet's settings", async () => {
+  await page.viewport(800, 1024);
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  const notices = new Notices();
+  const folders = new LibraryFolders(
+    () => Promise.resolve({ status: "ok", data: { folders: [], next: null } }),
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => Promise.resolve({ status: "ok", data: 0 }),
+  );
+  await folders.load();
+  const screen = await render(LinkedFoldersInSettingsHarness, {
+    platform: "android",
+    folders,
+    adding: new FolderAdding(
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => notices,
+    ),
+    notices,
+    usesStandIns: false,
+    addPlacement: "card",
+  });
+  const none = screen.getByText(
+    "No folders linked. Add one to fill your library.",
+  );
+  await expect.element(none).toBeVisible();
+
+  const style = getComputedStyle(none.element());
+
+  expect([style.fontSize, style.color]).toEqual([
+    "16px",
+    resolvedColour("--color-foreground", "color"),
+  ]);
+  delete document.documentElement.dataset.theme;
+});
+
+const MANGA: LibraryFolder = {
+  ...COMICS,
+  id: "3" as LibraryFolder["id"],
+  name: "Sample Manga",
+  location: "/media/Sample Manga",
+};
+
+test("keeps the removed-folders notice's names and note in one line on an Android tablet's settings", async () => {
+  await page.viewport(800, 1024);
+  followCorePlatform("android");
+  const notices = new Notices();
+  const folders = new LibraryFolders(
+    () =>
+      Promise.resolve({
+        status: "ok",
+        data: { folders: [COMICS, MANGA], next: null },
+      }),
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => Promise.resolve({ status: "ok", data: 0 }),
+  );
+  await folders.load();
+  const screen = await render(LinkedFoldersInSettingsHarness, {
+    platform: "android",
+    folders,
+    adding: new FolderAdding(
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => notices,
+    ),
+    notices,
+    usesStandIns: false,
+    addPlacement: "below-list",
+  });
+  const removeManga = screen.getByRole("button", {
+    name: "Remove Sample Manga",
+  });
+  await expect.element(removeManga).toBeVisible();
+
+  await screen.getByRole("button", { name: "Remove Sample Comics" }).click();
+  await removeManga.click();
+
+  await expect
+    .poll(() => {
+      const offer = notices.undoOffer;
+      return { title: offer?.title, body: offer?.body, detail: offer?.detail };
+    })
+    .toEqual({
+      title: "2 removed",
+      body: "Sample Comics and Sample Manga. Their files stay where they are.",
+      detail: undefined,
+    });
 });

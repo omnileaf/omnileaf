@@ -415,7 +415,7 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
       .toEqual([0, 0]);
   });
 
-  test("names the removed folders on their own line under how many on an Android phone", async ({
+  test("names the removed folders and that their files stay on lines of their own, with Undo under them, on an Android phone", async ({
     page,
     platform,
   }) => {
@@ -429,21 +429,30 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
       .click();
     const bar = page.getByRole("listitem").filter({ hasText: "2 removed" });
     const title = bar.getByText("2 removed", { exact: true });
-    const body = bar.getByText(
-      "Sample Comics and Sample Library. Their files stay where they are.",
-      { exact: true },
-    );
-    await expect(body).toBeVisible();
+    const names = bar.getByText("Sample Comics and Sample Library", {
+      exact: true,
+    });
+    const filesStay = bar.getByText("Their files stay where they are.", {
+      exact: true,
+    });
+    const undo = bar.getByRole("button", { name: "Undo" });
+    await expect(filesStay).toBeVisible();
 
     await expect
       .poll(async () => {
-        const [titleBox, bodyBox] = await Promise.all([
+        const [titleBox, namesBox, filesStayBox, undoBox] = await Promise.all([
           boxOf(title),
-          boxOf(body),
+          boxOf(names),
+          boxOf(filesStay),
+          boxOf(undo),
         ]);
-        return Math.round(bodyBox.y - (titleBox.y + titleBox.height));
+        return [
+          Math.round(namesBox.y - (titleBox.y + titleBox.height)),
+          Math.round(filesStayBox.y - (namesBox.y + namesBox.height)),
+          undoBox.y >= filesStayBox.y + filesStayBox.height,
+        ];
       })
-      .toBe(0);
+      .toEqual([0, 0, true]);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
