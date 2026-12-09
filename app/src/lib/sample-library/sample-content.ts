@@ -29,6 +29,11 @@ export interface HistoryPlace {
   readonly series: number;
   readonly book: number;
   readonly isFinished: boolean;
+  readonly at?: {
+    readonly daysAgo: number;
+    readonly hour: number;
+    readonly minute: number;
+  };
 }
 
 export interface TroubledFolders {

@@ -1,4 +1,8 @@
-import type { SampleContent, TroubledFolders } from "./sample-content.ts";
+import type {
+  HistoryPlace,
+  SampleContent,
+  TroubledFolders,
+} from "./sample-content.ts";
 import {
   NOT_STARTED,
   READ,
@@ -37,9 +41,8 @@ const LANGUAGES: ReadonlyMap<number, string | null> = new Map([
 ]);
 
 const TAGS: ReadonlyMap<number, readonly string[]> = new Map([
-  [1, ["Romance"]],
-  [2, ["Mystery", "Humour"]],
-  [3, ["Sports", "School"]],
+  [2, ["Mystery", "Romance"]],
+  [3, ["Sports", "Humour", "School"]],
   [5, ["Historical"]],
   [6, ["Slice of life", "Sea"]],
   [7, ["Sea", "Seinen", "Mystery"]],
@@ -70,6 +73,12 @@ const LINKED_FOLDERS = [
     series: new Set([5, 10]),
   },
 ] as const;
+
+const at = (
+  daysAgo: number,
+  hour: number,
+  minute: number,
+): NonNullable<HistoryPlace["at"]> => ({ daysAgo, hour, minute });
 
 const withBooks = (
   series: SampleSeries,
@@ -192,10 +201,10 @@ export const DESIGN_CONTENT: SampleContent = {
     ["plan-to-read", new Set([10])],
   ]),
   history: [
-    { series: 4, book: 2, isFinished: false },
-    { series: 7, book: 1, isFinished: false },
-    { series: 1, book: 0, isFinished: true },
-    { series: 6, book: 7, isFinished: false },
+    { series: 4, book: 2, isFinished: false, at: at(0, 21, 40) },
+    { series: 7, book: 1, isFinished: false, at: at(0, 8, 12) },
+    { series: 1, book: 0, isFinished: true, at: at(1, 22, 5) },
+    { series: 6, book: 7, isFinished: false, at: at(1, 19, 30) },
     { series: 3, book: 3, isFinished: false },
     { series: 10, book: 0, isFinished: false },
   ],
