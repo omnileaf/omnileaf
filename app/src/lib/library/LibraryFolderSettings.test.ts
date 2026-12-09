@@ -2300,3 +2300,65 @@ test("keeps No folders linked in the body ink on an iPhone", async () => {
     resolvedColour("--color-foreground", "color"),
   );
 });
+
+test("gives the removed names and that their files stay lines of their own, with Undo under them, on an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder } = removingFrom(library);
+  const { folders, toasts } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+
+  await removeComicsThenManga(folders);
+
+  const shared = toasts.getByRole("listitem").filter({ hasText: "2 removed" });
+  await expect.element(shared).toBeVisible();
+  const names = shared.getByText("Sample Comics and Sample Manga", {
+    exact: true,
+  });
+  const filesStay = shared.getByText("Their files stay where they are.", {
+    exact: true,
+  });
+  const undo = shared.getByRole("button", { name: "Undo" });
+  await expect.element(names).toBeVisible();
+  await expect.element(filesStay).toBeVisible();
+  const namesBox = names.element().getBoundingClientRect();
+  const filesStayBox = filesStay.element().getBoundingClientRect();
+
+  expect(filesStayBox.top).toBeGreaterThanOrEqual(namesBox.bottom);
+  expect(undo.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    filesStayBox.bottom,
+  );
+});
+
+test("keeps a single removal's Undo beside its two lines on an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder } = removingFrom(library);
+  const { folders, toasts } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  const notice = toasts
+    .getByRole("listitem")
+    .filter({ hasText: "Sample Comics removed" });
+  await expect.element(notice).toBeVisible();
+  const filesStay = notice
+    .getByText("Its files stay where they are.", { exact: true })
+    .element()
+    .getBoundingClientRect();
+  expect(
+    notice
+      .getByRole("button", { name: "Undo" })
+      .element()
+      .getBoundingClientRect().top,
+  ).toBeLessThan(filesStay.bottom);
+});

@@ -1177,6 +1177,7 @@
   "library_folders_removed": "⟦{count} ŕéɱöṽéð······⟧",
   "library_folders_none": "⟦Ñö ƒöļðéŕš ļíñķéð. Áðð öñé ţö ƒíļļ ýöûŕ ļíƀŕáŕý.····················⟧",
   "library_folders_removed_files_stay": "⟦{names}. Ţĥéíŕ ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.·················⟧",
+  "library_folders_removed_their_files_stay": "⟦Ţĥéíŕ ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.·············⟧",
   "library_rescan_schedule_title": "⟦Ŕéšçáñ ƒöļðéŕš······⟧",
   "library_rescan_schedule_every_day": "⟦Éṽéŕý ðáý····⟧",
   "library_rescan_schedule_off": "⟦Öƒƒ··⟧",

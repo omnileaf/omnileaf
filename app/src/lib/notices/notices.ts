@@ -56,6 +56,7 @@ export interface UndoOffer {
   readonly title: string;
   readonly body?: string;
   readonly runsIntoTitle?: boolean;
+  readonly detail?: string;
   readonly undo: () => void;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
@@ -167,6 +168,7 @@ export class Notices {
         ...(offer.runsIntoTitle === undefined
           ? {}
           : { runsIntoTitle: offer.runsIntoTitle }),
+        ...(offer.detail === undefined ? {} : { detail: offer.detail }),
       });
       offer.commit?.();
       return;
