@@ -74,12 +74,21 @@ function pointAlong(share: number): { clientX: number; clientY: number } {
   };
 }
 
-function pointer(target: EventTarget, type: string, share: number): void {
+const FINGER = 1;
+const OTHER_FINGER = 2;
+
+function pointer(
+  target: EventTarget,
+  type: string,
+  share: number,
+  pointerId = FINGER,
+): void {
   target.dispatchEvent(
     new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
       button: 0,
+      pointerId,
       pointerType: "touch",
       ...pointAlong(share),
     }),
@@ -94,8 +103,14 @@ function moveTo(share: number): void {
   pointer(document, "pointermove", share);
 }
 
-function letGoAt(share: number): void {
-  pointer(document, "pointerup", share);
+function letGoAt(share: number, pointerId = FINGER): void {
+  pointer(document, "pointerup", share, pointerId);
+}
+
+function cancelTheTouch(): void {
+  window.dispatchEvent(
+    new PointerEvent("pointercancel", { bubbles: true, pointerId: FINGER }),
+  );
 }
 
 function pageAimedAt(): number {
@@ -129,17 +144,30 @@ test("opens the page tapped on the track", async () => {
   expect(onSeek.mock.calls[0]?.[0]).toBeGreaterThan(SHOWN_PAGE);
 });
 
-test("opens nothing when a drag ends on the page it began on", async () => {
+test("opens nothing when a drag is let go on the open page", async () => {
   const { onSeek } = await openSlider();
-  const start = (SHOWN_PAGE - 1) / (PAGE_COUNT - 1);
-  pressAt(start);
+  const open = (SHOWN_PAGE - 1) / (PAGE_COUNT - 1);
+  pressAt(0.5);
   moveTo(0.8);
 
-  moveTo(start);
-  letGoAt(start);
+  moveTo(open);
+  letGoAt(open);
 
   expect(onSeek).not.toHaveBeenCalled();
   await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+});
+
+test("opens the page a drag comes back to on the track, as the slider shows it", async () => {
+  const { onSeek } = await openSlider();
+  pressAt(0.5);
+  await expect.poll(pageAimedAt).not.toBe(SHOWN_PAGE);
+  const pressedOn = pageAimedAt();
+  moveTo(0.9);
+
+  moveTo(0.5);
+  letGoAt(0.5);
+
+  expect(onSeek.mock.calls).toEqual([[pressedOn - 1]]);
 });
 
 test("returns to the open page when the system cancels the drag", async () => {
@@ -147,11 +175,39 @@ test("returns to the open page when the system cancels the drag", async () => {
   pressAt(0.1);
   moveTo(0.8);
 
-  window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+  cancelTheTouch();
 
   expect(onSeek).not.toHaveBeenCalled();
   expect(onAim).toHaveBeenLastCalledWith(undefined);
   await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+});
+
+test("opens no page when a pointer moves after the system cancelled the drag", async () => {
+  const { onSeek } = await openSlider();
+  pressAt(0.1);
+  moveTo(0.5);
+  cancelTheTouch();
+  await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+
+  moveTo(0.9);
+  letGoAt(0.9);
+
+  expect(onSeek).not.toHaveBeenCalled();
+});
+
+test("keeps holding when another finger lifts, and opens the page when the holding finger does", async () => {
+  const { onSeek } = await openSlider();
+  pressAt(0.1);
+  moveTo(0.5);
+
+  letGoAt(0.5, OTHER_FINGER);
+  moveTo(0.9);
+
+  expect(onSeek).not.toHaveBeenCalled();
+  await expect.poll(pageAimedAt).toBeGreaterThan(SHOWN_PAGE);
+  const aimed = pageAimedAt();
+  letGoAt(0.9);
+  expect(onSeek.mock.calls).toEqual([[aimed - 1]]);
 });
 
 test("still turns one page at a time from the keyboard", async () => {
@@ -163,13 +219,12 @@ test("still turns one page at a time from the keyboard", async () => {
   expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
 });
 
-test("opens nothing when a drag from a point on the track comes back to it", async () => {
+test("opens the page a screen reader sets at once", async () => {
   const { onSeek } = await openSlider();
-  pressAt(0.5);
-  moveTo(0.9);
+  const input = rangeInput();
 
-  moveTo(0.5);
-  letGoAt(0.5);
+  input.value = String(SHOWN_PAGE + 1);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 
-  expect(onSeek).not.toHaveBeenCalled();
+  expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
 });

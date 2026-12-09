@@ -32,16 +32,17 @@
     onFocusChange: (isFocused: boolean) => void;
   } = $props();
 
-  let isHeld = $state(false);
+  let holdingPointer = $state<number | undefined>();
   let aimed = $state<number | undefined>();
-  let firstAim: number | undefined;
-  let hasMoved = false;
+  let cancelledDrags = $state(0);
+  const isHeld = $derived(holdingPointer !== undefined);
   const page = $derived(aimed ?? shown + 1);
 
-  function hold(): void {
-    isHeld = true;
-    firstAim = undefined;
-    hasMoved = false;
+  function hold(event: PointerEvent): void {
+    if (holdingPointer !== undefined) {
+      return;
+    }
+    holdingPointer = event.pointerId;
     onDrag(true);
   }
 
@@ -50,37 +51,33 @@
     onAim(target === undefined ? undefined : target - 1);
   }
 
-  function release(opens: boolean): void {
-    if (!isHeld) {
-      return;
+  function release(event: PointerEvent): boolean {
+    if (event.pointerId !== holdingPointer) {
+      return false;
     }
-    const target = aimed;
-    const endsWhereItBegan = hasMoved && target === firstAim;
-    isHeld = false;
+    holdingPointer = undefined;
     aimAt(undefined);
     onDrag(false);
-    if (
-      opens &&
-      target !== undefined &&
-      target !== shown + 1 &&
-      !endsWhereItBegan
-    ) {
+    return true;
+  }
+
+  function letGo(event: PointerEvent): void {
+    const target = aimed;
+    if (release(event) && target !== undefined && target !== shown + 1) {
       onSeek(target - 1);
     }
   }
 
-  function letGo(): void {
-    release(true);
-  }
-
-  function cancel(): void {
-    release(false);
+  /** bits-ui's slider has no pointercancel handler and stays active after one, so the slider is drawn afresh to end its drag. */
+  function cancel(event: PointerEvent): void {
+    if (release(event)) {
+      onFocusChange(false);
+      cancelledDrags += 1;
+    }
   }
 
   function seekTo(target: number): void {
     if (isHeld) {
-      firstAim ??= target;
-      hasMoved ||= target !== firstAim;
       aimAt(target);
     } else {
       onSeek(target - 1);
@@ -108,20 +105,21 @@
   class="flex flex-1 min-inline-none"
   {@attach consumesTouchMoves}
 >
-  <ProgressSlider
-    {look}
-    value={page}
-    min={1}
-    max={count}
-    step={1}
-    dir={DIR_ATTRIBUTES[direction]}
-    label={m.reader_slider()}
-    valueText={m.reader_slider_value({ page, count })}
-    inputClass="block-full android:block-touch-target desktop:expanded:block-pointer-minimum"
-    onChange={seekTo}
-    onCommit={letGo}
-    isDragged={isHeld}
-    onPointerDown={hold}
-    {onFocusChange}
-  />
+  {#key cancelledDrags}
+    <ProgressSlider
+      {look}
+      value={page}
+      min={1}
+      max={count}
+      step={1}
+      dir={DIR_ATTRIBUTES[direction]}
+      label={m.reader_slider()}
+      valueText={m.reader_slider_value({ page, count })}
+      inputClass="block-full android:block-touch-target desktop:expanded:block-pointer-minimum"
+      onChange={seekTo}
+      isDragged={isHeld}
+      onPointerDown={hold}
+      {onFocusChange}
+    />
+  {/key}
 </div>

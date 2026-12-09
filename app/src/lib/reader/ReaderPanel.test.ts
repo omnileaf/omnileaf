@@ -95,10 +95,11 @@ const RINGS = [
   { platform: "android", viewport: PLATFORMS[0].viewport, ring: "3px" },
   { platform: "ios", viewport: PLATFORMS[1].viewport, ring: "2px" },
   { platform: "linux", viewport: PLATFORMS[2].viewport, ring: "2px" },
+  { platform: "android", viewport: { width: 820, height: 1180 }, ring: "2px" },
 ] as const;
 
 for (const { platform, viewport, ring } of RINGS) {
-  test(`rings the current page's preview ${ring} wide on ${platform}`, async () => {
+  test(`rings the current page's preview ${ring} wide on ${platform} at ${String(viewport.width)}px`, async () => {
     document.body.replaceChildren();
     followCorePlatform(platform);
     await page.viewport(viewport.width, viewport.height);
@@ -118,3 +119,29 @@ for (const { platform, viewport, ring } of RINGS) {
     expect(getComputedStyle(current).outlineWidth).toBe(ring);
   });
 }
+
+test("opens the page the previews and the count show when a right-to-left slider is let go", async () => {
+  document.body.replaceChildren();
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+  const onSeek = vi.fn();
+  await render(ReaderPanelHarness, {
+    platform: "android",
+    controls: "dark",
+    onSeek,
+    direction: "rightToLeft",
+  });
+
+  pointer(slider(), "pointerdown", 0.1);
+  pointer(document, "pointermove", 0.05);
+  await expect
+    .poll(count)
+    .not.toBe(`${String(SHOWN_PAGE)} / ${String(PAGE_COUNT)}`);
+  const aimed = Number(slider().value);
+
+  expect(aimed).toBeGreaterThan(SHOWN_PAGE);
+  expect(count()).toBe(`${String(aimed)} / ${String(PAGE_COUNT)}`);
+  await expect.poll(currentPreview).toBe(String(aimed));
+  pointer(document, "pointerup", 0.05);
+  expect(onSeek.mock.calls).toEqual([[aimed - 1]]);
+});

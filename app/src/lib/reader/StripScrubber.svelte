@@ -31,55 +31,51 @@
     onSliderHeld: (isHeld: boolean) => void;
   } = $props();
 
-  let isHeld = $state(false);
+  let holdingPointer = $state<number | undefined>();
   let aimed = $state<number | undefined>();
-  let firstAim: number | undefined;
-  let hasMoved = false;
+  let cancelledDrags = $state(0);
+  const isHeld = $derived(holdingPointer !== undefined);
   const along = $derived(aimed ?? progress);
   const page = $derived(aimed === undefined ? shown : pageAlong(aimed));
 
-  function hold(): void {
-    isHeld = true;
-    firstAim = undefined;
-    hasMoved = false;
+  function hold(event: PointerEvent): void {
+    if (holdingPointer !== undefined) {
+      return;
+    }
+    holdingPointer = event.pointerId;
     onSliderHeld(true);
   }
 
   function scrubTo(value: number): void {
     if (isHeld) {
-      firstAim ??= value;
-      hasMoved ||= value !== firstAim;
       aimed = value;
     } else {
       onScrub(value);
     }
   }
 
-  function release(scrubs: boolean): void {
-    if (!isHeld) {
-      return;
+  function release(event: PointerEvent): boolean {
+    if (event.pointerId !== holdingPointer) {
+      return false;
     }
-    const target = aimed;
-    const endsWhereItBegan = hasMoved && target === firstAim;
-    isHeld = false;
+    holdingPointer = undefined;
     aimed = undefined;
     onSliderHeld(false);
-    if (
-      scrubs &&
-      target !== undefined &&
-      target !== progress &&
-      !endsWhereItBegan
-    ) {
+    return true;
+  }
+
+  function letGo(event: PointerEvent): void {
+    const target = aimed;
+    if (release(event) && target !== undefined && pageAlong(target) !== shown) {
       onScrub(target);
     }
   }
 
-  function letGo(): void {
-    release(true);
-  }
-
-  function cancel(): void {
-    release(false);
+  /** bits-ui's slider has no pointercancel handler and stays active after one, so the scrubber is drawn afresh to end its drag. */
+  function cancel(event: PointerEvent): void {
+    if (release(event)) {
+      cancelledDrags += 1;
+    }
   }
 
   function step(key: string): number | undefined {
@@ -124,56 +120,63 @@
 <svelte:window onpointerup={letGo} onpointercancel={cancel} />
 
 <div data-scrubber class={STRIP_SCRUBBER.root}>
-  <Slider.Root
-    type="single"
-    min={0}
-    max={RESOLUTION}
-    step={1}
-    value={Math.round(along * RESOLUTION)}
-    orientation="vertical"
-    dir={VERTICAL_TOP_IS_START}
-    thumbPositioning="exact"
-    onValueChange={(value) => {
-      scrubTo(value / RESOLUTION);
-    }}
-    onValueCommit={letGo}
-    onpointerdown={hold}
-    class={STRIP_SCRUBBER.track}
-    style={`--progress: ${String(along)}`}
-  >
-    {#snippet child({ props: root }: { props: Record<string, unknown> })}
-      <span {...withPageDirection(root)}>
-        <span
-          aria-hidden="true"
-          data-scrubber-range
-          class={STRIP_SCRUBBER.range}
-        ></span>
-        <span aria-hidden="true" data-scrubber-rest class={STRIP_SCRUBBER.rest}
-        ></span>
-        <Slider.Thumb index={0}>
-          {#snippet child({ props }: { props: Record<string, unknown> })}
-            <span
-              {...props}
-              style={undefined}
-              data-scrubber-handle
-              aria-label={m.reader_slider()}
-              aria-valuemin={1}
-              aria-valuemax={count}
-              aria-valuenow={page + 1}
-              aria-valuetext={m.reader_slider_value({ page: page + 1, count })}
-              class={STRIP_SCRUBBER.handle}
-              onkeydown={keyHandler(props)}
-            ></span>
-          {/snippet}
-        </Slider.Thumb>
-        <span
-          aria-hidden="true"
-          data-scrubber-count
-          class={STRIP_SCRUBBER.count}
-        >
-          {aimed === undefined ? position : spreadPosition([page], count)}
+  {#key cancelledDrags}
+    <Slider.Root
+      type="single"
+      min={0}
+      max={RESOLUTION}
+      step={1}
+      value={Math.round(along * RESOLUTION)}
+      orientation="vertical"
+      dir={VERTICAL_TOP_IS_START}
+      thumbPositioning="exact"
+      onValueChange={(value) => {
+        scrubTo(value / RESOLUTION);
+      }}
+      onpointerdown={hold}
+      class={STRIP_SCRUBBER.track}
+      style={`--progress: ${String(along)}`}
+    >
+      {#snippet child({ props: root }: { props: Record<string, unknown> })}
+        <span {...withPageDirection(root)}>
+          <span
+            aria-hidden="true"
+            data-scrubber-range
+            class={STRIP_SCRUBBER.range}
+          ></span>
+          <span
+            aria-hidden="true"
+            data-scrubber-rest
+            class={STRIP_SCRUBBER.rest}
+          ></span>
+          <Slider.Thumb index={0}>
+            {#snippet child({ props }: { props: Record<string, unknown> })}
+              <span
+                {...props}
+                style={undefined}
+                data-scrubber-handle
+                aria-label={m.reader_slider()}
+                aria-valuemin={1}
+                aria-valuemax={count}
+                aria-valuenow={page + 1}
+                aria-valuetext={m.reader_slider_value({
+                  page: page + 1,
+                  count,
+                })}
+                class={STRIP_SCRUBBER.handle}
+                onkeydown={keyHandler(props)}
+              ></span>
+            {/snippet}
+          </Slider.Thumb>
+          <span
+            aria-hidden="true"
+            data-scrubber-count
+            class={STRIP_SCRUBBER.count}
+          >
+            {aimed === undefined ? position : spreadPosition([page], count)}
+          </span>
         </span>
-      </span>
-    {/snippet}
-  </Slider.Root>
+      {/snippet}
+    </Slider.Root>
+  {/key}
 </div>

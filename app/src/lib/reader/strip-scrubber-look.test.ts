@@ -262,6 +262,7 @@ function pointerOnTrack(
   target: EventTarget,
   type: string,
   share: number,
+  pointerId = 1,
 ): void {
   const track = box("[data-scrubber-range]").x;
   const scrubber = box("[data-scrubber]");
@@ -271,6 +272,7 @@ function pointerOnTrack(
       bubbles: true,
       cancelable: true,
       button: 0,
+      pointerId,
       pointerType: "touch",
       clientX: track + TRACK_WIDTH / 2,
       clientY: scrubber.top + TRACK_INSET + height * share,
@@ -308,13 +310,48 @@ test("leaves the strip where it was when the system cancels a held handle", asyn
   pointerOnTrack(handle, "pointerdown", 0);
   pointerOnTrack(document, "pointermove", 1);
 
-  window.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+  window.dispatchEvent(
+    new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 }),
+  );
 
   expect(onScrub).not.toHaveBeenCalled();
   await expect.poll(countShown).toBe("41 / 64");
 });
 
-test("leaves the strip where it was when a drag comes back to where it began", async () => {
+test("scrolls nothing when a pointer moves after the system cancelled a held handle", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+  pointerOnTrack(handle, "pointerdown", 0);
+  pointerOnTrack(document, "pointermove", HALF);
+  window.dispatchEvent(
+    new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 }),
+  );
+  await expect.poll(countShown).toBe("41 / 64");
+
+  pointerOnTrack(document, "pointermove", 1);
+  pointerOnTrack(document, "pointerup", 1);
+
+  expect(onScrub).not.toHaveBeenCalled();
+});
+
+test("keeps holding when another finger lifts, and scrolls once the holding finger does", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+  pointerOnTrack(handle, "pointerdown", 0);
+  pointerOnTrack(document, "pointermove", HALF);
+
+  pointerOnTrack(document, "pointerup", HALF, 2);
+  pointerOnTrack(document, "pointermove", 1);
+
+  expect(onScrub).not.toHaveBeenCalled();
+  await expect.poll(countShown).not.toBe("41 / 64");
+  pointerOnTrack(document, "pointerup", 1);
+  expect(onScrub).toHaveBeenCalledTimes(1);
+});
+
+test("scrolls to the page a drag comes back to on the track, as the count shows it", async () => {
   const onScrub = vi.fn();
   await openScrubber(0, { onScrub, shown: 0 });
   const handle = document.querySelector("[data-scrubber-handle]") as Element;
@@ -323,6 +360,19 @@ test("leaves the strip where it was when a drag comes back to where it began", a
 
   pointerOnTrack(document, "pointermove", HALF);
   pointerOnTrack(document, "pointerup", HALF);
+
+  expect(onScrub.mock.calls).toEqual([[HALF]]);
+});
+
+test("leaves the strip where it was when a drag is let go on the open page", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector("[data-scrubber-handle]") as Element;
+  pointerOnTrack(handle, "pointerdown", HALF);
+  pointerOnTrack(document, "pointermove", 1);
+
+  pointerOnTrack(document, "pointermove", 0);
+  pointerOnTrack(document, "pointerup", 0);
 
   expect(onScrub).not.toHaveBeenCalled();
 });

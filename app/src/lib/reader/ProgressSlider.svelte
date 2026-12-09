@@ -39,7 +39,7 @@
     onChange: (value: number) => void;
     onCommit?: (() => void) | undefined;
     isDragged?: boolean | undefined;
-    onPointerDown?: (() => void) | undefined;
+    onPointerDown?: ((event: PointerEvent) => void) | undefined;
     onFocusChange?: ((isFocused: boolean) => void) | undefined;
   } & (
     | { label: string; labelledBy?: never }
