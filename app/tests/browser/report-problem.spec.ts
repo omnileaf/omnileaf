@@ -13,6 +13,7 @@ import {
   FAKE_SYSTEM,
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
   test,
@@ -615,6 +616,10 @@ test.describe("on Android", () => {
   test("sets where it was saved on its own line under Report saved on a phone", async ({
     page,
   }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the phone's snackbar",
+    );
     await openReport(page);
 
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
