@@ -9,7 +9,10 @@ import type {
 import javascript from "../../src/lib/licences/javascript.json" with { type: "json" };
 import { licensedPackages } from "../../src/lib/licences/licences.ts";
 import rust from "../../src/lib/licences/rust.json" with { type: "json" };
-import { sampleArt } from "../../src/lib/sample-library/sample-art.ts";
+import {
+  isHeldSampleArt,
+  sampleArt,
+} from "../../src/lib/sample-library/sample-art.ts";
 import {
   sampleBackend,
   scenarioFrom,
@@ -264,7 +267,11 @@ function libraryFoundOn(platform: Platform): FakeBackend {
 
 export async function serveSampleArt(page: Page): Promise<void> {
   await page.route(fakeProtocolRoute("omni"), (route) => {
-    const art = sampleArt(fakeProtocolPath(route.request().url(), "omni"));
+    const path = fakeProtocolPath(route.request().url(), "omni");
+    if (isHeldSampleArt(path)) {
+      return new Promise<void>(() => undefined);
+    }
+    const art = sampleArt(path);
     return art === undefined
       ? route.fulfill({ status: 404 })
       : route.fulfill({ contentType: "image/svg+xml", body: art });

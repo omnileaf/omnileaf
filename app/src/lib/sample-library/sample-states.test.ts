@@ -5,7 +5,8 @@ import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
-import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+import { isHeldSampleArt, sampleArt } from "./sample-art.ts";
+import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
 const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
 const WHOLE_LIBRARY = 21;
@@ -200,4 +201,355 @@ test("hides the series of a folder found empty and lists the folder as missing, 
     folder: { name: "Sample Archive" },
   });
   expect(await backend.seriesMissingFolder(sampleSeriesId(1))).toBeNull();
+});
+
+test("offers no update check until asked for one, and refuses it as before", async () => {
+  const backend = backendFor();
+
+  expect((await backend.appInfo()).checksForUpdates).toBe(false);
+  expect((await backend.appInfo()).version).toBe("0.1.0");
+  expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  expect(await backend.whatsNew()).toEqual({ installed: null, earlier: [] });
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toEqual({
+    kind: "nothing",
+  });
+  expect(
+    (await backendFor("?platform=android&updates=sideways").appInfo())
+      .checksForUpdates,
+  ).toBe(false);
+});
+
+test("offers 0.2.0 over the installed 0.1.0 and holds it until it is snoozed or skipped", async () => {
+  const backend = backendFor("?platform=android&updates=available");
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.1.0",
+    checksForUpdates: true,
+  });
+  const status = await backend.updateStatus();
+  expect(status.isAutomatic).toBe(false);
+  expect(status.release).toMatchObject({
+    kind: "newer",
+    version: "0.2.0",
+    headline: "Series pages show Volumes, Chapters and Specials as tabs",
+    notice: "shown",
+  });
+  expect(await backend.checkForUpdates()).toMatchObject({
+    outcome: "available",
+  });
+  expect(await backend.updateNotices()).toEqual({
+    isOn: false,
+    canShow: true,
+    access: "notAsked",
+  });
+  expect((await backend.snoozeUpdate("0.2.0")).release).toMatchObject({
+    notice: "snoozed",
+  });
+  expect((await backend.skipUpdate("0.2.0")).release).toMatchObject({
+    notice: "skipped",
+  });
+});
+
+test("keeps the installed version's notes behind the About row without opening a sheet over the Library", async () => {
+  const backend = backendFor("?platform=android&updates=available");
+
+  expect(await backend.whatsNew()).toMatchObject({
+    installed: { version: "0.1.0" },
+    earlier: [],
+  });
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toEqual({
+    kind: "nothing",
+  });
+});
+
+test("turns the automatic check and the notices on when asked for them, and lets a person change them", async () => {
+  const backend = backendFor("?platform=android&updates=notify");
+
+  expect((await backend.updateStatus()).isAutomatic).toBe(true);
+  expect(await backend.updateNotices()).toEqual({
+    isOn: true,
+    canShow: true,
+    access: "allowed",
+  });
+  expect((await backend.setAutomaticUpdateCheck(false)).isAutomatic).toBe(
+    false,
+  );
+  expect(await backend.turnUpdateNoticesOff()).toBeNull();
+  expect((await backend.updateNotices()).isOn).toBe(false);
+  expect(await backend.turnUpdateNoticesOn()).toBe("turnedOn");
+  expect((await backend.updateNotices()).isOn).toBe(true);
+});
+
+test("is the build just updated to 0.2.0 when asked for it", async () => {
+  const backend = backendFor("?platform=android&updates=updated");
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.2.0",
+    checksForUpdates: true,
+  });
+  expect((await backend.updateStatus()).release).toEqual({ kind: "upToDate" });
+  const { installed, earlier } = await backend.whatsNew();
+  expect(installed?.version).toBe("0.2.0");
+  expect(installed?.entries.map(({ kind }) => kind)).toEqual([
+    "feat",
+    "feat",
+    "feat",
+    "fix",
+    "fix",
+  ]);
+  expect(earlier.map(({ version }) => version)).toEqual(["0.1.1", "0.1.0"]);
+});
+
+test("shows the notes of the update once to a person who has not read them", async () => {
+  const backend = backendFor("?platform=android&updates=updated");
+
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toMatchObject({
+    kind: "show",
+    notes: { version: "0.2.0" },
+  });
+  expect(
+    await backend.whatsNewNotice({ kind: "version", version: "0.1.0" }),
+  ).toMatchObject({ kind: "show" });
+  expect(
+    await backend.whatsNewNotice({ kind: "version", version: "0.2.0" }),
+  ).toEqual({ kind: "nothing" });
+  expect(await backend.whatsNewNotice({ kind: "firstInstall" })).toEqual({
+    kind: "record",
+  });
+});
+
+const VOLUME_THREE = sampleBookId(4, 3);
+const SAVED_PAGE = 14;
+
+async function pathsOf(search: string): Promise<readonly string[]> {
+  const opened = await backendFor(search).openBook(VOLUME_THREE, []);
+  return opened.pages.map(({ path }) => path);
+}
+
+test("reads every page of a book until asked for a reader that fails", async () => {
+  for (const search of ["", "?reader=sideways", "?reader=fine"]) {
+    const paths = await pathsOf(search);
+
+    expect(paths).toHaveLength(192);
+    expect(paths.every((path) => sampleArt(path) !== undefined)).toBe(true);
+    expect(paths.some((path) => isHeldSampleArt(path))).toBe(false);
+  }
+});
+
+test("fails to read only the page the book opens on when asked for a failing page", async () => {
+  const backend = backendFor("?reader=page-fails");
+  const opened = await backend.openBook(VOLUME_THREE, []);
+  const failing = opened.pages.filter(
+    ({ path }) => sampleArt(path) === undefined,
+  );
+
+  expect(opened.startPage).toBe(SAVED_PAGE - 1);
+  expect(failing.map(({ path }) => path)).toEqual([
+    opened.pages[SAVED_PAGE - 1]?.path,
+  ]);
+  expect(failing[0]?.path).toContain("unreadable-");
+  expect(isHeldSampleArt(failing[0]?.path ?? "")).toBe(false);
+  expect(
+    sampleArt(opened.pages[SAVED_PAGE - 1]?.thumbnail ?? ""),
+  ).not.toBeUndefined();
+});
+
+test("holds the read of the page the book opens on open when asked for a slow page", async () => {
+  const opened = await backendFor("?reader=page-held").openBook(
+    VOLUME_THREE,
+    [],
+  );
+  const held = opened.pages.filter(({ path }) => isHeldSampleArt(path));
+
+  expect(held.map(({ path }) => path)).toEqual([
+    opened.pages[SAVED_PAGE - 1]?.path,
+  ]);
+  expect(sampleArt(held[0]?.path ?? "")).toBeUndefined();
+  expect(
+    sampleArt(opened.pages[SAVED_PAGE - 1]?.thumbnail ?? ""),
+  ).not.toBeUndefined();
+});
+
+test("opens no book when asked for a reader whose open fails, though its books are listed as present", async () => {
+  const backend = backendFor("?reader=open-fails");
+
+  expect(() => backend.openBook(VOLUME_THREE, [])).toThrow("couldn't be read");
+  const { books } = await backend.seriesBooks(
+    sampleSeriesId(4),
+    { shown: "all", direction: "ascending" },
+    null,
+  );
+  expect(books[2]?.file).toEqual({ kind: "present" });
+});
+
+const SETTLED_MS = 20;
+
+async function stillRunning(asked: Promise<unknown>): Promise<boolean> {
+  const winner = await Promise.race([
+    asked.then(() => "ended"),
+    new Promise<string>((later) => {
+      setTimeout(() => {
+        later("running");
+      }, SETTLED_MS);
+    }),
+  ]);
+  return winner === "running";
+}
+
+test("counts one folder that is being added and holds still, when asked for a folder being counted", async () => {
+  const backend = backendFor("?folders=counting");
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual([
+    "Omnileaf",
+    "Sample Comics",
+  ]);
+  expect(scans).toHaveLength(1);
+  expect(scans[0]?.task).toMatchObject({
+    kind: "adding",
+    beingAdded: { name: "Sample Weekly" },
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+  expect(await backend.libraryFolderScans()).toEqual(scans);
+});
+
+test("counts further on when asked for a folder counted to 120", async () => {
+  const [scan] = await backendFor(
+    "?folders=counting-further",
+  ).libraryFolderScans();
+
+  expect(scan?.task).toMatchObject({
+    step: { kind: "running", count: { stage: "finding", found: 120 } },
+  });
+});
+
+test("leaves the folder being counted out of the linked ones, where it is already linked", async () => {
+  const backend = backendFor("?content=designs-first-launch&folders=counting");
+  const { folders } = await backend.libraryFolders(null);
+  const [scan] = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual([
+    "Omnileaf",
+    "Manga",
+    "Books",
+  ]);
+  expect(scan?.task).toMatchObject({
+    beingAdded: { name: "Comics", location: "Internal storage › Comics" },
+  });
+  expect(
+    (
+      await backendFor("?content=designs&folders=counting").libraryFolders(null)
+    ).folders.map(({ name }) => name),
+  ).toEqual(["Omnileaf", "Comics", "Books"]);
+});
+
+test("links a folder that cannot be read and starts no scan when asked for an unreadable folder", async () => {
+  const backend = backendFor("?content=designs&folders=unreadable");
+  const { folders } = await backend.libraryFolders(null);
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Manga", true],
+    ["Comics", true],
+    ["Books", true],
+    ["Old comics", false],
+  ]);
+  expect(await backend.libraryFolderScans()).toEqual([]);
+  expect(await backend.missingLibraryFolders()).toEqual([]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(0);
+});
+
+test("lets an unknown folder state link the one healthy folder as before", async () => {
+  const { folders } =
+    await backendFor("?folders=sideways").libraryFolders(null);
+
+  expect(folders).toHaveLength(2);
+});
+
+test("reads a moved home folder at once, until asked to hold it counting", async () => {
+  const home = (await backendFor().libraryFolders(null)).folders[0]?.id ?? "";
+
+  expect(
+    await stillRunning(
+      backendFor().rescanLibraryFolder(home, "never") as Promise<unknown>,
+    ),
+  ).toBe(false);
+  const held = backendFor("?homeread=counting");
+  const asked = held.rescanLibraryFolder(home, "never");
+
+  expect(await stillRunning(asked as Promise<unknown>)).toBe(true);
+  expect((await held.libraryFolderScans())[0]?.task).toMatchObject({
+    kind: "rescanning",
+    folder: home,
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+});
+
+test("keeps the home folder's long path in the designs' long-home-path variant only", async () => {
+  const path = async (search: string) =>
+    (await backendFor(search).libraryFolders(null)).folders[0]?.location;
+
+  expect(await path("?platform=android&content=designs")).toBe(
+    "Internal storage › Documents › Omnileaf",
+  );
+  expect(await path("?platform=android&content=designs-long-home-path")).toBe(
+    "SD card › Backups › Reading › Omnileaf library (moved from the old phone)",
+  );
+});
+
+test("leaves every new state off unless asked, and takes an unknown value for the default", () => {
+  const off = {
+    updates: "none",
+    shownMissing: "hidden",
+    reader: "fine",
+    homeRead: "done",
+    folders: "healthy",
+  };
+
+  expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
+  expect(
+    scenarioFrom(
+      new URLSearchParams(
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x",
+      ),
+    ),
+  ).toMatchObject(off);
+});
+
+test("holds a strip book's page open like any other page", async () => {
+  const strips = backendFor("?reader=page-held");
+  const opened = await strips.openBook(sampleBookId(20, 12), []);
+  const held = opened.pages.filter(({ path }) => isHeldSampleArt(path));
+
+  expect(held.map(({ path }) => path)).toEqual([
+    opened.pages[opened.startPage]?.path,
+  ]);
+  expect(held[0]?.path.startsWith("strips/held-")).toBe(true);
+  expect(isHeldSampleArt("elsewhere/held-1")).toBe(false);
+});
+
+test("offers no update check on a platform without the feature, whatever the address asks", async () => {
+  for (const platform of ["linux", "windows", "macos", "ios"]) {
+    const backend = backendFor(`?platform=${platform}&updates=available`);
+
+    expect((await backend.appInfo()).checksForUpdates).toBe(false);
+    expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  }
+  expect(
+    (await backendFor("?platform=android&updates=available").appInfo())
+      .checksForUpdates,
+  ).toBe(true);
+});
+
+test("allows notices once a person turns them on", async () => {
+  const backend = backendFor("?platform=android&updates=available");
+
+  expect((await backend.updateNotices()).access).toBe("notAsked");
+  expect(await backend.turnUpdateNoticesOn()).toBe("turnedOn");
+  expect(await backend.updateNotices()).toEqual({
+    isOn: true,
+    canShow: true,
+    access: "allowed",
+  });
 });

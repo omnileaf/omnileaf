@@ -12,15 +12,31 @@ import type {
 
 export const WALLPAPER_KINDS = ["none", "swatch"] as const;
 export const CLOCK_KINDS = ["language", "12h", "24h"] as const;
-export const FOLDER_KINDS = ["healthy", "trouble"] as const;
+export const FOLDER_KINDS = [
+  "healthy",
+  "trouble",
+  "counting",
+  "counting-further",
+  "unreadable",
+] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;
 export const DETAIL_KINDS = ["folder", "file"] as const;
+export const READER_KINDS = [
+  "fine",
+  "page-fails",
+  "page-held",
+  "open-fails",
+] as const;
 
 export type WallpaperKind = (typeof WALLPAPER_KINDS)[number];
 export type ClockKind = (typeof CLOCK_KINDS)[number];
 export type FolderKind = (typeof FOLDER_KINDS)[number];
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
+export type ReaderKind = (typeof READER_KINDS)[number];
+
+/** The name a page's path starts with when the page's read fails, as no art is drawn for it. */
+export const FAILING_PAGE_PREFIX = "unreadable-";
 
 export const SAMPLE_WALLPAPER: WallpaperColours = {
   light: {

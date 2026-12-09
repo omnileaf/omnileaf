@@ -5,6 +5,7 @@ import {
   LONG_TITLE,
   NOT_STARTED,
   READ,
+  type SampleArt,
   type SampleBook,
   type SampleCreator,
   type SampleFile,
@@ -31,6 +32,19 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-edit-details",
   "designs-not-connected",
   "designs-long-title-library",
+  "designs-cover-near-white",
+  "designs-cover-near-black",
+  "designs-cover-red",
+  "designs-one-category",
+  "designs-one-series",
+  "designs-empty-category",
+  "designs-no-related",
+  "designs-volume-gaps",
+  "designs-long-title-history",
+  "designs-split-series",
+  "designs-not-connected-search",
+  "designs-first-launch",
+  "designs-long-home-path",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -526,6 +540,46 @@ const FILE_PEOPLE: readonly SampleCreator[] = [
   { name: "Author N", role: null },
 ];
 
+const NEAR_WHITE_ART: SampleArt = 6;
+const NEAR_BLACK_ART: SampleArt = 7;
+const RED_ART: SampleArt = 8;
+const SERIES_04 = 4;
+
+const withArt =
+  (art: SampleArt): Rewrite =>
+  (one) => ({ ...one, art });
+
+const onlyCategory = (
+  id: string,
+  members?: ReadonlySet<number>,
+): ReadonlyMap<string, ReadonlySet<number>> =>
+  new Map([
+    [id, members ?? DESIGN_CONTENT.categories.get(id) ?? new Set<number>()],
+  ]);
+
+const FIRST_AWAY_BOOK = 6;
+const SEARCHED_AND_AWAY = new Set([2, 22]);
+
+const COUNTED_FOLDER = {
+  name: "Comics",
+  location: "Internal storage › Comics",
+  found: DESIGN_CONTENT.troubledFolders.counting.found,
+} as const;
+const LONG_HOME_PATH =
+  "SD card › Backups › Reading › Omnileaf library (moved from the old phone)";
+
+const MISSING_VOLUMES = new Set(["Volume 5", "Volume 6"]);
+const UNSHARED_TAG = "Lighthouse";
+const UNSHARED_WRITER = "Author Z";
+const LATE_ON_THE_FIRST_DAY = { daysAgo: 0, hour: 23, minute: 10 } as const;
+
+const longTitledReadLast = {
+  series: LONG_TITLED_SERIES,
+  book: 2,
+  isFinished: false,
+  at: LATE_ON_THE_FIRST_DAY,
+} as const;
+
 /** The named variants of the designs content, each a small rewrite of the base for the screens whose designs contradict it. */
 export const DESIGN_VARIANTS = {
   "designs-chapters": derived(rewriting(4, withChapters)),
@@ -580,6 +634,76 @@ export const DESIGN_VARIANTS = {
   }),
   "designs-not-connected": derived((shelf) => shelf, {
     missingFolderSeries: NOT_CONNECTED_SERIES,
+  }),
+  "designs-cover-near-white": derived(
+    rewriting(SERIES_04, withArt(NEAR_WHITE_ART)),
+  ),
+  "designs-cover-near-black": derived(
+    rewriting(SERIES_04, withArt(NEAR_BLACK_ART)),
+  ),
+  "designs-cover-red": derived(rewriting(SERIES_04, withArt(RED_ART))),
+  "designs-one-category": derived((shelf) => shelf, {
+    categories: onlyCategory("reading"),
+  }),
+  "designs-one-series": derived(
+    (shelf) =>
+      shelf
+        .filter(({ number }) => number === SERIES_04)
+        .map((one) => ({ ...one, related: [] })),
+    { categories: onlyCategory("reading", new Set([SERIES_04])) },
+  ),
+  "designs-empty-category": derived((shelf) => shelf, {
+    categories: new Map([
+      ...DESIGN_CONTENT.categories,
+      ["reading", new Set<number>()],
+    ]),
+  }),
+  "designs-no-related": derived(
+    rewriting(SERIES_04, (one) => ({
+      ...one,
+      related: [],
+      tags: [UNSHARED_TAG],
+      creators: [{ name: UNSHARED_WRITER, role: "storyAndArt" }],
+    })),
+  ),
+  "designs-volume-gaps": derived(
+    inOrder(
+      seriesFourInTabs(filedVolumeThree),
+      rewriting(SERIES_04, (one) =>
+        withBooks(
+          one,
+          one.books.filter(({ title }) => !MISSING_VOLUMES.has(title)),
+        ),
+      ),
+    ),
+  ),
+  "designs-split-series": derived(
+    rewriting(SERIES_04, (one) =>
+      withBooks(
+        one,
+        one.books.map((each, index) =>
+          index >= FIRST_AWAY_BOOK ? { ...each, inMissingFolder: true } : each,
+        ),
+      ),
+    ),
+    { missingFolderSeries: new Set() },
+  ),
+  "designs-not-connected-search": derived((shelf) => shelf, {
+    missingFolderSeries: SEARCHED_AND_AWAY,
+  }),
+  "designs-first-launch": derived((shelf) => shelf, {
+    troubledFolders: {
+      ...DESIGN_CONTENT.troubledFolders,
+      counting: COUNTED_FOLDER,
+    },
+  }),
+  "designs-long-home-path": derived((shelf) => shelf, {
+    homeLocations: { android: LONG_HOME_PATH },
+  }),
+  "designs-long-title-history": derived(longTitle, {
+    adultSeries: new Set([7]),
+    adultTreatment: "hide",
+    history: [longTitledReadLast, ...(DESIGN_CONTENT.history ?? [])],
   }),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],

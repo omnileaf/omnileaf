@@ -68,14 +68,23 @@ import {
   type SampleContent,
   contentFor,
 } from "./sample-content.ts";
+import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import {
+  type UpdateKind,
+  UPDATE_KINDS,
+  sampleUpdates,
+} from "./sample-updates.ts";
 import {
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
   type DetailKind,
+  FAILING_PAGE_PREFIX,
   FOLDER_KINDS,
   type FolderKind,
+  READER_KINDS,
+  type ReaderKind,
   fileDetailsFor,
   SAMPLE_WALLPAPER,
   SEARCH_KINDS,
@@ -104,6 +113,7 @@ export interface SampleScenario {
   readonly launch: LaunchKind;
   readonly home: HomeKind;
   readonly homePick: HomePick;
+  readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
   readonly removal: RemovalKind;
@@ -114,6 +124,9 @@ export interface SampleScenario {
   readonly search: SearchKind;
   readonly details: DetailKind;
   readonly content: ContentKind;
+  readonly updates: UpdateKind;
+  readonly shownMissing: ShownMissingKind;
+  readonly reader: ReaderKind;
 }
 
 export interface SampleEvents {
@@ -204,6 +217,15 @@ const MISSING_KINDS = [
 
 type MissingKind = (typeof MISSING_KINDS)[number];
 
+const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
+  "counting",
+  "counting-further",
+]);
+const FURTHER_COUNT = 120;
+const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
+
+type ShownMissingKind = (typeof SHOWN_MISSING_KINDS)[number];
+
 const SIGN_IN_OUTCOMES = [
   "signedIn",
   "cancelled",
@@ -239,6 +261,9 @@ type LaunchKind = (typeof LAUNCH_KINDS)[number];
 const HOME_KINDS = ["empty", "library"] as const;
 
 type HomeKind = (typeof HOME_KINDS)[number];
+const HOME_READS = ["done", "counting"] as const;
+
+type HomeRead = (typeof HOME_READS)[number];
 const HOME_PICKS = ["cancel", "empty", "current", "unreadable"] as const;
 
 type HomePick = (typeof HOME_PICKS)[number];
@@ -321,6 +346,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     launch: oneOf(LAUNCH_KINDS, search.get("launch"), "returning"),
     home: oneOf(HOME_KINDS, search.get("home"), "empty"),
     homePick: oneOf(HOME_PICKS, search.get("homepick"), "cancel"),
+    homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
@@ -331,6 +357,13 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     search: oneOf(SEARCH_KINDS, search.get("search"), "none"),
     details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
+    updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
+    reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
+    shownMissing: oneOf(
+      SHOWN_MISSING_KINDS,
+      search.get("shownmissing"),
+      "hidden",
+    ),
   };
 }
 
@@ -847,6 +880,9 @@ export function sampleBackend(
             series: new Set(),
           },
         ];
+  const updates = sampleUpdates(
+    scenario.platform === "android" ? scenario.updates : "none",
+  );
   const hasOwnFolders = content.linkedFolders.length > 0;
   const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
     hasOwnFolders
@@ -885,34 +921,50 @@ export function sampleBackend(
     return { id, kind: "linked" as const, name, location, isAvailable: false };
   }
 
+  const isCountingFolder = (location: string): boolean =>
+    COUNTING_FOLDERS.has(scenario.folders) &&
+    location === content.troubledFolders.counting.location;
+
+  function countingScan(found: number): Promise<void> {
+    const { counting } = content.troubledFolders;
+    return new Promise<void>((counted) => {
+      void scans.add("untilForgotten", async (report) => {
+        await report({
+          stage: "adding",
+          name: counting.name,
+          location: counting.location,
+        });
+        await report({ stage: "finding", found });
+        counted();
+        return NEVER;
+      });
+    });
+  }
+
   const troubledScans = (() => {
-    if (scenario.folders !== "trouble" || library.length === 0) {
+    if (library.length === 0) {
       return undefined;
     }
     const { empty, counting } = content.troubledFolders;
-    return scans
-      .rescan(empty.id, "untilForgotten", () =>
-        Promise.resolve({
-          id: empty.id,
-          name: empty.name,
-          outcome: { kind: "foundEmpty" },
-        }),
-      )
-      .then(
-        () =>
-          new Promise<void>((counted) => {
-            void scans.add("untilForgotten", async (report) => {
-              await report({
-                stage: "adding",
-                name: counting.name,
-                location: counting.location,
-              });
-              await report({ stage: "finding", found: counting.found });
-              counted();
-              return NEVER;
-            });
-          }),
-      );
+    switch (scenario.folders) {
+      case "healthy":
+      case "unreadable":
+        return undefined;
+      case "counting":
+        return countingScan(counting.found);
+      case "counting-further":
+        return countingScan(FURTHER_COUNT);
+      case "trouble":
+        return scans
+          .rescan(empty.id, "untilForgotten", () =>
+            Promise.resolve({
+              id: empty.id,
+              name: empty.name,
+              outcome: { kind: "foundEmpty" },
+            }),
+          )
+          .then(() => countingScan(counting.found));
+    }
   })();
 
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
@@ -1241,7 +1293,7 @@ export function sampleBackend(
   };
   const missingFolder = {
     isFound: scenario.missing === "none",
-    isShownAnyway: false,
+    isShownAnyway: scenario.shownMissing === "anyway",
   };
   const emptiedFolder = { isShownAnyway: false };
   const isEmptied = (series: SampleSeries): boolean =>
@@ -1254,15 +1306,27 @@ export function sampleBackend(
   const isConnected = (series: SampleSeries): boolean =>
     (missingFolder.isFound || !missingSeries.has(series.number)) &&
     !isEmptied(series);
-  const connectionOf = (series: SampleSeries): SeriesConnection =>
-    isConnected(series) || booksOf(series).length === 0
-      ? { kind: "connected" }
-      : { kind: "notConnected" };
+  const isBookAway = (series: SampleSeries, book: SampleBook): boolean =>
+    book.inMissingFolder === true &&
+    !missingFolder.isFound &&
+    scenario.missing !== "none" &&
+    isConnected(series);
+  const booksAway = (series: SampleSeries): number =>
+    booksOf(series).filter((book) => isBookAway(series, book)).length;
+  const connectionOf = (series: SampleSeries): SeriesConnection => {
+    if (isConnected(series) || booksOf(series).length === 0) {
+      const away = booksAway(series);
+      return away === 0
+        ? { kind: "connected" }
+        : { kind: "partlyConnected", booksNotConnected: away };
+    }
+    return { kind: "notConnected" };
+  };
   const wireFileState = (
     series: SampleSeries,
     book: SampleBook,
   ): BookFileState => {
-    if (!isConnected(series)) {
+    if (!isConnected(series) || isBookAway(series, book)) {
       return { kind: "notConnected" };
     }
     return book.file === "missing" ? { kind: "missing" } : { kind: "present" };
@@ -1316,15 +1380,22 @@ export function sampleBackend(
     };
   }
 
-  function missingFolderHolding(series: SampleSeries | undefined) {
+  function missingFolderHolding(
+    series: SampleSeries | undefined,
+    book?: SampleBook,
+  ) {
     if (series !== undefined && isEmptied(series)) {
       return emptiedFolderEntry();
     }
-    return scenario.missing === "none" ||
-      series === undefined ||
-      connectionOf(series).kind === "connected"
-      ? null
-      : missingFolderEntry(scenario.missing);
+    if (scenario.missing === "none" || series === undefined) {
+      return null;
+    }
+    const { kind } = connectionOf(series);
+    const holds =
+      book === undefined
+        ? kind !== "connected"
+        : kind === "notConnected" || isBookAway(series, book);
+    return holds ? missingFolderEntry(scenario.missing) : null;
   }
 
   function hiddenSeries(): number {
@@ -1870,15 +1941,15 @@ export function sampleBackend(
 
   const backend: FakeBackend = {
     appInfo: () => ({
-      version: "0.1.0",
+      version: updates.version,
       platform: scenario.platform,
       sourceCode: "repo.example.org/omnileaf",
       isDevelopmentBuild: true,
       windowBackdrop: scenario.backdrop,
-      checksForUpdates: false,
+      checksForUpdates: updates.checks,
     }),
-    whatsNew: () => ({ installed: null, earlier: [] }),
-    whatsNewNotice: () => ({ kind: "nothing" }),
+    whatsNew: updates.whatsNew,
+    whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
     addLibraryFolder: (kept) => {
@@ -1956,17 +2027,29 @@ export function sampleBackend(
       appLock = { ...appLock, lockAfter };
       return null;
     },
-    updateStatus: refuseUpdateCheck,
-    checkForUpdates: refuseUpdateCheck,
-    checkForUpdatesIfDue: refuseUpdateCheck,
-    setAutomaticUpdateCheck: refuseUpdateCheck,
-    snoozeUpdate: refuseUpdateCheck,
-    skipUpdate: refuseUpdateCheck,
-    openReleasePage: refuseUpdateCheck,
-    updateNotices: refuseUpdateCheck,
-    turnUpdateNoticesOn: refuseUpdateCheck,
-    turnUpdateNoticesOff: refuseUpdateCheck,
-    rememberUpdateNoticeWords: refuseUpdateCheck,
+    updateStatus: updates.checks ? updates.status : refuseUpdateCheck,
+    checkForUpdates: updates.checks ? updates.checked : refuseUpdateCheck,
+    checkForUpdatesIfDue: updates.checks
+      ? () => ({ outcome: null, status: updates.status() })
+      : refuseUpdateCheck,
+    setAutomaticUpdateCheck: updates.checks
+      ? updates.setAutomatic
+      : refuseUpdateCheck,
+    snoozeUpdate: updates.checks
+      ? () => updates.settle("snoozed")
+      : refuseUpdateCheck,
+    skipUpdate: updates.checks
+      ? () => updates.settle("skipped")
+      : refuseUpdateCheck,
+    openReleasePage: updates.checks ? () => null : refuseUpdateCheck,
+    updateNotices: updates.checks ? updates.notices : refuseUpdateCheck,
+    turnUpdateNoticesOn: updates.checks
+      ? updates.turnNoticesOn
+      : refuseUpdateCheck,
+    turnUpdateNoticesOff: updates.checks
+      ? updates.turnNoticesOff
+      : refuseUpdateCheck,
+    rememberUpdateNoticeWords: updates.checks ? () => null : refuseUpdateCheck,
     wallpaperColours: () =>
       scenario.wallpaper === "swatch" ? SAMPLE_WALLPAPER : null,
     accentColours: () => null,
@@ -1984,17 +2067,22 @@ export function sampleBackend(
         ...(library.length === 0
           ? []
           : [
-              ...linkedFolders.map(({ id, name, location }) => ({
-                id,
-                kind: "linked" as const,
-                name,
-                location,
-                isAvailable: true,
-              })),
+              ...linkedFolders
+                .filter(({ location }) => !isCountingFolder(location))
+                .map(({ id, name, location }) => ({
+                  id,
+                  kind: "linked" as const,
+                  name,
+                  location,
+                  isAvailable: true,
+                })),
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
-              ...(scenario.folders === "trouble" ? [troubledFolder()] : []),
+              ...(scenario.folders === "trouble" ||
+              scenario.folders === "unreadable"
+                ? [troubledFolder()]
+                : []),
             ]),
       ],
       next: null,
@@ -2030,10 +2118,18 @@ export function sampleBackend(
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
         : [missingFolderEntry(scenario.missing)]),
-      ...(troubledScans === undefined ? [] : [emptiedFolderEntry()]),
+      ...(scenario.folders === "trouble" && troubledScans !== undefined
+        ? [emptiedFolderEntry()]
+        : []),
     ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
-    bookMissingFolder: (id) => missingFolderHolding(locateBook(id)?.series),
+    bookMissingFolder: (id) => {
+      const located = locateBook(id);
+      return missingFolderHolding(
+        located?.series,
+        located?.series.books[located.index],
+      );
+    },
     libraryHiddenSeriesCount: hiddenSeries,
     showMissingLibraryFolder: (id, isShown) => {
       if (id === content.troubledFolders.empty.id) {
@@ -2971,10 +3067,13 @@ export function sampleBackend(
     dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);
-      if (!isConnected(series)) {
+      const book = series.books[index];
+      if (
+        !isConnected(series) ||
+        (book !== undefined && isBookAway(series, book))
+      ) {
         throw failure("bookNotConnected", "the book's folder isn't there");
       }
-      const book = series.books[index];
       if (book === undefined || book.file === "missing") {
         throw failure("bookUnreadable", "the book's file is missing");
       }
@@ -2984,7 +3083,12 @@ export function sampleBackend(
           "the book's file is of a type this version can't read yet",
         );
       }
+      if (scenario.reader === "open-fails") {
+        throw failure("bookUnreadable", "the book's file couldn't be read");
+      }
       const slot = slotOf(series, index);
+      const startPage =
+        book.reading.state === "started" ? book.reading.page - 1 : 0;
       const isDamaged = book.file === "damaged";
       const readablePages = isDamaged
         ? book.pageCount - DAMAGED_PAGES_LOST
@@ -2995,16 +3099,24 @@ export function sampleBackend(
         series: sampleSeriesId(series.number),
         seriesTitle: titleOf(series),
         pages: Array.from({ length: readablePages }, (_, page) => {
-          const path = `${series.isStrip ? "strips" : "pages"}/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const kind = series.isStrip ? "strips" : "pages";
+          const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const fault = page === startPage ? scenario.reader : "fine";
+          const path =
+            fault === "page-held"
+              ? `${kind}/${HELD_PAGE_PREFIX}${named}`
+              : fault === "page-fails"
+                ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
+                : `${kind}/${named}`;
           return {
             path,
-            thumbnail: `thumbnails/${path}`,
+            thumbnail: `thumbnails/${kind}/${named}`,
             size: series.isStrip
               ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
               : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
           };
         }),
-        startPage: book.reading.state === "started" ? book.reading.page - 1 : 0,
+        startPage,
         reading: wireReading(book.reading),
         ...kindAndNumbersOf(book),
         position: index + 1,
@@ -3244,28 +3356,37 @@ export function sampleBackend(
         }),
       ),
     rescanLibraryFolder: (id, kept) =>
-      scans.rescan(id, kept, () =>
-        Promise.resolve({
-          id,
-          name:
-            id === MISSING_FOLDER_ID && scenario.missing !== "none"
-              ? MISSING_FOLDERS[scenario.missing].name
-              : content.libraryFolder.name,
-          outcome: {
-            kind: "rescanned",
-            added: 0,
-            updated: 0,
-            moved: 0,
-            removed: 0,
-            unreadableBooks: 0,
-            unsupportedBooks: scenario.skipped === "types" ? SKIPPED_FILES : 0,
-            unreadableFolders: 0,
-          },
-          ...(scenario.skipped === "types"
-            ? { skippedTypes: skippedTypes() }
-            : {}),
-        }),
-      ),
+      scenario.homeRead === "counting" && id === HOME_FOLDER_ID
+        ? scans.rescan(id, kept, async (report) => {
+            await report({
+              stage: "finding",
+              found: content.troubledFolders.counting.found,
+            });
+            return NEVER;
+          })
+        : scans.rescan(id, kept, () =>
+            Promise.resolve({
+              id,
+              name:
+                id === MISSING_FOLDER_ID && scenario.missing !== "none"
+                  ? MISSING_FOLDERS[scenario.missing].name
+                  : content.libraryFolder.name,
+              outcome: {
+                kind: "rescanned",
+                added: 0,
+                updated: 0,
+                moved: 0,
+                removed: 0,
+                unreadableBooks: 0,
+                unsupportedBooks:
+                  scenario.skipped === "types" ? SKIPPED_FILES : 0,
+                unreadableFolders: 0,
+              },
+              ...(scenario.skipped === "types"
+                ? { skippedTypes: skippedTypes() }
+                : {}),
+            }),
+          ),
     rescanLibraryFolders: () => [],
     libraryFolderScans:
       troubledScans === undefined

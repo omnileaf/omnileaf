@@ -4,7 +4,7 @@ import type {
   RelatedReason,
 } from "#lib/ipc/bindings.ts";
 
-export type SampleArt = 1 | 2 | 3 | 4 | 5;
+export type SampleArt = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type SampleFile = "present" | "missing" | "damaged" | "unsupported";
 
@@ -21,6 +21,8 @@ export interface SampleBook {
   readonly isNew: boolean;
   readonly file: SampleFile;
   readonly slot?: number;
+  /** A book whose file sits in the missing folder while the rest of its series does not. */
+  readonly inMissingFolder?: boolean;
 }
 
 export interface SampleCreator {
