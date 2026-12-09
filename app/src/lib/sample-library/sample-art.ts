@@ -51,6 +51,16 @@ function strip(colour: string, number: string): string {
 </svg>`;
 }
 
+/** The name a page's path starts with when its read is held open and never answered. */
+export const HELD_PAGE_PREFIX = "held-";
+
+const HELD_PAGE = new RegExp(`^pages/${HELD_PAGE_PREFIX}`);
+
+/** Whether a page's read is to be held open for as long as the page stays open, so the reader keeps its loading indicator. */
+export function isHeldSampleArt(path: string): boolean {
+  return HELD_PAGE.test(path);
+}
+
 /** Draws the sample library's covers and pages as SVG, in the colours the boards give their sample covers. */
 export function sampleArt(path: string): string | undefined {
   const coverMatch = COVER.exec(path);

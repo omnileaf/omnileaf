@@ -1,6 +1,7 @@
 import type { Plugin } from "vite";
 
 import {
+  isHeldSampleArt,
   SAMPLE_ART_BASE,
   sampleArt,
 } from "../src/lib/sample-library/sample-art.ts";
@@ -21,6 +22,9 @@ export function sampleLibraryArt(): Plugin {
             .replace(PROTOCOL, "")
             .split("?")[0] ?? "",
         );
+        if (isHeldSampleArt(path)) {
+          return;
+        }
         const art = sampleArt(path);
         if (art === undefined) {
           response.statusCode = NOT_FOUND;

@@ -68,6 +68,7 @@ import {
   type SampleContent,
   contentFor,
 } from "./sample-content.ts";
+import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
   type UpdateKind,
@@ -79,8 +80,11 @@ import {
   type ClockKind,
   DETAIL_KINDS,
   type DetailKind,
+  FAILING_PAGE_PREFIX,
   FOLDER_KINDS,
   type FolderKind,
+  READER_KINDS,
+  type ReaderKind,
   fileDetailsFor,
   SAMPLE_WALLPAPER,
   SEARCH_KINDS,
@@ -121,6 +125,7 @@ export interface SampleScenario {
   readonly content: ContentKind;
   readonly updates: UpdateKind;
   readonly shownMissing: ShownMissingKind;
+  readonly reader: ReaderKind;
 }
 
 export interface SampleEvents {
@@ -343,6 +348,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
+    reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
     shownMissing: oneOf(
       SHOWN_MISSING_KINDS,
       search.get("shownmissing"),
@@ -3042,7 +3048,12 @@ export function sampleBackend(
           "the book's file is of a type this version can't read yet",
         );
       }
+      if (scenario.reader === "open-fails") {
+        throw failure("bookUnreadable", "the book's file couldn't be read");
+      }
       const slot = slotOf(series, index);
+      const startPage =
+        book.reading.state === "started" ? book.reading.page - 1 : 0;
       const isDamaged = book.file === "damaged";
       const readablePages = isDamaged
         ? book.pageCount - DAMAGED_PAGES_LOST
@@ -3053,16 +3064,24 @@ export function sampleBackend(
         series: sampleSeriesId(series.number),
         seriesTitle: titleOf(series),
         pages: Array.from({ length: readablePages }, (_, page) => {
-          const path = `${series.isStrip ? "strips" : "pages"}/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const kind = series.isStrip ? "strips" : "pages";
+          const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const fault = page === startPage ? scenario.reader : "fine";
+          const path =
+            fault === "page-held"
+              ? `${kind}/${HELD_PAGE_PREFIX}${named}`
+              : fault === "page-fails"
+                ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
+                : `${kind}/${named}`;
           return {
             path,
-            thumbnail: `thumbnails/${path}`,
+            thumbnail: `thumbnails/${kind}/${named}`,
             size: series.isStrip
               ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
               : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
           };
         }),
-        startPage: book.reading.state === "started" ? book.reading.page - 1 : 0,
+        startPage,
         reading: wireReading(book.reading),
         ...kindAndNumbersOf(book),
         position: index + 1,

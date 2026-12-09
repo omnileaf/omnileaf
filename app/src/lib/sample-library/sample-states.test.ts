@@ -5,7 +5,8 @@ import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
-import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+import { isHeldSampleArt, sampleArt } from "./sample-art.ts";
+import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
 const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
 const WHOLE_LIBRARY = 21;
@@ -314,4 +315,68 @@ test("shows the notes of the update once to a person who has not read them", asy
   expect(await backend.whatsNewNotice({ kind: "firstInstall" })).toEqual({
     kind: "record",
   });
+});
+
+const VOLUME_THREE = sampleBookId(4, 3);
+const SAVED_PAGE = 14;
+
+async function pathsOf(search: string): Promise<readonly string[]> {
+  const opened = await backendFor(search).openBook(VOLUME_THREE, []);
+  return opened.pages.map(({ path }) => path);
+}
+
+test("reads every page of a book until asked for a reader that fails", async () => {
+  for (const search of ["", "?reader=sideways", "?reader=fine"]) {
+    const paths = await pathsOf(search);
+
+    expect(paths).toHaveLength(192);
+    expect(paths.every((path) => sampleArt(path) !== undefined)).toBe(true);
+    expect(paths.some((path) => isHeldSampleArt(path))).toBe(false);
+  }
+});
+
+test("fails to read only the page the book opens on when asked for a failing page", async () => {
+  const backend = backendFor("?reader=page-fails");
+  const opened = await backend.openBook(VOLUME_THREE, []);
+  const failing = opened.pages.filter(
+    ({ path }) => sampleArt(path) === undefined,
+  );
+
+  expect(opened.startPage).toBe(SAVED_PAGE - 1);
+  expect(failing.map(({ path }) => path)).toEqual([
+    opened.pages[SAVED_PAGE - 1]?.path,
+  ]);
+  expect(failing[0]?.path).toContain("unreadable-");
+  expect(isHeldSampleArt(failing[0]?.path ?? "")).toBe(false);
+  expect(
+    sampleArt(opened.pages[SAVED_PAGE - 1]?.thumbnail ?? ""),
+  ).not.toBeUndefined();
+});
+
+test("holds the read of the page the book opens on open when asked for a slow page", async () => {
+  const opened = await backendFor("?reader=page-held").openBook(
+    VOLUME_THREE,
+    [],
+  );
+  const held = opened.pages.filter(({ path }) => isHeldSampleArt(path));
+
+  expect(held.map(({ path }) => path)).toEqual([
+    opened.pages[SAVED_PAGE - 1]?.path,
+  ]);
+  expect(sampleArt(held[0]?.path ?? "")).toBeUndefined();
+  expect(
+    sampleArt(opened.pages[SAVED_PAGE - 1]?.thumbnail ?? ""),
+  ).not.toBeUndefined();
+});
+
+test("opens no book when asked for a reader whose open fails, though its books are listed as present", async () => {
+  const backend = backendFor("?reader=open-fails");
+
+  expect(() => backend.openBook(VOLUME_THREE, [])).toThrow("couldn't be read");
+  const { books } = await backend.seriesBooks(
+    sampleSeriesId(4),
+    { shown: "all", direction: "ascending" },
+    null,
+  );
+  expect(books[2]?.file).toEqual({ kind: "present" });
 });
