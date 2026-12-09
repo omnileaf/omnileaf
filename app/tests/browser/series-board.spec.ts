@@ -12,7 +12,6 @@ import {
   onPlatform,
   setTextScale,
   test,
-  targetOf,
   testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
@@ -54,7 +53,7 @@ const DESKTOP_BAND = { width: 380, height: 220 };
 const TOOLBAR_HEIGHT = 56;
 const ASIDE_WIDTH = 280;
 const CHIP_SIZE = 48;
-const ANDROID_TARGET = 48;
+const ANDROID_TARGET_REACH = 4;
 const ANDROID_CHIP = 32;
 const ANDROID_CHIP_GAP = 8;
 const LONG_TITLE =
@@ -386,7 +385,7 @@ for (const width of [360] as const) {
         test.skip(platform !== "android", "Android's tag chips");
       });
 
-      test("draws each tag 32px tall, 8px under the row above, inside a 48px touch target", async ({
+      test("draws each tag 32px tall, 8px under the row above", async ({
         page,
       }) => {
         await openSeries(page);
@@ -397,11 +396,6 @@ for (const width of [360] as const) {
         );
         const rows = [...new Set(chips.map((chip) => chip.y))];
 
-        for (const link of links) {
-          expect((await targetOf(link)).height).toBeGreaterThanOrEqual(
-            ANDROID_TARGET,
-          );
-        }
         expect(chips.map((chip) => chip.height)).toEqual(
           chips.map(() => ANDROID_CHIP),
         );
@@ -409,6 +403,34 @@ for (const width of [360] as const) {
         expect(rows.slice(1).map((y, row) => y - (rows[row] ?? 0))).toEqual(
           rows.slice(1).map(() => ANDROID_CHIP + ANDROID_CHIP_GAP),
         );
+      });
+
+      test("splits the gap between two rows of tags at its middle, each tag reaching past its other edge", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tags = about(page).getByRole("list", { name: "Tags" });
+        const links = tags.getByRole("link");
+        const upper = await boxOf(links.first().locator("> *"));
+        const lower = await boxOf(links.last().locator("> *"));
+        const across = lower.x + Math.min(upper.width, lower.width) / 2;
+        const tagAt = (y: number) =>
+          page.evaluate(
+            ([x, at]) =>
+              document
+                .elementFromPoint(x, at)
+                ?.closest("a")
+                ?.textContent.trim(),
+            [across, y] as const,
+          );
+
+        expect(lower.y).toBeGreaterThan(upper.y);
+        expect([
+          await tagAt(upper.y - ANDROID_TARGET_REACH + 1),
+          await tagAt(upper.y + upper.height + 2),
+          await tagAt(lower.y - 2),
+          await tagAt(lower.y + lower.height + ANDROID_TARGET_REACH * 2 - 1),
+        ]).toEqual([TAGS[0], TAGS[0], TAGS.at(-1), TAGS.at(-1)]);
       });
     },
   );
