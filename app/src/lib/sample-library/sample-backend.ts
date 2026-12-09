@@ -369,6 +369,17 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const HOURS_AGO_READ = [2, 14, 26, 31, 75, 99];
+
+/** The moment a designed History entry names: that clock time, that many days before the day of `now`. */
+function placedAt(
+  now: number,
+  { daysAgo, hour, minute }: NonNullable<HistoryPlace["at"]>,
+): number {
+  const day = new Date(now);
+  day.setDate(day.getDate() - daysAgo);
+  day.setHours(hour, minute, 0, 0);
+  return day.getTime();
+}
 const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
@@ -1798,11 +1809,16 @@ export function sampleBackend(
             ...shownLibrary()
               .filter((series) => !started.has(sampleSeriesId(series.number)))
               .flatMap(lastFinished),
-          ]
-        : content.history.flatMap(designedHistory);
+          ].map((entry) => ({ entry, at: undefined as HistoryPlace["at"] }))
+        : content.history.flatMap((place) =>
+            designedHistory(place).map((entry) => ({ entry, at: place.at })),
+          );
     return read
-      .map((entry, rank) => {
-        const startedAtMs = now - hoursAgoRead(rank) * HOUR_MS;
+      .map(({ entry, at }, rank) => {
+        const startedAtMs =
+          at === undefined
+            ? now - hoursAgoRead(rank) * HOUR_MS
+            : Math.min(now, placedAt(now, at));
         const utcOffsetMinutes = -new Date(startedAtMs).getTimezoneOffset();
         return {
           ...entry,

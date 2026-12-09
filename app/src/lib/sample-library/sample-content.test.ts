@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { LibraryListing } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
@@ -220,6 +220,53 @@ test("lists the reads the designs' History draws, newest first, leaving out the 
   );
 });
 
+test("places the first four reads of the designs' History at the clock times it draws, today and yesterday", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 9, 23, 30));
+  try {
+    const { entries } = await designs().readingHistory(null, {
+      kind: "books",
+      matching: "",
+    });
+    const clock = entries.map(({ startedAtMs }) => {
+      const when = new Date(startedAtMs);
+      return [
+        new Date(2026, 11, 9).getDate() - when.getDate(),
+        `${String(when.getHours())}:${String(when.getMinutes()).padStart(2, "0")}`,
+      ];
+    });
+
+    expect(clock.slice(0, 4)).toEqual([
+      [0, "21:40"],
+      [0, "8:12"],
+      [1, "22:05"],
+      [1, "19:30"],
+    ]);
+    expect(entries.map(({ startedAtMs }) => startedAtMs)).toEqual(
+      entries.map(({ startedAtMs }) => startedAtMs).toSorted((a, b) => b - a),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("never dates a read of the designs' History after now, so an early clock shows the time it is", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 9, 7, 0));
+  try {
+    const { entries } = await designs().readingHistory(null, {
+      kind: "books",
+      matching: "",
+    });
+
+    expect(entries.every(({ startedAtMs }) => startedAtMs <= Date.now())).toBe(
+      true,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 const HIDING_WAYS = [
   {
     way: "screenshot mode is on",
@@ -428,6 +475,22 @@ test("holds fourteen tags, three of them on the series the label sheet is opened
   }
   expect(counts.get("Sea")).toBe(3);
   expect(counts.get("Seinen")).toBe(2);
+});
+
+test("lists the tags in the order the designs' Manage tags draws them, Series 04's four first", async () => {
+  const backend = designs();
+  const names = (await backend.libraryTags()).map(({ name }) => name);
+
+  expect(names.slice(0, 7)).toEqual([
+    "Slice of life",
+    "Seinen",
+    "Sea",
+    "Letters",
+    "Mystery",
+    "Romance",
+    "Sports",
+  ]);
+  expect((await backend.seriesOverview(sampleSeriesId(1))).tags).toEqual([]);
 });
 
 test("leaves Series 02 and 07 out of the library while the Comics folder is missing", async () => {
