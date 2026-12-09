@@ -41,6 +41,8 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-no-related",
   "designs-volume-gaps",
   "designs-long-title-history",
+  "designs-split-series",
+  "designs-not-connected-search",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -548,6 +550,9 @@ const withArt =
 const onlyCategory = (id: string, members?: ReadonlySet<number>) =>
   new Map([[id, members ?? DESIGN_CONTENT.categories.get(id) ?? new Set()]]);
 
+const FIRST_AWAY_BOOK = 6;
+const SEARCHED_AND_AWAY = new Set([2, 22]);
+
 const MISSING_VOLUMES = new Set(["Volume 5", "Volume 6"]);
 const UNSHARED_TAG = "Lighthouse";
 const UNSHARED_WRITER = "Author Z";
@@ -657,6 +662,20 @@ export const DESIGN_VARIANTS = {
       ),
     ),
   ),
+  "designs-split-series": derived(
+    rewriting(SERIES_04, (one) =>
+      withBooks(
+        one,
+        one.books.map((each, index) =>
+          index >= FIRST_AWAY_BOOK ? { ...each, inMissingFolder: true } : each,
+        ),
+      ),
+    ),
+    { missingFolderSeries: new Set() },
+  ),
+  "designs-not-connected-search": derived((shelf) => shelf, {
+    missingFolderSeries: SEARCHED_AND_AWAY,
+  }),
   "designs-long-title-history": derived(longTitle, {
     adultSeries: new Set([7]),
     adultTreatment: "hide",

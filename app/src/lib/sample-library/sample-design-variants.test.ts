@@ -6,7 +6,7 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { CONTENT_KINDS } from "./sample-content.ts";
-import { LONG_TITLE, sampleSeriesId } from "./sample-library.ts";
+import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
@@ -102,6 +102,8 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-no-related",
     "designs-volume-gaps",
     "designs-long-title-history",
+    "designs-split-series",
+    "designs-not-connected-search",
   ]);
   const unknown = backendFor("designs-sideways");
 
@@ -654,4 +656,92 @@ test("heads History with the long-titled series in the long-title-history varian
   expect(
     (await entries(base)).some(({ seriesTitle }) => seriesTitle === LONG_TITLE),
   ).toBe(false);
+});
+
+test("marks only Volumes 7 and 8 of Series 04 as not connected in the split-series variant, once a folder is missing", async () => {
+  const backend = backendFor(
+    "designs-split-series",
+    "&missing=drive&volume6=present",
+  );
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const books = await booksOf(backend, 4);
+
+  expect(overview.connection).toEqual({
+    kind: "partlyConnected",
+    booksNotConnected: 2,
+  });
+  expect(books.map(({ file }) => file.kind)).toEqual([
+    "present",
+    "present",
+    "present",
+    "present",
+    "present",
+    "present",
+    "notConnected",
+    "notConnected",
+  ]);
+  expect(await backend.seriesMissingFolder(sampleSeriesId(4))).not.toBeNull();
+  expect(await backend.bookMissingFolder(sampleBookId(4, 7))).not.toBeNull();
+  expect(await backend.bookMissingFolder(sampleBookId(4, 3))).toBeNull();
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(12);
+  expect(await tilesApartFrom("designs-split-series", [])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("opens Volume 3 but not Volume 7 of the split series, and says no more of the series than it says of the base without a missing folder", async () => {
+  const backend = backendFor(
+    "designs-split-series",
+    "&missing=drive&volume6=present",
+  );
+
+  expect((await backend.openBook(sampleBookId(4, 3), [])).title).toBe(
+    "Volume 3",
+  );
+  expect(() => backend.openBook(sampleBookId(4, 7), [])).toThrow(
+    "the book's folder isn't there",
+  );
+  const unasked = backendFor("designs-split-series", "&volume6=present");
+  expect((await unasked.seriesOverview(sampleSeriesId(4))).connection).toEqual({
+    kind: "connected",
+  });
+  expect(
+    (await booksOf(unasked, 4)).every(({ file }) => file.kind === "present"),
+  ).toBe(true);
+});
+
+test("turns up a not-connected series and chapter among the results of a search for harbour, once the missing folder's series are shown anyway", async () => {
+  const asked = "&missing=drive&search=harbour&shownmissing=anyway";
+  const backend = backendFor("designs-not-connected-search", asked);
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const found = await backend.librarySearch(null, search);
+  const chapters = await backend.librarySearchChapters(search, null);
+
+  expect(
+    found.series.map(({ title, isConnected }) => [title, isConnected]),
+  ).toContainEqual(["The Harbour Letters", false]);
+  expect(
+    chapters.hits.map(({ seriesTitle, file }) => [seriesTitle, file.kind]),
+  ).toEqual(
+    expect.arrayContaining([
+      [NUMBERED(2), "notConnected"],
+      [NUMBERED(4), "present"],
+    ]),
+  );
+});
+
+test("hides the missing folder's series from that search until they are shown, as the base does", async () => {
+  const backend = backendFor(
+    "designs-not-connected-search",
+    "&missing=drive&search=harbour",
+  );
+  const found = await backend.librarySearch(null, {
+    text: "harbour",
+    filter: NEWEST_FIRST.filter,
+  });
+
+  expect(found.series.map(({ title }) => title)).not.toContain(
+    "The Harbour Letters",
+  );
 });

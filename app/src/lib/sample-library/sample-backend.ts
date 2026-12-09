@@ -120,6 +120,7 @@ export interface SampleScenario {
   readonly details: DetailKind;
   readonly content: ContentKind;
   readonly updates: UpdateKind;
+  readonly shownMissing: ShownMissingKind;
 }
 
 export interface SampleEvents {
@@ -209,6 +210,10 @@ const MISSING_KINDS = [
 ] as const;
 
 type MissingKind = (typeof MISSING_KINDS)[number];
+
+const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
+
+type ShownMissingKind = (typeof SHOWN_MISSING_KINDS)[number];
 
 const SIGN_IN_OUTCOMES = [
   "signedIn",
@@ -338,6 +343,11 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
+    shownMissing: oneOf(
+      SHOWN_MISSING_KINDS,
+      search.get("shownmissing"),
+      "hidden",
+    ),
   };
 }
 
@@ -1249,7 +1259,7 @@ export function sampleBackend(
   };
   const missingFolder = {
     isFound: scenario.missing === "none",
-    isShownAnyway: false,
+    isShownAnyway: scenario.shownMissing === "anyway",
   };
   const emptiedFolder = { isShownAnyway: false };
   const isEmptied = (series: SampleSeries): boolean =>
@@ -1262,15 +1272,27 @@ export function sampleBackend(
   const isConnected = (series: SampleSeries): boolean =>
     (missingFolder.isFound || !missingSeries.has(series.number)) &&
     !isEmptied(series);
-  const connectionOf = (series: SampleSeries): SeriesConnection =>
-    isConnected(series) || booksOf(series).length === 0
-      ? { kind: "connected" }
-      : { kind: "notConnected" };
+  const isBookAway = (series: SampleSeries, book: SampleBook): boolean =>
+    book.inMissingFolder === true &&
+    !missingFolder.isFound &&
+    scenario.missing !== "none" &&
+    isConnected(series);
+  const booksAway = (series: SampleSeries): number =>
+    booksOf(series).filter((book) => isBookAway(series, book)).length;
+  const connectionOf = (series: SampleSeries): SeriesConnection => {
+    if (isConnected(series) || booksOf(series).length === 0) {
+      const away = booksAway(series);
+      return away === 0
+        ? { kind: "connected" }
+        : { kind: "partlyConnected", booksNotConnected: away };
+    }
+    return { kind: "notConnected" };
+  };
   const wireFileState = (
     series: SampleSeries,
     book: SampleBook,
   ): BookFileState => {
-    if (!isConnected(series)) {
+    if (!isConnected(series) || isBookAway(series, book)) {
       return { kind: "notConnected" };
     }
     return book.file === "missing" ? { kind: "missing" } : { kind: "present" };
@@ -1324,15 +1346,22 @@ export function sampleBackend(
     };
   }
 
-  function missingFolderHolding(series: SampleSeries | undefined) {
+  function missingFolderHolding(
+    series: SampleSeries | undefined,
+    book?: SampleBook,
+  ) {
     if (series !== undefined && isEmptied(series)) {
       return emptiedFolderEntry();
     }
-    return scenario.missing === "none" ||
-      series === undefined ||
-      connectionOf(series).kind === "connected"
-      ? null
-      : missingFolderEntry(scenario.missing);
+    if (scenario.missing === "none" || series === undefined) {
+      return null;
+    }
+    const { kind } = connectionOf(series);
+    const holds =
+      book === undefined
+        ? kind !== "connected"
+        : kind === "notConnected" || isBookAway(series, book);
+    return holds ? missingFolderEntry(scenario.missing) : null;
   }
 
   function hiddenSeries(): number {
@@ -2053,7 +2082,13 @@ export function sampleBackend(
       ...(troubledScans === undefined ? [] : [emptiedFolderEntry()]),
     ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
-    bookMissingFolder: (id) => missingFolderHolding(locateBook(id)?.series),
+    bookMissingFolder: (id) => {
+      const located = locateBook(id);
+      return missingFolderHolding(
+        located?.series,
+        located?.series.books[located.index],
+      );
+    },
     libraryHiddenSeriesCount: hiddenSeries,
     showMissingLibraryFolder: (id, isShown) => {
       if (id === content.troubledFolders.empty.id) {
@@ -2991,10 +3026,13 @@ export function sampleBackend(
     dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);
-      if (!isConnected(series)) {
+      const book = series.books[index];
+      if (
+        !isConnected(series) ||
+        (book !== undefined && isBookAway(series, book))
+      ) {
         throw failure("bookNotConnected", "the book's folder isn't there");
       }
-      const book = series.books[index];
       if (book === undefined || book.file === "missing") {
         throw failure("bookUnreadable", "the book's file is missing");
       }

@@ -21,6 +21,8 @@ export interface SampleBook {
   readonly isNew: boolean;
   readonly file: SampleFile;
   readonly slot?: number;
+  /** A book whose file sits in the missing folder while the rest of its series does not. */
+  readonly inMissingFolder?: boolean;
 }
 
 export interface SampleCreator {
