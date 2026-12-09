@@ -350,7 +350,7 @@
           aria-label={m.series_find_book()}
           placeholder={m.series_find_book()}
           value={search}
-          class="text-small text-foreground max-expanded:text-body"
+          class="no-search-cancel text-small text-foreground max-expanded:text-body"
           oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
             onSearch(event.currentTarget.value);
           }}

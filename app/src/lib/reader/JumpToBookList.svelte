@@ -143,7 +143,7 @@
         oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
           search = event.currentTarget.value;
         }}
-        class="text-body text-foreground expanded:text-small"
+        class="no-search-cancel text-body text-foreground expanded:text-small"
         onkeydown={(event: KeyboardEvent) => {
           if (event.key !== "Escape") {
             return;
