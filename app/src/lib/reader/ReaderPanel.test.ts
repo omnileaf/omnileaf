@@ -90,3 +90,31 @@ for (const { platform, viewport } of PLATFORMS) {
     expect(onSeek.mock.calls).toEqual([[aimed - 1]]);
   });
 }
+
+const RINGS = [
+  { platform: "android", viewport: PLATFORMS[0].viewport, ring: "3px" },
+  { platform: "ios", viewport: PLATFORMS[1].viewport, ring: "2px" },
+  { platform: "linux", viewport: PLATFORMS[2].viewport, ring: "2px" },
+] as const;
+
+for (const { platform, viewport, ring } of RINGS) {
+  test(`rings the current page's preview ${ring} wide on ${platform}`, async () => {
+    document.body.replaceChildren();
+    followCorePlatform(platform);
+    await page.viewport(viewport.width, viewport.height);
+    await render(ReaderPanelHarness, { platform, controls: "dark" });
+
+    slider().focus();
+
+    await expect
+      .poll(
+        () =>
+          document.querySelector('[aria-current="page"] button > *') ?? null,
+      )
+      .not.toBeNull();
+    const current = document.querySelector(
+      '[aria-current="page"] button > *',
+    ) as Element;
+    expect(getComputedStyle(current).outlineWidth).toBe(ring);
+  });
+}

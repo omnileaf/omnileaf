@@ -43,7 +43,7 @@ const ANDROID_PHONE_LOOK: NearbyPagesLook = {
   picture: "inline-reader-preview-page",
   shownInk: "text-native-button-primary",
   otherInk: "text-muted",
-  shownPicture: "outline-2 outline-offset-2 outline-native-button-primary",
+  shownPicture: "outline-3 outline-offset-2 outline-native-button-primary",
   otherPicture: "",
 };
 
