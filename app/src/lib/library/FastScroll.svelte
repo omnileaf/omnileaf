@@ -9,6 +9,17 @@
   const EDGE_GAP_PX = 2;
   const MOST_OF_THE_SCREEN_ABOVE_THE_TRACK = 0.4;
   const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
+  /** Android's fast scroller lets its thumb go this long after the list comes to rest. */
+  const RESTS_AFTER_MS = 1500;
+  const SCROLL_KEYS = new Set([
+    "ArrowUp",
+    "ArrowDown",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End",
+    " ",
+  ]);
 
   interface Frame {
     readonly top: number;
@@ -32,6 +43,13 @@
   let isLong = $state(false);
   let grabbedAt = $state<number | undefined>();
   let letter = $state<string | undefined>();
+  let isScrolling = $state(false);
+  let hasFadedAway = $state(true);
+  let isPointerDown = false;
+  let isTouching = false;
+  let isMovedByPerson = false;
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const isShown = $derived(isScrolling || grabbedAt !== undefined);
   const handleTop = $derived(
     frame === undefined
       ? 0
@@ -131,6 +149,142 @@
     };
   }
 
+  $effect(() => {
+    if (isShown) {
+      hasFadedAway = false;
+    } else if (handle !== null && !isFading(handle)) {
+      hasFadedAway = true;
+    }
+  });
+
+  function isFading(shown: Element): boolean {
+    const style = getComputedStyle(shown);
+    return (
+      Number.parseFloat(style.opacity) > 0 &&
+      style.transitionDuration
+        .split(",")
+        .some((duration) => Number.parseFloat(duration) > 0)
+    );
+  }
+
+  function noteFadedAway(event: TransitionEvent): void {
+    if (
+      event.target === handle &&
+      event.propertyName === "opacity" &&
+      !isShown
+    ) {
+      hasFadedAway = true;
+    }
+  }
+
+  function noteFadeStopped(event: TransitionEvent): void {
+    if (
+      handle !== null &&
+      event.target === handle &&
+      event.propertyName === "opacity" &&
+      !isShown
+    ) {
+      hasFadedAway = !isFading(handle);
+    }
+  }
+
+  function restAfterwards(): void {
+    clearTimeout(resting);
+    resting = setTimeout(() => {
+      isScrolling = false;
+      isMovedByPerson = false;
+    }, RESTS_AFTER_MS);
+  }
+
+  function wake(): void {
+    isMovedByPerson = true;
+    isScrolling = true;
+    restAfterwards();
+  }
+
+  function wakeIfMovedByPerson(): void {
+    if (isPointerDown || isTouching || isMovedByPerson) {
+      wake();
+    }
+  }
+
+  function noteMovingInput(): void {
+    isMovedByPerson = true;
+    restAfterwards();
+  }
+
+  function noteKey(event: Event): void {
+    if (
+      event instanceof KeyboardEvent &&
+      !event.defaultPrevented &&
+      SCROLL_KEYS.has(event.key)
+    ) {
+      noteMovingInput();
+    }
+  }
+
+  function endTouch(): void {
+    isTouching = false;
+  }
+
+  /** A touch's end goes to the node it started on, so it never reaches the window once the virtual grid has removed that node. */
+  function noteTouch(event: Event): void {
+    isTouching = true;
+    const touched = event.target;
+    if (touched === null) {
+      return;
+    }
+    const stopListening = (["touchend", "touchcancel"] as const).map((ending) =>
+      on(
+        touched,
+        ending,
+        () => {
+          endTouch();
+          for (const stop of stopListening) {
+            stop();
+          }
+        },
+        { passive: true },
+      ),
+    );
+  }
+
+  function followPersonOn(target: EventTarget): () => void {
+    const stops = [
+      on(
+        target,
+        "pointerdown",
+        () => {
+          isPointerDown = true;
+        },
+        { passive: true },
+      ),
+      on(target, "touchstart", noteTouch, { passive: true }),
+      on(target, "wheel", noteMovingInput, { passive: true }),
+      on(target, "keydown", noteKey, { passive: true }),
+      on(target, "scroll", wakeIfMovedByPerson, { passive: true }),
+      ...(["pointerup", "pointercancel"] as const).map((ending) =>
+        on(
+          window,
+          ending,
+          () => {
+            isPointerDown = false;
+          },
+          { passive: true },
+        ),
+      ),
+      ...(["touchend", "touchcancel"] as const).map((ending) =>
+        on(window, ending, endTouch, { passive: true }),
+      ),
+    ];
+    return () => {
+      for (const stop of stops) {
+        stop();
+      }
+      clearTimeout(resting);
+    };
+  }
+
   function grab(event: PointerEvent): void {
     if (event.button !== 0 || handle === null) {
       return;
@@ -161,6 +315,7 @@
   function drop(): void {
     grabbedAt = undefined;
     letter = undefined;
+    wake();
   }
 
   onMount(() => {
@@ -171,6 +326,7 @@
     follow();
     const target = scroller === document.scrollingElement ? document : scroller;
     target.addEventListener("scroll", follow, { passive: true });
+    const stopFollowingPerson = followPersonOn(target);
     window.addEventListener("resize", follow, { passive: true });
     const stopFollowingMoves = MOVES_ENDING.map((ending) =>
       on(
@@ -193,6 +349,7 @@
       stopFollowingPlacement();
       stopFollowingLength?.();
       target.removeEventListener("scroll", follow);
+      stopFollowingPerson();
       window.removeEventListener("resize", follow);
       for (const stop of stopFollowingMoves) {
         stop();
@@ -207,13 +364,19 @@
     bind:this={handle}
     data-fast-scroll-handle
     aria-hidden="true"
-    class="fixed z-series-bar flex cursor-grab touch-none justify-end block-native-fast-scroll-thumb-length inline-fast-scroll-hit"
+    class={[
+      "fixed z-series-bar flex cursor-grab touch-none justify-end block-native-fast-scroll-thumb-length inline-fast-scroll-hit android:max-medium:transition-opacity android:max-medium:duration-fade android:max-medium:ease-out",
+      !isShown && "android:max-medium:opacity-0",
+      !isShown && hasFadedAway && "android:max-medium:invisible",
+    ]}
     style:inset-block-start="{handleTop}px"
     style:inset-inline-end="{frame.end + EDGE_GAP_PX}px"
     onpointerdown={grab}
     onpointermove={drag}
     onpointerup={drop}
     onpointercancel={drop}
+    ontransitionend={noteFadedAway}
+    ontransitioncancel={noteFadeStopped}
   >
     <span
       class={[

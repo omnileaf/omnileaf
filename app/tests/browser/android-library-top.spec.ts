@@ -463,7 +463,8 @@ test.describe(
     });
 
     test.describe("while it loads", () => {
-      test.use({ backend: sampleLibraryOn("android", { library: "loading" }) });
+      const loading = sampleLibraryOn("android", { library: "loading" });
+      test.use({ backend: { ...loading, libraryCategories: () => [] } });
 
       test("starts the skeleton covers 168px down when there is no tab row", async ({
         page,
@@ -478,6 +479,29 @@ test.describe(
         const cover = await boxOf(skeleton);
 
         expect(cover.y).toBe(FIRST_COVER_WITHOUT_TABS);
+      });
+    });
+
+    test.describe("while its covers load", () => {
+      test.use({ backend: sampleLibraryOn("android", { library: "loading" }) });
+
+      test("keeps the count line and the tab row over the skeleton covers", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const skeleton = page
+          .getByRole("status", { name: "Loading your library" })
+          .locator("[data-slot=skeleton]")
+          .first();
+        await expect(skeleton).toBeVisible();
+
+        await expect(
+          page.locator("main header [data-slot=series-count]"),
+        ).toHaveText(/^\d+ series$/);
+        const row = await boxOf(tabs(page));
+        const cover = await boxOf(skeleton);
+
+        expect(cover.y).toBe(row.y + row.height + COVERS_UNDER_TABS);
       });
     });
 

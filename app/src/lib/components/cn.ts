@@ -902,6 +902,7 @@ export const TOKEN_THEME = {
     "skeleton-card-macos",
     "skeleton-card-wide",
     "skeleton-check-macos",
+    "skeleton-cover-meta-android",
     "skeleton-line",
     "skeleton-line-macos",
     "skeleton-note-android",

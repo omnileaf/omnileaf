@@ -1,8 +1,12 @@
 import { tick } from "svelte";
-import { expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import FastScroll from "./FastScroll.svelte";
 
@@ -11,6 +15,12 @@ const SCREENS_OF_CONTENT = 10;
 const HANDLE_GAP_PX = 2;
 const MOVES_IN_ONE_FRAME = [4, 8, 12, 16];
 const AWAY_AND_BACK = ["translateY(24px)", "none"];
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const ANDROID_REST_MS = 1500;
+const LONG_HOLD_MS = ANDROID_REST_MS * 4;
+const FADE_MS = 150;
+const FAINT = 0.1;
 
 function screenDrawnMoving(): HTMLDivElement {
   const screen = document.createElement("div");
@@ -168,4 +178,351 @@ test("offers its handle once the covers under it are measured, a frame after the
   covers.style.blockSize = `${String(SCREEN_HEIGHT * SCREENS_OF_CONTENT)}px`;
 
   await expect.poll(() => handleIn(screen)).not.toBeNull();
+});
+
+function scrollingScreen(): HTMLDivElement {
+  const screen = document.createElement("div");
+  screen.style.cssText = `block-size: ${String(SCREEN_HEIGHT)}px; overflow-y: auto`;
+  const content = document.createElement("div");
+  content.style.blockSize = `${String(SCREEN_HEIGHT * SCREENS_OF_CONTENT)}px`;
+  screen.append(content);
+  document.body.append(screen);
+  onTestFinished(() => {
+    screen.remove();
+  });
+  return screen;
+}
+
+async function thumbOn(
+  platform: Platform,
+  size: { readonly width: number; readonly height: number },
+): Promise<{ screen: HTMLDivElement; handle: Element; thumb: Element }> {
+  await page.viewport(size.width, size.height);
+  followCorePlatform(platform);
+  const screen = scrollingScreen();
+  await render(
+    FastScroll,
+    { total: 100, letterAt: () => "A" },
+    { baseElement: screen },
+  );
+  const handle = await shownHandleIn(screen);
+  const thumb = handle.querySelector("span");
+  if (thumb === null) {
+    throw new Error("no fast-scroll thumb");
+  }
+  return { screen, handle, thumb };
+}
+
+function onTheTestClock(): void {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+function drawn(handle: Element): number {
+  const style = getComputedStyle(handle);
+  return style.visibility === "visible" ? Number(style.opacity) : 0;
+}
+
+function centreOf(element: Element): { x: number; y: number } {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+function takesTouchAtItsPlace(handle: Element): boolean {
+  const { x, y } = centreOf(handle);
+  return handle.contains(document.elementFromPoint(x, y));
+}
+
+function pressAt(handle: Element, type: "pointerdown" | "pointerup"): void {
+  const { x, y } = centreOf(handle);
+  handle.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      button: 0,
+      pointerId: 1,
+      clientX: x,
+      clientY: y,
+    }),
+  );
+}
+
+function holdFadeAt(handle: Element, elapsedMs: number): void {
+  for (const fade of handle.getAnimations()) {
+    fade.pause();
+    fade.currentTime = elapsedMs;
+  }
+}
+
+async function settled(handle: Element): Promise<number> {
+  await tick();
+  for (const fade of handle.getAnimations()) {
+    fade.finish();
+  }
+  await nextFrame();
+  await tick();
+  return drawn(handle);
+}
+
+function scrolled(screen: HTMLElement): Promise<void> {
+  return new Promise((done) => {
+    screen.addEventListener(
+      "scroll",
+      () => {
+        done();
+      },
+      { once: true },
+    );
+  });
+}
+
+async function moveTo(screen: HTMLElement, top: number): Promise<void> {
+  const moved = scrolled(screen);
+  screen.scrollTop = top;
+  await moved;
+  await tick();
+}
+
+const PERSON_INPUTS = {
+  touch: {
+    start: (screen: HTMLElement) =>
+      screen.dispatchEvent(new TouchEvent("touchstart", { bubbles: true })),
+    end: (screen: HTMLElement) =>
+      screen.dispatchEvent(new TouchEvent("touchend", { bubbles: true })),
+  },
+  "mouse wheel": {
+    start: (screen: HTMLElement) =>
+      screen.dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, deltaY: SCREEN_HEIGHT }),
+      ),
+    end: () => undefined,
+  },
+  "Page Down key": {
+    start: (screen: HTMLElement) =>
+      screen.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "PageDown" }),
+      ),
+    end: () => undefined,
+  },
+} as const;
+
+describe("on an Android phone", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+  });
+
+  test("draws no thumb before the list is scrolled, and lets a touch at its place reach the list", async () => {
+    const { handle } = await thumbOn("android", PHONE);
+
+    expect({
+      drawn: await settled(handle),
+      takes: takesTouchAtItsPlace(handle),
+    }).toEqual({ drawn: 0, takes: false });
+  });
+
+  test("leaves the thumb hidden when the list is put back in place with no one touching it", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+
+    await moveTo(screen, SCREEN_HEIGHT);
+
+    expect(await settled(handle)).toBe(0);
+  });
+
+  test("leaves the thumb hidden when a tap that scrolls nothing is followed by a scroll the app makes", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+
+    pressAt(screen, "pointerdown");
+    pressAt(screen, "pointerup");
+    await moveTo(screen, SCREEN_HEIGHT);
+
+    expect(await settled(handle)).toBe(0);
+  });
+
+  for (const [input, { start, end }] of Object.entries(PERSON_INPUTS)) {
+    test(`shows the thumb while a ${input} scrolls the list, then lets it go once the list rests`, async () => {
+      const { screen, handle } = await thumbOn("android", PHONE);
+      onTheTestClock();
+
+      start(screen);
+      await moveTo(screen, SCREEN_HEIGHT);
+      end(screen);
+      const scrolling = await settled(handle);
+      vi.advanceTimersByTime(ANDROID_REST_MS - 1);
+      const justBefore = await settled(handle);
+      vi.advanceTimersByTime(1);
+
+      expect({ scrolling, justBefore, rested: await settled(handle) }).toEqual({
+        scrolling: 1,
+        justBefore: 1,
+        rested: 0,
+      });
+    });
+  }
+
+  test("keeps the thumb through a fling that goes on after the finger lifts", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+
+    PERSON_INPUTS.touch.start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    PERSON_INPUTS.touch.end(screen);
+    vi.advanceTimersByTime(ANDROID_REST_MS - 1);
+    await moveTo(screen, SCREEN_HEIGHT * 2);
+    vi.advanceTimersByTime(ANDROID_REST_MS - 1);
+
+    expect(await settled(handle)).toBe(1);
+  });
+
+  test("forgets the person once the list rests, so a place the app restores later leaves the thumb hidden", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    await moveTo(screen, SCREEN_HEIGHT * 2);
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    const rested = await settled(handle);
+    await moveTo(screen, SCREEN_HEIGHT * 3);
+
+    expect({ rested, restored: await settled(handle) }).toEqual({
+      rested: 0,
+      restored: 0,
+    });
+  });
+
+  test("hands the thumb to a drag from the moment it starts to show until it has gone", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    holdFadeAt(handle, 1);
+    const showing = {
+      faint: drawn(handle) < FAINT,
+      takes: takesTouchAtItsPlace(handle),
+    };
+    await settled(handle);
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    await tick();
+    holdFadeAt(handle, FADE_MS - 1);
+    const going = {
+      faint: drawn(handle) < FAINT,
+      takes: takesTouchAtItsPlace(handle),
+    };
+    await settled(handle);
+
+    expect({ showing, going, gone: takesTouchAtItsPlace(handle) }).toEqual({
+      showing: { faint: true, takes: true },
+      going: { faint: true, takes: true },
+      gone: false,
+    });
+  });
+
+  test("forgets a touch whose node the list removed mid-drag, so a scroll the app makes later leaves the thumb hidden", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+    const cover = document.createElement("div");
+    screen.firstElementChild?.append(cover);
+
+    cover.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+    await moveTo(screen, SCREEN_HEIGHT);
+    cover.remove();
+    cover.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    const rested = await settled(handle);
+    await moveTo(screen, SCREEN_HEIGHT * 2);
+
+    expect({ rested, restored: await settled(handle) }).toEqual({
+      rested: 0,
+      restored: 0,
+    });
+  });
+
+  test("takes no touch once its screen comes back after being hidden mid-fade", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    await settled(handle);
+
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    await tick();
+    holdFadeAt(handle, 1);
+    screen.style.display = "none";
+    await nextFrame();
+    await tick();
+    screen.style.display = "";
+    await nextFrame();
+    await tick();
+
+    expect({
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    }).toEqual({ fades: 0, drawn: 0, takes: false });
+  });
+
+  test("shows and lets go of the thumb with no fade when motion is removed, and takes no touch once gone", async () => {
+    document.documentElement.dataset.systemMotion = "removed";
+    onTestFinished(() => {
+      delete document.documentElement.dataset.systemMotion;
+    });
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+    const shown = {
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    };
+    vi.advanceTimersByTime(ANDROID_REST_MS);
+    await tick();
+    const gone = {
+      fades: handle.getAnimations().length,
+      drawn: drawn(handle),
+      takes: takesTouchAtItsPlace(handle),
+    };
+
+    expect({ shown, gone }).toEqual({
+      shown: { fades: 0, drawn: 1, takes: true },
+      gone: { fades: 0, drawn: 0, takes: false },
+    });
+  });
+
+  test("keeps the thumb shown while it is held, however long", async () => {
+    const { screen, handle } = await thumbOn("android", PHONE);
+    onTheTestClock();
+    PERSON_INPUTS["mouse wheel"].start(screen);
+    await moveTo(screen, SCREEN_HEIGHT);
+
+    pressAt(handle, "pointerdown");
+    vi.advanceTimersByTime(LONG_HOLD_MS);
+
+    expect(await settled(handle)).toBe(1);
+    pressAt(handle, "pointerup");
+  });
+});
+
+describe("elsewhere", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+  });
+
+  for (const [platform, size, where] of [
+    ["android", TABLET, "an Android tablet"],
+    ["ios", PHONE, "an iPhone"],
+    ["windows", TABLET, "a desktop"],
+  ] as const) {
+    test(`draws the thumb at rest on ${where}`, async () => {
+      const { handle } = await thumbOn(platform, size);
+
+      expect({
+        drawn: drawn(handle),
+        takes: takesTouchAtItsPlace(handle),
+      }).toEqual({ drawn: 1, takes: true });
+    });
+  }
 });

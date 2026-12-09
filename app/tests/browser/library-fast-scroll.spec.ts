@@ -36,6 +36,51 @@ function seriesList(page: Page): Locator {
   return page.getByRole("list", { name: "Series" });
 }
 
+const WHEEL_X = 195;
+const WHEEL_Y = 500;
+const WHEEL_DOWN = 600;
+const ANDROID_REST_MS = 1500;
+const CLOCK_STEP_MS = 100;
+const MOST_CLOCK_STEPS = 40;
+const PAUSED_AFTER_MS = 1000;
+const SETTLE_POLL_MS = 100;
+
+async function pauseTheClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt(
+    (await page.evaluate(() => Date.now())) + PAUSED_AFTER_MS,
+  );
+}
+
+async function untilTheListRests(page: Page): Promise<void> {
+  let last = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const now = await page
+          .getByRole("main")
+          .evaluate((main) => main.scrollTop);
+        const isResting = now === last;
+        last = now;
+        return isResting;
+      },
+      { intervals: [SETTLE_POLL_MS] },
+    )
+    .toBe(true);
+}
+
+async function scrollByWheel(page: Page): Promise<void> {
+  await page.mouse.move(WHEEL_X, WHEEL_Y);
+  await page.mouse.wheel(0, WHEEL_DOWN);
+}
+
+async function showThumb(page: Page): Promise<void> {
+  await expect(handle(page)).toBeAttached();
+  await pauseTheClock(page);
+  await scrollByWheel(page);
+  await expect(handle(page)).toBeVisible();
+}
+
 test.describe("with thousands of series", () => {
   test.use({ backend: backendWith(THOUSANDS) });
 
@@ -98,7 +143,7 @@ test.describe(
       page,
     }) => {
       await page.goto("/");
-      await expect(handle(page)).toBeVisible();
+      await showThumb(page);
       const thumb = handle(page).locator("span");
       const accent = await tokenColour(page, "--primary");
 
@@ -114,11 +159,35 @@ test.describe(
       await page.mouse.up();
     });
 
+    test("draws no thumb until a person scrolls the library, then lets it go once the library rests", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(handle(page)).toBeAttached();
+      await expect(handle(page)).toBeHidden();
+      await pauseTheClock(page);
+
+      await scrollByWheel(page);
+      await untilTheListRests(page);
+      await expect(handle(page)).toBeVisible();
+      let waited = 0;
+      while (
+        (await handle(page).isVisible()) &&
+        waited < CLOCK_STEP_MS * MOST_CLOCK_STEPS
+      ) {
+        await page.clock.runFor(CLOCK_STEP_MS);
+        waited += CLOCK_STEP_MS;
+      }
+
+      expect(waited).toBeGreaterThanOrEqual(ANDROID_REST_MS);
+      await expect(handle(page)).toBeHidden();
+    });
+
     test("shows the letter in a 64px accent bubble with a square corner at its foot, lifted above the thumb", async ({
       page,
     }) => {
       await page.goto("/");
-      await expect(handle(page)).toBeVisible();
+      await showThumb(page);
       const box = await boxOf(handle(page));
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
@@ -166,9 +235,11 @@ async function startSelecting(page: Page): Promise<void> {
 }
 
 async function holdAtTheEnd(page: Page): Promise<void> {
+  await showThumb(page);
   const box = await boxOf(handle(page));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
+  await page.clock.resume();
   await page.mouse.move(
     box.x + box.width / 2,
     (page.viewportSize()?.height ?? 800) - 1,
@@ -194,7 +265,7 @@ test.describe(
     test.beforeEach(async ({ page, platform }) => {
       test.skip(platform !== "android", "Android's docked bars");
       await page.goto("/");
-      await expect(handle(page)).toBeVisible();
+      await expect(handle(page)).toBeAttached();
     });
 
     for (const inset of [GESTURE_INSET, THREE_BUTTON_INSET]) {

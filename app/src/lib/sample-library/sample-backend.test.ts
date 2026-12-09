@@ -319,6 +319,27 @@ test("fails to load the library when asked to", async () => {
   await expect(listing).rejects.toBeInstanceOf(CommandFailure);
 });
 
+test("counts the library and names its categories while its covers are still loading", async () => {
+  const { backend } = backendFor("library=loading");
+  const listing = (async () =>
+    backend.librarySeries(null, NEW_LIBRARY_LISTING))();
+  const ready = backendFor().backend;
+
+  const counted = await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter);
+  const categories = await backend.libraryCategories();
+
+  expect(counted).toBe(
+    await ready.librarySeriesCount(NEW_LIBRARY_LISTING.filter),
+  );
+  expect(categories).toEqual(await ready.libraryCategories());
+  expect(
+    await Promise.race([
+      listing.then(() => "listed"),
+      Promise.resolve("still loading"),
+    ]),
+  ).toBe("still loading");
+});
+
 test("can't open a book whose file is missing", async () => {
   const { backend } = backendFor("volume6=missing");
 
