@@ -38,7 +38,6 @@ export function bookmarksAnnounced(
     : m.series_removed_books_bookmarks({ count: shown.count });
 }
 
-/** Bookmarks and removes the books picked on a series page, the same from its rows and its covers. */
 export class PickedBooks {
   removing = $state<RemovalTarget[] | undefined>();
   isRemoving = $state(false);
