@@ -9,6 +9,8 @@
   import { getReaderChrome } from "#lib/reader/reader-chrome.svelte.ts";
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
 
+  const MAIN_BUTTON = 0;
+
   const DIR_ATTRIBUTES = {
     leftToRight: "ltr",
     rightToLeft: "rtl",
@@ -34,12 +36,11 @@
 
   let holdingPointer = $state<number | undefined>();
   let aimed = $state<number | undefined>();
-  let cancelledDrags = $state(0);
   const isHeld = $derived(holdingPointer !== undefined);
   const page = $derived(aimed ?? shown + 1);
 
   function hold(event: PointerEvent): void {
-    if (holdingPointer !== undefined) {
+    if (holdingPointer !== undefined || event.button !== MAIN_BUTTON) {
       return;
     }
     holdingPointer = event.pointerId;
@@ -68,11 +69,15 @@
     }
   }
 
-  /** bits-ui's slider has no pointercancel handler and stays active after one, so the slider is drawn afresh to end its drag. */
+  /** bits-ui's slider has no pointercancel handler and stays active after one, so a pointerup on the document ends its drag. */
   function cancel(event: PointerEvent): void {
     if (release(event)) {
-      onFocusChange(false);
-      cancelledDrags += 1;
+      document.dispatchEvent(
+        new PointerEvent("pointerup", {
+          pointerId: event.pointerId,
+          pointerType: event.pointerType,
+        }),
+      );
     }
   }
 
@@ -105,21 +110,19 @@
   class="flex flex-1 min-inline-none"
   {@attach consumesTouchMoves}
 >
-  {#key cancelledDrags}
-    <ProgressSlider
-      {look}
-      value={page}
-      min={1}
-      max={count}
-      step={1}
-      dir={DIR_ATTRIBUTES[direction]}
-      label={m.reader_slider()}
-      valueText={m.reader_slider_value({ page, count })}
-      inputClass="block-full android:block-touch-target desktop:expanded:block-pointer-minimum"
-      onChange={seekTo}
-      isDragged={isHeld}
-      onPointerDown={hold}
-      {onFocusChange}
-    />
-  {/key}
+  <ProgressSlider
+    {look}
+    value={page}
+    min={1}
+    max={count}
+    step={1}
+    dir={DIR_ATTRIBUTES[direction]}
+    label={m.reader_slider()}
+    valueText={m.reader_slider_value({ page, count })}
+    inputClass="block-full android:block-touch-target desktop:expanded:block-pointer-minimum"
+    onChange={seekTo}
+    isDragged={isHeld}
+    onPointerDown={hold}
+    {onFocusChange}
+  />
 </div>

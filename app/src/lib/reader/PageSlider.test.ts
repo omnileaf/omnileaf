@@ -228,3 +228,41 @@ test("opens the page a screen reader sets at once", async () => {
 
   expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
 });
+
+test("keeps focus on the slider when the system cancels a drag, and opens nothing on a later move", async () => {
+  const { onSeek } = await openSlider();
+  pressAt(0.1);
+  moveTo(0.5);
+  await expect.poll(() => document.activeElement).toBe(rangeInput());
+  const handle = rangeInput();
+
+  cancelTheTouch();
+  moveTo(0.9);
+  letGoAt(0.9);
+
+  await expect.poll(pageAimedAt).toBe(SHOWN_PAGE);
+  expect(document.activeElement).toBe(handle);
+  expect(handle.isConnected).toBe(true);
+  expect(onSeek).not.toHaveBeenCalled();
+});
+
+test("starts no hold on a press with another mouse button, so an arrow key opens the next page", async () => {
+  const { onSeek, onAim } = await openSlider();
+  const input = rangeInput();
+  input.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      pointerId: FINGER,
+      pointerType: "mouse",
+      ...pointAlong(0.5),
+    }),
+  );
+  input.focus();
+
+  await userEvent.keyboard("{ArrowRight}");
+
+  expect(onAim).not.toHaveBeenCalled();
+  expect(onSeek.mock.calls).toEqual([[SHOWN_PAGE]]);
+});

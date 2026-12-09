@@ -376,3 +376,46 @@ test("leaves the strip where it was when a drag is let go on the open page", asy
 
   expect(onScrub).not.toHaveBeenCalled();
 });
+
+test("keeps focus on the handle when the system cancels a hold, and scrolls nothing on a later move", async () => {
+  const onScrub = vi.fn();
+  await openScrubber(0, { onScrub, shown: 0 });
+  const handle = document.querySelector(
+    "[data-scrubber-handle]",
+  ) as HTMLElement;
+  pointerOnTrack(handle, "pointerdown", 0);
+  pointerOnTrack(document, "pointermove", HALF);
+  await expect.poll(() => document.activeElement).toBe(handle);
+
+  window.dispatchEvent(
+    new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 }),
+  );
+  pointerOnTrack(document, "pointermove", 1);
+  pointerOnTrack(document, "pointerup", 1);
+
+  await expect.poll(countShown).toBe("41 / 64");
+  expect(document.activeElement).toBe(handle);
+  expect(handle.isConnected).toBe(true);
+  expect(onScrub).not.toHaveBeenCalled();
+});
+
+test("starts no hold on a press with another mouse button, so an arrow key turns the page", async () => {
+  const onSeek = vi.fn();
+  const onScrub = vi.fn();
+  await openScrubber(HALF, { onSeek, onScrub, shown: 10 });
+  const handle = page.getByRole("slider").element() as HTMLElement;
+  handle.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      pointerId: 1,
+      pointerType: "mouse",
+    }),
+  );
+  handle.focus();
+
+  await userEvent.keyboard("{End}");
+
+  expect(onScrub.mock.calls).toEqual([[1]]);
+});
