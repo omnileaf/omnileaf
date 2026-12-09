@@ -122,3 +122,55 @@ test("keeps No folders linked in the body ink on an Android tablet's settings", 
   ]);
   delete document.documentElement.dataset.theme;
 });
+
+const MANGA: LibraryFolder = {
+  ...COMICS,
+  id: "3" as LibraryFolder["id"],
+  name: "Sample Manga",
+  location: "/media/Sample Manga",
+};
+
+test("keeps the removed-folders notice's names and note in one line on an Android tablet's settings", async () => {
+  await page.viewport(800, 1024);
+  followCorePlatform("android");
+  const notices = new Notices();
+  const folders = new LibraryFolders(
+    () =>
+      Promise.resolve({
+        status: "ok",
+        data: { folders: [COMICS, MANGA], next: null },
+      }),
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => Promise.resolve({ status: "ok", data: 0 }),
+  );
+  await folders.load();
+  const screen = await render(LinkedFoldersInSettingsHarness, {
+    platform: "android",
+    folders,
+    adding: new FolderAdding(
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => notices,
+    ),
+    notices,
+    usesStandIns: false,
+    addPlacement: "below-list",
+  });
+  const removeManga = screen.getByRole("button", {
+    name: "Remove Sample Manga",
+  });
+  await expect.element(removeManga).toBeVisible();
+
+  await screen.getByRole("button", { name: "Remove Sample Comics" }).click();
+  await removeManga.click();
+
+  await expect
+    .poll(() => {
+      const offer = notices.undoOffer;
+      return { title: offer?.title, body: offer?.body, detail: offer?.detail };
+    })
+    .toEqual({
+      title: "2 removed",
+      body: "Sample Comics and Sample Manga. Their files stay where they are.",
+      detail: undefined,
+    });
+});
