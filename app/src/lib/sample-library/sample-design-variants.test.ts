@@ -93,6 +93,15 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-edit-details",
     "designs-not-connected",
     "designs-long-title-library",
+    "designs-cover-near-white",
+    "designs-cover-near-black",
+    "designs-cover-red",
+    "designs-one-category",
+    "designs-one-series",
+    "designs-empty-category",
+    "designs-no-related",
+    "designs-volume-gaps",
+    "designs-long-title-history",
   ]);
   const unknown = backendFor("designs-sideways");
 
@@ -516,4 +525,133 @@ test("keeps the file's own summary and twelve people under the long title edited
     same: true,
     differing: [],
   });
+});
+
+test.each([
+  ["designs-cover-near-white", 6],
+  ["designs-cover-near-black", 7],
+  ["designs-cover-red", 8],
+])(
+  "gives only Series 04 a cover of another tone in the %s variant",
+  async (kind, art) => {
+    const backend = backendFor(kind);
+    const [tile] = (await tiles(backend)).filter(
+      ({ title }) => title === NUMBERED(4),
+    );
+
+    expect(tile?.cover).toBe(`covers/4-${String(art)}`);
+    expect(await tilesApartFrom(kind, [4])).toEqual({
+      same: true,
+      differing: [],
+    });
+  },
+);
+
+test("keeps every tile in the designs' mid-tone covers in the base", async () => {
+  const covers = (await tiles(backendFor("designs"))).map(({ cover }) => cover);
+
+  expect(covers.every((cover) => /-[1-5]$/u.test(cover ?? ""))).toBe(true);
+});
+
+test("lists one category and the whole library of twelve in the one-category variant", async () => {
+  const backend = backendFor("designs-one-category");
+  const base = backendFor("designs");
+
+  expect((await backend.libraryCategories()).map(({ name }) => name)).toEqual([
+    "Reading",
+  ]);
+  expect((await base.libraryCategories()).length).toBeGreaterThan(1);
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(12);
+});
+
+test("lists one series, in one category, with nothing related to it, in the one-series variant", async () => {
+  const backend = backendFor("designs-one-series");
+
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(1);
+  expect((await backend.libraryCategories()).map(({ name }) => name)).toEqual([
+    "Reading",
+  ]);
+  expect((await tiles(backend)).map(({ title }) => title)).toEqual([
+    NUMBERED(4),
+  ]);
+  expect((await backend.seriesOverview(sampleSeriesId(4))).related).toEqual([]);
+});
+
+test("keeps the four categories and leaves Reading holding nothing in the empty-category variant", async () => {
+  const backend = backendFor("designs-empty-category");
+  const categories = await backend.libraryCategories();
+  const reading = categories.find(({ name }) => name === "Reading");
+  const manga = categories.find(({ name }) => name === "Manga");
+
+  expect(categories.map(({ name }) => name)).toEqual([
+    "Reading",
+    "Manga",
+    "Comics",
+    "Plan to read",
+  ]);
+  expect(
+    await backend.categorySeriesCount(reading?.id ?? "", NEWEST_FIRST.filter),
+  ).toBe(0);
+  expect(
+    await backend.categorySeriesCount(manga?.id ?? "", NEWEST_FIRST.filter),
+  ).toBe(4);
+});
+
+test("shares no tag or writer with another series, and lists nothing related, in the no-related variant", async () => {
+  const backend = backendFor("designs-no-related");
+  const four = await backend.seriesOverview(sampleSeriesId(4));
+  const others = await Promise.all(
+    [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12].map((number) =>
+      backend.seriesOverview(sampleSeriesId(number)),
+    ),
+  );
+
+  expect(four.related).toEqual([]);
+  expect(four.tags).toEqual(["Lighthouse"]);
+  expect(
+    four.creators.map(({ name, seriesCount }) => [name, seriesCount]),
+  ).toEqual([["Author Z", 1]]);
+  expect(others.flatMap(({ tags }) => tags)).not.toContain("Lighthouse");
+  expect(
+    others.flatMap(({ creators }) => creators.map(({ name }) => name)),
+  ).not.toContain("Author Z");
+  expect(await tilesApartFrom("designs-no-related", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("skips Volume 5 and Volume 6 among Series 04's twelve volumes in the volume-gaps variant", async () => {
+  const backend = backendFor("designs-volume-gaps");
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const volumes = (await booksOf(backend, 4)).filter(({ title }) =>
+    /^Volume \d+$/u.test(title),
+  );
+
+  expect(volumes.map(({ title }) => title)).toEqual(
+    [1, 2, 4, 7, 8, 9, 10, 11, 12].map((number) => `Volume ${String(number)}`),
+  );
+  expect(overview.missingVolumes).toEqual([{ first: 5, last: 6 }]);
+  expect(
+    (await backendFor("designs-tabs").seriesOverview(sampleSeriesId(4)))
+      .missingVolumes,
+  ).toEqual([]);
+});
+
+test("heads History with the long-titled series in the long-title-history variant, and keeps the six entries after it", async () => {
+  const backend = backendFor("designs-long-title-history");
+  const base = backendFor("designs-long-title");
+  const books = { kind: "books", matching: "" } as const;
+  const entries = async (of: FakeBackend) =>
+    (await of.readingHistory(null, books)).entries;
+  const asked = await entries(backend);
+
+  expect(asked[0]?.seriesTitle).toBe(LONG_TITLE);
+  expect(asked[0]?.bookTitle).toBe(
+    "Volume 3 · Letters from Across the Northern Sea",
+  );
+  expect(asked).toHaveLength((await entries(base)).length + 1);
+  expect(
+    (await entries(base)).some(({ seriesTitle }) => seriesTitle === LONG_TITLE),
+  ).toBe(false);
 });

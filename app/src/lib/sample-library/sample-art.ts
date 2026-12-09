@@ -7,6 +7,9 @@ const ART_COLOURS: Readonly<Record<string, string>> = {
   "3": "oklch(0.398 0.07 227.392)",
   "4": "oklch(0.828 0.189 84.429)",
   "5": "oklch(0.769 0.188 70.08)",
+  "6": "oklch(0.975 0.004 95)",
+  "7": "oklch(0.2 0.01 260)",
+  "8": "oklch(0.55 0.24 27)",
 };
 const FALLBACK_COLOUR = "oklch(0.556 0 0)";
 const COVER = /^covers\/\d+-(\d)(?:-\d+)?$/;

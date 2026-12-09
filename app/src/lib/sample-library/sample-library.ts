@@ -4,7 +4,7 @@ import type {
   RelatedReason,
 } from "#lib/ipc/bindings.ts";
 
-export type SampleArt = 1 | 2 | 3 | 4 | 5;
+export type SampleArt = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type SampleFile = "present" | "missing" | "damaged" | "unsupported";
 
