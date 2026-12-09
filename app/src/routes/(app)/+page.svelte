@@ -1231,10 +1231,17 @@
     selection.end();
     noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
+    recountSeries();
+    pages.refreshBeside();
+  }
+
+  /** A count left unread while it is not shown is dropped, so it is read afresh once it is. */
+  function recountSeries(): void {
     if (countsSeries) {
       void seriesCount.refresh();
+    } else {
+      seriesCount.clear();
     }
-    pages.refreshBeside();
   }
 
   async function markRead(series: SeriesId[]): Promise<void> {
@@ -1377,9 +1384,7 @@
         return;
       }
       void library.load();
-      if (countsSeries) {
-        void seriesCount.refresh();
-      }
+      recountSeries();
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);

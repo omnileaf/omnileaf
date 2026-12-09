@@ -8,6 +8,7 @@ import {
   test,
   vi,
 } from "vitest";
+import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-svelte";
 
 import {
@@ -19,6 +20,7 @@ import {
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { NO_FILTER_CHOICES } from "#lib/library/library-listing.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { screenshotModeTurned } from "../../../tests/components/screenshot-mode";
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
@@ -111,6 +113,9 @@ function listing(
       if (command === "library_folder_scans") {
         return [];
       }
+      if (command === "whats_new_notice") {
+        return { kind: "nothing" };
+      }
       if (command !== "library_series") {
         throw new Error(`the page called \`${command}\``);
       }
@@ -147,11 +152,28 @@ const LAYOUT_DATA = {
   pageToRestore: undefined,
 } as const;
 
-function renderPage(screenshotMode: "on" | "off") {
+function renderPage(
+  screenshotMode: "on" | "off",
+  data: typeof LAYOUT_DATA | typeof ANDROID_DATA = LAYOUT_DATA,
+) {
   return render(PageWithAppContext, {
     screenshotMode: screenshotModeTurned(screenshotMode),
     page: Page,
-    pageProps: { data: LAYOUT_DATA, params: {} },
+    pageProps: { data, params: {} },
+  });
+}
+
+const ANDROID_DATA = {
+  ...LAYOUT_DATA,
+  appInfo: { ...LAYOUT_DATA.appInfo, platform: "android" },
+} as const;
+
+async function onAndroidPhone(): Promise<void> {
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  onTestFinished(async () => {
+    delete document.documentElement.dataset.platform;
+    await page.viewport(414, 896);
   });
 }
 
@@ -279,6 +301,39 @@ test("shows the series the library gains once it says it changed", async () => {
         .getByText("Sample Series 01"),
     )
     .toBeVisible();
+});
+
+test("counts the series the first folder brings on an Android phone", async () => {
+  await onAndroidPhone();
+  mockConvertFileSrc("android");
+  let catalog: readonly WireSeries[] = [];
+  listing(() => catalog);
+  const screen = await renderPage("off", ANDROID_DATA);
+  await expect
+    .element(screen.getByRole("region", { name: EMPTY_LIBRARY }))
+    .toBeVisible();
+  catalog = [
+    SAMPLE_SERIES,
+    {
+      ...SAMPLE_SERIES,
+      id: "0190a3e4-0000-8000-8000-0000000000a2",
+      title: "Sample Series 02",
+    },
+  ];
+
+  await events.libraryChanged.emit();
+
+  await expect
+    .element(
+      screen
+        .getByRole("list", { name: "Series" })
+        .getByText("Sample Series 02"),
+    )
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("paragraph").filter({ hasText: "2 series" }))
+    .toBeVisible();
+  expect(screen.getByText("No series").elements()).toHaveLength(0);
 });
 
 test("stops reading the series again once the page has closed", async () => {
