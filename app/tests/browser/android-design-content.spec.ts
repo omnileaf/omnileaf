@@ -13,6 +13,13 @@ import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { VIEW_WITH_COUNTS_UNDER_COVERS } from "./view-options.ts";
 
 const DESIGN_CONTENT = { content: "designs" };
+const realNow = Date.now.bind(Date);
+
+/** The sample backend lives in the test's process, so its clock is Node's, not the page's. */
+function holdNodeClockAt(at: Date): void {
+  const started = realNow();
+  Date.now = () => at.getTime() + realNow() - started;
+}
 const THIRD_VOLUME = sampleBookId(4, 3);
 
 test.describe(
@@ -183,6 +190,178 @@ test.describe(
           page.getByText("Manga · 12 volumes · 6 chapters · 2 specials"),
         ).toBeVisible();
       });
+    });
+  },
+);
+
+test.describe(
+  "The History the designs draw, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: sampleLibraryOn("android", { ...DESIGN_CONTENT, clock: "24h" }),
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "the Android phone's screens");
+      await serveSampleArt(page);
+      holdNodeClockAt(new Date(2026, 11, 9, 23, 30));
+    });
+
+    test.afterEach(() => {
+      Date.now = realNow;
+    });
+
+    test("times today's two reads 21:40 and 08:12 and yesterday's 22:05 and 19:30", async ({
+      page,
+    }) => {
+      await page.goto("/history");
+
+      const rows = page.getByRole("listitem");
+
+      await expect(rows.nth(0)).toContainText("Sample Series 04");
+      await expect(rows.nth(0)).toContainText("21:40");
+      await expect(rows.nth(1)).toContainText("Sample Series 07");
+      await expect(rows.nth(1)).toContainText("08:12");
+      await expect(rows.nth(2)).toContainText("Sample Series 01");
+      await expect(rows.nth(2)).toContainText("22:05");
+      await expect(rows.nth(3)).toContainText("Sample Series 06");
+      await expect(rows.nth(3)).toContainText("19:30");
+    });
+  },
+);
+
+test.describe(
+  "The long series the designs draw in the 200-chapters variant, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: sampleLibraryOn("android", { content: "designs-200-chapters" }),
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "the Android phone's screens");
+      await serveSampleArt(page);
+    });
+
+    test("titles the chapters around the current one in the Jump list", async ({
+      page,
+    }) => {
+      await page.goto(`/read/${sampleBookId(11, 147)}`);
+      await page.getByRole("button", { name: /Jump to a book/ }).click();
+
+      const jump = page.getByRole("dialog", { name: "Jump to a book" });
+
+      await expect(jump).toContainText("Chapter 144 · The Night Ferry");
+      await expect(jump).toContainText(
+        "Chapter 148 · The Harbour Gate at Night",
+      );
+      await expect(jump).toContainText("Chapter 154 · The Second Letter");
+    });
+  },
+);
+
+test.describe(
+  "The not-connected series the designs draw in the not-connected variant, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: sampleLibraryOn("android", {
+        content: "designs-not-connected",
+        missing: "folder",
+      }),
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "the Android phone's screens");
+      await serveSampleArt(page);
+    });
+
+    test("marks Series 04 not connected, with its Continue card kept", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+
+      await expect(
+        page.getByRole("region", { name: "About" }).getByText("Not connected"),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Continue" }),
+      ).toContainText("Volume 3, page 14 of 192");
+    });
+
+    test("leaves Series 07 connected", async ({ page }) => {
+      await page.goto(`/series/${sampleSeriesId(7)}`);
+
+      await expect(
+        page.getByRole("region", { name: "About" }).getByText("Not connected"),
+      ).toHaveCount(0);
+    });
+  },
+);
+
+test.describe(
+  "The filter sheet the designs draw in the 128-series variant, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: designsAsking("designs-128-series") });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "the Android phone's screens");
+      storedView = DEFAULT_LIBRARY_VIEW;
+      await serveSampleArt(page);
+    });
+
+    test("offers Slice of life, Seinen and Sea first, and shows 24 unread Japanese series", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: /^Sort and filter/ }).click();
+      const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+      await sheet.getByRole("radio", { name: "Unread" }).click();
+      await sheet.getByRole("button", { name: "Japanese" }).click();
+
+      const tags = sheet.getByRole("group", { name: "Tags" });
+
+      await expect(tags.getByRole("button")).toHaveText([
+        "Slice of life",
+        "Seinen",
+        "Sea",
+        "More tags",
+      ]);
+      await expect(
+        sheet.getByRole("button", { name: "Show 24 series" }),
+      ).toBeVisible();
+    });
+  },
+);
+
+test.describe(
+  "The long-titled series the designs draw in the Library, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: designsAsking("designs-long-title-library") });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "the Android phone's screens");
+      storedView = VIEW_WITH_COUNTS_UNDER_COVERS;
+      await serveSampleArt(page);
+    });
+
+    test("is the fourth tile, with three books and one unread", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      const tile = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("listitem")
+        .nth(3);
+
+      await expect(tile).toContainText("The Lighthouse Keeper’s Apprentice");
+      await expect(tile.getByRole("link")).toHaveAccessibleName(
+        /3 volumes, 1 unread/,
+      );
     });
   },
 );
