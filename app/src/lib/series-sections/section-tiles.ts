@@ -140,22 +140,27 @@ export function pickKeysOf(tiles: readonly SectionTile[]): readonly PickKey[] {
   return tiles.flatMap((tile) => pickKeyOf(tile) ?? []);
 }
 
-export function booksPicked(
+export function pickedBooksIn(
   tiles: readonly SectionTile[],
   isPicked: (key: PickKey) => boolean,
-): SeriesBook["id"][] {
+): SeriesBook[] {
   return tiles.flatMap((tile) => {
     switch (tile.kind) {
       case "book":
-        return isPicked(tile.book.id) ? [tile.book.id] : [];
+        return isPicked(tile.book.id) ? [tile.book] : [];
       case "volume":
-        return isPicked(volumeKey(tile.volume))
-          ? tile.chapters.map(({ id }) => id)
-          : [];
+        return isPicked(volumeKey(tile.volume)) ? tile.chapters : [];
       case "gap":
         return [];
     }
   });
+}
+
+export function booksPicked(
+  tiles: readonly SectionTile[],
+  isPicked: (key: PickKey) => boolean,
+): SeriesBook["id"][] {
+  return pickedBooksIn(tiles, isPicked).map(({ id }) => id);
 }
 
 export function picksAVolumeStillComing(

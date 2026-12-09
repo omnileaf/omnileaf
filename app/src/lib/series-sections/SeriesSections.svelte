@@ -21,6 +21,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import type { ListState } from "#lib/paging/paged-list.svelte.ts";
   import BookSearchBar from "#lib/series/BookSearchBar.svelte";
+  import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
   import {
     type BooksControls,
     OWN_CONTROLS,
@@ -60,6 +61,7 @@
     justRead,
     usesStandIns,
     onMark,
+    bookCommands,
     onPickedCount,
     children,
   }: {
@@ -75,6 +77,7 @@
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
+    bookCommands: PickedBookCommands;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet<[BooksControls]>;
   } = $props();
@@ -213,6 +216,7 @@
     justRead,
     usesStandIns,
     onMark,
+    bookCommands,
     onPickedCount,
     children: booksWithControls,
     phone: phoneOf(screen.platform, screen.width),

@@ -708,6 +708,7 @@
               {justRead}
               usesStandIns={screenshotMode.isOn}
               onMark={bookCommands.markWithUndo}
+              {bookCommands}
               onPickedCount={(count: number | undefined) => {
                 pickedCount = count;
               }}

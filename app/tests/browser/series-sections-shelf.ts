@@ -121,6 +121,14 @@ export class SectionShelf {
     }));
   }
 
+  idOf(index: number): string {
+    const book = this.#books[index];
+    if (book === undefined) {
+      throw new Error(`no book at ${String(index)}`);
+    }
+    return book.id;
+  }
+
   drop(section: NonNullable<WireBook["section"]>): void {
     this.#books = this.#books.filter((book) => book.section !== section);
   }
