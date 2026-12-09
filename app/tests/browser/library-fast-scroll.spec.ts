@@ -208,7 +208,8 @@ test.describe(
       );
       await expect(letter).toHaveCSS("border-bottom-right-radius", "0px");
       await expect(letter).toHaveCSS("border-top-left-radius", "32px");
-      await expect(letter).toHaveCSS("font-size", "24px");
+      await expect(letter).toHaveCSS("font-size", "28px");
+      await expect(letter).toHaveCSS("line-height", "36px");
       await page.mouse.up();
     });
   },
