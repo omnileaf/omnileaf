@@ -281,6 +281,7 @@ export const TOKEN_THEME = {
     "band-fade",
     "band-wide",
     "below-large-sheet-top",
+    "below-pinned-bar",
     "below-sheet-top",
     "book-cover-min",
     "book-menu",

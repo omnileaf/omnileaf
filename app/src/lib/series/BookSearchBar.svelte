@@ -29,7 +29,7 @@
   const isAndroidPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );
-  let bar = $state<HTMLElement | null>(null);
+  let bar = $state<HTMLDivElement | null>(null);
 
   $effect(() => {
     const shown = bar;
