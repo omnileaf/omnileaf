@@ -187,3 +187,16 @@ test("keeps the round thumb's size on the desktops while it is dragged", async (
   );
   document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
 });
+
+test("keeps the round thumb's size on an Android tablet while it is dragged", async () => {
+  await openSlider("android", TABLET);
+  const resting = part("[data-progress-thumb]").getBoundingClientRect();
+
+  pressHandle();
+
+  await expect.poll(() => part("[data-slider-root]").dataset.dragging).toBe("");
+  expect(part("[data-progress-thumb]").getBoundingClientRect().width).toBe(
+    resting.width,
+  );
+  document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+});

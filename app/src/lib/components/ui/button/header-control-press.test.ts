@@ -20,15 +20,18 @@ function touch(element: Element, type: string): void {
   );
 }
 
-async function showHeaderControl(platform: Platform): Promise<HTMLElement> {
+async function showHeaderControl(
+  platform: Platform,
+  width: "compact" | "medium" = "compact",
+): Promise<HTMLElement> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
-  await page.viewport(390, 844);
+  await page.viewport(width === "compact" ? 390 : 820, 844);
   const screen = await render(TooltipHarness, {
     label: "Back to Sample Series",
     onclick: () => undefined,
-    class: buttonClasses("header-control", platform, { width: "compact" }),
+    class: buttonClasses("header-control", platform, { width }),
   });
   const control = screen.getByRole("button", { name: "Rescan Sample Comics" });
   await expect.element(control).toBeVisible();
@@ -78,5 +81,16 @@ test("leaves the iPhone's top bar control as it is while a finger stays on it", 
   touch(control, "pointerdown");
 
   expect(getComputedStyle(control).opacity).toBe(resting);
+  touch(control, "pointerup");
+});
+
+test("leaves an Android tablet's top bar control as it is while a finger stays on it", async () => {
+  const control = await showHeaderControl("android", "medium");
+  const resting = drawn(control);
+
+  touch(control, "pointerdown");
+
+  await expect.poll(() => control.dataset.pointerDown).toBe("");
+  expect(drawn(control)).toEqual(resting);
   touch(control, "pointerup");
 });
