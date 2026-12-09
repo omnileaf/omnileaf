@@ -62,7 +62,7 @@
       </span>
       <span class="flex flex-col min-inline-none">
         <span
-          class="truncate text-callout font-semibold max-medium:text-body android:max-medium:font-regular"
+          class="truncate text-callout font-semibold max-medium:text-body android:max-medium:font-regular android:max-medium:text-foreground"
         >
           {askedTitle.current ?? title}
         </span>
