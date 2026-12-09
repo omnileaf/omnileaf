@@ -246,8 +246,8 @@ test.describe(
         .getByRole("button", { name: "Remove bookmark" })
         .click();
 
-      expect(cleared).toEqual([[shelf.idOf(0)]]);
       await expect(contextualBar(page)).toHaveCount(0);
+      await expect.poll(() => cleared).toEqual([[shelf.idOf(0)]]);
       await page.getByRole("button", { name: "Undo" }).click();
       await expect
         .poll(() => bookmarked)
