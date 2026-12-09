@@ -539,10 +539,11 @@ async function heldThumbOn(
     throw new Error("no letter beside the held thumb");
   }
   const style = getComputedStyle(letter);
+  const edge = screen.getBoundingClientRect().right;
   const held = {
-    edgeGap:
-      screen.getBoundingClientRect().right -
-      thumb.getBoundingClientRect().right,
+    edgeGap: edge - thumb.getBoundingClientRect().right,
+    grabGap: edge - handle.getBoundingClientRect().right,
+    bubbleGap: edge - letter.getBoundingClientRect().right,
     letter: `${style.fontSize}/${style.lineHeight}`,
   };
   pressAt(handle, "pointerup");
@@ -550,10 +551,30 @@ async function heldThumbOn(
 }
 
 const HELD_THUMBS = [
-  ["android", PHONE, "an Android phone", { edgeGap: 4, letter: "28px/36px" }],
-  ["android", TABLET, "an Android tablet", { edgeGap: 2, letter: "24px/32px" }],
-  ["ios", PHONE, "an iPhone", { edgeGap: 2, letter: "20px/28px" }],
-  ["windows", TABLET, "a desktop", { edgeGap: 2, letter: "20px/28px" }],
+  [
+    "android",
+    PHONE,
+    "an Android phone",
+    { edgeGap: 4, grabGap: 0, bubbleGap: 24, letter: "28px/36px" },
+  ],
+  [
+    "android",
+    TABLET,
+    "an Android tablet",
+    { edgeGap: 2, grabGap: 2, bubbleGap: 26, letter: "24px/32px" },
+  ],
+  [
+    "ios",
+    PHONE,
+    "an iPhone",
+    { edgeGap: 2, grabGap: 2, bubbleGap: 26, letter: "20px/28px" },
+  ],
+  [
+    "windows",
+    TABLET,
+    "a desktop",
+    { edgeGap: 2, grabGap: 2, bubbleGap: 26, letter: "20px/28px" },
+  ],
 ] as const;
 
 describe("the held thumb", () => {
@@ -569,5 +590,30 @@ describe("the held thumb", () => {
     test(`sits ${String(held.edgeGap)} px from the screen's edge on ${where}`, async () => {
       expect((await heldThumbOn(platform, size)).edgeGap).toBe(held.edgeGap);
     });
+
+    test(`takes a grab ${String(held.grabGap)} px from the screen's edge on ${where}`, async () => {
+      expect((await heldThumbOn(platform, size)).grabGap).toBe(held.grabGap);
+    });
+
+    test(`sets its letter ${String(held.bubbleGap)} px from the screen's edge on ${where}`, async () => {
+      expect((await heldThumbOn(platform, size)).bubbleGap).toBe(
+        held.bubbleGap,
+      );
+    });
   }
+});
+
+test("grabs the thumb from a touch on the screen's outermost pixel on an Android phone", async () => {
+  const { screen, handle, thumb } = await thumbOn("android", PHONE);
+  PERSON_INPUTS["mouse wheel"].start(screen);
+  await moveTo(screen, SCREEN_HEIGHT);
+  await settled(handle);
+
+  const middle = centreOf(thumb).y;
+  const outermost = document.elementFromPoint(
+    screen.getBoundingClientRect().right - 1,
+    middle,
+  );
+
+  expect(handle.contains(outermost)).toBe(true);
 });

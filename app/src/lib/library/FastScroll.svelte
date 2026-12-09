@@ -8,7 +8,7 @@
 
   const SCREENS_FOR_A_HANDLE = 8;
   const EDGE_GAP_PX = 2;
-  const ANDROID_PHONE_EDGE_GAP_PX = 4;
+  const ANDROID_PHONE_EDGE_GAP_PX = 0;
   const MOST_OF_THE_SCREEN_ABOVE_THE_TRACK = 0.4;
   const MOVES_ENDING = ["transitionend", "transitioncancel"] as const;
   /** Android's fast scroller lets its thumb go this long after the list comes to rest. */
@@ -387,6 +387,7 @@
     <span
       class={[
         "rounded-full bg-native-fast-scroll-thumb block-native-fast-scroll-thumb-length",
+        androidPhone.isOn && "me-xs",
         grabbedAt === undefined
           ? "inline-native-fast-scroll-thumb"
           : "inline-native-fast-scroll-thumb-grabbed",
@@ -399,7 +400,7 @@
       aria-hidden="true"
       class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
       style:inset-block-start="{handleTop}px"
-      style:inset-inline-end="calc({frame.end + EDGE_GAP_PX}px +
+      style:inset-inline-end="calc({frame.end + edgeGap}px +
       var(--spacing-fast-scroll-hit))"
     >
       {letter}
