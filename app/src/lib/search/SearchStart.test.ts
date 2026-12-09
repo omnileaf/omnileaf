@@ -366,7 +366,8 @@ function exampleTextTop(): number {
 }
 
 function lastTypedWordBottom(): number {
-  return typedWords().at(-1)?.getBoundingClientRect().bottom ?? Number.NaN;
+  const item = typedWords().at(-1)?.closest("li");
+  return item?.getBoundingClientRect().bottom ?? Number.NaN;
 }
 
 test("starts the example sentence's text 12px under the typed filters on an Android phone", async () => {
