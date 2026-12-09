@@ -51,6 +51,7 @@ function tinted(token: string): string {
 }
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -143,7 +144,7 @@ test("sizes Android's edge guide columns to the zones under them, 3 to 4 to 3", 
   expect(widths).toEqual(EDGE_COLUMNS.map((share) => share * PHONE.width));
 });
 
-test("names Android's edge zones in the top band in 16 medium type", async () => {
+test("names Android's edge zones in the top band in title medium type, tracked 0.15px", async () => {
   await openGuide("android", "edges");
   const style = getComputedStyle(zoneNamed("Previous page"));
 
@@ -152,8 +153,18 @@ test("names Android's edge zones in the top band in 16 medium type", async () =>
     style.fontSize,
     style.lineHeight,
     style.fontWeight,
+    style.letterSpacing,
     style.alignItems,
-  ]).toEqual([EDGE_LABEL_TOP, "16px", "24px", "500", "flex-start"]);
+  ]).toEqual([EDGE_LABEL_TOP, "16px", "24px", "500", "0.15px", "flex-start"]);
+});
+
+test("grows Android's edge zone labels' tracking with the text, as title medium", async () => {
+  document.documentElement.style.setProperty("--text-scale", "1.3");
+  await openGuide("android", "edges");
+
+  expect(getComputedStyle(zoneNamed("Previous page")).letterSpacing).toBe(
+    "0.195px",
+  );
 });
 
 test("names Android's bottom L zone at its top, clear of the card", async () => {

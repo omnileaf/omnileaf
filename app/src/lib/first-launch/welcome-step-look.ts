@@ -21,7 +21,7 @@ const WINDOWS_LOOK: WelcomeStepLook = {
   promises: "gap-lg pbs-md",
   promise: "items-start gap-promise-gap",
   marker: "text-windows-accent",
-  title: "text-label/setup-body font-semibold",
+  title: "text-label leading-setup-body font-semibold",
   detail: "text-footnote",
   usesMaterialIcons: false,
 };

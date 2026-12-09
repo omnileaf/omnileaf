@@ -254,8 +254,8 @@
       <ul
         aria-label={m.creator_series_list({ name: shownName })}
         class={[
-          "grid grid-cols-3 gap-x-md gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
-          isAndroidPhone && "pbs-sm",
+          "grid grid-cols-3 gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
+          isAndroidPhone ? "gap-x-sm pbs-sm" : "gap-x-md",
         ]}
       >
         {#each found as series (series.id)}

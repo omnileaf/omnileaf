@@ -1224,6 +1224,149 @@
   --text-native-row-subtitle--letter-spacing: var(
     --native-tracking-row-subtitle
   );
+  --text-reader-thumbnail--letter-spacing: var(--phone-tracking-label-small);
+  --text-cover-title-tiny--letter-spacing: var(--phone-tracking-label-small);
+  --text-badge--letter-spacing: var(--phone-tracking-label-small);
+  --text-overline--letter-spacing: var(--phone-tracking-label-small);
+  --text-caption--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-cover-title-small--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-code--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-label--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-small--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-reading-small--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-dialog-body--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-cover-title-wide--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-body--letter-spacing: calc(
+    var(--phone-tracking-body-large) +
+      (var(--phone-tracking-title-medium) - var(--phone-tracking-body-large)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-step-body--letter-spacing: calc(
+    var(--phone-tracking-body-large) +
+      (var(--phone-tracking-title-medium) - var(--phone-tracking-body-large)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-bar-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-heading--letter-spacing: var(--phone-tracking-title-large);
+  --text-headline--letter-spacing: var(--phone-tracking-title-large);
+  --text-problem-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-series-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-app-name--letter-spacing: var(--phone-tracking-title-large);
+  --text-crash-screen-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-display--letter-spacing: var(--phone-tracking-title-large);
+  --text-welcome-title--letter-spacing: var(--phone-tracking-title-large);
   --animate-ready-settle: ready-settle var(--transition-duration-move)
     var(--ease-emphasized)
     calc(
@@ -2272,6 +2415,17 @@
 :root {
   @variant android {
     --text-page-title--line-height: calc(36 / 30);
+
+    @variant max-medium {
+      --phone-tracking-label-small: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-label-medium: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-body-small: calc(0.4px * var(--shown-text-scale));
+      --phone-tracking-body-medium: calc(0.25px * var(--shown-text-scale));
+      --phone-tracking-title-small: calc(0.1px * var(--shown-text-scale));
+      --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
+      --phone-tracking-title-large: 0px;
+    }
   }
 }
 

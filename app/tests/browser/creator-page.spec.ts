@@ -281,6 +281,31 @@ test.describe(
   },
 );
 
+test.describe(
+  "a creator's series, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendWith(THEIR_SERIES) });
+
+    test("spaces an Android phone's series tiles 8px apart, as the library's grid", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's creator grid");
+      await openCreatorFromSeries(page);
+      const items = page
+        .getByRole("list", { name: `Series by ${CREATOR}` })
+        .getByRole("listitem");
+      const [first, second] = [
+        await boxOf(items.nth(0)),
+        await boxOf(items.nth(1)),
+      ];
+
+      expect(second.x - (first.x + first.width)).toBeCloseTo(8, 1);
+    });
+  },
+);
+
 test.describe("a creator with a long name and a series with an unbroken title", () => {
   test.use({
     backend: {
