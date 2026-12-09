@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import {
   type BackGuardEnvironment,
+  followHistoryEntries,
   makeBackGoUp,
   STEP_BACK_SILENCE_MS,
 } from "./back-goes-up";
@@ -258,6 +259,20 @@ function guarded(firstPath = "/") {
   browser.enter(firstPath);
   return { browser, guard };
 }
+
+test("knows the entries behind when made again from entries followed outside it, as the shell is after the reader", () => {
+  const browser = new FakeBrowser();
+  const entries = followHistoryEntries(browser.environment);
+  makeBackGoUp(browser.environment, entries);
+  browser.enter("/");
+  browser.open("/series/1");
+  browser.open("/read/1");
+
+  browser.environment.stepBackBy(1);
+  const madeAgain = makeBackGoUp(browser.environment, entries);
+
+  expect(madeAgain.entries).toEqual(["/", "/series/1"]);
+});
 
 test("recovers at once from a step back onto an entry SvelteKit ignores, with no timer needed", async () => {
   const { browser, guard } = guarded();

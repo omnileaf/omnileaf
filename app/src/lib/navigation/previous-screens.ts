@@ -36,6 +36,8 @@ export class PreviousScreens {
     private readonly usesStandIns: () => boolean,
     private readonly comesBackAsCopied: (pathname: string) => boolean = () =>
       true,
+    private readonly comesBackAsLeft: (pathname: string) => boolean = () =>
+      false,
   ) {}
 
   keep(pathname: string, screen: HTMLElement): void {
@@ -77,6 +79,14 @@ export class PreviousScreens {
         this.#copies.delete(kept);
       }
     }
+  }
+
+  forgetAllButAsLeft(waysBack: ReadonlySet<string>): void {
+    this.forgetAllBut(
+      new Set(
+        [...waysBack].filter((pathname) => this.comesBackAsLeft(pathname)),
+      ),
+    );
   }
 
   forgetAll(): void {

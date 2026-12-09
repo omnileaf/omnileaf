@@ -30,7 +30,11 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
   import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
-  import { makeBackGoUp, setBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import {
+    getHistoryEntries,
+    makeBackGoUp,
+    setBackGoesUp,
+  } from "#lib/navigation/back-goes-up.ts";
   import {
     isPaneToggledBy,
     PANE_SHORTCUT,
@@ -101,7 +105,9 @@
   setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
-  const backGoesUp = setBackGoesUp(makeBackGoUp());
+  const backGoesUp = setBackGoesUp(
+    makeBackGoUp(undefined, getHistoryEntries()),
+  );
   const libraryReturn = getLibraryReturn();
   const quickOpen = new QuickOpenState();
   const sidebar = setSidebarSetting(sidebarSettingForDocument());

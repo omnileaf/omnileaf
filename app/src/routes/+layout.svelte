@@ -30,6 +30,10 @@
   import IconActionsSync from "#lib/icon-actions/IconActionsSync.svelte";
   import { commands } from "#lib/ipc/bindings.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
+  import {
+    followHistoryEntries,
+    setHistoryEntries,
+  } from "#lib/navigation/back-goes-up.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
@@ -172,8 +176,10 @@
     new PreviousScreens(
       () => screenshotMode.isOn,
       (pathname) => libraryReturn.comesBackAsCopied(pathname),
+      (pathname) => libraryReturn.comesBackAsLeft(pathname),
     ),
   );
+  setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();

@@ -78,6 +78,10 @@ export class LibraryReturn {
     return pathname !== this.libraryPath || this.#screen !== undefined;
   }
 
+  comesBackAsLeft(pathname: string): boolean {
+    return pathname === this.libraryPath && this.#screen !== undefined;
+  }
+
   forgetUnlessTabsAre(tabs: readonly ArrangedTab[]): void {
     const screen = this.#screen;
     if (
