@@ -80,6 +80,9 @@
   const isInCard = $derived(addPlacement === "card");
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const android = androidListLook();
   const isSwipeable = $derived(isNative && isInCard);
 
@@ -151,7 +154,7 @@
     }
     const names = joinedList(shown.map(folderTitle));
     const title = m.library_folders_removed({ count: removed.length });
-    return android.isOn
+    return isAndroidPhone
       ? {
           title,
           body: names,
@@ -355,7 +358,7 @@
       <p
         class={[
           "px-lg pbe-xs",
-          android.isOn ? "text-native-row-subtitle text-muted" : "text-body",
+          isAndroidPhone ? "text-native-row-subtitle text-muted" : "text-body",
         ]}
       >
         {m.library_folders_none()}
