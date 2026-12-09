@@ -391,7 +391,7 @@
     <span
       data-fast-scroll-letter
       aria-hidden="true"
-      class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title"
+      class="fixed z-series-bar mbs-native-fast-scroll-letter-lift flex items-center justify-center rounded-native-fast-scroll-letter bg-native-fast-scroll-letter text-title font-bold text-native-on-fast-scroll-letter block-native-fast-scroll-letter inline-native-fast-scroll-letter android:text-native-large-title/native-large-title android:font-native-large-title android:tracking-native-large-title android:max-medium:text-native-fast-scroll-letter-type/native-fast-scroll-letter-type android:max-medium:font-native-fast-scroll-letter-type android:max-medium:tracking-native-fast-scroll-letter-type"
       style:inset-block-start="{handleTop}px"
       style:inset-inline-end="calc({frame.end + EDGE_GAP_PX}px +
       var(--spacing-fast-scroll-hit))"

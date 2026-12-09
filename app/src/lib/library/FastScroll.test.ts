@@ -526,3 +526,45 @@ describe("elsewhere", () => {
     });
   }
 });
+
+async function heldThumbOn(
+  platform: Platform,
+  size: { readonly width: number; readonly height: number },
+) {
+  const { screen, handle, thumb } = await thumbOn(platform, size);
+  pressAt(handle, "pointerdown");
+  await tick();
+  const letter = screen.querySelector("[data-fast-scroll-letter]");
+  if (letter === null) {
+    throw new Error("no letter beside the held thumb");
+  }
+  const style = getComputedStyle(letter);
+  const held = {
+    edgeGap:
+      screen.getBoundingClientRect().right -
+      thumb.getBoundingClientRect().right,
+    letter: `${style.fontSize}/${style.lineHeight}`,
+  };
+  pressAt(handle, "pointerup");
+  return held;
+}
+
+const HELD_THUMBS = [
+  ["android", PHONE, "an Android phone", { edgeGap: 4, letter: "28px/36px" }],
+  ["android", TABLET, "an Android tablet", { edgeGap: 2, letter: "24px/32px" }],
+  ["ios", PHONE, "an iPhone", { edgeGap: 2, letter: "20px/28px" }],
+  ["windows", TABLET, "a desktop", { edgeGap: 2, letter: "20px/28px" }],
+] as const;
+
+describe("the held thumb", () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.platform;
+  });
+
+  for (const [platform, size, where, held] of HELD_THUMBS) {
+    test(`sets its letter ${held.letter} on ${where}`, async () => {
+      expect((await heldThumbOn(platform, size)).letter).toBe(held.letter);
+    });
+
+  }
+});

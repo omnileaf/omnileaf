@@ -532,6 +532,10 @@
   --spacing-native-fast-scroll-thumb-grabbed: var(--native-spacing-fast-scroll-thumb-grabbed);
   --spacing-native-fast-scroll-thumb-length: var(--native-spacing-fast-scroll-thumb-length);
   --spacing-native-fast-scroll-letter: var(--native-spacing-fast-scroll-letter);
+  --text-native-fast-scroll-letter-type: var(--native-text-fast-scroll-letter-type);
+  --leading-native-fast-scroll-letter-type: var(--native-leading-fast-scroll-letter-type);
+  --tracking-native-fast-scroll-letter-type: var(--native-tracking-fast-scroll-letter-type);
+  --font-weight-native-fast-scroll-letter-type: var(--native-weight-fast-scroll-letter-type);
   --spacing-native-fast-scroll-letter-lift: var(--native-spacing-fast-scroll-letter-lift);
   --radius-native-fast-scroll-letter: var(--native-radius-fast-scroll-letter);
   --color-native-fast-scroll-thumb: var(--native-color-fast-scroll-thumb);
