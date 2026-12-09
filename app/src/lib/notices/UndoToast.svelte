@@ -40,6 +40,7 @@
   <Button
     type="button"
     look="inverse"
+    aria-keyshortcuts={shortcut.keys}
     class={look.warningAction}
     onclick={() => {
       toast.dismiss();

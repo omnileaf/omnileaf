@@ -28,15 +28,24 @@ beforeEach(async () => {
 afterEach(async () => {
   await clearToasts();
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.textSize;
   document.body.replaceChildren();
 });
 
 const TWO_LINE_BODY = "Sample words on a second line under the title.";
+const THREE_LINE_NAMES = "Sample Comics, Sample Manga and Sample Library";
+const THREE_LINE_DETAIL = "Their files stay where they are.";
+const NARROW_PHONE = { width: 360, height: 780 };
 
 async function noticeOverSheet(
   platform: Platform,
   isMenuOpen = false,
-  form: "oneLine" | "body" | "bodyAndAction" | "undoWithBody" = "oneLine",
+  form:
+    | "oneLine"
+    | "body"
+    | "bodyAndAction"
+    | "undoWithBody"
+    | "undoWithDetail" = "oneLine",
 ) {
   followCorePlatform(platform);
   const notices = new Notices(undefined, "toasts", false);
@@ -51,7 +60,14 @@ async function noticeOverSheet(
   await expect
     .element(page.getByRole("dialog", { name: "Sample sheet" }))
     .toBeVisible();
-  if (form === "undoWithBody") {
+  if (form === "undoWithDetail") {
+    notices.offerUndo({
+      title: "Details saved",
+      body: THREE_LINE_NAMES,
+      detail: THREE_LINE_DETAIL,
+      undo: undone,
+    });
+  } else if (form === "undoWithBody") {
     notices.offerUndo({
       title: "Details saved",
       body: TWO_LINE_BODY,
@@ -378,4 +394,41 @@ for (const kind of ["sheet", "dialog"] as const) {
       );
     });
   }
+}
+
+for (const { name, setUp } of [
+  {
+    name: "360 px wide",
+    setUp: () => page.viewport(NARROW_PHONE.width, NARROW_PHONE.height),
+  },
+  {
+    name: "at the largest text",
+    setUp: () => {
+      document.documentElement.dataset.textSize = "largest";
+      return Promise.resolve();
+    },
+  },
+]) {
+  test(`keeps a three-line notice with Undo under its words above an open sheet and clear of its Done on android, ${name}`, async () => {
+    await setUp();
+    const { notice } = await noticeOverSheet(
+      "android",
+      false,
+      "undoWithDetail",
+    );
+    const done = page
+      .getByRole("dialog", { name: "Sample sheet" })
+      .getByRole("button", { name: "Done" });
+    const detail = notice.getByText(THREE_LINE_DETAIL, { exact: true });
+    await expect.element(detail).toBeVisible();
+
+    const undo = notice.getByRole("button", { name: "Undo" }).element();
+
+    expect(undo.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      detail.element().getBoundingClientRect().bottom,
+    );
+    expect(undo.getAttribute("aria-keyshortcuts")).not.toBeNull();
+    expect(isUncovered(notice.element())).toBe(true);
+    expect(overlaps(notice.element(), done.element())).toBe(false);
+  });
 }
