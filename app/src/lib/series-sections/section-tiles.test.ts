@@ -10,8 +10,8 @@ import { namedBook } from "#lib/series/book-fixture.ts";
 
 import {
   booksOnly,
-  booksPicked,
   type GapPlacing,
+  pickedBooksIn,
   pickKeysOf,
   picksAVolumeStillComing,
   type SectionTile,
@@ -333,7 +333,9 @@ test("keys and picks a folded volume by its number, and picking it picks every c
   const books = [volume(4), chapterIn(7, 61), chapterIn(7, 62)];
   const tiles = withChapterVolumesFolded(booksOnly(books), []);
 
-  const picked = booksPicked(tiles, (key) => key === "volume-7");
+  const picked = pickedBooksIn(tiles, (key) => key === "volume-7").map(
+    ({ id }) => id,
+  );
 
   expect([tiles.map(tileKey), pickKeysOf(tiles), picked]).toEqual([
     ["v4", "volume-7"],

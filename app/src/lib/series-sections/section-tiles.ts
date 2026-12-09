@@ -156,13 +156,6 @@ export function pickedBooksIn(
   });
 }
 
-export function booksPicked(
-  tiles: readonly SectionTile[],
-  isPicked: (key: PickKey) => boolean,
-): SeriesBook["id"][] {
-  return pickedBooksIn(tiles, isPicked).map(({ id }) => id);
-}
-
 export function picksAVolumeStillComing(
   tiles: readonly SectionTile[],
   isPicked: (key: PickKey) => boolean,
