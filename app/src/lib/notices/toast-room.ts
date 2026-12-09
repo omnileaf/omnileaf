@@ -285,6 +285,8 @@ function holdsRoom(
     }
     const stops = [
       on(window, "resize", measure),
+      on(modal, "transitionrun", measure),
+      on(modal, "animationstart", measure),
       on(modal, "transitionend", measure),
       on(modal, "scroll", measure, { capture: true, passive: true }),
     ];
