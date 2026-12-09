@@ -20,11 +20,13 @@
     notices,
     platform,
     isMenuOpen = false,
+    isOpen = true,
     onDismiss,
   }: {
     notices: Notices;
     platform: Platform;
     isMenuOpen?: boolean;
+    isOpen?: boolean;
     onDismiss: () => void;
   } = $props();
 </script>
@@ -43,7 +45,7 @@
 <div class="fixed inset-x-none inset-be-none z-notice">
   <Toasts {notices} {platform} theme="light" />
 </div>
-<Dialog.Root open>
+<Dialog.Root open={isOpen}>
   <DrawerContent {onDismiss} height="large" aria-label="Sample sheet">
     {#if platform === "ios"}
       <SheetBar
