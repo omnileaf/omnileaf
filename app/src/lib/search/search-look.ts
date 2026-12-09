@@ -241,7 +241,7 @@ export const ANDROID_START_LOOK: StartLook = {
   note: "text-native-label-small/native-label-small font-native-label-small tracking-native-label-small text-muted",
   iconSize: 24,
   filterSection: "flex flex-col",
-  example: `${ROW_SUBTITLE_MUTED_TYPE} pbe-sm`,
+  example: `${ROW_SUBTITLE_MUTED_TYPE} pbs-xs pbe-sm`,
   filters: "flex flex-wrap gap-sm pbe-sm",
   word: `${ANDROID_WORD_BOX} text-foreground`,
   soonWord: `${ANDROID_WORD_BOX} text-muted`,
