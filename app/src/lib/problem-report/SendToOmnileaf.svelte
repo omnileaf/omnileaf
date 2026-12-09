@@ -57,10 +57,10 @@
 <div
   class={[
     "mbe-xs flex flex-col android:mbe-none",
-    phone.isOn ? "mbs-xl" : "mbs-lg",
+    phone.isOn ? "mbs-sm" : "mbs-lg",
   ]}
 >
-  <div class={["flex flex-col gap-sm", look.card]}>
+  <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
     {#if phone.isOn}
       <OutlinedField
         label={m.report_reply_email()}
@@ -93,7 +93,7 @@
       </p>
     {/if}
   </div>
-  <div class={["mbs-xl flex flex-col", !phone.isOn && "gap-sm"]}>
+  <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
     <Button
       type="button"
       {...look.send}
@@ -110,7 +110,10 @@
     </Button>
     <p
       id={noteId}
-      class={["mbs-md text-small text-muted", phone.isOn && "pbe-xs"]}
+      class={[
+        "text-small text-muted",
+        phone.isOn ? "mbs-sm pbe-sm" : "mbs-md",
+      ]}
     >
       {m.report_send_note()}
     </p>
