@@ -70,6 +70,11 @@ import {
 } from "./sample-content.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
+  type UpdateKind,
+  UPDATE_KINDS,
+  sampleUpdates,
+} from "./sample-updates.ts";
+import {
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
@@ -114,6 +119,7 @@ export interface SampleScenario {
   readonly search: SearchKind;
   readonly details: DetailKind;
   readonly content: ContentKind;
+  readonly updates: UpdateKind;
 }
 
 export interface SampleEvents {
@@ -331,6 +337,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     search: oneOf(SEARCH_KINDS, search.get("search"), "none"),
     details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
+    updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
   };
 }
 
@@ -847,6 +854,7 @@ export function sampleBackend(
             series: new Set(),
           },
         ];
+  const updates = sampleUpdates(scenario.updates);
   const hasOwnFolders = content.linkedFolders.length > 0;
   const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
     hasOwnFolders
@@ -1870,15 +1878,15 @@ export function sampleBackend(
 
   const backend: FakeBackend = {
     appInfo: () => ({
-      version: "0.1.0",
+      version: updates.version,
       platform: scenario.platform,
       sourceCode: "repo.example.org/omnileaf",
       isDevelopmentBuild: true,
       windowBackdrop: scenario.backdrop,
-      checksForUpdates: false,
+      checksForUpdates: updates.checks,
     }),
-    whatsNew: () => ({ installed: null, earlier: [] }),
-    whatsNewNotice: () => ({ kind: "nothing" }),
+    whatsNew: updates.whatsNew,
+    whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
     addLibraryFolder: (kept) => {
@@ -1956,17 +1964,29 @@ export function sampleBackend(
       appLock = { ...appLock, lockAfter };
       return null;
     },
-    updateStatus: refuseUpdateCheck,
-    checkForUpdates: refuseUpdateCheck,
-    checkForUpdatesIfDue: refuseUpdateCheck,
-    setAutomaticUpdateCheck: refuseUpdateCheck,
-    snoozeUpdate: refuseUpdateCheck,
-    skipUpdate: refuseUpdateCheck,
-    openReleasePage: refuseUpdateCheck,
-    updateNotices: refuseUpdateCheck,
-    turnUpdateNoticesOn: refuseUpdateCheck,
-    turnUpdateNoticesOff: refuseUpdateCheck,
-    rememberUpdateNoticeWords: refuseUpdateCheck,
+    updateStatus: updates.checks ? updates.status : refuseUpdateCheck,
+    checkForUpdates: updates.checks ? updates.checked : refuseUpdateCheck,
+    checkForUpdatesIfDue: updates.checks
+      ? () => ({ outcome: null, status: updates.status() })
+      : refuseUpdateCheck,
+    setAutomaticUpdateCheck: updates.checks
+      ? updates.setAutomatic
+      : refuseUpdateCheck,
+    snoozeUpdate: updates.checks
+      ? () => updates.settle("snoozed")
+      : refuseUpdateCheck,
+    skipUpdate: updates.checks
+      ? () => updates.settle("skipped")
+      : refuseUpdateCheck,
+    openReleasePage: updates.checks ? () => null : refuseUpdateCheck,
+    updateNotices: updates.checks ? updates.notices : refuseUpdateCheck,
+    turnUpdateNoticesOn: updates.checks
+      ? updates.turnNoticesOn
+      : refuseUpdateCheck,
+    turnUpdateNoticesOff: updates.checks
+      ? updates.turnNoticesOff
+      : refuseUpdateCheck,
+    rememberUpdateNoticeWords: updates.checks ? () => null : refuseUpdateCheck,
     wallpaperColours: () =>
       scenario.wallpaper === "swatch" ? SAMPLE_WALLPAPER : null,
     accentColours: () => null,

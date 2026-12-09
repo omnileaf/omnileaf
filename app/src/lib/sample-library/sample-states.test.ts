@@ -201,3 +201,117 @@ test("hides the series of a folder found empty and lists the folder as missing, 
   });
   expect(await backend.seriesMissingFolder(sampleSeriesId(1))).toBeNull();
 });
+
+test("offers no update check until asked for one, and refuses it as before", async () => {
+  const backend = backendFor();
+
+  expect((await backend.appInfo()).checksForUpdates).toBe(false);
+  expect((await backend.appInfo()).version).toBe("0.1.0");
+  expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  expect(await backend.whatsNew()).toEqual({ installed: null, earlier: [] });
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toEqual({
+    kind: "nothing",
+  });
+  expect(
+    (await backendFor("?updates=sideways").appInfo()).checksForUpdates,
+  ).toBe(false);
+});
+
+test("offers 0.2.0 over the installed 0.1.0 and holds it until it is snoozed or skipped", async () => {
+  const backend = backendFor("?updates=available");
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.1.0",
+    checksForUpdates: true,
+  });
+  const status = await backend.updateStatus();
+  expect(status.isAutomatic).toBe(false);
+  expect(status.release).toMatchObject({
+    kind: "newer",
+    version: "0.2.0",
+    headline: "Series pages show Volumes, Chapters and Specials as tabs",
+    notice: "shown",
+  });
+  expect(await backend.checkForUpdates()).toMatchObject({
+    outcome: "available",
+  });
+  expect(await backend.updateNotices()).toEqual({
+    isOn: false,
+    canShow: true,
+    access: "notAsked",
+  });
+  expect((await backend.snoozeUpdate("0.2.0")).release).toMatchObject({
+    notice: "snoozed",
+  });
+  expect((await backend.skipUpdate("0.2.0")).release).toMatchObject({
+    notice: "skipped",
+  });
+});
+
+test("keeps the installed version's notes behind the About row without opening a sheet over the Library", async () => {
+  const backend = backendFor("?updates=available");
+
+  expect(await backend.whatsNew()).toMatchObject({
+    installed: { version: "0.1.0" },
+    earlier: [],
+  });
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toEqual({
+    kind: "nothing",
+  });
+});
+
+test("turns the automatic check and the notices on when asked for them, and lets a person change them", async () => {
+  const backend = backendFor("?updates=notify");
+
+  expect((await backend.updateStatus()).isAutomatic).toBe(true);
+  expect(await backend.updateNotices()).toEqual({
+    isOn: true,
+    canShow: true,
+    access: "allowed",
+  });
+  expect((await backend.setAutomaticUpdateCheck(false)).isAutomatic).toBe(
+    false,
+  );
+  expect(await backend.turnUpdateNoticesOff()).toBeNull();
+  expect((await backend.updateNotices()).isOn).toBe(false);
+  expect(await backend.turnUpdateNoticesOn()).toBe("turnedOn");
+  expect((await backend.updateNotices()).isOn).toBe(true);
+});
+
+test("is the build just updated to 0.2.0 when asked for it", async () => {
+  const backend = backendFor("?updates=updated");
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.2.0",
+    checksForUpdates: true,
+  });
+  expect((await backend.updateStatus()).release).toEqual({ kind: "upToDate" });
+  const { installed, earlier } = await backend.whatsNew();
+  expect(installed?.version).toBe("0.2.0");
+  expect(installed?.entries.map(({ kind }) => kind)).toEqual([
+    "feat",
+    "feat",
+    "feat",
+    "fix",
+    "fix",
+  ]);
+  expect(earlier.map(({ version }) => version)).toEqual(["0.1.1", "0.1.0"]);
+});
+
+test("shows the notes of the update once to a person who has not read them", async () => {
+  const backend = backendFor("?updates=updated");
+
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toMatchObject({
+    kind: "show",
+    notes: { version: "0.2.0" },
+  });
+  expect(
+    await backend.whatsNewNotice({ kind: "version", version: "0.1.0" }),
+  ).toMatchObject({ kind: "show" });
+  expect(
+    await backend.whatsNewNotice({ kind: "version", version: "0.2.0" }),
+  ).toEqual({ kind: "nothing" });
+  expect(await backend.whatsNewNotice({ kind: "firstInstall" })).toEqual({
+    kind: "record",
+  });
+});
