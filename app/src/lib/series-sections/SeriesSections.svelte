@@ -62,6 +62,7 @@
     usesStandIns,
     onMark,
     bookCommands,
+    onNotConnected,
     onPickedCount,
     children,
   }: {
@@ -78,6 +79,7 @@
     usesStandIns: boolean;
     onMark: (picked: SeriesBook["id"][], read: ReadMark) => Promise<boolean>;
     bookCommands: PickedBookCommands;
+    onNotConnected: (book: SeriesBook) => void;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     children: Snippet<[BooksControls]>;
   } = $props();
@@ -217,6 +219,7 @@
     usesStandIns,
     onMark,
     bookCommands,
+    onNotConnected,
     onPickedCount,
     children: booksWithControls,
     phone: phoneOf(screen.platform, screen.width),

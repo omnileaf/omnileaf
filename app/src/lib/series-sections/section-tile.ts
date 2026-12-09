@@ -20,6 +20,8 @@ export interface SectionTileLook {
   readonly gap: string;
   readonly title: string;
   readonly meta: string;
+  readonly away: string;
+  readonly awayTag: string;
 }
 
 const READ_MARK_CIRCLE =
@@ -43,6 +45,8 @@ const SHADCN_TILE: SectionTileLook = {
   gap: `${MISSING_RUN_BOX} rounded-cover border-muted`,
   title: "truncate text-small font-medium",
   meta: "truncate text-caption text-muted",
+  away: "",
+  awayTag: "",
 };
 
 const ANDROID_TILE: SectionTileLook = {
@@ -57,6 +61,8 @@ const ANDROID_TILE: SectionTileLook = {
   gap: `${MISSING_RUN_BOX} rounded-native-cover border-native-gap-edge`,
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
+  away: "opacity-45",
+  awayTag: "self-start max-inline-full px-xs",
 };
 
 const SECTION_TILE_LOOKS = {

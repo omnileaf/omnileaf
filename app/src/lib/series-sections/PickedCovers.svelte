@@ -67,6 +67,7 @@
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
     bookCommands: PickedBookCommands;
     onLoadAll: () => Promise<void>;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
   } = $props();
 

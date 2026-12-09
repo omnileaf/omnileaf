@@ -12,6 +12,7 @@ import {
   rescanning,
   test,
 } from "./fixtures.ts";
+import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const READ = { state: "read" } as const;
@@ -357,6 +358,71 @@ test.describe(
       await expect(
         page.getByRole("img", { name: `Cover of ${SERIES_TITLE}` }),
       ).toHaveCSS("opacity", "1");
+    });
+  },
+);
+
+const AWAY_VOLUMES = new SectionShelf(volumes(1, 2, 3));
+
+test.describe(
+  "the volume covers of a series that isn't connected",
+  { tag: "@native" },
+  () => {
+    const shelf = AWAY_VOLUMES.backend();
+    test.use({
+      backend: {
+        ...shelf,
+        seriesOverview: async (id) => ({
+          ...(await shelf.seriesOverview(id)),
+          connection: { kind: "notConnected" },
+        }),
+        seriesBooks: async (id, listing, after) => {
+          const listed = await shelf.seriesBooks(id, listing, after);
+          return {
+            ...listed,
+            books: listed.books.map((book) => ({
+              ...book,
+              file: { kind: "notConnected" as const },
+            })),
+          };
+        },
+      },
+    });
+
+    function volumeCovers(page: Page): Locator {
+      return page.getByRole("list", { name: "Volumes" }).getByRole("listitem");
+    }
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's Not connected look");
+      await page.goto(`/series/${SERIES_ID}`);
+      await expect(volumeCovers(page)).toHaveCount(3);
+    });
+
+    test("dims each cover and tags it, as the book rows do", async ({
+      page,
+    }) => {
+      const first = volumeCovers(page).first();
+
+      await expect(
+        first.locator("[data-pickable-link] > span").first(),
+      ).toHaveCSS("opacity", "0.45");
+      await expect(first.getByText("Not connected")).toBeVisible();
+    });
+
+    test("says why instead of opening a volume that isn't connected", async ({
+      page,
+    }) => {
+      const first = volumeCovers(page)
+        .first()
+        .getByRole("button", { name: /^Volume 1.*Not connected$/u });
+
+      await first.click();
+
+      await expect(notice(page, "Volume 1 isn’t connected")).toContainText(
+        "It can’t be opened until its folder or drive is back.",
+      );
+      expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
     });
   },
 );

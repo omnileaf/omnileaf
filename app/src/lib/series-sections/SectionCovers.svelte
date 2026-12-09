@@ -4,6 +4,7 @@
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
@@ -27,6 +28,7 @@
     usesStandIns,
     volumePage,
     selection,
+    onNotConnected,
   }: {
     tiles: readonly SectionTile[];
     justRead?: SeriesBook["id"] | undefined;
@@ -36,6 +38,7 @@
     usesStandIns: boolean;
     volumePage: (volume: number) => ResolvedPathname;
     selection: Selection<PickKey> | undefined;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -46,6 +49,9 @@
     phoneOf(platform, width.current) === "android",
   );
   const marksPicks = $derived(!isAndroidPhone);
+  const marksAway = $derived(
+    isAndroidPhone && marksBooksNotConnected(platform),
+  );
   const pickOrder = () => pickKeysOf(tiles);
 
   function shownCover(book: SeriesBook): ShownCover {
@@ -67,6 +73,9 @@
         tile.book.reading.state === "read"}
       cover={shownCover(tile.book)}
       isStandIn={usesStandIns}
+      onNotConnected={marksAway && tile.book.file.kind === "notConnected"
+        ? onNotConnected
+        : undefined}
       {look}
       {selection}
       {marksPicks}

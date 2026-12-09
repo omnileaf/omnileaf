@@ -709,6 +709,7 @@
               usesStandIns={screenshotMode.isOn}
               onMark={bookCommands.markWithUndo}
               {bookCommands}
+              onNotConnected={sayBookNotConnected}
               onPickedCount={(count: number | undefined) => {
                 pickedCount = count;
               }}
