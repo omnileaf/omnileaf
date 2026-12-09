@@ -415,6 +415,35 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(chip.locator("svg")).toHaveCount(0);
   });
 
+  test("draws Show all as a chip with its outline inside 16px on both sides", async ({
+    page,
+    detailEdits,
+  }) => {
+    detailEdits.details = {
+      ...DETAILS,
+      people: {
+        fromFile: Array.from({ length: 12 }, (_, index) => ({
+          name: `Author ${String(index + 1)}`,
+          role: "story",
+        })),
+        edited: null,
+      },
+    };
+    await open(page);
+    const more = page
+      .getByRole("group", { name: "People" })
+      .getByRole("button", { name: "Show all 12" });
+
+    await expect(more).toHaveCSS("padding-inline-start", "16px");
+    await expect(more).toHaveCSS("padding-inline-end", "16px");
+    await expect(more).toHaveCSS("border-top-width", "0px");
+    expect(
+      await more.evaluate((element) => getComputedStyle(element).boxShadow),
+    ).toContain(
+      `${await tokenColour(page, "--native-color-button-outline-edge")} 0px 0px 0px 1px inset`,
+    );
+  });
+
   function wordsOf(chip: Locator): Promise<{ x: number }> {
     return chip.evaluate((element) => {
       const words = [...element.childNodes].find(

@@ -26,7 +26,7 @@ const DISABLED_LABEL = "disabled:text-native-on-control-disabled";
 const DISABLED = {
   primary: `disabled:bg-native-control-disabled ${DISABLED_LABEL}`,
   secondary: `disabled:bg-native-control-disabled ${DISABLED_LABEL}`,
-  outline: `disabled:border-native-control-disabled ${DISABLED_LABEL}`,
+  outline: `disabled:inset-ring-native-control-disabled ${DISABLED_LABEL}`,
   plain: DISABLED_LABEL,
   link: DISABLED_LABEL,
   destructive: DISABLED_LABEL,

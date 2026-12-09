@@ -4,7 +4,7 @@ export const DETAIL_CHIP =
 export const GROUPED_DETAIL_CHIP = "border-transparent bg-chip";
 
 export const ANDROID_DETAIL_CHIP =
-  "rounded-native-segment border-native-button-outline-edge ps-md text-native-button/native-button font-native-button tracking-native-button text-muted block-auto min-block-native-button-small";
+  "rounded-native-segment border-0 inset-ring inset-ring-native-button-outline-edge px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-auto min-block-native-button-small";
 
 export const ANDROID_INPUT_CHIP =
   "inline-flex items-center gap-sm rounded-native-segment inset-ring inset-ring-native-button-outline-edge ps-md pe-xs text-native-button/native-button font-native-button tracking-native-button text-muted min-block-native-button-small";

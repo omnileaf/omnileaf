@@ -236,7 +236,10 @@
         <SeriesSummary summary={overview.summary} />
       {/if}
       {#if overview.tags.length > 0}
-        <ul aria-label={m.series_tags()} class="flex flex-wrap gap-icon-gap">
+        <ul
+          aria-label={m.series_tags()}
+          class="flex flex-wrap gap-icon-gap android:max-medium:gap-sm"
+        >
           {#each overview.tags as tag (tag)}
             <li>
               <a

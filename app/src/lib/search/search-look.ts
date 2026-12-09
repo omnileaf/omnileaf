@@ -230,7 +230,7 @@ export const NATIVE_START_LOOK: StartLook = {
 export const ANDROID_START_LOOK: StartLook = {
   body: "flex flex-col gap-lg pbs-xs",
   section: "flex flex-col",
-  head: "flex items-center justify-between gap-sm",
+  head: "-me-page-end flex items-center justify-between gap-sm pe-sm",
   heading: ANDROID_SEARCH_LOOK.heading,
   headingBesideAction: ANDROID_SEARCH_LOOK.heading,
   clear: { variant: "plain" },

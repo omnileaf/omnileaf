@@ -12,6 +12,7 @@ import {
   openFakeApp,
   setTextScale,
   settle,
+  sidewaysOverflow,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -377,6 +378,30 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
     expect(field.x).toBe(panel.x + 24);
     expect(field.x + field.width).toBe(panel.x + panel.width - 24);
+    expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+  });
+
+  test("sizes the Rename dialog around a 240px field on a 390px phone", async ({
+    page,
+  }) => {
+    const dialog = await openRename(page);
+
+    const panel = await boxOf(dialog);
+    const field = await boxOf(dialog.locator("[data-slot=outlined-field]"));
+    expect([panel.width, field.width]).toEqual([288, 240]);
+  });
+
+  test("keeps the Rename dialog inside a 320px phone at the largest text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    const dialog = await openRename(page);
+
+    const panel = await boxOf(dialog);
+    expect(panel.x).toBeGreaterThanOrEqual(24);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(320 - 24);
+    expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
   });
 
   test("can scroll to and tap Cancel after a name clash on a short phone", async ({

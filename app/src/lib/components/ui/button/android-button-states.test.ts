@@ -111,7 +111,9 @@ for (const theme of THEMES) {
     const style = getComputedStyle(button);
 
     expect(style.backgroundColor).toBe(NO_FILL);
-    expect(style.borderTopColor).toBe(kit.disabledFill);
+    expect(style.boxShadow).toContain(
+      `${kit.disabledFill} 0px 0px 0px 1px inset`,
+    );
     expect(style.color).toBe(kit.disabledLabel);
   });
 
@@ -137,8 +139,7 @@ for (const theme of THEMES) {
     const style = getComputedStyle(button);
 
     expect(style.color).toBe(kit.muted);
-    expect(style.borderTopColor).toBe(kit.outline);
-    expect(style.borderTopWidth).toBe("1px");
+    expect(style.boxShadow).toContain(`${kit.outline} 0px 0px 0px 1px inset`);
   });
 
   test(`draws a standard Android icon button in the muted colour in the ${theme} theme`, async () => {
@@ -212,6 +213,23 @@ test("keeps an iOS disabled button, outlined label, focus and icon as they were"
   expect(getComputedStyle(disabled).backgroundColor).toBe("rgb(47, 111, 79)");
   expect(getComputedStyle(disabled).color).toBe("rgb(255, 255, 255)");
   expect(icon.width).toBe(LUCIDE_SIZE);
+});
+
+test("draws an outlined Android button as wide as a filled one with the same label", async () => {
+  const filled = await renderButton("android", "light", { variant: "primary" });
+  const filledWidth = filled.getBoundingClientRect().width;
+  document.body.replaceChildren();
+  const outlined = await renderButton("android", "light", {
+    variant: "outline",
+  });
+
+  expect(outlined.getBoundingClientRect().width).toBe(filledWidth);
+});
+
+test("keeps an iOS outlined button's 1px border", async () => {
+  const button = await renderButton("ios", "light", { variant: "outline" });
+
+  expect(getComputedStyle(button).borderTopWidth).toBe("1px");
 });
 
 test("keeps an iOS outlined button's accent label and an unlayered focus", async () => {

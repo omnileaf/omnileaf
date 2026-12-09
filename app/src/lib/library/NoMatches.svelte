@@ -22,7 +22,7 @@
     type TagAliases,
   } from "./library-listing";
 
-  const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
+  const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-0 inset-ring inset-ring-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
   const ANDROID_CLEAR_ICON_SIZE = 20;
 
   let {

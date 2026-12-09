@@ -106,8 +106,13 @@ async function renderButton(
   return button;
 }
 
+const INSET_RING = /(rgba?\([^)]*\)) 0px 0px 0px 1px inset/u;
+
 function visibleEdge(style: CSSStyleDeclaration): string {
-  return style.borderTopWidth === "0px" ? TRANSPARENT : style.borderTopColor;
+  if (style.borderTopWidth !== "0px") {
+    return style.borderTopColor;
+  }
+  return INSET_RING.exec(style.boxShadow)?.[1] ?? TRANSPARENT;
 }
 
 afterEach(() => {

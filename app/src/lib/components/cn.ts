@@ -253,6 +253,7 @@ export const TOKEN_THEME = {
     "alert-block",
     "android-confirm-cover",
     "android-dialog",
+    "android-dialog-field",
     "android-dialog-limit",
     "android-field",
     "android-field-trail",

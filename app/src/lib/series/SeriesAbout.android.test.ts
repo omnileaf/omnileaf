@@ -216,6 +216,23 @@ test("draws an Android phone's tag outline inside the chip, 16px either side of 
   expect(getComputedStyle(chip).boxShadow).toContain("rgb(115, 125, 117)");
 });
 
+async function tagGapOn(platform: Platform) {
+  await summaryOn(platform);
+  const first = page.getByRole("link", { name: "Slice of life" }).element();
+  const second = page.getByRole("link", { name: "Seinen" }).element();
+  return (
+    second.getBoundingClientRect().left - first.getBoundingClientRect().right
+  );
+}
+
+test("spaces an Android phone's tag chips 8px apart", async () => {
+  expect(await tagGapOn("android")).toBe(8);
+});
+
+test("keeps an iPhone's tag chips 6px apart", async () => {
+  expect(await tagGapOn("ios")).toBe(6);
+});
+
 async function tagRowGapsOn(platform: Platform) {
   await summaryOn(platform);
   const more = page.getByRole("button", { name: "More" }).element();

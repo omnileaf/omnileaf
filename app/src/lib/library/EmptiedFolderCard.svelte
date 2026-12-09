@@ -6,6 +6,7 @@
     AlertDescription,
     AlertTitle,
   } from "#lib/components/ui/alert/index.ts";
+  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -48,7 +49,12 @@
   class="mx-sm mbe-sm android:max-medium:mx-none android:max-medium:mbs-sm"
 >
   <AlertTitle id={titleId} level={3}>{look.title({ name })}</AlertTitle>
-  <AlertDescription class="text-body text-foreground opacity-100">
+  <AlertDescription
+    class={[
+      android.isOn ? ROW_SUBTITLE_TYPE : "text-body",
+      "text-foreground opacity-100",
+    ]}
+  >
     {look.body({ name })}
   </AlertDescription>
   <AlertActions>

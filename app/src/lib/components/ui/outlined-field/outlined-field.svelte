@@ -11,6 +11,7 @@
     labelFor,
     labelClass = "bg-background",
     isInvalid = false,
+    class: className,
     children,
     trailing,
   }: {
@@ -18,6 +19,7 @@
     labelFor: string;
     labelClass?: ClassValue;
     isInvalid?: boolean;
+    class?: ClassValue;
     children: Snippet;
     trailing?: Snippet;
   } = $props();
@@ -30,6 +32,7 @@
     isInvalid
       ? "border-danger focus-within:border-danger android:max-medium:focus-within:inset-ring-danger"
       : "android:max-medium:focus-within:inset-ring-accent",
+    className,
   )}
 >
   <label

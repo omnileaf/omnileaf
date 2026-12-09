@@ -205,6 +205,17 @@ test("draws the recent searches as plain Material rows on an Android phone, a 24
   expect(rowOf("unread manga").titleStart).toBe(56);
 });
 
+test("ends Clear 8px in from the edge the recent searches' rows run to on an Android phone", async () => {
+  await startOn("android", PHONE, RECENT);
+
+  const clear = page.getByRole("button", { name: "Clear" }).element();
+  const rows = rowsOf("Recent searches");
+
+  expect(
+    rows.getBoundingClientRect().right - clear.getBoundingClientRect().right,
+  ).toBe(8);
+});
+
 test("keeps the plain divided rows on an iPhone when the page leaves the start ungrouped", async () => {
   await startOn("ios", PHONE, RECENT, false);
 

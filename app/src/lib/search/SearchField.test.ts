@@ -187,6 +187,28 @@ describe("with a typed filter", () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
+  test("tucks an Android phone's filter remove button 2px under the end of its words", async () => {
+    const { screen } = await renderPlacedField("field", {
+      text: "harbour",
+      conditions: ["unread"],
+    });
+
+    const remove = screen
+      .getByRole("button", { name: "Remove the Unread filter" })
+      .element();
+    const chip = remove.parentElement;
+    const words = document.createRange();
+    const label = chip?.firstChild;
+    if (label === null || label === undefined) {
+      throw new Error("the filter drew no words");
+    }
+    words.selectNodeContents(label);
+
+    expect(
+      remove.getBoundingClientRect().left - words.getBoundingClientRect().right,
+    ).toBeCloseTo(-2, 1);
+  });
+
   test("keeps the filter and Clear out of a field holding no words on an Android phone", async () => {
     const { screen } = await renderPlacedField("row", {
       text: "",
