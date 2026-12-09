@@ -232,6 +232,27 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(page).toHaveURL("/settings");
   });
 
+  test("names the title being typed, not the saved one, when asking to discard", async ({
+    page,
+  }) => {
+    await open(page);
+    await page
+      .getByRole("textbox", { name: "Title" })
+      .fill("  The Harbour Gate ");
+    const dialog = page.getByRole("alertdialog", {
+      name: "Discard your changes?",
+    });
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    await expect(
+      dialog.getByText("The Harbour Gate", { exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByText(SERIES_TITLE, { exact: true })).toHaveCount(
+      0,
+    );
+  });
+
   for (const { mode, words, activate } of [
     {
       mode: "a touch on a narrow phone with 200% localized text",

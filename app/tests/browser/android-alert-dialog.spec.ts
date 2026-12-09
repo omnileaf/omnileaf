@@ -16,6 +16,8 @@ import {
 } from "./fixtures.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
+const TYPED_TITLE = "A different title";
+
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
   people: { fromFile: [], edited: null },
@@ -66,7 +68,7 @@ test.describe(
         .click();
       await page
         .getByRole("textbox", { name: words.edit_details_title })
-        .fill("A different title");
+        .fill(TYPED_TITLE);
       await page
         .getByRole("button", { name: words.edit_details_close })
         .click();
@@ -219,7 +221,7 @@ test.describe(
       page,
     }) => {
       const dialog = await openDiscard(page);
-      const series = dialog.getByText(SERIES_TITLE, { exact: true });
+      const series = dialog.getByText(TYPED_TITLE, { exact: true });
       const changed = dialog.getByText("Title changed", { exact: true });
 
       await expect(series).toHaveCSS("font-size", "16px");
@@ -234,7 +236,7 @@ test.describe(
     }) => {
       const dialog = await openDiscard(page);
       await settle(dialog);
-      const series = dialog.getByText(SERIES_TITLE, { exact: true });
+      const series = dialog.getByText(TYPED_TITLE, { exact: true });
       const card = series.locator("xpath=../..");
       const cover = card.locator("xpath=./span[1]");
       const note = dialog.getByText(

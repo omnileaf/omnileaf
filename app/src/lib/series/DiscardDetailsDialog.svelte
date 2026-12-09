@@ -5,6 +5,7 @@
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
+  import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { ChangedField } from "./detail-edits.ts";
@@ -14,6 +15,7 @@
   let {
     isOpen,
     series,
+    title,
     changed,
     coverUrl,
     holdsBackHistory,
@@ -22,6 +24,7 @@
   }: {
     isOpen: boolean;
     series: EditedSeries;
+    title: string;
     changed: readonly ChangedField[];
     coverUrl: CoverUrl;
     holdsBackHistory?: boolean | undefined;
@@ -30,6 +33,7 @@
   } = $props();
 
   const iosPhone = new IosPhone();
+  const askedTitle = lastShown(() => (isOpen ? title : undefined));
 </script>
 
 <ConfirmDialog
@@ -60,7 +64,7 @@
         <span
           class="truncate text-callout font-semibold max-medium:text-body android:max-medium:font-regular"
         >
-          {series.title}
+          {askedTitle.current ?? title}
         </span>
         <span
           class="text-footnote text-muted android:max-medium:text-native-row-subtitle android:max-medium:tracking-native-row-subtitle"

@@ -35,6 +35,7 @@
   import {
     changesBetween,
     type DetailDraft,
+    titleOnSave,
   } from "#lib/series/detail-edits.ts";
   import {
     type DetailsBeingEdited,
@@ -363,6 +364,9 @@
       isOpen={leaveAfterDiscard !== undefined}
       {holdsBackHistory}
       {series}
+      title={editing === undefined
+        ? series.title
+        : titleOnSave(editing.details, editing.draft)}
       {changed}
       {coverUrl}
       onDiscard={discard}
