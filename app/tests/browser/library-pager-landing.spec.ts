@@ -365,9 +365,34 @@ async function chooseTab(page: Page, name: string): Promise<void> {
   await expectChosen(page, name);
 }
 
+async function seriesDrawnAcrossTheView(page: Page): Promise<boolean> {
+  return page.getByRole("main").evaluate((main) => {
+    const shown = main.getBoundingClientRect();
+    const drawn = [
+      ...main.querySelectorAll<HTMLElement>(
+        "[data-pager-page='chosen'] [aria-posinset]",
+      ),
+    ];
+    const first = drawn.at(0);
+    const last = drawn.at(-1);
+    if (first === undefined || last === undefined) {
+      return false;
+    }
+    const reachesTop =
+      first.getAttribute("aria-posinset") === "1" ||
+      first.getBoundingClientRect().top <= shown.top;
+    const reachesBottom =
+      last.getAttribute("aria-posinset") ===
+        last.getAttribute("aria-setsize") ||
+      last.getBoundingClientRect().bottom >= shown.bottom;
+    return reachesTop && reachesBottom;
+  });
+}
+
 async function scrollLibraryTo(page: Page, top: number): Promise<void> {
   await scrollTo(page, top);
   await expect.poll(() => scrolledBy(page)).toBeGreaterThan(0);
+  await expect.poll(() => seriesDrawnAcrossTheView(page)).toBe(true);
 }
 
 async function scrollDeeper(page: Page): Promise<void> {
@@ -456,6 +481,9 @@ test.describe("landing a swipe between category tabs on a phone", () => {
       const [before] = recording.frames;
       if (before === undefined) {
         throw new Error("no frame was drawn before the drag");
+      }
+      if (Object.keys(before.covers).length === 0) {
+        throw new Error("the list drew no covers before the drag");
       }
       expect(jumpsAfter(before, recording.frames)).toEqual([]);
     });
