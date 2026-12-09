@@ -113,6 +113,7 @@ export interface SampleScenario {
   readonly launch: LaunchKind;
   readonly home: HomeKind;
   readonly homePick: HomePick;
+  readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
   readonly removal: RemovalKind;
@@ -216,6 +217,11 @@ const MISSING_KINDS = [
 
 type MissingKind = (typeof MISSING_KINDS)[number];
 
+const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
+  "counting",
+  "counting-further",
+]);
+const FURTHER_COUNT = 120;
 const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
 
 type ShownMissingKind = (typeof SHOWN_MISSING_KINDS)[number];
@@ -255,6 +261,9 @@ type LaunchKind = (typeof LAUNCH_KINDS)[number];
 const HOME_KINDS = ["empty", "library"] as const;
 
 type HomeKind = (typeof HOME_KINDS)[number];
+const HOME_READS = ["done", "counting"] as const;
+
+type HomeRead = (typeof HOME_READS)[number];
 const HOME_PICKS = ["cancel", "empty", "current", "unreadable"] as const;
 
 type HomePick = (typeof HOME_PICKS)[number];
@@ -337,6 +346,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     launch: oneOf(LAUNCH_KINDS, search.get("launch"), "returning"),
     home: oneOf(HOME_KINDS, search.get("home"), "empty"),
     homePick: oneOf(HOME_PICKS, search.get("homepick"), "cancel"),
+    homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
@@ -909,34 +919,50 @@ export function sampleBackend(
     return { id, kind: "linked" as const, name, location, isAvailable: false };
   }
 
+  const isCountingFolder = (location: string): boolean =>
+    COUNTING_FOLDERS.has(scenario.folders) &&
+    location === content.troubledFolders.counting.location;
+
+  function countingScan(found: number): Promise<void> {
+    const { counting } = content.troubledFolders;
+    return new Promise<void>((counted) => {
+      void scans.add("untilForgotten", async (report) => {
+        await report({
+          stage: "adding",
+          name: counting.name,
+          location: counting.location,
+        });
+        await report({ stage: "finding", found });
+        counted();
+        return NEVER;
+      });
+    });
+  }
+
   const troubledScans = (() => {
-    if (scenario.folders !== "trouble" || library.length === 0) {
+    if (library.length === 0) {
       return undefined;
     }
     const { empty, counting } = content.troubledFolders;
-    return scans
-      .rescan(empty.id, "untilForgotten", () =>
-        Promise.resolve({
-          id: empty.id,
-          name: empty.name,
-          outcome: { kind: "foundEmpty" },
-        }),
-      )
-      .then(
-        () =>
-          new Promise<void>((counted) => {
-            void scans.add("untilForgotten", async (report) => {
-              await report({
-                stage: "adding",
-                name: counting.name,
-                location: counting.location,
-              });
-              await report({ stage: "finding", found: counting.found });
-              counted();
-              return NEVER;
-            });
-          }),
-      );
+    switch (scenario.folders) {
+      case "healthy":
+      case "unreadable":
+        return undefined;
+      case "counting":
+        return countingScan(counting.found);
+      case "counting-further":
+        return countingScan(FURTHER_COUNT);
+      case "trouble":
+        return scans
+          .rescan(empty.id, "untilForgotten", () =>
+            Promise.resolve({
+              id: empty.id,
+              name: empty.name,
+              outcome: { kind: "foundEmpty" },
+            }),
+          )
+          .then(() => countingScan(counting.found));
+    }
   })();
 
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
@@ -2039,17 +2065,22 @@ export function sampleBackend(
         ...(library.length === 0
           ? []
           : [
-              ...linkedFolders.map(({ id, name, location }) => ({
-                id,
-                kind: "linked" as const,
-                name,
-                location,
-                isAvailable: true,
-              })),
+              ...linkedFolders
+                .filter(({ location }) => !isCountingFolder(location))
+                .map(({ id, name, location }) => ({
+                  id,
+                  kind: "linked" as const,
+                  name,
+                  location,
+                  isAvailable: true,
+                })),
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
-              ...(scenario.folders === "trouble" ? [troubledFolder()] : []),
+              ...(scenario.folders === "trouble" ||
+              scenario.folders === "unreadable"
+                ? [troubledFolder()]
+                : []),
             ]),
       ],
       next: null,
@@ -2085,7 +2116,9 @@ export function sampleBackend(
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
         : [missingFolderEntry(scenario.missing)]),
-      ...(troubledScans === undefined ? [] : [emptiedFolderEntry()]),
+      ...(scenario.folders === "trouble" && troubledScans !== undefined
+        ? [emptiedFolderEntry()]
+        : []),
     ],
     seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
     bookMissingFolder: (id) => {
@@ -3321,28 +3354,37 @@ export function sampleBackend(
         }),
       ),
     rescanLibraryFolder: (id, kept) =>
-      scans.rescan(id, kept, () =>
-        Promise.resolve({
-          id,
-          name:
-            id === MISSING_FOLDER_ID && scenario.missing !== "none"
-              ? MISSING_FOLDERS[scenario.missing].name
-              : content.libraryFolder.name,
-          outcome: {
-            kind: "rescanned",
-            added: 0,
-            updated: 0,
-            moved: 0,
-            removed: 0,
-            unreadableBooks: 0,
-            unsupportedBooks: scenario.skipped === "types" ? SKIPPED_FILES : 0,
-            unreadableFolders: 0,
-          },
-          ...(scenario.skipped === "types"
-            ? { skippedTypes: skippedTypes() }
-            : {}),
-        }),
-      ),
+      scenario.homeRead === "counting" && id === HOME_FOLDER_ID
+        ? scans.rescan(id, kept, async (report) => {
+            await report({
+              stage: "finding",
+              found: content.troubledFolders.counting.found,
+            });
+            return NEVER;
+          })
+        : scans.rescan(id, kept, () =>
+            Promise.resolve({
+              id,
+              name:
+                id === MISSING_FOLDER_ID && scenario.missing !== "none"
+                  ? MISSING_FOLDERS[scenario.missing].name
+                  : content.libraryFolder.name,
+              outcome: {
+                kind: "rescanned",
+                added: 0,
+                updated: 0,
+                moved: 0,
+                removed: 0,
+                unreadableBooks: 0,
+                unsupportedBooks:
+                  scenario.skipped === "types" ? SKIPPED_FILES : 0,
+                unreadableFolders: 0,
+              },
+              ...(scenario.skipped === "types"
+                ? { skippedTypes: skippedTypes() }
+                : {}),
+            }),
+          ),
     rescanLibraryFolders: () => [],
     libraryFolderScans:
       troubledScans === undefined

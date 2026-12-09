@@ -380,3 +380,119 @@ test("opens no book when asked for a reader whose open fails, though its books a
   );
   expect(books[2]?.file).toEqual({ kind: "present" });
 });
+
+const SETTLED_MS = 20;
+
+async function stillRunning(asked: Promise<unknown>): Promise<boolean> {
+  const winner = await Promise.race([
+    asked.then(() => "ended"),
+    new Promise<string>((later) => {
+      setTimeout(() => {
+        later("running");
+      }, SETTLED_MS);
+    }),
+  ]);
+  return winner === "running";
+}
+
+test("counts one folder that is being added and holds still, when asked for a folder being counted", async () => {
+  const backend = backendFor("?folders=counting");
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual([
+    "Omnileaf",
+    "Sample Comics",
+  ]);
+  expect(scans).toHaveLength(1);
+  expect(scans[0]?.task).toMatchObject({
+    kind: "adding",
+    beingAdded: { name: "Sample Weekly" },
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+  expect(await backend.libraryFolderScans()).toEqual(scans);
+});
+
+test("counts further on when asked for a folder counted to 120", async () => {
+  const [scan] = await backendFor(
+    "?folders=counting-further",
+  ).libraryFolderScans();
+
+  expect(scan?.task).toMatchObject({
+    step: { kind: "running", count: { stage: "finding", found: 120 } },
+  });
+});
+
+test("leaves the folder being counted out of the linked ones, where it is already linked", async () => {
+  const backend = backendFor("?content=designs-first-launch&folders=counting");
+  const { folders } = await backend.libraryFolders(null);
+  const [scan] = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual([
+    "Omnileaf",
+    "Manga",
+    "Books",
+  ]);
+  expect(scan?.task).toMatchObject({
+    beingAdded: { name: "Comics", location: "Internal storage › Comics" },
+  });
+  expect(
+    (
+      await backendFor("?content=designs&folders=counting").libraryFolders(null)
+    ).folders.map(({ name }) => name),
+  ).toEqual(["Omnileaf", "Comics", "Books"]);
+});
+
+test("links a folder that cannot be read and starts no scan when asked for an unreadable folder", async () => {
+  const backend = backendFor("?content=designs&folders=unreadable");
+  const { folders } = await backend.libraryFolders(null);
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Manga", true],
+    ["Comics", true],
+    ["Books", true],
+    ["Old comics", false],
+  ]);
+  expect(await backend.libraryFolderScans()).toEqual([]);
+  expect(await backend.missingLibraryFolders()).toEqual([]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(0);
+});
+
+test("lets an unknown folder state link the one healthy folder as before", async () => {
+  const { folders } =
+    await backendFor("?folders=sideways").libraryFolders(null);
+
+  expect(folders).toHaveLength(2);
+});
+
+test("reads a moved home folder at once, until asked to hold it counting", async () => {
+  const home = (await backendFor().libraryFolders(null)).folders[0]?.id ?? "";
+
+  expect(
+    await stillRunning(
+      backendFor().rescanLibraryFolder(home, "never") as Promise<unknown>,
+    ),
+  ).toBe(false);
+  const held = backendFor("?homeread=counting");
+  const asked = held.rescanLibraryFolder(home, "never");
+
+  expect(await stillRunning(asked as Promise<unknown>)).toBe(true);
+  expect((await held.libraryFolderScans())[0]?.task).toMatchObject({
+    kind: "rescanning",
+    folder: home,
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+});
+
+test("keeps the home folder's long path in the designs' long-home-path variant only", async () => {
+  const path = async (search: string) =>
+    (await backendFor(search).libraryFolders(null)).folders[0]?.location;
+
+  expect(await path("?platform=android&content=designs")).toBe(
+    "Internal storage › Documents › Omnileaf",
+  );
+  expect(await path("?platform=android&content=designs-long-home-path")).toBe(
+    "SD card › Backups › Reading › Omnileaf library (moved from the old phone)",
+  );
+});

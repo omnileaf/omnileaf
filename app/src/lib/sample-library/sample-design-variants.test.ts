@@ -104,6 +104,8 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-long-title-history",
     "designs-split-series",
     "designs-not-connected-search",
+    "designs-first-launch",
+    "designs-long-home-path",
   ]);
   const unknown = backendFor("designs-sideways");
 

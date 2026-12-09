@@ -43,6 +43,8 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-long-title-history",
   "designs-split-series",
   "designs-not-connected-search",
+  "designs-first-launch",
+  "designs-long-home-path",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -553,6 +555,14 @@ const onlyCategory = (id: string, members?: ReadonlySet<number>) =>
 const FIRST_AWAY_BOOK = 6;
 const SEARCHED_AND_AWAY = new Set([2, 22]);
 
+const COUNTED_FOLDER = {
+  name: "Comics",
+  location: "Internal storage › Comics",
+  found: DESIGN_CONTENT.troubledFolders.counting.found,
+} as const;
+const LONG_HOME_PATH =
+  "SD card › Backups › Reading › Omnileaf library (moved from the old phone)";
+
 const MISSING_VOLUMES = new Set(["Volume 5", "Volume 6"]);
 const UNSHARED_TAG = "Lighthouse";
 const UNSHARED_WRITER = "Author Z";
@@ -675,6 +685,15 @@ export const DESIGN_VARIANTS = {
   ),
   "designs-not-connected-search": derived((shelf) => shelf, {
     missingFolderSeries: SEARCHED_AND_AWAY,
+  }),
+  "designs-first-launch": derived((shelf) => shelf, {
+    troubledFolders: {
+      ...DESIGN_CONTENT.troubledFolders,
+      counting: COUNTED_FOLDER,
+    },
+  }),
+  "designs-long-home-path": derived((shelf) => shelf, {
+    homeLocations: { android: LONG_HOME_PATH },
   }),
   "designs-long-title-history": derived(longTitle, {
     adultSeries: new Set([7]),

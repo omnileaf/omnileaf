@@ -12,7 +12,13 @@ import type {
 
 export const WALLPAPER_KINDS = ["none", "swatch"] as const;
 export const CLOCK_KINDS = ["language", "12h", "24h"] as const;
-export const FOLDER_KINDS = ["healthy", "trouble"] as const;
+export const FOLDER_KINDS = [
+  "healthy",
+  "trouble",
+  "counting",
+  "counting-further",
+  "unreadable",
+] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;
 export const DETAIL_KINDS = ["folder", "file"] as const;
 export const READER_KINDS = [
