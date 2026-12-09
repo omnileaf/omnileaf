@@ -44,14 +44,13 @@
 </script>
 
 <div
-  class="rounded-card border border-border bg-card py-2xl android:max-medium:bg-transparent"
+  class="rounded-card border border-border bg-card py-2xl android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
 >
   <EmptyState
     icon={FolderSearch}
     iconName="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
-    class={isAndroidPhone ? "text-wrap" : undefined}
   >
     {#if platform === "macos" || platform === "windows"}
       <div class="mbs-empty-button-macos flex flex-wrap justify-center gap-sm">

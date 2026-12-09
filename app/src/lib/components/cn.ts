@@ -346,6 +346,7 @@ export const TOKEN_THEME = {
     "edit-dialog",
     "edit-dialog-height",
     "empty-art",
+    "empty-block-android",
     "empty-button-macos",
     "empty-icon",
     "empty-lift",

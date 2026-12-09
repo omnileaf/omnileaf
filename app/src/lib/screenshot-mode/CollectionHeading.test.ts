@@ -173,3 +173,31 @@ test("keeps an Android tablet's bar actions in the label ink", async () => {
 
   expect(getComputedStyle(action).color).toBe("rgb(44, 53, 46)");
 });
+
+async function smallBarExtraHeight(
+  platform: "android" | "ios",
+  viewport: { width: number; height: number },
+): Promise<number> {
+  await page.viewport(viewport.width, viewport.height);
+  followCorePlatform(platform);
+  await render(CollectionHeadingHarness, {
+    title: "History",
+    actions: actionsSnippet,
+    platform,
+    largeTitle: false,
+  });
+  const title = page.getByRole("heading", { name: "History" }).element();
+  const header = document.querySelector("header");
+  return (
+    (header?.getBoundingClientRect().height ?? 0) -
+    title.getBoundingClientRect().height
+  );
+}
+
+test("ends an Android phone's small bar with its title, with nothing under it", async () => {
+  expect(await smallBarExtraHeight("android", PHONE)).toBe(0);
+});
+
+test("leaves an iPhone's small bar heading as it was", async () => {
+  expect(await smallBarExtraHeight("ios", PHONE)).toBe(2);
+});
