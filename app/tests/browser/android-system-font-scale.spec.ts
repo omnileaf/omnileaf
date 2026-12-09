@@ -2,16 +2,25 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { TextZoomPercent } from "../../src/lib/ipc/bindings.ts";
 import type { FakeChannel } from "./fake-backend.ts";
-import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  setTextScale,
+  settle,
+  test,
+} from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
-const LIBRARY = sampleSeries(6).map((series) => ({
+const MANY_UNREAD = 128;
+const LIBRARY = sampleSeries(6).map((series, index) => ({
   ...series,
-  bookCount: 4,
-  unreadCount: 3,
+  bookCount: index === 0 ? MANY_UNREAD : 4,
+  unreadCount: index === 0 ? MANY_UNREAD : 3,
 }));
 const LARGE_TEXT_ZOOM = 130;
 const DEFAULT_TEXT_ZOOM = 100;
+const LARGEST_SYSTEM_ZOOM = 200;
 const SETTINGS = ["Display", "Covers per row"] as const;
 
 let systemFontScales: FakeChannel<TextZoomPercent> | undefined;
@@ -205,23 +214,66 @@ test.describe(
       systemFontScales = undefined;
     });
 
-    for (const textZoom of [LARGE_TEXT_ZOOM, DEFAULT_TEXT_ZOOM]) {
-      test(`keeps a cover's unread count 16px tall when Android's font size is ${String(textZoom)}%`, async ({
+    for (const [appScale, textZoom] of [
+      [1, DEFAULT_TEXT_ZOOM],
+      [1, LARGE_TEXT_ZOOM],
+      [1, LARGEST_SYSTEM_ZOOM],
+      [2, LARGE_TEXT_ZOOM],
+    ] as const) {
+      const shown = (appScale * textZoom) / 100;
+
+      test(`keeps a cover's three-digit unread count inside its 16px badge at ${String(shown)}x text`, async ({
         page,
       }) => {
+        if (appScale !== 1) {
+          await setTextScale(page, appScale);
+        }
         await page.goto("/");
-        await zoomTextLikeTheWebView(page, textZoom);
+        await reportSystemFontScale(textZoom);
+        await page.addStyleTag({
+          content: `html { text-size-adjust: ${String(textZoom)}%; }`,
+        });
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              Number.parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue(
+                  "--shown-text-scale",
+                ),
+              ),
+            ),
+          )
+          .toBeCloseTo(shown);
+        const badge = libraryGrid(page)
+          .getByRole("listitem")
+          .first()
+          .getByText(String(MANY_UNREAD), { exact: true });
 
-        const badge = await boxOf(
-          libraryGrid(page)
-            .getByRole("listitem")
-            .first()
-            .getByText("3", { exact: true }),
-        );
+        const drawn = await badge.evaluate((element) => {
+          const style = getComputedStyle(element);
+          const context = document.createElement("canvas").getContext("2d");
+          if (context === null) {
+            throw new Error("no canvas to measure the digits");
+          }
+          context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const digits = context.measureText(element.textContent);
+          const box = element.getBoundingClientRect();
+          return {
+            inkHeight:
+              digits.actualBoundingBoxAscent + digits.actualBoundingBoxDescent,
+            inkWidth: digits.width,
+            height: box.height,
+            width: box.width,
+          };
+        });
 
-        expect(badge.height).toBe(BADGE);
+        expect(drawn.height).toBe(BADGE);
+        expect(drawn.inkHeight).toBeLessThan(drawn.height);
+        expect(drawn.inkWidth).toBeLessThan(drawn.width);
       });
+    }
 
+    for (const textZoom of [LARGE_TEXT_ZOOM, DEFAULT_TEXT_ZOOM]) {
       test(`grows the navigation bar so its labels keep 6px under them when Android's font size is ${String(textZoom)}%`, async ({
         page,
       }) => {

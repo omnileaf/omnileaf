@@ -533,6 +533,7 @@
   --native-weight-tile-meta: var(--font-weight-regular);
   --native-tracking-tile-meta: 0.4px;
   --native-text-count-badge: calc(0.6875rem * var(--text-scale));
+  --native-text-cover-count: min(calc(0.6875rem * var(--text-scale)), calc(0.6875rem * 1.3 / var(--system-font-scale, 1)));
   --native-leading-count-badge: calc(16 / 11);
   --native-tracking-count-badge: 0.5px;
   --native-text-bar-subtitle: calc(0.75rem * var(--text-scale));
