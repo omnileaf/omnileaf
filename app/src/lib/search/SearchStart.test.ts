@@ -356,3 +356,31 @@ test("keeps the three typed filters the app understands on an Android tablet, an
     expect(typedWords().map(visibleWord)).toEqual(Object.values(filterWords()));
   }
 });
+
+function exampleTextTop(): number {
+  const example = page.getByText(/^For example/).element();
+  return (
+    example.getBoundingClientRect().top +
+    parseFloat(getComputedStyle(example).paddingBlockStart)
+  );
+}
+
+function lastTypedWordBottom(): number {
+  const item = typedWords().at(-1)?.closest("li");
+  return item?.getBoundingClientRect().bottom ?? Number.NaN;
+}
+
+test("starts the example sentence's text 12px under the typed filters on an Android phone", async () => {
+  await startOn("android", PHONE);
+
+  expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(12, 0);
+});
+
+test("keeps the example sentence's own gap under the typed filters on an Android tablet and an iPad", async () => {
+  for (const platform of ["android", "ios"] as const) {
+    document.body.replaceChildren();
+    await startOn(platform, TABLET);
+
+    expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(8, 0);
+  }
+});

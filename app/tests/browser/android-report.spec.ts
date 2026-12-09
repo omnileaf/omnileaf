@@ -30,7 +30,7 @@ const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 const SCREENS = { phone: PHONE, tablet: TABLET } as const;
 const TABLET_GAP_UNDER_SEND = 17;
-const PHONE_GAP_UNDER_SEND = 9;
+const PHONE_GAP_UNDER_SEND = 17;
 
 const HINTED_ROWS = ["Version and device", "Log"] as const;
 
@@ -58,7 +58,47 @@ async function gapUnderSend(page: Page): Promise<number> {
   );
   const heading = page.getByRole("heading", { name: "Other ways to send it" });
   const noteBox = await boxOf(note);
-  return (await boxOf(heading)).y - (noteBox.y + noteBox.height);
+  const noteEndPadding = await note.evaluate((element) =>
+    parseFloat(getComputedStyle(element).paddingBlockEnd),
+  );
+  return (
+    (await boxOf(heading)).y - (noteBox.y + noteBox.height - noteEndPadding)
+  );
+}
+
+interface ReplyGaps {
+  readonly aboveField: number;
+  readonly fieldToHint: number;
+  readonly hintToSend: number;
+  readonly sendToNote: number;
+}
+
+async function replyGaps(page: Page, isOutlined: boolean): Promise<ReplyGaps> {
+  const rows = await boxOf(
+    page.getByRole("region", { name: "What’s included" }),
+  );
+  const textbox = page.getByRole("textbox", { name: REPLY_EMAIL });
+  const field = await boxOf(isOutlined ? textbox.locator("xpath=..") : textbox);
+  const hint = await boxOf(page.getByText(/^Used only to answer you/));
+  const send = await boxOf(
+    page.getByRole("button", { name: "Send to Omnileaf" }),
+  );
+  const note = await boxOf(page.getByText(/^No account needed/));
+  return {
+    aboveField: field.y - (rows.y + rows.height),
+    fieldToHint: hint.y - (field.y + field.height),
+    hintToSend: send.y - (hint.y + hint.height),
+    sendToNote: note.y - (send.y + send.height),
+  };
+}
+
+function roundedGaps(gaps: ReplyGaps): ReplyGaps {
+  return {
+    aboveField: Math.round(gaps.aboveField),
+    fieldToHint: Math.round(gaps.fieldToHint),
+    hintToSend: Math.round(gaps.hintToSend),
+    sendToNote: Math.round(gaps.sendToNote),
+  };
 }
 
 test.describe(
@@ -128,7 +168,7 @@ test.describe(
       expect(Math.abs(lifted.middle - outline.y)).toBeLessThanOrEqual(1);
     });
 
-    test("leaves 8px and a line under Send to Omnileaf's note", async ({
+    test("leaves 16px and a line under Send to Omnileaf's note", async ({
       page,
     }) => {
       await page.goto("/settings/about/report");
@@ -138,13 +178,17 @@ test.describe(
         .toBeCloseTo(PHONE_GAP_UNDER_SEND, 0);
     });
 
-    test("sets Send to Omnileaf's note 12px under it", async ({ page }) => {
+    test("spaces the reply email as the board does: 8px above the field, its hint 4px under it, Send 16px under the hint and its note 8px under Send", async ({
+      page,
+    }) => {
       await page.goto("/settings/about/report");
-      const send = page.getByRole("button", { name: "Send to Omnileaf" });
-      const sendBox = await boxOf(send);
-      const note = await boxOf(page.getByText(/^No account needed/));
 
-      expect(note.y - (sendBox.y + sendBox.height)).toBeCloseTo(12, 0);
+      expect(roundedGaps(await replyGaps(page, true))).toEqual({
+        aboveField: 8,
+        fieldToHint: 4,
+        hintToSend: 16,
+        sendToNote: 8,
+      });
     });
 
     test("starts what the report holds right under the intro", async ({
@@ -380,6 +424,17 @@ test.describe(
         });
       }
     }
+
+    test("keeps its own gaps around the reply email", async ({ page }) => {
+      await page.goto("/settings/about/report");
+
+      expect(roundedGaps(await replyGaps(page, false))).toEqual({
+        aboveField: 52,
+        fieldToHint: 8,
+        hintToSend: 24,
+        sendToNote: 20,
+      });
+    });
 
     test("keeps its own 17px gap under Send to Omnileaf", async ({ page }) => {
       await page.goto("/settings/about/report");
