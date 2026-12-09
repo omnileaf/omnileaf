@@ -2260,3 +2260,43 @@ test("draws the Add a folder row's plus in the muted ink under an ink label on a
     resolvedColour("--color-foreground", "color"),
   );
 });
+
+const NONE_LINKED = "No folders linked. Add one to fill your library.";
+
+test("sets No folders linked in the muted body medium role on an Android phone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  const { folders } = await renderSettings({ platform: "android" });
+  const none = folders.getByText(NONE_LINKED);
+  await expect.element(none).toBeVisible();
+
+  const style = getComputedStyle(none.element());
+
+  expect([
+    style.fontSize,
+    style.lineHeight,
+    style.letterSpacing,
+    style.color,
+  ]).toEqual([
+    "14px",
+    "20px",
+    "0.25px",
+    resolvedColour("--color-muted", "color"),
+  ]);
+});
+
+test("keeps No folders linked in the body ink on an iPhone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("ios");
+  const { folders } = await renderSettings({ platform: "ios" });
+  const none = folders.getByText(NONE_LINKED);
+  await expect.element(none).toBeVisible();
+
+  expect(getComputedStyle(none.element()).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+});

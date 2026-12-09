@@ -348,7 +348,14 @@
       </ul>
     {/if}
     {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0}
-      <p class="px-lg pbe-xs text-body">{m.library_folders_none()}</p>
+      <p
+        class={[
+          "px-lg pbe-xs",
+          android.isOn ? "text-native-row-subtitle text-muted" : "text-body",
+        ]}
+      >
+        {m.library_folders_none()}
+      </p>
     {/if}
     {#if isInCard}
       {#if isNative || android.isOn}
