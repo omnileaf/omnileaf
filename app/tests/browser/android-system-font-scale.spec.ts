@@ -141,6 +141,7 @@ test.describe(
   { tag: "@native" },
   () => {
     const TABLET = { width: 820, height: 1180 };
+    const TABLET_COLUMNS = 5;
 
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android's font size");
@@ -167,24 +168,24 @@ test.describe(
       });
     }
 
-    test("narrows a tablet's Covers per row range as Android's font size grows", async ({
-      page,
-    }) => {
-      await page.setViewportSize(TABLET);
-      await page.goto("/");
-      await zoomTextLikeTheWebView(page, DEFAULT_TEXT_ZOOM);
-      const sheet = await openViewOptions(page);
-      await sheet.getByRole("radio", { name: "Choose" }).click();
-      await expect(
-        sheet.getByText("3 to 8 on this tablet", { exact: true }),
-      ).toBeVisible();
+    for (const textZoom of [LARGE_TEXT_ZOOM, DEFAULT_TEXT_ZOOM]) {
+      test(`keeps a tablet's ${String(TABLET_COLUMNS)} covers a row and its 3 to 8 range when Android's font size is ${String(textZoom)}%`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(TABLET);
+        await page.goto("/");
+        await zoomTextLikeTheWebView(page, textZoom);
 
-      await zoomTextLikeTheWebView(page, LARGE_TEXT_ZOOM);
-
-      await expect(
-        sheet.getByText(/^3 to [4-7] on this tablet$/),
-      ).toBeVisible();
-    });
+        await expect
+          .poll(() => columnsOf(libraryGrid(page)))
+          .toBe(TABLET_COLUMNS);
+        const sheet = await openViewOptions(page);
+        await sheet.getByRole("radio", { name: "Choose" }).click();
+        await expect(
+          sheet.getByText("3 to 8 on this tablet", { exact: true }),
+        ).toBeVisible();
+      });
+    }
   },
 );
 

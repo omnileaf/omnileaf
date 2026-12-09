@@ -2197,26 +2197,32 @@
 }
 
 @utility grid-cols-covers-fit {
+  --covers-text-scale: var(--shown-text-scale);
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-fit) * var(--shown-text-scale)),
+        calc(var(--spacing-cover-fit) * var(--covers-text-scale)),
         var(--covers-title-min, 0px)
       ),
       1fr
     )
   );
+
+  @variant medium {
+    --covers-text-scale: var(--text-scale);
+  }
 }
 
 @utility grid-cols-covers-per-row {
   --covers-per-row: var(--phone-covers-per-row);
+  --covers-text-scale: var(--shown-text-scale);
   --covers-track-slack: 1px;
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-min) * var(--shown-text-scale)),
+        calc(var(--spacing-cover-min) * var(--covers-text-scale)),
         var(--covers-title-min, 0px),
         calc(
           (100% - (var(--covers-per-row) - 1) * var(--covers-gap, 0px)) /
@@ -2229,6 +2235,7 @@
 
   @variant medium {
     --covers-per-row: var(--tablet-covers-per-row);
+    --covers-text-scale: var(--text-scale);
   }
 
   @variant large {
