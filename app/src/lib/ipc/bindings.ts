@@ -1166,7 +1166,7 @@ export type SeriesNeighbour = {
 	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
 	kind: BookKind | null,
 	numbers: NumberRange | null,
-	/**  Absent until the library keeps how many pages each book has. */
+	/**  Absent for a book found before the library kept page counts, until it is opened or scanned again. */
 	pageCount: number | null,
 };
 

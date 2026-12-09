@@ -38,6 +38,7 @@ struct Shelf {
     scanned: Scanned,
     router: ResourceRouter,
     books: Vec<(String, BookId)>,
+    page_counts: Vec<(String, Option<u32>)>,
     _comics: ScratchFolder,
     _cache: ScratchFolder,
 }
@@ -59,12 +60,17 @@ impl Shelf {
             .find(|series| series.title == SERIES)
             .unwrap()
             .id;
-        let books = scanned
+        let listed = scanned
             .library
             .series_books(series, SeriesBookListing::default(), None)
             .await
             .unwrap()
-            .books
+            .books;
+        let page_counts = listed
+            .iter()
+            .map(|book| (book.title.clone(), book.page_count))
+            .collect();
+        let books = listed
             .into_iter()
             .map(|book| (book.title, book.id))
             .collect();
@@ -74,6 +80,7 @@ impl Shelf {
             scanned,
             router,
             books,
+            page_counts,
             _comics: comics,
             _cache: cache,
         }
@@ -85,6 +92,14 @@ impl Shelf {
             .open_book(&self.scanned.library, *id, NO_UNDECODABLE)
             .await
             .unwrap()
+    }
+
+    fn page_count(&self, title: &str) -> Option<u32> {
+        self.page_counts
+            .iter()
+            .find(|(name, _)| name == title)
+            .unwrap()
+            .1
     }
 }
 
@@ -193,5 +208,25 @@ async fn names_nothing_for_books_found_before_the_library_read_numbers() {
             json!([null, null]),
             json!([null, null])
         ]
+    );
+}
+
+#[tokio::test]
+async fn counts_the_pages_of_the_books_beside_one_before_they_open() {
+    let shelf = Shelf::scan("opened-neighbour-page-counts").await;
+    let counted = [
+        shelf.page_count("Sample Series 04 c002.5"),
+        shelf.page_count("Sample Series 04 v05-06"),
+    ];
+
+    let opened = shelf.open("Sample Series 04 v03").await;
+
+    assert!(counted.iter().all(Option::is_some));
+    assert_eq!(
+        [
+            opened.previous.unwrap().page_count,
+            opened.next.unwrap().page_count
+        ],
+        counted
     );
 }
