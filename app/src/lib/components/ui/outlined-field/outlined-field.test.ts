@@ -38,7 +38,7 @@ async function drawField(
     value?: string;
     placeholder?: string;
     isInvalid?: boolean;
-    isTall?: boolean;
+    control?: "input" | "oneLineArea" | "tallArea";
   } = {},
   platform: Platform = "android",
   width = 400,
@@ -206,14 +206,33 @@ test("lifts the label once code fills the field, and rests it once code empties 
   expectResting(label, box);
 });
 
-test("shows a placeholder only while the label is on the outline", async () => {
-  const { control } = await drawField({ value: "", placeholder: "Harbour" });
-  const transparent = "rgba(0, 0, 0, 0)";
+for (const control of ["input", "oneLineArea"] as const) {
+  test(`shows the ${control} control's placeholder only while the label is on the outline`, async () => {
+    const { control: field } = await drawField({
+      value: "",
+      placeholder: "Harbour",
+      control,
+    });
+    const transparent = "rgba(0, 0, 0, 0)";
 
-  expect(placeholderColourOf(control)).toBe(transparent);
+    expect(placeholderColourOf(field)).toBe(transparent);
 
-  await page.getByRole("textbox").click();
-  expect(placeholderColourOf(control)).not.toBe(transparent);
+    await page.getByRole("textbox").click();
+    expect(placeholderColourOf(field)).toBe(
+      resolvedColour("--color-muted", "color"),
+    );
+  });
+}
+
+test("keeps an empty one-line field one line tall at rest under a placeholder too long for it", async () => {
+  const { box, label } = await drawField(
+    { value: "", placeholder: LONG_LABEL, control: "oneLineArea" },
+    "android",
+    360,
+  );
+
+  expect(box.getBoundingClientRect().height).toBe(FIELD_HEIGHT);
+  expectResting(label, box);
 });
 
 test("moves the label in Material's short time and at once with motion reduced", async () => {
@@ -276,7 +295,10 @@ for (const textScale of ["1.3", "2"]) {
 }
 
 test("rests a tall empty field's label on its first line, where typed text starts", async () => {
-  const { box, label, control } = await drawField({ value: "", isTall: true });
+  const { box, label, control } = await drawField({
+    value: "",
+    control: "tallArea",
+  });
   const firstLine =
     control.getBoundingClientRect().top +
     Number.parseFloat(getComputedStyle(control).paddingTop);
@@ -289,7 +311,10 @@ test("rests a tall empty field's label on its first line, where typed text start
 });
 
 test("lifts a tall field's label onto the outline once it holds text", async () => {
-  const { box, label } = await drawField({ value: "Harbour", isTall: true });
+  const { box, label } = await drawField({
+    value: "Harbour",
+    control: "tallArea",
+  });
 
   expectLifted(label, box);
 });

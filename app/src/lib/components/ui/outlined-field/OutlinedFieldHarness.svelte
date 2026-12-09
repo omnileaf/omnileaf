@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { cn } from "#lib/components/cn.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
+  import { Textarea } from "#lib/components/ui/textarea/index.ts";
 
   import OutlinedField from "./outlined-field.svelte";
   import {
@@ -12,13 +13,13 @@
     value = "Harbour",
     placeholder,
     isInvalid = false,
-    isTall = false,
+    control = "input",
   }: {
     label?: string;
     value?: string;
     placeholder?: string;
     isInvalid?: boolean;
-    isTall?: boolean;
+    control?: "input" | "oneLineArea" | "tallArea";
   } = $props();
 
   function typed(
@@ -34,27 +35,28 @@
     labelFor="field"
     {isInvalid}
     isEmpty={value === ""}
-    restsAtTop={isTall}
+    restsAtTop={control === "tallArea"}
   >
-    {#if isTall}
-      <textarea
-        id="field"
-        rows={3}
-        {value}
-        {placeholder}
-        oninput={typed}
-        class={cn(
-          OUTLINED_FIELD_MULTILINE_CONTROL,
-          "py-lg min-block-android-summary-field",
-        )}></textarea>
-    {:else}
-      <input
+    {#if control === "input"}
+      <Input
         id="field"
         {value}
         {placeholder}
         aria-invalid={isInvalid}
         oninput={typed}
         class={OUTLINED_FIELD_CONTROL}
+      />
+    {:else}
+      <Textarea
+        id="field"
+        rows={control === "tallArea" ? 3 : 1}
+        {value}
+        {placeholder}
+        oninput={typed}
+        class={[
+          OUTLINED_FIELD_MULTILINE_CONTROL,
+          control === "tallArea" && "py-lg min-block-android-summary-field",
+        ]}
       />
     {/if}
   </OutlinedField>

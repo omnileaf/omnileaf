@@ -13,4 +13,4 @@ export const OUTLINED_FIELD_LABEL_RESTS_AT_TOP =
 export const OUTLINED_FIELD_CONTROL =
   "flex-1 appearance-none border-0 bg-transparent px-lg text-body shadow-none outline-none min-inline-none android:max-medium:tracking-native-row-title field-rests:placeholder:text-transparent";
 
-export const OUTLINED_FIELD_MULTILINE_CONTROL = `${OUTLINED_FIELD_CONTROL} resize-none self-center rounded-none py-md min-block-0`;
+export const OUTLINED_FIELD_MULTILINE_CONTROL = `${OUTLINED_FIELD_CONTROL} resize-none self-center rounded-none py-md min-block-0 field-rests:field-sizing-fixed`;
