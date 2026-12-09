@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { showKeyboard } from "./android-keyboard.ts";
+import { KEYBOARD_HEIGHT, showKeyboard } from "./android-keyboard.ts";
 import { emitFakeEvent } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -892,6 +892,28 @@ test.describe(
       await expect(findField(page)).toHaveValue("2");
       await expect(covers(page, "Volumes")).toHaveCount(1);
       expect(await sidewaysOverflow(page, "body")).toEqual([]);
+    });
+
+    test("lifts a field the keyboard half covers to just under the top bar, with the first cover in view", async ({
+      page,
+    }) => {
+      await openFinding(page);
+      const keyboardTop = PHONE_IN_PORTRAIT.height - KEYBOARD_HEIGHT;
+      const field = await boxOf(searchView(page));
+      await page.getByRole("main").evaluate(
+        (main, by) => {
+          main.scrollTop += by;
+        },
+        field.y - keyboardTop + SEARCH_VIEW_HEIGHT / 2,
+      );
+
+      await showKeyboard(page);
+
+      const bar = await boxOf(page.locator("main header"));
+      await expect(searchView(page)).toBeInViewport({ ratio: 1 });
+      const lifted = await boxOf(searchView(page));
+      expect(lifted.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+      await expect(covers(page, "Volumes").first()).toBeInViewport();
     });
 
     for (const width of [360, 320]) {

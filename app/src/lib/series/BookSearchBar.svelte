@@ -5,6 +5,9 @@
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { whenKeyboardOpens } from "#lib/page/keyboard-inset.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
 
@@ -22,6 +25,24 @@
     onClose: () => void;
   } = $props();
 
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(currentPlatform(), width.current) === "android",
+  );
+  let bar = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    const shown = bar;
+    if (shown === null || !isAndroidPhone) {
+      return undefined;
+    }
+    return whenKeyboardOpens(document.documentElement, () => {
+      if (shown.contains(document.activeElement)) {
+        shown.scrollIntoView({ block: "start" });
+      }
+    });
+  });
+
   function closeOnEscape(event: KeyboardEvent): void {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -31,7 +52,8 @@
 </script>
 
 <InputGroup
-  class="flex-1 gap-lg rounded-full bg-native-search-view ps-lg pe-xs text-foreground block-native-button-large min-inline-none focus-within:focus-ring"
+  bind:ref={bar}
+  class="flex-1 gap-lg rounded-full bg-native-search-view ps-lg pe-xs text-foreground block-native-button-large min-inline-none focus-within:focus-ring android:max-medium:scroll-mbs-below-pinned-bar"
 >
   <Icon name="search" class="shrink-0" />
   <Input
