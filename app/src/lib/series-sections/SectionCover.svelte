@@ -107,11 +107,11 @@
         <span class="text-native-tile-meta/native-tile-meta wrap-anywhere">
           {justReadWords(book.pageCount)}
         </span>
+      {:else if isAway}
+        <span class={look.meta}>{meta}</span>
+        <NotConnectedTag class={look.awayTag} />
       {:else}
         <span class={look.meta}>{meta}</span>
-      {/if}
-      {#if isAway}
-        <NotConnectedTag class={look.awayTag} />
       {/if}
     </span>
   </PickableLink>
