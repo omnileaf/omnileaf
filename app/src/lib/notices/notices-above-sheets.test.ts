@@ -12,6 +12,8 @@ import "../../app.css";
 import NoticeOverConfirmHarness from "./NoticeOverConfirmHarness.svelte";
 import NoticeOverSheetHarness from "./NoticeOverSheetHarness.svelte";
 import { Notices } from "./notices";
+import RestingRowHarness from "./RestingRowHarness.svelte";
+import { restingBoxOf } from "./toast-room";
 
 const PHONE = { width: 390, height: 844 };
 const PHONES = ["android", "ios"] as const satisfies readonly Platform[];
@@ -278,3 +280,38 @@ test.each(["android", "linux"] as const)(
     expect(isUncovered(notice.element())).toBe(true);
   },
 );
+
+const LOOKS = [
+  { platform: "android", width: 390, height: 844 },
+  { platform: "android", width: 1024, height: 1366 },
+  { platform: "ios", width: 390, height: 844 },
+  { platform: "ios", width: 1024, height: 1366 },
+  { platform: "linux", width: 1280, height: 800 },
+  { platform: "linux", width: 700, height: 800 },
+] as const satisfies readonly {
+  platform: Platform;
+  width: number;
+  height: number;
+}[];
+
+for (const kind of ["sheet", "dialog"] as const) {
+  for (const { platform, width, height } of LOOKS) {
+    test(`measures a ${kind}'s action row by its own box once it rests, on ${platform} at ${String(width)} wide`, async () => {
+      await page.viewport(width, height);
+      followCorePlatform(platform);
+      await render(RestingRowHarness, { kind });
+      const row = document.querySelector("[data-action-row]");
+      if (!(row instanceof HTMLElement)) {
+        throw new Error(`the ${kind} marked no action row`);
+      }
+      const overlay = row.closest("[role=dialog], [role=alertdialog]");
+      await expect
+        .poll(() => overlay?.getAnimations({ subtree: true }).length ?? 0)
+        .toBe(0);
+
+      expect(restingBoxOf(row).toJSON()).toEqual(
+        row.getBoundingClientRect().toJSON(),
+      );
+    });
+  }
+}
