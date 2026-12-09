@@ -29,6 +29,34 @@ async function reportSystemFontScale(textZoom: TextZoomPercent): Promise<void> {
   await systemFontScales?.send(textZoom);
 }
 
+/** Android's web view grows only the type at the phone's font size, as `text-size-adjust` does in a mobile Chromium. */
+async function zoomTextLikeTheWebView(
+  page: Page,
+  textZoom: TextZoomPercent,
+): Promise<void> {
+  await reportSystemFontScale(textZoom);
+  await page.addStyleTag({
+    content: `html { text-size-adjust: ${String(textZoom)}%; }`,
+  });
+  await expect(page.locator("html")).toHaveCSS(
+    "--shown-text-scale",
+    String(textZoom / 100),
+  );
+}
+
+function libraryGrid(page: Page): Locator {
+  return page.getByRole("list", { name: "Series" });
+}
+
+function columnsOf(grid: Locator): Promise<number> {
+  return grid.evaluate(
+    (element) =>
+      getComputedStyle(element)
+        .gridTemplateColumns.split(" ")
+        .filter((track) => track !== "").length,
+  );
+}
+
 async function openViewOptions(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "View options" }).click();
   const sheet = page.getByRole("dialog", { name: "View options" });
@@ -101,5 +129,51 @@ test.describe("View options at Android's font size", { tag: "@native" }, () => {
 
     await expectGroupsBesideNames(sheet);
     await expect(sheet).toBeVisible();
+  });
+});
+
+test.describe("The library grid at Android's font size", { tag: "@native" }, () => {
+  const TABLET = { width: 820, height: 1180 };
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's font size");
+    systemFontScales = undefined;
+  });
+
+  for (const [textZoom, columns, range] of [
+    [LARGE_TEXT_ZOOM, 2, "2 to 3 on this phone"],
+    [DEFAULT_TEXT_ZOOM, 3, "2 to 4 on this phone"],
+  ] as const) {
+    test(`fits ${String(columns)} covers a row and offers ${range} when Android's font size is ${String(textZoom)}%`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await zoomTextLikeTheWebView(page, textZoom);
+
+      await expect.poll(() => columnsOf(libraryGrid(page))).toBe(columns);
+      const sheet = await openViewOptions(page);
+      await expect(
+        sheet.getByText(`now ${String(columns)}`, { exact: false }),
+      ).toBeVisible();
+      await sheet.getByRole("radio", { name: "Choose" }).click();
+      await expect(sheet.getByText(range, { exact: true })).toBeVisible();
+    });
+  }
+
+  test("narrows a tablet's Covers per row range as Android's font size grows", async ({
+    page,
+  }) => {
+    await page.setViewportSize(TABLET);
+    await page.goto("/");
+    await zoomTextLikeTheWebView(page, DEFAULT_TEXT_ZOOM);
+    const sheet = await openViewOptions(page);
+    await sheet.getByRole("radio", { name: "Choose" }).click();
+    await expect(
+      sheet.getByText("3 to 8 on this tablet", { exact: true }),
+    ).toBeVisible();
+
+    await zoomTextLikeTheWebView(page, LARGE_TEXT_ZOOM);
+
+    await expect(sheet.getByText(/^3 to [4-7] on this tablet$/)).toBeVisible();
   });
 });

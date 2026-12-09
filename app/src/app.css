@@ -2201,7 +2201,7 @@
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-fit) * var(--text-scale)),
+        calc(var(--spacing-cover-fit) * var(--shown-text-scale)),
         var(--covers-title-min, 0px)
       ),
       1fr
@@ -2216,7 +2216,7 @@
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-min) * var(--text-scale)),
+        calc(var(--spacing-cover-min) * var(--shown-text-scale)),
         var(--covers-title-min, 0px),
         calc(
           (100% - (var(--covers-per-row) - 1) * var(--covers-gap, 0px)) /
