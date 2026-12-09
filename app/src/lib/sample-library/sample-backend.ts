@@ -880,7 +880,9 @@ export function sampleBackend(
             series: new Set(),
           },
         ];
-  const updates = sampleUpdates(scenario.updates);
+  const updates = sampleUpdates(
+    scenario.platform === "android" ? scenario.updates : "none",
+  );
   const hasOwnFolders = content.linkedFolders.length > 0;
   const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
     hasOwnFolders

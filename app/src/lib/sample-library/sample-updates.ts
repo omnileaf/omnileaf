@@ -105,7 +105,7 @@ export function sampleUpdates(kind: UpdateKind): SampleUpdates {
   let isAutomatic = kind === "notify";
   let areNoticesOn = kind === "notify";
   let notice: NewerRelease["notice"] = "shown";
-  const access: NotificationAccess = kind === "notify" ? "allowed" : "notAsked";
+  let access: NotificationAccess = kind === "notify" ? "allowed" : "notAsked";
   const status = (): UpdateStatus => ({
     isAutomatic,
     release:
@@ -132,6 +132,7 @@ export function sampleUpdates(kind: UpdateKind): SampleUpdates {
     notices: () => ({ isOn: areNoticesOn, canShow: true, access }),
     turnNoticesOn: () => {
       areNoticesOn = true;
+      access = "allowed";
       return "turnedOn";
     },
     turnNoticesOff: () => {

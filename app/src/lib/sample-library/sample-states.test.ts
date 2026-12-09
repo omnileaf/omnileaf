@@ -214,12 +214,13 @@ test("offers no update check until asked for one, and refuses it as before", asy
     kind: "nothing",
   });
   expect(
-    (await backendFor("?updates=sideways").appInfo()).checksForUpdates,
+    (await backendFor("?platform=android&updates=sideways").appInfo())
+      .checksForUpdates,
   ).toBe(false);
 });
 
 test("offers 0.2.0 over the installed 0.1.0 and holds it until it is snoozed or skipped", async () => {
-  const backend = backendFor("?updates=available");
+  const backend = backendFor("?platform=android&updates=available");
 
   expect(await backend.appInfo()).toMatchObject({
     version: "0.1.0",
@@ -250,7 +251,7 @@ test("offers 0.2.0 over the installed 0.1.0 and holds it until it is snoozed or 
 });
 
 test("keeps the installed version's notes behind the About row without opening a sheet over the Library", async () => {
-  const backend = backendFor("?updates=available");
+  const backend = backendFor("?platform=android&updates=available");
 
   expect(await backend.whatsNew()).toMatchObject({
     installed: { version: "0.1.0" },
@@ -262,7 +263,7 @@ test("keeps the installed version's notes behind the About row without opening a
 });
 
 test("turns the automatic check and the notices on when asked for them, and lets a person change them", async () => {
-  const backend = backendFor("?updates=notify");
+  const backend = backendFor("?platform=android&updates=notify");
 
   expect((await backend.updateStatus()).isAutomatic).toBe(true);
   expect(await backend.updateNotices()).toEqual({
@@ -280,7 +281,7 @@ test("turns the automatic check and the notices on when asked for them, and lets
 });
 
 test("is the build just updated to 0.2.0 when asked for it", async () => {
-  const backend = backendFor("?updates=updated");
+  const backend = backendFor("?platform=android&updates=updated");
 
   expect(await backend.appInfo()).toMatchObject({
     version: "0.2.0",
@@ -300,7 +301,7 @@ test("is the build just updated to 0.2.0 when asked for it", async () => {
 });
 
 test("shows the notes of the update once to a person who has not read them", async () => {
-  const backend = backendFor("?updates=updated");
+  const backend = backendFor("?platform=android&updates=updated");
 
   expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toMatchObject({
     kind: "show",
@@ -510,8 +511,45 @@ test("leaves every new state off unless asked, and takes an unknown value for th
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?updates=x&shownmissing=x&reader=x&homeread=x&folders=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x",
       ),
     ),
   ).toMatchObject(off);
+});
+
+test("holds a strip book's page open like any other page", async () => {
+  const strips = backendFor("?reader=page-held");
+  const opened = await strips.openBook(sampleBookId(20, 12), []);
+  const held = opened.pages.filter(({ path }) => isHeldSampleArt(path));
+
+  expect(held.map(({ path }) => path)).toEqual([
+    opened.pages[opened.startPage]?.path,
+  ]);
+  expect(held[0]?.path.startsWith("strips/held-")).toBe(true);
+  expect(isHeldSampleArt("elsewhere/held-1")).toBe(false);
+});
+
+test("offers no update check on a platform without the feature, whatever the address asks", async () => {
+  for (const platform of ["linux", "windows", "macos", "ios"]) {
+    const backend = backendFor(`?platform=${platform}&updates=available`);
+
+    expect((await backend.appInfo()).checksForUpdates).toBe(false);
+    expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  }
+  expect(
+    (await backendFor("?platform=android&updates=available").appInfo())
+      .checksForUpdates,
+  ).toBe(true);
+});
+
+test("allows notices once a person turns them on", async () => {
+  const backend = backendFor("?platform=android&updates=available");
+
+  expect((await backend.updateNotices()).access).toBe("notAsked");
+  expect(await backend.turnUpdateNoticesOn()).toBe("turnedOn");
+  expect(await backend.updateNotices()).toEqual({
+    isOn: true,
+    canShow: true,
+    access: "allowed",
+  });
 });

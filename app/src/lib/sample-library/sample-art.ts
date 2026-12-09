@@ -54,7 +54,7 @@ function strip(colour: string, number: string): string {
 /** The name a page's path starts with when its read is held open and never answered. */
 export const HELD_PAGE_PREFIX = "held-";
 
-const HELD_PAGE = new RegExp(`^pages/${HELD_PAGE_PREFIX}`);
+const HELD_PAGE = new RegExp(`^(?:pages|strips)/${HELD_PAGE_PREFIX}`);
 
 /** Whether a page's read is to be held open for as long as the page stays open, so the reader keeps its loading indicator. */
 export function isHeldSampleArt(path: string): boolean {
