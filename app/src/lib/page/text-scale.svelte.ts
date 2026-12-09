@@ -26,11 +26,12 @@ export class TextScale {
     };
   });
 
-  get isLarge(): boolean {
+  get shown(): number {
     this.#subscribe();
-    return (
-      shownTextScaleIn(getComputedStyle(document.documentElement)) >=
-      LARGE_TEXT_SCALE
-    );
+    return shownTextScaleIn(getComputedStyle(document.documentElement));
+  }
+
+  get isLarge(): boolean {
+    return this.shown >= LARGE_TEXT_SCALE;
   }
 }

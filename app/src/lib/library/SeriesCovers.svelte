@@ -958,16 +958,18 @@
 {/snippet}
 
 {#if onMostThatFit !== undefined && view.display !== "list"}
-  <div
-    aria-hidden="true"
-    style={mostCoversPerRow}
-    class={[
-      "invisible grid grid-cols-covers-per-row overflow-hidden block-none",
-      view.display === "compact" && ["covers-fit-titles", baseLook.title],
-      baseLook.gap,
-    ]}
-    {@attach reportsMostThatFit(onMostThatFit)}
-  ></div>
+  {#key textScale.shown}
+    <div
+      aria-hidden="true"
+      style={mostCoversPerRow}
+      class={[
+        "invisible grid grid-cols-covers-per-row overflow-hidden block-none",
+        view.display === "compact" && ["covers-fit-titles", baseLook.title],
+        baseLook.gap,
+      ]}
+      {@attach reportsMostThatFit(onMostThatFit)}
+    ></div>
+  {/key}
 {/if}
 <ContextMenu.Root bind:open={isMenuOpen}>
   <ContextMenu.Trigger

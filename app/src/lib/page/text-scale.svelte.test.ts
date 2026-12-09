@@ -103,3 +103,9 @@ test("follows the app's text scale as it changes", async () => {
   await expect.poll(watching.isLarge).toBe(true);
   watching.stop();
 });
+
+test("reads the shown scale as the app's scale times the system's", () => {
+  scaleText(1.15, 1.3);
+
+  expect(new TextScale().shown).toBeCloseTo(1.495);
+});
