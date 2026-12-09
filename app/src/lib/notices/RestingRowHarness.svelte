@@ -13,12 +13,10 @@
 {#if kind === "sheet"}
   <Dialog.Root open>
     <ModalContent wideLook="sheet" onDismiss={() => undefined}>
-      {#snippet children()}
-        <p class="flex-1">Sample content</p>
-        <div {@attach marksActionRow}>
-          <button type="button">Done</button>
-        </div>
-      {/snippet}
+      <p class="flex-1">Sample content</p>
+      <div {@attach marksActionRow}>
+        <button type="button">Done</button>
+      </div>
     </ModalContent>
   </Dialog.Root>
 {:else}

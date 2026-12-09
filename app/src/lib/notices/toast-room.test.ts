@@ -8,13 +8,25 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function sheetWithRow(sheetStyle: Partial<CSSStyleDeclaration>): {
+type Style = Readonly<Record<string, string>>;
+
+function styled(element: HTMLElement, style: Style): void {
+  for (const [property, value] of Object.entries(style)) {
+    element.style.setProperty(property, value);
+  }
+}
+
+function placeOf(box: DOMRect): readonly number[] {
+  return [box.x, box.y, box.width, box.height];
+}
+
+function sheetWithRow(sheetStyle: Style): {
   sheet: HTMLElement;
   row: HTMLElement;
 } {
   const sheet = document.createElement("div");
   sheet.setAttribute("role", "dialog");
-  Object.assign(sheet.style, {
+  styled(sheet, {
     position: "fixed",
     left: "0px",
     width: "390px",
@@ -33,10 +45,10 @@ function sheetWithRow(sheetStyle: Partial<CSSStyleDeclaration>): {
   return { sheet, row };
 }
 
-function moveTo(sheet: HTMLElement, rest: Partial<CSSStyleDeclaration>): void {
+function moveTo(sheet: HTMLElement, rest: Style): void {
   sheet.getBoundingClientRect();
   sheet.style.transition = `translate ${MOTION}, transform ${MOTION}, scale ${MOTION}`;
-  Object.assign(sheet.style, rest);
+  styled(sheet, rest);
 }
 
 function settledBoxOf(sheet: HTMLElement, row: HTMLElement): DOMRect {
@@ -49,8 +61,8 @@ function settledBoxOf(sheet: HTMLElement, row: HTMLElement): DOMRect {
 test("gives a row's own box while its sheet rests, even with a resting translate", () => {
   const { row } = sheetWithRow({ top: "50%", translate: "0 -50%" });
 
-  expect(restingBoxOf(row).toJSON()).toEqual(
-    row.getBoundingClientRect().toJSON(),
+  expect(placeOf(restingBoxOf(row))).toEqual(
+    placeOf(row.getBoundingClientRect()),
   );
 });
 
@@ -58,25 +70,25 @@ test("gives where a row comes to rest while its sheet slides up from below", () 
   const { sheet, row } = sheetWithRow({ top: "444px", translate: "0 100%" });
   moveTo(sheet, { translate: "none" });
 
-  const whileSliding = restingBoxOf(row).toJSON();
+  const whileSliding = placeOf(restingBoxOf(row));
 
   expect(sheet.getAnimations().length).toBeGreaterThan(0);
-  expect(whileSliding).toEqual(settledBoxOf(sheet, row).toJSON());
+  expect(whileSliding).toEqual(placeOf(settledBoxOf(sheet, row)));
 });
 
 test("keeps a sheet's resting translate while it slides to it", () => {
   const { sheet, row } = sheetWithRow({ top: "50%", translate: "0 50%" });
   moveTo(sheet, { translate: "0 -50%" });
 
-  const whileSliding = restingBoxOf(row).toJSON();
+  const whileSliding = placeOf(restingBoxOf(row));
 
-  expect(whileSliding).toEqual(settledBoxOf(sheet, row).toJSON());
+  expect(whileSliding).toEqual(placeOf(settledBoxOf(sheet, row)));
 });
 
 test("follows a dialog that drops in and grows from its top edge", () => {
   const { sheet, row } = sheetWithRow({
     top: "100px",
-    transformOrigin: "50% 0",
+    "transform-origin": "50% 0",
     transform: "translateY(-22px) scaleY(0.9)",
   });
   moveTo(sheet, { transform: "none" });
@@ -96,7 +108,7 @@ test("gives a row's own box when its sheet is not fixed, whatever moves it", () 
   });
   moveTo(sheet, { translate: "none" });
 
-  expect(restingBoxOf(row).toJSON()).toEqual(
-    row.getBoundingClientRect().toJSON(),
+  expect(placeOf(restingBoxOf(row))).toEqual(
+    placeOf(row.getBoundingClientRect()),
   );
 });
