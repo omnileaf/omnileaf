@@ -53,7 +53,7 @@ const DESKTOP_BAND = { width: 380, height: 220 };
 const TOOLBAR_HEIGHT = 56;
 const ASIDE_WIDTH = 280;
 const CHIP_SIZE = 48;
-const ANDROID_TARGET_REACH = 4;
+const OUTER_REACH = 6;
 const ANDROID_CHIP = 32;
 const ANDROID_CHIP_GAP = 8;
 const LONG_TITLE =
@@ -405,7 +405,7 @@ for (const width of [360] as const) {
         );
       });
 
-      test("splits the gap between two rows of tags at its middle, each tag reaching past its other edge", async ({
+      test("splits the gap between two rows of tags at its middle, each tag keeping its full reach at the outer edges", async ({
         page,
       }) => {
         await openSeries(page);
@@ -426,10 +426,10 @@ for (const width of [360] as const) {
 
         expect(lower.y).toBeGreaterThan(upper.y);
         expect([
-          await tagAt(upper.y - ANDROID_TARGET_REACH + 1),
+          await tagAt(upper.y - OUTER_REACH),
           await tagAt(upper.y + upper.height + 2),
           await tagAt(lower.y - 2),
-          await tagAt(lower.y + lower.height + ANDROID_TARGET_REACH * 2 - 1),
+          await tagAt(lower.y + lower.height + OUTER_REACH),
         ]).toEqual([TAGS[0], TAGS[0], TAGS.at(-1), TAGS.at(-1)]);
       });
     },
