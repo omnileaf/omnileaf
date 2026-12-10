@@ -26,8 +26,11 @@ export function sameRoles(
   one: readonly CreditRole[],
   other: readonly CreditRole[],
 ): boolean {
+  const held = new Set(one);
+  const otherHeld = new Set(other);
   return (
-    one.length === other.length && one.every((role) => other.includes(role))
+    held.size === otherHeld.size &&
+    [...held].every((role) => otherHeld.has(role))
   );
 }
 

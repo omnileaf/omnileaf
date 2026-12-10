@@ -569,7 +569,7 @@ const FILE_PEOPLE: readonly SampleCreator[] = [
   { name: "Author G", roles: [] },
   { name: "Author H", roles: ["writer"] },
   { name: "Author J", roles: ["editor"] },
-  { name: "Author K", roles: ["inker"] },
+  { name: "Author K", roles: ["inker", "colourist"] },
   { name: "Author L", roles: [] },
   { name: "Author M", roles: ["writer"] },
   { name: "Author N", roles: [] },

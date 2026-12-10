@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CreditRole } from "#lib/ipc/bindings.ts";
 
-import { type ShownRole, shownRole } from "./creator-role.ts";
+import { sameRoles, type ShownRole, shownRole } from "./creator-role.ts";
 
 const CASES: readonly (readonly [readonly CreditRole[], ShownRole | null])[] = [
   [[], null],
@@ -42,4 +42,20 @@ describe("shownRole", () => {
   it.each(CASES)("shows %j as %s", (roles, shown) => {
     expect(shownRole(roles)).toBe(shown);
   });
+});
+
+describe("sameRoles", () => {
+  it.each([
+    [["writer", "penciller"], ["penciller", "writer"], true],
+    [[], [], true],
+    [["writer"], ["writer", "writer"], true],
+    [["writer", "writer"], ["writer", "penciller"], false],
+    [["writer"], ["penciller"], false],
+    [["inker"], ["inker", "colourist"], false],
+  ] satisfies [CreditRole[], CreditRole[], boolean][])(
+    "compares %j with %j as %s",
+    (one, other, same) => {
+      expect(sameRoles(one, other)).toBe(same);
+    },
+  );
 });
