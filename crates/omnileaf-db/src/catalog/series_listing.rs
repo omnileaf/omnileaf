@@ -295,11 +295,13 @@ const fn admitted(filter: &SeriesFilter, stage: ReadingStage) -> Option<i64> {
     }
 }
 
+/// SQLite computes both sides of an AND or OR whose value is compared, but stops early in a CASE condition, so most series are settled by their first column alone.
 macro_rules! adult_condition {
     () => {
         "(:holds_adult IS NULL
-            OR (series.adult_rated_books > 0
-                AND (:counts_age_ratings OR series.marked_adult = 1)) = :holds_adult)"
+            OR CASE WHEN series.adult_rated_books > 0
+                AND (:counts_age_ratings OR series.marked_adult = 1)
+                THEN :holds_adult ELSE NOT :holds_adult END)"
     };
 }
 
