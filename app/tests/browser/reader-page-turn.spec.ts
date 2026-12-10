@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
@@ -46,6 +47,7 @@ import {
   stopRecordingBarePages,
   stopRecordingSpinners,
 } from "./reader-paint.ts";
+import { devToolsFinger, type Finger } from "./touch-finger.ts";
 
 const PAGE_TURN_HELP =
   "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
@@ -2311,6 +2313,57 @@ test("names the series under Apply to only while This series is chosen", async (
 });
 
 const SLOW_PAGE_ON_GROUND_MS = 250;
+const HELD_DRAG_PX = 120;
+const BACK_IN_DRAG_PX = 300;
+const WORDS_SHOW_MS = 120;
+const THEMES_ON = { black: "dark", grey: "dark", white: "light" } as const;
+
+declare global {
+  interface Window {
+    omnileafGroundBatches?: string[][];
+  }
+}
+
+async function slideOntoPageOnGround(page: Page): Promise<void> {
+  await page.keyboard.press("ArrowRight");
+  await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
+  await finishSlides(page);
+  await expect(
+    page.getByRole("main").getByRole("status").getByText(LOADING_A_PAGE),
+  ).toBeVisible();
+  await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+}
+
+async function fingerOnPage(page: Page): Promise<Finger> {
+  const box = await boxOf(page.locator("[data-tap-zones]"));
+  return devToolsFinger(
+    page,
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    { steps: 5 },
+  );
+}
+
+async function wordsOnPage(
+  page: Page,
+  number: number,
+): Promise<{ theme: string | null; isReadable: boolean }> {
+  const words = pageBox(page, number)
+    .locator("[data-page-loading]")
+    .getByText(`Loading page ${String(number)}`);
+  await expect(words).toBeVisible();
+  const contrast = await contrastUnder(words);
+  test.info().annotations.push({
+    type: "contrast",
+    description: `page ${String(number)}: ${contrast.toFixed(2)}`,
+  });
+  return {
+    theme: await words.evaluate(
+      (element) =>
+        element.closest("[data-theme]")?.getAttribute("data-theme") ?? null,
+    ),
+    isReadable: contrast >= TEXT_CONTRAST,
+  };
+}
 const BACKGROUNDS = ["black", "grey", "white"] as const;
 const TEXT_CONTRAST = 4.5;
 const SPINNER_CONTRAST = 3;
@@ -2578,5 +2631,56 @@ test.describe(
 
       expect(await isOnGround(page, 15)).toBe(true);
     });
+
+    for (const background of BACKGROUNDS) {
+      test(`keeps the words on a page left on the ${background} background readable while a finger holds it mid-drag`, async ({
+        page,
+      }) => {
+        await openBookWith(
+          page,
+          { background, pageTurn: "slide" },
+          { pageArrives: neverFrom(15) },
+        );
+        await pauseTheClock(page);
+        await slideOntoPageOnGround(page);
+        expect(await isOnGround(page, 15)).toBe(true);
+
+        const finger = await fingerOnPage(page);
+        await finger.to(-HELD_DRAG_PX);
+        await page.clock.runFor(WORDS_SHOW_MS);
+
+        expect(await wordsOnPage(page, 15)).toEqual({
+          theme: THEMES_ON[background],
+          isReadable: true,
+        });
+        await finger.release();
+      });
+
+      test(`keeps the words on a page left on the ${background} background readable as it slides back in`, async ({
+        page,
+      }) => {
+        await openBookWith(
+          page,
+          { background, pageTurn: "slide" },
+          { pageArrives: neverFrom(15) },
+        );
+        await pauseTheClock(page);
+        await slideOntoPageOnGround(page);
+        await page.keyboard.press("ArrowLeft");
+        await expectOnPage(page, 14);
+        await finishSlides(page);
+        expect(await isOnGround(page, 15)).toBe(true);
+
+        const finger = await fingerOnPage(page);
+        await finger.to(-BACK_IN_DRAG_PX);
+        await page.clock.runFor(WORDS_SHOW_MS);
+
+        expect(await wordsOnPage(page, 15)).toEqual({
+          theme: THEMES_ON[background],
+          isReadable: true,
+        });
+        await finger.release();
+      });
+    }
   },
 );

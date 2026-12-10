@@ -264,11 +264,13 @@ export async function contrastUnder(element: Locator): Promise<number> {
     const isClear = (colour: string): boolean =>
       /(,|\/)\s*0\)$|^transparent$/u.test(colour);
     const box = ink.getBoundingClientRect();
-    const ground =
-      document
-        .elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-        .map((element) => getComputedStyle(element).backgroundColor)
-        .find((colour) => !isClear(colour)) ?? "white";
+    const ground = document
+      .elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      .map((element) => getComputedStyle(element).backgroundColor)
+      .find((colour) => !isClear(colour));
+    if (ground === undefined) {
+      throw new Error("nothing is drawn under the words");
+    }
     const context = document.createElement("canvas").getContext("2d");
     if (context === null) {
       throw new Error("the page has no 2D canvas");

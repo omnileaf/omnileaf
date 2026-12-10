@@ -863,7 +863,9 @@
                       >
                         <PageLoading
                           label={m.reader_page_loading({ page: index + 1 })}
-                          surface="pageCell"
+                          surface={isLeftOnGround(index)
+                            ? background
+                            : "pageCell"}
                         />
                       </div>
                     {/if}
