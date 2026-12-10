@@ -252,6 +252,27 @@ test.describe(
       expect(find.x - (tag.x + tag.width)).toBe(WORDS_TO_FIND);
     });
 
+    test("keeps an away series' 48px find target inside its own row", async ({
+      page,
+    }) => {
+      await search(page);
+      const away = awaySeries(page);
+      const row = await boxOf(away);
+
+      const target = await away
+        .locator("[title='Find the folder']")
+        .evaluate((find) => {
+          const drawn = find.getBoundingClientRect();
+          const before = getComputedStyle(find, "::before");
+          const top = drawn.top + Number.parseFloat(before.top);
+          return { top, bottom: top + Number.parseFloat(before.height) };
+        });
+
+      expect(target.bottom - target.top).toBe(TOUCH_TARGET);
+      expect(target.top).toBeGreaterThanOrEqual(row.y);
+      expect(target.bottom).toBeLessThanOrEqual(row.y + row.height);
+    });
+
     test("stops a touched away series' highlight before its find button", async ({
       page,
     }) => {
