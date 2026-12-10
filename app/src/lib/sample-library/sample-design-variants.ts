@@ -648,7 +648,7 @@ const harbourShelf: ShelfRewrite = (shelf) => {
         case 1:
           return {
             ...one,
-            creators: [{ name: AUTHOR_HARBOE, role: "story" as const }],
+            creators: [{ name: AUTHOR_HARBOE, roles: ["writer" as const] }],
             tags: ["Sea"],
             books: volumes(BOOKS_OF_SERIES_01, 9),
           };
