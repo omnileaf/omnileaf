@@ -834,6 +834,7 @@ test("lists one folder of 180 series beside the unreadable one in the first-laun
   expect(
     await backend.folderSeriesCount(comics?.id ?? "", NEWEST_FIRST.filter),
   ).toBe(180);
+  expect(await backend.libraryFolderBookCount(comics?.id ?? "")).toBe(214);
   expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(12);
 });
 
@@ -966,6 +967,13 @@ test("finds Series 04, The Harbour Letters and Series 01 in that order, and two 
     ["Volume 3 · The Harbour Gate at Night", NUMBERED(4)],
     ["Chapter 4 · Salt and Harbour Lights", NUMBERED(2)],
   ]);
+  expect((await booksOf(backend, 2)).map(({ title }) => title)).toEqual([
+    "Chapter 1",
+    "Chapter 2",
+    "Chapter 3",
+    "Chapter 4 · Salt and Harbour Lights",
+    "Chapter 5",
+  ]);
   expect(await backend.librarySearchCount(search)).toBe(3);
   expect(
     found.series.find(({ title }) => title === NUMBERED(1))?.bookCount,
@@ -1004,4 +1012,17 @@ test("picks the place the designs name for a moved home folder, and the ordinary
     "Internal storage › Documents › Omnileaf",
   );
   expect(await picked("sample")).toBe("Internal storage › Folder");
+});
+
+test("keeps the strip series beside a missing folder's hiding of Series 02 and 07 in the strip variant, with the missing drive asked for", async () => {
+  const backend = backendFor("designs-strip", "&missing=drive");
+  const strip = await booksOf(backend, STRIP_SERIES_NUMBER);
+
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(11);
+  expect(strip).toHaveLength(13);
+  expect(strip.every(({ file }) => file.kind === "present")).toBe(true);
+  expect(
+    (await backend.seriesOverview(sampleSeriesId(STRIP_SERIES_NUMBER)))
+      .connection,
+  ).toEqual({ kind: "connected" });
 });

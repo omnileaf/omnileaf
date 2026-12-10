@@ -173,7 +173,7 @@ const readVolumeThree = (): SampleBook[] => [
 const COVER_TONES = 5;
 
 /** The covers of the volumes in the tones the designs give them, one after another from Volume 1. */
-const inBoardTones: Rewrite = (one) =>
+const inDesignTones: Rewrite = (one) =>
   withBooks(
     one,
     one.books.map((each) => {
@@ -640,16 +640,27 @@ const harbourShelf: ShelfRewrite = (shelf) => {
       ? []
       : [{ ...four, tags: [...four.tags, "Harbour gate"] }]),
     harbourLetters(),
-    ...rest.map((one) =>
-      one.number === 1
-        ? {
+    ...rest.map((one) => {
+      switch (one.number) {
+        case 1:
+          return {
             ...one,
             creators: [{ name: AUTHOR_HARBOE, role: "story" as const }],
             tags: ["Sea"],
             books: volumes(BOOKS_OF_SERIES_01, 9),
-          }
-        : one,
-    ),
+          };
+        case 2:
+          return withBooks(
+            one,
+            one.books.map((each, index) => ({
+              ...each,
+              title: `Chapter ${String(index + 1)}`,
+            })),
+          );
+        default:
+          return one;
+      }
+    }),
   ];
 };
 
@@ -668,7 +679,7 @@ const COMICS_WITH_BOOKS: LinkedFolder = {
   series: new Set([...COMICS_FOLDER.series, ...BOOKS_FOLDER.series]),
 };
 const MANGA_BOOKS_IN_FIRST_LAUNCH = 214;
-const COMIC_ARCHIVES_IN_SETTINGS = 214;
+const BOOKS_IN_THE_COMICS_FOLDER = 214;
 const SERIES_IN_THE_ONLY_FOLDER = 180;
 const THIRD_VOLUME_OF_SERIES_04 = 2;
 const SAVED_PAGE_OF_A_FAILING_READ = 15;
@@ -774,7 +785,7 @@ export const DESIGN_VARIANTS = {
             ),
         ),
       ),
-      rewriting(SERIES_04, inBoardTones),
+      rewriting(SERIES_04, inDesignTones),
     ),
   ),
   "designs-split-series": derived(
@@ -791,7 +802,7 @@ export const DESIGN_VARIANTS = {
           ),
         ),
       ),
-      rewriting(SERIES_04, inBoardTones),
+      rewriting(SERIES_04, inDesignTones),
     ),
     { missingFolderSeries: new Set() },
   ),
@@ -815,13 +826,14 @@ export const DESIGN_VARIANTS = {
         ...COMICS_WITH_BOOKS,
         series: new Set([...COMICS_WITH_BOOKS.series, ...MANGA_FOLDER.series]),
         seriesCount: SERIES_IN_THE_ONLY_FOLDER,
+        books: BOOKS_IN_THE_COMICS_FOLDER,
       },
     ],
   }),
   "designs-settings-folders": derived((shelf) => shelf, {
     adultTreatment: "blur",
     linkedFolders: [
-      { ...COMICS_WITH_BOOKS, books: COMIC_ARCHIVES_IN_SETTINGS },
+      { ...COMICS_WITH_BOOKS, books: BOOKS_IN_THE_COMICS_FOLDER },
       MANGA_FOLDER,
     ],
   }),

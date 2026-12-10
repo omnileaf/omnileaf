@@ -58,7 +58,7 @@ export interface LinkedFolder {
   readonly series: ReadonlySet<number>;
   /** How many books the folder holds, where the designs name a count the shelf does not add up to. */
   readonly books?: number;
-  /** How many series the folder holds, where the designs name a count the shelf does not add up to. */
+  /** How many series the folder holds, where the designs name a count the shelf does not add up to; answered whatever filter is asked for. */
   readonly seriesCount?: number;
 }
 
