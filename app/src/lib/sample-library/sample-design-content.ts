@@ -216,4 +216,7 @@ export const DESIGN_CONTENT: SampleContent = {
   missingFolderSeries: MISSING_FOLDER_SERIES,
   file: SAMPLE_FILE_CONTENT,
   reportLog: null,
+  downloadedSeries: null,
+  pickedHome: "Internal storage › Documents › Omnileaf",
+  searchChapters: null,
 };
