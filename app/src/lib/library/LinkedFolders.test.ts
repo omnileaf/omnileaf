@@ -188,7 +188,10 @@ test("rules an Android phone's first launch folders across the top of the lower 
   const rule = getComputedStyle(second, "::before");
 
   expect({
-    heights: [first.offsetHeight, second.offsetHeight],
+    heights: [
+      first.getBoundingClientRect().height,
+      second.getBoundingClientRect().height,
+    ],
     firstBottomBorder: getComputedStyle(first).borderBottomWidth,
     rule: [
       rule.position,
@@ -198,7 +201,10 @@ test("rules an Android phone's first launch folders across the top of the lower 
       rule.borderTopColor,
     ],
   }).toEqual({
-    heights: [second.offsetHeight, second.offsetHeight],
+    heights: [
+      second.getBoundingClientRect().height,
+      second.getBoundingClientRect().height,
+    ],
     firstBottomBorder: "0px",
     rule: [
       "absolute",
