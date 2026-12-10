@@ -221,6 +221,9 @@ test.describe(
       ({ isMobile, viewport }) => !isMobile || (viewport?.width ?? 0) > 600,
       "the overview and a section share the screen on wider windows",
     );
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === "ios", "iPhone rows swipe to remove");
+    });
 
     const LIBRARY_CHANGED = "library-changed";
 
