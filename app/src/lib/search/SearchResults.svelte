@@ -19,7 +19,7 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { matchedWords } from "./matched-words";
-  import { searchLook } from "./search-look";
+  import { type NotConnectedResultLook, searchLook } from "./search-look";
 
   let {
     series,
@@ -85,10 +85,12 @@
   );
 </script>
 
-{#snippet found(one: LibrarySeries)}
+{#snippet coverAndWords(
+  one: LibrarySeries,
+  away: NotConnectedResultLook | undefined,
+)}
   {@const shown = lookOf(one)}
   {@const isChosen = one.id === activeKey}
-  {@const away = one.isConnected ? undefined : look.notConnected}
   <ListCover
     cover={shown.cover}
     {coverUrl}
@@ -117,7 +119,16 @@
       {/if}
     </p>
   </div>
-  {#if away !== undefined}
+{/snippet}
+
+{#snippet found(one: LibrarySeries)}
+  {@const away = one.isConnected ? undefined : look.notConnected}
+  {#if away === undefined}
+    {@render coverAndWords(one, away)}
+  {:else}
+    <div data-away class={away.opens}>
+      {@render coverAndWords(one, away)}
+    </div>
     <span
       aria-hidden="true"
       title={m.missing_find_folder()}
