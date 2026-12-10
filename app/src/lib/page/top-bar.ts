@@ -27,6 +27,31 @@ export const NATIVE_TOP_BAR = {
 
 export const ANDROID_BAR_TITLE_INSET = "ps-xs pe-sm";
 
+const READER_BAR_UNDER_ARROW_PX = 8;
+const TOP_APP_BAR_UNDER_ARROW_PX = 12;
+const GAP_UNDER_BAR_PX = 24;
+const BACK_TOOLTIP_INSET_PX = 4;
+
+function tooltipUnderBar(barUnderArrowPx: number) {
+  return {
+    side: "bottom",
+    sideOffset: barUnderArrowPx + GAP_UNDER_BAR_PX,
+    align: "start",
+    alignOffset: BACK_TOOLTIP_INSET_PX,
+  } as const;
+}
+
+export const UNDER_ANDROID_READER_BAR = tooltipUnderBar(
+  READER_BAR_UNDER_ARROW_PX,
+);
+
+export const UNDER_ANDROID_TOP_APP_BAR = tooltipUnderBar(
+  TOP_APP_BAR_UNDER_ARROW_PX,
+);
+
+export const ANDROID_PHONE_BACK_PRESS =
+  "transition-shape [&:is(:active,[data-pointer-down])]:rounded-android-sm data-pointer-down:bg-pressed";
+
 export const ANDROID_TOP_APP_BAR =
   "box-content pbs-safe-top min-block-native-top-bar";
 

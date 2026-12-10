@@ -21,6 +21,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
+  import { UNDER_ANDROID_READER_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ComingSoon from "#lib/reader/ComingSoon.svelte";
@@ -96,15 +97,6 @@
   } = $props();
 
   const JUMP_ICON_SIZE = 12;
-  const BAR_UNDER_BACK_ARROW_PX = 8;
-  const GAP_UNDER_BAR_PX = 24;
-  const BACK_TOOLTIP_INSET_PX = 4;
-  const UNDER_ANDROID_PHONE_BAR = {
-    side: "bottom",
-    sideOffset: BAR_UNDER_BACK_ARROW_PX + GAP_UNDER_BAR_PX,
-    align: "start",
-    alignOffset: BACK_TOOLTIP_INSET_PX,
-  } as const;
 
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
@@ -154,7 +146,7 @@
 >
   <Tooltip
     label={backLabel}
-    {...isOnPhone && platform === "android" ? UNDER_ANDROID_PHONE_BAR : {}}
+    {...isOnPhone && platform === "android" ? UNDER_ANDROID_READER_BAR : {}}
     keys={isPointer(platform)
       ? [
           m.reader_key_esc(),
