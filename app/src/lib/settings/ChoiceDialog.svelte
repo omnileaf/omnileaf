@@ -41,6 +41,8 @@
   const DIALOG =
     "inset-none m-auto flex flex-col overflow-hidden rounded-native-dialog border-none bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
   const look = radiosLook(true);
+  const ANDROID_PHONE_TEXT_BUTTON =
+    "android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:min-block-native-button android:max-medium:native-target";
   const id = $props.id();
 </script>
 
@@ -85,7 +87,7 @@
           aria-describedby={choice.hint === undefined
             ? undefined
             : `${id}-${choice.value}-hint`}
-          class={look.row}
+          class={[look.row, "android:max-medium:ps-xl"]}
         >
           <span
             aria-hidden="true"
@@ -119,7 +121,10 @@
       <Button
         type="button"
         look="confirm-cancel"
-        class="bg-transparent px-md text-native-on-button-plain shadow-none hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
+        class={[
+          "bg-transparent px-md text-native-on-button-plain shadow-none hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed",
+          ANDROID_PHONE_TEXT_BUTTON,
+        ]}
         onclick={onClose}
       >
         {m.library_cancel()}

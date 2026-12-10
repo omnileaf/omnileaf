@@ -13,6 +13,8 @@ const CATEGORIES = [
 ] as LibraryCategory[];
 const DRAG_STEPS = 8;
 const INSIDE_THE_ROW = 2;
+const CHOICE_RADIO_INSET = 16;
+const CHOICE_CANCEL_HEIGHT = 52;
 
 test.use({
   backend: {
@@ -143,6 +145,24 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     await expect(
       page.getByRole("button", { name: /^The library opens on/ }),
     ).toContainText("Manga");
+  });
+
+  test("keeps the choices' radios 16px in and Cancel in its own type, apart from Android's", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: /^The library opens on/ }).click();
+    const choices = page.getByRole("dialog", { name: "The library opens on" });
+    await expect(choices).toBeVisible();
+    const dialog = await boxOf(choices);
+    const marks = await choices.locator("[data-radio-mark]").all();
+    const cancel = choices.getByRole("button", { name: "Cancel" });
+
+    for (const mark of marks) {
+      expect((await boxOf(mark)).x - dialog.x).toBe(CHOICE_RADIO_INSET);
+    }
+    await expect(cancel).toHaveCSS("font-size", "16px");
+    await expect(cancel).toHaveCSS("font-weight", "600");
+    expect((await boxOf(cancel)).height).toBe(CHOICE_CANCEL_HEIGHT);
   });
 
   test("sets a tab's name in 17px row type, its detail in 15px, and Hidden as a plain word", async ({
