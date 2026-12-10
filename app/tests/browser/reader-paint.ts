@@ -132,6 +132,12 @@ export async function recordBarePages(page: Page): Promise<void> {
             pageBox.getBoundingClientRect(),
           ),
       );
+    const isLoadingSaid = (image: HTMLImageElement): boolean =>
+      [...document.querySelectorAll("main [role=status] p")].some(
+        (words) =>
+          isVisible(words) &&
+          words.textContent.trim() === `Loading ${image.alt.toLowerCase()}`,
+      );
     const isDrawn = (image: HTMLImageElement): boolean =>
       isVisible(image) &&
       image.complete &&
@@ -164,7 +170,11 @@ export async function recordBarePages(page: Page): Promise<void> {
             return (
               pageBox === null ||
               !isVisible(pageBox) ||
-              !(hasPageColourUnder(pageBox) || isDrawn(image))
+              !(
+                hasPageColourUnder(pageBox) ||
+                isDrawn(image) ||
+                isLoadingSaid(image)
+              )
             );
           })
           .map((image) => image.alt);

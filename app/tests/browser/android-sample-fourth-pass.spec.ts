@@ -330,9 +330,9 @@ test.describe(
         await page.goto(`/read/${VOLUME_THREE}`);
         await expect(page.getByText("Loading page 14")).toBeVisible();
 
-        expect(await colourUnder(page, ABOVE_THE_WORDS)).toBe(
-          await readerGround(page),
-        );
+        await expect
+          .poll(() => colourUnder(page, ABOVE_THE_WORDS))
+          .toBe(await readerGround(page));
       });
     });
 

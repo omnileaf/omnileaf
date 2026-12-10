@@ -57,6 +57,7 @@
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
   const RESTING_ZOOM = 1;
   const LONGEST_DECODE_WAIT_MS = 250;
+  const SLOW_PAGE_ON_GROUND_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
@@ -136,6 +137,7 @@
   let spaceWidth = $state(0);
   let spaceHeight = $state(0);
   let isSlow = $state(untrack(() => showsLoadingAtOnce));
+  let isSlowPageOnGround = $state(false);
   let startingPlace = untrack(() => startAt);
 
   const shownSpread = $derived(spreadAt(spreads, shown));
@@ -340,7 +342,7 @@
   function sitsOnPageCell(index: number): boolean {
     const isProblemSaid =
       failed.has(index) ||
-      (isSlowSaid && spread.includes(index) && !isReady(index));
+      (isSlowPageOnGround && spread.includes(index) && !isReady(index));
     return !(saysProblemsOnGround && isProblemSaid);
   }
 
@@ -716,6 +718,19 @@
     if (isShownReady) {
       untrack(onShownReady);
     }
+  });
+
+  $effect(() => {
+    isSlowPageOnGround = false;
+    if (!saysProblemsOnGround || !isSlowSaid || loadingInSpread === undefined) {
+      return;
+    }
+    const waiting = setTimeout(() => {
+      isSlowPageOnGround = true;
+    }, SLOW_PAGE_ON_GROUND_MS);
+    return () => {
+      clearTimeout(waiting);
+    };
   });
 
   $effect(() => {
