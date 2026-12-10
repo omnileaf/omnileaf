@@ -98,7 +98,7 @@
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
   function outlinedFieldClass(isWide: boolean): string {
-    return isWide ? "" : "mx-lg";
+    return isWide ? "" : "ms-lg me-xl";
   }
 
   function outlinedLabelClass(isWide: boolean): string {
@@ -409,7 +409,7 @@
             <ul
               class={[
                 "flex flex-wrap gap-sm",
-                android.isOn && view !== "wide" && "px-lg",
+                android.isOn && view !== "wide" && "ps-lg pe-xl",
               ]}
             >
               {#each draft.tagsShown as { tag, holding } (tag)}
@@ -465,7 +465,7 @@
             {@const isAndroidSheet = android.isOn && view !== "wide"}
             <div
               class={isAndroidSheet
-                ? "flex flex-col gap-sm px-lg"
+                ? "flex flex-col gap-sm ps-lg pe-xl"
                 : "flex flex-wrap items-center gap-sm"}
             >
               <span

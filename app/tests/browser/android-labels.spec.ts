@@ -247,7 +247,7 @@ test.describe(
       );
     });
 
-    test("draws the New category and Add a tag fields as 56px outlined boxes with a 4px corner, 16px in from the edge", async ({
+    test("draws the New category and Add a tag fields as 56px outlined boxes with a 4px corner, 16px in from the start and 24px from the end", async ({
       page,
     }) => {
       const sheet = await openLabels(page);
@@ -263,6 +263,10 @@ test.describe(
 
         expect(box.height).toBeCloseTo(56, 0);
         expect(box.x - sheetBox.x).toBeCloseTo(16, 0);
+        expect(sheetBox.x + sheetBox.width - (box.x + box.width)).toBeCloseTo(
+          24,
+          0,
+        );
         await expect(group).toHaveCSS("border-top-left-radius", "4px");
         await expect(group).toHaveCSS(
           "border-top-color",
