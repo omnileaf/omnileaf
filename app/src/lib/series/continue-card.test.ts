@@ -13,7 +13,7 @@ import {
 
 function seriesOf(
   volumesRead: VolumesRead | null,
-  missingVolumes: readonly NumberRange[] = [],
+  missingVolumes: NumberRange[] = [],
 ) {
   return {
     upNext: null,
