@@ -48,6 +48,7 @@
     rowNotice,
     listNotice,
     isFoundEmpty,
+    unavailableLine,
     status,
     usesStandIns,
     hint,
@@ -65,6 +66,7 @@
     rowNotice?: Snippet<[LibraryFolder]> | undefined;
     listNotice?: Snippet<[readonly LibraryFolder[]]> | undefined;
     isFoundEmpty?: (folder: LibraryFolder) => boolean;
+    unavailableLine?: string | undefined;
     status?: Snippet;
     usesStandIns: boolean;
     hint?: Snippet | undefined;
@@ -239,6 +241,7 @@
     folder={shown}
     isOwnCard={!isInCard}
     isFoundEmpty={foundEmpty}
+    {unavailableLine}
     detail={rowDetail}
   >
     {#snippet location()}

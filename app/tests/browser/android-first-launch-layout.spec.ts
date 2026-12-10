@@ -537,6 +537,30 @@ test.describe(
       );
     });
 
+    test("writes a folder that couldn't be read as its path, then says so on its own line", async ({
+      page,
+    }) => {
+      folders = [HOME, COMICS, { ...MANGA, isAvailable: false }];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const manga = page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem")
+        .filter({ hasText: "Manga" });
+      const path = manga.getByText("SD card › Manga", { exact: true });
+      const said = manga.getByText("Couldn’t be read", { exact: true });
+      const danger = await tokenColour(page, "--color-danger");
+
+      await expect(manga).not.toContainText("Not available");
+      await expect(said).toHaveCSS("color", danger);
+      expect((await boxOf(said)).y).toBeGreaterThanOrEqual(
+        (await boxOf(path)).y + (await boxOf(path)).height,
+      );
+    });
+
     test("names each choice in a 14px medium label over a 12px hint", async ({
       page,
     }) => {

@@ -1416,6 +1416,7 @@
   "first_launch_ready_empty_body": "Add folders from the empty library or Settings › Library.",
   "first_launch_ready_unreadable_title": "{name} couldn’t be read",
   "first_launch_ready_unreadable_body": "Nothing in it changed. The rest of your library is ready.",
+  "first_launch_ready_unreadable_folder": "Couldn’t be read",
   "first_launch_ready_fix_title": "How to fix it",
   "first_launch_ready_fix_android": "Pick it again in Settings › Library, so Android allows access.",
   "first_launch_ready_fix_ios": "Link it again from Files in Settings › Library.",
