@@ -17,7 +17,7 @@ import {
 const PHONE = { width: 390, height: 844 };
 const LABEL = "Loading page 1";
 const TEXT_CONTRAST = 4.5;
-const SPINNER_CONTRAST = 3;
+const INDICATOR_CONTRAST = 3;
 const GROUND_CLASSES = {
   black: "bg-reader-black",
   grey: "bg-reader-grey",
@@ -64,17 +64,19 @@ for (const background of READER_BACKGROUNDS) {
         );
 
         const label = screen.getByText(LABEL).element();
-        const spinner = screen.container.querySelector("[data-slot=spinner]");
-        if (spinner === null) {
-          throw new Error("the loading book drew no spinner");
+        const indicator = screen.container.querySelector(
+          "[data-slot=loading-indicator]",
+        );
+        if (indicator === null) {
+          throw new Error("the loading book drew no loading indicator");
         }
 
         expect(
           contrastOverLayers(getComputedStyle(label).color, [], ground),
         ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
         expect(
-          contrastOverLayers(getComputedStyle(spinner).color, [], ground),
-        ).toBeGreaterThanOrEqual(SPINNER_CONTRAST);
+          contrastOverLayers(getComputedStyle(indicator).color, [], ground),
+        ).toBeGreaterThanOrEqual(INDICATOR_CONTRAST);
       });
     }
   }

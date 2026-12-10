@@ -19,7 +19,8 @@ const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
 const BOOK_LOADING = "[data-book-loading]";
 const PAGE_LOADING = "[data-page-loading]";
-const LOADING_SPINNER = '[data-slot="spinner"]';
+const LOADING_DRAWING =
+  '[data-slot="spinner"], [data-slot="loading-indicator"]';
 const SPINNER_DELAY_MS = 100;
 const NEXT_PAGE_WIDTH = 760;
 const NEXT_PAGE_HEIGHT = 1130;
@@ -268,7 +269,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     const spinner = page
       .getByRole("status")
       .filter({ hasText: "Loading page 1" })
-      .locator(LOADING_SPINNER);
+      .locator(LOADING_DRAWING);
     await expect(spinner).toHaveCount(0);
     await page.clock.runFor(SPINNER_DELAY_MS - 1);
     await expect(spinner).toHaveCount(0);
