@@ -29,6 +29,7 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { paneArrowKeys } from "#lib/navigation/pane-arrow-keys.ts";
+  import { rovingTabStop } from "#lib/navigation/roving-tab-stop.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -283,6 +284,7 @@
       <div
         {@attach marksActionRow}
         {@attach sheet.isMenu && paneArrowKeys}
+        {@attach sheet.isMenu && rovingTabStop}
         role={sheet.isMenu ? "menu" : undefined}
         aria-labelledby={sheet.isMenu ? headingId : undefined}
         class={sheet.list}

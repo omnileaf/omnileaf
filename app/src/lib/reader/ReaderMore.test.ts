@@ -136,8 +136,9 @@ test("leaves every Android phone More row clear at rest", async () => {
 
 test("tints and rings the keyboard-focused Android phone More row", async () => {
   await openMore("android", PHONE, vi.fn());
+  page.getByRole("menuitem").elements()[0]?.focus();
 
-  await userEvent.tab();
+  await userEvent.keyboard("{ArrowDown}");
 
   const row = focusedRow();
   await expect
@@ -243,4 +244,31 @@ test("moves through the Android phone More menu with the arrow keys", async () =
     "Back to the library",
     "Mark read",
   ]);
+});
+
+function tabStops(): string[] {
+  return page
+    .getByRole("menuitem")
+    .elements()
+    .filter((item) => item instanceof HTMLElement && item.tabIndex === 0)
+    .map((item) => item.textContent.trim());
+}
+
+test("makes the Android phone More menu one Tab stop, on its first item", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  expect(tabStops()).toEqual(["Mark read"]);
+});
+
+test("moves the Android phone More menu's Tab stop with the arrows and starts it again at the top when the sheet reopens", async () => {
+  await openMore("android", PHONE, vi.fn());
+  page.getByRole("menuitem").elements()[0]?.focus();
+
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  const moved = tabStops();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+
+  expect([moved, tabStops()]).toEqual([["Show the file"], ["Mark read"]]);
 });
