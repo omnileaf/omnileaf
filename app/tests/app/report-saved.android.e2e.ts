@@ -52,10 +52,13 @@ describeOnEmulator("a saved problem report", (appSession) => {
     await clickWhenShown(appSession(), SAVE_AS_A_FILE);
     await clickWhenShown(appSession(), SHOW_THE_FOLDER);
 
-    await expect
-      .poll(focusedWindow, { timeout: ELEMENT_TIMEOUT_MS })
-      .toContain(` ${downloads}/`);
-    await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
+    try {
+      await expect
+        .poll(focusedWindow, { timeout: ELEMENT_TIMEOUT_MS })
+        .toContain(` ${downloads}/`);
+    } finally {
+      await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
+    }
     expect(await shownPage(appSession(), "Report a problem")).toBe(
       "Report a problem",
     );
