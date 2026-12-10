@@ -15,7 +15,7 @@
   import { PROBLEM_REPORT } from "#lib/problem-report/problem-report.ts";
   import { localDayOf } from "#lib/history/local-date.ts";
   import { appleDeviceOf } from "#lib/library/folder-location.ts";
-  import { showFileLabel } from "#lib/page/show-file.ts";
+  import { showFileLabel, showFolderLabel } from "#lib/page/show-file.ts";
   import {
     ReportSharing,
     type Shared,
@@ -80,7 +80,10 @@
         appleDevice: appleDeviceOf(navigator.userAgent),
         isAndroidPhone: phone.isOn,
         showFolder: {
-          label: showFileLabel(platform),
+          label:
+            platform === "android"
+              ? showFolderLabel(platform)
+              : showFileLabel(platform),
           run: () => {
             void showSaved();
           },
