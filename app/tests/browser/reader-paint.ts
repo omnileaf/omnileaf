@@ -238,3 +238,19 @@ export async function stopRecordingSpinners(page: Page): Promise<number> {
     return window.omnileafSpinnerFrames ?? 0;
   });
 }
+
+export async function colourUnder(
+  page: Page,
+  shareDown: number,
+): Promise<string> {
+  return page.evaluate((share) => {
+    const isClear = (colour: string): boolean =>
+      /(,|\/)\s*0\)$|^transparent$/u.test(colour);
+    return (
+      document
+        .elementsFromPoint(window.innerWidth / 2, window.innerHeight * share)
+        .map((element) => getComputedStyle(element).backgroundColor)
+        .find((colour) => !isClear(colour)) ?? "none"
+    );
+  }, shareDown);
+}

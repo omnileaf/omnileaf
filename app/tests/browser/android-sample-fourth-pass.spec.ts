@@ -12,6 +12,7 @@ import {
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { colourUnder } from "./reader-paint.ts";
 import { serveSampleArt } from "./screens.ts";
 
 let told: Page | undefined;
@@ -27,19 +28,6 @@ function sampleAsking(asked: Readonly<Record<string, string>>) {
       },
     },
   );
-}
-
-async function colourUnder(page: Page, shareDown: number): Promise<string> {
-  return page.evaluate((share) => {
-    const isClear = (colour: string): boolean =>
-      /(,|\/)\s*0\)$|^transparent$/u.test(colour);
-    return (
-      document
-        .elementsFromPoint(window.innerWidth / 2, window.innerHeight * share)
-        .map((element) => getComputedStyle(element).backgroundColor)
-        .find((colour) => !isClear(colour)) ?? "none"
-    );
-  }, shareDown);
 }
 
 async function readerGround(page: Page): Promise<string> {

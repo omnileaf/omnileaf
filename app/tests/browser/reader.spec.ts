@@ -17,6 +17,7 @@ import {
   onPlatform,
   settle,
   test,
+  tokenColour,
   viewportOf,
 } from "./fixtures.ts";
 import {
@@ -37,9 +38,11 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { colourUnder } from "./reader-paint.ts";
 
 const SWIPE_PX = 120;
 const DRAG_INSET_PX = 4;
+const ABOVE_THE_WORDS = 0.25;
 const ANDROID_TOUCH_TARGET_PX = 48;
 const FADE_MS = "0.15s";
 const NO_TIME = "0s";
@@ -825,6 +828,21 @@ test("says so when a page can't be shown, and that the rest of the book still op
       `Page 1 may be damaged. The rest of ${BOOK_TITLE} still opens.`,
     ),
   ).toBeVisible();
+});
+
+test("keeps a page that can't be shown on its page cell off an Android phone", async ({
+  page,
+  platform,
+}) => {
+  test.skip(platform === "android", "an Android phone leaves it on the ground");
+  await page.unrouteAll();
+  await page.route(fakeProtocolRoute("omni"), (route) => route.abort());
+  await openBook(page);
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+
+  expect(await colourUnder(page, ABOVE_THE_WORDS)).toBe(
+    await tokenColour(page, "--reader-page"),
+  );
 });
 
 test("turns on from a page that can't be shown with Next page", async ({
