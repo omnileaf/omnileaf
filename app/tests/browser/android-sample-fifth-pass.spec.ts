@@ -39,6 +39,7 @@ async function holdBothClocksAt(page: Page, at: Date): Promise<void> {
   await page.clock.setFixedTime(at);
 }
 
+const FIVE_SECONDS_MS = 5000;
 const LINK_STEP = 2;
 const READY_STEP = 4;
 const VOLUME_THREE = sampleBookId(4, 3);
@@ -118,7 +119,7 @@ test.describe(
 
         await expect(
           rows.filter({ hasText: "Internal storage › Comics" }),
-        ).toContainText("180 series");
+        ).toContainText("180 series · 214 books");
         await expect(
           rows.filter({ hasText: "Internal storage › Old comics" }),
         ).toBeVisible();
@@ -323,10 +324,11 @@ test.describe(
       });
 
       test("keeps the loading indicator on page 15", async ({ page }) => {
+        await page.clock.install();
         await page.goto(`/read/${VOLUME_THREE}`);
 
         await expect(page.getByText("Loading page 15")).toBeVisible();
-        await page.waitForTimeout(300);
+        await page.clock.runFor(FIVE_SECONDS_MS);
         await expect(page.getByText("Loading page 15")).toBeVisible();
       });
     });
