@@ -38,6 +38,7 @@ import {
   firstMotionAt,
   letDecodesRunLate,
   moveSourcesMidDecode,
+  contrastUnder,
   recordBarePages,
   recordFirstMotion,
   recordSpinners,
@@ -2308,3 +2309,274 @@ test("names the series under Apply to only while This series is chosen", async (
   await expect(applyTo).toHaveAccessibleDescription("");
   await expect(settings.getByText(/^Changes here apply/)).toHaveCount(0);
 });
+
+const SLOW_PAGE_ON_GROUND_MS = 250;
+const BACKGROUNDS = ["black", "grey", "white"] as const;
+const TEXT_CONTRAST = 4.5;
+const SPINNER_CONTRAST = 3;
+
+function pageBox(page: Page, number: number): Locator {
+  return anyPage(page, number).locator("..");
+}
+
+function isOnGround(page: Page, number: number): Promise<boolean> {
+  return pageBox(page, number).evaluate(
+    (box) =>
+      box.hasAttribute("data-on-ground") &&
+      /(,|\/)\s*0\)$|^transparent$/u.test(
+        getComputedStyle(box).backgroundColor,
+      ),
+  );
+}
+
+function hasPageCell(page: Page, number: number): Promise<boolean> {
+  return pageBox(page, number).evaluate(
+    (box) =>
+      !box.hasAttribute("data-on-ground") &&
+      !/(,|\/)\s*0\)$|^transparent$/u.test(
+        getComputedStyle(box).backgroundColor,
+      ),
+  );
+}
+
+function pagesWithoutCell(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLImageElement>('main img[alt^="Page "]')]
+      .filter((image) => {
+        const box = image.parentElement;
+        return (
+          box !== null &&
+          (box.hasAttribute("data-on-ground") ||
+            /(,|\/)\s*0\)$|^transparent$/u.test(
+              getComputedStyle(box).backgroundColor,
+            ))
+        );
+      })
+      .map((image) => image.alt),
+  );
+}
+
+function held(): {
+  readonly arrives: Promise<void>;
+  readonly arrive: () => void;
+} {
+  let arrive = (): void => undefined;
+  const arrives = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  return { arrives, arrive };
+}
+
+async function turnOntoSaidSlowPage(page: Page, key: string): Promise<void> {
+  await page.keyboard.press(key);
+  await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
+  await expect(loadingSaid(page)).toHaveCount(1);
+}
+
+test.describe(
+  "a slow or failed page on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "an Android phone's page problems");
+    });
+
+    test("keeps a slow page's cell until it has said it is loading for 250 ms, then leaves it on the ground", async ({
+      page,
+    }) => {
+      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
+      expect(await hasPageCell(page, 15)).toBe(true);
+      await page.clock.runFor(1);
+
+      expect(await isOnGround(page, 15)).toBe(true);
+    });
+
+    for (const background of BACKGROUNDS) {
+      test(`keeps a slow page's words and spinner readable on the ${background} background before and after it leaves the cell`, async ({
+        page,
+      }) => {
+        await openBookWith(
+          page,
+          { background },
+          { pageArrives: neverFrom(15) },
+        );
+        await pauseTheClock(page);
+        await turnOntoSaidSlowPage(page, "ArrowRight");
+        const words = loadingSaid(page);
+        const spinner = page
+          .getByRole("main")
+          .locator("[data-slot=spinner]")
+          .filter({ visible: true });
+
+        const onTheCell = [
+          await contrastUnder(words),
+          await contrastUnder(spinner),
+        ];
+        await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+        expect(await isOnGround(page, 15)).toBe(true);
+        const onTheGround = [
+          await contrastUnder(words),
+          await contrastUnder(spinner),
+        ];
+
+        for (const [text, mark] of [onTheCell, onTheGround]) {
+          expect(text).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+          expect(mark).toBeGreaterThanOrEqual(SPINNER_CONTRAST);
+        }
+      });
+    }
+
+    test("never takes the cell from a slow page that arrives before its moment", async ({
+      page,
+    }) => {
+      const fifteen = held();
+      await openBookWith(
+        page,
+        {},
+        {
+          pageArrives: (index) =>
+            index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
+        },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
+
+      fifteen.arrive();
+      await expectDecoded(page, 15);
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+
+      expect(await hasPageCell(page, 15)).toBe(true);
+    });
+
+    test("forgets a slow page's moment once the reader turns on from it", async ({
+      page,
+    }) => {
+      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
+
+      await page.keyboard.press("ArrowRight");
+      await expectOnPage(page, 16);
+      await page.clock.runFor(100);
+
+      expect(await hasPageCell(page, 15)).toBe(true);
+    });
+
+    test("leaves no page without its cell through four quick turns back", async ({
+      page,
+    }) => {
+      await openBookWith(
+        page,
+        {},
+        {
+          pageArrives: (index) =>
+            index + 1 < 14
+              ? new Promise<void>(() => undefined)
+              : Promise.resolve(),
+        },
+      );
+      await pauseTheClock(page);
+      const cellless: string[] = [];
+
+      for (let turn = 1; turn <= 4; turn += 1) {
+        await page.keyboard.press("ArrowLeft");
+        await expectOnPage(page, 14 - turn);
+        await page.clock.runFor(QUICK_TURN_GAP_MS);
+        cellless.push(...(await pagesWithoutCell(page)));
+      }
+      while ((await loadingSaid(page).count()) === 0) {
+        await page.clock.runFor(1);
+      }
+      cellless.push(...(await pagesWithoutCell(page)));
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
+      cellless.push(...(await pagesWithoutCell(page)));
+
+      expect(cellless).toEqual([]);
+    });
+
+    test("keeps the second page of a pair on the ground when the first arrives late", async ({
+      page,
+    }) => {
+      const sixteen = held();
+      await openBookWith(
+        page,
+        { layout: "two" },
+        {
+          pageArrives: (index) =>
+            index + 1 === 16
+              ? sixteen.arrives
+              : index + 1 > 16
+                ? new Promise<void>(() => undefined)
+                : Promise.resolve(),
+        },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+      expect(await isOnGround(page, 17)).toBe(true);
+
+      sixteen.arrive();
+      await expectDecoded(page, 16);
+      const once = await isOnGround(page, 17);
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+
+      expect([once, await isOnGround(page, 17)]).toEqual([true, true]);
+    });
+
+    test("keeps a failed page on the ground while Try again asks for it again", async ({
+      page,
+    }) => {
+      let asks = 0;
+      await openBookWith(
+        page,
+        {},
+        {
+          pageArrives: neverFrom(15),
+          pageFails: (index) => {
+            if (index + 1 !== 15) {
+              return false;
+            }
+            asks += 1;
+            return asks <= 2;
+          },
+        },
+      );
+      await page.keyboard.press("ArrowRight");
+      await expect(
+        page.getByText("This page couldn’t be shown."),
+      ).toBeVisible();
+      expect(await isOnGround(page, 15)).toBe(true);
+
+      await page
+        .getByRole("region", { name: "This page couldn’t be shown." })
+        .getByRole("button", { name: "Try again" })
+        .click();
+
+      await expect(page.getByText("This page couldn’t be shown.")).toHaveCount(
+        0,
+      );
+      expect(await isOnGround(page, 15)).toBe(true);
+    });
+
+    test("lets a page on the ground slide away as it stood", async ({
+      page,
+    }) => {
+      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
+      expect(await isOnGround(page, 15)).toBe(true);
+
+      await page.keyboard.press("ArrowLeft");
+      await expectOnPage(page, 14);
+
+      expect(await isOnGround(page, 15)).toBe(true);
+    });
+  },
+);

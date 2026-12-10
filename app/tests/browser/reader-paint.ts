@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 declare global {
   interface Window {
@@ -132,12 +132,6 @@ export async function recordBarePages(page: Page): Promise<void> {
             pageBox.getBoundingClientRect(),
           ),
       );
-    const isLoadingSaid = (image: HTMLImageElement): boolean =>
-      [...document.querySelectorAll("main [role=status] p")].some(
-        (words) =>
-          isVisible(words) &&
-          words.textContent.trim() === `Loading ${image.alt.toLowerCase()}`,
-      );
     const isDrawn = (image: HTMLImageElement): boolean =>
       isVisible(image) &&
       image.complete &&
@@ -173,7 +167,7 @@ export async function recordBarePages(page: Page): Promise<void> {
               !(
                 hasPageColourUnder(pageBox) ||
                 isDrawn(image) ||
-                isLoadingSaid(image)
+                pageBox.hasAttribute("data-on-ground")
               )
             );
           })
@@ -263,4 +257,48 @@ export async function colourUnder(
         .find((colour) => !isClear(colour)) ?? "none"
     );
   }, shareDown);
+}
+
+export async function contrastUnder(element: Locator): Promise<number> {
+  return element.evaluate((ink) => {
+    const isClear = (colour: string): boolean =>
+      /(,|\/)\s*0\)$|^transparent$/u.test(colour);
+    const box = ink.getBoundingClientRect();
+    const ground =
+      document
+        .elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        .map((element) => getComputedStyle(element).backgroundColor)
+        .find((colour) => !isClear(colour)) ?? "white";
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) {
+      throw new Error("the page has no 2D canvas");
+    }
+    const luminance = (colours: readonly string[]): number => {
+      context.clearRect(0, 0, 1, 1);
+      for (const colour of colours) {
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const [red = 0, green = 0, blue = 0] = context.getImageData(
+        0,
+        0,
+        1,
+        1,
+      ).data;
+      const linear = (channel: number): number => {
+        const share = channel / 255;
+        return share <= 0.04045
+          ? share / 12.92
+          : ((share + 0.055) / 1.055) ** 2.4;
+      };
+      return (
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+      );
+    };
+    const light = [
+      luminance([ground, getComputedStyle(ink).color]),
+      luminance([ground]),
+    ];
+    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
+  });
 }

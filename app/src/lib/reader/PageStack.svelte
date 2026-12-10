@@ -130,6 +130,8 @@
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const groundedPages = new SvelteSet<number>();
+  const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
   const croppedSizes = new SvelteMap<string, Size>();
   const asked = new AskedImages(pageLoads);
@@ -137,7 +139,6 @@
   let spaceWidth = $state(0);
   let spaceHeight = $state(0);
   let isSlow = $state(untrack(() => showsLoadingAtOnce));
-  let isSlowPageOnGround = $state(false);
   let startingPlace = untrack(() => startAt);
 
   const shownSpread = $derived(spreadAt(spreads, shown));
@@ -263,6 +264,14 @@
   const saysProblemsOnGround = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );
+  const pagesSaidSlow = $derived(
+    saysProblemsOnGround && isSlowSaid
+      ? spread.filter((index) => !isReady(index))
+      : [],
+  );
+  const problemPage = $derived(
+    failedInSpread ?? (isSlowSaid ? loadingInSpread : undefined),
+  );
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
@@ -339,11 +348,10 @@
     return isBlank || decodedInView.has(index);
   }
 
-  function sitsOnPageCell(index: number): boolean {
-    const isProblemSaid =
-      failed.has(index) ||
-      (isSlowPageOnGround && spread.includes(index) && !isReady(index));
-    return !(saysProblemsOnGround && isProblemSaid);
+  function isLeftOnGround(index: number): boolean {
+    return (
+      saysProblemsOnGround && (failed.has(index) || groundedPages.has(index))
+    );
   }
 
   function isLoadingSaidAtRest(index: number): boolean {
@@ -574,6 +582,7 @@
         decoded.delete(index);
         failed.delete(index);
         retries.delete(index);
+        groundedPages.delete(index);
       });
     };
   }
@@ -592,6 +601,9 @@
   }
 
   function tryAgain(index: number): void {
+    if (failed.has(index)) {
+      groundedPages.add(index);
+    }
     failed.delete(index);
     asked.askAgain(index);
     retries.set(index, (retries.get(index) ?? 0) + 1);
@@ -659,6 +671,7 @@
     }
     decoded.add(index);
     failed.delete(index);
+    groundedPages.delete(index);
     if (imagesInView.has(image)) {
       decodedInView.add(index);
     }
@@ -721,16 +734,32 @@
   });
 
   $effect(() => {
-    isSlowPageOnGround = false;
-    if (!saysProblemsOnGround || !isSlowSaid || loadingInSpread === undefined) {
-      return;
+    const waiting = new Set(pagesSaidSlow);
+    untrack(() => {
+      for (const [index, timer] of groundTimers) {
+        if (!waiting.has(index)) {
+          clearTimeout(timer);
+          groundTimers.delete(index);
+        }
+      }
+      for (const index of waiting) {
+        if (!groundTimers.has(index) && !groundedPages.has(index)) {
+          groundTimers.set(
+            index,
+            setTimeout(() => {
+              groundTimers.delete(index);
+              groundedPages.add(index);
+            }, SLOW_PAGE_ON_GROUND_MS),
+          );
+        }
+      }
+    });
+  });
+
+  onDestroy(() => {
+    for (const timer of groundTimers.values()) {
+      clearTimeout(timer);
     }
-    const waiting = setTimeout(() => {
-      isSlowPageOnGround = true;
-    }, SLOW_PAGE_ON_GROUND_MS);
-    return () => {
-      clearTimeout(waiting);
-    };
   });
 
   $effect(() => {
@@ -797,8 +826,9 @@
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
-                sitsOnPageCell(index) && "bg-reader-page",
+                !isLeftOnGround(index) && "bg-reader-page",
               ]}
+              data-on-ground={isLeftOnGround(index) ? "" : undefined}
               style:--page-inline="{size.width}px"
               style:--page-block="{size.height}px"
             >
@@ -823,7 +853,7 @@
                     aria-hidden="true"
                     class={[
                       "absolute inset-none",
-                      sitsOnPageCell(index) && "bg-reader-page",
+                      !isLeftOnGround(index) && "bg-reader-page",
                     ]}
                   >
                     {#if !isLoadingSaidAtRest(index)}
@@ -884,7 +914,9 @@
       <PageProblem
         failedPage={failedInSpread}
         slowPage={isSlowSaid ? loadingInSpread : undefined}
-        surface={saysProblemsOnGround ? background : "pageCell"}
+        surface={problemPage !== undefined && isLeftOnGround(problemPage)
+          ? background
+          : "pageCell"}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
