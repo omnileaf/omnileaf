@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 
 use omnileaf_db::{
     catalog::{
-        AgeRating, BookDetails, BookFile, NewRoot, NewSeries, RootId, RootKind, RootLocator,
-        ScannedBook, SeriesFolder, SeriesNaming, Sourced, ValueSource, add_root,
-        record_scanned_books, series_overview,
+        AgeRating, BookDetails, BookFile, Inclusion, NewRoot, NewSeries, RootId, RootKind,
+        RootLocator, ScannedBook, SeriesFilter, SeriesFolder, SeriesNaming, Sourced, ValueSource,
+        add_root, record_scanned_books, series_count, series_overview,
     },
     store::{SeriesEdits, Store},
 };
@@ -356,4 +356,63 @@ async fn shows_the_titles_again_when_the_projections_are_rebuilt() {
 
     assert_eq!(kept, "Renamed Lantern");
     assert_eq!(titles(&store).await.0, SERIES);
+}
+
+fn rated(rating: Option<AgeRating>) -> BookDetails {
+    BookDetails {
+        age_rating: rating,
+        ..BookDetails::default()
+    }
+}
+
+fn local_book(root: RootId, series: &str, volume: u32, rating: Option<AgeRating>) -> ScannedBook {
+    book(
+        root,
+        NewSeries::local(series, ADDED_AT_MS).unwrap(),
+        volume,
+        rated(rating),
+    )
+}
+
+async fn adult_filter_counts(store: &Store) -> [u32; 4] {
+    let filters = [
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+    ];
+    store
+        .database()
+        .read(move |connection| {
+            let mut counts = [0; 4];
+            for (count, filter) in counts.iter_mut().zip(&filters) {
+                *count = series_count(connection, filter)?;
+            }
+            Ok(counts)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn counts_mixed_missing_and_hand_marked_ratings_as_18_plus_as_the_filter_says() {
+    let (store, _folder, root) = library("edit-adult-filter-count").await;
+    record(
+        &store,
+        vec![
+            local_book(root, "Mixed Ratings", 1, Some(AgeRating::Teen)),
+            local_book(root, "Mixed Ratings", 2, Some(AgeRating::R18)),
+            local_book(root, "No Rating", 3, None),
+            local_book(root, "All Ages", 4, Some(AgeRating::Everyone)),
+            local_book(root, "Marked By Hand", 5, None),
+            local_book(root, "Marked And Rated", 6, Some(AgeRating::AdultsOnly18)),
+        ],
+    )
+    .await;
+    for series in ["Marked By Hand", "Marked And Rated"] {
+        let id = NewSeries::local(series, ADDED_AT_MS).unwrap().id();
+        edit(&store, id, marked()).await;
+    }
+
+    assert_eq!(adult_filter_counts(&store).await, [3, 2, 2, 3]);
 }
