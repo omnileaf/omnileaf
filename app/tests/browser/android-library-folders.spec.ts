@@ -262,7 +262,7 @@ test.describe(
         (button as HTMLButtonElement).click();
         await new Promise(requestAnimationFrame);
         const undo = [...document.querySelectorAll("button")].find(
-          (each) => each.textContent?.trim() === "Undo",
+          (each) => each.textContent.trim() === "Undo",
         );
         if (undo === undefined) {
           return { isShown: false, isUnderTap: false };
