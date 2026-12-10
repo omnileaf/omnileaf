@@ -5,7 +5,7 @@
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
-  import { gapInsideSafeArea } from "#lib/page/safe-area.ts";
+  import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
@@ -56,9 +56,13 @@
   const longPress = new LongPress();
   let open = $state(false);
   let isPointerDown = $state(false);
-  const screenEdgeGap = $derived(
-    open ? gapInsideSafeArea(SCREEN_EDGE_GAP_PX) : SCREEN_EDGE_GAP_PX,
-  );
+  let screenEdgeGap = $state<ScreenEdges | number>(SCREEN_EDGE_GAP_PX);
+
+  $effect.pre(() => {
+    if (open) {
+      screenEdgeGap = gapInsideSafeArea(SCREEN_EDGE_GAP_PX);
+    }
+  });
 
   function press(event: PointerEvent): void {
     isPointerDown = true;

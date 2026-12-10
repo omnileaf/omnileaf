@@ -16,6 +16,13 @@ async function hoverActionInsetBy(
   inset: Inset,
   size: number,
 ): Promise<DOMRect> {
+  return (await hoverTooltipInsetBy(inset, size)).getBoundingClientRect();
+}
+
+async function hoverTooltipInsetBy(
+  inset: Inset,
+  size: number,
+): Promise<HTMLElement> {
   document.documentElement.style.setProperty(inset, `${String(size)}px`);
   document.body.style.paddingTop = `${String(UNDER_THE_STATUS_BAR)}px`;
   document.body.style.paddingLeft = `${String(SIDE_INSET)}px`;
@@ -37,7 +44,11 @@ async function hoverActionInsetBy(
   await expect
     .poll(() => getComputedStyle(tooltip).opacity, { timeout: 2000 })
     .toBe("1");
-  return tooltip.getBoundingClientRect();
+  return tooltip;
+}
+
+function nextFrame(): Promise<number> {
+  return new Promise(requestAnimationFrame);
 }
 
 afterEach(() => {
@@ -58,4 +69,23 @@ test("keeps a tooltip clear of a side inset", async () => {
   const tooltip = await hoverActionInsetBy("--system-inset-left", SIDE_INSET);
 
   expect(tooltip.left).toBeGreaterThanOrEqual(SIDE_INSET);
+});
+
+test("keeps a tooltip clear of the status bar while it fades out", async () => {
+  const tooltip = await hoverTooltipInsetBy("--system-inset-top", STATUS_BAR);
+  const shown = tooltip.getBoundingClientRect().top;
+
+  await userEvent.unhover(
+    page.getByRole("button", { name: "Rescan Sample Comics" }),
+  );
+  await expect.poll(() => tooltip.dataset.state).toBe("closed");
+  for (const animation of document.getAnimations()) {
+    animation.pause();
+  }
+  window.dispatchEvent(new Event("resize"));
+  await nextFrame();
+  await nextFrame();
+
+  expect(tooltip.isConnected).toBe(true);
+  expect(tooltip.getBoundingClientRect().top).toBe(shown);
 });
