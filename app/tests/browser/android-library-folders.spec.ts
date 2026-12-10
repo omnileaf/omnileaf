@@ -16,6 +16,7 @@ import {
   sidewaysOverflow,
   test,
   tokenColour,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
@@ -95,6 +96,7 @@ const ROW_INSET = 12;
 const GROUP_GAP = 8;
 const COUNTING_SPINNER = 16;
 const SPINNER_TO_WORDS = 8;
+const LARGEST_TEXT = 2;
 
 test.use({ backend: FOLDERS_BACKEND });
 
@@ -838,6 +840,32 @@ test.describe(
         ]);
         expect(spinner.x).toBe(name.x);
         expect(words - (spinner.x + spinner.width)).toBe(SPINNER_TO_WORDS);
+      });
+
+      test("keeps the spinner beside the first line when the count and path wrap", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto("/settings/library");
+        await zoomTextLikeAndroid(page, LARGEST_TEXT);
+        const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
+        const line = row.getByText("Counting… 38 so far · SD card › Manga", {
+          exact: true,
+        });
+        await expect(line).toBeVisible();
+
+        const { top, height, lineHeight } = await line.evaluate((element) => ({
+          top: element.getBoundingClientRect().top,
+          height: element.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+        }));
+        const spinner = await boxOf(row.locator('[data-slot="spinner"]'));
+
+        expect(height).toBeGreaterThan(lineHeight);
+        expect(spinner.y + spinner.height / 2).toBeCloseTo(
+          top + lineHeight / 2,
+          0,
+        );
       });
     });
 
