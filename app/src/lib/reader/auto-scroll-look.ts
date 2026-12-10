@@ -51,7 +51,7 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
   leadsWithToggle: true,
   toggle: cn(
     variantClasses("primary", "regular", true, "android"),
-    "block-native-target inline-native-target",
+    "rounded-full block-native-target inline-native-target",
   ),
   readout: "relative flex min-inline-none flex-1 flex-col",
   readoutButton:

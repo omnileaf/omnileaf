@@ -254,3 +254,21 @@ test.each([
     ).toEqual(["400", ...hints.map(() => "400")]);
   },
 );
+
+function toggleBox(): HTMLElement {
+  return page
+    .getByRole("button", { name: "Pause", exact: true })
+    .element() as HTMLElement;
+}
+
+test("draws Android's Pause button as a 48px circle", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
+  const toggle = toggleBox();
+  const box = toggle.getBoundingClientRect();
+  const drawnRadius = Math.min(
+    Number.parseFloat(getComputedStyle(toggle).borderRadius),
+    box.height / 2,
+  );
+
+  expect([box.width, box.height, drawnRadius]).toEqual([48, 48, 24]);
+});
