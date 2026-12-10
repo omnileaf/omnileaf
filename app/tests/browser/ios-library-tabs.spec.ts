@@ -154,8 +154,11 @@ test.describe("Library tabs on an iPhone", { tag: "@native" }, () => {
     const choices = page.getByRole("dialog", { name: "The library opens on" });
     await expect(choices).toBeVisible();
     const dialog = await boxOf(choices);
-    const marks = await choices.locator("[data-radio-mark]").all();
     const cancel = choices.getByRole("button", { name: "Cancel" });
+    const radios = await choices.getByRole("radio").count();
+    expect(radios).toBeGreaterThan(CATEGORIES.length);
+    await expect(choices.locator("[data-radio-mark]")).toHaveCount(radios);
+    const marks = await choices.locator("[data-radio-mark]").all();
 
     for (const mark of marks) {
       expect((await boxOf(mark)).x - dialog.x).toBe(CHOICE_RADIO_INSET);
