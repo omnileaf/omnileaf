@@ -2600,6 +2600,7 @@ test.describe(
           },
         },
       );
+      await pauseTheClock(page);
       await page.keyboard.press("ArrowRight");
       await expect(
         page.getByText("This page couldn’t be shown."),
@@ -2682,5 +2683,47 @@ test.describe(
         await finger.release();
       });
     }
+
+    test("moves both pages of a pair off their cells in the same frame", async ({
+      page,
+    }) => {
+      await openBookWith(
+        page,
+        { layout: "two" },
+        { pageArrives: neverFrom(16) },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
+      await page.evaluate(() => {
+        window.omnileafGroundBatches = [];
+        new MutationObserver((records) => {
+          window.omnileafGroundBatches?.push(
+            records
+              .map((record) =>
+                record.target instanceof Element
+                  ? (record.target.querySelector("img")?.alt ?? "")
+                  : "",
+              )
+              .filter((alt) => alt !== "")
+              .sort(),
+          );
+        }).observe(document.querySelector("main") ?? document.body, {
+          attributes: true,
+          attributeFilter: ["data-on-ground"],
+          subtree: true,
+        });
+      });
+
+      await page.clock.runFor(1);
+
+      expect(
+        await page.evaluate(() =>
+          (window.omnileafGroundBatches ?? []).filter(
+            (batch) => batch.length > 0,
+          ),
+        ),
+      ).toEqual([["Page 16", "Page 17"]]);
+    });
   },
 );

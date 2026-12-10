@@ -736,22 +736,34 @@
   $effect(() => {
     const waiting = new Set(pagesSaidSlow);
     untrack(() => {
-      for (const [index, timer] of groundTimers) {
-        if (!waiting.has(index)) {
+      const dropped = [...groundTimers].filter(
+        ([index]) => !waiting.has(index),
+      );
+      for (const [index] of dropped) {
+        groundTimers.delete(index);
+      }
+      const running = new Set(groundTimers.values());
+      for (const [, timer] of dropped) {
+        if (!running.has(timer)) {
           clearTimeout(timer);
-          groundTimers.delete(index);
         }
       }
-      for (const index of waiting) {
-        if (!groundTimers.has(index) && !groundedPages.has(index)) {
-          groundTimers.set(
-            index,
-            setTimeout(() => {
-              groundTimers.delete(index);
-              groundedPages.add(index);
-            }, SLOW_PAGE_ON_GROUND_MS),
-          );
+      const starting = [...waiting].filter(
+        (index) => !groundTimers.has(index) && !groundedPages.has(index),
+      );
+      if (starting.length === 0) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        for (const index of starting) {
+          if (groundTimers.get(index) === timer) {
+            groundTimers.delete(index);
+            groundedPages.add(index);
+          }
         }
+      }, SLOW_PAGE_ON_GROUND_MS);
+      for (const index of starting) {
+        groundTimers.set(index, timer);
       }
     });
   });
