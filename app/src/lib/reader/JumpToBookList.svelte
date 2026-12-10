@@ -143,7 +143,7 @@
         oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
           search = event.currentTarget.value;
         }}
-        class="android:no-search-cancel text-body text-foreground expanded:text-small"
+        class="text-body text-foreground expanded:text-small android:no-search-cancel"
         onkeydown={(event: KeyboardEvent) => {
           if (event.key !== "Escape") {
             return;
