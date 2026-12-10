@@ -40,7 +40,7 @@
     title:
       "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
     line: "text-native-row-subtitle tracking-native-row-subtitle text-muted",
-    rows: "flex flex-col pbe-sheet-bottom",
+    rows: "flex flex-col pbe-sm mbe-safe-bottom",
     rule: "mx-lg my-sm border-border",
     icon: "text-muted",
   } as const;
