@@ -5,6 +5,7 @@
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { gapInsideSafeArea } from "#lib/page/safe-area.ts";
 
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
@@ -55,6 +56,9 @@
   const longPress = new LongPress();
   let open = $state(false);
   let isPointerDown = $state(false);
+  const screenEdgeGap = $derived(
+    open ? gapInsideSafeArea(SCREEN_EDGE_GAP_PX) : SCREEN_EDGE_GAP_PX,
+  );
 
   function press(event: PointerEvent): void {
     isPointerDown = true;
@@ -126,7 +130,7 @@
         {sideOffset}
         {align}
         {alignOffset}
-        collisionPadding={SCREEN_EDGE_GAP_PX}
+        collisionPadding={screenEdgeGap}
         class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
       >
         <span>{label}</span>
