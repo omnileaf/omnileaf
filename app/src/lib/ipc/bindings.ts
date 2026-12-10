@@ -471,14 +471,14 @@ export type CrashReportOffer = {
 	origin: CrashOrigin,
 };
 
-export type CreatorRole = "story" | "art" | "storyAndArt";
-
 export type CreatorSeries = {
 	id: string & { readonly __brand: "SeriesId" },
 	title: string,
 	cover: string & { readonly __brand: "CoverPath" } | null,
-	role: CreatorRole | null,
+	roles: CreditRole[],
 };
+
+export type CreditRole = "writer" | "penciller" | "inker" | "colourist" | "letterer" | "coverArtist" | "editor";
 
 export type DamageCause = "archiveEndsEarly";
 
@@ -1119,8 +1119,8 @@ export type SeriesConnection = { kind: "connected" } | { kind: "partlyConnected"
 
 export type SeriesCreator = {
 	name: string,
-	/**  Absent when the books' details name the creator without saying what they did. */
-	role: CreatorRole | null,
+	/**  Empty when the books' details name the creator without saying what they did. */
+	roles: CreditRole[],
 	/**  How many series in the library name this creator, this one included. */
 	seriesCount: number,
 };
@@ -1213,7 +1213,7 @@ export type SeriesPage = {
 
 export type SeriesPerson = {
 	name: string,
-	role: CreatorRole | null,
+	roles: CreditRole[],
 };
 
 export type SeriesSection = {

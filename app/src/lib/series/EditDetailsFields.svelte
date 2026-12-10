@@ -260,7 +260,7 @@
   }
 
   function addPerson(name: string): void {
-    onDraft({ ...draft, people: [...draft.people, { name, role: null }] });
+    onDraft({ ...draft, people: [...draft.people, { name, roles: [] }] });
   }
 
   function addTag(tag: string): void {

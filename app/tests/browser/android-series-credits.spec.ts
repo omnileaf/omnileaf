@@ -15,8 +15,8 @@ const LONG_NAME =
   "Author Whose Name Runs Far Longer Than Any Column Could Ever Hold";
 const READ = { state: "read" } as const;
 
-function creator(name: string, role: WireCreator["role"]): WireCreator {
-  return { name, role, seriesCount: 1 };
+function creator(name: string, roles: WireCreator["roles"]): WireCreator {
+  return { name, roles, seriesCount: 1 };
 }
 
 function shelfWith(creators: readonly WireCreator[]): FakeShelf {
@@ -72,7 +72,9 @@ test.describe(
     });
 
     test.describe("with a name far too long for the column", () => {
-      test.use({ backend: shelfWith([creator(LONG_NAME, "story")]).backend() });
+      test.use({
+        backend: shelfWith([creator(LONG_NAME, ["writer"])]).backend(),
+      });
 
       test("cuts the name with an ellipsis inside the column and keeps it whole for assistive tech", async ({
         page,
@@ -94,9 +96,9 @@ test.describe(
     test.describe("with a long name before more creators", () => {
       test.use({
         backend: shelfWith([
-          creator("Author A", "story"),
-          creator(LONG_NAME, "art"),
-          creator("Author B", "art"),
+          creator("Author A", ["writer"]),
+          creator(LONG_NAME, ["penciller"]),
+          creator("Author B", ["penciller"]),
         ]).backend(),
       });
 
@@ -123,8 +125,8 @@ test.describe(
     test.describe("with short names on one line", () => {
       test.use({
         backend: shelfWith([
-          creator("A", "story"),
-          creator("C", "art"),
+          creator("A", ["writer"]),
+          creator("C", ["penciller"]),
         ]).backend(),
       });
 

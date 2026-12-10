@@ -4,7 +4,7 @@ import { unitList } from "#lib/language/unit-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-import { roleName } from "./creator-role.ts";
+import { roleName, shownRole } from "./creator-role.ts";
 import type { ChangedField, EditableField } from "./detail-edits.ts";
 
 const CHANGED_NAMES = {
@@ -30,17 +30,18 @@ const BACK_TO_FILE_TITLES = {
 } satisfies Record<EditableField, () => string>;
 
 export function personLabel(person: SeriesPerson): string {
-  return person.role === null
+  const role = shownRole(person.roles);
+  return role === null
     ? person.name
-    : m.edit_details_person({ role: roleName(person.role), name: person.name });
+    : m.edit_details_person({ role: roleName(role), name: person.name });
 }
 
 export function removePersonLabel(person: SeriesPerson): string {
   return m.edit_details_remove_named({ name: personLabel(person) });
 }
 
-export function removeFromRoleLabel({ name, role }: SeriesPerson): string {
-  switch (role) {
+export function removeFromRoleLabel({ name, roles }: SeriesPerson): string {
+  switch (shownRole(roles)) {
     case "story":
       return m.edit_details_remove_story({ name });
     case "art":

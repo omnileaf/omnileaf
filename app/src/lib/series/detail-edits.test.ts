@@ -19,8 +19,8 @@ const FROM_FILES: SeriesDetails = {
   },
   people: {
     fromFile: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
     edited: null,
   },

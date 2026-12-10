@@ -252,8 +252,8 @@ function walkOn(platform: Platform): void {
         seriesOverview: async (id) => ({
           ...(await backend.seriesOverview(id)),
           creators: [
-            { name: first, role: null, seriesCount: 2 },
-            { name: second, role: null, seriesCount: 2 },
+            { name: first, roles: [], seriesCount: 2 },
+            { name: second, roles: [], seriesCount: 2 },
           ],
         }),
       },

@@ -216,7 +216,7 @@ pub use series_details::{
 };
 pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{
-    CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
+    CreatorSeries, CreditRole, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
     SeriesDetailSource, SeriesDetailSources, SeriesOverview, SeriesSection, VolumesRead,
 };
 pub use series_volume::SeriesVolume;

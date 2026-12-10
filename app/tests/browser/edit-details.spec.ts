@@ -34,8 +34,8 @@ const FROM_FILES = {
   title: { fromFile: FILE_TITLE, source: "folderName", edited: null },
   people: {
     fromFile: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
     edited: null,
   },
@@ -740,7 +740,7 @@ test("shows the first eight people, then Show all", async ({ page }) => {
     people: {
       fromFile: Array.from({ length: 12 }, (_, index) => ({
         name: `Author ${String(index + 1)}`,
-        role: "story",
+        roles: ["writer"],
       })),
       edited: null,
     },
@@ -1733,7 +1733,7 @@ test.describe(
         people: {
           fromFile: Array.from({ length: 12 }, (_, index) => ({
             name: `Author ${String(index + 1)}`,
-            role: "story",
+            roles: ["writer"],
           })),
           edited: null,
         },
@@ -1822,7 +1822,7 @@ test.describe(
         people: {
           fromFile: Array.from({ length: 12 }, (_, index) => ({
             name: `Author ${String(index + 1)}`,
-            role: "story",
+            roles: ["writer"],
           })),
           edited: null,
         },

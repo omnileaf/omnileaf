@@ -201,8 +201,8 @@ export const SAMPLE_FILE_CONTENT: FileContent = {
   summary: "A lighthouse keeper’s apprentice spends a winter writing letters.",
   tags: ["Seinen", "Sea"],
   people: [
-    { name: "Author A", role: "story" },
-    { name: "Author C", role: "art" },
+    { name: "Author A", roles: ["writer"] },
+    { name: "Author C", roles: ["penciller"] },
   ],
   keepsSummary: false,
 };

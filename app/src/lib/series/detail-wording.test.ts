@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { CreditRole, SeriesPerson } from "#lib/ipc/bindings.ts";
+
 import {
   changedWording,
   fileValuesWording,
@@ -9,7 +11,7 @@ import {
 } from "./detail-wording.ts";
 
 test("names a person by what they did", () => {
-  const story = { name: "Author A", role: "story" } as const;
+  const story: SeriesPerson = { name: "Author A", roles: ["writer"] };
 
   expect([personLabel(story), removePersonLabel(story)]).toEqual([
     "Story · Author A",
@@ -18,10 +20,15 @@ test("names a person by what they did", () => {
 });
 
 test("says which role a person is removed from", () => {
-  const roles = ["story", "art", "storyAndArt", null] as const;
+  const roles: CreditRole[][] = [
+    ["writer"],
+    ["penciller"],
+    ["writer", "penciller"],
+    [],
+  ];
 
-  const removed = roles.map((role) =>
-    removeFromRoleLabel({ name: "Author C", role }),
+  const removed = roles.map((credited) =>
+    removeFromRoleLabel({ name: "Author C", roles: credited }),
   );
 
   expect(removed).toEqual([
@@ -33,7 +40,7 @@ test("says which role a person is removed from", () => {
 });
 
 test("names a person the files give no role by name alone", () => {
-  const unsaid = { name: "Author B", role: null };
+  const unsaid = { name: "Author B", roles: [] };
 
   expect([personLabel(unsaid), removePersonLabel(unsaid)]).toEqual([
     "Author B",

@@ -41,7 +41,9 @@ const DETAILS_CHEVRON = {
 
 test.use({
   backend: new FakeShelf([{ state: "read" }, { state: "notStarted" }], {
-    creators: [{ name: "Author A", role: "storyAndArt", seriesCount: 2 }],
+    creators: [
+      { name: "Author A", roles: ["writer", "penciller"], seriesCount: 2 },
+    ],
   }).backend(),
 });
 

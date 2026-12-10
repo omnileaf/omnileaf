@@ -3,6 +3,7 @@ import {
   type AppLock,
   type BookFileState,
   type ChapterVolume,
+  type CreditRole,
   type DetailEdits,
   type DetailField,
   type FileOutcome,
@@ -492,8 +493,8 @@ function pageOf<Item>(
   };
 }
 
-function writes({ role }: SampleCreator): boolean {
-  return role === "story" || role === "storyAndArt";
+function writes({ roles }: SampleCreator): boolean {
+  return roles.includes("writer");
 }
 
 function isRead(book: SampleBook): boolean {
@@ -816,26 +817,19 @@ function cleanDetailTags(tags: readonly string[]): string[] {
 }
 
 function cleanDetailPeople(people: NonNullable<DetailEdits["people"]>) {
-  const cleaned = new Map<
-    string,
-    NonNullable<DetailEdits["people"]>[number]["role"]
-  >();
+  const cleaned = new Map<string, Set<CreditRole>>();
   for (const person of people) {
     const name = cleanDetailText(person.name);
     if (name === "") {
       continue;
     }
-    const role = cleaned.get(name);
-    cleaned.set(
-      name,
-      role == null || role === person.role
-        ? person.role
-        : person.role === null
-          ? role
-          : "storyAndArt",
-    );
+    const roles = cleaned.get(name) ?? new Set();
+    for (const role of person.roles) {
+      roles.add(role);
+    }
+    cleaned.set(name, roles);
   }
-  return Array.from(cleaned, ([name, role]) => ({ name, role }));
+  return Array.from(cleaned, ([name, roles]) => ({ name, roles: [...roles] }));
 }
 
 function compareTagSpellings(left: string, right: string): number {
@@ -867,7 +861,7 @@ function detailSubmissionContents({ edits, fields }: DetailSubmission): string {
   return JSON.stringify([
     fields,
     edits.title,
-    edits.people?.map(({ name, role }) => [name, role]) ?? null,
+    edits.people?.map(({ name, roles }) => [name, roles]) ?? null,
     edits.tags,
     edits.summary,
     edits.isMarkedAdult,
@@ -2968,8 +2962,8 @@ export function sampleBackend(
         id: sampleSeriesId(series.number),
         title: titleOf(series),
         cover: coverOf(series),
-        role:
-          peopleOf(series).find(({ name }) => name === creator)?.role ?? null,
+        roles:
+          peopleOf(series).find(({ name }) => name === creator)?.roles ?? [],
       })),
     fileToOpen: () => null,
     queueDocumentToOpen: () => {

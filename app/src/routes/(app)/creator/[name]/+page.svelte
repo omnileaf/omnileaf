@@ -50,7 +50,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { CREATOR_SERIES } from "#lib/series/creator-series.ts";
-  import { roleName } from "#lib/series/creator-role.ts";
+  import { roleName, shownRole } from "#lib/series/creator-role.ts";
   import { SERIES_CHIP } from "#lib/series/series-chip.ts";
   import { SERIES_CONTROL } from "#lib/series/series-control.ts";
 
@@ -260,6 +260,7 @@
       >
         {#each found as series (series.id)}
           {@const shown = look(series)}
+          {@const role = shownRole(series.roles)}
           <li class="min-inline-none">
             <a
               href={resolve("/(app)/series/[id]", { id: series.id })}
@@ -282,14 +283,14 @@
                 >
                   {shown.title}
                 </span>
-                {#if series.role !== null}
+                {#if role !== null}
                   <span
                     class={cn(
                       "text-caption text-muted",
                       isAndroidPhone && tile.meta,
                     )}
                   >
-                    {roleName(series.role)}
+                    {roleName(role)}
                   </span>
                 {/if}
               </span>

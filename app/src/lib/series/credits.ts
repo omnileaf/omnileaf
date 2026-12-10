@@ -1,4 +1,6 @@
-import type { CreatorRole, SeriesCreator } from "#lib/ipc/bindings.ts";
+import type { SeriesCreator } from "#lib/ipc/bindings.ts";
+
+import { type ShownRole, shownRole } from "./creator-role.ts";
 
 export type Credits =
   | {
@@ -9,19 +11,19 @@ export type Credits =
   | {
       readonly kind: "roles";
       readonly credits: readonly {
-        role: CreatorRole;
+        role: ShownRole;
         creator: SeriesCreator;
       }[];
       readonly more: number;
     };
 
 export interface RoleCredit {
-  readonly role: CreatorRole | null;
+  readonly role: ShownRole | null;
   readonly creators: readonly SeriesCreator[];
 }
 
 const NAMED_WITHOUT_ROLES = 2;
-const ROLE_ORDER: readonly (CreatorRole | null)[] = [
+const ROLE_ORDER: readonly (ShownRole | null)[] = [
   "storyAndArt",
   "story",
   "art",
@@ -33,7 +35,7 @@ export function creatorsByRole(
 ): RoleCredit[] {
   return ROLE_ORDER.map((role) => ({
     role,
-    creators: creators.filter((creator) => creator.role === role),
+    creators: creators.filter((creator) => shownRole(creator.roles) === role),
   })).filter((credit) => credit.creators.length > 0);
 }
 

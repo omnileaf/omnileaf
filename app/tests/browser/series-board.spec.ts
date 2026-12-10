@@ -37,16 +37,18 @@ const SUMMARY =
 const TAGS = ["Slice of life", "Seinen", "Sea", "Letters"];
 const ONE_CREATOR: Partial<SeriesDetails> = {
   format: "Manga",
-  creators: [{ name: "Author A", role: "storyAndArt", seriesCount: 1 }],
+  creators: [
+    { name: "Author A", roles: ["writer", "penciller"], seriesCount: 1 },
+  ],
   summary: SUMMARY,
   tags: TAGS,
 };
-const FOUR_CREATORS = [
-  { name: "Author A", role: "story", seriesCount: 1 },
-  { name: "Author B", role: "story", seriesCount: 1 },
-  { name: "Author C", role: "art", seriesCount: 1 },
-  { name: "Author D", role: "art", seriesCount: 1 },
-] as const;
+const FOUR_CREATORS: readonly SeriesDetails["creators"][number][] = [
+  { name: "Author A", roles: ["writer"], seriesCount: 1 },
+  { name: "Author B", roles: ["writer"], seriesCount: 1 },
+  { name: "Author C", roles: ["penciller"], seriesCount: 1 },
+  { name: "Author D", roles: ["penciller"], seriesCount: 1 },
+];
 const TITLE_SIZE = "24px";
 const PHONE_BAND = { height: 240 };
 const DESKTOP_BAND = { width: 380, height: 220 };
@@ -802,7 +804,7 @@ test.describe("a series whose creators have no roles", () => {
       new FakeShelf(EIGHT_BOOKS, {
         creators: FOUR_CREATORS.map(({ name }) => ({
           name,
-          role: null,
+          roles: [],
           seriesCount: 1,
         })),
       }),

@@ -20,6 +20,7 @@ import {
 } from "./sample-library.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
+import { shownRole } from "#lib/series/creator-role.ts";
 
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
@@ -581,7 +582,7 @@ test("keeps demo provenance with the values it displays after a source-only edit
 
   await backend.editSeriesDetails(id, {
     title: before.title,
-    people: before.creators.map(({ name, role }) => ({ name, role })),
+    people: before.creators.map(({ name, roles }) => ({ name, roles })),
     tags: null,
     summary: null,
     isMarkedAdult: false,
@@ -663,7 +664,9 @@ test("lists a creator's series with their role on each", async () => {
 
   const found = await backend.creatorSeries("Author A");
 
-  expect(found.slice(0, 3).map(({ title, role }) => [title, role])).toEqual([
+  expect(
+    found.slice(0, 3).map(({ title, roles }) => [title, shownRole(roles)]),
+  ).toEqual([
     ["Sample Series 01", "storyAndArt"],
     ["Sample Series 04", "storyAndArt"],
     [LONG_TITLE, "story"],
@@ -1884,8 +1887,8 @@ test("leaves out the writers and series hidden with their missing folder", async
   await backend.editSeriesDetails(sampleSeriesId(6), {
     title: null,
     people: [
-      { name: "Author A", role: "story" },
-      { name: "Author E", role: "story" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author E", roles: ["writer"] },
     ],
     tags: null,
     summary: null,
@@ -1936,7 +1939,7 @@ test("takes a series out of the unnamed group once its details name a writer", a
   const { backend } = backendFor();
   await backend.editSeriesDetails(sampleSeriesId(2), {
     title: null,
-    people: [{ name: "Author E", role: "story" }],
+    people: [{ name: "Author E", roles: ["writer"] }],
     tags: null,
     summary: null,
     isMarkedAdult: false,
@@ -2549,7 +2552,7 @@ test("gives a series' details as its files say, with nothing edited", async () =
   expect(details).toEqual({
     title: { fromFile: "Sample Series 04", source: "folderName", edited: null },
     people: {
-      fromFile: [{ name: "Author A", role: "storyAndArt" }],
+      fromFile: [{ name: "Author A", roles: ["writer", "penciller"] }],
       edited: null,
     },
     tags: {
@@ -2574,7 +2577,7 @@ test("shows the edited details over the files' everywhere the series appears", a
 
   await backend.editSeriesDetails(series, {
     title: "The Harbour Gate",
-    people: [{ name: "Author C", role: "art" }],
+    people: [{ name: "Author C", roles: ["penciller"] }],
     tags: ["Seinen"],
     summary: "Letters across the sea.",
     isMarkedAdult: true,
@@ -2586,7 +2589,10 @@ test("shows the edited details over the files' everywhere the series appears", a
 
   expect({
     title: overview.title,
-    creators: overview.creators.map(({ name, role }) => [name, role]),
+    creators: overview.creators.map(({ name, roles }) => [
+      name,
+      shownRole(roles),
+    ]),
     tags: overview.tags,
     summary: overview.summary,
     listed: [listed?.title, listed?.isAdult],

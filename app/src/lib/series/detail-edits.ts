@@ -5,6 +5,8 @@ import type {
   SeriesPerson,
 } from "#lib/ipc/bindings.ts";
 
+import { sameRoles } from "./creator-role.ts";
+
 export type TextField = "title" | "summary";
 export type ListField = "people" | "tags";
 export type EditableField = TextField | ListField;
@@ -54,7 +56,8 @@ function samePeople(
     one.length === other.length &&
     one.every(
       (person, index) =>
-        person.name === other[index]?.name && person.role === other[index].role,
+        person.name === other[index]?.name &&
+        sameRoles(person.roles, other[index].roles),
     )
   );
 }

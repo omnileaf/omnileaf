@@ -12,19 +12,19 @@ import SeriesCredits from "./SeriesCredits.svelte";
 const COLUMN_WIDTH = 214;
 const SERIES = "0190a3e4-0000-8000-8000-000000000001";
 const THREE_ROLES: readonly SeriesCreator[] = [
-  { name: "Author A", role: "story", seriesCount: 1 },
-  { name: "Author B", role: "story", seriesCount: 1 },
-  { name: "Author C", role: "art", seriesCount: 1 },
-  { name: "Author D", role: "art", seriesCount: 1 },
-  { name: "Author E", role: "storyAndArt", seriesCount: 1 },
+  { name: "Author A", roles: ["writer"], seriesCount: 1 },
+  { name: "Author B", roles: ["writer"], seriesCount: 1 },
+  { name: "Author C", roles: ["penciller"], seriesCount: 1 },
+  { name: "Author D", roles: ["penciller"], seriesCount: 1 },
+  { name: "Author E", roles: ["writer", "penciller"], seriesCount: 1 },
 ];
 const ONE_LONG_NAME: readonly SeriesCreator[] = [
   {
     name: "Author Whose Name Runs Far Longer Than Any Column Could Hold",
-    role: "story",
+    roles: ["writer"],
     seriesCount: 1,
   },
-  { name: "Author C", role: "art", seriesCount: 1 },
+  { name: "Author C", roles: ["penciller"], seriesCount: 1 },
 ];
 
 afterEach(() => {
@@ -105,10 +105,10 @@ test("sets an Android phone's more in the regular weight", async () => {
 });
 
 const TWO_ROLES_AND_MORE: readonly SeriesCreator[] = [
-  { name: "Author A", role: "story", seriesCount: 1 },
-  { name: "Author B", role: "story", seriesCount: 1 },
-  { name: "Author C", role: "art", seriesCount: 1 },
-  { name: "Author D", role: "art", seriesCount: 1 },
+  { name: "Author A", roles: ["writer"], seriesCount: 1 },
+  { name: "Author B", roles: ["writer"], seriesCount: 1 },
+  { name: "Author C", roles: ["penciller"], seriesCount: 1 },
+  { name: "Author D", roles: ["penciller"], seriesCount: 1 },
 ];
 
 test("moves an Android phone's more to the next line on its own when both credits just fit", async () => {
