@@ -252,6 +252,17 @@ test("sets the Coming with books note on the title's line after it on an Android
   expect(note.right).toBeCloseTo(column.right, 0);
 });
 
+test("centres the Coming with books note on its title's line on an Android phone, as a row's trailing text", async () => {
+  await startOn("android", PHONE);
+
+  const { title, note } = wordsRow();
+
+  expect(note.top + note.height / 2).toBeCloseTo(
+    title.top + title.height / 2,
+    0,
+  );
+});
+
 test("keeps the Coming with books note in label small, its tracking unscaled, at the largest text on an Android phone", async () => {
   document.documentElement.style.setProperty("--text-scale", "2");
   await startOn("android", PHONE);
