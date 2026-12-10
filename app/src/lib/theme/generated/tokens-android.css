@@ -6,11 +6,14 @@
   --native-duration-slide: 350ms;
   --native-duration-spin: 1s;
   --native-duration-spin-slow: 2s;
+  --native-duration-indicator-cycle: 5s;
+  --native-duration-indicator-cycle-slow: 10s;
   --native-duration-band: 1.4s;
   --native-duration-morph: 383ms;
   --native-ease-out: ease-out;
   --native-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --native-ease-glass: cubic-bezier(0.32, 0.72, 0, 1);
+  --native-ease-indicator: cubic-bezier(0.5, 0.2, 0, 0.8);
   --native-duration-sheet-in: 400ms;
   --native-duration-sheet-out: 300ms;
   --native-duration-tooltip: 150ms;
