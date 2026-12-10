@@ -15,10 +15,11 @@ import { VIEW_WITH_COUNTS_UNDER_COVERS } from "./view-options.ts";
 const DESIGN_CONTENT = { content: "designs" };
 const realNow = Date.now.bind(Date);
 
-/** The sample backend lives in the test's process, so its clock is Node's, not the page's. */
-function holdNodeClockAt(at: Date): void {
+/** The sample backend lives in the test's process, so its clock is Node's and the page's has to be held beside it. */
+async function holdBothClocksAt(page: Page, at: Date): Promise<void> {
   const started = realNow();
   Date.now = () => at.getTime() + realNow() - started;
+  await page.clock.setFixedTime(at);
 }
 const THIRD_VOLUME = sampleBookId(4, 3);
 
@@ -205,7 +206,7 @@ test.describe(
     test.beforeEach(async ({ page, platform }) => {
       test.skip(platform !== "android", "the Android phone's screens");
       await serveSampleArt(page);
-      holdNodeClockAt(new Date(2026, 11, 9, 23, 30));
+      await holdBothClocksAt(page, new Date(2026, 11, 9, 23, 30));
     });
 
     test.afterEach(() => {
