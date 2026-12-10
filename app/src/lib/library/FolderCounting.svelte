@@ -17,10 +17,12 @@
     outcome,
     look = "words",
     inList = false,
+    place,
   }: {
     outcome: FolderOutcome | RescanStatus;
     look?: CountingLook;
     inList?: boolean;
+    place?: string | undefined;
   } = $props();
 
   const step = $derived(
@@ -52,7 +54,9 @@
       look === "words-and-bar" && "android:max-medium:hidden",
     ]}
   />
-  {label}
+  {place === undefined
+    ? label
+    : m.settings_summary_pair({ first: label, second: place })}
 </span>
 {#if look === "words-and-bar"}
   <Progress
