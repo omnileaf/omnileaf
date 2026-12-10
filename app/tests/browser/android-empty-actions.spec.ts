@@ -156,3 +156,37 @@ for (const screen of SCREENS) {
     },
   );
 }
+
+test.describe(
+  "an empty category on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: WITH_AN_EMPTY_CATEGORY });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's empty screens");
+    });
+
+    test("centres its block between the tab row and the navigation bar", async ({
+      page,
+    }) => {
+      await openLibraryOnTest(page);
+      const empty = emptyCategory(page, "Test");
+      const action = empty.getByRole("button", {
+        name: english.library_add_series,
+      });
+      await expect(action).toBeVisible();
+
+      const [tabs, icon, button, navigation] = await Promise.all([
+        boxOf(page.getByRole("tablist", { name: "Categories" })),
+        boxOf(empty.locator('[data-slot="empty-media"]')),
+        boxOf(action),
+        boxOf(page.getByRole("navigation", { name: "Main" })),
+      ]);
+      const above = icon.y - (tabs.y + tabs.height);
+      const below = navigation.y - (button.y + button.height);
+
+      expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+    });
+  },
+);

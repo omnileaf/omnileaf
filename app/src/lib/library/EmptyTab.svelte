@@ -41,7 +41,12 @@
   const action = $derived(tabActionOf(tab));
 </script>
 
-<EmptyState icon={wording.icon} title={wording.title} body={wording.body}>
+<EmptyState
+  icon={wording.icon}
+  title={wording.title}
+  body={wording.body}
+  class="android:max-medium:-mbe-xl"
+>
   {#if action === "addSeries"}
     <EmptyAction
       icon={Plus}
