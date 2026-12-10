@@ -17,7 +17,7 @@
     track,
     ...restProps
   }: WithoutChildrenOrChild<ProgressPrimitive.RootProps> & {
-    track?: NativeTrack;
+    track?: NativeTrack | undefined;
   } = $props();
 
   const unfilledShare = $derived(
@@ -25,6 +25,7 @@
   );
   const isNative = hasNativeLook(currentPlatform());
   const splitsBand = $derived(isNative && value === null && track === "split");
+  const determinateTrack: NativeTrack = $derived(track ?? "split");
   const NATIVE_TRACKS = {
     split: "gap-native-progress-gap bg-native-progress-track",
     continuous: "bg-native-progress-rest",
@@ -44,7 +45,7 @@
             "gap-native-progress-gap",
             !splitsBand && "bg-native-progress-idle-track",
           ]
-        : NATIVE_TRACKS[track ?? "split"]
+        : NATIVE_TRACKS[determinateTrack]
       : "bg-accent/20",
     value === null
       ? "windows:bg-native-progress-idle-track windows:block-native-progress-thickness"
@@ -75,7 +76,7 @@
         style:flex-basis="{100 - unfilledShare}%"
       ></div>
     {/if}
-    {#if unfilledShare > 0 && track !== "continuous"}
+    {#if unfilledShare > 0 && determinateTrack === "split"}
       <div class="flex-1 rounded-full bg-native-progress-rest"></div>
     {/if}
   {:else}
