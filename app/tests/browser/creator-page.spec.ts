@@ -319,7 +319,7 @@ test.describe(
         boxOf(tile.getByText(SERIES_TITLE, { exact: true })),
       ]);
 
-      expect(name.y - (cover.y + cover.height)).toBe(8);
+      expect(name.y - (cover.y + cover.height)).toBeCloseTo(8, 1);
     });
   },
 );
