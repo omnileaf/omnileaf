@@ -1,6 +1,6 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   adding,
@@ -212,6 +212,81 @@ test("removes the folder for good once Undo lapses", async ({ page }) => {
   await expect.poll(() => library.folders).not.toContain(SAMPLE_COMICS);
   await expect(folders.getByRole("listitem")).toHaveCount(0);
 });
+
+test.describe(
+  "the Settings overview's folder count on a phone",
+  { tag: "@native" },
+  () => {
+    test.skip(
+      ({ isMobile, viewport }) => !isMobile || (viewport?.width ?? 0) > 600,
+      "the overview and a section share the screen on wider windows",
+    );
+
+    const LIBRARY_CHANGED = "library-changed";
+
+    function folderCount(page: Page): Locator {
+      return page.getByRole("main").getByText(/\d+ folders?\b/);
+    }
+
+    async function removeSampleComicsAndGoBack(page: Page): Promise<void> {
+      library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+      await page.goto("/settings");
+      await expect(folderCount(page)).toContainText("2 folders");
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: /^Library\b/ })
+        .click();
+      await page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("button", { name: "Remove Sample Comics" })
+        .click();
+      await page.getByRole("link", { name: "Back to Settings" }).click();
+    }
+
+    test("leaves out a folder removed while its Undo is offered", async ({
+      page,
+    }) => {
+      await removeSampleComicsAndGoBack(page);
+
+      await expect(folderCount(page)).toContainText("1 folder");
+      expect(library.folders).toContain(SAMPLE_COMICS);
+    });
+
+    test("counts the folder again after Undo", async ({ page }) => {
+      await removeSampleComicsAndGoBack(page);
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      await page.getByRole("button", { name: "Undo" }).click();
+
+      await expect(folderCount(page)).toContainText("2 folders");
+    });
+
+    test("keeps the folder out once its removal is made for good", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await removeSampleComicsAndGoBack(page);
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      await page.clock.runFor(UNDO_WINDOW_MS);
+
+      await expect.poll(() => library.folders).not.toContain(SAMPLE_COMICS);
+      await expect(folderCount(page)).toContainText("1 folder");
+    });
+
+    test("recounts when the library changes while the overview is open", async ({
+      page,
+    }) => {
+      await page.goto("/settings");
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+      await emitFakeEvent(page, LIBRARY_CHANGED);
+
+      await expect(folderCount(page)).toContainText("2 folders");
+    });
+  },
+);
 
 test.describe("on a desktop", () => {
   test.skip(({ isMobile }) => isMobile, "keyboards only");

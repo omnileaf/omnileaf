@@ -6,7 +6,13 @@
 
   import { getOpensOnSetting } from "#lib/general/opens-on.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
-  import { readFolderList } from "#lib/library/library-folders.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { folderRemovals as getFolderRemovals } from "#lib/library/folder-removals.svelte.ts";
+  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import {
+    readFolderList,
+    type ReadFolders,
+  } from "#lib/library/library-folders.svelte.ts";
   import { librarySummaryOf } from "#lib/settings/library-summary.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -66,7 +72,7 @@
   const phone = new AndroidPhone();
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
-  let librarySummary = $state<string | undefined>();
+  const folderRemovals = getFolderRemovals();
   let isScrolled = $state(false);
 
   $effect(() => {
@@ -79,15 +85,41 @@
     });
   });
 
-  onMount(() => {
-    void Promise.all([
+  let libraryRead: { folders: ReadFolders; seriesCount: number } | undefined =
+    $state();
+  let latestLibraryRead = 0;
+  const librarySummary = $derived(
+    libraryRead === undefined
+      ? undefined
+      : librarySummaryOf(
+          folderRemovals.leftIn(libraryRead.folders),
+          libraryRead.seriesCount,
+        ),
+  );
+
+  async function readLibrary(): Promise<void> {
+    const read = ++latestLibraryRead;
+    const [folders, series] = await Promise.all([
       readFolderList(commands.libraryFolders),
       commands.librarySeriesCount(NEW_LIBRARY_LISTING.filter),
-    ]).then(([folders, series]) => {
-      if (series.status === "ok") {
-        librarySummary = librarySummaryOf(folders, series.data);
-      }
+    ]);
+    if (read === latestLibraryRead && series.status === "ok") {
+      libraryRead = { folders, seriesCount: series.data };
+    }
+  }
+
+  onMount(() => {
+    void readLibrary();
+    const stopHearingRemovals = folderRemovals.onEnded(() => {
+      void readLibrary();
     });
+    const stopHearingChanges = listenForLibraryChanges(() => {
+      void readLibrary();
+    }, reportFailure);
+    return () => {
+      stopHearingRemovals();
+      stopHearingChanges();
+    };
   });
   const width = new WindowWidth();
 
