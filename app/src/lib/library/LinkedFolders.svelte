@@ -305,7 +305,7 @@
       <ul
         class={[
           (!android.isOn || !isInCard) &&
-            "divide-y divide-border ios:divide-y-0",
+            "divide-y divide-border ios:divide-y-0 android:max-medium:divide-y-0 android:max-medium:*:not-first:relative android:max-medium:*:not-first:before:absolute android:max-medium:*:not-first:before:inset-s-none android:max-medium:*:not-first:before:inset-e-none android:max-medium:*:not-first:before:inset-bs-none android:max-medium:*:not-first:before:border-bs android:max-medium:*:not-first:before:border-border",
           !isInCard &&
             "rounded-card border border-border android:max-medium:border-0 android:max-medium:inset-ring android:max-medium:inset-ring-border windows:flex windows:flex-col windows:gap-xs windows:divide-y-0 windows:rounded-none windows:border-0 windows:bg-transparent",
           !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),

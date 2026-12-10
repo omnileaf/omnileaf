@@ -27,7 +27,11 @@ afterEach(() => {
   delete document.documentElement.dataset.platform;
 });
 
-async function renderFirstLaunchList(platform: "ios" | "android", width = 390) {
+async function renderFirstLaunchList(
+  platform: "ios" | "android",
+  width = 390,
+  linked: readonly LibraryFolder[] = [COMICS],
+) {
   await page.viewport(width, 844);
   followCorePlatform(platform);
   const notices = new Notices();
@@ -35,7 +39,7 @@ async function renderFirstLaunchList(platform: "ios" | "android", width = 390) {
     () =>
       Promise.resolve({
         status: "ok",
-        data: { folders: [COMICS], next: null },
+        data: { folders: [...linked], next: null },
       }),
     () => Promise.resolve({ status: "ok", data: null }),
     () => Promise.resolve({ status: "ok", data: 0 }),
@@ -173,4 +177,42 @@ test("keeps the removed-folders notice's names and note in one line on an Androi
       body: "Sample Comics and Sample Manga. Their files stay where they are.",
       detail: undefined,
     });
+});
+
+test("rules an Android phone's first launch folders across the top of the lower row, so each row keeps its height", async () => {
+  const folders = await renderFirstLaunchList("android", 390, [COMICS, MANGA]);
+  const [first, second] = folders.getByRole("listitem").elements();
+  if (first === undefined || second === undefined) {
+    throw new Error("both folders should be listed");
+  }
+  const rule = getComputedStyle(second, "::before");
+
+  expect({
+    heights: [first.offsetHeight, second.offsetHeight],
+    firstBottomBorder: getComputedStyle(first).borderBottomWidth,
+    rule: [
+      rule.position,
+      rule.top,
+      rule.width,
+      rule.borderTopWidth,
+      rule.borderTopColor,
+    ],
+  }).toEqual({
+    heights: [second.offsetHeight, second.offsetHeight],
+    firstBottomBorder: "0px",
+    rule: [
+      "absolute",
+      "0px",
+      `${String(second.clientWidth)}px`,
+      "1px",
+      resolvedColour("--color-border", "color"),
+    ],
+  });
+});
+
+test("keeps the first launch's folder rule a border on an Android tablet", async () => {
+  const folders = await renderFirstLaunchList("android", 820, [COMICS, MANGA]);
+  const [first] = folders.getByRole("listitem").elements();
+
+  expect(first && getComputedStyle(first).borderBottomWidth).toBe("1px");
 });

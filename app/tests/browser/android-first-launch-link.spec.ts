@@ -249,8 +249,16 @@ test.describe(
         .getByRole("region", { name: "Folders" })
         .getByRole("listitem");
 
-      await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "1px");
+      await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "0px");
       await expect(rows.nth(1)).toHaveCSS("border-bottom-width", "0px");
+      expect(
+        await rows
+          .nth(1)
+          .evaluate((row) => [
+            getComputedStyle(row, "::before").top,
+            getComputedStyle(row, "::before").borderTopWidth,
+          ]),
+      ).toEqual(["0px", "1px"]);
       const container = rows.nth(1).locator("xpath=..");
       await expect(container).toHaveCSS("border-top-width", "0px");
       expect(
