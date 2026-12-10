@@ -42,7 +42,7 @@ export const SAMPLE_WALLPAPER: WallpaperColours = {
   light: {
     primary: 0x416189,
     onPrimary: 0xf8f8ff,
-    secondary: 0x535e70,
+    secondary: 0x556071,
     secondaryContainer: 0xd8e3f8,
     onSecondaryContainer: 0x475263,
     tertiaryContainer: 0xdacdff,
@@ -62,7 +62,7 @@ export const SAMPLE_WALLPAPER: WallpaperColours = {
   dark: {
     primary: 0xb1c8ec,
     onPrimary: 0x2a415f,
-    secondary: 0x949fb3,
+    secondary: 0xbcc7db,
     secondaryContainer: 0x313c4c,
     onSecondaryContainer: 0xb4c0d4,
     tertiaryContainer: 0xdacdff,
