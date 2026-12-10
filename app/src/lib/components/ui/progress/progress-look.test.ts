@@ -123,6 +123,36 @@ test("runs Android's loading band in the fill colour on the soft accent track", 
   );
 });
 
+test("splits Android's loading band from the track on each side with a 4px gap when asked", async () => {
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  const screen = await render(Progress, {
+    value: null,
+    track: "split",
+    "aria-label": "Finding books",
+  });
+  const bar = screen
+    .getByRole("progressbar", { name: "Finding books" })
+    .element();
+  if (!(bar instanceof HTMLElement)) {
+    throw new Error("the progress bar drew no element");
+  }
+
+  const parts = [...bar.children];
+  const boxes = partsOf(bar);
+
+  expect(getComputedStyle(bar).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(parts.map((part) => getComputedStyle(part).backgroundColor)).toEqual([
+    "rgb(208, 232, 215)",
+    "rgb(50, 106, 77)",
+    "rgb(208, 232, 215)",
+  ]);
+  expect([
+    (boxes[1]?.left ?? 0) - (boxes[0]?.right ?? 0),
+    (boxes[2]?.left ?? 0) - (boxes[1]?.right ?? 0),
+  ]).toEqual([4, 4]);
+});
+
 test.each([
   { theme: "light", accent: "rgb(47, 111, 79)" },
   { theme: "dark", accent: "rgb(127, 203, 157)" },
