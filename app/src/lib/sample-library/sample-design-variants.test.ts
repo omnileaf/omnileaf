@@ -967,6 +967,14 @@ test("finds Series 04, The Harbour Letters and Series 01 in that order, and two 
     ["Chapter 4 · Salt and Harbour Lights", NUMBERED(2)],
   ]);
   expect(await backend.librarySearchCount(search)).toBe(3);
+  expect(
+    found.series.find(({ title }) => title === NUMBERED(1))?.bookCount,
+  ).toBe(12);
+  expect(
+    (await tiles(backendFor("designs"))).find(
+      ({ title }) => title === NUMBERED(1),
+    )?.bookCount,
+  ).toBe(3);
 });
 
 test("heads the not-connected search's shelf with Series 04 and leaves a search of the base as it was", async () => {

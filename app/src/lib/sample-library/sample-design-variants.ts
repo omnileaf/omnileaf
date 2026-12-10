@@ -630,6 +630,7 @@ const SEARCH_CHAPTERS: HarbourChapters = new Map([
   [4, new Map([[2, "Volume 3 · The Harbour Gate at Night"]])],
 ]);
 const AUTHOR_HARBOE = "Author Harboe";
+const BOOKS_OF_SERIES_01 = 12;
 
 const harbourShelf: ShelfRewrite = (shelf) => {
   const four = shelf.find(({ number }) => number === SERIES_04);
@@ -645,6 +646,7 @@ const harbourShelf: ShelfRewrite = (shelf) => {
             ...one,
             creators: [{ name: AUTHOR_HARBOE, role: "story" as const }],
             tags: ["Sea"],
+            books: volumes(BOOKS_OF_SERIES_01, 9),
           }
         : one,
     ),
