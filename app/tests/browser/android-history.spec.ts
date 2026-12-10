@@ -50,6 +50,7 @@ const SKELETON_END = 24;
 const SKELETON_COVER_TOP = 16;
 const SEARCH_WORDS_START = 56;
 const ACTION_ICON_SIZE = 20;
+const TABLET_MENU_GAP = 8;
 const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -319,6 +320,20 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(menuBox.x + menuBox.width).toBeCloseTo(moreBox.x + moreBox.width, 0);
   });
 
+  test("opens an entry's menu right under its more button", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const more = page.getByRole("button", { name: FIRST_MORE });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menu = page.getByRole("menu");
+
+    await expect
+      .poll(async () => (await boxOf(menu)).y)
+      .toBe(moreBox.y + moreBox.height);
+  });
+
   test("presses an entry's more button as a 40px circle with a 48px target", async ({
     page,
   }) => {
@@ -548,6 +563,18 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
 test.describe("History on an Android tablet", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's History rows");
+  });
+
+  test("keeps an entry's menu 8px under its more button", async ({ page }) => {
+    await openHistory(page, TABLET);
+    const more = page.getByRole("button", { name: FIRST_MORE });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menu = page.getByRole("menu");
+
+    await expect
+      .poll(async () => (await boxOf(menu)).y)
+      .toBe(moreBox.y + moreBox.height + TABLET_MENU_GAP);
   });
 
   test("draws one continuous track and no bar under a finished book", async ({

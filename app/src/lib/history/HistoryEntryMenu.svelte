@@ -23,6 +23,7 @@
   const ICON_SIZE = 16;
   const ANDROID_PHONE_ICON_SIZE = 20;
   const ANDROID_PHONE_ITEM_GAP = "gap-md";
+  const ANDROID_PHONE_OPENER_GAP = 0;
   const platform = currentPlatform();
   const android = new AndroidPhone();
   const itemGap = $derived(android.isOn ? ANDROID_PHONE_ITEM_GAP : "");
@@ -73,7 +74,12 @@
       </DropdownMenuTrigger>
     {/snippet}
   </Tooltip>
-  <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">
+  <DropdownMenuContent
+    to="main"
+    align="end"
+    class="min-inline-book-menu"
+    {...android.isOn ? { sideOffset: ANDROID_PHONE_OPENER_GAP } : {}}
+  >
     <DropdownMenuItem
       class={itemGap}
       onSelect={() => {
