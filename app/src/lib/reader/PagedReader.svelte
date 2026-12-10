@@ -40,6 +40,7 @@
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
+  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
@@ -367,11 +368,6 @@
   const ZOOM_MOST = 4;
   const ZOOM_DOUBLE = 2;
   const percent = new Intl.NumberFormat(getLocale(), { style: "percent" });
-  const BACKGROUNDS = {
-    black: "bg-reader-black",
-    grey: "bg-reader-grey",
-    white: "bg-reader-white",
-  } as const;
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
   const WARMEST = 0.35;
@@ -1757,7 +1753,7 @@
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
       "fixed inset-none overflow-hidden text-on-reader",
-      BACKGROUNDS[look.background],
+      READER_GROUNDS[look.background],
     ]}
     onpointermove={(event) => {
       if (hasPointerMoved(event) && isAtRevealEdge(event)) {
@@ -1815,7 +1811,7 @@
               {zoom}
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
-              ground={BACKGROUNDS[look.background]}
+              background={look.background}
               pageLight={look.light.isOn ? light : undefined}
               bookTitle={named.title}
               isBlank={screenshotMode.isOn &&

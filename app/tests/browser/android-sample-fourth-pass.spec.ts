@@ -29,6 +29,27 @@ function sampleAsking(asked: Readonly<Record<string, string>>) {
   );
 }
 
+async function colourUnder(page: Page, shareDown: number): Promise<string> {
+  return page.evaluate((share) => {
+    const isClear = (colour: string): boolean =>
+      /(,|\/)\s*0\)$|^transparent$/u.test(colour);
+    return (
+      document
+        .elementsFromPoint(window.innerWidth / 2, window.innerHeight * share)
+        .map((element) => getComputedStyle(element).backgroundColor)
+        .find((colour) => !isClear(colour)) ?? "none"
+    );
+  }, shareDown);
+}
+
+async function readerGround(page: Page): Promise<string> {
+  return page
+    .getByRole("main")
+    .evaluate((reader) => getComputedStyle(reader).backgroundColor);
+}
+
+const ABOVE_THE_WORDS = 0.25;
+
 const LINK_STEP = 2;
 const READY_STEP = 4;
 const VOLUME_THREE = sampleBookId(4, 3);
@@ -285,6 +306,19 @@ test.describe(
             .getByRole("button", { name: "Next page" }),
         ).toBeVisible();
       });
+
+      test("leaves the page that couldn’t be shown on the reader’s black, with no page cell", async ({
+        page,
+      }) => {
+        await page.goto(`/read/${VOLUME_THREE}`);
+        await expect(
+          page.getByText("This page couldn’t be shown."),
+        ).toBeVisible();
+
+        expect(await colourUnder(page, ABOVE_THE_WORDS)).toBe(
+          await readerGround(page),
+        );
+      });
     });
 
     test.describe("with a page held open", () => {
@@ -300,6 +334,17 @@ test.describe(
         await expect(page.getByText("Loading page 14")).toBeVisible();
         await page.waitForTimeout(500);
         await expect(page.getByText("Loading page 14")).toBeVisible();
+      });
+
+      test("leaves the loading page on the reader’s black, with no page cell", async ({
+        page,
+      }) => {
+        await page.goto(`/read/${VOLUME_THREE}`);
+        await expect(page.getByText("Loading page 14")).toBeVisible();
+
+        expect(await colourUnder(page, ABOVE_THE_WORDS)).toBe(
+          await readerGround(page),
+        );
       });
     });
 

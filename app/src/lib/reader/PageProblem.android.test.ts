@@ -10,8 +10,13 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { contrastOverLayers } from "../../../tests/components/composited-contrast";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
+import { READER_GROUNDS } from "./page-surface.ts";
 import PageLoading from "./PageLoading.svelte";
 import PageProblem from "./PageProblem.svelte";
+import {
+  READER_BACKGROUNDS,
+  type ReaderBackground,
+} from "./reader-settings.svelte.ts";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 900, height: 800 };
@@ -35,6 +40,7 @@ async function showProblem(
   return render(PageProblem, {
     failedPage,
     slowPage,
+    surface: "black",
     bookTitle: "Volume 3",
     onTryAgain: () => undefined,
     onNextPage: () => undefined,
@@ -202,6 +208,7 @@ type Look = (typeof LOOKS)[number];
 async function showOnThePage(
   state: { failedPage?: number; slowPage?: number },
   look: Look,
+  background: ReaderBackground = "black",
 ) {
   document.body.replaceChildren();
   followCorePlatform("android");
@@ -211,13 +218,14 @@ async function showOnThePage(
   if (look.controls === "dark") {
     reader.dataset.theme = "dark";
   }
-  reader.className = "text-on-reader";
+  reader.className = `text-on-reader ${READER_GROUNDS[background]}`;
   document.body.append(reader);
   return render(PageProblem, {
     target: reader,
     props: {
       failedPage: state.failedPage,
       slowPage: state.slowPage,
+      surface: background,
       bookTitle: "Volume 3",
       onTryAgain: () => undefined,
       onNextPage: () => undefined,
@@ -226,16 +234,26 @@ async function showOnThePage(
 }
 
 function contrastOnThePage(colour: string): number {
+  const reader = document.querySelector("main");
+  if (reader === null) {
+    throw new Error("the page problem drew outside the reader");
+  }
   return contrastOverLayers(
     colour,
     [],
-    resolvedColour("--reader-page", "backgroundColor"),
+    getComputedStyle(reader).backgroundColor,
   );
 }
 
-for (const look of LOOKS) {
-  test(`keeps a page that can't be shown readable on the page with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
-    const screen = await showOnThePage({ failedPage: FAILED_PAGE }, look);
+for (const [look, background] of LOOKS.flatMap((look) =>
+  READER_BACKGROUNDS.map((background) => [look, background] as const),
+)) {
+  test(`keeps a page that can't be shown readable on the ${background} reader background with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+    const screen = await showOnThePage(
+      { failedPage: FAILED_PAGE },
+      look,
+      background,
+    );
 
     const title = screen.getByRole("heading").element();
     const words = screen.getByText(/^Page 15 may be damaged/).element();
@@ -259,8 +277,12 @@ for (const look of LOOKS) {
     ).toBeGreaterThanOrEqual(OUTLINE_CONTRAST);
   });
 
-  test(`keeps a slow page's words readable on the page with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
-    const screen = await showOnThePage({ slowPage: FAILED_PAGE }, look);
+  test(`keeps a slow page's words readable on the ${background} reader background with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+    const screen = await showOnThePage(
+      { slowPage: FAILED_PAGE },
+      look,
+      background,
+    );
 
     const label = screen.getByText("Loading page 15").element();
 

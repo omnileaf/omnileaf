@@ -5,12 +5,18 @@
 
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
-  import type { PageFit } from "#lib/reader/reader-settings.svelte.ts";
+  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import type {
+    PageFit,
+    ReaderBackground,
+  } from "#lib/reader/reader-settings.svelte.ts";
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
   import {
     cellsAround,
@@ -66,7 +72,7 @@
     zoom,
     isReversed,
     overlay,
-    ground,
+    background,
     pageLight,
     bookTitle,
     isBlank,
@@ -89,7 +95,7 @@
     zoom: number;
     isReversed: boolean;
     overlay: Snippet;
-    ground: string;
+    background: ReaderBackground;
     pageLight: Snippet | undefined;
     bookTitle: string;
     isBlank: boolean;
@@ -248,6 +254,13 @@
     isKeepingAPage(cells, drawn, { isReady, isDrawn }),
   );
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
+  const isSlowSaid = $derived(
+    isSlow && isAtRest && isOnAPage && held === undefined,
+  );
+  const width = new WindowWidth();
+  const saysProblemsOnGround = $derived(
+    phoneOf(currentPlatform(), width.current) === "android",
+  );
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
@@ -322,6 +335,13 @@
 
   function isDrawn(index: number): boolean {
     return isBlank || decodedInView.has(index);
+  }
+
+  function sitsOnPageCell(index: number): boolean {
+    const isProblemSaid =
+      failed.has(index) ||
+      (isSlowSaid && spread.includes(index) && !isReady(index));
+    return !(saysProblemsOnGround && isProblemSaid);
   }
 
   function isLoadingSaidAtRest(index: number): boolean {
@@ -712,7 +732,7 @@
   });
 </script>
 
-<div class={["absolute inset-none contain-paint", ground]}>
+<div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
@@ -762,7 +782,7 @@
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
-                "bg-reader-page",
+                sitsOnPageCell(index) && "bg-reader-page",
               ]}
               style:--page-inline="{size.width}px"
               style:--page-block="{size.height}px"
@@ -786,7 +806,10 @@
                   <div
                     data-page-loading
                     aria-hidden="true"
-                    class="absolute inset-none bg-reader-page"
+                    class={[
+                      "absolute inset-none",
+                      sitsOnPageCell(index) && "bg-reader-page",
+                    ]}
                   >
                     {#if !isLoadingSaidAtRest(index)}
                       <div
@@ -845,9 +868,8 @@
       {@render overlay()}
       <PageProblem
         failedPage={failedInSpread}
-        slowPage={isSlow && isAtRest && isOnAPage && held === undefined
-          ? loadingInSpread
-          : undefined}
+        slowPage={isSlowSaid ? loadingInSpread : undefined}
+        surface={saysProblemsOnGround ? background : "pageCell"}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
