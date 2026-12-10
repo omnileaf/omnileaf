@@ -19,8 +19,8 @@ const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
 const BOOK_LOADING = "[data-book-loading]";
 const PAGE_LOADING = "[data-page-loading]";
-const LOADING_DRAWING =
-  '[data-slot="spinner"], [data-slot="loading-indicator"]';
+const ANDROID_PHONE_LOADING = '[data-slot="loading-indicator"]';
+const LOADING_SPINNER = '[data-slot="spinner"]';
 const SPINNER_DELAY_MS = 100;
 const NEXT_PAGE_WIDTH = 760;
 const NEXT_PAGE_HEIGHT = 1130;
@@ -253,6 +253,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
 
   test("shows the first page cell's loading indicator when the next book opens before its image is available", async ({
     page,
+    platform,
   }) => {
     const image = Promise.withResolvers<undefined>();
     await openTheBook(page, () => image.promise);
@@ -266,15 +267,17 @@ test.describe("readying the next book", { tag: "@native" }, () => {
       page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
     ).toBeAttached();
     await expect(page.locator(PAGE_LOADING)).toBeVisible();
-    const spinner = page
+    const loading = page
       .getByRole("status")
       .filter({ hasText: "Loading page 1" })
-      .locator(LOADING_DRAWING);
-    await expect(spinner).toHaveCount(0);
+      .locator(
+        platform === "android" ? ANDROID_PHONE_LOADING : LOADING_SPINNER,
+      );
+    await expect(loading).toHaveCount(0);
     await page.clock.runFor(SPINNER_DELAY_MS - 1);
-    await expect(spinner).toHaveCount(0);
+    await expect(loading).toHaveCount(0);
     await page.clock.runFor(1);
-    await expect(spinner).toBeVisible();
+    await expect(loading).toBeVisible();
 
     image.resolve(undefined);
     await page.clock.resume();
