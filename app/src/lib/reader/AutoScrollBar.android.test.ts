@@ -203,3 +203,54 @@ test.each([
     );
   },
 );
+
+function captionLines(): readonly HTMLElement[] {
+  const title = page.getByRole("heading", { name: "Auto scroll" }).element();
+  const hint = readoutLines().speed;
+  if (!(title instanceof HTMLElement)) {
+    throw new Error("the readout drew no title");
+  }
+  return [title, hint];
+}
+
+function typeOf(label: HTMLElement): readonly string[] {
+  const style = getComputedStyle(label);
+  return [
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ];
+}
+
+test.each([
+  ["my pace", MY_PACE],
+  ["a set speed", THREE_SCREENS],
+])(
+  "draws Android's Auto scroll title and hint at %s in label medium, 12/16/500/0.5",
+  async (_speed, speed) => {
+    await openBar({ platform: "android", speed });
+
+    expect(captionLines().map(typeOf)).toEqual([
+      ["12px", "16px", "500", "0.5px"],
+      ["12px", "16px", "500", "0.5px"],
+    ]);
+  },
+);
+
+test.each([
+  ["the iPhone", "ios", PHONE],
+  ["the desktop", "linux", DESKTOP],
+] as const)(
+  "keeps %s's Auto scroll title and hint at the regular caption weight",
+  async (_look, platform, viewport) => {
+    await openBar({ platform, speed: THREE_SCREENS, viewport });
+
+    const title = page.getByRole("heading", { name: "Auto scroll" }).element();
+    const [, ...hints] = title.parentElement?.querySelectorAll("p") ?? [];
+
+    expect(
+      [title, ...hints].map((label) => getComputedStyle(label).fontWeight),
+    ).toEqual(["400", ...hints.map(() => "400")]);
+  },
+);

@@ -186,12 +186,12 @@
       {@render toggle()}
     {/if}
     <div class={look.readout}>
-      <h2 id={titleId} class="text-caption text-muted">
+      <h2 id={titleId} class={look.caption}>
         {m.reader_auto_scroll()}
       </h2>
       <p class={look.state}>{status}</p>
       {#if hint !== undefined}
-        <p class="text-caption text-muted">{hint}</p>
+        <p class={look.caption}>{hint}</p>
       {/if}
       {#if speedName !== undefined}
         <button
