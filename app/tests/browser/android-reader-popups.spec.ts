@@ -29,6 +29,7 @@ const MENU_RULE_GAP = 4;
 const MENU_FIRST_CHOICE_TOP = 32;
 const PANEL_WORDS_INSET = 16;
 const PRESSED_STATE_FILL = "rgba(222, 232, 223, 0.1)";
+const HELD_ICON_FILL = "rgba(164, 174, 165, 0.1)";
 const BLACK = [0, 0, 0, 255];
 const PAGE_MARGIN_INSET = 4;
 const UNLIT_PAGE_RED = 0xf4;
@@ -264,6 +265,59 @@ test.describe(
       const [red = 0, , blue = 0] = pixelAt(onPage, 0, 0);
       expect(blue).toBeLessThan(UNLIT_PAGE_BLUE);
       expect(red - blue).toBeGreaterThan(UNLIT_PAGE_RED - UNLIT_PAGE_BLUE);
+    });
+  },
+);
+
+test.describe(
+  "The reader's back arrow on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's phone bar");
+    });
+
+    test("tightens the held back arrow to 8 over the muted colour, its pointer held", async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openBook(page);
+      const back = page.getByRole("link", { name: /^Back to / });
+      await expect(back).toBeVisible();
+      await back.evaluate((element) => {
+        element.addEventListener(
+          "click",
+          (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          },
+          { capture: true },
+        );
+      });
+      const box = await boxOf(back);
+
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+
+      await expect
+        .poll(() =>
+          back.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return [
+              element.hasAttribute("data-pointer-down"),
+              style.borderStartStartRadius,
+              style.borderEndEndRadius,
+              style.backgroundImage,
+            ];
+          }),
+        )
+        .toEqual([
+          true,
+          "8px",
+          "8px",
+          `linear-gradient(${HELD_ICON_FILL}, ${HELD_ICON_FILL})`,
+        ]);
+      await page.mouse.up();
     });
   },
 );
