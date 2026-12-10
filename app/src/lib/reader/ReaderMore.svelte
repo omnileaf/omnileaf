@@ -28,6 +28,7 @@
   import type { IconName } from "#lib/icons/names.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import { paneArrowKeys } from "#lib/navigation/pane-arrow-keys.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -61,6 +62,7 @@
     rule: "my-xs border-border",
     shape: "",
     focus: "",
+    isMenu: false,
   } as const;
   const PHONE_SHEET = {
     header: "flex flex-col px-lg",
@@ -74,6 +76,7 @@
     rule: "mx-lg my-sm border-native-menu-rule",
     shape: "rounded-native-menu-item",
     focus: `focus-visible:bg-native-row-pressed ${ROW_FOCUS_RING}`,
+    isMenu: true,
   } as const;
 
   let {
@@ -106,6 +109,7 @@
   const sheet = $derived(isOnPhone ? PHONE_SHEET : SHEET);
   const heading = $derived(moreHeading(title, seriesTitle));
   const headingId = $props.id();
+  const itemRole = $derived(sheet.isMenu ? "menuitem" : undefined);
   let isSheetOpen = $state(false);
   let isMenuOpen = $state(false);
   const showFile = $derived(showFileLabel(platform));
@@ -265,7 +269,7 @@
   >
     <DrawerContent onDismiss={closeSheet} to="main">
       <div class={sheet.header}>
-        <DialogTitle class={sheet.heading}>{title}</DialogTitle>
+        <DialogTitle id={headingId} class={sheet.heading}>{title}</DialogTitle>
         {#if isOnPhone}
           <p class="text-small text-muted">
             {m.reader_book_at_page({
@@ -276,9 +280,19 @@
           </p>
         {/if}
       </div>
-      <div {@attach marksActionRow} class={sheet.list}>
+      <div
+        {@attach marksActionRow}
+        {@attach sheet.isMenu && paneArrowKeys}
+        role={sheet.isMenu ? "menu" : undefined}
+        aria-labelledby={sheet.isMenu ? headingId : undefined}
+        class={sheet.list}
+      >
         {#each moreActions as action (action.icon)}
-          <Item look={sheet.row} class={[sheet.shape, sheet.focus]}>
+          <Item
+            look={sheet.row}
+            role={itemRole}
+            class={[sheet.shape, sheet.focus]}
+          >
             {#snippet child({ props })}
               <Button
                 {...props}
@@ -303,7 +317,11 @@
           </Item>
         {/each}
         <hr class={sheet.rule} />
-        <Item look={sheet.row} class={[sheet.shape, sheet.focus]}>
+        <Item
+          look={sheet.row}
+          role={itemRole}
+          class={[sheet.shape, sheet.focus]}
+        >
           {#snippet child({ props })}
             <a {...props} href={resolve("/(app)")}>
               <ReaderIcon

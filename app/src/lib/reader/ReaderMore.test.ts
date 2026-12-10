@@ -39,7 +39,7 @@ const LAYOUTS = [
   ["macos", DESKTOP, "menuitem"],
   ["linux", DESKTOP, "menuitem"],
   ["ios", PHONE, "menuitem"],
-  ["android", PHONE, "button"],
+  ["android", PHONE, "menuitem"],
 ] as const;
 
 test.each(LAYOUTS)(
@@ -57,10 +57,10 @@ test.each(LAYOUTS)(
 test("closes the Android phone More sheet once the file is shown", async () => {
   await openMore("android", PHONE, vi.fn());
 
-  await page.getByRole("button", { name: "Show the file" }).click();
+  await page.getByRole("menuitem", { name: "Show the file" }).click();
 
   await expect
-    .element(page.getByRole("button", { name: "Show the file" }))
+    .element(page.getByRole("menuitem", { name: "Show the file" }))
     .not.toBeInTheDocument();
 });
 
@@ -79,7 +79,7 @@ const CLEAR = "rgba(0, 0, 0, 0)";
 
 function backRow(): HTMLElement {
   const element = page
-    .getByRole("link", { name: "Back to the library" })
+    .getByRole("menuitem", { name: "Back to the library" })
     .element();
   if (!(element instanceof HTMLElement)) {
     throw new Error("More drew no way back");
@@ -88,7 +88,7 @@ function backRow(): HTMLElement {
 }
 
 function actionRow(name: string): HTMLElement {
-  const element = page.getByRole("button", { name }).element();
+  const element = page.getByRole("menuitem", { name }).element();
   if (!(element instanceof HTMLElement)) {
     throw new Error(`More drew no ${name} row`);
   }
@@ -200,4 +200,47 @@ test("keeps the iPhone's More as its menu", async () => {
   await openMore("ios", PHONE, vi.fn());
 
   expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
+test("announces the Android phone More sheet's actions as a menu named after the book", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  const menu = page.getByRole("menu", { name: "Volume 2" });
+
+  await expect.element(menu).toBeVisible();
+  expect(
+    menu
+      .getByRole("menuitem")
+      .elements()
+      .map((item) => item.textContent.trim()),
+  ).toEqual([...ROWS, "Back to the library"]);
+});
+
+test("keeps the Android phone More menu's way back a link to the library", async () => {
+  await openMore("android", PHONE, vi.fn());
+
+  const back = page
+    .getByRole("menuitem", { name: "Back to the library" })
+    .element();
+
+  expect([back.tagName, back.getAttribute("href")]).toEqual(["A", "/"]);
+});
+
+test("moves through the Android phone More menu with the arrow keys", async () => {
+  await openMore("android", PHONE, vi.fn());
+  const items = page.getByRole("menuitem").elements();
+  const visited: (string | undefined)[] = [];
+  items[0]?.focus();
+
+  for (const key of ["{ArrowDown}", "{ArrowDown}", "{End}", "{Home}"]) {
+    await userEvent.keyboard(key);
+    visited.push(document.activeElement?.textContent.trim());
+  }
+
+  expect(visited).toEqual([
+    "Start over",
+    "Show the file",
+    "Back to the library",
+    "Mark read",
+  ]);
 });

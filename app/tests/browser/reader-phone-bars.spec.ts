@@ -831,12 +831,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(heading).toHaveCSS("line-height", ANDROID_SHEET_TITLE.leading);
     await expect(heading).toHaveCSS("font-weight", ANDROID_SHEET_TITLE.weight);
     for (const name of MORE_ROWS) {
-      const row = sheet.getByRole(
-        name === BACK_TO_LIBRARY ? "link" : "button",
-        {
-          name,
-        },
-      );
+      const row = sheet.getByRole("menuitem", { name });
       expect((await boxOf(row)).height).toBe(ANDROID_ROW_PX);
     }
     const rule = sheet.getByRole("separator");
@@ -878,7 +873,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
-    await sheet.getByRole("button", { name: "Show the file" }).click();
+    await sheet.getByRole("menuitem", { name: "Show the file" }).click();
 
     await expect.poll(() => shownInFolder).toEqual([BOOK_ID]);
     await expect(sheet).toHaveCount(0);

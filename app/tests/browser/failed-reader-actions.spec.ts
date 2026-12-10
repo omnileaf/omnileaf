@@ -66,7 +66,8 @@ test.describe("a book in a library that refuses writes", () => {
     await settle(more);
 
     await more
-      .getByRole(isWide(page) ? "menuitem" : "button", { name: "Mark read" })
+      .getByRole("menuitem", { name: "Mark read" })
+      .or(more.getByRole("button", { name: "Mark read" }))
       .click();
 
     await expectOnlyTheFailureNotice(

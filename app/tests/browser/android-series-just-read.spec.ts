@@ -466,7 +466,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Mark read", exact: true })
+      .getByRole("menuitem", { name: "Mark read", exact: true })
       .click();
     await expect(
       page
