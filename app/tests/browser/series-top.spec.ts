@@ -19,6 +19,7 @@ import {
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
+const TOOLTIP_UNDER_THE_BAR = 24;
 
 type PhonePlatform = Extract<Platform, "ios" | "android">;
 
@@ -99,6 +100,51 @@ test.describe(
 
       expect(box.width).toBeCloseTo(box.height, 0);
       await expect(back(page)).toHaveText("");
+    });
+
+    test("draws the held way back with 8px corners on an Android phone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openSeries(page);
+      const box = await boxOf(back(page));
+
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+
+      await expect(back(page)).toHaveCSS("border-top-left-radius", "8px");
+      await page.mouse.up();
+    });
+
+    test("names the held way back in a tooltip under it on an Android phone", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openSeries(page);
+      const tooltip = page
+        .getByText("Back to the library", { exact: true })
+        .locator("..");
+
+      await back(page).dispatchEvent("pointerdown", {
+        pointerType: "touch",
+        isPrimary: true,
+      });
+
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toHaveCSS("opacity", "1");
+      const bar = await boxOf(page.getByRole("main").locator("header").first());
+      expect((await boxOf(tooltip)).y - (bar.y + bar.height)).toBeCloseTo(
+        TOOLTIP_UNDER_THE_BAR,
+        0,
+      );
     });
 
     test("keeps the named way back on an iPad", async ({ page, platform }) => {
