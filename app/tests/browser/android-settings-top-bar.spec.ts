@@ -9,7 +9,7 @@ const SHORT_PHONE = { width: 412, height: 600 };
 const SCROLLED_PAST_TITLE = 400;
 const PHONE_STATUS_BAR = 68;
 const PRESSED_CORNER = "8px";
-const TOOLTIP_UNDER_THE_BAR = 24;
+const TOOLTIP_UNDER_THE_BAR = 0;
 
 const PAGES = [
   { route: "/settings", title: "Settings" },

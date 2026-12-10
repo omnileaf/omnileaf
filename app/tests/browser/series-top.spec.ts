@@ -19,7 +19,7 @@ import {
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
-const TOOLTIP_UNDER_THE_BAR = 24;
+const TOOLTIP_UNDER_THE_BAR = 0;
 
 type PhonePlatform = Extract<Platform, "ios" | "android">;
 
