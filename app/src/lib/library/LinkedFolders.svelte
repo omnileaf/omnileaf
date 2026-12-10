@@ -30,7 +30,7 @@
   import { folderLocation } from "./folder-location";
   import { folderTitle, type ShownFolder } from "./folder-title";
   import FolderNotice from "./FolderNotice.svelte";
-  import { folderRemovals } from "./folder-removals.svelte";
+  import { folderRemovals } from "./folder-removals.ts";
   import FolderRow from "./FolderRow.svelte";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { LibraryFolders } from "./library-folders.svelte";

@@ -24,7 +24,7 @@
   import {
     FolderRemovals,
     shareFolderRemovals,
-  } from "#lib/library/folder-removals.svelte.ts";
+  } from "#lib/library/folder-removals.ts";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     setTapOpenTabSetting,

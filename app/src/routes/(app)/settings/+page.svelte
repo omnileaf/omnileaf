@@ -7,7 +7,7 @@
   import { getOpensOnSetting } from "#lib/general/opens-on.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { folderRemovals as getFolderRemovals } from "#lib/library/folder-removals.svelte.ts";
+  import { folderRemovals as getFolderRemovals } from "#lib/library/folder-removals.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     readFolderList,
