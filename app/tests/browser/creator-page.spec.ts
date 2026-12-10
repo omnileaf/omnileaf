@@ -303,6 +303,24 @@ test.describe(
 
       expect(second.x - (first.x + first.width)).toBeCloseTo(8, 1);
     });
+
+    test("sets an Android phone's tile name 8px under its cover, as the library's tile", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android's creator grid");
+      await openCreatorFromSeries(page);
+      const tile = page
+        .getByRole("list", { name: `Series by ${CREATOR}` })
+        .getByRole("link")
+        .first();
+      const [cover, name] = await Promise.all([
+        boxOf(tile.locator(":scope > span").first()),
+        boxOf(tile.getByText(SERIES_TITLE, { exact: true })),
+      ]);
+
+      expect(name.y - (cover.y + cover.height)).toBe(8);
+    });
   },
 );
 
