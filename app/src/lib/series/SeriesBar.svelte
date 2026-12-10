@@ -136,7 +136,7 @@
   {#if isAndroidPhone}
     <Tooltip label={back.label} {...UNDER_ANDROID_TOP_APP_BAR}>
       {#snippet child({ props })}
-        {@render backLink(props)}
+        {@render backLink(props as Record<string, unknown>)}
       {/snippet}
     </Tooltip>
   {:else}
