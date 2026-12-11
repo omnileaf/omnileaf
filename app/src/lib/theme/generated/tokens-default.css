@@ -268,6 +268,7 @@
   --native-shadow-bar-button-lift: var(--shadow-raised);
   --native-color-on-top-bar: var(--foreground);
   --native-color-top-bar-scrolled: var(--background);
+  --native-color-reader-bar-fill: var(--native-color-top-bar-scrolled);
   --native-color-top-bar-scrolled-edge: var(--border);
   --native-color-bar-button: var(--card);
   --native-color-on-bar-button: var(--foreground);
