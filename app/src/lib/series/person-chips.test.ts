@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { SeriesPerson } from "#lib/ipc/bindings.ts";
 
-import { personChips, withoutChip } from "./person-chips.ts";
+import { personChips, withoutChip, withPersonAdded } from "./person-chips.ts";
 
 const BOTH: SeriesPerson = { name: "Author A", roles: ["penciller", "writer"] };
 const INKS_AND_COLOURS: SeriesPerson = {
@@ -60,4 +60,43 @@ test("removes a person the files give no role", () => {
   expect(
     withoutChip([UNSAID, BOTH], { at: 0, name: "Author N", word: null }),
   ).toEqual([BOTH]);
+});
+
+test.each([
+  ["story", "writer"],
+  ["art", "penciller"],
+  ["colours", "colourist"],
+  ["letters", "letterer"],
+  ["cover", "coverArtist"],
+  ["editing", "editor"],
+] as const)("stores a person added for %s as a %s", (word, role) => {
+  expect(withPersonAdded([BOTH], "Author K", word)).toEqual([
+    BOTH,
+    { name: "Author K", roles: [role] },
+  ]);
+});
+
+test("adds another role to a person already listed, not a second person", () => {
+  expect(withPersonAdded([BOTH, UNSAID], "Author N", "letters")).toEqual([
+    BOTH,
+    { name: "Author N", roles: ["letterer"] },
+  ]);
+});
+
+test("matches a listed person by their name without its outer spaces", () => {
+  expect(withPersonAdded([BOTH], " Author A ", "editing")).toEqual([
+    { name: "Author A", roles: ["penciller", "writer", "editor"] },
+  ]);
+});
+
+test("changes nothing for a person already listed in that role", () => {
+  const people = [INKS_AND_COLOURS];
+
+  expect(withPersonAdded(people, "Author K", "art")).toBe(people);
+});
+
+test("changes nothing for a name of only spaces", () => {
+  const people = [BOTH];
+
+  expect(withPersonAdded(people, "  ", "story")).toBe(people);
 });
