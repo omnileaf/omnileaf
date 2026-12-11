@@ -501,13 +501,14 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     reader: "fine",
     homeRead: "done",
     folders: "healthy",
+    hidden: "none",
   };
 
   expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x",
       ),
     ),
   ).toMatchObject(off);

@@ -103,6 +103,7 @@ import {
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
 type SkippedKind = (typeof SKIPPED_KINDS)[number];
+type HiddenKind = (typeof HIDDEN_KINDS)[number];
 type RemovalKind = (typeof REMOVAL_KINDS)[number];
 
 export interface SampleScenario {
@@ -118,6 +119,7 @@ export interface SampleScenario {
   readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
+  readonly hidden: HiddenKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
   readonly wallpaper: WallpaperKind;
@@ -191,6 +193,7 @@ const FILE_FAILURES = [
   "other",
 ] as const satisfies readonly RemovalFailure[];
 const SKIPPED_KINDS = ["none", "types"] as const;
+const HIDDEN_KINDS = ["none", "types"] as const;
 const SKIPPED_TYPES = [
   {
     fileType: "cbr",
@@ -351,6 +354,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
+    hidden: oneOf(HIDDEN_KINDS, search.get("hidden"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
     wallpaper: oneOf(WALLPAPER_KINDS, search.get("wallpaper"), "none"),
@@ -917,7 +921,9 @@ export function sampleBackend(
     undo.set(undoId, restore);
     return undoId;
   }
-  const hiddenTypes = new Set<string>();
+  const hiddenTypes = new Set<string>(
+    scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
+  );
   const scans = new FakeFolderScans((state) => {
     events.emit("folder-scan-changed", state);
   });
