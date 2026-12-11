@@ -10,8 +10,10 @@ import {
   accessibilityViolations,
   DEFAULT_BACKEND,
   expect,
+  fakeAppInfo,
   framesPassed,
   isUncovered,
+  screenSizeOf,
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -377,5 +379,95 @@ test.describe("while the library keeps no categories or tags", () => {
       0,
     );
     await expect(bar.getByRole("button", { name: "Tags" })).toHaveCount(0);
+  });
+});
+
+interface FieldLook {
+  readonly height: number;
+  readonly corner: string;
+  readonly inset: string;
+  readonly above: string;
+  readonly iconSize: string | null;
+  readonly textSize: string;
+  readonly ownLabels: number;
+}
+
+function fieldLookOf(field: Locator): Promise<FieldLook> {
+  return field.evaluate((input) => {
+    if (!(input instanceof HTMLInputElement) || input.parentElement === null) {
+      throw new Error("the field has no box around it");
+    }
+    const box = input.parentElement;
+    const style = getComputedStyle(box);
+    return {
+      height: Math.round(box.getBoundingClientRect().height),
+      corner: style.borderTopLeftRadius,
+      inset: style.paddingInlineStart,
+      above: style.marginBlockStart,
+      iconSize: box.querySelector("svg")?.getAttribute("width") ?? null,
+      textSize: getComputedStyle(input).fontSize,
+      ownLabels: input.labels?.length ?? 0,
+    };
+  });
+}
+
+const SHARED_FIELD_LOOK = {
+  height: 36,
+  corner: "10px",
+  inset: "12px",
+  iconSize: "16",
+  textSize: "14px",
+  ownLabels: 0,
+} as const;
+
+const IPAD_FIELD_LOOK = {
+  ...SHARED_FIELD_LOOK,
+  height: 48,
+  textSize: "16px",
+} as const;
+
+async function expectSharedFields(
+  page: Page,
+  look: Omit<FieldLook, "above">,
+): Promise<void> {
+  await pickTwo(page);
+  const dialog = await openLabels(page, "Tags");
+
+  expect(
+    await fieldLookOf(dialog.getByRole("textbox", { name: "New category" })),
+  ).toEqual({ ...look, above: "8px" });
+  expect(
+    await fieldLookOf(dialog.getByRole("textbox", { name: "Add a tag" })),
+  ).toEqual({ ...look, above: "0px" });
+}
+
+test("keeps New category and Add a tag as boxes with an icon before the words and no label of their own away from Android", async ({
+  page,
+}) => {
+  await expectSharedFields(page, SHARED_FIELD_LOOK);
+});
+
+test.describe("on an iPad", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: [...LIBRARY], next: null }),
+      librarySeriesCount: () => LIBRARY.length,
+      libraryCategories: () => [...CATEGORIES],
+      seriesLabels: (series) => labelsFor(series),
+      appInfo: () => fakeAppInfo("ios"),
+    },
+  });
+  test.beforeEach(({ browserName, page }) => {
+    test.skip(
+      browserName !== "webkit" || screenSizeOf(page) !== "tablet",
+      "an iPad is WebKit at a tablet's size",
+    );
+  });
+
+  test("keeps New category and Add a tag as boxes with an icon before the words and no label of their own", async ({
+    page,
+  }) => {
+    await expectSharedFields(page, IPAD_FIELD_LOOK);
   });
 });

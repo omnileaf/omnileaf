@@ -9,7 +9,12 @@
   let {
     platform,
     currentTitle = "Volume 2",
-  }: { platform: Platform; currentTitle?: string | undefined } = $props();
+    bookCount = 3,
+  }: {
+    platform: Platform;
+    currentTitle?: string | undefined;
+    bookCount?: number;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -19,7 +24,7 @@
     isBookmarked: boolean,
   ): SeriesBook {
     return {
-      id: `0190a3e4-0000-8000-8000-00000000000${String(position)}` as SeriesBook["id"],
+      id: `0190a3e4-0000-8000-8000-${String(position).padStart(12, "0")}` as SeriesBook["id"],
       position,
       title: `Volume ${String(position)}`,
       cover: null,
@@ -44,7 +49,9 @@
   const books = [
     bookWith(1, { state: "read" }, true),
     started,
-    bookWith(3, { state: "notStarted" }, false),
+    ...Array.from({ length: untrack(() => bookCount) - 2 }, (_, index) =>
+      bookWith(index + 3, { state: "notStarted" }, false),
+    ),
   ];
 
   function nothing(): void {}

@@ -247,7 +247,7 @@ test.describe(
       );
     });
 
-    test("draws the New category and Add a tag fields as 56px outlined boxes with a 4px corner, 16px in from the edge", async ({
+    test("draws the New category and Add a tag fields as 56px outlined boxes with a 4px corner, 16px in from the start and 24px from the end", async ({
       page,
     }) => {
       const sheet = await openLabels(page);
@@ -263,12 +263,24 @@ test.describe(
 
         expect(box.height).toBeCloseTo(56, 0);
         expect(box.x - sheetBox.x).toBeCloseTo(16, 0);
+        expect(sheetBox.x + sheetBox.width - (box.x + box.width)).toBeCloseTo(
+          24,
+          0,
+        );
         await expect(group).toHaveCSS("border-top-left-radius", "4px");
         await expect(group).toHaveCSS(
           "border-top-color",
           await tokenColour(page, "--native-color-button-outline-edge"),
         );
       }
+    });
+
+    test("rests each empty field's label inside it, 16px in, in 16px muted type, lifting it onto the outline on focus and keeping it there once typed in", async ({
+      page,
+    }) => {
+      const sheet = await openLabels(page);
+
+      await expectLabelsRestInsideFields(page, sheet);
     });
 
     test("draws each tag as a 32px chip with an 8px corner, the one on every series filled with the soft accent", async ({
@@ -481,6 +493,74 @@ test.describe(
     });
   },
 );
+
+async function labelWordsOf(
+  label: Locator,
+): Promise<{ readonly x: number; readonly middle: number }> {
+  return label.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const { x, y, height } = range.getBoundingClientRect();
+    return { x, middle: y + height / 2 };
+  });
+}
+
+async function expectLabelsRestInsideFields(
+  page: Page,
+  sheet: Locator,
+): Promise<void> {
+  const muted = await tokenColour(page, "--color-muted");
+  for (const name of ["New category", "Add a tag"]) {
+    const field = sheet.getByRole("textbox", { name });
+    const label = sheet.locator("label").getByText(name, { exact: true });
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+    });
+    const outline = await boxOf(field.locator("xpath=.."));
+
+    await expect(label).toHaveCSS("font-size", "16px");
+    await expect(label).toHaveCSS("color", muted);
+    const resting = await labelWordsOf(label);
+    expect(Math.abs(resting.x - outline.x - 16)).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(resting.middle - (outline.y + outline.height / 2)),
+    ).toBeLessThanOrEqual(1);
+
+    await field.focus();
+    await expect(label).toHaveCSS("font-size", "12px");
+    const lifted = await labelWordsOf(label);
+    expect(Math.abs(lifted.x - outline.x - 16)).toBeLessThanOrEqual(1);
+    expect(Math.abs(lifted.middle - outline.y)).toBeLessThanOrEqual(1);
+
+    await field.fill("Sea");
+    await field.blur();
+    await expect(label).toHaveCSS("font-size", "12px");
+    await field.fill("");
+  }
+}
+
+test.describe("the categories and tags dialog on an Android tablet", () => {
+  test.beforeEach(({ browserName, page }) => {
+    test.skip(
+      browserName !== "chromium" || screenSizeOf(page) !== "tablet",
+      "an Android tablet is Chromium at a tablet's size",
+    );
+  });
+  test.use({
+    backend: {
+      ...suggesting(["Letters"]),
+      appInfo: () => fakeAppInfo("android"),
+    },
+  });
+
+  test("rests each empty field's label inside it as on a phone, lifting it onto the outline on focus", async ({
+    page,
+  }) => {
+    const sheet = await openLabels(page);
+
+    await expectLabelsRestInsideFields(page, sheet);
+  });
+});
 
 test.describe("a 60-letter tag on only one of the picked series", () => {
   test.use({ backend: holdingUnbrokenOnOne() });

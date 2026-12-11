@@ -189,7 +189,7 @@ test("turns pages with the arrows, Page Up and Down, and Space with or without S
 test("keeps turning pages with Space after a tap shows or hides the controls", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await zone(page, "Hide the controls").click();
 
   await page.keyboard.press("Space");
@@ -222,7 +222,7 @@ test("turns pages with a swipe across the page", async ({ page }) => {
 });
 
 test("goes to any page with the slider", async ({ page }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await slider(page).fill("17");
   await expectOnPage(page, 17);
@@ -260,7 +260,7 @@ async function dragSliderTo(page: Page, across: number): Promise<void> {
 test("keeps the open page while the slider is dragged and opens the page it is let go on", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await dragSliderTo(page, 0.8);
   const aimed = Number(await slider(page).inputValue());
@@ -277,7 +277,7 @@ test("keeps the open page while the slider is dragged and opens the page it is l
 test("stays on the open page when a drag along the slider is let go on it", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const track = await boxOf(slider(page));
   const y = track.y + track.height / 2;
   await page.mouse.move(track.x + track.width / 2, y);
@@ -294,7 +294,7 @@ test("stays on the open page when a drag along the slider is let go on it", asyn
 test("opens the page a drag comes back to on the track, as the slider shows it", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const track = await boxOf(slider(page));
   const y = track.y + track.height / 2;
   await page.mouse.move(track.x + track.width / 2, y);
@@ -312,7 +312,7 @@ test("opens the page a drag comes back to on the track, as the slider shows it",
 test("fills the previews from the first page while the slider is dragged to the start", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const isWide = viewportOf(page).width >= EXPANDED_MIN_WIDTH;
 
   await dragSliderTo(page, 0);
@@ -327,7 +327,7 @@ test("fills the previews from the first page while the slider is dragged to the 
 test("shows the pages near the one dragged to while the slider is dragged", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const track = await boxOf(slider(page));
   const y = track.y + track.height / 2;
   const isWide = viewportOf(page).width >= EXPANDED_MIN_WIDTH;
@@ -356,7 +356,7 @@ test("shows the pages near the one dragged to while the slider is dragged", asyn
 test("keeps the previews up once the slider is let go, until the controls hide", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await dragSliderTo(page, 0.5);
   await page.mouse.up();
@@ -369,7 +369,7 @@ test("keeps the previews up once the slider is let go, until the controls hide",
 });
 
 test("opens a page tapped in the previews", async ({ page }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await dragSliderTo(page, 0.5);
   await page.mouse.up();
   const shownNumber = Number(await slider(page).inputValue());
@@ -384,7 +384,7 @@ test("opens a page tapped in the previews", async ({ page }) => {
 test("shows the previews while the slider has keyboard focus, following the arrow keys", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await slider(page).focus();
 
   await page.keyboard.press("ArrowRight");
@@ -398,7 +398,7 @@ test("shows the previews while the slider has keyboard focus, following the arro
 test("shows the previews while a mouse rests on the controls bar", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const track = await boxOf(slider(page));
 
   await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
@@ -408,16 +408,20 @@ test("shows the previews while a mouse rests on the controls bar", async ({
   await expect(nearbyPages(page)).toBeHidden();
 });
 
+/** How long the thumbnails wait for the slider to rest before they ask for their pages. */
+const THUMB_REST_MS = 120;
+
 test("shows small thumbnails of the nearby pages, not the pages themselves", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   const track = await boxOf(slider(page));
   const y = track.y + track.height / 2;
 
   await page.mouse.move(track.x + 2, y);
   await page.mouse.down();
   await page.mouse.move(track.x + track.width / 2, y, { steps: 4 });
+  await page.clock.runFor(THUMB_REST_MS);
 
   const previews = nearbyPages(page).locator("img").filter({ visible: true });
   await expect(previews.first()).toBeAttached();
@@ -511,7 +515,7 @@ test("leaves saying the page to the slider while it has focus", async ({
 test("hides and shows the controls with a tap in the middle of the page and the M key", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
 
   await zone(page, "Hide the controls").click();
   await expectControlsHidden(page);
@@ -547,7 +551,7 @@ test("shows the controls as a book opens, then hides them by themselves", async 
   await openBookBeforeControlsHide(page);
   await expectControlsShown(page);
 
-  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS);
+  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS + 2 * FRAME_MS);
 
   await expectControlsHidden(page);
 });
@@ -739,7 +743,7 @@ test("goes back to the series from the breadcrumb on a wide screen", async ({
 test("keeps a small page count on screen while the controls are hidden", async ({
   page,
 }) => {
-  await openBook(page);
+  await openBookBeforeControlsHide(page);
   await expect(pageCounts(page, 1)).toHaveCount(1);
 
   await page.keyboard.press("ArrowRight");

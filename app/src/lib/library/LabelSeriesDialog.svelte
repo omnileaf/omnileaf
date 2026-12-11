@@ -11,6 +11,10 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+  } from "#lib/components/ui/outlined-field/index.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import {
     ROW_SUBTITLE_MUTED_TYPE,
@@ -81,17 +85,24 @@
   const names = $derived(
     screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
   );
-  const suggestedLabelId = $props.id();
-  const actionOrder = alertLook(currentPlatform()).actionOrder;
+  const idBase = $props.id();
+  const suggestedLabelId = `${idBase}-suggested`;
+  const categoryFieldId = `${idBase}-category`;
+  const tagFieldId = `${idBase}-tag`;
+  const platform = currentPlatform();
+  const isOutlined = platform === "android";
+  const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
-  const ANDROID_FIELD =
-    "mx-lg rounded-native-outlined-field border border-native-button-outline-edge bg-transparent px-lg text-foreground block-native-outlined-field focus-within:border-accent";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
-  function fieldClass(isWide: boolean): string {
-    return android.isOn && !isWide ? ANDROID_FIELD : SHARED_FIELD;
+  function outlinedFieldClass(isWide: boolean): string {
+    return isWide ? "" : "ms-lg me-xl";
+  }
+
+  function outlinedLabelClass(isWide: boolean): string {
+    return isWide ? "bg-dialog" : "bg-native-sheet";
   }
 
   function rowClass(isWide: boolean): string {
@@ -344,36 +355,26 @@
               </label>
             {/each}
           </div>
-          {#if !screenshotMode.isOn}
-            <InputGroup
+          {#if !screenshotMode.isOn && isOutlined}
+            <OutlinedField
+              label={m.library_new_category()}
+              labelFor={categoryFieldId}
+              labelClass={outlinedLabelClass(view === "wide")}
+              isEmpty={newCategory === ""}
               class={[
-                !(android.isOn && view !== "wide") && "mbs-sm",
-                fieldClass(view === "wide"),
+                view === "wide" && "mbs-sm",
+                outlinedFieldClass(view === "wide"),
               ]}
             >
-              {#if !(android.isOn && view !== "wide")}
-                <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-              {/if}
-              <Input
-                disabled={draft.labels === undefined || isSaving}
-                bind:ref={categoryField}
-                value={newCategory}
-                oninput={(
-                  event: Event & { currentTarget: HTMLInputElement },
-                ) => {
-                  newCategory = event.currentTarget.value;
-                }}
-                aria-label={m.library_new_category()}
-                placeholder={m.library_new_category()}
-                class="text-small text-foreground touch:text-body"
-                onkeydown={(event: KeyboardEvent) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    draft.addCategory(newCategory);
-                    newCategory = "";
-                  }
-                }}
-              />
+              {@render categoryInput(OUTLINED_FIELD_CONTROL)}
+            </OutlinedField>
+          {:else if !screenshotMode.isOn}
+            <InputGroup class={["mbs-sm", SHARED_FIELD]}>
+              <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+              {@render categoryInput(
+                "text-small text-foreground touch:text-body",
+                m.library_new_category(),
+              )}
             </InputGroup>
           {/if}
         </section>
@@ -385,38 +386,30 @@
           >
             {m.library_tags()}
           </h3>
-          {#if !screenshotMode.isOn}
-            <InputGroup class={fieldClass(view === "wide")}>
-              {#if !(android.isOn && view !== "wide")}
-                <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-              {/if}
-              <Input
-                disabled={draft.labels === undefined || isSaving}
-                bind:ref={tagField}
-                value={newTag}
-                oninput={(
-                  event: Event & { currentTarget: HTMLInputElement },
-                ) => {
-                  newTag = event.currentTarget.value;
-                }}
-                aria-label={m.library_add_tag()}
-                placeholder={m.library_add_tag()}
-                class="text-small text-foreground touch:text-body"
-                onkeydown={(event: KeyboardEvent) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    draft.addTag(newTag);
-                    newTag = "";
-                  }
-                }}
-              />
+          {#if !screenshotMode.isOn && isOutlined}
+            <OutlinedField
+              label={m.library_add_tag()}
+              labelFor={tagFieldId}
+              labelClass={outlinedLabelClass(view === "wide")}
+              isEmpty={newTag === ""}
+              class={outlinedFieldClass(view === "wide")}
+            >
+              {@render tagInput(OUTLINED_FIELD_CONTROL)}
+            </OutlinedField>
+          {:else if !screenshotMode.isOn}
+            <InputGroup class={SHARED_FIELD}>
+              <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+              {@render tagInput(
+                "text-small text-foreground touch:text-body",
+                m.library_add_tag(),
+              )}
             </InputGroup>
           {/if}
           {#if draft.tagsShown.length > 0}
             <ul
               class={[
                 "flex flex-wrap gap-sm",
-                android.isOn && view !== "wide" && "px-lg",
+                android.isOn && view !== "wide" && "ps-lg pe-xl",
               ]}
             >
               {#each draft.tagsShown as { tag, holding } (tag)}
@@ -472,7 +465,7 @@
             {@const isAndroidSheet = android.isOn && view !== "wide"}
             <div
               class={isAndroidSheet
-                ? "flex flex-col gap-sm px-lg"
+                ? "flex flex-col gap-sm ps-lg pe-xl"
                 : "flex flex-wrap items-center gap-sm"}
             >
               <span
@@ -563,3 +556,47 @@
     {/snippet}
   </ModalContent>
 </Dialog.Root>
+
+{#snippet categoryInput(className: string, name?: string)}
+  <Input
+    id={categoryFieldId}
+    disabled={draft.labels === undefined || isSaving}
+    bind:ref={categoryField}
+    value={newCategory}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      newCategory = event.currentTarget.value;
+    }}
+    aria-label={name}
+    placeholder={m.library_new_category()}
+    class={className}
+    onkeydown={(event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        draft.addCategory(newCategory);
+        newCategory = "";
+      }
+    }}
+  />
+{/snippet}
+
+{#snippet tagInput(className: string, name?: string)}
+  <Input
+    id={tagFieldId}
+    disabled={draft.labels === undefined || isSaving}
+    bind:ref={tagField}
+    value={newTag}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      newTag = event.currentTarget.value;
+    }}
+    aria-label={name}
+    placeholder={m.library_add_tag()}
+    class={className}
+    onkeydown={(event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        draft.addTag(newTag);
+        newTag = "";
+      }
+    }}
+  />
+{/snippet}
