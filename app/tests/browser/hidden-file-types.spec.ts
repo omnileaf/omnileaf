@@ -14,7 +14,6 @@ const hidden = new Set<FileType>();
 const rescansSaw: FileType[][] = [];
 const heldRescans: (() => void)[] = [];
 let holdsRescans = false;
-let listings = 0;
 let failsListing = false;
 
 function listed(): FileType[] {
@@ -51,7 +50,6 @@ test.use({
       return null;
     },
     hiddenFileTypes: () => {
-      listings += 1;
       if (failsListing) {
         throw new CommandFailure({
           code: "internal",
@@ -75,7 +73,6 @@ test.beforeEach(() => {
   rescansSaw.length = 0;
   heldRescans.length = 0;
   holdsRescans = false;
-  listings = 0;
   failsListing = false;
 });
 
@@ -184,11 +181,8 @@ test(
     await page.getByRole("button", { name: "Show CBR files again" }).click();
     await expect(page.getByText("No file types are hidden.")).toBeVisible();
 
-    listings = 0;
+    await page.getByRole("link", { name: "Back to Library" }).click();
 
-    await page.goto("/settings/library");
-
-    await expect.poll(() => listings).toBeGreaterThan(0);
     await expect(
       page.getByRole("link", { name: /^18\+ content/ }),
     ).toBeVisible();

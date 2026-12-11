@@ -33,7 +33,7 @@ const UNREACHABLE: FolderRescan = {
   outcome: { kind: "unreachable" },
 };
 
-test("runs one rescan at a time and one more for every request while it runs", async () => {
+test("runs one rescan at a time and one more for all requests made while it runs", async () => {
   const rescans = new HeldRescans();
   const coalesced = new CoalescedRescan(rescans.rescan, shownNotices());
 
