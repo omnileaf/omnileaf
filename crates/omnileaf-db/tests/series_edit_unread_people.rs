@@ -14,7 +14,7 @@ mod support;
 use library_seed::{SeriesSeed, seed_library};
 use omnileaf_db::{
     catalog::{PersonRole, series_people},
-    store::{EditedPerson, SeriesEdits, Store},
+    store::{EditedPerson, SeriesEditKey, SeriesEdits, Store},
 };
 use omnileaf_sync_proto::{ProfileId, SeriesId, Value};
 use store_support::{FakeClock, NOW_UNIX_MS, open_store};
@@ -22,6 +22,8 @@ use support::ScratchFolder;
 
 const BOOK_TITLES: &[&str] = &["Volume 01"];
 const STORED_PEOPLE: &str = "SELECT value FROM sync_register
+    WHERE profile = ?1 AND entity = 'series' AND id = ?2 AND field = 'meta.people'";
+const STORED_STAMP: &str = "SELECT hlc, value FROM sync_register
     WHERE profile = ?1 AND entity = 'series' AND id = ?2 AND field = 'meta.people'";
 const REPLACE_STORED_PEOPLE: &str = "UPDATE sync_register SET value = ?3
     WHERE profile = ?1 AND entity = 'series' AND id = ?2 AND field = 'meta.people'";
@@ -207,4 +209,200 @@ async fn never_shows_a_line_it_cannot_read() {
         shown(&store).await,
         [("Sample Writer".to_owned(), vec![PersonRole::Writer])]
     );
+}
+
+async fn holding(name: &str, register: &str) -> (Store, ScratchFolder) {
+    let (store, folder) = library(name).await;
+    edit_people(&store, Some(vec![person("Sample Seed", &[])])).await;
+    arrived_from_a_newer_version(&store, register).await;
+    (store, folder)
+}
+
+async fn stored_stamp(store: &Store) -> (u64, Vec<u8>) {
+    store
+        .database()
+        .read(|connection| {
+            Ok(connection.query_row(
+                STORED_STAMP,
+                (ProfileId::shared().as_bytes(), series().as_bytes()),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .await
+        .unwrap()
+}
+
+fn text(lines: &[&str]) -> Value {
+    Value::Text(lines.join("\n"))
+}
+
+#[tokio::test]
+async fn keeps_the_unread_line_of_a_removed_person_at_the_top_when_nothing_preceded_it() {
+    let (store, _folder) = holding(
+        "unread-people-removed-person-top",
+        "translator\tSample Translator\nwriter\tSample Translator\nwriter\tSample Writer",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Writer])]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["translator\tSample Translator", "writer\tSample Writer"])
+    );
+}
+
+#[tokio::test]
+async fn moves_an_unread_line_to_the_top_once_the_person_it_followed_is_removed() {
+    let (store, _folder) = holding(
+        "unread-people-anchor-removed",
+        "writer\tSample Writer\npenciller\tSample Penciller\ntranslator\tSample Translator",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Writer])]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["translator\tSample Translator", "writer\tSample Writer"])
+    );
+}
+
+#[tokio::test]
+async fn keeps_an_unread_line_after_its_person_when_people_are_reordered() {
+    let (store, _folder) = holding(
+        "unread-people-reordered",
+        "writer\tSample Writer\ntranslator\tSample Translator\npenciller\tSample Penciller",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![
+            person("Sample Penciller", &[PersonRole::Penciller]),
+            person("Sample Writer", &[PersonRole::Writer]),
+        ]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&[
+            "penciller\tSample Penciller",
+            "writer\tSample Writer",
+            "translator\tSample Translator",
+        ])
+    );
+}
+
+#[tokio::test]
+async fn writes_an_unread_line_held_twice_once() {
+    let (store, _folder) = holding(
+        "unread-people-duplicate",
+        "translator\tSample Translator\nwriter\tSample Writer\ntranslator\tSample Translator",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Inker])]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["translator\tSample Translator", "inker\tSample Writer"])
+    );
+}
+
+#[tokio::test]
+async fn drops_unread_lines_over_the_length_and_beyond_the_count_on_save() {
+    let longest = format!("translator\t{}", "x".repeat(512 - "translator\t".len()));
+    let too_long = format!("{longest}x");
+    let numbered: Vec<String> = (1..=40)
+        .map(|number| format!("translator\tSample Translator {number:02}"))
+        .collect();
+    let mut register = vec![too_long.as_str(), longest.as_str(), longest.as_str()];
+    register.extend(numbered.iter().map(String::as_str));
+    register.push("writer\tSample Writer");
+    let (store, _folder) = holding("unread-people-caps", &register.join("\n")).await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Inker])]),
+    )
+    .await;
+
+    let mut kept = vec![longest.as_str()];
+    kept.extend(numbered.iter().take(31).map(String::as_str));
+    kept.push("inker\tSample Writer");
+    assert_eq!(stored_people(&store).await, text(&kept));
+}
+
+#[tokio::test]
+async fn keeps_unread_lines_when_every_readable_person_is_removed() {
+    let (store, _folder) = holding(
+        "unread-people-all-removed",
+        "writer\tSample Writer\ntranslator\tSample Translator",
+    )
+    .await;
+
+    edit_people(&store, Some(Vec::new())).await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["translator\tSample Translator"])
+    );
+}
+
+#[tokio::test]
+async fn clears_unread_lines_with_the_rest_when_going_back_to_the_files_people() {
+    let (store, _folder) = holding(
+        "unread-people-files-value",
+        "writer\tSample Writer\ntranslator\tSample Translator",
+    )
+    .await;
+
+    edit_people(&store, None).await;
+
+    assert_eq!(stored_people(&store).await, Value::Null);
+}
+
+#[tokio::test]
+async fn writes_no_people_when_only_unread_lines_would_differ() {
+    let (store, _folder) = holding(
+        "unread-people-unchanged",
+        "writer\tSample Writer\ntranslator\tSample Translator\nWriter\tSample Other",
+    )
+    .await;
+    let before = stored_stamp(&store).await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Writer])]),
+    )
+    .await;
+    store
+        .write(|writer| {
+            writer.edit_series_undoable(
+                series(),
+                SeriesEdits {
+                    title: Some("Edited title".to_owned()),
+                    ..SeriesEdits::default()
+                },
+                &[SeriesEditKey::Title(series())],
+            )
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(stored_stamp(&store).await, before);
 }

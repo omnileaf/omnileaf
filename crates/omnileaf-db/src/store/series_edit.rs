@@ -5,6 +5,8 @@ use crate::{Error, catalog::PersonRole};
 
 const LINE_BREAK: char = '\n';
 const ROLE_SEPARATOR: char = '\t';
+const MOST_UNREAD_LINES: usize = 32;
+const LONGEST_UNREAD_LINE: usize = 512;
 const TITLE_AND_FLAGS: &str = "SELECT title, summary, is_adult, has_people, has_tags
     FROM series_edit WHERE series_id = ?1";
 const PEOPLE: &str = "SELECT role, name FROM series_edit_person WHERE series_id = ?1
@@ -97,8 +99,17 @@ pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
     cleaned
 }
 
-pub(crate) fn encode_people(people: &[EditedPerson]) -> String {
-    let mut lines = Vec::new();
+pub(crate) fn encode_people_keeping_unread(people: &[EditedPerson], stored: &str) -> String {
+    let unread = unread_lines(stored);
+    let mut lines: Vec<String> = unread
+        .iter()
+        .filter(|line| {
+            line.after
+                .as_ref()
+                .is_none_or(|name| !people.iter().any(|person| &person.name == name))
+        })
+        .map(|line| line.text.to_owned())
+        .collect();
     for person in people {
         if person.roles.is_empty() {
             lines.push(format!("{ROLE_SEPARATOR}{}", person.name));
@@ -110,32 +121,61 @@ pub(crate) fn encode_people(people: &[EditedPerson]) -> String {
                 person.name
             ));
         }
+        lines.extend(
+            unread
+                .iter()
+                .filter(|line| line.after.as_ref() == Some(&person.name))
+                .map(|line| line.text.to_owned()),
+        );
     }
     lines.join(&LINE_BREAK.to_string())
 }
 
 pub(crate) fn decode_people(text: &str) -> Vec<EditedPerson> {
-    let mut people = Vec::new();
-    for line in text.split(LINE_BREAK) {
-        let Some((code, name)) = line.split_once(ROLE_SEPARATOR) else {
-            continue;
-        };
-        let roles = match code {
-            "" => Vec::new(),
-            code => match PersonRole::ALL
+    clean_people(text.split(LINE_BREAK).filter_map(read_line).collect())
+}
+
+fn read_line(line: &str) -> Option<EditedPerson> {
+    let (code, name) = line.split_once(ROLE_SEPARATOR)?;
+    let roles = match code {
+        "" => Vec::new(),
+        code => vec![
+            PersonRole::ALL
                 .into_iter()
-                .find(|role| role.as_stored() == code)
-            {
-                Some(role) => vec![role],
-                None => continue,
-            },
-        };
-        people.push(EditedPerson {
-            name: name.to_owned(),
-            roles,
-        });
+                .find(|role| role.as_stored() == code)?,
+        ],
+    };
+    Some(EditedPerson {
+        name: clean(name)?,
+        roles,
+    })
+}
+
+struct UnreadLine<'a> {
+    after: Option<String>,
+    text: &'a str,
+}
+
+fn unread_lines(stored: &str) -> Vec<UnreadLine<'_>> {
+    let mut after = None;
+    let mut unread: Vec<UnreadLine<'_>> = Vec::new();
+    for text in stored.split(LINE_BREAK) {
+        if unread.len() == MOST_UNREAD_LINES {
+            break;
+        }
+        if let Some(person) = read_line(text) {
+            after = Some(person.name);
+        } else if !text.is_empty()
+            && text.len() <= LONGEST_UNREAD_LINE
+            && !unread.iter().any(|kept| kept.text == text)
+        {
+            unread.push(UnreadLine {
+                after: after.clone(),
+                text,
+            });
+        }
     }
-    clean_people(people)
+    unread
 }
 
 pub(crate) fn encode_tags(tags: &[String]) -> String {
