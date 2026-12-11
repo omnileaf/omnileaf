@@ -132,7 +132,11 @@ for (const scale of [100, 130] as const) {
               } else {
                 await expect(menu).toHaveCount(1);
                 await expect(menu).toBeVisible();
-                await expect(control).toHaveCSS("background-image", "none");
+                await expect(control).not.toHaveCSS("background-image", "none");
+                await expect(control).toHaveCSS(
+                  "border-top-left-radius",
+                  "8px",
+                );
               }
             };
 
