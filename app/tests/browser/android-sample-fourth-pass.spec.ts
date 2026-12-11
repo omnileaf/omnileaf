@@ -12,6 +12,7 @@ import {
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { colourUnder } from "./reader-paint.ts";
 import { serveSampleArt } from "./screens.ts";
 
 let told: Page | undefined;
@@ -28,6 +29,14 @@ function sampleAsking(asked: Readonly<Record<string, string>>) {
     },
   );
 }
+
+async function readerGround(page: Page): Promise<string> {
+  return page
+    .getByRole("main")
+    .evaluate((reader) => getComputedStyle(reader).backgroundColor);
+}
+
+const ABOVE_THE_WORDS = 0.25;
 
 const LINK_STEP = 2;
 const READY_STEP = 4;
@@ -285,6 +294,19 @@ test.describe(
             .getByRole("button", { name: "Next page" }),
         ).toBeVisible();
       });
+
+      test("leaves the page that couldn’t be shown on the reader’s black, with no page cell", async ({
+        page,
+      }) => {
+        await page.goto(`/read/${VOLUME_THREE}`);
+        await expect(
+          page.getByText("This page couldn’t be shown."),
+        ).toBeVisible();
+
+        expect(await colourUnder(page, ABOVE_THE_WORDS)).toBe(
+          await readerGround(page),
+        );
+      });
     });
 
     test.describe("with a page held open", () => {
@@ -300,6 +322,17 @@ test.describe(
         await expect(page.getByText("Loading page 14")).toBeVisible();
         await page.waitForTimeout(500);
         await expect(page.getByText("Loading page 14")).toBeVisible();
+      });
+
+      test("leaves the loading page on the reader’s black, with no page cell", async ({
+        page,
+      }) => {
+        await page.goto(`/read/${VOLUME_THREE}`);
+        await expect(page.getByText("Loading page 14")).toBeVisible();
+
+        await expect
+          .poll(() => colourUnder(page, ABOVE_THE_WORDS))
+          .toBe(await readerGround(page));
       });
     });
 

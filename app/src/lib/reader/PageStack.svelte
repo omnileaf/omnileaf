@@ -5,12 +5,18 @@
 
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
-  import type { PageFit } from "#lib/reader/reader-settings.svelte.ts";
+  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import type {
+    PageFit,
+    ReaderBackground,
+  } from "#lib/reader/reader-settings.svelte.ts";
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
   import {
     cellsAround,
@@ -51,6 +57,7 @@
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
   const RESTING_ZOOM = 1;
   const LONGEST_DECODE_WAIT_MS = 250;
+  const SLOW_PAGE_ON_GROUND_MS = 250;
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
@@ -66,7 +73,7 @@
     zoom,
     isReversed,
     overlay,
-    ground,
+    background,
     pageLight,
     bookTitle,
     isBlank,
@@ -89,7 +96,7 @@
     zoom: number;
     isReversed: boolean;
     overlay: Snippet;
-    ground: string;
+    background: ReaderBackground;
     pageLight: Snippet | undefined;
     bookTitle: string;
     isBlank: boolean;
@@ -123,6 +130,8 @@
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const groundedPages = new SvelteSet<number>();
+  const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
   const croppedSizes = new SvelteMap<string, Size>();
   const asked = new AskedImages(pageLoads);
@@ -248,6 +257,21 @@
     isKeepingAPage(cells, drawn, { isReady, isDrawn }),
   );
   const isOnAPage = $derived(position >= 0 && position < spreads.length);
+  const isSlowSaid = $derived(
+    isSlow && isAtRest && isOnAPage && held === undefined,
+  );
+  const width = new WindowWidth();
+  const saysProblemsOnGround = $derived(
+    phoneOf(currentPlatform(), width.current) === "android",
+  );
+  const pagesSaidSlow = $derived(
+    saysProblemsOnGround && isSlowSaid
+      ? spread.filter((index) => !isReady(index))
+      : [],
+  );
+  const problemPage = $derived(
+    failedInSpread ?? (isSlowSaid ? loadingInSpread : undefined),
+  );
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
@@ -322,6 +346,12 @@
 
   function isDrawn(index: number): boolean {
     return isBlank || decodedInView.has(index);
+  }
+
+  function isLeftOnGround(index: number): boolean {
+    return (
+      saysProblemsOnGround && (failed.has(index) || groundedPages.has(index))
+    );
   }
 
   function isLoadingSaidAtRest(index: number): boolean {
@@ -552,6 +582,7 @@
         decoded.delete(index);
         failed.delete(index);
         retries.delete(index);
+        groundedPages.delete(index);
       });
     };
   }
@@ -570,6 +601,9 @@
   }
 
   function tryAgain(index: number): void {
+    if (failed.has(index)) {
+      groundedPages.add(index);
+    }
     failed.delete(index);
     asked.askAgain(index);
     retries.set(index, (retries.get(index) ?? 0) + 1);
@@ -637,6 +671,7 @@
     }
     decoded.add(index);
     failed.delete(index);
+    groundedPages.delete(index);
     if (imagesInView.has(image)) {
       decodedInView.add(index);
     }
@@ -699,6 +734,47 @@
   });
 
   $effect(() => {
+    const waiting = new Set(pagesSaidSlow);
+    untrack(() => {
+      const dropped = [...groundTimers].filter(
+        ([index]) => !waiting.has(index),
+      );
+      for (const [index] of dropped) {
+        groundTimers.delete(index);
+      }
+      const running = new Set(groundTimers.values());
+      for (const [, timer] of dropped) {
+        if (!running.has(timer)) {
+          clearTimeout(timer);
+        }
+      }
+      const starting = [...waiting].filter(
+        (index) => !groundTimers.has(index) && !groundedPages.has(index),
+      );
+      if (starting.length === 0) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        for (const index of starting) {
+          if (groundTimers.get(index) === timer) {
+            groundTimers.delete(index);
+            groundedPages.add(index);
+          }
+        }
+      }, SLOW_PAGE_ON_GROUND_MS);
+      for (const index of starting) {
+        groundTimers.set(index, timer);
+      }
+    });
+  });
+
+  onDestroy(() => {
+    for (const timer of groundTimers.values()) {
+      clearTimeout(timer);
+    }
+  });
+
+  $effect(() => {
     if (loadingInSpread === undefined) {
       isSlow = false;
       return;
@@ -712,7 +788,7 @@
   });
 </script>
 
-<div class={["absolute inset-none contain-paint", ground]}>
+<div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
@@ -762,8 +838,9 @@
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
-                "bg-reader-page",
+                !isLeftOnGround(index) && "bg-reader-page",
               ]}
+              data-on-ground={isLeftOnGround(index) ? "" : undefined}
               style:--page-inline="{size.width}px"
               style:--page-block="{size.height}px"
             >
@@ -786,7 +863,10 @@
                   <div
                     data-page-loading
                     aria-hidden="true"
-                    class="absolute inset-none bg-reader-page"
+                    class={[
+                      "absolute inset-none",
+                      !isLeftOnGround(index) && "bg-reader-page",
+                    ]}
                   >
                     {#if !isLoadingSaidAtRest(index)}
                       <div
@@ -795,7 +875,9 @@
                       >
                         <PageLoading
                           label={m.reader_page_loading({ page: index + 1 })}
-                          surface="pageCell"
+                          surface={isLeftOnGround(index)
+                            ? background
+                            : "pageCell"}
                         />
                       </div>
                     {/if}
@@ -845,9 +927,10 @@
       {@render overlay()}
       <PageProblem
         failedPage={failedInSpread}
-        slowPage={isSlow && isAtRest && isOnAPage && held === undefined
-          ? loadingInSpread
-          : undefined}
+        slowPage={isSlowSaid ? loadingInSpread : undefined}
+        surface={problemPage !== undefined && isLeftOnGround(problemPage)
+          ? background
+          : "pageCell"}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}

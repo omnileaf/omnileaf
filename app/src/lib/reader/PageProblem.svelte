@@ -11,18 +11,21 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { pageProblemLook } from "./page-problem-look.ts";
+  import { type PageSurface, SURFACE_THEMES } from "./page-surface.ts";
   import PageLoading from "./PageLoading.svelte";
   import ReaderIcon from "./ReaderIcon.svelte";
 
   let {
     failedPage,
     slowPage,
+    surface,
     bookTitle,
     onTryAgain,
     onNextPage,
   }: {
     failedPage: number | undefined;
     slowPage: number | undefined;
+    surface: PageSurface;
     bookTitle: string;
     onTryAgain: (page: number) => void;
     onNextPage: () => void;
@@ -37,7 +40,7 @@
 <svelte:element
   this={isFailed ? "section" : "div"}
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
-  data-theme={look.theme}
+  data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
   class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
 >
   <div role="status" class={look.words}>
@@ -63,7 +66,7 @@
     {:else if slowPage !== undefined}
       <PageLoading
         label={m.reader_page_loading({ page: slowPage + 1 })}
-        surface="pageCell"
+        {surface}
       />
     {/if}
   </div>

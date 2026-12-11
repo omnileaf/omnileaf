@@ -100,7 +100,7 @@ async function openBook(page: Page): Promise<void> {
 
 async function openMore(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "More", exact: true }).click();
-  const more = page.getByRole("menu").or(page.getByRole("dialog"));
+  const more = page.getByRole("dialog").or(page.getByRole("menu")).first();
   await settle(more);
   return more;
 }

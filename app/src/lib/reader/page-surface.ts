@@ -8,3 +8,9 @@ export const SURFACE_THEMES = {
   grey: "dark",
   white: "light",
 } as const satisfies Record<PageSurface, "dark" | "light">;
+
+export const READER_GROUNDS = {
+  black: "bg-reader-black",
+  grey: "bg-reader-grey",
+  white: "bg-reader-white",
+} as const satisfies Record<ReaderBackground, string>;

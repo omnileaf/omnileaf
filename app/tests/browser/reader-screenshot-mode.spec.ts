@@ -168,7 +168,7 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "More", exact: true }).click();
 
     await expect(
-      page.getByRole("dialog").or(page.getByRole("menu")),
+      page.getByRole("dialog").or(page.getByRole("menu")).first(),
     ).toBeVisible();
     await expectNoRealName(page);
   });
