@@ -3167,6 +3167,8 @@
   "hidden_file_type_ending": "⟦Ƒíļéš éñðíñĝ íñ .{extension}············⟧",
   "hidden_file_type_show": "⟦Šĥöŵ {type} ƒíļéš áĝáíñ··········⟧",
   "hidden_file_type_show_failed": "⟦Çöûļðñ’ţ šĥöŵ {type} ƒíļéš áĝáíñ. Ţŕý áĝáíñ.··················⟧",
+  "hidden_file_types_failed": "⟦Çöûļðñ’ţ ļöáð ţĥé ĥíððéñ ƒíļé ţýþéš.···············⟧",
+  "hidden_file_types_try_again": "⟦Ţŕý áĝáíñ····⟧",
   "reader_failed_title": "⟦Šöɱéţĥíñĝ ŵéñţ ŵŕöñĝ········⟧",
   "reader_failed": "⟦Çöûļðñ’ţ öþéñ ţĥíš ƀööķ. Ţŕý áĝáíñ ļáţéŕ.·················⟧",
   "attention_title": "⟦Ñééðš áţţéñţíöñ······⟧",

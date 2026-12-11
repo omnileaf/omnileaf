@@ -1,8 +1,14 @@
 <script lang="ts">
-  import { Eye, FileX } from "@lucide/svelte";
+  import { CircleAlert, Eye, FileX } from "@lucide/svelte";
   import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
+  import {
+    Alert,
+    AlertActions,
+    AlertButton,
+    AlertTitle,
+  } from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -55,6 +61,13 @@
     (next ?? none)?.focus();
   }
 
+  async function focusRestored(fileType: FileType): Promise<void> {
+    await tick();
+    list
+      ?.querySelector<HTMLButtonElement>(`[data-shows-type="${fileType}"]`)
+      ?.focus();
+  }
+
   async function show(
     fileType: FileType,
     types: readonly FileType[],
@@ -77,7 +90,11 @@
       }
       notices.offerUndo({
         title: m.file_type_shown({ type }),
-        undo: retryableUndo(notices, () => hiddenFileTypes.hideAgain(fileType)),
+        undo: retryableUndo(
+          notices,
+          () => hiddenFileTypes.hideAgain(fileType),
+          () => focusRestored(fileType),
+        ),
       });
       await focusAfterRemoving(index);
     } finally {
@@ -95,7 +112,28 @@
     title={m.hidden_file_types_title()}
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
-  {#if hiddenFileTypes.reading.kind === "read"}
+  {#if hiddenFileTypes.reading.kind === "failed"}
+    <div class="mbs-pane-gap android:mbs-none">
+      <Alert
+        tone="warning"
+        icon={CircleAlert}
+        iconName="circle-alert"
+        role="alert"
+      >
+        <AlertTitle>{m.hidden_file_types_failed()}</AlertTitle>
+        <AlertActions>
+          <AlertButton
+            emphasis="quiet"
+            onclick={() => {
+              void hiddenFileTypes.load();
+            }}
+          >
+            {m.hidden_file_types_try_again()}
+          </AlertButton>
+        </AlertActions>
+      </Alert>
+    </div>
+  {:else if hiddenFileTypes.reading.kind === "read"}
     {@const types = hiddenFileTypes.reading.types}
     <div
       class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
@@ -145,7 +183,12 @@
                   !android.isOn && "gap-2xs",
                 ]}
               >
-                <span class={android.isOn ? ROW_TITLE_TYPE : "font-semibold"}>
+                <span
+                  class={[
+                    "wrap-anywhere",
+                    android.isOn ? ROW_TITLE_TYPE : "font-semibold",
+                  ]}
+                >
                   {type}
                 </span>
                 <span

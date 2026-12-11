@@ -3168,6 +3168,8 @@
   "hidden_file_type_ending": "Files ending in .{extension}",
   "hidden_file_type_show": "Show {type} files again",
   "hidden_file_type_show_failed": "Couldn’t show {type} files again. Try again.",
+  "hidden_file_types_failed": "Couldn’t load the hidden file types.",
+  "hidden_file_types_try_again": "Try again",
   "reader_failed_title": "Something went wrong",
   "reader_failed": "Couldn’t open this book. Try again later.",
   "attention_title": "Needs attention",

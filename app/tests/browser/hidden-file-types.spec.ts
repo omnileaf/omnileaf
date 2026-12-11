@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { FileType } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, sidewaysOverflow, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -15,6 +15,7 @@ const rescansSaw: FileType[][] = [];
 const heldRescans: (() => void)[] = [];
 let holdsRescans = false;
 let listings = 0;
+let failsListing = false;
 
 function listed(): FileType[] {
   return [...hidden].toSorted();
@@ -51,6 +52,12 @@ test.use({
     },
     hiddenFileTypes: () => {
       listings += 1;
+      if (failsListing) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the hidden file types could not be read",
+        });
+      }
       return listed();
     },
     rescanLibraryFolders: async () => {
@@ -69,6 +76,7 @@ test.beforeEach(() => {
   heldRescans.length = 0;
   holdsRescans = false;
   listings = 0;
+  failsListing = false;
 });
 
 function hiddenTypesRow(page: Page): Locator {
@@ -233,5 +241,60 @@ test(
       .click();
 
     await expect(hiddenTypesRow(page)).toContainText("RAR");
+  },
+);
+
+test(
+  "wraps a long file type inside its row",
+  { tag: "@native" },
+  async ({ page }) => {
+    const longType = "abcdefghijklmnopqrstuvwxyz0123456789abcd";
+    hidden.add(longType);
+    await openHiddenTypes(page);
+
+    const title = page.getByText(longType.toUpperCase(), { exact: true });
+
+    expect(
+      await title.evaluate((shown) => shown.scrollWidth - shown.clientWidth),
+    ).toBe(0);
+    expect(await sidewaysOverflow(page, "body")).toEqual([]);
+  },
+);
+
+test(
+  "says the list couldn't be loaded, and loads it on Try again",
+  { tag: "@native" },
+  async ({ page }) => {
+    hidden.add("cbr");
+    failsListing = true;
+    await page.goto("/settings/library/hidden-types");
+    const failed = page
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t load the hidden file types." });
+    await expect(failed).toBeVisible();
+
+    failsListing = false;
+    await failed.getByRole("button", { name: "Try again" }).click();
+
+    await expect(typeRows(page)).toHaveText(["CBR Files ending in .cbr"]);
+  },
+);
+
+test(
+  "returns focus to the type's button when Undo lists it again",
+  { tag: "@native" },
+  async ({ page }) => {
+    hidden.add("cbr");
+    hidden.add("rar");
+    await openHiddenTypes(page);
+    await page.getByRole("button", { name: "Show CBR files again" }).click();
+
+    await shownNotice(page, "CBR")
+      .getByRole("button", { name: "Undo" })
+      .click();
+
+    await expect(
+      page.getByRole("button", { name: "Show CBR files again" }),
+    ).toBeFocused();
   },
 );
