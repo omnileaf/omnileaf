@@ -404,10 +404,21 @@ test.describe(
       page,
     }) => {
       const first = volumeCovers(page).first();
+      const cover = first.locator("[data-pickable-link] > span").first();
 
-      await expect(
-        first.locator("[data-pickable-link] > span").first(),
-      ).toHaveCSS("opacity", "0.45");
+      expect(
+        await cover.evaluate((element) => ({
+          fill: getComputedStyle(element).backgroundColor,
+          wrong: [...element.children].filter(
+            (part) =>
+              getComputedStyle(part).opacity !==
+              (part.hasAttribute("data-read-mark") ? "1" : "0.45"),
+          ).length,
+        })),
+      ).toEqual({
+        fill: expect.stringMatching(/0\.45\)$/) as string,
+        wrong: 0,
+      });
       await expect(first.getByText("Not connected")).toBeVisible();
     });
 
