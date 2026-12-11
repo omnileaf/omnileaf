@@ -4,6 +4,27 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const SERIES = sampleSeriesId(4);
+const FILE_PEOPLE = [
+  { name: "Author A", roles: ["writer"] },
+  { name: "Author C", roles: ["penciller"] },
+  { name: "Author D", roles: ["colourist"] },
+  { name: "Author E", roles: ["letterer"] },
+  { name: "Author F", roles: ["coverArtist"] },
+  { name: "Author G", roles: [] },
+  { name: "Author H", roles: ["writer"] },
+  { name: "Author J", roles: ["editor"] },
+  { name: "Author K", roles: ["inker", "colourist"] },
+  { name: "Author L", roles: [] },
+  { name: "Author M", roles: ["writer"] },
+  { name: "Author N", roles: [] },
+];
+const WITH_K_COLOURING_ONLY = FILE_PEOPLE.map((person) =>
+  person.name === "Author K" ? { ...person, roles: ["colourist"] } : person,
+);
+
+async function savedPeople(sample: FakeBackend) {
+  return (await sample.seriesDetails(SERIES)).people.edited;
+}
 
 const test = base.extend<{ sample: FakeBackend }>({
   sample: async ({ platform }, use) => {
@@ -38,20 +59,8 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "Save" }).click();
 
     await expect
-      .poll(async () => (await sample.seriesDetails(SERIES)).people.edited)
-      .toEqual([
-        { name: "Author C", roles: ["penciller"] },
-        { name: "Author D", roles: ["colourist"] },
-        { name: "Author E", roles: ["letterer"] },
-        { name: "Author F", roles: ["coverArtist"] },
-        { name: "Author G", roles: [] },
-        { name: "Author H", roles: ["writer"] },
-        { name: "Author J", roles: ["editor"] },
-        { name: "Author K", roles: ["inker", "colourist"] },
-        { name: "Author L", roles: [] },
-        { name: "Author M", roles: ["writer"] },
-        { name: "Author N", roles: [] },
-      ]);
+      .poll(async () => savedPeople(sample))
+      .toEqual(FILE_PEOPLE.slice(1));
   });
   test("removes one role of a person's two and keeps the other", async ({
     page,
@@ -68,12 +77,8 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "Save" }).click();
 
     await expect
-      .poll(async () =>
-        (await sample.seriesDetails(SERIES)).people.edited?.find(
-          ({ name }) => name === "Author K",
-        ),
-      )
-      .toEqual({ name: "Author K", roles: ["colourist"] });
+      .poll(async () => savedPeople(sample))
+      .toEqual(WITH_K_COLOURING_ONLY);
   });
 });
 
@@ -113,12 +118,8 @@ test.describe("Edit details off Android", () => {
       await page.getByRole("button", { name: "Save" }).click();
 
       await expect
-        .poll(async () =>
-          (await sample.seriesDetails(SERIES)).people.edited?.find(
-            ({ name }) => name === "Author K",
-          ),
-        )
-        .toEqual({ name: "Author K", roles: ["colourist"] });
+        .poll(async () => savedPeople(sample))
+        .toEqual(WITH_K_COLOURING_ONLY);
     },
   );
 });
