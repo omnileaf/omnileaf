@@ -125,12 +125,12 @@ Where a platform draws a different structure, for example a bottom sheet against
 
 ## Icons
 
-`Icon` (`app/src/lib/components/ui/icon/`) takes a shared name and draws it as a mask in the current text colour: Framework7 Icons on iOS, Material Symbols on Android, Lucide everywhere else. `filled` swaps in the filled artwork where a platform has one.
+`Icon` (`app/src/lib/components/ui/icon/`) takes a shared name and draws it as a mask in the current text colour: Framework7 Icons on iOS, Material Symbols on Android, Lucide everywhere else. `filled` swaps in the filled artwork where a platform has one. Android's artwork is inlined in `app/src/lib/icons/material-symbols/android-icons.css`, which the root layout loads before the first page on Android only, so its glyphs draw at first paint without a request each and no other platform downloads them.
 
 To add an icon:
 
 1. Add its name to `app/src/lib/icons/icon-map.json`, with its Lucide, Material Symbols and, where one exists, Framework7 names.
-2. Run `pnpm --dir app icons`. It fetches the pinned packages named in `PORTED_CODE`, copies the artwork the map needs, and writes `icons.css` and the `IconName` type.
+2. Run `pnpm --dir app icons`. It fetches the pinned packages named in `PORTED_CODE`, copies the artwork the map needs, and writes `icons.css`, `android-icons.css` and the `IconName` type.
 3. Commit the artwork, the generated files and the map together. A test fails when the artwork on disk doesn't match the map.
 
 ### Lucide glyphs on an Android phone
