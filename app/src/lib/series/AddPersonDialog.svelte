@@ -35,7 +35,7 @@
   const IOS_PHONE_SELECT =
     "touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:ps-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
   const ANDROID_PANEL =
-    "android:max-medium:inline-android-dialog-limit android:max-medium:overflow-visible";
+    "android:max-medium:inline-android-dialog-limit android:overflow-visible";
   const ROLE_CHOICES: readonly SelectChoice<RoleWord>[] = ROLE_WORD_ORDER.map(
     (word) => ({ value: word, label: roleWordsWording([word]) }),
   );

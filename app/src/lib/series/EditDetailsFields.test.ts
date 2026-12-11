@@ -303,3 +303,25 @@ test("leaves the Enter that ends a composition to the input method", async () =>
   await expect.element(dialog).toBeVisible();
   expect(onDraft).not.toHaveBeenCalled();
 });
+
+test.each([
+  [400, 800],
+  [1024, 768],
+] as const)(
+  "lets every role in the Android menu be tapped at %ipx wide",
+  async (width, height) => {
+    await openAddPerson("android");
+    await page.viewport(width, height);
+    await page.getByRole("combobox", { name: "Role" }).click();
+    const last = page.getByRole("option", { name: "Editing" });
+    await expect.element(last).toBeVisible();
+
+    const box = last.element().getBoundingClientRect();
+    const onTop = document.elementFromPoint(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    );
+
+    expect(last.element().contains(onTop)).toBe(true);
+  },
+);
