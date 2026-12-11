@@ -12,7 +12,7 @@ const FILE_PEOPLE = [
   { name: "Author D", roles: ["colourist"] },
   { name: "Author E", roles: ["letterer"] },
   { name: "Author F", roles: ["coverArtist"] },
-  { name: "Author G", roles: [] },
+  { name: "Author G", roles: ["translator"] },
   { name: "Author H", roles: ["writer"] },
   { name: "Author J", roles: ["editor"] },
   { name: "Author K", roles: ["inker", "colourist"] },
@@ -23,6 +23,10 @@ const FILE_PEOPLE = [
 const WITH_K_COLOURING_ONLY = FILE_PEOPLE.map((person) =>
   person.name === "Author K" ? { ...person, roles: ["colourist"] } : person,
 );
+const WITH_Z_TRANSLATING_FOR_G = [
+  ...FILE_PEOPLE.filter((person) => person.name !== "Author G"),
+  { name: "Author Z", roles: ["translator"] },
+];
 const WITH_Z_IN_TWO_ROLES = [
   ...FILE_PEOPLE,
   { name: "Author Z", roles: ["letterer", "coverArtist"] },
@@ -129,6 +133,25 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect
       .poll(async () => savedPeople(sample))
       .toEqual(WITH_Z_IN_TWO_ROLES);
+  });
+
+  test("removes the file's translator and adds another under Translation", async ({
+    page,
+    sample,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    const people = page.getByRole("group", { name: "People" });
+
+    await expect(people.getByText("Translation · Author G")).toBeVisible();
+    await people
+      .getByRole("button", { name: "Remove Author G as translation" })
+      .click();
+    await addPerson(page, "Author Z", "Translation", true);
+    await page.getByRole("button", { name: "Save" }).click();
+
+    await expect
+      .poll(async () => savedPeople(sample))
+      .toEqual(WITH_Z_TRANSLATING_FOR_G);
   });
 
   test("keeps the dialog and the page behind still while the role menu opens", async ({
@@ -246,6 +269,24 @@ test.describe("Edit details off Android", { tag: "@native" }, () => {
       await expect
         .poll(async () => savedPeople(sample))
         .toEqual(WITH_Z_IN_TWO_ROLES);
+    },
+  );
+
+  offAndroid(
+    "removes the file's translator and adds another under Translation",
+    async ({ page, sample }) => {
+      await page.goto(`/series/${SERIES}/edit`);
+      const people = page.getByRole("group", { name: "People" });
+
+      await people
+        .getByRole("button", { name: "Remove Translation · Author G" })
+        .click();
+      await addPerson(page, "Author Z", "Translation", false);
+      await page.getByRole("button", { name: "Save" }).click();
+
+      await expect
+        .poll(async () => savedPeople(sample))
+        .toEqual(WITH_Z_TRANSLATING_FOR_G);
     },
   );
 
