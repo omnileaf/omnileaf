@@ -5,6 +5,7 @@
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { ReadMark, SeriesOverview } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksHeroBar } from "#lib/page/page-marks.ts";
@@ -18,6 +19,7 @@
     ANDROID_TOP_APP_BAR,
     backIcon,
     NATIVE_TOP_BAR,
+    UNDER_ANDROID_TOP_APP_BAR,
   } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -94,21 +96,9 @@
   const TODAYS_TITLE = "text-body font-semibold";
 </script>
 
-<header
-  bind:clientHeight={height}
-  {@attach marksHeroBar}
-  class={[
-    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end motion-safe:transition-colors motion-safe:duration-fade while-picking:invisible",
-    barBlock,
-    isNative ? NATIVE_TOP_BAR.edge : "border-be",
-    isTitleUnderBar
-      ? isNative
-        ? NATIVE_TOP_BAR.scrolled
-        : TODAYS_SCROLLED
-      : "border-transparent",
-  ]}
->
+{#snippet backLink(props: Record<string, unknown>)}
   <a
+    {...props}
     href={back.href}
     data-back-link
     {@attach isAndroidPhone && showsTopBarTouchPress}
@@ -127,6 +117,31 @@
       <span class="hidden text-body ios:inline">{m.series_back()}</span>
     {/if}
   </a>
+{/snippet}
+
+<header
+  bind:clientHeight={height}
+  {@attach marksHeroBar}
+  class={[
+    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end motion-safe:transition-colors motion-safe:duration-fade while-picking:invisible",
+    barBlock,
+    isNative ? NATIVE_TOP_BAR.edge : "border-be",
+    isTitleUnderBar
+      ? isNative
+        ? NATIVE_TOP_BAR.scrolled
+        : TODAYS_SCROLLED
+      : "border-transparent",
+  ]}
+>
+  {#if isAndroidPhone}
+    <Tooltip label={back.label} {...UNDER_ANDROID_TOP_APP_BAR}>
+      {#snippet child({ props })}
+        {@render backLink(props as Record<string, unknown>)}
+      {/snippet}
+    </Tooltip>
+  {:else}
+    {@render backLink({})}
+  {/if}
   <span
     aria-hidden="true"
     class={[

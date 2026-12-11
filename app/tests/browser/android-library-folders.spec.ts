@@ -52,6 +52,8 @@ const FOLDERS_BACKEND: FakeBackend = {
 };
 
 const SCAN_CHANGED = "folder-scan-changed";
+const UNDO_KEPT_MS = 10_000;
+const LAST_MOMENT_MS = 100;
 const COUNT_VISIBILITY_CHANGED = "folder-count-visibility-changed";
 const NO_CHANGES = {
   added: 0,
@@ -226,6 +228,57 @@ test.describe(
       await expect(folders).not.toContainText(
         /Comics|Private Parent|Sample Manga|emulated|A123-B456/,
       );
+    });
+
+    test("keeps a removed folder's Undo for the designs' ten seconds", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await page.goto("/settings/library");
+      const undo = page.getByRole("button", { name: "Undo", exact: true });
+      await page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("button", { name: "Remove Comics" })
+        .click();
+      await expect(undo).toBeVisible();
+
+      await page.clock.runFor(UNDO_KEPT_MS - LAST_MOMENT_MS);
+      await expect(undo).toBeVisible();
+      await page.clock.runFor(LAST_MOMENT_MS + LAST_MOMENT_MS);
+
+      await expect(undo).toHaveCount(0);
+    });
+
+    test("takes a tap on Undo from the first frame the notice slides in", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library");
+      const remove = page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("button", { name: "Remove Comics" });
+      await expect(remove).toBeVisible();
+
+      const firstFrame = await remove.evaluate(async (button) => {
+        (button as HTMLButtonElement).click();
+        await new Promise(requestAnimationFrame);
+        const undo = [...document.querySelectorAll("button")].find(
+          (each) => each.textContent.trim() === "Undo",
+        );
+        if (undo === undefined) {
+          return { isShown: false, isUnderTap: false };
+        }
+        const box = undo.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return {
+          isShown: true,
+          isUnderTap: hit !== null && undo.contains(hit),
+        };
+      });
+
+      expect(firstFrame).toEqual({ isShown: true, isUnderTap: true });
     });
 
     test.describe("when count visibility changes", () => {

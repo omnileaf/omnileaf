@@ -1,7 +1,6 @@
 <script lang="ts">
   import { FolderMinus } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
@@ -31,6 +30,7 @@
   import { folderLocation } from "./folder-location";
   import { folderTitle, type ShownFolder } from "./folder-title";
   import FolderNotice from "./FolderNotice.svelte";
+  import { folderRemovals } from "./folder-removals.ts";
   import FolderRow from "./FolderRow.svelte";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { LibraryFolders } from "./library-folders.svelte";
@@ -96,10 +96,10 @@
     return folder !== undefined && swipe.sideOf(folder.id) !== undefined;
   }
 
-  const pendingRemovals = new SvelteSet<LibraryFolder["id"]>();
+  const removals = folderRemovals();
   const shownFolders = $derived(
     folders.list.kind === "loaded"
-      ? folders.list.linked.filter((folder) => !pendingRemovals.has(folder.id))
+      ? folders.list.linked.filter((folder) => !removals.has(folder.id))
       : [],
   );
 
@@ -164,7 +164,7 @@
   }
 
   function removeWithUndo(folder: LibraryFolder): void {
-    pendingRemovals.add(folder.id);
+    removals.begin(folder.id);
     foldersHeading?.focus();
     const earlier =
       latestRemoval !== undefined && notices.undoOffer === latestRemoval.offer
@@ -181,7 +181,7 @@
         ...offerFor(removed),
         undo: () => {
           for (const each of removed) {
-            pendingRemovals.delete(each.id);
+            removals.end(each.id);
           }
         },
         commit: () => {
@@ -200,7 +200,7 @@
 
   async function commitRemoval(folder: LibraryFolder): Promise<void> {
     const outcome = await folders.remove(folder);
-    pendingRemovals.delete(folder.id);
+    removals.end(folder.id);
     notRemoved = outcome === "failed" ? folder : undefined;
     if (outcome === "removed") {
       adding.dismiss();

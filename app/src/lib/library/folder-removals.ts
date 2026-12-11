@@ -1,0 +1,60 @@
+import { getContext, setContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
+
+import type { LibraryFolder } from "#lib/ipc/bindings.ts";
+
+import type { ReadFolders } from "./library-folders.svelte.ts";
+
+type FolderId = LibraryFolder["id"];
+
+export class FolderRemovals {
+  readonly #pending = new SvelteSet<FolderId>();
+  readonly #onEnded = new Set<() => void>();
+
+  has(id: FolderId): boolean {
+    return this.#pending.has(id);
+  }
+
+  begin(id: FolderId): void {
+    this.#pending.add(id);
+  }
+
+  end(id: FolderId): void {
+    if (this.#pending.delete(id)) {
+      for (const listener of this.#onEnded) {
+        listener();
+      }
+    }
+  }
+
+  onEnded(listener: () => void): () => void {
+    this.#onEnded.add(listener);
+    return () => {
+      this.#onEnded.delete(listener);
+    };
+  }
+
+  leftIn(folders: ReadFolders): ReadFolders {
+    if (folders.kind !== "loaded") {
+      return folders;
+    }
+    return {
+      ...folders,
+      linked: folders.linked.filter((folder) => !this.has(folder.id)),
+    };
+  }
+}
+
+const FOLDER_REMOVALS = Symbol("folder removals");
+
+export function shareFolderRemovals(removals: FolderRemovals): FolderRemovals {
+  setContext(FOLDER_REMOVALS, removals);
+  return removals;
+}
+
+export function folderRemovals(): FolderRemovals {
+  return (
+    getContext<FolderRemovals | undefined>(FOLDER_REMOVALS) ??
+    new FolderRemovals()
+  );
+}

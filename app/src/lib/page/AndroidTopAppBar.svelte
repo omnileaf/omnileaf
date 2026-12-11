@@ -11,8 +11,10 @@
   import { watchTitleUnderBar } from "./title-under-bar";
   import {
     ANDROID_BAR_TITLE_INSET,
+    ANDROID_PHONE_BACK_PRESS,
     ANDROID_PINNED_BAR,
     NATIVE_TOP_BAR,
+    UNDER_ANDROID_TOP_APP_BAR,
   } from "./top-bar";
 
   type Props = {
@@ -30,6 +32,7 @@
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isTitleInBar = $derived(size === "small");
+  const isOnPhone = $derived(isPhone(platform, width.current));
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);
 
@@ -59,14 +62,17 @@
     isTitleUnderBar ? NATIVE_TOP_BAR.scrolled : "border-transparent",
   )}
 >
-  <Tooltip label={back.label}>
+  <Tooltip label={back.label} {...isOnPhone ? UNDER_ANDROID_TOP_APP_BAR : {}}>
     {#snippet child({ props })}
       <a
         {...props}
         href={back.href}
         data-back-link
         aria-label={back.label}
-        class="native-target mx-xs flex shrink-0 items-center justify-center rounded-full text-native-on-top-bar block-native-button inline-native-button hover:bg-hover active:bg-pressed"
+        class={[
+          "native-target mx-xs flex shrink-0 items-center justify-center rounded-full text-native-on-top-bar block-native-button inline-native-button hover:bg-hover active:bg-pressed",
+          isOnPhone && ANDROID_PHONE_BACK_PRESS,
+        ]}
       >
         <Icon name="arrow-left" size={ARROW_SIZE} class="rtl:-scale-x-100" />
       </a>
@@ -102,7 +108,7 @@
     class={[
       "wrap-anywhere",
       NATIVE_TOP_BAR.largeTitle,
-      isPhone(platform, width.current) && "mbs-medium-title-slack",
+      isOnPhone && "mbs-medium-title-slack",
       subtitle === undefined && "pbe-md",
     ]}
   >
