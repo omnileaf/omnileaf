@@ -5,6 +5,23 @@ import { expect, onPlatform, test } from "./fixtures.ts";
 const ANDROID_ARTWORK = /\/android-icons[^/]*\.css/u;
 const MATERIAL_FILE = /\/material-symbols\/[^/]+\.svg/u;
 
+function androidGlyphRules(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const ANDROID_RULE = ':root[data-platform="android"] [data-icon=';
+    const rulesIn = (rules: CSSRuleList): CSSRule[] =>
+      [...rules].flatMap((rule) =>
+        rule instanceof CSSGroupingRule ? rulesIn(rule.cssRules) : [rule],
+      );
+    return [...document.styleSheets]
+      .flatMap((sheet) => rulesIn(sheet.cssRules))
+      .filter(
+        (rule) =>
+          rule instanceof CSSStyleRule &&
+          rule.selectorText.includes(ANDROID_RULE),
+      ).length;
+  });
+}
+
 function requestsOf(page: Page): string[] {
   const urls: string[] = [];
   page.on("request", (request) => {
@@ -28,6 +45,7 @@ for (const platform of ["ios", "linux", "macos", "windows"] as const) {
           (url) => ANDROID_ARTWORK.test(url) || MATERIAL_FILE.test(url),
         ),
       ).toEqual([]);
+      expect(await androidGlyphRules(page)).toBe(0);
     });
   });
 }
@@ -57,5 +75,27 @@ test.describe("starting on Android", () => {
     expect(
       await glyph.evaluate((element) => getComputedStyle(element).maskImage),
     ).toContain("data:image/svg+xml");
+  });
+
+  test("exposes no glyph on an Android phone's library as an unnamed image", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-icon]").first()).toBeAttached();
+
+    const exposed = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-icon]")]
+        .filter((glyph) => glyph.closest('[aria-hidden="true"]') === null)
+        .filter(
+          (glyph) =>
+            glyph.getAttribute("role") !== "img" ||
+            (glyph.getAttribute("aria-label") ??
+              glyph.getAttribute("title") ??
+              "") === "",
+        )
+        .map((glyph) => glyph.getAttribute("data-icon")),
+    );
+
+    expect(exposed).toEqual([]);
   });
 });
