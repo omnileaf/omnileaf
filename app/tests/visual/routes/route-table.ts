@@ -98,6 +98,11 @@ export const SHOT_ROUTES = [
     heading: "How folders are read",
   },
   {
+    baseline: "settings-library-hidden-types",
+    route: "/(app)/settings/library/hidden-types",
+    heading: "Hidden file types",
+  },
+  {
     baseline: "settings-appearance",
     route: "/(app)/settings/appearance",
     heading: "Appearance",
