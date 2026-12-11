@@ -264,7 +264,10 @@
           <li class="min-inline-none">
             <a
               href={resolve("/(app)/series/[id]", { id: series.id })}
-              class="flex flex-col gap-icon-gap expanded:gap-sm"
+              class={cn(
+                "flex flex-col gap-icon-gap expanded:gap-sm",
+                isAndroidPhone && tile.captionedLink,
+              )}
             >
               <span
                 class={cn(

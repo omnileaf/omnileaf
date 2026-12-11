@@ -14,16 +14,18 @@
     class: className,
     max = 100,
     value = 0,
-    track = "split",
+    track,
     ...restProps
   }: WithoutChildrenOrChild<ProgressPrimitive.RootProps> & {
-    track?: NativeTrack;
+    track?: NativeTrack | undefined;
   } = $props();
 
   const unfilledShare = $derived(
     max > 0 && value !== null ? 100 - (100 * value) / max : 0,
   );
   const isNative = hasNativeLook(currentPlatform());
+  const splitsBand = $derived(isNative && value === null && track === "split");
+  const determinateTrack: NativeTrack = $derived(track ?? "split");
   const NATIVE_TRACKS = {
     split: "gap-native-progress-gap bg-native-progress-track",
     continuous: "bg-native-progress-rest",
@@ -39,8 +41,11 @@
     isNative ? "block-native-progress-thickness" : "block-progress",
     isNative
       ? value === null
-        ? ["gap-native-progress-gap", "bg-native-progress-idle-track"]
-        : NATIVE_TRACKS[track]
+        ? [
+            "gap-native-progress-gap",
+            !splitsBand && "bg-native-progress-idle-track",
+          ]
+        : NATIVE_TRACKS[determinateTrack]
       : "bg-accent/20",
     value === null
       ? "windows:bg-native-progress-idle-track windows:block-native-progress-thickness"
@@ -51,7 +56,11 @@
   {max}
   {...restProps}
 >
-  {#if value === null}
+  {#if splitsBand}
+    <div class="progress-lead rounded-full bg-native-progress-idle-track"></div>
+    <div class="shrink basis-1/3 rounded-full bg-native-progress-fill"></div>
+    <div class="flex-1 rounded-full bg-native-progress-idle-track"></div>
+  {:else if value === null}
     <div
       class={[
         "progress-band rounded-full",
@@ -67,7 +76,7 @@
         style:flex-basis="{100 - unfilledShare}%"
       ></div>
     {/if}
-    {#if unfilledShare > 0 && track === "split"}
+    {#if unfilledShare > 0 && determinateTrack === "split"}
       <div class="flex-1 rounded-full bg-native-progress-rest"></div>
     {/if}
   {:else}

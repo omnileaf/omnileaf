@@ -2431,6 +2431,25 @@
   }
 }
 
+@keyframes progress-lead {
+  from {
+    flex-basis: 0%;
+  }
+  to {
+    flex-basis: 100%;
+  }
+}
+
+@utility progress-lead {
+  flex: none;
+  flex-basis: calc(100% / 3);
+
+  @variant motion-loading {
+    animation: progress-lead var(--transition-duration-band) var(--ease-out)
+      infinite;
+  }
+}
+
 @utility progress-band {
   inline-size: calc(100% / 3);
   translate: 100%;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { VolumesRead } from "#lib/ipc/bindings.ts";
+import type { NumberRange, VolumesRead } from "#lib/ipc/bindings.ts";
 
 import {
   countedByVolumes,
@@ -11,13 +11,17 @@ import {
   VOLUME_CONTINUE_WORDS,
 } from "./continue-card.ts";
 
-function seriesOf(volumesRead: VolumesRead | null) {
+function seriesOf(
+  volumesRead: VolumesRead | null,
+  missingVolumes: NumberRange[] = [],
+) {
   return {
     upNext: null,
     bookCount: 20,
     readCount: 10,
     secondsLeft: null,
     volumesRead,
+    missingVolumes,
   };
 }
 
@@ -55,6 +59,28 @@ test("counts a series holding volumes by its volumes read", () => {
     progress.bookCount,
     words.readCount({ read: progress.readCount, total: progress.bookCount }),
   ]).toEqual([9, 12, "9 of 12 volumes read"]);
+});
+
+test("counts a gap's volumes in the series' volumes, as the volumes heading does", () => {
+  const { progress, words } = countedByVolumes(
+    seriesOf({ volumes: 10, read: 7 }, [{ first: 4, last: 5 }]),
+  );
+
+  expect(
+    words.readCount({ read: progress.readCount, total: progress.bookCount }),
+  ).toBe("7 of 12 volumes read");
+});
+
+test("counts every volume in the folder read against the series' volumes, gap included", () => {
+  const { progress, words } = countedByVolumes(
+    seriesOf({ volumes: 10, read: 10 }, [{ first: 4, last: 5 }]),
+  );
+
+  expect([
+    progress.readCount,
+    progress.bookCount,
+    words.readCount({ read: progress.readCount, total: progress.bookCount }),
+  ]).toEqual([10, 12, "10 of 12 volumes read"]);
 });
 
 test("counts one volume in the singular", () => {

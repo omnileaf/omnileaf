@@ -1,5 +1,6 @@
 import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { missingVolumeCount } from "#lib/series-sections/book-number-words.ts";
 
 export type ContinuePlace = "pageOfPages" | "howFarIn";
 
@@ -44,15 +45,16 @@ export interface CountedContinue {
 }
 
 export function countedByVolumes(
-  overview: ContinueProgress & Pick<SeriesOverview, "volumesRead">,
+  overview: ContinueProgress &
+    Pick<SeriesOverview, "volumesRead" | "missingVolumes">,
 ): CountedContinue {
-  const { volumesRead } = overview;
+  const { volumesRead, missingVolumes } = overview;
   return volumesRead === null
     ? { progress: overview, words: SERIES_CONTINUE_WORDS }
     : {
         progress: {
           ...overview,
-          bookCount: volumesRead.volumes,
+          bookCount: volumesRead.volumes + missingVolumeCount(missingVolumes),
           readCount: volumesRead.read,
         },
         words: VOLUMES_CONTINUE_WORDS,

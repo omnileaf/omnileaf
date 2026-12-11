@@ -194,6 +194,9 @@
       usesStandIns={screenshotMode.isOn}
       addPlacement="none"
       {countingLook}
+      unavailableLine={android.isOn
+        ? m.first_launch_ready_unreadable_folder()
+        : undefined}
     >
       {#snippet rowDetail(folder: LibraryFolder)}
         {summaryOf(folder)}

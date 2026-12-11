@@ -1,10 +1,11 @@
 import type { SeriesOverview, SeriesSection } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { missingVolumeCount } from "#lib/series-sections/book-number-words.ts";
 import { sectionCount } from "#lib/series-sections/section-names.ts";
 
 export type CountedBooks = Pick<
   SeriesOverview,
-  "bookCount" | "sections" | "volumesRead"
+  "bookCount" | "sections" | "volumesRead" | "missingVolumes"
 >;
 
 function placesEveryBook({ bookCount, sections }: CountedBooks): boolean {
@@ -14,13 +15,13 @@ function placesEveryBook({ bookCount, sections }: CountedBooks): boolean {
 
 function countedSection(
   { section, bookCount }: SeriesSection,
-  { volumesRead }: CountedBooks,
+  { volumesRead, missingVolumes }: CountedBooks,
 ): string {
   return sectionCount({
     section,
     bookCount:
       section === "volumes" && volumesRead !== null
-        ? volumesRead.volumes
+        ? volumesRead.volumes + missingVolumeCount(missingVolumes)
         : bookCount,
   });
 }

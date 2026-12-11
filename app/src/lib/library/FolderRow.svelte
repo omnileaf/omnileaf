@@ -43,6 +43,7 @@
     folder,
     isFoundEmpty = false,
     isOwnCard = false,
+    unavailableLine,
     location,
     detail,
     action,
@@ -50,6 +51,7 @@
     folder: Shown;
     isFoundEmpty?: boolean;
     isOwnCard?: boolean;
+    unavailableLine?: string | undefined;
     location?: Snippet;
     detail?: Snippet<[Shown]> | undefined;
     action?: Snippet;
@@ -71,6 +73,11 @@
     }
     return folder.isAvailable ? undefined : m.library_folder_unavailable();
   });
+
+  const statusLine = $derived(
+    isFoundEmpty || folder.isAvailable ? undefined : unavailableLine,
+  );
+  const leadStatus = $derived(statusLine === undefined ? status : undefined);
 </script>
 
 <Item
@@ -115,13 +122,18 @@
         status !== undefined && "android:max-medium:text-danger",
       ]}
     >
-      {#if status !== undefined}<span>{status}</span>{SEPARATOR}{/if}
+      {#if leadStatus !== undefined}<span>{leadStatus}</span>{SEPARATOR}{/if}
       {#if location === undefined}
         {folder.location}
       {:else}
         {@render location()}
       {/if}
     </ItemDescription>
+    {#if statusLine !== undefined}
+      <div class={[look.detail, "android:max-medium:text-danger"]}>
+        {statusLine}
+      </div>
+    {/if}
     {#if detail !== undefined}
       <div class={look.detail}>{@render detail(folder)}</div>
     {/if}

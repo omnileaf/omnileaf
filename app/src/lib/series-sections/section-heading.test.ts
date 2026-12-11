@@ -35,6 +35,18 @@ test("counts a gap's volumes toward the volumes heading and says how many are in
   });
 });
 
+test("says every volume in the folder is read while the heading still counts the gap", () => {
+  expect(
+    sectionHeading("volumes", {
+      ...TABBED,
+      volumesRead: { volumes: 10, read: 10 },
+    }),
+  ).toEqual({
+    title: "12 volumes",
+    line: "10 in the folder · 10 read",
+  });
+});
+
 test("says only how many volumes are read when none is missing", () => {
   expect(sectionHeading("volumes", VOLUMES_ONLY)).toEqual({
     title: "5 volumes",

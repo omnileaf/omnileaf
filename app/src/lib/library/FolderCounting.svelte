@@ -74,6 +74,7 @@
   <Progress
     aria-hidden="true"
     {...scanFill(step)}
-    class="mbs-xs block-progress-thin android:max-medium:mbs-sm"
+    track={inList ? "split" : undefined}
+    class="mbs-xs block-progress-thin android:max-medium:me-native-button android:max-medium:mbs-sm"
   />
 {/if}

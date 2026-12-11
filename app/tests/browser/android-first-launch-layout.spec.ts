@@ -67,6 +67,8 @@ const COMICS: WireFolder = {
   isAvailable: true,
 };
 
+const PROGRESS_GAP = 4;
+
 const MANGA: WireFolder = {
   id: "3",
   kind: "linked",
@@ -512,6 +514,50 @@ test.describe(
       await expect(manga).not.toContainText("series");
     });
 
+    test("runs a counting folder's bar under its words, as wide as a found folder's, with gaps around the moving part", async ({
+      page,
+    }) => {
+      folders = [HOME, MANGA];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await page.getByRole("button", { name: "Add a folder" }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: "Continue" })
+        .click();
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const rows = page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem");
+      const found = rows
+        .filter({ hasText: "Manga" })
+        .locator("[data-progress-root]");
+      const counting = rows
+        .filter({ hasNotText: "Manga" })
+        .locator("[data-progress-root]");
+      await expect(counting).toBeVisible();
+
+      const [foundBar, countingBar] = await Promise.all([
+        boxOf(found),
+        boxOf(counting),
+      ]);
+      const parts = await counting
+        .locator(":scope > *")
+        .evaluateAll((each) =>
+          each.map((part) => part.getBoundingClientRect().toJSON() as DOMRect),
+        );
+
+      expect(countingBar.width).toBeCloseTo(foundBar.width, 0);
+      expect(parts).toHaveLength(3);
+      expect(
+        parts
+          .slice(1)
+          .map((part, index) => part.left - (parts[index]?.right ?? 0)),
+      ).toEqual([PROGRESS_GAP, PROGRESS_GAP]);
+    });
+
     test("draws a folder that couldn't be read in the error colour", async ({
       page,
     }) => {
@@ -534,6 +580,30 @@ test.describe(
       await expect(manga.getByText(/SD card › Manga/)).toHaveCSS(
         "color",
         danger,
+      );
+    });
+
+    test("writes a folder that couldn't be read as its path, then says so on its own line", async ({
+      page,
+    }) => {
+      folders = [HOME, COMICS, { ...MANGA, isAvailable: false }];
+      await openFirstLaunch(page);
+      await leaveWith(page, "Get started");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      await leaveWith(page, "Continue");
+      const manga = page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem")
+        .filter({ hasText: "Manga" });
+      const path = manga.getByText("SD card › Manga", { exact: true });
+      const said = manga.getByText("Couldn’t be read", { exact: true });
+      const danger = await tokenColour(page, "--color-danger");
+
+      await expect(manga).not.toContainText("Not available");
+      await expect(said).toHaveCSS("color", danger);
+      expect((await boxOf(said)).y).toBeGreaterThanOrEqual(
+        (await boxOf(path)).y + (await boxOf(path)).height,
       );
     });
 

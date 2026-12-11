@@ -110,7 +110,7 @@
               <Icon name={searchable.icon} size={look.iconSize} />
             </span>
             <span
-              class="flex flex-1 flex-wrap items-baseline justify-between gap-x-md min-inline-none"
+              class="flex flex-1 flex-wrap items-center justify-between gap-x-md min-inline-none"
             >
               <span data-slot="item-title" class="wrap-anywhere">
                 {searchable.label()}
