@@ -126,7 +126,10 @@ test("hides files like this one, offering to undo it", async ({ page }) => {
   await expect(hide).toHaveAttribute("aria-disabled", "true");
   expect(typesHiddenLike).toEqual([BOOK_ID]);
   await expect(
-    page.getByText("Hiding keeps CBR files out of your library from now on."),
+    page.getByText(
+      "Hiding keeps CBR files out of your library from now on. You can bring them back in Settings › Library.",
+      { exact: true },
+    ),
   ).toBeVisible();
 });
 
