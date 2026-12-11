@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { LibraryListing } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
+import { rolesWording } from "#lib/series/creator-role.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { CONTENT_KINDS } from "./sample-content.ts";
@@ -514,6 +515,26 @@ test("holds Series 04 and 02, not 07, in the missing folder, and leaves everythi
     same: true,
     differing: [],
   });
+});
+
+test("gives the edit-details variant's first eight people the roles its long frame draws", async () => {
+  const backend = backendFor("designs-edit-details", "&details=file");
+  const { people } = await backend.seriesDetails(sampleSeriesId(4));
+
+  expect(
+    people.fromFile
+      .slice(0, 8)
+      .map(({ name, roles }) => [rolesWording(roles), name]),
+  ).toEqual([
+    ["Story", "Author A"],
+    ["Art", "Author C"],
+    ["Colours", "Author D"],
+    ["Letters", "Author E"],
+    ["Cover", "Author F"],
+    [null, "Author G"],
+    ["Story", "Author H"],
+    ["Editing", "Author J"],
+  ]);
 });
 
 test("keeps the file's own summary and twelve people under the long title edited over it, in the edit-details variant", async () => {

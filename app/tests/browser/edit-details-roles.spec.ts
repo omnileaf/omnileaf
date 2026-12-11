@@ -41,9 +41,9 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       .poll(async () => (await sample.seriesDetails(SERIES)).people.edited)
       .toEqual([
         { name: "Author C", roles: ["penciller"] },
-        { name: "Author D", roles: [] },
+        { name: "Author D", roles: ["colourist"] },
         { name: "Author E", roles: ["letterer"] },
-        { name: "Author F", roles: [] },
+        { name: "Author F", roles: ["coverArtist"] },
         { name: "Author G", roles: [] },
         { name: "Author H", roles: ["writer"] },
         { name: "Author J", roles: ["editor"] },
