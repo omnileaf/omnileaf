@@ -86,32 +86,40 @@ function inkOf(page: Page, picture: Buffer): Promise<number> {
 }
 
 async function pictureOf(page: Page, control: Locator): Promise<Buffer> {
-  const words = await control.evaluate((element) => {
-    const boxes: DOMRect[] = [];
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
-      if (/\S/.test(node.textContent ?? "")) {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        boxes.push(...range.getClientRects());
+  const words = await control.evaluate(
+    (element) => {
+      const boxes: DOMRect[] = [];
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (
+        let node = texts.nextNode();
+        node !== null;
+        node = texts.nextNode()
+      ) {
+        if (/\S/.test(node.textContent ?? "")) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          boxes.push(...range.getClientRects());
+        }
       }
-    }
-    for (const art of element.querySelectorAll("svg, img")) {
-      boxes.push(art.getBoundingClientRect());
-    }
-    const drawn = boxes.filter((box) => box.width > 1 && box.height > 1);
-    if (drawn.length === 0) {
-      return null;
-    }
-    const left = Math.min(...drawn.map((box) => box.left));
-    const top = Math.min(...drawn.map((box) => box.top));
-    return {
-      x: left,
-      y: top,
-      width: Math.max(...drawn.map((box) => box.right)) - left,
-      height: Math.max(...drawn.map((box) => box.bottom)) - top,
-    };
-  });
+      for (const art of element.querySelectorAll("svg, img")) {
+        boxes.push(art.getBoundingClientRect());
+      }
+      const drawn = boxes.filter((box) => box.width > 1 && box.height > 1);
+      if (drawn.length === 0) {
+        return null;
+      }
+      const left = Math.min(...drawn.map((box) => box.left));
+      const top = Math.min(...drawn.map((box) => box.top));
+      return {
+        x: left,
+        y: top,
+        width: Math.max(...drawn.map((box) => box.right)) - left,
+        height: Math.max(...drawn.map((box) => box.bottom)) - top,
+      };
+    },
+    undefined,
+    { timeout: ACTION_TIMEOUT_MS },
+  );
   if (words === null) {
     throw new Error("the control draws no words or icon");
   }
@@ -134,7 +142,7 @@ async function inkWhile(
     } else if (state === "focused") {
       await control.focus({ timeout: ACTION_TIMEOUT_MS });
     } else {
-      const box = await control.boundingBox();
+      const box = await control.boundingBox({ timeout: ACTION_TIMEOUT_MS });
       if (box === null) {
         return undefined;
       }
@@ -150,7 +158,7 @@ async function inkWhile(
       await page.mouse.up();
     }
     await page.mouse.move(0, 0);
-    await control.blur().catch(() => undefined);
+    await control.blur({ timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
     if ((await page.locator(OPENED).count()) > 0) {
       await page.keyboard.press("Escape");
     }
@@ -174,11 +182,15 @@ export async function controlsLostOnInteraction(page: Page): Promise<string[]> {
         .then((picture) => inkOf(page, picture))
         .catch(() => 0);
       if (resting > 0) {
-        const isPressable = await control.evaluate(
-          (element) =>
-            element.tagName === "BUTTON" &&
-            !element.hasAttribute("aria-haspopup"),
-        );
+        const isPressable = await control
+          .evaluate(
+            (element) =>
+              element.tagName === "BUTTON" &&
+              !element.hasAttribute("aria-haspopup"),
+            undefined,
+            { timeout: ACTION_TIMEOUT_MS },
+          )
+          .catch(() => false);
         const states: readonly State[] = isPressable
           ? ["hovered", "focused", "pressed"]
           : ["hovered", "focused"];
@@ -189,6 +201,7 @@ export async function controlsLostOnInteraction(page: Page): Promise<string[]> {
               (element, nameLength) =>
                 `${element.tagName.toLowerCase()} “${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, nameLength)}”`,
               NAME_LENGTH,
+              { timeout: ACTION_TIMEOUT_MS },
             );
             problems.push(
               `${name} keeps ${String(Math.round((ink / resting) * 100))}% of its ink when ${state}`,
