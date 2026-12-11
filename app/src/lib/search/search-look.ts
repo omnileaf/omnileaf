@@ -25,6 +25,8 @@ export interface NotConnectedResultLook {
   readonly line: string;
   readonly tag: string;
   readonly find: string;
+  readonly chapterItem: string;
+  readonly chapterOpens: string;
   readonly chapterFind: string;
 }
 
@@ -88,6 +90,8 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto",
   find: "flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
+  chapterItem: "",
+  chapterOpens: "",
   chapterFind: "",
 };
 
@@ -105,6 +109,8 @@ const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
     "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none in-aria-selected:bg-accent-soft",
   mark: "text-foreground",
   find: `flex shrink-0 items-center justify-center self-start rounded-full -mbs-md transition-control before:inset-bs-none hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
+  chapterItem: "gap-lg",
+  chapterOpens: "pe-xl",
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
 };
 

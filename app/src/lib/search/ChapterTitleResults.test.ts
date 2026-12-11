@@ -164,3 +164,19 @@ test.each([
     ]).toEqual([2, true, true]);
   },
 );
+
+test("stops the words of a chapter that isn't connected 40px before its Find the folder button on an Android phone", async () => {
+  const screen = await renderHits("android");
+  const row = screen.getByRole("button", { name: /Salt and Harbour Lights/ });
+  const words = row.getByText("Harbour", { exact: true }).element()
+    .parentElement?.parentElement;
+  if (words === null || words === undefined) {
+    throw new Error("the row drew no words");
+  }
+  const find = screen
+    .getByRole("button", { name: "Find the folder for Sample Series 02" })
+    .element()
+    .getBoundingClientRect();
+
+  expect(find.left - words.getBoundingClientRect().right).toBe(40);
+});

@@ -113,7 +113,7 @@
     {#each shown as hit (hit.book)}
       {@const away =
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
-      <li class="flex items-center">
+      <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
           <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
             {@render chapter(hit, away)}
@@ -121,7 +121,7 @@
         {:else}
           <button
             type="button"
-            class={[rowLook, "text-start"]}
+            class={[rowLook, "text-start", away.chapterOpens]}
             onclick={() => {
               onNotConnected(hit);
             }}
