@@ -6,6 +6,7 @@ import "../../../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { drawnAs } from "../../../../../tests/components/icon-artwork.ts";
 import Icon from "./icon.svelte";
 
 afterEach(() => {
@@ -72,7 +73,7 @@ for (const look of PLATFORM_ICONS) {
     const icon = container.querySelector("[data-icon]");
 
     expect(icon).not.toBeNull();
-    expect(maskOf(icon ?? document.body)).toContain(look.artwork);
+    expect(maskOf(icon ?? document.body)).toContain(drawnAs(look.artwork));
     expect(getComputedStyle(icon ?? document.body).inlineSize).toBe(look.size);
   });
 
@@ -82,7 +83,9 @@ for (const look of PLATFORM_ICONS) {
 
     const icon = container.querySelector("[data-icon]");
 
-    expect(maskOf(icon ?? document.body)).toContain(look.filledArtwork);
+    expect(maskOf(icon ?? document.body)).toContain(
+      drawnAs(look.filledArtwork),
+    );
   });
 }
 

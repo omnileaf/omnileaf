@@ -5,6 +5,8 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { drawnAs } from "../../../tests/components/icon-artwork.ts";
+
 import {
   boxesUnder,
   COVER_INSIDE_TILE,
@@ -386,7 +388,7 @@ test.each<[DrawnPlatform, string]>([
         icon?.getBoundingClientRect().height,
       ],
     }).toEqual({
-      artwork: expect.stringContaining(artwork) as unknown,
+      artwork: expect.stringContaining(drawnAs(artwork)) as unknown,
       size: [GAP_ICON_SIZE, GAP_ICON_SIZE],
     });
   },

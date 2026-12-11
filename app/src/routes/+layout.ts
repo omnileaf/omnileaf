@@ -6,6 +6,7 @@ import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
 import { textSizeChoice } from "#lib/accessibility/text-size-choice.svelte.ts";
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 import { rememberLockWords } from "#lib/app-lock/app-lock.ts";
+import { loadAndroidArtwork } from "#lib/icons/android-artwork.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import {
   FIRST_LAUNCH_ROUTE,
@@ -51,6 +52,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
     commands.homeArrival(),
   ]);
   followCorePlatform(appInfo.platform);
+  await loadAndroidArtwork(appInfo.platform);
   followSystemTextSize(appInfo.platform);
   followSystemContrast(appInfo.platform);
   textSizeChoice.markDocument();
