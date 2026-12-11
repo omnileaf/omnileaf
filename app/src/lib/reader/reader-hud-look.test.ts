@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -75,6 +76,7 @@ function timeLeft(): HTMLElement {
 }
 
 afterEach(() => {
+  solidReaderBars.choose(false);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -116,7 +118,8 @@ test("draws each Android quick setting as a 56 by 32 pill over a muted label wit
   }
 });
 
-test("tints a pressed Android quick setting's pill and darkens its label", async () => {
+test("tints a pressed Android quick setting's pill and darkens its label on solid bars", async () => {
+  solidReaderBars.choose(true);
   await openHud("android", { isTwoUp: true });
 
   const [, twoPages, light] = items();

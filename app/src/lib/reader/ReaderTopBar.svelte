@@ -27,7 +27,7 @@
   import ComingSoon from "#lib/reader/ComingSoon.svelte";
 
   import {
-    EDGE_TO_EDGE_BARS,
+    edgeToEdgeBars,
     READER_CAPSULE,
     READER_GLASS,
     readerBackLook,
@@ -135,7 +135,7 @@
           "flex items-center",
           chrome.spans
             ? [
-                EDGE_TO_EDGE_BARS,
+                edgeToEdgeBars(chrome.hasSolidBars),
                 "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
               ]
             : [

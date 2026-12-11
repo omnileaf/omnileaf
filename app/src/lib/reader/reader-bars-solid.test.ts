@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform, SystemContrast } from "#lib/ipc/bindings.ts";
 import { contrastChoice } from "#lib/page/contrast-choice.svelte.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -110,6 +111,7 @@ function drawnStyles(bar: HTMLElement): string[] {
 }
 
 afterEach(() => {
+  solidReaderBars.choose(false);
   contrastChoice.followSystem("standard");
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
@@ -118,6 +120,7 @@ afterEach(() => {
 
 for (const theme of THEMES) {
   test(`draws solid reader bars on an Android phone in ${theme} as before`, async () => {
+    solidReaderBars.choose(true);
     const bars = await openBars(ANDROID_PHONE, theme);
 
     expect(bars.map(drawnStyles)).toMatchSnapshot();

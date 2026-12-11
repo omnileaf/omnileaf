@@ -151,6 +151,12 @@ async function openBookBeforeControlsHide(page: Page): Promise<void> {
   await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
 }
 
+async function chooseSolidBars(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem("omnileaf.solidReaderBars", "on");
+  });
+}
+
 function spillsOf(within: Locator): Promise<string[]> {
   return within.evaluate((found) => {
     const edge = found.getBoundingClientRect();
@@ -615,7 +621,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     expect(spilling).toEqual([]);
   });
 
-  test("draws Android's bar actions as plain icons in the muted ink with a 48 dp target", async ({
+  test("draws Android's bar actions as plain icons in the main ink with a 48 dp target", async ({
     page,
     platform,
   }) => {
@@ -624,7 +630,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBook(page);
-    const muted = await tokenColour(page, "--secondary-text", READER_THEME);
+    const main = await tokenColour(page, "--foreground", READER_THEME);
 
     for (const name of ["Bookmark this page", "Reading settings", "More"]) {
       const action = topBar(page).getByRole("button", { name, exact: true });
@@ -643,8 +649,27 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
         ANDROID_ICON_PX,
         ANDROID_ICON_PX,
       ]);
-      await expect(action).toHaveCSS("color", muted);
+      await expect(action).toHaveCSS("color", main);
       await expect(action).toHaveCSS("background-color", CLEAR);
+    }
+  });
+
+  test("draws Android's bar actions in the muted ink once Solid bars is on", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await chooseSolidBars(page);
+    await openBook(page);
+    const muted = await tokenColour(page, "--secondary-text", READER_THEME);
+
+    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+      await expect(
+        topBar(page).getByRole("button", { name, exact: true }),
+      ).toHaveCSS("color", muted);
     }
   });
 
@@ -764,7 +789,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     expect((await boxOf(strip)).height).toBe(automaticHeight);
   });
 
-  test("runs Android's bars edge to edge on the container colour, past the status and gesture bars, as the boards draw them", async ({
+  test("runs Android's bars edge to edge, see-through, past the status and gesture bars, as the boards draw them", async ({
     page,
     platform,
   }) => {
@@ -777,7 +802,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const { width, height } = viewportOf(page);
     const container = await tokenColour(
       page,
-      "--native-color-top-bar-scrolled",
+      "--native-color-reader-bar-fill",
       READER_THEME,
     );
 
@@ -809,6 +834,75 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       await expect(bar).toHaveCSS("box-shadow", NO_SHADOW);
       await expect(bar).toHaveCSS("background-color", container);
     }
+  });
+
+  test("fills Android's bars with the container colour once Solid bars is on", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await chooseSolidBars(page);
+    await openBook(page);
+    const container = await tokenColour(
+      page,
+      "--native-color-top-bar-scrolled",
+      READER_THEME,
+    );
+
+    for (const bar of [topBar(page).locator("> div"), bottomBar(page)]) {
+      await expect(bar).toHaveCSS("background-color", container);
+    }
+  });
+
+  test("keeps Android's see-through fill from the first frame to the last while the bars fade out", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openBookBeforeControlsHide(page);
+    const fill = await tokenColour(
+      page,
+      "--native-color-reader-bar-fill",
+      READER_THEME,
+    );
+
+    await page.getByRole("button", { name: "Hide the controls" }).click();
+    const frames = await page.evaluate(() => {
+      const bars = [
+        document.querySelector("main > header > div"),
+        document.querySelector("main > div:has(input[type=range]) > div"),
+      ].filter((bar) => bar !== null);
+      const fades = document.getAnimations().filter((animation) => {
+        const target =
+          animation.effect instanceof KeyframeEffect
+            ? animation.effect.target
+            : null;
+        return target !== null && bars.some((bar) => target.contains(bar));
+      });
+      const fillsAt = (moment: "first" | "last"): string[] => {
+        for (const fade of fades) {
+          fade.pause();
+          const { endTime = 0 } = fade.effect?.getComputedTiming() ?? {};
+          fade.currentTime = moment === "first" ? 0 : Number(endTime) - 1;
+        }
+        return bars.map((bar) => getComputedStyle(bar).backgroundColor);
+      };
+      return {
+        fades: fades.length,
+        first: fillsAt("first"),
+        last: fillsAt("last"),
+      };
+    });
+
+    expect(frames.fades).toBeGreaterThan(0);
+    expect(frames.first).toEqual([fill, fill]);
+    expect(frames.last).toEqual([fill, fill]);
   });
 
   test("opens Android's More as a sheet of 56 dp rows under the book, its series and page", async ({

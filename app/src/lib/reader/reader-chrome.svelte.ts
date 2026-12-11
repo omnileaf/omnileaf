@@ -1,6 +1,7 @@
 import { createContext } from "svelte";
 import { MediaQuery } from "svelte/reactivity";
 
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import {
   COMPACT_SIDE_QUERY,
@@ -40,6 +41,10 @@ export class ReaderChrome {
 
   get spans(): boolean {
     return spansReaderBars(this.platform, this.width);
+  }
+
+  get hasSolidBars(): boolean {
+    return solidReaderBars.isOn;
   }
 }
 
