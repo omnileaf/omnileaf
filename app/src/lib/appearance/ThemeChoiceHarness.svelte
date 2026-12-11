@@ -2,9 +2,13 @@
   import ThemeChoice from "./ThemeChoice.svelte";
   import { setThemeSetting, themeSettingForDocument } from "./theme.svelte.ts";
 
-  let { title }: { title: string } = $props();
+  let { title, hint }: { title: string; hint?: string } = $props();
 
   setThemeSetting(themeSettingForDocument());
 </script>
 
-<ThemeChoice {title} />
+{#snippet hintLine()}
+  {hint}
+{/snippet}
+
+<ThemeChoice {title} hint={hint === undefined ? undefined : hintLine} />
