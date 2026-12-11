@@ -196,7 +196,7 @@ for (const platform of ["linux", "android", "ios"] as const) {
       });
 
       const badgeBox = await boxOf(badge);
-      const icon = await boxOf(badge.locator("svg"));
+      const icon = await boxOf(badge.locator("svg, [data-icon]"));
       const button = await boxOf(goToLibrary(page));
       const buttonCorner = await goToLibrary(page).evaluate(
         (element) => getComputedStyle(element).borderStartStartRadius,
