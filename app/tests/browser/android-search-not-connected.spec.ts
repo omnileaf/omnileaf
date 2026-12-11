@@ -16,6 +16,8 @@ import { sampleSeries } from "./series-catalog.ts";
 const PHONE_WIDTH = 390;
 const FIND_BUTTON = 40;
 const TOUCH_TARGET = 48;
+const WORDS_TO_FIND = 40;
+const HIGHLIGHT_TO_FIND = 16;
 
 const AWAY_AT = 1;
 const CATALOG = sampleSeries(2).map((series, index) =>
@@ -237,6 +239,68 @@ test.describe(
       }
     });
 
+    test("ends an away series' words 40px before its find button, which sits at the row's top", async ({
+      page,
+    }) => {
+      await search(page);
+      const away = awaySeries(page);
+      const row = await boxOf(away);
+      const find = await boxOf(away.locator("[title='Find the folder']"));
+      const tag = await boxOf(away.getByText("Not connected"));
+
+      expect(find.y).toBe(row.y);
+      expect(find.x - (tag.x + tag.width)).toBe(WORDS_TO_FIND);
+    });
+
+    test("keeps an away series' 48px find target inside its own row", async ({
+      page,
+    }) => {
+      await search(page);
+      const away = awaySeries(page);
+      const row = await boxOf(away);
+
+      const target = await away
+        .locator("[title='Find the folder']")
+        .evaluate((find) => {
+          const drawn = find.getBoundingClientRect();
+          const before = getComputedStyle(find, "::before");
+          const top = drawn.top + Number.parseFloat(before.top);
+          return { top, bottom: top + Number.parseFloat(before.height) };
+        });
+
+      expect(target.bottom - target.top).toBe(TOUCH_TARGET);
+      expect(target.top).toBeGreaterThanOrEqual(row.y);
+      expect(target.bottom).toBeLessThanOrEqual(row.y + row.height);
+    });
+
+    test("stops a touched away series' highlight before its find button", async ({
+      page,
+    }) => {
+      await search(page);
+      const away = awaySeries(page);
+      await away.click();
+      await expect(away).toHaveAttribute("aria-selected", "true");
+      const row = await boxOf(away);
+      const find = await boxOf(away.locator("[title='Find the folder']"));
+
+      const filled = await away.evaluate((option) =>
+        [option, ...option.querySelectorAll("*")]
+          .filter(
+            (each) =>
+              getComputedStyle(each).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+              each.closest("[data-slot='list-cover'], [data-icon]") === null,
+          )
+          .map((each) => {
+            const box = each.getBoundingClientRect();
+            return [box.left, box.top, box.right, box.bottom];
+          }),
+      );
+
+      expect(filled).toEqual([
+        [row.x, row.y, find.x - HIGHLIGHT_TO_FIND, row.y + row.height],
+      ]);
+    });
+
     test("presses each away row's find button as a 40px circle, its target on screen", async ({
       page,
     }) => {
@@ -302,6 +366,27 @@ test.describe(
           notice(page, `${AWAY_TITLE} isn’t connected`),
         ).toBeVisible();
         expect(new URL(page.url()).pathname).toBe("/search");
+      });
+
+      test("starts an away series' cover and title where a connected one's start, its find button centred", async ({
+        page,
+      }) => {
+        await search(page);
+        const there = page.getByRole("option", {
+          name: new RegExp(THERE?.title ?? ""),
+        });
+        const away = awaySeries(page);
+        const placeIn = async (option: typeof away) => {
+          const row = await boxOf(option);
+          const cover = await boxOf(option.locator('[data-slot="list-cover"]'));
+          const title = await boxOf(option.locator("p").first());
+          return [cover.x - row.x, cover.width, title.x - row.x];
+        };
+        const row = await boxOf(away);
+        const find = await boxOf(away.locator("[title='Find the folder']"));
+
+        expect(await placeIn(away)).toEqual(await placeIn(there));
+        expect(find.y + find.height / 2).toBe(row.y + row.height / 2);
       });
     });
 

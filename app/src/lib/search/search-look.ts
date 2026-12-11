@@ -18,6 +18,7 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import { GROUP_PLATE } from "#lib/page/plates.ts";
 
 export interface NotConnectedResultLook {
+  readonly opens: string;
   readonly cover: string;
   readonly title: string;
   readonly mark: string;
@@ -80,6 +81,7 @@ export const NATIVE_SEARCH_LOOK: SearchLook = {
 };
 
 const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
+  opens: "contents",
   cover: "opacity-45",
   title: "text-muted",
   mark: "",
@@ -99,8 +101,10 @@ const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
+  opens:
+    "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none in-aria-selected:bg-accent-soft",
   mark: "text-foreground",
-  find: `flex shrink-0 items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
+  find: `flex shrink-0 items-center justify-center self-start rounded-full -mbs-md transition-control before:inset-bs-none hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
 };
 
@@ -112,7 +116,7 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
   grid: "-ms-page-start -me-page-end grid-cols-1",
   cover: ANDROID_LIST_COVER,
   result:
-    "flex cursor-default items-center gap-lg px-lg py-md min-inline-none aria-selected:bg-accent-soft",
+    "flex cursor-default items-center gap-lg px-lg py-md min-inline-none aria-selected:bg-accent-soft aria-selected:has-data-away:bg-transparent",
   words: "gap-none",
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };

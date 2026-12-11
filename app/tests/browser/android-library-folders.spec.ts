@@ -16,9 +16,11 @@ import {
   sidewaysOverflow,
   test,
   tokenColour,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
+import { sampleLibraryOn } from "./screens.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -94,6 +96,9 @@ const BUTTON_GAP = 8;
 const ROW_END = 366;
 const ROW_INSET = 12;
 const GROUP_GAP = 8;
+const COUNTING_SPINNER = 16;
+const SPINNER_TO_WORDS = 8;
+const LARGEST_TEXT = 2;
 
 test.use({ backend: FOLDERS_BACKEND });
 
@@ -843,6 +848,78 @@ test.describe(
       expect((await boxOf(row.getByText("Comics", { exact: true }))).y).toBe(
         rowBox.y + ROW_INSET,
       );
+    });
+
+    test.describe("while a folder is being counted", () => {
+      test.use({
+        backend: sampleLibraryOn("android", {
+          content: "designs",
+          folders: "counting",
+        }),
+      });
+
+      test("puts a 16px spinner before the count and the path, on one line under the name", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto("/settings/library");
+        const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
+        const name = await boxOf(row.getByText("Manga", { exact: true }));
+        const line = row.getByText("Counting… 38 so far · SD card › Manga", {
+          exact: true,
+        });
+
+        await expect(line).toBeVisible();
+        const spinner = await boxOf(row.locator('[data-slot="spinner"]'));
+        const words = await line.evaluate((element) => {
+          const walker = document.createTreeWalker(
+            element,
+            NodeFilter.SHOW_TEXT,
+          );
+          let text = walker.nextNode();
+          while (text !== null && text.textContent?.trim() === "") {
+            text = walker.nextNode();
+          }
+          const range = document.createRange();
+          range.selectNodeContents(text ?? element);
+          return range.getClientRects()[0]?.left ?? 0;
+        });
+        await expect(
+          row.getByText("SD card › Manga", { exact: true }),
+        ).toHaveCount(0);
+        expect([spinner.width, spinner.height]).toEqual([
+          COUNTING_SPINNER,
+          COUNTING_SPINNER,
+        ]);
+        expect(spinner.x).toBe(name.x);
+        expect(words - (spinner.x + spinner.width)).toBe(SPINNER_TO_WORDS);
+      });
+
+      test("keeps the spinner beside the first line when the count and path wrap", async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto("/settings/library");
+        await zoomTextLikeAndroid(page, LARGEST_TEXT);
+        const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
+        const line = row.getByText("Counting… 38 so far · SD card › Manga", {
+          exact: true,
+        });
+        await expect(line).toBeVisible();
+
+        const { top, height, lineHeight } = await line.evaluate((element) => ({
+          top: element.getBoundingClientRect().top,
+          height: element.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+        }));
+        const spinner = await boxOf(row.locator('[data-slot="spinner"]'));
+
+        expect(height).toBeGreaterThan(lineHeight);
+        expect(spinner.y + spinner.height / 2).toBeCloseTo(
+          top + lineHeight / 2,
+          0,
+        );
+      });
     });
 
     test("leaves 8px under Add a folder before the next group's rule", async ({

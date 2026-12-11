@@ -17,10 +17,12 @@
     outcome,
     look = "words",
     inList = false,
+    place,
   }: {
     outcome: FolderOutcome | RescanStatus;
     look?: CountingLook;
     inList?: boolean;
+    place?: string | undefined;
   } = $props();
 
   const step = $derived(
@@ -42,9 +44,7 @@
   });
 </script>
 
-<span
-  class={["flex items-center", inList ? "gap-sm" : "gap-xs text-foreground"]}
->
+{#snippet spinner()}
   <Spinner
     size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
     class={[
@@ -52,7 +52,23 @@
       look === "words-and-bar" && "android:max-medium:hidden",
     ]}
   />
-  {label}
+{/snippet}
+
+<span
+  class={[
+    "flex",
+    place === undefined ? "items-center" : "items-start",
+    inList ? "gap-sm" : "gap-xs text-foreground",
+  ]}
+>
+  {#if place === undefined}
+    {@render spinner()}
+  {:else}
+    <span class="flex shrink-0 items-center block-lh">{@render spinner()}</span>
+  {/if}
+  {place === undefined
+    ? label
+    : m.settings_summary_pair({ first: label, second: place })}
 </span>
 {#if look === "words-and-bar"}
   <Progress

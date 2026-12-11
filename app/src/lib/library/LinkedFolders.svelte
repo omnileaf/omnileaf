@@ -104,6 +104,7 @@
   );
 
   const isCountedFirst = $derived(android.isOn && !isInCard);
+  const isCountedBesidePath = $derived(android.isOn && isInCard);
 
   const beingAdded = $derived.by((): ShownFolder | undefined => {
     const added = adding.beingAdded;
@@ -208,6 +209,14 @@
   }
 </script>
 
+{#snippet countingDetail()}
+  <FolderCounting
+    outcome={adding.outcome}
+    look={countingLook}
+    inList={isCountedFirst}
+  />
+{/snippet}
+
 {#snippet addingRow(folder: ShownFolder)}
   <li
     class={[
@@ -215,16 +224,21 @@
         "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card",
     ]}
   >
-    <FolderRow {folder} isOwnCard={!isInCard}>
+    <FolderRow
+      {folder}
+      isOwnCard={!isInCard}
+      detail={isCountedBesidePath ? undefined : countingDetail}
+    >
       {#snippet location()}
-        {folderLocation(folder, platform)}
-      {/snippet}
-      {#snippet detail()}
-        <FolderCounting
-          outcome={adding.outcome}
-          look={countingLook}
-          inList={isCountedFirst}
-        />
+        {#if isCountedBesidePath}
+          <FolderCounting
+            outcome={adding.outcome}
+            inList
+            place={folderLocation(folder, platform)}
+          />
+        {:else}
+          {folderLocation(folder, platform)}
+        {/if}
       {/snippet}
     </FolderRow>
   </li>
