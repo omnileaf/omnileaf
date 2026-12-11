@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import type { FakeBackend } from "./fake-backend.ts";
 import { expect, test as base } from "./fixtures.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
@@ -21,9 +23,36 @@ const FILE_PEOPLE = [
 const WITH_K_COLOURING_ONLY = FILE_PEOPLE.map((person) =>
   person.name === "Author K" ? { ...person, roles: ["colourist"] } : person,
 );
+const WITH_Z_IN_TWO_ROLES = [
+  ...FILE_PEOPLE,
+  { name: "Author Z", roles: ["letterer", "coverArtist"] },
+];
 
 async function savedPeople(sample: FakeBackend) {
   return (await sample.seriesDetails(SERIES)).people.edited;
+}
+
+async function addPerson(
+  page: Page,
+  name: string,
+  role: string,
+  isAndroid: boolean,
+): Promise<void> {
+  await page
+    .getByRole("group", { name: "People" })
+    .getByRole("button", { name: "Add a person" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add a person" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+  const roles = dialog.getByRole("combobox", { name: "Role" });
+  if (isAndroid) {
+    await roles.click();
+    await page.getByRole("option", { name: role, exact: true }).click();
+  } else {
+    await roles.selectOption({ label: role });
+  }
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 const test = base.extend<{ sample: FakeBackend }>({
@@ -80,6 +109,50 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       .poll(async () => savedPeople(sample))
       .toEqual(WITH_K_COLOURING_ONLY);
   });
+  test("adds a person in two roles and saves both as stored roles", async ({
+    page,
+    sample,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    const people = page.getByRole("group", { name: "People" });
+
+    await addPerson(page, "Author Z", "Letters", true);
+    await addPerson(page, "Author Z", "Cover", true);
+    await expect(
+      people.getByRole("button", { name: "Add a person" }),
+    ).toBeFocused();
+    await people.getByRole("button", { name: "Show all 13" }).click();
+    await expect(people.getByText("Letters · Author Z")).toBeVisible();
+    await expect(people.getByText("Cover · Author Z")).toBeVisible();
+    await page.getByRole("button", { name: "Save" }).click();
+
+    await expect
+      .poll(async () => savedPeople(sample))
+      .toEqual(WITH_Z_IN_TWO_ROLES);
+  });
+
+  test("adds no one when the dialog is left with Cancel or Back", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    const people = page.getByRole("group", { name: "People" });
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
+
+    for (const leave of [
+      () => dialog.getByRole("button", { name: "Cancel" }).click(),
+      () => page.goBack(),
+    ]) {
+      await people.getByRole("button", { name: "Add a person" }).click();
+      await dialog.getByRole("textbox", { name: "Name" }).fill("Author Z");
+      await leave();
+      await expect(dialog).toHaveCount(0);
+    }
+
+    await expect(
+      page.getByRole("heading", { name: "Edit details" }),
+    ).toBeVisible();
+    await expect(people.getByText("Author Z")).toHaveCount(0);
+  });
 });
 
 test.describe("Edit details off Android", () => {
@@ -120,6 +193,45 @@ test.describe("Edit details off Android", () => {
       await expect
         .poll(async () => savedPeople(sample))
         .toEqual(WITH_K_COLOURING_ONLY);
+    },
+  );
+  offAndroid(
+    "adds a person in two roles and saves both as stored roles",
+    async ({ page, sample }) => {
+      await page.goto(`/series/${SERIES}/edit`);
+      const people = page.getByRole("group", { name: "People" });
+
+      await addPerson(page, "Author Z", "Letters", false);
+      await addPerson(page, "Author Z", "Cover", false);
+      await people.getByRole("button", { name: "Show all 13" }).click();
+      await expect(
+        people.getByRole("button", { name: "Remove Letters · Author Z" }),
+      ).toBeVisible();
+      await expect(
+        people.getByRole("button", { name: "Remove Cover · Author Z" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Save" }).click();
+
+      await expect
+        .poll(async () => savedPeople(sample))
+        .toEqual(WITH_Z_IN_TWO_ROLES);
+    },
+  );
+
+  offAndroid(
+    "adds no one when the dialog is left with Escape",
+    async ({ page }) => {
+      await page.goto(`/series/${SERIES}/edit`);
+      const people = page.getByRole("group", { name: "People" });
+      const dialog = page.getByRole("dialog", { name: "Add a person" });
+
+      await people.getByRole("button", { name: "Add a person" }).click();
+      await dialog.getByRole("textbox", { name: "Name" }).fill("Author Z");
+      await page.keyboard.press("Escape");
+
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+      await expect(people.getByText("Author Z")).toHaveCount(0);
     },
   );
 });
