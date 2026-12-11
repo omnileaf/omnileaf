@@ -7,7 +7,7 @@ use crate::{
     Error,
     adult_content::{AdultHiding, in_hidden_adult_series},
     catalog::{
-        RootId,
+        DETAILS_READER_VERSION, RootId,
         emptied_series_place::{RemovedFile, remember_emptied_places},
         folder_joins::forget_emptied_folders,
         native_path,
@@ -16,7 +16,7 @@ use crate::{
 };
 
 const FILES_IN_ROOT: &str = "SELECT book_file.book_id, location, size_bytes, modified_at_ms,
-        book_details.book_id IS NOT NULL AS has_details
+        book_details.book_id IS NOT NULL AND book_details.reader_version >= ?2 AS has_details
     FROM book_file
     LEFT JOIN book_details ON book_details.book_id = book_file.book_id
     WHERE root_id = ?1";
@@ -46,7 +46,7 @@ pub struct StoredFile {
 pub fn root_files(connection: &Connection, root: RootId) -> Result<Vec<StoredFile>, Error> {
     Ok(connection
         .prepare(FILES_IN_ROOT)?
-        .query_map([root.0], stored_file)?
+        .query_map((root.0, DETAILS_READER_VERSION), stored_file)?
         .collect::<Result<_, _>>()?)
 }
 

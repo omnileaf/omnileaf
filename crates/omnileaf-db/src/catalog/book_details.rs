@@ -5,11 +5,13 @@ use rusqlite::{Statement, Transaction};
 
 use crate::{Error, title_key::TitleCollation};
 
+pub const DETAILS_READER_VERSION: u32 = 1;
+
 const RECORD_DETAILS: &str = "INSERT INTO book_details (
         book_id, series, number, title, volume, summary, publisher, format, language,
-        reading_direction, age_rating, year, is_manga
+        reading_direction, age_rating, year, is_manga, reader_version
     )
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
     ON CONFLICT (book_id) DO UPDATE SET
         series = excluded.series,
         number = excluded.number,
@@ -28,6 +30,8 @@ const RECORD_DETAILS: &str = "INSERT INTO book_details (
         IS NOT (excluded.series, excluded.number, excluded.title, excluded.volume,
             excluded.summary, excluded.publisher, excluded.format, excluded.language,
             excluded.reading_direction, excluded.age_rating, excluded.year, excluded.is_manga)";
+const MARK_DETAILS_READ: &str =
+    "UPDATE book_details SET reader_version = ?2 WHERE book_id = ?1 AND reader_version < ?2";
 
 const PEOPLE: NamedRows = NamedRows {
     stored: "SELECT role, name FROM book_person WHERE book_id = ?1",
@@ -114,6 +118,7 @@ pub enum AgeRating {
 
 pub(crate) struct DetailsRecorder<'t> {
     details: Statement<'t>,
+    read: Statement<'t>,
     people: NamedStatements<'t>,
     tags: NamedStatements<'t>,
 }
@@ -128,6 +133,7 @@ impl<'t> DetailsRecorder<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
             details: transaction.prepare(RECORD_DETAILS)?,
+            read: transaction.prepare(MARK_DETAILS_READ)?,
             people: PEOPLE.prepare(transaction)?,
             tags: TAGS.prepare(transaction)?,
         })
@@ -153,7 +159,10 @@ impl<'t> DetailsRecorder<'t> {
             details.age_rating.map(AgeRating::as_stored),
             details.year,
             details.is_manga,
+            DETAILS_READER_VERSION,
         ))?;
+        self.read
+            .execute((book.as_bytes(), DETAILS_READER_VERSION))?;
         self.people
             .keep(book, &details.named_people(), |add, role, name| {
                 add.execute((book.as_bytes(), role, name, collation.key(name)))
@@ -273,5 +282,20 @@ impl AgeRating {
             Self::R18 => "r_18",
             Self::X18 => "x_18",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scratch::ScratchLibrary;
+
+    #[test]
+    fn marks_a_book_s_details_read_through_its_key() {
+        let scratch = ScratchLibrary::new("details-read-plan");
+
+        let plan = scratch.query_plan(MARK_DETAILS_READ);
+
+        assert_eq!(plan, ["SEARCH book_details USING PRIMARY KEY (book_id=?)"]);
     }
 }

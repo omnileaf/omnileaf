@@ -162,3 +162,5 @@ BEGIN
     SELECT new.local_id, role, name, name_key, 1 FROM series_edit_person
     WHERE series_id = new.id;
 END;
+
+ALTER TABLE book_details ADD COLUMN reader_version INTEGER NOT NULL DEFAULT 0 CHECK (reader_version >= 0);

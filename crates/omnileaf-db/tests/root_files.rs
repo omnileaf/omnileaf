@@ -111,6 +111,15 @@ impl Library {
             .unwrap();
     }
 
+    async fn mark_details_read_by_an_older_reader(&self) {
+        self.database
+            .write(|transaction| {
+                Ok(transaction.execute("UPDATE book_details SET reader_version = 0", [])?)
+            })
+            .await
+            .unwrap();
+    }
+
     async fn book_ids(&self) -> BTreeSet<BookId> {
         self.database
             .read(|connection| {
@@ -259,5 +268,44 @@ async fn tells_which_files_hold_a_book_whose_details_were_never_read() {
             has_details: false,
             ..stored(book, "Sample Series 01/Volume 01.cbz", 100)
         }]
+    );
+}
+
+#[tokio::test]
+async fn tells_which_files_hold_a_book_whose_details_an_older_reader_read() {
+    let library = Library::open("root-files-older-details");
+    let comics = library.add_root(COMICS).await;
+    let book = library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_an_older_reader().await;
+
+    let files = library.files(comics).await;
+
+    assert_eq!(
+        files,
+        [StoredFile {
+            has_details: false,
+            ..stored(book, "Sample Series 01/Volume 01.cbz", 100)
+        }]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_book_read_again_by_this_reader_as_read() {
+    let library = Library::open("root-files-details-read-again");
+    let comics = library.add_root(COMICS).await;
+    library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_an_older_reader().await;
+
+    let book = library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+
+    assert_eq!(
+        library.files(comics).await,
+        [stored(book, "Sample Series 01/Volume 01.cbz", 100)]
     );
 }
