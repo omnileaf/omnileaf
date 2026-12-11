@@ -261,6 +261,7 @@ fn latest_version(migrations: &[Migration]) -> u32 {
 #[cfg(test)]
 mod tests {
     use std::{
+        fmt::Write,
         fs,
         path::{Path, PathBuf},
     };
@@ -489,7 +490,10 @@ mod tests {
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
         let mut connection = Connection::open(&scratch.config.path).unwrap();
         let blob = |bytes: &[u8]| {
-            let digits: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            let digits = bytes.iter().fold(String::new(), |mut digits, byte| {
+                write!(digits, "{byte:02x}").unwrap();
+                digits
+            });
             format!("x'{digits}'")
         };
         let seed = PEOPLE_AND_EDITS
