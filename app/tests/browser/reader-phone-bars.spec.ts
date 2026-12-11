@@ -1487,40 +1487,36 @@ test.describe(
   },
 );
 
-test.describe(
-  "the iPhone's time left in the book",
-  { tag: "@native" },
-  () => {
-    test.use({
-      backend: {
-        ...readerBackend(DEFAULT_BACKEND),
-        openBook: () => ({
-          ...readerBook(NOT_STARTED),
-          secondsPerPage: SECONDS_PER_PAGE,
-        }),
-      },
-    });
+test.describe("the iPhone's time left in the book", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => ({
+        ...readerBook(NOT_STARTED),
+        secondsPerPage: SECONDS_PER_PAGE,
+      }),
+    },
+  });
 
-    test("says the time left on a glass capsule in the bar's ink", async ({
-      page,
-      platform,
-    }) => {
-      if (platform !== "ios") {
-        test.skip();
-        return;
-      }
-      await openBook(page);
+  test("says the time left on a glass capsule in the bar's ink", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
 
-      const timeLeft = page.getByText(/left in this book/);
+    const timeLeft = page.getByText(/left in this book/);
 
-      expect(await blurOf(timeLeft)).not.toBe(NO_BLUR);
-      await expect(timeLeft).toHaveCSS(
-        "color",
-        await tokenColour(page, "--native-color-on-top-bar", READER_THEME),
-      );
-    });
-  },
-);
+    expect(await blurOf(timeLeft)).not.toBe(NO_BLUR);
+    await expect(timeLeft).toHaveCSS(
+      "color",
+      await tokenColour(page, "--native-color-on-top-bar", READER_THEME),
+    );
+  });
+});
 
 test.describe(
   "the Android phone's page slider in a long book",
