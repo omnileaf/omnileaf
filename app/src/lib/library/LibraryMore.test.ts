@@ -94,3 +94,68 @@ test("lets the menu hug its items on an iPhone", async () => {
 
   expect(menu.getBoundingClientRect().width).toBeLessThan(208);
 });
+
+const TABLET = { width: 768, height: 1024 };
+
+const OPEN_TINT = {
+  "light/none": "rgba(88, 97, 90, 0.1)",
+  "dark/none": "rgba(164, 174, 165, 0.1)",
+  "light/medium": "rgba(60, 69, 62, 0.1)",
+  "dark/medium": "rgba(177, 187, 179, 0.1)",
+  "light/high": "rgba(29, 38, 32, 0.1)",
+  "dark/high": "rgba(222, 232, 223, 0.1)",
+} as const;
+
+type OpenTintMode = keyof typeof OPEN_TINT;
+
+function openMoreLook(): { radius: string; fill: string; layer: string } {
+  const style = getComputedStyle(
+    page.getByRole("button", { name: "More for the library" }).element(),
+  );
+  return {
+    radius: style.borderTopLeftRadius,
+    fill: style.backgroundColor,
+    layer: style.backgroundImage,
+  };
+}
+
+test.each(Object.keys(OPEN_TINT) as OpenTintMode[])(
+  "tints the open More button with its icon's pressed layer on an Android phone, %s",
+  async (mode) => {
+    const [theme, contrast] = mode.split("/") as [string, string];
+    document.documentElement.dataset.theme = theme;
+    if (contrast !== "none") {
+      document.documentElement.dataset.contrast = contrast;
+    }
+    try {
+      await openMenuOn("android");
+      const tint = OPEN_TINT[mode];
+
+      await expect.poll(openMoreLook).toEqual({
+        radius: ANDROID_OPEN_RADIUS,
+        fill: "rgba(0, 0, 0, 0)",
+        layer: `linear-gradient(${tint}, ${tint})`,
+      });
+    } finally {
+      delete document.documentElement.dataset.theme;
+      delete document.documentElement.dataset.contrast;
+    }
+  },
+);
+
+test.each([
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+] as const)(
+  "leaves the open More button untinted on %s",
+  async (_, platform, size) => {
+    followCorePlatform(platform);
+    await page.viewport(size.width, size.height);
+    await render(LibraryMore, { keepsLabels: true, onSelect: () => undefined });
+    const closed = openMoreLook();
+    await page.getByRole("button", { name: "More for the library" }).click();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+
+    expect(openMoreLook()).toEqual(closed);
+  },
+);

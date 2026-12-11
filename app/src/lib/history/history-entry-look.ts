@@ -2,6 +2,7 @@ import {
   ROW_SUBTITLE_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
+import { ANDROID_PHONE_OPEN_MENU_BUTTON } from "#lib/components/ui/button/android-button.ts";
 import type { NativeTrack } from "#lib/components/ui/progress/index.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
@@ -65,7 +66,7 @@ const ANDROID_LOOK: HistoryEntryLook = {
 
 const ANDROID_PHONE_LOOK: HistoryEntryLook = {
   ...ANDROID_LOOK,
-  menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
+  menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES} ${ANDROID_PHONE_OPEN_MENU_BUTTON}`,
   cover: ANDROID_LIST_COVER,
   coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
 };

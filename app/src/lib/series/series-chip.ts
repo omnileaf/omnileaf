@@ -19,11 +19,11 @@ export type BarPlacement = "band" | "folded";
 type AndroidChips = Record<BarPlacement, string>;
 
 const PRESS_SHAPE =
-  "transition-shape not-disabled:[&:is(:active,[data-held-press])]:rounded-android-sm";
+  "transition-shape not-disabled:[&:is(:active,[data-held-press],[aria-expanded=true])]:rounded-android-sm";
 
 export const ANDROID_TOP_BAR_PRESS = {
-  band: `${PRESS_SHAPE} not-disabled:[&:is(:active,[data-held-press])]:tint-native-button-secondary-pressed`,
-  folded: `${PRESS_SHAPE} not-disabled:[&:is(:active,[data-held-press])]:tint-native-icon-button-plain-pressed`,
+  band: `${PRESS_SHAPE} not-disabled:[&:is(:active,[data-held-press],[aria-expanded=true])]:tint-native-button-secondary-pressed`,
+  folded: `${PRESS_SHAPE} not-disabled:[&:is(:active,[data-held-press],[aria-expanded=true])]:tint-native-icon-button-plain-pressed`,
 } satisfies AndroidChips;
 
 const ANDROID_BACK_CHIP = {
