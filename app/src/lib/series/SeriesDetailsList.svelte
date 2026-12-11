@@ -9,9 +9,9 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { roleName } from "./creator-role.ts";
+  import { roleWordsWording } from "./creator-role.ts";
   import CreatorNames from "./CreatorNames.svelte";
-  import { creatorsByRole } from "./credits.ts";
+  import { creatorsByWord } from "./credits.ts";
   import { detailedChapters, detailedVolumes } from "./detail-numbering.ts";
   import { type SourceLine, sourceLine } from "./detail-source.ts";
 
@@ -37,7 +37,7 @@
     phoneOf(platform, width.current) === "android",
   );
 
-  const credits = $derived(creatorsByRole(creators));
+  const credits = $derived(creatorsByWord(creators));
   const titleSource = $derived(sourceLine(sources?.title));
   const peopleSource = $derived(sourceLine(sources?.creators));
   const yearSource = $derived(sourceLine(sources?.year));
@@ -110,9 +110,11 @@
     {#if isAndroidPhone}
       {@render yearRow()}
     {/if}
-    {#each credits as { role, creators: people } (role)}
+    {#each credits as { word, creators: people } (word)}
       <div class={ROW}>
-        <dt class={TERM}>{roleName(role)}</dt>
+        <dt class={TERM}>
+          {word === null ? m.series_detail_by() : roleWordsWording([word])}
+        </dt>
         <dd class={["wrap-anywhere", VALUE]}>
           <CreatorNames creators={people} from={overview.id} {usesStandIns} />
           {#if peopleSource !== undefined}

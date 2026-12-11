@@ -1,6 +1,12 @@
 import type { SeriesCreator } from "#lib/ipc/bindings.ts";
 
-import { type ShownRole, shownRole } from "./creator-role.ts";
+import {
+  ROLE_WORD_ORDER,
+  type RoleWord,
+  roleWords,
+  type ShownRole,
+  shownRole,
+} from "./creator-role.ts";
 
 export type Credits =
   | {
@@ -22,6 +28,11 @@ export interface RoleCredit {
   readonly creators: readonly SeriesCreator[];
 }
 
+export interface WordCredit {
+  readonly word: RoleWord | null;
+  readonly creators: readonly SeriesCreator[];
+}
+
 const NAMED_WITHOUT_ROLES = 2;
 const ROLE_ORDER: readonly (ShownRole | null)[] = [
   "storyAndArt",
@@ -37,6 +48,25 @@ export function creatorsByRole(
     role,
     creators: creators.filter((creator) => shownRole(creator.roles) === role),
   })).filter((credit) => credit.creators.length > 0);
+}
+
+export function creatorsByWord(
+  creators: readonly SeriesCreator[],
+): WordCredit[] {
+  const worded = creators.map((creator) => ({
+    creator,
+    words: roleWords(creator.roles),
+  }));
+  return [...ROLE_WORD_ORDER, null]
+    .map((word) => ({
+      word,
+      creators: worded
+        .filter(({ words }) =>
+          word === null ? words.length === 0 : words.includes(word),
+        )
+        .map(({ creator }) => creator),
+    }))
+    .filter((credit) => credit.creators.length > 0);
 }
 
 export function creditsOf(

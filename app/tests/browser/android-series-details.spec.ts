@@ -98,13 +98,14 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
     await expect(about(page).getByRole("term")).toHaveText([
       "Title",
       "Year",
-      "Story and art",
+      "Story",
+      "Art",
       "Format",
     ]);
     await expect(detailFor(page, "Year")).toHaveText(
       /2019.*From the folder name/s,
     );
-    await expect(detailFor(page, "Story and art")).toContainText(
+    await expect(detailFor(page, "Story")).toContainText(
       "From the files (ComicInfo.xml)",
     );
     await expect(detailFor(page, "Format")).toHaveText("Format Manga", {
@@ -145,7 +146,7 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
     });
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    const creator = detailFor(page, "Story and art").getByRole("link", {
+    const creator = detailFor(page, "Story").getByRole("link", {
       name: AUTHOR,
       exact: true,
     });
@@ -167,7 +168,8 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
 
     await expect(about(page).getByRole("term")).toHaveText([
       "Title",
-      "Story and art",
+      "Story",
+      "Art",
       "Year",
       "Format",
     ]);
@@ -184,7 +186,7 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
 
     await expect(detailFor(page, "Title")).toContainText(/^Title\s*Series \d+/);
     await expect(detailFor(page, "Title")).not.toContainText(SERIES_TITLE);
-    const writer = detailFor(page, "Story and art").getByRole("link", {
+    const writer = detailFor(page, "Story").getByRole("link", {
       name: /^Writer /,
     });
     await expect(writer).toBeVisible();
@@ -378,9 +380,9 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
       await expect(detailFor(page, "Year").getByRole("definition")).toHaveText(
         String(YEAR),
       );
-      await expect(
-        detailFor(page, "Story and art").getByRole("definition"),
-      ).toHaveText(AUTHOR);
+      await expect(detailFor(page, "Story").getByRole("definition")).toHaveText(
+        AUTHOR,
+      );
     });
   });
 
@@ -563,7 +565,7 @@ test.describe(
       await expect(detailFor(page, "Year")).toContainText(
         /2019.*From the folder name/s,
       );
-      await expect(detailFor(page, "Story and art")).toContainText(
+      await expect(detailFor(page, "Story")).toContainText(
         /Gale Rowan.*ComicInfo/s,
       );
       await expect(
@@ -581,7 +583,7 @@ test.describe(
       await expect(detailFor(page, "Title")).toContainText(
         /Series \d+.*From the folder name/s,
       );
-      const creators = detailFor(page, "Story and art");
+      const creators = detailFor(page, "Story");
       await expect(
         creators.getByRole("link", { name: /^Writer / }),
       ).toBeVisible();
@@ -620,7 +622,7 @@ test.describe(
 
       const title = detailFor(page, "Title");
       const year = detailFor(page, "Year");
-      const creators = detailFor(page, "Story and art");
+      const creators = detailFor(page, "Story");
       await expect(title).toContainText(SERIES_TITLE);
       await expect(creators).toContainText(AUTHOR);
       sourcesEdited = true;
