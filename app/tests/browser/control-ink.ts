@@ -136,6 +136,7 @@ async function inkWhile(
   control: Locator,
   state: State,
 ): Promise<number | undefined> {
+  const openedBefore = await page.locator(OPENED).count();
   try {
     if (state === "hovered") {
       await control.hover({ timeout: ACTION_TIMEOUT_MS });
@@ -159,7 +160,7 @@ async function inkWhile(
     }
     await page.mouse.move(0, 0);
     await control.blur({ timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
-    if ((await page.locator(OPENED).count()) > 0) {
+    if ((await page.locator(OPENED).count()) > openedBefore) {
       await page.keyboard.press("Escape");
     }
   }
