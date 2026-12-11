@@ -32,6 +32,8 @@
     "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100";
   const FIELD =
     "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
+  const IOS_PHONE_SELECT =
+    "touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:ps-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
   const ANDROID_PANEL =
     "android:max-medium:inline-android-dialog-limit android:max-medium:overflow-visible";
   const ROLE_CHOICES: readonly SelectChoice<RoleWord>[] = ROLE_WORD_ORDER.map(
@@ -53,6 +55,7 @@
   const platform = currentPlatform();
   const look = alertLook(platform);
   const isOutlined = platform === "android";
+  const isApple = platform === "ios";
   const id = $props.id();
   const nameId = `${id}-name`;
   const roleLabelId = `${id}-role`;
@@ -155,30 +158,39 @@
           onChoose={chooseRole}
         />
       {:else}
-        <div class="flex flex-col gap-sm">
-          <label for={nameId} class="text-detail font-medium">
-            {m.edit_details_person_name()}
-          </label>
-          <Input
-            id={nameId}
-            value={typed}
-            oninput={typeName}
-            onkeydown={addOnEnter}
-            class={FIELD}
-          />
-        </div>
-        <div class="flex flex-col gap-sm">
-          <span id={roleLabelId} class="text-detail font-medium">
-            {m.edit_details_person_role()}
-          </span>
-          <NativeSelect
-            aria-labelledby={roleLabelId}
-            choices={ROLE_CHOICES}
-            value={word}
-            placeholder={m.edit_details_choose_role()}
-            fieldClass="touch:text-body touch:block-touch-target"
-            onChoose={chooseRole}
-          />
+        <div class="flex flex-col gap-md">
+          <div class="flex flex-col gap-sm">
+            <label
+              for={nameId}
+              class="text-detail font-medium ios:max-medium:sr-only"
+            >
+              {m.edit_details_person_name()}
+            </label>
+            <Input
+              id={nameId}
+              value={typed}
+              placeholder={isApple ? m.edit_details_person_name() : undefined}
+              oninput={typeName}
+              onkeydown={addOnEnter}
+              class={FIELD}
+            />
+          </div>
+          <div class="flex flex-col gap-sm">
+            <span
+              id={roleLabelId}
+              class="text-detail font-medium ios:max-medium:sr-only"
+            >
+              {m.edit_details_person_role()}
+            </span>
+            <NativeSelect
+              aria-labelledby={roleLabelId}
+              choices={ROLE_CHOICES}
+              value={word}
+              placeholder={m.edit_details_choose_role()}
+              fieldClass={IOS_PHONE_SELECT}
+              onChoose={chooseRole}
+            />
+          </div>
         </div>
       {/if}
       <div
