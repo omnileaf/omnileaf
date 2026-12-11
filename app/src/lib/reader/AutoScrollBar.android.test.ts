@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -151,14 +151,21 @@ function buttonBox(name: string): DOMRect {
     .getBoundingClientRect();
 }
 
+const NARROW_PHONE: Viewport = { width: 360, height: 800 };
+const ANDROID_TARGET_PX = 48;
+
 test.each([
   ["the phone's own font", null],
   ["CI's wider DejaVu Sans", CI_FONT],
 ])(
-  "keeps the Android readout's title and speed on one line beside Slower, Faster and Stop at 390px in %s",
+  "keeps the Android readout's lines on one line each beside Pause and Stop at 360px in %s",
   async (_font, family) => {
-    await openBar({ platform: "android", speed: THREE_SCREENS });
-    const { title, speed } = readoutLines();
+    await openBar({
+      platform: "android",
+      speed: THREE_SCREENS,
+      viewport: NARROW_PHONE,
+    });
+    const { title, status, speed } = readoutLines();
     if (family !== null) {
       page
         .getByRole("region", { name: "Auto scroll" })
@@ -168,27 +175,69 @@ test.each([
 
     expect([
       getComputedStyle(speed).fontFamily.startsWith(family ?? ""),
+      status.textContent,
+      speed.textContent,
       lineCount(title),
+      lineCount(status),
       lineCount(speed),
-    ]).toEqual([true, 1, 1]);
+    ]).toEqual([true, "42% of the chapter", "3 screens a minute", 1, 1, 1]);
   },
 );
 
-test("known wrap: the Android readout's status takes two lines at 390px, wider than its room", async () => {
+test("leaves Slower and Faster off an Android phone and draws Pause and Stop as 48px targets", async () => {
   await openBar({ platform: "android", speed: THREE_SCREENS });
-
-  expect(lineCount(readoutLines().status)).toBe(2);
-});
-
-test("puts Android's Stop right after Faster, their 40px boxes touching and not overlapping", async () => {
-  await openBar({ platform: "android", speed: THREE_SCREENS });
-  const faster = buttonBox("Faster");
+  const pause = buttonBox("Pause");
   const stop = buttonBox("Stop auto scroll");
 
-  expect([faster.width, stop.width, stop.left - faster.right]).toEqual([
-    40, 40, 0,
-  ]);
+  expect({
+    speedButtons: page
+      .getByRole("button", { name: /^(Slower|Faster)$/ })
+      .elements().length,
+    pause: [pause.width, pause.height],
+    stop: [stop.width, stop.height],
+  }).toEqual({
+    speedButtons: 0,
+    pause: [ANDROID_TARGET_PX, ANDROID_TARGET_PX],
+    stop: [ANDROID_TARGET_PX, ANDROID_TARGET_PX],
+  });
 });
+
+test("reaches the Android phone's speed from the keyboard: Tab from Pause to the readout, Enter opens it", async () => {
+  const onSpeed = vi.fn<(event: MouseEvent) => void>();
+  await openBar({ platform: "android", speed: THREE_SCREENS, onSpeed });
+  (
+    page
+      .getByRole("button", { name: "Pause", exact: true })
+      .element() as HTMLElement
+  ).focus();
+
+  await userEvent.keyboard("{Tab}");
+  const focused = document.activeElement;
+  await userEvent.keyboard("{Enter}");
+
+  expect([
+    focused?.getAttribute("aria-label"),
+    onSpeed.mock.calls.length,
+  ]).toEqual(["Auto scroll speed, 3 screens a minute", 1]);
+});
+
+test.each([
+  ["an Android tablet", "android", WIDE_ANDROID],
+  ["the iPhone", "ios", PHONE],
+  ["the desktop", "linux", DESKTOP],
+] as const)(
+  "keeps Slower and Faster on %s",
+  async (_look, platform, viewport) => {
+    await openBar({ platform, speed: THREE_SCREENS, viewport });
+
+    expect(
+      page
+        .getByRole("button", { name: /^(Slower|Faster)$/ })
+        .elements()
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Slower", "Faster"]);
+  },
+);
 
 test.each([
   ["the iPhone", "ios", PHONE],
