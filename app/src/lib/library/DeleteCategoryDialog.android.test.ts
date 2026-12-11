@@ -29,7 +29,7 @@ afterEach(async () => {
 async function binOn(
   platform: Platform,
   size: { width: number; height: number },
-): Promise<{ bin: SVGElement; dialog: HTMLElement }> {
+): Promise<{ bin: Element; dialog: HTMLElement }> {
   followCorePlatform(platform);
   await page.viewport(size.width, size.height);
   await render(DeleteCategoryDialog, {
