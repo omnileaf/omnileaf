@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { LibraryListing } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
@@ -6,7 +6,13 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { CONTENT_KINDS } from "./sample-content.ts";
-import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
+import {
+  LONG_TITLE,
+  STRIP_CHAPTERS,
+  STRIP_SERIES_NUMBER,
+  sampleBookId,
+  sampleSeriesId,
+} from "./sample-library.ts";
 
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
@@ -106,6 +112,11 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-not-connected-search",
     "designs-first-launch",
     "designs-long-home-path",
+    "designs-strip",
+    "designs-first-launch-unreadable",
+    "designs-settings-folders",
+    "designs-no-downloads",
+    "designs-reader-problems",
   ]);
   const unknown = backendFor("designs-sideways");
 
@@ -632,7 +643,9 @@ test("skips Volume 5 and Volume 6 among Series 04's twelve volumes in the volume
   );
 
   expect(volumes.map(({ title }) => title)).toEqual(
-    [1, 2, 4, 7, 8, 9, 10, 11, 12].map((number) => `Volume ${String(number)}`),
+    [1, 2, 3, 4, 7, 8, 9, 10, 11, 12].map(
+      (number) => `Volume ${String(number)}`,
+    ),
   );
   expect(overview.missingVolumes).toEqual([{ first: 5, last: 6 }]);
   expect(
@@ -642,6 +655,16 @@ test("skips Volume 5 and Volume 6 among Series 04's twelve volumes in the volume
 });
 
 test("heads History with the long-titled series in the long-title-history variant, and keeps the six entries after it", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 9, 23, 30));
+  try {
+    await headsHistory();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+async function headsHistory() {
   const backend = backendFor("designs-long-title-history");
   const base = backendFor("designs-long-title");
   const books = { kind: "books", matching: "" } as const;
@@ -650,14 +673,16 @@ test("heads History with the long-titled series in the long-title-history varian
   const asked = await entries(backend);
 
   expect(asked[0]?.seriesTitle).toBe(LONG_TITLE);
-  expect(asked[0]?.bookTitle).toBe(
-    "Volume 3 · Letters from Across the Northern Sea",
+  expect(asked[0]?.bookTitle).toBe("Volume 3");
+  expect(asked[1]?.seriesTitle).toBe(NUMBERED(7));
+  expect(asked.map(({ seriesTitle }) => seriesTitle)).not.toContain(
+    NUMBERED(4),
   );
-  expect(asked).toHaveLength((await entries(base)).length + 1);
+  expect(asked).toHaveLength((await entries(backendFor("designs"))).length);
   expect(
     (await entries(base)).some(({ seriesTitle }) => seriesTitle === LONG_TITLE),
   ).toBe(false);
-});
+}
 
 test("marks only Volumes 7 and 8 of Series 04 as not connected in the split-series variant, once a folder is missing", async () => {
   const backend = backendFor(
@@ -745,4 +770,259 @@ test("hides the missing folder's series from that search until they are shown, a
   expect(found.series.map(({ title }) => title)).not.toContain(
     "The Harbour Letters",
   );
+});
+
+test("keeps the strip series as the designs' base lacks it, with a thirteenth unread chapter after the saved twelfth, in the strip variant", async () => {
+  const strip = await booksOf(backendFor("designs-strip"), STRIP_SERIES_NUMBER);
+  const ordinary = await booksOf(backendFor(""), STRIP_SERIES_NUMBER);
+
+  expect(strip).toHaveLength(13);
+  expect(strip[10]?.reading).toEqual({ state: "read" });
+  expect(strip[11]?.reading).toEqual({ state: "started", page: 41 });
+  expect(strip[12]).toMatchObject({
+    title: "Chapter 13",
+    pageCount: 64,
+    reading: { state: "notStarted" },
+  });
+  expect(strip.slice(0, 12).map(({ title }) => title)).toEqual(
+    ordinary.map(({ title }) => title),
+  );
+  expect(ordinary).toHaveLength(STRIP_CHAPTERS);
+  expect(
+    (await tiles(backendFor("designs"))).map(({ title }) => title),
+  ).not.toContain(NUMBERED(STRIP_SERIES_NUMBER));
+  expect(
+    (await tiles(backendFor("designs-strip"))).map(({ title }) => title),
+  ).toContain(NUMBERED(STRIP_SERIES_NUMBER));
+  expect(await tilesApartFrom("designs-strip", [STRIP_SERIES_NUMBER])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("names the designs' two folders on a first launch, Manga holding 214 books, and no more than the base says of the rest", async () => {
+  const backend = backendFor("designs-first-launch", "&folders=counting");
+  const base = backendFor("designs");
+  const { folders } = await backend.libraryFolders(null);
+  const manga = folders.find(({ name }) => name === "Manga");
+  const baseManga = (await base.libraryFolders(null)).folders.find(
+    ({ name }) => name === "Manga",
+  );
+
+  expect(manga?.location).toBe("SD card › Manga");
+  expect(await backend.libraryFolderBookCount(manga?.id ?? "")).toBe(214);
+  expect(await base.libraryFolderBookCount(baseManga?.id ?? "")).toBe(107);
+  expect(await tilesApartFrom("designs-first-launch", [])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("lists one folder of 180 series beside the unreadable one in the first-launch-unreadable variant", async () => {
+  const backend = backendFor(
+    "designs-first-launch-unreadable",
+    "&folders=unreadable",
+  );
+  const { folders } = await backend.libraryFolders(null);
+  const comics = folders.find(({ name }) => name === "Comics");
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Comics", true],
+    ["Old comics", false],
+  ]);
+  expect(
+    await backend.folderSeriesCount(comics?.id ?? "", NEWEST_FIRST.filter),
+  ).toBe(180);
+  expect(await backend.libraryFolderBookCount(comics?.id ?? "")).toBe(214);
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(12);
+});
+
+test("lists Comics with 214 books, Manga counting and Old comics empty, and blurs 18+ covers, in the settings-folders variant", async () => {
+  const backend = backendFor("designs-settings-folders", "&folders=trouble");
+  const { folders } = await backend.libraryFolders(null);
+  const comics = folders.find(({ name }) => name === "Comics");
+  const scans = await backend.libraryFolderScans();
+  const scan = scans.find(({ task }) => task.kind === "adding");
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Comics", true],
+    ["Manga", true],
+    ["Old comics", false],
+  ]);
+  expect(scan?.task).toMatchObject({
+    beingAdded: { name: "Manga", location: "SD card › Manga" },
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  });
+  expect(await backend.libraryFolderVisibleBookCount(comics?.id ?? "")).toBe(
+    214,
+  );
+  expect((await backend.libraryAdultContent()).treatment).toBe("blur");
+  expect((await backendFor("designs").libraryAdultContent()).treatment).toBe(
+    "show",
+  );
+});
+
+test("offers no downloaded series, and no smart filter for cleaning up, in the no-downloads variant", async () => {
+  const backend = backendFor("designs-no-downloads");
+  const base = backendFor("designs");
+
+  expect((await backend.libraryFilterChoices()).smart).toEqual([
+    "quickReads",
+    "forgotten",
+    "duplicates",
+  ]);
+  expect((await tiles(backend)).some(({ hasDownloads }) => hasDownloads)).toBe(
+    false,
+  );
+  expect((await base.libraryFilterChoices()).smart).toContain("readyToCleanUp");
+  expect(await tilesApartFrom("designs-no-downloads", [1, 4, 6])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("saves Volume 3 of Series 04 on page 15 in the reader-problems variant, and on page 14 in the base", async () => {
+  const volumeThree = async (kind: string) =>
+    (await booksOf(backendFor(kind), 4))[2];
+
+  expect((await volumeThree("designs-reader-problems"))?.reading).toEqual({
+    state: "started",
+    page: 15,
+  });
+  expect((await volumeThree("designs"))?.reading).toEqual({
+    state: "started",
+    page: 14,
+  });
+});
+
+test("continues Series 04 on Volume 10 and draws its volumes in the designs' tones in the volume-gaps variant", async () => {
+  const backend = backendFor("designs-volume-gaps");
+  const books = await booksOf(backend, 4);
+  const volume = (number: number) =>
+    books.find(({ title }) => title === `Volume ${String(number)}`);
+  const [tile] = (await tiles(backend)).filter(
+    ({ title }) => title === NUMBERED(4),
+  );
+
+  expect(tile?.continuesFrom).toBe(sampleBookId(4, volume(10)?.position ?? 0));
+  expect(volume(10)).toMatchObject({
+    pageCount: 190,
+    reading: { state: "started", page: 42 },
+  });
+  expect([1, 2, 3, 4, 7, 8, 9].map((n) => volume(n)?.reading.state)).toEqual(
+    Array.from({ length: 7 }, () => "read"),
+  );
+  expect(volume(11)?.reading.state).toBe("notStarted");
+  expect(volume(12)).toMatchObject({
+    reading: { state: "notStarted" },
+    isNew: true,
+  });
+  expect(
+    [1, 2, 3, 4, 7, 8, 9, 10, 11, 12].map((n) =>
+      /covers\/4-(\d)-/u.exec(volume(n)?.cover ?? "")?.at(1),
+    ),
+  ).toEqual(["1", "2", "3", "4", "2", "3", "4", "5", "1", "2"]);
+});
+
+test("draws the split series' volumes in the designs' tones, with Volume 5 unread, in the split-series variant", async () => {
+  const backend = backendFor(
+    "designs-split-series",
+    "&missing=drive&volume6=present",
+  );
+  const books = await booksOf(backend, 4);
+
+  expect(books.map(({ reading }) => reading.state)).toEqual([
+    "read",
+    "read",
+    "started",
+    "notStarted",
+    "notStarted",
+    "notStarted",
+    "notStarted",
+    "notStarted",
+  ]);
+  expect(
+    books.map(({ cover }) => /covers\/4-(\d)-/u.exec(cover ?? "")?.at(1)),
+  ).toEqual(["1", "2", "3", "4", "5", "1", "2", "3"]);
+  expect(books.filter(({ isBookmarked }) => isBookmarked)).toHaveLength(2);
+});
+
+test("finds Series 04, The Harbour Letters and Series 01 in that order, and two chapter titles, in a search for harbour on the not-connected-search variant", async () => {
+  const asked = "&missing=drive&search=harbour&shownmissing=anyway";
+  const backend = backendFor("designs-not-connected-search", asked);
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const found = await backend.librarySearch(null, search);
+  const chapters = await backend.librarySearchChapters(search, null);
+
+  expect(found.series.map(({ title }) => title)).toEqual([
+    NUMBERED(4),
+    "The Harbour Letters",
+    NUMBERED(1),
+  ]);
+  expect(
+    chapters.hits.map(({ title, seriesTitle }) => [title, seriesTitle]),
+  ).toEqual([
+    ["Volume 3 · The Harbour Gate at Night", NUMBERED(4)],
+    ["Chapter 4 · Salt and Harbour Lights", NUMBERED(2)],
+  ]);
+  expect((await booksOf(backend, 2)).map(({ title }) => title)).toEqual([
+    "Chapter 1",
+    "Chapter 2",
+    "Chapter 3",
+    "Chapter 4 · Salt and Harbour Lights",
+    "Chapter 5",
+  ]);
+  expect(await backend.librarySearchCount(search)).toBe(3);
+  expect(
+    found.series.find(({ title }) => title === NUMBERED(1))?.bookCount,
+  ).toBe(12);
+  expect(
+    (await tiles(backendFor("designs"))).find(
+      ({ title }) => title === NUMBERED(1),
+    )?.bookCount,
+  ).toBe(3);
+});
+
+test("heads the not-connected search's shelf with Series 04 and leaves a search of the base as it was", async () => {
+  const base = backendFor("designs", "&search=harbour");
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const chapters = await base.librarySearchChapters(search, null);
+
+  expect(chapters.hits.map(({ title }) => title)).toEqual([
+    "Volume 3 · The Harbour Gate at Night",
+    "Volume 4 · Salt and Harbour Lights",
+  ]);
+  expect(
+    (await base.librarySearch(null, search)).series.map(({ title }) => title),
+  ).toEqual([NUMBERED(1), "The Harbour Letters"]);
+});
+
+test("picks the place the designs name for a moved home folder, and the ordinary sample's own place without the designs", async () => {
+  const picked = async (content: string) =>
+    (
+      await backendFor(
+        content,
+        "&platform=android&homepick=empty",
+      ).chooseHomeFolder()
+    )?.location;
+
+  expect(await picked("designs")).toBe(
+    "Internal storage › Documents › Omnileaf",
+  );
+  expect(await picked("sample")).toBe("Internal storage › Folder");
+});
+
+test("keeps the strip series beside a missing folder's hiding of Series 02 and 07 in the strip variant, with the missing drive asked for", async () => {
+  const backend = backendFor("designs-strip", "&missing=drive");
+  const strip = await booksOf(backend, STRIP_SERIES_NUMBER);
+
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(11);
+  expect(strip).toHaveLength(13);
+  expect(strip.every(({ file }) => file.kind === "present")).toBe(true);
+  expect(
+    (await backend.seriesOverview(sampleSeriesId(STRIP_SERIES_NUMBER)))
+      .connection,
+  ).toEqual({ kind: "connected" });
 });

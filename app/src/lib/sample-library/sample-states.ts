@@ -109,7 +109,10 @@ const HARBOUR_TAGGED_SERIES = new Map([
   [1, "Harbour life"],
   [19, "Harbour gate"],
 ]);
-const HARBOUR_RETITLED_CHAPTERS = new Map([
+const HARBOUR_RETITLED_CHAPTERS: ReadonlyMap<
+  number,
+  ReadonlyMap<number, string>
+> = new Map([
   [2, new Map([[3, "Volume 4 · Salt and Harbour Lights"]])],
   [4, new Map([[2, "Volume 3 · The Harbour Gate at Night"]])],
 ]);
@@ -135,8 +138,11 @@ function withoutHarbour(book: SampleBook): SampleBook {
   };
 }
 
-function retitled(series: SampleSeries): SampleSeries {
-  const titles = HARBOUR_RETITLED_CHAPTERS.get(series.number);
+function retitled(
+  series: SampleSeries,
+  chapters: ReadonlyMap<number, ReadonlyMap<number, string>>,
+): SampleSeries {
+  const titles = chapters.get(series.number);
   const tag = HARBOUR_TAGGED_SERIES.get(series.number);
   return {
     ...series,
@@ -148,24 +154,35 @@ function retitled(series: SampleSeries): SampleSeries {
   };
 }
 
-/** The shelf with a search for "harbour" finding three series and two chapter titles: the sample's other harbour chapters are named for a quay instead. */
-export function withHarbourSearch(shelf: SampleSeries[]): SampleSeries[] {
-  return [
-    ...shelf.map(retitled),
-    {
-      number: HARBOUR_SERIES_NUMBER,
-      title: "The Harbour Letters",
-      art: HARBOUR_SERIES_ART,
-      format: "Manga",
-      creators: [],
-      summary: undefined,
-      tags: [],
-      readingDirection: null,
-      isStrip: false,
-      related: [],
-      books: [1, 2, 3].map(harbourBook),
-    },
-  ];
+/** The series a search for harbour finds by its title alone, as it is shelved: three volumes, not connected where the missing folder holds it. */
+export function harbourLetters(): SampleSeries {
+  return {
+    number: HARBOUR_SERIES_NUMBER,
+    title: "The Harbour Letters",
+    art: HARBOUR_SERIES_ART,
+    format: "Manga",
+    creators: [],
+    summary: undefined,
+    tags: [],
+    readingDirection: null,
+    isStrip: false,
+    related: [],
+    books: [1, 2, 3].map(harbourBook),
+  };
+}
+
+/** The shelf with a search for "harbour" finding three series and two chapter titles: the sample's other harbour chapters are named for a quay instead, and The Harbour Letters joins the end of the shelf unless the shelf already holds it. */
+export function withHarbourSearch(
+  shelf: SampleSeries[],
+  chapters: ReadonlyMap<
+    number,
+    ReadonlyMap<number, string>
+  > = HARBOUR_RETITLED_CHAPTERS,
+): SampleSeries[] {
+  const retitledShelf = shelf.map((one) => retitled(one, chapters));
+  return shelf.some(({ number }) => number === HARBOUR_SERIES_NUMBER)
+    ? retitledShelf
+    : [...retitledShelf, harbourLetters()];
 }
 
 export const FILE_SERIES_NUMBER = 4;

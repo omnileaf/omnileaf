@@ -25,6 +25,8 @@ export const CONTENT_KINDS = [
 
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
+export type HarbourChapters = ReadonlyMap<number, ReadonlyMap<number, string>>;
+
 export interface HistoryPlace {
   readonly series: number;
   readonly book: number;
@@ -54,6 +56,10 @@ export interface LinkedFolder {
   readonly name: string;
   readonly location: string;
   readonly series: ReadonlySet<number>;
+  /** How many books the folder holds, where the designs name a count the shelf does not add up to. */
+  readonly books?: number;
+  /** How many series the folder holds, where the designs name a count the shelf does not add up to; answered whatever filter is asked for. */
+  readonly seriesCount?: number;
 }
 
 export interface SampleContent {
@@ -70,6 +76,12 @@ export interface SampleContent {
   readonly missingFolderSeries: ReadonlySet<number> | null;
   readonly file: FileContent;
   readonly reportLog: readonly string[] | null;
+  /** The series that have downloaded copies, or null for the ordinary sample's own. */
+  readonly downloadedSeries: ReadonlySet<number> | null;
+  /** The place a picked home folder is at, or null for the ordinary sample's own. */
+  readonly pickedHome: string | null;
+  /** The titles a search for harbour finds chapters under, by series and position, or null for the ordinary sample's own. */
+  readonly searchChapters: HarbourChapters | null;
 }
 
 const SAMPLE_CONTENT: SampleContent = {
@@ -86,6 +98,9 @@ const SAMPLE_CONTENT: SampleContent = {
   missingFolderSeries: null,
   file: SAMPLE_FILE_CONTENT,
   reportLog: null,
+  downloadedSeries: null,
+  pickedHome: null,
+  searchChapters: null,
 };
 
 export function contentFor(kind: ContentKind): SampleContent {

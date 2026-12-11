@@ -52,6 +52,7 @@ import {
 } from "./sample-numbers.ts";
 
 import {
+  type SampleArt,
   type SampleBook,
   type SampleCreator,
   type SampleFile,
@@ -423,7 +424,9 @@ function shelfFor(
 ): SampleSeries[] {
   const shelf = content.shelf(scenario.sixthVolume);
   const found =
-    scenario.search === "harbour" ? withHarbourSearch(shelf) : shelf;
+    scenario.search === "harbour"
+      ? withHarbourSearch(shelf, content.searchChapters ?? undefined)
+      : shelf;
   return scenario.details === "file"
     ? withFileDetails(found, content.file)
     : found;
@@ -553,13 +556,15 @@ interface SeriesFacts {
   readonly isAdult: (series: SampleSeries) => boolean;
   readonly hidesAdult: () => boolean;
   readonly isOutOfReach: (series: SampleSeries) => boolean;
+  readonly hasDownloads: (series: SampleSeries) => boolean;
 }
 
 function passes(
   series: SampleSeries,
   filter: LibraryFilter,
-  { isBookmarked, tagsOf, isAdult, hidesAdult, isOutOfReach }: SeriesFacts,
+  facts: SeriesFacts,
 ): boolean {
+  const { isBookmarked, tagsOf, isAdult, hidesAdult, isOutOfReach } = facts;
   return (
     !isOutOfReach(series) &&
     !(hidesAdult() && isAdult(series)) &&
@@ -577,7 +582,7 @@ function passes(
       )) &&
     (hidesAdult() || admits(filter.adult, isAdult(series))) &&
     admits(filter.bookmarked, isBookmarked(series)) &&
-    filter.smart.every((smart) => SMART_FILTERS[smart](series))
+    filter.smart.every((smart) => SMART_FILTERS[smart](series, facts))
   );
 }
 
@@ -608,12 +613,15 @@ function isQuickRead(series: SampleSeries): boolean {
   );
 }
 
-const SMART_FILTERS: Record<SmartFilter, (series: SampleSeries) => boolean> = {
+const SMART_FILTERS: Record<
+  SmartFilter,
+  (series: SampleSeries, facts: SeriesFacts) => boolean
+> = {
   quickReads: isQuickRead,
   forgotten: (series) => [9, 12, 17].includes(series.number),
   duplicates: (series) => [5, 14].includes(series.number),
-  readyToCleanUp: (series) =>
-    SERIES_WITH_DOWNLOADS.has(series.number) && series.books.every(isRead),
+  readyToCleanUp: (series, { hasDownloads }) =>
+    hasDownloads(series) && series.books.every(isRead),
 };
 const FORMATS: readonly SeriesFormat[] = ["comic", "manga", "book"];
 const COMICS_EVERY = 3;
@@ -765,8 +773,12 @@ function seriesCoverOf(series: SampleSeries): string | null {
   return series.books.length === 0 ? null : coverOf(series);
 }
 
-function bookCoverOf(series: SampleSeries, number: number): string {
-  return `covers/${String(series.number)}-${String(series.art)}-${String(number)}`;
+function bookCoverOf(
+  series: SampleSeries,
+  number: number,
+  art: SampleArt = series.art,
+): string {
+  return `covers/${String(series.number)}-${String(art)}-${String(number)}`;
 }
 
 function foundCoverOf(
@@ -776,7 +788,7 @@ function foundCoverOf(
 ): string | null {
   return book.file === "missing"
     ? null
-    : bookCoverOf(series, slotOf(series, index));
+    : bookCoverOf(series, slotOf(series, index), book.art);
 }
 
 const NO_DETAIL_EDITS: DetailEdits = {
@@ -895,6 +907,7 @@ export function sampleBackend(
   let view: LibraryView = defaultLibraryView(scenario.platform);
   let isFullScreen = false;
   let hasFinishedFirstLaunch = scenario.launch === "returning";
+  const pickedHome = content.pickedHome ?? ANDROID_PICKED_HOME;
   let homeLocation: string =
     content.homeLocations[scenario.platform] ??
     HOME_FOLDER_LOCATIONS[scenario.platform];
@@ -1333,12 +1346,16 @@ export function sampleBackend(
   };
   const hasBooksToFind = (series: SampleSeries): boolean =>
     !isOutOfReach(series) && booksOf(series).length > 0;
+  const downloaded = content.downloadedSeries ?? SERIES_WITH_DOWNLOADS;
+  const hasDownloads = (series: SampleSeries): boolean =>
+    downloaded.has(series.number);
   const facts: SeriesFacts = {
     isBookmarked,
     tagsOf,
     isAdult,
     hidesAdult,
     isOutOfReach,
+    hasDownloads,
   };
   const namesMatching = (series: SampleSeries, text: string): boolean =>
     titleOf(series).toLocaleLowerCase().includes(text) ||
@@ -1460,7 +1477,7 @@ export function sampleBackend(
       unreadCount: unreadCountOf(series),
       cover: seriesCoverOf(series),
       language: languageOf(series),
-      hasDownloads: SERIES_WITH_DOWNLOADS.has(series.number),
+      hasDownloads: hasDownloads(series),
       isConnected: isConnected(series),
       continuesFrom: continuesFrom(series),
       isAdult: isAdult(series),
@@ -1806,7 +1823,7 @@ export function sampleBackend(
             series: sampleSeriesId(series.number),
             seriesTitle,
             position: index + 1,
-            cover: bookCoverOf(series, slotOf(series, index)),
+            cover: bookCoverOf(series, slotOf(series, index), book.art),
             startedAtMs: addedAt(series),
             utcOffsetMinutes: 0,
             readSeconds: SESSION_SECONDS,
@@ -2615,9 +2632,7 @@ export function sampleBackend(
           : {}),
         ratesAdult: !hidesAdult() && library.length > 0,
         keepsBookmarks: library.length > 0,
-        smart: library.some((series) =>
-          SERIES_WITH_DOWNLOADS.has(series.number),
-        )
+        smart: library.some(hasDownloads)
           ? ["quickReads", "forgotten", "duplicates", "readyToCleanUp"]
           : library.length > 0
             ? ["quickReads", "forgotten", "duplicates"]
@@ -2661,10 +2676,16 @@ export function sampleBackend(
     },
     folderSeriesCount: async (folder, filter) => {
       await libraryCounted();
-      return library.filter(
-        (series) =>
-          holdsInFolder(folder, series) && passes(series, filter, facts),
-      ).length;
+      const declared = linkedFolders.find(
+        ({ id }) => id === folder,
+      )?.seriesCount;
+      return (
+        declared ??
+        library.filter(
+          (series) =>
+            holdsInFolder(folder, series) && passes(series, filter, facts),
+        ).length
+      );
     },
     folderGroups: async (after) => {
       await libraryReady();
@@ -3343,8 +3364,11 @@ export function sampleBackend(
         files,
       };
     },
-    libraryFolderBookCount: () => bookCount(library),
+    libraryFolderBookCount: (id) =>
+      linkedFolders.find((folder) => folder.id === id)?.books ??
+      bookCount(library),
     libraryFolderVisibleBookCount: (id) =>
+      linkedFolders.find((folder) => folder.id === id)?.books ??
       bookCount(
         library.filter((series) => {
           const folder = isEmptied(series)
@@ -3420,7 +3444,7 @@ export function sampleBackend(
         case "current":
         case "empty":
           return {
-            location: ANDROID_PICKED_HOME,
+            location: pickedHome,
             choice: { kind: scenario.homePick },
           };
         default:
@@ -3432,7 +3456,7 @@ export function sampleBackend(
       if (scenario.platform !== "android") {
         return { kind: "restarting" };
       }
-      homeLocation = ANDROID_PICKED_HOME;
+      homeLocation = pickedHome;
       return { kind: "moved", folder: HOME_FOLDER_ID };
     },
     firstLaunchFinished: () => hasFinishedFirstLaunch,

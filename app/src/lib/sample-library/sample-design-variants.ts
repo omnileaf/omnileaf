@@ -1,4 +1,8 @@
-import type { SampleContent } from "./sample-content.ts";
+import type {
+  HarbourChapters,
+  LinkedFolder,
+  SampleContent,
+} from "./sample-content.ts";
 import { DESIGN_CONTENT } from "./sample-design-content.ts";
 import {
   LONG_CHAPTER_TITLES,
@@ -11,12 +15,14 @@ import {
   type SampleFile,
   type SampleReading,
   type SampleSeries,
+  STRIP_SERIES_NUMBER,
   book,
   sampleLibrary,
   series,
+  stripChapters,
   volumes,
 } from "./sample-library.ts";
-import { SAMPLE_FILE_CONTENT } from "./sample-states.ts";
+import { SAMPLE_FILE_CONTENT, harbourLetters } from "./sample-states.ts";
 
 export const DESIGN_VARIANT_KINDS = [
   "designs-chapters",
@@ -45,6 +51,11 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-not-connected-search",
   "designs-first-launch",
   "designs-long-home-path",
+  "designs-strip",
+  "designs-first-launch-unreadable",
+  "designs-settings-folders",
+  "designs-no-downloads",
+  "designs-reader-problems",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -154,6 +165,27 @@ const filedVolumeThree = (): SampleBook[] =>
 const plainVolumeThree = (): SampleBook[] => [
   book("Volume 3", VOLUME_PAGES[2] ?? 192, started(14)),
 ];
+
+const readVolumeThree = (): SampleBook[] => [
+  book("Volume 3", VOLUME_PAGES[2] ?? 192, READ),
+];
+
+const COVER_TONES = 5;
+
+/** The covers of the volumes in the tones the designs give them, one after another from Volume 1. */
+const inDesignTones: Rewrite = (one) =>
+  withBooks(
+    one,
+    one.books.map((each) => {
+      const found = /^Volume (\d+)$/u.exec(each.title);
+      return found === null
+        ? each
+        : {
+            ...each,
+            art: (((Number(found[1]) - 1) % COVER_TONES) + 1) as SampleArt,
+          };
+    }),
+  );
 
 const seriesFourInTabs =
   (volumeThree: () => SampleBook[]): ShelfRewrite =>
@@ -558,6 +590,7 @@ const onlyCategory = (
   ]);
 
 const FIRST_AWAY_BOOK = 6;
+const FIFTH_VOLUME = 4;
 const SEARCHED_AND_AWAY = new Set([2, 22]);
 
 const COUNTED_FOLDER = {
@@ -571,14 +604,85 @@ const LONG_HOME_PATH =
 const MISSING_VOLUMES = new Set(["Volume 5", "Volume 6"]);
 const UNSHARED_TAG = "Lighthouse";
 const UNSHARED_WRITER = "Author Z";
-const LATE_ON_THE_FIRST_DAY = { daysAgo: 0, hour: 23, minute: 10 } as const;
 
 const longTitledReadLast = {
   series: LONG_TITLED_SERIES,
   book: 2,
   isFinished: false,
-  at: LATE_ON_THE_FIRST_DAY,
+  at: { daysAgo: 0, hour: 21, minute: 40 },
 } as const;
+
+const shortBookNames: Rewrite = (one) =>
+  withBooks(
+    one,
+    one.books.map((each) => ({
+      ...each,
+      title: each.title.split(" · ")[0] ?? each.title,
+    })),
+  );
+
+const LAST_CHAPTER_OF_STRIP = 12;
+const CHAPTERS_OF_STRIP = 13;
+const FOURTH_BOOK = 3;
+const SALT_AND_LIGHTS = "Chapter 4 · Salt and Harbour Lights";
+const SEARCH_CHAPTERS: HarbourChapters = new Map([
+  [2, new Map([[FOURTH_BOOK, SALT_AND_LIGHTS]])],
+  [4, new Map([[2, "Volume 3 · The Harbour Gate at Night"]])],
+]);
+const AUTHOR_HARBOE = "Author Harboe";
+const BOOKS_OF_SERIES_01 = 12;
+
+const harbourShelf: ShelfRewrite = (shelf) => {
+  const four = shelf.find(({ number }) => number === SERIES_04);
+  const rest = shelf.filter(({ number }) => number !== SERIES_04);
+  return [
+    ...(four === undefined
+      ? []
+      : [{ ...four, tags: [...four.tags, "Harbour gate"] }]),
+    harbourLetters(),
+    ...rest.map((one) => {
+      switch (one.number) {
+        case 1:
+          return {
+            ...one,
+            creators: [{ name: AUTHOR_HARBOE, role: "story" as const }],
+            tags: ["Sea"],
+            books: volumes(BOOKS_OF_SERIES_01, 9),
+          };
+        case 2:
+          return withBooks(
+            one,
+            one.books.map((each, index) => ({
+              ...each,
+              title: `Chapter ${String(index + 1)}`,
+            })),
+          );
+        default:
+          return one;
+      }
+    }),
+  ];
+};
+
+const folderIn = (index: number): LinkedFolder => {
+  const found = DESIGN_CONTENT.linkedFolders[index];
+  if (found === undefined) {
+    throw new Error("the designs name three folders");
+  }
+  return found;
+};
+const MANGA_FOLDER = folderIn(0);
+const COMICS_FOLDER = folderIn(1);
+const BOOKS_FOLDER = folderIn(2);
+const COMICS_WITH_BOOKS: LinkedFolder = {
+  ...COMICS_FOLDER,
+  series: new Set([...COMICS_FOLDER.series, ...BOOKS_FOLDER.series]),
+};
+const MANGA_BOOKS_IN_FIRST_LAUNCH = 214;
+const BOOKS_IN_THE_COMICS_FOLDER = 214;
+const SERIES_IN_THE_ONLY_FOLDER = 180;
+const THIRD_VOLUME_OF_SERIES_04 = 2;
+const SAVED_PAGE_OF_A_FAILING_READ = 15;
 
 /** The named variants of the designs content, each a small rewrite of the base for the screens whose designs contradict it. */
 export const DESIGN_VARIANTS = {
@@ -668,43 +772,114 @@ export const DESIGN_VARIANTS = {
   ),
   "designs-volume-gaps": derived(
     inOrder(
-      seriesFourInTabs(filedVolumeThree),
+      seriesFourInTabs(readVolumeThree),
       rewriting(SERIES_04, (one) =>
         withBooks(
           one,
-          one.books.filter(({ title }) => !MISSING_VOLUMES.has(title)),
+          one.books
+            .filter(({ title }) => !MISSING_VOLUMES.has(title))
+            .map((each) =>
+              each.title === "Volume 11"
+                ? { ...each, reading: NOT_STARTED }
+                : each,
+            ),
         ),
       ),
+      rewriting(SERIES_04, inDesignTones),
     ),
   ),
   "designs-split-series": derived(
-    rewriting(SERIES_04, (one) =>
-      withBooks(
-        one,
-        one.books.map((each, index) =>
-          index >= FIRST_AWAY_BOOK ? { ...each, inMissingFolder: true } : each,
+    inOrder(
+      rewriting(SERIES_04, (one) =>
+        withBooks(
+          one,
+          one.books.map((each, index) =>
+            index === FIFTH_VOLUME
+              ? { ...each, reading: NOT_STARTED }
+              : index >= FIRST_AWAY_BOOK
+                ? { ...each, inMissingFolder: true }
+                : each,
+          ),
         ),
       ),
+      rewriting(SERIES_04, inDesignTones),
     ),
     { missingFolderSeries: new Set() },
   ),
-  "designs-not-connected-search": derived((shelf) => shelf, {
+  "designs-not-connected-search": derived(harbourShelf, {
     missingFolderSeries: SEARCHED_AND_AWAY,
+    searchChapters: SEARCH_CHAPTERS,
   }),
   "designs-first-launch": derived((shelf) => shelf, {
     troubledFolders: {
       ...DESIGN_CONTENT.troubledFolders,
       counting: COUNTED_FOLDER,
     },
+    linkedFolders: [
+      COMICS_WITH_BOOKS,
+      { ...MANGA_FOLDER, books: MANGA_BOOKS_IN_FIRST_LAUNCH },
+    ],
+  }),
+  "designs-first-launch-unreadable": derived((shelf) => shelf, {
+    linkedFolders: [
+      {
+        ...COMICS_WITH_BOOKS,
+        series: new Set([...COMICS_WITH_BOOKS.series, ...MANGA_FOLDER.series]),
+        seriesCount: SERIES_IN_THE_ONLY_FOLDER,
+        books: BOOKS_IN_THE_COMICS_FOLDER,
+      },
+    ],
+  }),
+  "designs-settings-folders": derived((shelf) => shelf, {
+    adultTreatment: "blur",
+    linkedFolders: [
+      { ...COMICS_WITH_BOOKS, books: BOOKS_IN_THE_COMICS_FOLDER },
+      MANGA_FOLDER,
+    ],
+  }),
+  "designs-no-downloads": derived((shelf) => shelf, {
+    downloadedSeries: new Set(),
+  }),
+  "designs-reader-problems": derived(
+    rewriting(SERIES_04, (one) =>
+      withBooks(
+        one,
+        one.books.map((each, index) =>
+          index === THIRD_VOLUME_OF_SERIES_04
+            ? { ...each, reading: started(SAVED_PAGE_OF_A_FAILING_READ) }
+            : each,
+        ),
+      ),
+    ),
+  ),
+  "designs-strip": derived((shelf, sixthVolume) => {
+    const strip = sampleLibrary(sixthVolume).find(
+      ({ number }) => number === STRIP_SERIES_NUMBER,
+    );
+    return strip === undefined
+      ? shelf
+      : [
+          ...shelf,
+          withBooks(
+            strip,
+            stripChapters(CHAPTERS_OF_STRIP, LAST_CHAPTER_OF_STRIP),
+          ),
+        ];
   }),
   "designs-long-home-path": derived((shelf) => shelf, {
     homeLocations: { android: LONG_HOME_PATH },
   }),
-  "designs-long-title-history": derived(longTitle, {
-    adultSeries: new Set([7]),
-    adultTreatment: "hide",
-    history: [longTitledReadLast, ...(DESIGN_CONTENT.history ?? [])],
-  }),
+  "designs-long-title-history": derived(
+    inOrder(longTitle, rewriting(LONG_TITLED_SERIES, shortBookNames)),
+    {
+      history: [
+        longTitledReadLast,
+        ...(DESIGN_CONTENT.history ?? []).filter(
+          ({ series: number }) => number !== SERIES_04,
+        ),
+      ],
+    },
+  ),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent

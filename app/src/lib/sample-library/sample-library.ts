@@ -21,6 +21,8 @@ export interface SampleBook {
   readonly isNew: boolean;
   readonly file: SampleFile;
   readonly slot?: number;
+  /** The tone of the book's cover, where it differs from its series'. */
+  readonly art?: SampleArt;
   /** A book whose file sits in the missing folder while the rest of its series does not. */
   readonly inMissingFolder?: boolean;
 }
@@ -101,13 +103,19 @@ export const STRIP_CHAPTERS = 12;
 export const STRIP_CHAPTER_PAGES = 64;
 const STRIP_SAVED_PAGE = 41;
 
-function stripChapters(): SampleBook[] {
-  return Array.from({ length: STRIP_CHAPTERS }, (_, index) => {
+/** The strip series' chapters: those before the current one read, the current one saved partway, the rest unread. */
+export function stripChapters(
+  count = STRIP_CHAPTERS,
+  current = STRIP_CHAPTERS,
+): SampleBook[] {
+  return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
     const reading: SampleReading =
-      number < STRIP_CHAPTERS
+      number < current
         ? READ
-        : { state: "started", page: STRIP_SAVED_PAGE };
+        : number === current
+          ? { state: "started", page: STRIP_SAVED_PAGE }
+          : NOT_STARTED;
     return book(`Chapter ${String(number)}`, STRIP_CHAPTER_PAGES, reading);
   });
 }

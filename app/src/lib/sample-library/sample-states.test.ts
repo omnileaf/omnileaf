@@ -429,11 +429,7 @@ test("leaves the folder being counted out of the linked ones, where it is alread
   const { folders } = await backend.libraryFolders(null);
   const [scan] = await backend.libraryFolderScans();
 
-  expect(folders.map(({ name }) => name)).toEqual([
-    "Omnileaf",
-    "Manga",
-    "Books",
-  ]);
+  expect(folders.map(({ name }) => name)).toEqual(["Omnileaf", "Manga"]);
   expect(scan?.task).toMatchObject({
     beingAdded: { name: "Comics", location: "Internal storage › Comics" },
   });
