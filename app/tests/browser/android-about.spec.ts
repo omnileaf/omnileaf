@@ -129,6 +129,28 @@ test.describe("About on an Android phone", { tag: "@native" }, () => {
     await expect(version).toHaveCSS("line-height", "20px");
     expect(firstRow.y - (versionBox.y + versionBox.height)).toBeCloseTo(24, 0);
   });
+
+  test("sets the licence note in 14/20 type with its words 16px from each edge", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about");
+    const note = page.getByText(/^Omnileaf is free software/);
+
+    const type = await note.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      return [
+        style.fontSize,
+        style.lineHeight,
+        style.letterSpacing,
+        box.left + Number.parseFloat(style.paddingInlineStart),
+        window.innerWidth -
+          (box.right - Number.parseFloat(style.paddingInlineEnd)),
+      ];
+    });
+
+    expect(type).toEqual(["14px", "20px", "0.25px", 16, 16]);
+  });
 });
 
 const CHECKED_SCREENS = [
