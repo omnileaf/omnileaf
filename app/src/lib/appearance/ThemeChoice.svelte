@@ -62,6 +62,7 @@
   let {
     title,
     hint,
+    isHintShown = true,
     placement = "settings",
     icon: Icon,
     class: className,
@@ -69,6 +70,7 @@
     title: string;
     icon?: Glyph;
     hint?: Snippet | undefined;
+    isHintShown?: boolean;
     placement?: Placement;
     class?: ClassValue;
   } = $props();
@@ -103,7 +105,11 @@
     {title}
   </h2>
   {#if hint !== undefined}
-    <p id={hintId} class={look.hint}>
+    <p
+      id={hintId}
+      aria-hidden={isHintShown ? undefined : "true"}
+      class={[look.hint, !isHintShown && "invisible"]}
+    >
       {@render hint()}
     </p>
   {/if}
@@ -112,7 +118,7 @@
     labels={THEME_LABELS}
     chosen={theme.preference}
     labelledBy={headingId}
-    describedBy={hint === undefined ? undefined : hintId}
+    describedBy={hint === undefined || !isHintShown ? undefined : hintId}
     isSetupRow={placement === "setup-row"}
     class={look.control}
     onChoose={(preference: ThemePreference) => {

@@ -137,7 +137,64 @@ for (const platform of ["android", "ios", "linux"] as const) {
       await group.getByRole("radio", { name: "Dark" }).click();
 
       await expect(group).toHaveAccessibleDescription("");
-      await expect(page.getByText(/^Follows your/)).toHaveCount(0);
+      await expect(page.getByText(/^Follows your/)).toBeHidden();
+    });
+
+    test("keeps the choice and what follows it in place as System, Light and Dark are picked", async ({
+      page,
+    }) => {
+      await page.goto("/settings/appearance");
+      const group = page.getByRole("radiogroup", { name: "Light or dark" });
+      const colours = page.getByRole("heading", { name: "Colours" });
+
+      const places: number[][] = [];
+      for (const label of ["System", "Light", "Dark"]) {
+        await group.getByRole("radio", { name: label }).click();
+        await expect(group.getByRole("radio", { name: label })).toBeChecked();
+        await settle(page.locator(":root"));
+        places.push([
+          (await boxOf(group)).y,
+          await group.evaluate(
+            (choice) =>
+              choice.closest("section")?.getBoundingClientRect().bottom ?? 0,
+          ),
+          (await colours.count()) > 0 ? (await boxOf(colours)).y : 0,
+        ]);
+      }
+
+      expect(places[1]).toEqual(places[0]);
+      expect(places[2]).toEqual(places[0]);
+    });
+
+    test("spaces the heading, the hint and the choice as its look draws them", async ({
+      page,
+    }) => {
+      await page.goto("/settings/appearance");
+      const group = page.getByRole("radiogroup", { name: "Light or dark" });
+      const heading = page.getByRole("heading", { name: "Light or dark" });
+      const hint = page.getByText(/^Follows your/);
+      const boxes = [
+        await boxOf(heading),
+        await boxOf(hint),
+        await boxOf(group),
+      ].sort((above, below) => above.y - below.y);
+      const sectionEnd = await group.evaluate(
+        (choice) =>
+          choice.closest("section")?.getBoundingClientRect().bottom ?? 0,
+      );
+      const gaps = boxes.slice(1).map((box, index) => {
+        const above = boxes[index];
+        return above === undefined ? 0 : box.y - (above.y + above.height);
+      });
+      const choice = await boxOf(group);
+
+      if (platform === "android") {
+        expect([...gaps, sectionEnd - (choice.y + choice.height)]).toEqual([
+          0, 16, 8,
+        ]);
+      } else {
+        expect(gaps).toEqual([8, 8]);
+      }
     });
   });
 }
