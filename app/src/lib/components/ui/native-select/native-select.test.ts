@@ -96,3 +96,33 @@ test("opens the app's own menu on Android and takes the choice picked there", as
   await expect.element(field).toHaveTextContent("Every week");
   expect(document.querySelector("select")).toBeNull();
 });
+
+test("ends an Android phone's select field with Material's dropdown arrow", async () => {
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { container } = await render(NativeSelectHarness);
+
+  expect(container.querySelector("svg")).toBeNull();
+  expect(
+    container.querySelector("[data-icon]")?.getAttribute("data-icon"),
+  ).toBe("arrow-drop-down");
+});
+
+for (const platform of ["ios", "linux", "macos", "windows"] as const) {
+  test(`keeps Lucide's chevron at the end of the ${platform} select field`, async () => {
+    await page.viewport(390, 844);
+    followCorePlatform(platform);
+    const { container } = await render(NativeSelectHarness);
+
+    expect(container.querySelector("svg.lucide-chevron-down")).not.toBeNull();
+    expect(container.querySelector("[data-icon]")).toBeNull();
+  });
+}
+
+test("keeps Lucide's chevron at the end of an Android tablet's select field", async () => {
+  await page.viewport(1024, 768);
+  followCorePlatform("android");
+  const { container } = await render(NativeSelectHarness);
+
+  expect(container.querySelector("svg.lucide-chevron-down")).not.toBeNull();
+});
