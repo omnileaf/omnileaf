@@ -749,6 +749,24 @@ async function finishAnimationsWithin(locator: Locator): Promise<void> {
   });
 }
 
+/** Waits until an Android page's glyph artwork is attached, or has failed and the old shapes show, so no picture or check catches its glyphs blank. */
+export async function androidArtworkInPlace(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const root = document.documentElement;
+          return (
+            root.dataset.platform !== "android" ||
+            root.dataset.androidArtwork === "attached" ||
+            root.dataset.androidArtwork === "missing"
+          );
+        }),
+      { message: "Android's glyph artwork is in place" },
+    )
+    .toBe(true);
+}
+
 /** Finishes whatever moves after a grace period, including a transition a part held in its starting style begins later, since headless WebKit can stop advancing its animations, and even its frames, while nothing asks for one. */
 export async function settle(locator: Locator): Promise<void> {
   try {
