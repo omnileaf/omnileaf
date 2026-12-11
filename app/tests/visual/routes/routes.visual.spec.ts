@@ -156,6 +156,7 @@ const ROUTE_STATES = {
   "settings-library-tabs": swept("library tab settings"),
   "settings-library-tags": swept("tag settings"),
   "settings-library-folders": swept("folder guide"),
+  "settings-library-hidden-types": swept("hidden file types"),
   "settings-appearance": swept("appearance settings"),
   "settings-reading": swept("reading settings"),
   "settings-accessibility": sampleRoute("/settings/accessibility"),
