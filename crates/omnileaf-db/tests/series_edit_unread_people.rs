@@ -406,3 +406,119 @@ async fn writes_no_people_when_only_unread_lines_would_differ() {
 
     assert_eq!(stored_stamp(&store).await, before);
 }
+
+#[tokio::test]
+async fn keeps_a_known_role_with_an_empty_name() {
+    let unread = "writer\t ";
+
+    let stored =
+        stored_after_changing_a_neighbour("unread-people-known-role-no-name", unread).await;
+
+    assert_eq!(stored, kept_in_place(unread));
+}
+
+#[tokio::test]
+async fn drops_a_line_that_is_blank_once_trimmed() {
+    let (store, _folder) = holding(
+        "unread-people-blank-lines",
+        "writer\tSample Writer\n\r\n   \n\t\npenciller\tSample Penciller",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![
+            person("Sample Writer", &[PersonRole::Writer]),
+            person("Sample Penciller", &[PersonRole::Inker]),
+        ]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["writer\tSample Writer", "inker\tSample Penciller"])
+    );
+}
+
+#[tokio::test]
+async fn writes_the_same_unread_lines_on_every_later_save() {
+    let (store, _folder) = holding(
+        "unread-people-fixed-point",
+        "writer\tSample Writer\r\nzzz\tSample Other\nyyy\tSample Translator\nzzz\tSample Other\npenciller\tSample Penciller",
+    )
+    .await;
+    let after_first_save = text(&[
+        "writer\tSample Writer",
+        "zzz\tSample Other",
+        "yyy\tSample Translator",
+        "inker\tSample Penciller",
+    ]);
+    let changed = |role| {
+        Some(vec![
+            person("Sample Writer", &[PersonRole::Writer]),
+            person("Sample Penciller", &[role]),
+        ])
+    };
+
+    edit_people(&store, changed(PersonRole::Inker)).await;
+    assert_eq!(stored_people(&store).await, after_first_save);
+    let first_stamp = stored_stamp(&store).await;
+
+    edit_people(&store, changed(PersonRole::Inker)).await;
+    assert_eq!(stored_stamp(&store).await, first_stamp);
+
+    edit_people(&store, changed(PersonRole::Colourist)).await;
+    assert_eq!(
+        stored_people(&store).await,
+        text(&[
+            "writer\tSample Writer",
+            "zzz\tSample Other",
+            "yyy\tSample Translator",
+            "colourist\tSample Penciller",
+        ])
+    );
+}
+
+#[tokio::test]
+async fn leaves_an_unread_line_in_place_when_a_person_it_does_not_follow_is_removed() {
+    let (store, _folder) = holding(
+        "unread-people-other-removed",
+        "writer\tSample Writer\nzzz\tSample Other\npenciller\tSample Penciller",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Writer])]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&["writer\tSample Writer", "zzz\tSample Other"])
+    );
+}
+
+#[tokio::test]
+async fn moves_two_unread_lines_to_the_top_in_their_order_once_their_person_is_removed() {
+    let (store, _folder) = holding(
+        "unread-people-two-move-top",
+        "writer\tSample Writer\npenciller\tSample Penciller\nzzz\tSample Other\nyyy\tSample Translator",
+    )
+    .await;
+
+    edit_people(
+        &store,
+        Some(vec![person("Sample Writer", &[PersonRole::Writer])]),
+    )
+    .await;
+
+    assert_eq!(
+        stored_people(&store).await,
+        text(&[
+            "zzz\tSample Other",
+            "yyy\tSample Translator",
+            "writer\tSample Writer",
+        ])
+    );
+}

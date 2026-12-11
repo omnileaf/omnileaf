@@ -165,7 +165,7 @@ fn unread_lines(stored: &str) -> Vec<UnreadLine<'_>> {
         }
         if let Some(person) = read_line(text) {
             after = Some(person.name);
-        } else if !text.is_empty()
+        } else if !text.trim().is_empty()
             && text.len() <= LONGEST_UNREAD_LINE
             && !unread.iter().any(|kept| kept.text == text)
         {
