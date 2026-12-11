@@ -121,7 +121,7 @@ async fn saving_people_keeps_a_line_whose_role_this_version_does_not_know() {
     arrived_beside_the_readable_people_already_shown(
         home.path(),
         series,
-        "writer\tSample Writer\ntranslator\tSample Translator\npenciller\tSample Penciller",
+        "writer\tSample Writer\nnarrator\tSample Narrator\npenciller\tSample Penciller",
     );
     let shown = library.series_details(series).await.unwrap().people.edited;
     assert_eq!(
@@ -151,7 +151,7 @@ async fn saving_people_keeps_a_line_whose_role_this_version_does_not_know() {
     assert_eq!(
         stored_people(home.path(), series),
         Value::Text(
-            "writer\tSample Writer\ntranslator\tSample Translator\ninker\tSample Penciller".into()
+            "writer\tSample Writer\nnarrator\tSample Narrator\ninker\tSample Penciller".into()
         )
     );
 }
@@ -166,7 +166,7 @@ async fn undoing_a_people_save_restores_the_lines_this_version_cannot_read() {
         )
         .await
         .unwrap();
-    let held = "translator\tSample Translator\nwriter\tSample Writer\nWriter\tSample Other";
+    let held = "narrator\tSample Narrator\nwriter\tSample Writer\nWriter\tSample Other";
     arrived_beside_the_readable_people_already_shown(home.path(), series, held);
     assert_eq!(
         library.series_details(series).await.unwrap().people.edited,
@@ -188,8 +188,7 @@ async fn undoing_a_people_save_restores_the_lines_this_version_cannot_read() {
     assert_eq!(
         stored_people(home.path(), series),
         Value::Text(
-            "translator\tSample Translator\nWriter\tSample Other\npenciller\tSample Penciller"
-                .into()
+            "narrator\tSample Narrator\nWriter\tSample Other\npenciller\tSample Penciller".into()
         )
     );
 

@@ -147,7 +147,7 @@ fn kept_in_place(unread_line: &str) -> Value {
 
 #[tokio::test]
 async fn keeps_a_line_whose_role_it_does_not_know_in_place_when_another_person_changes() {
-    let unread = "translator\tSample Translator";
+    let unread = "narrator\tSample Narrator";
 
     let stored = stored_after_changing_a_neighbour("unread-people-unknown-role", unread).await;
 
@@ -156,7 +156,7 @@ async fn keeps_a_line_whose_role_it_does_not_know_in_place_when_another_person_c
 
 #[tokio::test]
 async fn keeps_a_known_role_written_in_another_case() {
-    let unread = "Writer\tSample Translator";
+    let unread = "Writer\tSample Narrator";
 
     let stored = stored_after_changing_a_neighbour("unread-people-role-case", unread).await;
 
@@ -165,7 +165,7 @@ async fn keeps_a_known_role_written_in_another_case() {
 
 #[tokio::test]
 async fn keeps_a_known_role_written_with_spaces() {
-    let unread = " writer \tSample Translator";
+    let unread = " writer \tSample Narrator";
 
     let stored = stored_after_changing_a_neighbour("unread-people-role-spaces", unread).await;
 
@@ -174,7 +174,7 @@ async fn keeps_a_known_role_written_with_spaces() {
 
 #[tokio::test]
 async fn keeps_a_line_with_no_role_separator() {
-    let unread = "Sample Translator";
+    let unread = "Sample Narrator";
 
     let stored = stored_after_changing_a_neighbour("unread-people-no-separator", unread).await;
 
@@ -183,7 +183,7 @@ async fn keeps_a_line_with_no_role_separator() {
 
 #[tokio::test]
 async fn keeps_a_line_with_a_role_and_no_name() {
-    let unread = "translator\t";
+    let unread = "narrator\t";
 
     let stored = stored_after_changing_a_neighbour("unread-people-no-name", unread).await;
 
@@ -201,7 +201,7 @@ async fn never_shows_a_line_it_cannot_read() {
 
     arrived_from_a_newer_version(
         &store,
-        "writer\tSample Writer\ntranslator\tSample Translator\nWriter\tSample Other",
+        "writer\tSample Writer\nnarrator\tSample Narrator\nWriter\tSample Other",
     )
     .await;
 
@@ -240,7 +240,7 @@ fn text(lines: &[&str]) -> Value {
 async fn keeps_the_unread_line_of_a_removed_person_at_the_top_when_nothing_preceded_it() {
     let (store, _folder) = holding(
         "unread-people-removed-person-top",
-        "translator\tSample Translator\nwriter\tSample Translator\nwriter\tSample Writer",
+        "narrator\tSample Narrator\nwriter\tSample Narrator\nwriter\tSample Writer",
     )
     .await;
 
@@ -252,7 +252,7 @@ async fn keeps_the_unread_line_of_a_removed_person_at_the_top_when_nothing_prece
 
     assert_eq!(
         stored_people(&store).await,
-        text(&["translator\tSample Translator", "writer\tSample Writer"])
+        text(&["narrator\tSample Narrator", "writer\tSample Writer"])
     );
 }
 
@@ -260,7 +260,7 @@ async fn keeps_the_unread_line_of_a_removed_person_at_the_top_when_nothing_prece
 async fn moves_an_unread_line_to_the_top_once_the_person_it_followed_is_removed() {
     let (store, _folder) = holding(
         "unread-people-anchor-removed",
-        "writer\tSample Writer\npenciller\tSample Penciller\ntranslator\tSample Translator",
+        "writer\tSample Writer\npenciller\tSample Penciller\nnarrator\tSample Narrator",
     )
     .await;
 
@@ -272,7 +272,7 @@ async fn moves_an_unread_line_to_the_top_once_the_person_it_followed_is_removed(
 
     assert_eq!(
         stored_people(&store).await,
-        text(&["translator\tSample Translator", "writer\tSample Writer"])
+        text(&["narrator\tSample Narrator", "writer\tSample Writer"])
     );
 }
 
@@ -280,7 +280,7 @@ async fn moves_an_unread_line_to_the_top_once_the_person_it_followed_is_removed(
 async fn keeps_an_unread_line_after_its_person_when_people_are_reordered() {
     let (store, _folder) = holding(
         "unread-people-reordered",
-        "writer\tSample Writer\ntranslator\tSample Translator\npenciller\tSample Penciller",
+        "writer\tSample Writer\nnarrator\tSample Narrator\npenciller\tSample Penciller",
     )
     .await;
 
@@ -298,7 +298,7 @@ async fn keeps_an_unread_line_after_its_person_when_people_are_reordered() {
         text(&[
             "penciller\tSample Penciller",
             "writer\tSample Writer",
-            "translator\tSample Translator",
+            "narrator\tSample Narrator",
         ])
     );
 }
@@ -307,7 +307,7 @@ async fn keeps_an_unread_line_after_its_person_when_people_are_reordered() {
 async fn writes_an_unread_line_held_twice_once() {
     let (store, _folder) = holding(
         "unread-people-duplicate",
-        "translator\tSample Translator\nwriter\tSample Writer\ntranslator\tSample Translator",
+        "narrator\tSample Narrator\nwriter\tSample Writer\nnarrator\tSample Narrator",
     )
     .await;
 
@@ -319,16 +319,16 @@ async fn writes_an_unread_line_held_twice_once() {
 
     assert_eq!(
         stored_people(&store).await,
-        text(&["translator\tSample Translator", "inker\tSample Writer"])
+        text(&["narrator\tSample Narrator", "inker\tSample Writer"])
     );
 }
 
 #[tokio::test]
 async fn drops_unread_lines_over_the_length_and_beyond_the_count_on_save() {
-    let longest = format!("translator\t{}", "x".repeat(512 - "translator\t".len()));
+    let longest = format!("narrator\t{}", "x".repeat(512 - "narrator\t".len()));
     let too_long = format!("{longest}x");
     let numbered: Vec<String> = (1..=40)
-        .map(|number| format!("translator\tSample Translator {number:02}"))
+        .map(|number| format!("narrator\tSample Narrator {number:02}"))
         .collect();
     let mut register = vec![too_long.as_str(), longest.as_str(), longest.as_str()];
     register.extend(numbered.iter().map(String::as_str));
@@ -351,7 +351,7 @@ async fn drops_unread_lines_over_the_length_and_beyond_the_count_on_save() {
 async fn keeps_unread_lines_when_every_readable_person_is_removed() {
     let (store, _folder) = holding(
         "unread-people-all-removed",
-        "writer\tSample Writer\ntranslator\tSample Translator",
+        "writer\tSample Writer\nnarrator\tSample Narrator",
     )
     .await;
 
@@ -359,7 +359,7 @@ async fn keeps_unread_lines_when_every_readable_person_is_removed() {
 
     assert_eq!(
         stored_people(&store).await,
-        text(&["translator\tSample Translator"])
+        text(&["narrator\tSample Narrator"])
     );
 }
 
@@ -367,7 +367,7 @@ async fn keeps_unread_lines_when_every_readable_person_is_removed() {
 async fn clears_unread_lines_with_the_rest_when_going_back_to_the_files_people() {
     let (store, _folder) = holding(
         "unread-people-files-value",
-        "writer\tSample Writer\ntranslator\tSample Translator",
+        "writer\tSample Writer\nnarrator\tSample Narrator",
     )
     .await;
 
@@ -380,7 +380,7 @@ async fn clears_unread_lines_with_the_rest_when_going_back_to_the_files_people()
 async fn writes_no_people_when_only_unread_lines_would_differ() {
     let (store, _folder) = holding(
         "unread-people-unchanged",
-        "writer\tSample Writer\ntranslator\tSample Translator\nWriter\tSample Other",
+        "writer\tSample Writer\nnarrator\tSample Narrator\nWriter\tSample Other",
     )
     .await;
     let before = stored_stamp(&store).await;
@@ -444,13 +444,13 @@ async fn drops_a_line_that_is_blank_once_trimmed() {
 async fn writes_the_same_unread_lines_on_every_later_save() {
     let (store, _folder) = holding(
         "unread-people-fixed-point",
-        "writer\tSample Writer\r\nzzz\tSample Other\nyyy\tSample Translator\nzzz\tSample Other\npenciller\tSample Penciller",
+        "writer\tSample Writer\r\nzzz\tSample Other\nyyy\tSample Narrator\nzzz\tSample Other\npenciller\tSample Penciller",
     )
     .await;
     let after_first_save = text(&[
         "writer\tSample Writer",
         "zzz\tSample Other",
-        "yyy\tSample Translator",
+        "yyy\tSample Narrator",
         "inker\tSample Penciller",
     ]);
     let changed = |role| {
@@ -473,7 +473,7 @@ async fn writes_the_same_unread_lines_on_every_later_save() {
         text(&[
             "writer\tSample Writer",
             "zzz\tSample Other",
-            "yyy\tSample Translator",
+            "yyy\tSample Narrator",
             "colourist\tSample Penciller",
         ])
     );
@@ -503,7 +503,7 @@ async fn leaves_an_unread_line_in_place_when_a_person_it_does_not_follow_is_remo
 async fn moves_two_unread_lines_to_the_top_in_their_order_once_their_person_is_removed() {
     let (store, _folder) = holding(
         "unread-people-two-move-top",
-        "writer\tSample Writer\npenciller\tSample Penciller\nzzz\tSample Other\nyyy\tSample Translator",
+        "writer\tSample Writer\npenciller\tSample Penciller\nzzz\tSample Other\nyyy\tSample Narrator",
     )
     .await;
 
@@ -517,7 +517,7 @@ async fn moves_two_unread_lines_to_the_top_in_their_order_once_their_person_is_r
         stored_people(&store).await,
         text(&[
             "zzz\tSample Other",
-            "yyy\tSample Translator",
+            "yyy\tSample Narrator",
             "writer\tSample Writer",
         ])
     );
