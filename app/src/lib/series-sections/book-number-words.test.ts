@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  bookKindName,
   bookWords,
   chapterRunWords,
   gapWords,
@@ -54,6 +55,24 @@ test("keeps the title of a special and of a book without numbers", () => {
   expect([bookWords(special), bookWords(unnumbered)]).toEqual([
     "Summer Short",
     "Oneshot",
+  ]);
+});
+
+test("names the kind of a numbered volume or chapter, and calls any other a book", () => {
+  const books = [
+    numbered({ kind: "volume", numbers: { first: 3, last: 3 } }),
+    numbered({ kind: "chapter", numbers: { first: 4, last: 6 } }),
+    numbered({ kind: "special", numbers: { first: 1, last: 1 } }),
+    numbered({ kind: "chapter" }),
+    numbered({ kind: null, numbers: { first: 2, last: 2 } }),
+  ];
+
+  expect(books.map(bookKindName)).toEqual([
+    "volume",
+    "chapter",
+    "book",
+    "book",
+    "book",
   ]);
 });
 
