@@ -1010,6 +1010,8 @@
   --animate-book-pop: book-pop var(--transition-duration-move) var(--ease-out);
   --animate-needle-sway: needle-sway var(--transition-duration-move) ease-in-out;
   --animate-spin: spin var(--transition-duration-spin) linear infinite;
+  --animate-indicator-turn: indicator-turn
+    var(--transition-duration-indicator-cycle) linear infinite;
   --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-ready-grow: ready-grow var(--transition-duration-grow)
     var(--ease-emphasized) backwards;
@@ -1101,6 +1103,58 @@
   @keyframes spin {
     to {
       rotate: 360deg;
+    }
+  }
+
+  @keyframes indicator-turn {
+    0% {
+      rotate: 0deg;
+      animation-timing-function: var(--ease-indicator);
+    }
+    14.2857% {
+      rotate: calc(1080deg * 1 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    28.5714% {
+      rotate: calc(1080deg * 2 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    42.8571% {
+      rotate: calc(1080deg * 3 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    57.1429% {
+      rotate: calc(1080deg * 4 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    71.4286% {
+      rotate: calc(1080deg * 5 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    85.7143% {
+      rotate: calc(1080deg * 6 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    100% {
+      rotate: 1080deg;
+    }
+  }
+
+  @keyframes indicator-shape {
+    0% {
+      opacity: 0;
+      animation-timing-function: var(--ease-indicator);
+    }
+    7.1428% {
+      opacity: 1;
+    }
+    21.4286% {
+      opacity: 1;
+      animation-timing-function: var(--ease-indicator);
+    }
+    28.5714%,
+    100% {
+      opacity: 0;
     }
   }
 
@@ -1394,6 +1448,13 @@
         var(--delay-ready-shelf-step)
     )
     backwards;
+  --animate-indicator-shape: indicator-shape
+    var(--transition-duration-indicator-cycle) linear
+    calc(
+      var(--transition-duration-indicator-cycle) *
+        (var(--indicator-step, 0) - 8) / 7
+    )
+    infinite;
   --color-ios-grouped: var(--ios-grouped-bg);
   --color-ios-cell: var(--ios-grouped-cell);
   --color-ios-separator: var(--ios-separator);
@@ -2535,6 +2596,9 @@
 
   :root[data-still~="loading"] {
     --transition-duration-spin: var(--transition-duration-spin-slow);
+    --transition-duration-indicator-cycle: var(
+      --transition-duration-indicator-cycle-slow
+    );
   }
 
   a,

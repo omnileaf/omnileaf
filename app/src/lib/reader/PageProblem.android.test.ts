@@ -285,10 +285,47 @@ for (const [look, background] of LOOKS.flatMap((look) =>
     );
 
     const label = screen.getByText("Loading page 15").element();
+    const indicator = drawn(
+      screen.container.querySelector("[data-slot=loading-indicator]"),
+    );
 
     expect(
       contrastOnThePage(getComputedStyle(label).color),
     ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    expect(
+      contrastOnThePage(getComputedStyle(indicator).color),
+    ).toBeGreaterThanOrEqual(OUTLINE_CONTRAST);
+  });
+}
+
+for (const look of LOOKS) {
+  test(`keeps a slow page readable on its grey page cell with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+    document.body.replaceChildren();
+    followCorePlatform("android");
+    document.documentElement.dataset.theme = look.appTheme;
+    await page.viewport(PHONE.width, PHONE.height);
+    const reader = document.createElement("main");
+    if (look.controls === "dark") {
+      reader.dataset.theme = "dark";
+    }
+    reader.className = "text-on-reader bg-reader-page";
+    document.body.append(reader);
+    const screen = await render(PageLoading, {
+      target: reader,
+      props: { label: "Loading page 15", surface: "pageCell" },
+    });
+
+    const label = screen.getByText("Loading page 15").element();
+    const indicator = drawn(
+      screen.container.querySelector("[data-slot=loading-indicator]"),
+    );
+
+    expect(
+      contrastOnThePage(getComputedStyle(label).color),
+    ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    expect(
+      contrastOnThePage(getComputedStyle(indicator).color),
+    ).toBeGreaterThanOrEqual(OUTLINE_CONTRAST);
   });
 }
 
@@ -307,11 +344,11 @@ test("draws a page that can't be shown in the board's dark colours whatever the 
   ]).toEqual(["rgb(222, 232, 223)", "rgb(164, 174, 165)"]);
 });
 
-async function showLoading(platform: Platform) {
+async function showLoading(platform: Platform, size = PHONE) {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "dark";
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(size.width, size.height);
   const cell = document.createElement("div");
   cell.className = "flex flex-col items-center gap-sm";
   document.body.append(cell);
@@ -321,22 +358,50 @@ async function showLoading(platform: Platform) {
   });
 }
 
-function gapUnderSpinner(container: Element): number {
-  const spinner = container.querySelector("[data-slot=spinner]");
+function gapUnder(container: Element, slot: string): number {
+  const drawing = container.querySelector(`[data-slot=${slot}]`);
   const label = [...container.querySelectorAll("p")].find(
     (paragraph) => paragraph.textContent === "Loading page 15",
   );
-  return boxOf(label).top - boxOf(spinner).bottom;
+  return boxOf(label).top - boxOf(drawing).bottom;
 }
 
-test("sets a loading page's words 16px under its spinner on an Android phone, wherever it shows", async () => {
+test("draws a slow page as Material's 48px loading indicator on an Android phone, wherever it shows", async () => {
   const screen = await showLoading("android");
 
-  expect(gapUnderSpinner(screen.container)).toBe(16);
+  expect(
+    sizeOf(screen.container.querySelector("[data-slot=loading-indicator]")),
+  ).toEqual([48, 48]);
+  expect(screen.container.querySelector("[data-slot=spinner]")).toBeNull();
+});
+
+test("sets a loading page's words 16px under its loading indicator on an Android phone, wherever it shows", async () => {
+  const screen = await showLoading("android");
+
+  expect(gapUnder(screen.container, "loading-indicator")).toBe(16);
 });
 
 test("keeps a loading page's words 8px under its spinner on an iPhone", async () => {
   const screen = await showLoading("ios");
 
-  expect(gapUnderSpinner(screen.container)).toBe(8);
+  expect(gapUnder(screen.container, "spinner")).toBe(8);
 });
+
+for (const [name, platform, size] of [
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+  ["a Windows window", "windows", TABLET],
+  ["a Mac window", "macos", TABLET],
+  ["a Linux window", "linux", TABLET],
+] as const) {
+  test(`keeps a slow page's 20px spinner on ${name}`, async () => {
+    const screen = await showLoading(platform, size);
+
+    expect(
+      sizeOf(screen.container.querySelector("[data-slot=spinner]")),
+    ).toEqual([20, 20]);
+    expect(
+      screen.container.querySelector("[data-slot=loading-indicator]"),
+    ).toBeNull();
+  });
+}

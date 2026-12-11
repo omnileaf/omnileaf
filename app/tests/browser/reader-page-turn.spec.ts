@@ -2366,7 +2366,7 @@ async function wordsOnPage(
 }
 const BACKGROUNDS = ["black", "grey", "white"] as const;
 const TEXT_CONTRAST = 4.5;
-const SPINNER_CONTRAST = 3;
+const INDICATOR_CONTRAST = 3;
 
 function pageBox(page: Page, number: number): Locator {
   return anyPage(page, number).locator("..");
@@ -2420,6 +2420,26 @@ function held(): {
   return { arrives, arrive };
 }
 
+function loadingIndicator(page: Page): Locator {
+  return page
+    .getByRole("main")
+    .locator("[data-slot=loading-indicator]")
+    .filter({ visible: true });
+}
+
+function indicatorAnimations(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation instanceof CSSAnimation &&
+            animation.animationName.startsWith("indicator-"),
+        ).length,
+  );
+}
+
 async function turnOntoSaidSlowPage(page: Page, key: string): Promise<void> {
   await page.keyboard.press(key);
   await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
@@ -2449,7 +2469,7 @@ test.describe(
     });
 
     for (const background of BACKGROUNDS) {
-      test(`keeps a slow page's words and spinner readable on the ${background} background before and after it leaves the cell`, async ({
+      test(`keeps a slow page's words and loading indicator readable on the ${background} background before and after it leaves the cell`, async ({
         page,
       }) => {
         await openBookWith(
@@ -2460,28 +2480,73 @@ test.describe(
         await pauseTheClock(page);
         await turnOntoSaidSlowPage(page, "ArrowRight");
         const words = loadingSaid(page);
-        const spinner = page
-          .getByRole("main")
-          .locator("[data-slot=spinner]")
-          .filter({ visible: true });
+        const indicator = loadingIndicator(page);
 
         const onTheCell = [
           await contrastUnder(words),
-          await contrastUnder(spinner),
+          await contrastUnder(indicator),
         ];
         await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
         expect(await isOnGround(page, 15)).toBe(true);
         const onTheGround = [
           await contrastUnder(words),
-          await contrastUnder(spinner),
+          await contrastUnder(indicator),
         ];
 
         for (const [text, mark] of [onTheCell, onTheGround]) {
           expect(text).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-          expect(mark).toBeGreaterThanOrEqual(SPINNER_CONTRAST);
+          expect(mark).toBeGreaterThanOrEqual(INDICATOR_CONTRAST);
         }
       });
     }
+
+    test("draws a slow page's loading indicator 48px square with its words 16px under it", async ({
+      page,
+    }) => {
+      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+
+      const drawn = await loadingIndicator(page).evaluate(
+        (indicator: HTMLElement) => {
+          const words = indicator.parentElement?.querySelector("p");
+          if (!(words instanceof HTMLElement)) {
+            throw new Error("the slow page drew no words under its indicator");
+          }
+          return {
+            size: [indicator.offsetWidth, indicator.offsetHeight],
+            gap:
+              words.offsetTop - (indicator.offsetTop + indicator.offsetHeight),
+          };
+        },
+      );
+
+      expect(drawn).toEqual({ size: [48, 48], gap: 16 });
+    });
+
+    test("stops the loading indicator's animations once the slow page arrives", async ({
+      page,
+    }) => {
+      const fifteen = held();
+      await openBookWith(
+        page,
+        {},
+        {
+          pageArrives: (index) =>
+            index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
+        },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      await expect(loadingIndicator(page)).toHaveCount(1);
+      const whileSlow = await indicatorAnimations(page);
+
+      fifteen.arrive();
+      await expectDecoded(page, 15);
+
+      expect(whileSlow).toBeGreaterThan(0);
+      await expect.poll(() => indicatorAnimations(page)).toBe(0);
+    });
 
     test("never takes the cell from a slow page that arrives before its moment", async ({
       page,

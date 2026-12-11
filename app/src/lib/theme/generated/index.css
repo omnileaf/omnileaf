@@ -11,11 +11,14 @@
   --transition-duration-slide: var(--native-duration-slide);
   --transition-duration-spin: var(--native-duration-spin);
   --transition-duration-spin-slow: var(--native-duration-spin-slow);
+  --transition-duration-indicator-cycle: var(--native-duration-indicator-cycle);
+  --transition-duration-indicator-cycle-slow: var(--native-duration-indicator-cycle-slow);
   --transition-duration-band: var(--native-duration-band);
   --transition-duration-morph: var(--native-duration-morph);
   --ease-out: var(--native-ease-out);
   --ease-emphasized: var(--native-ease-emphasized);
   --ease-glass: var(--native-ease-glass);
+  --ease-indicator: var(--native-ease-indicator);
   --transition-duration-sheet-in: var(--native-duration-sheet-in);
   --transition-duration-sheet-out: var(--native-duration-sheet-out);
   --transition-duration-tooltip: var(--native-duration-tooltip);
