@@ -11,6 +11,7 @@ import type { LibraryCategory } from "#lib/ipc/bindings.ts";
 
 import type { ArrangedTab } from "./library-tabs.ts";
 import LibraryTabsList from "./LibraryTabsList.svelte";
+import LibraryTabsListInSettingsHarness from "./LibraryTabsListInSettingsHarness.svelte";
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -127,7 +128,7 @@ async function openFirstMore(): Promise<{
   more: HTMLElement;
   closed: ReturnType<typeof moreLook>;
 }> {
-  const screen = await render(LibraryTabsList, PROPS);
+  const screen = await render(LibraryTabsListInSettingsHarness, PROPS);
   const more = element("button[aria-label^='More for']", screen.container);
   const closed = moreLook(more);
   await userEvent.click(more);
@@ -146,6 +147,18 @@ test("keeps a tab's More pressed, 8px and tinted, while its menu is open on an A
       radius: "8px",
       layer: "linear-gradient(rgba(88, 97, 90, 0.1), rgba(88, 97, 90, 0.1))",
     });
+});
+
+test("drops a tab's More tint once Escape closes its menu on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  const { more, closed } = await openFirstMore();
+  await expect.poll(() => moreLook(more).radius).toBe("8px");
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+
+  await expect.poll(() => moreLook(more)).toEqual(closed);
 });
 
 test.each([

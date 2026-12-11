@@ -455,10 +455,9 @@
                     data-tab-more
                     look="icon"
                     class={[
-                      android.isOn && [
+                      android.isOn &&
                         "native-target text-muted block-native-button inline-native-button",
-                        ANDROID_PHONE_OPEN_MENU_BUTTON,
-                      ],
+                      androidPhone.isOn && ANDROID_PHONE_OPEN_MENU_BUTTON,
                       ios.isOn && "block-native-button inline-native-button",
                     ]}
                     aria-label={m.library_tabs_more({
