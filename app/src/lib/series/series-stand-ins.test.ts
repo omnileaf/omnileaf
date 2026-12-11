@@ -431,3 +431,36 @@ test("names the open book and the books either side by their place alone, as Jum
     standInChapterHit(chapterHit()).title,
   ]).toEqual(["Book 4", "Book 3", "Book 5", "Book 4", "Book 4", "Book 4"]);
 });
+
+const OUTSIDE_THE_LIBRARY = 0;
+
+test("names the series of a file opened from outside the library without a number", () => {
+  const named = standInLook({
+    id: SERIES,
+    localNumber: OUTSIDE_THE_LIBRARY,
+    title: "Hidden Story",
+    cover: null,
+  }).title;
+
+  expect(named).toBe("Series");
+});
+
+test("names an outside file's series without a number in the reader and on its place", () => {
+  const book = { ...openedAt(4), seriesNumber: OUTSIDE_THE_LIBRARY };
+
+  const opened = standInOpenedBook(book);
+  const place = standInBookPlace({
+    id: book.id,
+    title: book.title,
+    series: SERIES,
+    seriesNumber: OUTSIDE_THE_LIBRARY,
+    seriesTitle: book.seriesTitle,
+    isInLibrary: false,
+  });
+
+  expect([opened.seriesTitle, place.seriesTitle, place.title]).toEqual([
+    "Series",
+    "Series",
+    "Series · Book",
+  ]);
+});
