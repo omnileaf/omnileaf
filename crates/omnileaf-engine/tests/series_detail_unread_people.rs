@@ -14,7 +14,8 @@ use std::path::Path;
 
 use books::write_book_with;
 use omnileaf_engine::{
-    CreditRole, DetailEdits, DetailField, DetailSubmission, Library, SeriesId, SeriesPerson,
+    CreditRole, DetailEdits, DetailField, DetailSubmission, Library, LibraryUndoOutcome, SeriesId,
+    SeriesPerson,
 };
 use omnileaf_sync_proto::{ProfileId, Value};
 use support::{FixedClock, ScratchFolder};
@@ -153,4 +154,45 @@ async fn saving_people_keeps_a_line_whose_role_this_version_does_not_know() {
             "writer\tSample Writer\ntranslator\tSample Translator\ninker\tSample Penciller".into()
         )
     );
+}
+
+#[tokio::test]
+async fn undoing_a_people_save_restores_the_lines_this_version_cannot_read() {
+    let (library, series, _comics, home) = scanned("detail-edits-unread-people-undo").await;
+    library
+        .edit_series_details(
+            series,
+            people_only(vec![person("Sample Writer", &[CreditRole::Writer])]),
+        )
+        .await
+        .unwrap();
+    let held = "translator\tSample Translator\nwriter\tSample Writer\nWriter\tSample Other";
+    arrived_from_a_newer_version(home.path(), series, held);
+    let undo = library
+        .edit_series_details_undoable(
+            series,
+            DetailSubmission {
+                editor: library.begin_detail_edit(series).await.unwrap(),
+                revision: 1,
+                fields: vec![DetailField::People],
+                edits: people_only(vec![person("Sample Penciller", &[CreditRole::Penciller])]),
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        stored_people(home.path(), series),
+        Value::Text(
+            "translator\tSample Translator\nWriter\tSample Other\npenciller\tSample Penciller"
+                .into()
+        )
+    );
+
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        LibraryUndoOutcome::Restored
+    );
+
+    assert_eq!(stored_people(home.path(), series), Value::Text(held.into()));
 }
