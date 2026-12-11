@@ -416,7 +416,7 @@ test.describe(
           ).length,
         })),
       ).toEqual({
-        fill: expect.stringMatching(/0\.45\)$/) as string,
+        fill: expect.stringMatching(/0\.45\)$/),
         wrong: 0,
       });
       await expect(first.getByText("Not connected")).toBeVisible();
