@@ -14,6 +14,7 @@ const STARTED = book(3, { state: "started", page: 14 });
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  document.documentElement.style.removeProperty("--system-inset-bottom");
   document.body.replaceChildren();
 });
 
@@ -196,6 +197,8 @@ const BOARD_SHEET = {
   ruleInset: 16,
   muted: "rgb(88, 97, 90)",
   moreEndInset: 12,
+  gestureBar: 24,
+  belowLastRow: 32,
 } as const;
 
 function boxOf(element: Element | null): DOMRect {
@@ -252,4 +255,18 @@ test("sets an Android phone's book More button 12px in from the end, muted", asy
   expect(getComputedStyle(more).marginInlineEnd).toBe(
     `${String(BOARD_SHEET.moreEndInset)}px`,
   );
+});
+
+test("ends an Android phone's book sheet 8px below its last row, above the gesture bar", async () => {
+  document.documentElement.style.setProperty(
+    "--system-inset-bottom",
+    `${String(BOARD_SHEET.gestureBar)}px`,
+  );
+  await openSheet(STARTED);
+  const sheet = page.getByRole("dialog").element();
+  const last = page.getByRole("button", { name: "Delete" }).element();
+
+  await expect
+    .poll(() => boxOf(sheet).bottom - boxOf(last).bottom)
+    .toBe(BOARD_SHEET.belowLastRow);
 });
