@@ -251,6 +251,7 @@ async fn sums_up_a_series_by_its_title_books_and_books_read() {
         overview,
         SeriesOverview {
             id: series_id(SERIES),
+            local_number: 1,
             title: SERIES.to_owned(),
             file_title: SERIES.to_owned(),
             title_source: None,
@@ -439,6 +440,7 @@ async fn sums_up_a_series_whose_books_left_its_folder_with_no_books_or_cover() {
         overview,
         Some(SeriesOverview {
             id: series_id(SERIES),
+            local_number: 1,
             title: SERIES.to_owned(),
             file_title: SERIES.to_owned(),
             title_source: None,

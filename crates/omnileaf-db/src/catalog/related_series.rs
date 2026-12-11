@@ -47,8 +47,8 @@ const SERIES_SHARING_A_TAG: &str = "SELECT series_tag.series_local_id AS local_i
             OR series.marked_adult = 1))
     LIMIT :limit";
 const RELATED_SERIES: &str = concat!(
-    "SELECT series.id AS id, series.title, series.title_key, series.book_count,
-        series.read_count, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
+    "SELECT series.id AS id, series.local_id AS local_number, series.title, series.title_key,
+        series.book_count, series.read_count, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
         series.marked_adult = 1 AS is_marked_adult,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
     FROM series ",
@@ -59,6 +59,7 @@ const RELATED_SERIES: &str = concat!(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelatedSeries {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub cover: Option<Cover>,
     pub book_count: u32,
@@ -227,6 +228,7 @@ fn related(row: &Row<'_>, reason: RelatedReason) -> rusqlite::Result<(Vec<u8>, R
         row.get("title_key")?,
         RelatedSeries {
             id: stored_id(row, "id")?,
+            local_number: row.get("local_number")?,
             title: row.get("title")?,
             cover: stored_cover(row)?,
             book_count: row.get("book_count")?,

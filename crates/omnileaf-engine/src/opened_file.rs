@@ -160,6 +160,7 @@ impl Library {
             id: book,
             title: opened.title,
             series: StoredSeriesId::local(&opened.series_title).ok()?,
+            series_number: 0,
             series_title: opened.series_title,
             file: BookFileId::UNSTORED,
             rev: 0,

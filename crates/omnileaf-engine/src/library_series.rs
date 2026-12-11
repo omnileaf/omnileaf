@@ -10,6 +10,8 @@ use crate::{AdultContent, BookId, CoverPath, ipc_brand::branded_string};
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySeries {
     pub id: SeriesId,
+    /// Grows in the order series join the library and never changes, so Screenshot mode numbers a series the same on every screen.
+    pub local_number: u32,
     pub title: String,
     pub book_count: u32,
     pub volume_count: u32,
@@ -44,6 +46,7 @@ impl LibrarySeries {
     fn new(series: SeriesSummary, adult: AdultContent) -> Self {
         Self {
             id: SeriesId(series.id),
+            local_number: series.local_number,
             title: series.title,
             book_count: series.book_count,
             volume_count: series.volume_count,
@@ -125,6 +128,7 @@ mod tests {
     fn summary() -> SeriesSummary {
         SeriesSummary {
             id: omnileaf_sync_proto::SeriesId::local("Sample Series 04").unwrap(),
+            local_number: 4,
             title: "Sample Series 04".to_owned(),
             book_count: 8,
             volume_count: 2,

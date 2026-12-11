@@ -479,6 +479,7 @@ mod tests {
         let overview = SeriesOverview::new(
             catalog::SeriesOverview {
                 id: omnileaf_sync_proto::SeriesId::local("Sample Series 04").unwrap(),
+                local_number: 4,
                 title: "Sample Series 04".to_owned(),
                 file_title: "Sample Series 04".to_owned(),
                 title_source: None,

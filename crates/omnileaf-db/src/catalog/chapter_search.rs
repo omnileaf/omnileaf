@@ -31,6 +31,7 @@ pub enum ChapterTitleSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChapterHit {
     pub series: SeriesId,
+    pub series_number: u32,
     pub series_title: String,
     pub book: BookId,
     pub position: u32,
@@ -75,7 +76,7 @@ const CANDIDATES_AFTER: &str = concat!(
 );
 
 const HITS_AMONG: &str = concat!(
-    "SELECT book_title_search.id, book.id AS book, series.id AS series,
+    "SELECT book_title_search.id, book.id AS book, series.id AS series, series.local_id AS series_number,
         series.title AS series_title, book_title_search.kind = 'comic_info' AS is_comic_info,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
         series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
@@ -201,6 +202,7 @@ fn id_list(ids: &[i64]) -> String {
 
 struct HitAwaitingPosition {
     series: SeriesId,
+    series_number: u32,
     series_title: String,
     book: BookId,
     title: String,
@@ -214,6 +216,7 @@ impl HitAwaitingPosition {
     fn at(self, position: u32) -> ChapterHit {
         ChapterHit {
             series: self.series,
+            series_number: self.series_number,
             series_title: self.series_title,
             book: self.book,
             position,
@@ -352,6 +355,7 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
     }
     Ok(Some(HitAwaitingPosition {
         series: stored_id(row, "series")?,
+        series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
         book: stored_id(row, "book")?,
         title: row.get("title")?,

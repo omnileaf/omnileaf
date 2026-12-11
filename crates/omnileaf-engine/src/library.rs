@@ -454,7 +454,7 @@ impl Library {
         Ok(LogStandIns::new(
             titles
                 .into_iter()
-                .map(|series| (SeriesId(series.id), series.title)),
+                .map(|series| (series.local_number, series.title)),
             folders,
         ))
     }
@@ -1818,6 +1818,7 @@ impl Library {
             id: BookId(found.id),
             title: found.title,
             series: SeriesId(found.series),
+            series_number: found.series_number,
             series_title: found.series_title,
             is_in_library: found.file != BookFileId::UNSTORED,
         }))
