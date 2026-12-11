@@ -1,0 +1,213 @@
+<script lang="ts">
+  import { Dialog } from "bits-ui";
+
+  import { cn } from "#lib/components/cn.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import {
+    ACCENT_CONFIRM_FILL,
+    alertLook,
+    CONTENT_DIALOG_PANEL,
+  } from "#lib/components/ui/dialog/alert-look.ts";
+  import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
+  import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+    OutlinedSelect,
+  } from "#lib/components/ui/outlined-field/index.ts";
+  import type { SelectChoice } from "#lib/components/ui/select-menu/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
+
+  import {
+    ROLE_WORD_ORDER,
+    type RoleWord,
+    roleWordsWording,
+  } from "./creator-role.ts";
+
+  const CONFIRM_LOOK =
+    "aria-disabled:opacity-60 ios:max-medium:bg-native-button-primary ios:max-medium:text-native-on-button-primary ios:max-medium:hover:bg-native-button-primary ios:max-medium:active:bg-native-button-primary android:max-medium:aria-disabled:text-native-on-control-disabled android:max-medium:aria-disabled:opacity-100";
+  const FIELD =
+    "flex-none rounded-shadcn-control border border-field bg-input-fill px-md text-label shadow-raised block-pointer-button touch:text-body touch:block-touch-target ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-search-view ios:max-medium:px-lg ios:max-medium:shadow-none ios:max-medium:block-native-button-large";
+  const ANDROID_PANEL =
+    "android:max-medium:inline-android-dialog-limit android:max-medium:overflow-visible";
+  const ROLE_CHOICES: readonly SelectChoice<RoleWord>[] = ROLE_WORD_ORDER.map(
+    (word) => ({ value: word, label: roleWordsWording([word]) }),
+  );
+
+  let {
+    isOpen,
+    returnFocusTo,
+    onAdd,
+    onClose,
+  }: {
+    isOpen: boolean;
+    returnFocusTo: () => HTMLElement | undefined;
+    onAdd: (name: string, word: RoleWord) => void;
+    onClose: () => void;
+  } = $props();
+
+  const platform = currentPlatform();
+  const look = alertLook(platform);
+  const isOutlined = platform === "android";
+  const id = $props.id();
+  const nameId = `${id}-name`;
+  const roleLabelId = `${id}-role`;
+
+  let typed = $state("");
+  let word = $state<RoleWord | "">("");
+  const canAdd = $derived(typed.trim() !== "" && word !== "");
+
+  function add(): void {
+    if (!canAdd || word === "") {
+      return;
+    }
+    onAdd(typed, word);
+    close();
+  }
+
+  function close(): void {
+    typed = "";
+    word = "";
+    onClose();
+  }
+
+  function chooseRole(chosen: RoleWord | ""): void {
+    word = chosen;
+  }
+
+  function typeName(event: Event & { currentTarget: HTMLInputElement }): void {
+    typed = event.currentTarget.value;
+  }
+
+  function addOnEnter(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      add();
+    }
+  }
+
+  function focusAddButton(event: Event): void {
+    const button = returnFocusTo();
+    if (button?.isConnected === true) {
+      event.preventDefault();
+      button.focus();
+    }
+  }
+</script>
+
+<Dialog.Root
+  bind:open={
+    () => isOpen,
+    (open: boolean) => {
+      if (!open) {
+        close();
+      }
+    }
+  }
+>
+  <ModalContent
+    wideClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_PANEL)}
+    phoneLook="dialog"
+    phoneClass={cn(CONTENT_DIALOG_PANEL, look.surface, ANDROID_PANEL)}
+    phoneOverlayClass={look.scrim}
+    wideOverlayClass={look.scrim}
+    onDismiss={close}
+    onCloseAutoFocus={focusAddButton}
+  >
+    <div class={cn("flex items-center gap-md", look.header)}>
+      <DialogTitle
+        class={cn(
+          "text-dialog-title font-bold max-medium:text-sheet-title",
+          look.title,
+        )}
+      >
+        {m.edit_details_add_person()}
+      </DialogTitle>
+    </div>
+    <div
+      class={cn("-m-sm flex flex-col gap-lg p-sm min-block-none", look.body)}
+    >
+      {#if isOutlined}
+        <OutlinedField
+          label={m.edit_details_person_name()}
+          labelFor={nameId}
+          labelClass="bg-dialog"
+          isEmpty={typed === ""}
+        >
+          <Input
+            id={nameId}
+            value={typed}
+            oninput={typeName}
+            onkeydown={addOnEnter}
+            class={OUTLINED_FIELD_CONTROL}
+          />
+        </OutlinedField>
+        <OutlinedSelect
+          label={m.edit_details_person_role()}
+          labelClass="bg-dialog"
+          choices={ROLE_CHOICES}
+          value={word}
+          placeholder={m.edit_details_choose_role()}
+          onChoose={chooseRole}
+        />
+      {:else}
+        <div class="flex flex-col gap-sm">
+          <label for={nameId} class="text-detail font-medium">
+            {m.edit_details_person_name()}
+          </label>
+          <Input
+            id={nameId}
+            value={typed}
+            oninput={typeName}
+            onkeydown={addOnEnter}
+            class={FIELD}
+          />
+        </div>
+        <div class="flex flex-col gap-sm">
+          <span id={roleLabelId} class="text-detail font-medium">
+            {m.edit_details_person_role()}
+          </span>
+          <NativeSelect
+            aria-labelledby={roleLabelId}
+            choices={ROLE_CHOICES}
+            value={word}
+            placeholder={m.edit_details_choose_role()}
+            fieldClass="touch:text-body touch:block-touch-target"
+            onChoose={chooseRole}
+          />
+        </div>
+      {/if}
+      <div
+        class={cn("mbs-xs grid grid-cols-2 gap-sm", look.actions)}
+        {@attach marksActionRow}
+      >
+        {#each look.actionOrder as action (action)}
+          {#if action === "cancel"}
+            <Button
+              type="button"
+              {...look.buttons.cancel}
+              class={look.cancel}
+              onclick={close}
+            >
+              {m.library_cancel()}
+            </Button>
+          {:else}
+            <Button
+              type="button"
+              {...look.buttons.confirm}
+              class={cn(ACCENT_CONFIRM_FILL, look.confirm, CONFIRM_LOOK)}
+              aria-disabled={!canAdd || undefined}
+              onclick={add}
+            >
+              {m.edit_details_add()}
+            </Button>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  </ModalContent>
+</Dialog.Root>

@@ -33,8 +33,15 @@
     removeFromRoleLabel,
     useFileLabel,
   } from "./detail-wording.ts";
-  import { type PersonChip, personChips, withoutChip } from "./person-chips.ts";
+  import {
+    type PersonChip,
+    personChips,
+    withoutChip,
+    withPersonAdded,
+  } from "./person-chips.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
+  import AddPersonDialog from "./AddPersonDialog.svelte";
+  import type { RoleWord } from "./creator-role.ts";
   import { focusAfterRemoval } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
@@ -193,6 +200,9 @@
     setAdult(!draft.isMarkedAdult);
   };
   const adder: Snippet<[string, (name: string) => void]> = addDetail;
+  const personAdder: Snippet = addPersonChip;
+  let isAddingPerson = $state(false);
+  let addPersonButton = $state<HTMLElement>();
   let isShowingEveryone = $state(false);
   let peopleChips = $state<HTMLElement>();
   let tagChips = $state<HTMLElement>();
@@ -263,8 +273,11 @@
     }
   }
 
-  function addPerson(name: string): void {
-    onDraft({ ...draft, people: [...draft.people, { name, roles: [] }] });
+  function addPerson(name: string, word: RoleWord): void {
+    const people = withPersonAdded(draft.people, name, word);
+    if (people !== draft.people) {
+      onDraft({ ...draft, people });
+    }
   }
 
   function addTag(tag: string): void {
@@ -390,6 +403,21 @@
   <AddDetailChip {isGrouped} {isAndroid} {isMacos} {isSheet} {label} {onAdd} />
 {/snippet}
 
+{#snippet addPersonChip()}
+  <AddDetailChip
+    bind:ref={addPersonButton}
+    {isGrouped}
+    {isAndroid}
+    {isMacos}
+    {isSheet}
+    label={m.edit_details_add_person()}
+    onAdd={() => undefined}
+    onPress={() => {
+      isAddingPerson = true;
+    }}
+  />
+{/snippet}
+
 {#snippet markAdult()}
   {#if isAdultLocked}
     <LockedAdultMark {isSheet} />
@@ -485,17 +513,25 @@
             </button>
           {/if}
           {#if !isSheet}
-            {@render adder(m.edit_details_add_person(), addPerson)}
+            {@render personAdder()}
           {/if}
         </div>
       {/if}
       {#if isSheet}
-        {@render adder(m.edit_details_add_person(), addPerson)}
+        {@render personAdder()}
       {/if}
     </DetailBox>
     {#if fromFile.people !== undefined}
       <p class={listFromFileClass}>{fromFile.people}</p>
     {/if}
+    <AddPersonDialog
+      isOpen={isAddingPerson}
+      returnFocusTo={() => addPersonButton}
+      onAdd={addPerson}
+      onClose={() => {
+        isAddingPerson = false;
+      }}
+    />
   </div>
   <div class={fieldClass}>
     <DetailFieldHead
