@@ -47,14 +47,21 @@ const ANDROID_PHONE_LOOK: NearbyPagesLook = {
   otherPicture: "",
 };
 
+const ANDROID_PHONE_SEE_THROUGH_LOOK: NearbyPagesLook = {
+  ...ANDROID_PHONE_LOOK,
+  shownInk: "text-foreground",
+};
+
 export function nearbyPagesLook(
   platform: Platform,
   width: WidthClass,
+  barsAreSolid: boolean,
 ): NearbyPagesLook {
   if (usesCommandBar(platform)) {
     return WINDOWS_LOOK;
   }
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+  if (phoneOf(platform, width) !== "android") {
+    return TODAYS_LOOK;
+  }
+  return barsAreSolid ? ANDROID_PHONE_LOOK : ANDROID_PHONE_SEE_THROUGH_LOOK;
 }

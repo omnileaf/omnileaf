@@ -118,8 +118,7 @@ test("draws each Android quick setting as a 56 by 32 pill over a muted label wit
   }
 });
 
-test("tints a pressed Android quick setting's pill and darkens its label on solid bars", async () => {
-  solidReaderBars.choose(true);
+test("tints a pressed Android quick setting's pill and leaves the others clear", async () => {
   await openHud("android", { isTwoUp: true });
 
   const [, twoPages, light] = items();
@@ -127,11 +126,19 @@ test("tints a pressed Android quick setting's pill and darkens its label on soli
   expect(
     getComputedStyle(pillOf(twoPages as HTMLElement)).backgroundColor,
   ).toBe(resolvedColour("--native-color-tab-pill", "backgroundColor"));
-  expect(getComputedStyle(twoPages as HTMLElement).color).not.toBe(
-    getComputedStyle(light as HTMLElement).color,
-  );
   expect(getComputedStyle(pillOf(light as HTMLElement)).backgroundColor).toBe(
     "rgba(0, 0, 0, 0)",
+  );
+});
+
+test("darkens a pressed Android quick setting's label on solid bars", async () => {
+  solidReaderBars.choose(true);
+  await openHud("android", { isTwoUp: true });
+
+  const [, twoPages, light] = items();
+
+  expect(getComputedStyle(twoPages as HTMLElement).color).not.toBe(
+    getComputedStyle(light as HTMLElement).color,
   );
 });
 
@@ -275,7 +282,7 @@ test("draws Android's page previews as 52 by 86 tiles 6 apart, each a 40 by 60 p
   ]);
 });
 
-test("marks Android's shown page preview in the accent, leaving the others at full strength", async () => {
+test("marks Android's shown page preview with an accent outline and its number in the main ink on see-through bars, leaving the others at full strength", async () => {
   await openHud("android", { showsPreviews: true });
   page.getByRole("slider").element().focus();
   await expect
@@ -285,7 +292,7 @@ test("marks Android's shown page preview in the accent, leaving the others at fu
   const other = document.querySelector("li:not([aria-current]) button");
 
   expect(shown && getComputedStyle(shown).color).toBe(
-    resolvedColour("--native-color-button-primary", "color"),
+    resolvedColour("--foreground", "color"),
   );
   expect(
     shown?.firstElementChild &&
