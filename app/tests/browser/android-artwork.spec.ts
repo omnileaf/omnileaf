@@ -12,7 +12,7 @@ function androidGlyphRules(page: Page): Promise<number> {
       [...rules].flatMap((rule) =>
         rule instanceof CSSGroupingRule ? rulesIn(rule.cssRules) : [rule],
       );
-    return [...document.styleSheets]
+    return [...document.styleSheets, ...document.adoptedStyleSheets]
       .flatMap((sheet) => rulesIn(sheet.cssRules))
       .filter(
         (rule) =>
@@ -65,16 +65,18 @@ test.describe("starting on Android", () => {
     expect(urls.filter((url) => MATERIAL_FILE.test(url))).toEqual([]);
   });
 
-  test("draws the first glyph with its artwork already in place", async ({
+  test("draws every glyph in its Material artwork once the first page has painted", async ({
     page,
   }) => {
     await page.goto("/");
     const glyph = page.locator("[data-icon]").first();
     await glyph.waitFor({ state: "attached" });
 
-    expect(
-      await glyph.evaluate((element) => getComputedStyle(element).maskImage),
-    ).toContain("data:image/svg+xml");
+    await expect
+      .poll(() =>
+        glyph.evaluate((element) => getComputedStyle(element).maskImage),
+      )
+      .toContain("data:image/svg+xml");
   });
 
   test("exposes no glyph on an Android phone's library as an unnamed image", async ({

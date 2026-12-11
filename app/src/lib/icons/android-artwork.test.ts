@@ -1,65 +1,97 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { ARTWORK_WAIT_MS, loadAndroidArtwork } from "./android-artwork.ts";
+import { AndroidArtwork, type ArtworkWays } from "./android-artwork.ts";
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
+const CSS = "@layer base {}";
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-function never(): Promise<void> {
-  return new Promise(() => undefined);
+interface FakeWays extends ArtworkWays {
+  readonly paint: () => void;
 }
 
-test("starts the app when Android's artwork fails to load, and reports it", async () => {
-  const report = vi.fn();
-  const failure = new Error("Failed to fetch dynamically imported module");
+function fakeWays(fetchText: () => Promise<string>): FakeWays {
+  const painted: (() => void)[] = [];
+  return {
+    fetchText,
+    attach: vi.fn(),
+    afterPaint: (then) => {
+      painted.push(then);
+    },
+    report: vi.fn(),
+    markMissing: vi.fn(),
+    paint: () => {
+      for (const then of painted.splice(0)) then();
+    },
+  };
+}
 
-  await loadAndroidArtwork("android", () => Promise.reject(failure), report);
-
-  expect(report).toHaveBeenCalledWith(failure);
-});
-
-test("stops waiting for Android's artwork after its bound", async () => {
-  let isLoaded = false;
-  const loading = loadAndroidArtwork("android", never, vi.fn()).then(() => {
-    isLoaded = true;
+async function settle(): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
   });
+}
 
-  await vi.advanceTimersByTimeAsync(ARTWORK_WAIT_MS - 1);
-  expect(isLoaded).toBe(false);
-  await vi.advanceTimersByTimeAsync(1);
-  await loading;
+test("attaches Android's artwork only after the first paint, though fetched before it", async () => {
+  const fetchText = vi.fn(() => Promise.resolve(CSS));
+  const ways = fakeWays(fetchText);
+  const artwork = new AndroidArtwork(ways);
 
-  expect(isLoaded).toBe(true);
+  artwork.fetchFor("android");
+  artwork.attachAfterFirstPaint();
+  await settle();
+
+  expect(fetchText).toHaveBeenCalledOnce();
+  expect(ways.attach).not.toHaveBeenCalled();
+  ways.paint();
+  await settle();
+  expect(ways.attach).toHaveBeenCalledExactlyOnceWith(CSS);
 });
 
-test("still applies Android's artwork when it arrives after the bound", async () => {
-  let isApplied = false;
-  const late = (): Promise<void> =>
-    new Promise((resolve) => {
-      setTimeout(() => {
-        isApplied = true;
-        resolve();
-      }, ARTWORK_WAIT_MS * 5);
-    });
+test("attaches Android's artwork when it arrives after the first paint", async () => {
+  let arrive: (css: string) => void = () => undefined;
+  const ways = fakeWays(
+    () =>
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+  );
+  const artwork = new AndroidArtwork(ways);
 
-  const loading = loadAndroidArtwork("android", late, vi.fn());
-  await vi.advanceTimersByTimeAsync(ARTWORK_WAIT_MS);
-  await loading;
-  expect(isApplied).toBe(false);
-  await vi.advanceTimersByTimeAsync(ARTWORK_WAIT_MS * 4);
+  artwork.fetchFor("android");
+  artwork.attachAfterFirstPaint();
+  ways.paint();
+  await settle();
+  expect(ways.attach).not.toHaveBeenCalled();
+  arrive(CSS);
+  await settle();
 
-  expect(isApplied).toBe(true);
+  expect(ways.attach).toHaveBeenCalledExactlyOnceWith(CSS);
 });
 
-test("loads nothing on another platform", async () => {
-  const load = vi.fn(never);
+test("reports a failed fetch and lets the old shapes show, without waiting on it", async () => {
+  const failure = new Error("Failed to fetch");
+  const ways = fakeWays(() => Promise.reject(failure));
+  const artwork = new AndroidArtwork(ways);
 
-  await loadAndroidArtwork("ios", load, vi.fn());
+  artwork.fetchFor("android");
+  artwork.attachAfterFirstPaint();
+  ways.paint();
+  await settle();
 
-  expect(load).not.toHaveBeenCalled();
+  expect(ways.report).toHaveBeenCalledWith(failure);
+  expect(ways.markMissing).toHaveBeenCalledOnce();
+  expect(ways.attach).not.toHaveBeenCalled();
+});
+
+test("fetches nothing on another platform", async () => {
+  const fetchText = vi.fn(() => Promise.resolve(CSS));
+  const ways = fakeWays(fetchText);
+  const artwork = new AndroidArtwork(ways);
+
+  artwork.fetchFor("ios");
+  artwork.attachAfterFirstPaint();
+  ways.paint();
+  await settle();
+
+  expect(fetchText).not.toHaveBeenCalled();
+  expect(ways.attach).not.toHaveBeenCalled();
 });
