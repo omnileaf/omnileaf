@@ -70,6 +70,7 @@
       {direction}
       {quickSettings}
       secondsLeft={600}
+      timeLeftIn="chapter"
       isBlank={true}
       showsPreviews={true}
       isShown={true}

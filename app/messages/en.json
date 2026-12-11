@@ -2731,42 +2731,12 @@
   "reader_guide_off_title": "Tap zones off",
   "reader_guide_off_body": "Swipe to turn pages. A tap shows the controls.",
   "reader_guide_off_zone": "Swipe to turn pages. A tap shows the controls.",
-  "reader_time_left": [
-    {
-      "declarations": [
-        "input minutes",
-        "local minutesPlural = minutes: plural",
-        "local formattedMinutes = minutes: number"
-      ],
-      "selectors": ["minutesPlural"],
-      "match": {
-        "minutesPlural=one": "About {formattedMinutes} min left in this chapter",
-        "minutesPlural=other": "About {formattedMinutes} min left in this chapter"
-      }
-    }
-  ],
-  "reader_time_left_hours": [
-    {
-      "declarations": ["input hours", "local formattedHours = hours: number"],
-      "match": {
-        "*": "About {formattedHours} h left in this chapter"
-      }
-    }
-  ],
-  "reader_time_left_hours_and_minutes": [
-    {
-      "declarations": [
-        "input hours",
-        "input minutes",
-        "local formattedHours = hours: number",
-        "local formattedMinutes = minutes: number"
-      ],
-      "match": {
-        "*": "About {formattedHours} h {formattedMinutes} min left in this chapter"
-      }
-    }
-  ],
-  "reader_time_left_short": "Less than a minute left in this chapter",
+  "reader_time_left_volume": "About {time} left in this volume",
+  "reader_time_left_chapter": "About {time} left in this chapter",
+  "reader_time_left_book": "About {time} left in this book",
+  "reader_time_left_short_volume": "Less than a minute left in this volume",
+  "reader_time_left_short_chapter": "Less than a minute left in this chapter",
+  "reader_time_left_short_book": "Less than a minute left in this book",
   "reader_blank_page": "Page {page} of {count}",
   "reader_pages_title": "Pages",
   "reader_page_turn": "Page turn",

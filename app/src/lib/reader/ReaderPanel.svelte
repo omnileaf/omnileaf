@@ -7,6 +7,7 @@
   import { cn } from "#lib/components/cn.ts";
   import type { BookPage, SeriesNeighbour } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { BookKindName } from "#lib/series-sections/book-number-words.ts";
 
   import BookStepLink from "#lib/reader/BookStepLink.svelte";
   import NearbyPages from "#lib/reader/NearbyPages.svelte";
@@ -46,6 +47,7 @@
     direction,
     quickSettings,
     secondsLeft,
+    timeLeftIn,
     isBlank,
     showsPreviews,
     isShown,
@@ -63,6 +65,7 @@
     direction: ReadingDirection;
     quickSettings: Snippet | undefined;
     secondsLeft: number | undefined;
+    timeLeftIn: BookKindName;
     isBlank: boolean;
     showsPreviews: boolean;
     isShown: boolean;
@@ -243,7 +246,7 @@
       )}
     >
       <Clock size={panelLook.timeIconSize} aria-hidden="true" />
-      {timeLeftWords(secondsLeft)}
+      {timeLeftWords(secondsLeft, timeLeftIn)}
     </p>
   {/if}
 </div>
