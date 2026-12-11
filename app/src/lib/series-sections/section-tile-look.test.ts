@@ -743,7 +743,8 @@ test("dims a volume that isn't connected to 45% and keeps its read check whole o
   }
 
   expect({
-    cover: alphaOf(getComputedStyle(cover).backgroundColor) *
+    cover:
+      alphaOf(getComputedStyle(cover).backgroundColor) *
       drawnOpacity(cover, tile),
     check: drawnOpacity(check, tile),
   }).toEqual({ cover: 0.45, check: 1 });

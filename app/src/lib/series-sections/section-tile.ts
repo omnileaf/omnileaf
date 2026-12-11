@@ -61,8 +61,7 @@ const ANDROID_TILE: SectionTileLook = {
   gap: `${MISSING_RUN_BOX} rounded-native-cover border-native-gap-edge`,
   title: `truncate text-native-tile-title/native-tile-title font-native-tile-title tracking-native-tile-title ${ANDROID_PICKED_CAPTION}`,
   meta: `truncate text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta text-muted ${ANDROID_PICKED_CAPTION}`,
-  away:
-    "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:opacity-45",
+  away: "bg-chip/45 has-[>img:not([data-failed])]:bg-transparent *:not-data-read-mark:opacity-45",
   awayTag: "self-start max-inline-full px-xs",
 };
 
