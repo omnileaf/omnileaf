@@ -391,7 +391,7 @@ test.describe(
     }) => {
       await page.goto("/settings/advanced/animations");
       const words = page.getByText(/^Reduce motion in your phone/);
-      const icon = await boxOf(page.locator("main [data-icon=info]"));
+      const icon = await boxOf(page.locator("main [data-icon=info]:visible"));
       const last = await boxOf(page.getByRole("switch").last());
       const wordsBox = await boxOf(words);
       const pageTurns = page.getByText(/^Page turns are set/);

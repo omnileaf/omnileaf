@@ -76,7 +76,8 @@ test("inlines Android's artwork in a stylesheet of its own, in the base layer", 
     --icon: url("${svgDataUri('<svg id="material-symbols/library_books"/>')}");
   }
 
-  :root[data-platform="android"] [data-icon="library"][data-filled] {
+  :root[data-platform="android"] [data-icon="library"][data-filled],
+  :root[data-platform="android"] button[aria-pressed="true"]:not([data-toggle-root]) [data-icon="library"][data-lucide-size] {
     --icon: url("${svgDataUri('<svg id="material-symbols/library_books-fill"/>')}");
   }
 }

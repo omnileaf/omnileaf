@@ -138,6 +138,22 @@
   --icon: url("./framework7/bookmark_fill.svg");
 }
 
+[data-icon="bookmark-minus"] {
+  --icon: url("./lucide/bookmark-minus.svg");
+}
+
+:root[data-platform="ios"] [data-icon="bookmark-minus"] {
+  --icon: url("./lucide/light/bookmark-minus.svg");
+}
+
+[data-icon="bookmark-plus"] {
+  --icon: url("./lucide/bookmark-plus.svg");
+}
+
+:root[data-platform="ios"] [data-icon="bookmark-plus"] {
+  --icon: url("./lucide/light/bookmark-plus.svg");
+}
+
 [data-icon="bug"] {
   --icon: url("./lucide/bug.svg");
 }
@@ -234,6 +250,14 @@
   --icon: url("./framework7/checkmark_circle.svg");
 }
 
+[data-icon="circle-check-big"] {
+  --icon: url("./lucide/circle-check-big.svg");
+}
+
+:root[data-platform="ios"] [data-icon="circle-check-big"] {
+  --icon: url("./lucide/light/circle-check-big.svg");
+}
+
 [data-icon="clock"] {
   --icon: url("./lucide/clock.svg");
 }
@@ -280,6 +304,14 @@
 
 :root[data-platform="ios"] [data-icon="copy"] {
   --icon: url("./framework7/doc_on_doc.svg");
+}
+
+[data-icon="database-zap"] {
+  --icon: url("./lucide/database-zap.svg");
+}
+
+:root[data-platform="ios"] [data-icon="database-zap"] {
+  --icon: url("./lucide/light/database-zap.svg");
 }
 
 [data-icon="download"] {
@@ -366,6 +398,14 @@
   --icon: url("./framework7/folder_fill.svg");
 }
 
+[data-icon="folder-check"] {
+  --icon: url("./lucide/folder-check.svg");
+}
+
+:root[data-platform="ios"] [data-icon="folder-check"] {
+  --icon: url("./lucide/light/folder-check.svg");
+}
+
 [data-icon="folder-minus"] {
   --icon: url("./lucide/folder-minus.svg");
 }
@@ -398,12 +438,28 @@
   --icon: url("./lucide/light/folder-search.svg");
 }
 
+[data-icon="folder-x"] {
+  --icon: url("./lucide/folder-x.svg");
+}
+
+:root[data-platform="ios"] [data-icon="folder-x"] {
+  --icon: url("./lucide/light/folder-x.svg");
+}
+
 [data-icon="globe"] {
   --icon: url("./lucide/globe.svg");
 }
 
 :root[data-platform="ios"] [data-icon="globe"] {
   --icon: url("./framework7/globe.svg");
+}
+
+[data-icon="grid-3x3"] {
+  --icon: url("./lucide/grid-3x3.svg");
+}
+
+:root[data-platform="ios"] [data-icon="grid-3x3"] {
+  --icon: url("./lucide/light/grid-3x3.svg");
 }
 
 [data-icon="grip-vertical"] {
@@ -460,6 +516,14 @@
 
 :root[data-platform="ios"] [data-icon="image-off"] {
   --icon: url("./lucide/light/image-off.svg");
+}
+
+[data-icon="images"] {
+  --icon: url("./lucide/images.svg");
+}
+
+:root[data-platform="ios"] [data-icon="images"] {
+  --icon: url("./lucide/light/images.svg");
 }
 
 [data-icon="info"] {

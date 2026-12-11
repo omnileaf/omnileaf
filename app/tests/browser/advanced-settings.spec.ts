@@ -214,7 +214,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
         const row = crashTest(page, title);
         const box = await boxOf(row);
         const tile = await boxOf(row.locator("span[aria-hidden]").first());
-        const icons = row.locator("svg");
+        const icons = row.locator("svg, [data-icon]");
 
         expect(box.width).toBeCloseTo(list.width - 2, 0);
         expect(box.height).toBeGreaterThanOrEqual(look.rowMin);
@@ -260,9 +260,9 @@ for (const platform of ["android", "ios", "linux"] as const) {
       expect(await styleOf(crashTile, "background-color")).toBe(
         await tokenColour(page, "--color-danger-soft"),
       );
-      expect(await styleOf(crash.locator("svg").last(), "color")).toBe(
-        await tokenColour(page, "--color-danger"),
-      );
+      expect(
+        await styleOf(crash.locator("svg, [data-icon]").last(), "color"),
+      ).toBe(await tokenColour(page, "--color-danger"));
       expect(await styleOf(panicTile, "background-color")).toBe(
         await tokenColour(page, "--color-chip"),
       );

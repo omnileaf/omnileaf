@@ -28,7 +28,9 @@ async function roomAround(
   lastAction: Locator,
 ): Promise<readonly [number, number]> {
   const header = await boxOf(page.locator("main header").first());
-  const icon = await boxOf(page.locator("[data-slot=empty] svg").first());
+  const icon = await boxOf(
+    page.locator("[data-slot=empty] :is(svg, [data-icon])").first(),
+  );
   const action = await boxOf(lastAction);
   const navigation = await boxOf(
     page.getByRole("navigation", { name: "Main" }),

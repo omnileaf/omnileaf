@@ -82,6 +82,14 @@
     "lucide": "bookmark",
     "material": "bookmark-fill"
   },
+  "bookmark-minus": {
+    "lucide": "bookmark-minus",
+    "material": "bookmark_remove"
+  },
+  "bookmark-plus": {
+    "lucide": "bookmark-plus",
+    "material": "bookmark_add"
+  },
   "bug": {
     "framework7": "ant",
     "lucide": "bug",
@@ -143,6 +151,10 @@
     "lucide": "circle-check",
     "material": "check_circle"
   },
+  "circle-check-big": {
+    "lucide": "circle-check-big",
+    "material": "task_alt"
+  },
   "clock": {
     "framework7": "clock",
     "framework7Filled": "clock_fill",
@@ -169,6 +181,10 @@
     "framework7": "doc_on_doc",
     "lucide": "copy",
     "material": "content_copy"
+  },
+  "database-zap": {
+    "lucide": "database-zap",
+    "material": "database"
   },
   "download": {
     "framework7": "arrow_down_to_line",
@@ -220,6 +236,10 @@
     "material": "folder",
     "materialFilled": "folder-fill"
   },
+  "folder-check": {
+    "lucide": "folder-check",
+    "material": "folder_check"
+  },
   "folder-minus": {
     "framework7": "folder_badge_minus",
     "lucide": "folder-minus",
@@ -239,10 +259,18 @@
     "lucide": "folder-search",
     "material": "folder_eye"
   },
+  "folder-x": {
+    "lucide": "folder-x",
+    "material": "folder_off"
+  },
   "globe": {
     "framework7": "globe",
     "lucide": "globe",
     "material": "language"
+  },
+  "grid-3x3": {
+    "lucide": "grid-3x3",
+    "material": "grid_on"
   },
   "grip-vertical": {
     "framework7": "line_horizontal_3",
@@ -276,6 +304,10 @@
   "image-off": {
     "lucide": "image-off",
     "material": "hide_image"
+  },
+  "images": {
+    "lucide": "images",
+    "material": "photo_library"
   },
   "info": {
     "framework7": "info_circle",

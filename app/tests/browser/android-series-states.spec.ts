@@ -438,7 +438,7 @@ test.describe(
 
         const [icon, heading, note, button, bar, navigation] =
           await Promise.all([
-            boxOf(alert.locator("svg").first()),
+            boxOf(alert.locator("svg, [data-icon]").first()),
             boxOf(alert.getByRole("heading")),
             boxOf(alert.getByText("Nothing in your library has changed.")),
             boxOf(alert.getByRole("button", { name: "Try again" })),

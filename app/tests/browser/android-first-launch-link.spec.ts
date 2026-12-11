@@ -127,7 +127,7 @@ test.describe(
       const hero = page
         .getByRole("heading", { level: 1, name: LINK_HEADING })
         .locator("xpath=preceding-sibling::*[1]");
-      const icon = hero.locator("svg");
+      const icon = hero.locator("svg, [data-icon]");
 
       const box = await icon.boundingBox();
 
@@ -307,7 +307,7 @@ test.describe(
       const row = folderRow(page, COMICS.name);
       const indicator = row.locator("[data-slot=spinner]");
 
-      await expect(indicator).toHaveAttribute("width", String(SPINNER_SIZE));
+      await expect(indicator).toHaveCSS("width", `${String(SPINNER_SIZE)}px`);
       await expect(row.getByText(COMICS.location)).toBeVisible();
       await expect(row.getByRole("button", { name: /Remove/ })).toHaveCount(0);
     });

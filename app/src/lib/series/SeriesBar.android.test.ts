@@ -103,7 +103,7 @@ test("opens an Android phone's series menu 4px under More, with muted 20px icons
   const menu = page.getByRole("menu").element();
   const chip = more.element().getBoundingClientRect();
   const box = menu.getBoundingClientRect();
-  const icon = menu.querySelector("svg");
+  const icon = menu.querySelector("svg, [data-icon]");
   if (icon === null) {
     throw new Error("the menu draws no icon");
   }

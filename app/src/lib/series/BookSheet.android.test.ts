@@ -225,13 +225,13 @@ test("heads an Android phone's book sheet as Material's, with the book's page of
 test("draws an Android phone's book sheet rows with 20px muted icons and an inset rule", async () => {
   await openSheet(STARTED);
   const row = page.getByRole("button", { name: "Mark unread" }).element();
-  const icon = row.querySelector("svg");
+  const icon = row.querySelector("svg, [data-icon]");
   const label = row.querySelector("[data-slot=item-title]");
   const rule = page.getByRole("dialog").element().querySelector("hr");
 
   expect([
     boxOf(icon).width,
-    getComputedStyle(row.querySelector("svg") ?? row).color,
+    getComputedStyle(row.querySelector("svg, [data-icon]") ?? row).color,
   ]).toEqual([BOARD_SHEET.icon, BOARD_SHEET.muted]);
   expect(boxOf(label).left).toBe(BOARD_SHEET.labelStart);
   expect(boxOf(rule).left).toBe(BOARD_SHEET.ruleInset);

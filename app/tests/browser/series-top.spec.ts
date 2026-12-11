@@ -440,7 +440,9 @@ test.describe(
       await openSeries(page);
 
       await expect(
-        continueCard(page).locator("[data-continue-cover] svg"),
+        continueCard(page).locator(
+          "[data-continue-cover] :is(svg, [data-icon])",
+        ),
       ).toBeVisible();
     });
 

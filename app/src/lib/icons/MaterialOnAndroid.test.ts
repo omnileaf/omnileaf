@@ -11,6 +11,8 @@ import * as LucideOriginals from "@lucide/svelte/icons";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { drawnAs } from "../../../tests/components/icon-artwork.ts";
+
 import { ANDROID_GLYPHS } from "./lucide-on-android.ts";
 
 interface LucideLook {
@@ -259,4 +261,45 @@ test("keeps a caller's aria-hidden beside a label on an Android phone", async ()
 
   expect(icon.getAttribute("aria-hidden")).toBe("true");
   expect(icon.getAttribute("aria-label")).toBe("Bin");
+});
+
+async function maskInPressed(
+  attributes: Record<string, string>,
+): Promise<string> {
+  const button = document.createElement("button");
+  for (const [name, value] of Object.entries(attributes)) {
+    button.setAttribute(name, value);
+  }
+  document.body.append(button);
+  await render(glyph("Bookmark"), { target: button });
+  const mask = getComputedStyle(androidGlyphIn(button)).maskImage;
+  button.remove();
+  return mask;
+}
+
+test("fills an Android phone's glyph in a pressed button, as the designs do", async () => {
+  followCorePlatform("android");
+
+  expect(await maskInPressed({ "aria-pressed": "true" })).toContain(
+    drawnAs("material-symbols/bookmark-fill.svg"),
+  );
+});
+
+test("leaves an Android phone's glyph in a pressed chip unfilled", async () => {
+  followCorePlatform("android");
+
+  expect(
+    await maskInPressed({ "aria-pressed": "true", "data-toggle-root": "" }),
+  ).toContain(drawnAs("material-symbols/bookmark.svg"));
+});
+
+test("fills an Android phone's glyph the caller fills", async () => {
+  followCorePlatform("android");
+  const { container } = await render(glyph("Bookmark"), {
+    fill: "currentColor",
+  });
+
+  expect(getComputedStyle(androidGlyphIn(container)).maskImage).toContain(
+    drawnAs("material-symbols/bookmark-fill.svg"),
+  );
 });

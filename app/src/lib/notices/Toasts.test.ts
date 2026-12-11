@@ -144,8 +144,8 @@ function cardOf(toast: Locator): Element {
   return card;
 }
 
-function iconOf(toast: Locator): SVGSVGElement {
-  const icon = toast.element().querySelector("svg");
+function iconOf(toast: Locator): Element {
+  const icon = toast.element().querySelector("svg, [data-icon]");
   if (icon === null) {
     throw new Error("the toast has no icon");
   }

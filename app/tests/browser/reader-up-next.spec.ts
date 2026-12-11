@@ -647,7 +647,7 @@ test.describe("up next as the phone draws it", { tag: "@native" }, () => {
     await turnPastTheEnd(page);
 
     await expect(
-      upNextCard(page).locator("[data-up-next-cover] svg"),
+      upNextCard(page).locator("[data-up-next-cover] :is(svg, [data-icon])"),
     ).toBeVisible();
   });
 
