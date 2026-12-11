@@ -110,6 +110,8 @@ const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
 
 export const ANDROID_SEARCH_LOOK: SearchLook = {
   ...NATIVE_SEARCH_LOOK,
+  title:
+    "line-clamp-2 text-native-row-title/native-row-title font-native-row-title tracking-native-row-title",
   mark: ANDROID_MARK,
   heading: `pbs-lg pbe-sm ${ANDROID_SUBHEADING}`,
   section: "flex flex-col pbe-md",
