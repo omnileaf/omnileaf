@@ -160,8 +160,8 @@ test("answers Series 04's details from its file, with two people, an added tag a
   });
   expect(details.people).toEqual({
     fromFile: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
     edited: null,
   });

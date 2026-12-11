@@ -12,7 +12,7 @@ mod support;
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, DetailEdits, DetailField, DetailSubmission,
+    AdultContent, AdultTreatment, CreditRole, DetailEdits, DetailField, DetailSubmission,
     Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries,
     LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson, SortDirection,
 };
@@ -28,11 +28,20 @@ const WRITTEN_AND_TAGGED: &str = "<ComicInfo>
 const PLAIN: &str = "<ComicInfo><Tags>trains</Tags></ComicInfo>";
 const RATED_18: &str = "<ComicInfo><Tags>trains</Tags><AgeRating>R18+</AgeRating></ComicInfo>";
 const SERIES_03: &str = "Sample Series 03";
+const EVERY_CREDIT: &str = "<ComicInfo>
+    <Writer>Sample Writer, Sample Inker</Writer>
+    <Penciller>Sample Penciller</Penciller>
+    <Inker>Sample Inker</Inker>
+    <Colorist>Sample Colourist</Colorist>
+    <Letterer>Sample Letterer</Letterer>
+    <CoverArtist>Sample Cover Artist</CoverArtist>
+    <Editor>Sample Editor</Editor>
+</ComicInfo>";
 
 struct Scanned {
     library: Library,
     comics: ScratchFolder,
-    _home: ScratchFolder,
+    home: ScratchFolder,
 }
 
 impl Scanned {
@@ -53,7 +62,7 @@ impl Scanned {
         Self {
             library,
             comics,
-            _home: home,
+            home,
         }
     }
 
@@ -111,10 +120,10 @@ fn nothing_edited() -> DetailEdits {
     }
 }
 
-fn person(name: &str, role: Option<CreatorRole>) -> SeriesPerson {
+fn person(name: &str, roles: &[CreditRole]) -> SeriesPerson {
     SeriesPerson {
         name: name.to_owned(),
-        role,
+        roles: roles.to_vec(),
     }
 }
 
@@ -128,7 +137,7 @@ async fn shows_each_edit_beside_the_files_value_and_falls_back_to_it_once_cleare
     let series = scanned.series_named(SERIES_01).await;
     let edits = DetailEdits {
         title: Some("Edited Title".to_owned()),
-        people: Some(vec![person("Edited Artist", Some(CreatorRole::Art))]),
+        people: Some(vec![person("Edited Artist", &[CreditRole::Penciller])]),
         tags: Some(vec!["lanterns".to_owned()]),
         summary: Some("An edited summary.".to_owned()),
         is_marked_adult: true,
@@ -151,11 +160,11 @@ async fn shows_each_edit_beside_the_files_value_and_falls_back_to_it_once_cleare
     assert_eq!(edited.title.edited.as_deref(), Some("Edited Title"));
     assert_eq!(
         edited.people.edited,
-        Some(vec![person("Edited Artist", Some(CreatorRole::Art))])
+        Some(vec![person("Edited Artist", &[CreditRole::Penciller])])
     );
     assert_eq!(
         edited.people.from_file,
-        [person("File Writer", Some(CreatorRole::Story))]
+        [person("File Writer", &[CreditRole::Writer])]
     );
     assert_eq!(edited.tags.edited, Some(vec!["lanterns".to_owned()]));
     assert_eq!(edited.tags.from_file, ["storms"]);
@@ -184,7 +193,7 @@ async fn shows_the_series_page_the_edited_people_tags_and_summary() {
         .edit_series_details(
             series,
             DetailEdits {
-                people: Some(vec![person("Edited Artist", Some(CreatorRole::Art))]),
+                people: Some(vec![person("Edited Artist", &[CreditRole::Penciller])]),
                 tags: Some(vec!["lanterns".to_owned()]),
                 summary: Some("An edited summary.".to_owned()),
                 ..nothing_edited()
@@ -198,9 +207,9 @@ async fn shows_the_series_page_the_edited_people_tags_and_summary() {
         overview
             .creators
             .iter()
-            .map(|creator| (creator.name.as_str(), creator.role))
+            .map(|creator| (creator.name.as_str(), creator.roles.as_slice()))
             .collect::<Vec<_>>(),
-        [("Edited Artist", Some(CreatorRole::Art))]
+        [("Edited Artist", [CreditRole::Penciller].as_slice())]
     );
     assert_eq!(overview.tags, ["lanterns"]);
     assert_eq!(overview.summary.as_deref(), Some("An edited summary."));
@@ -230,7 +239,7 @@ async fn reports_sources_for_the_displayed_title_year_and_creators_in_one_overvi
             series,
             DetailEdits {
                 title: Some(overview.title.clone()),
-                people: Some(vec![person("File Writer", Some(CreatorRole::Story))]),
+                people: Some(vec![person("File Writer", &[CreditRole::Writer])]),
                 ..nothing_edited()
             },
         )
@@ -289,7 +298,7 @@ async fn filters_and_searches_by_the_edited_tags_and_groups_by_the_edited_writer
         .edit_series_details(
             series,
             DetailEdits {
-                people: Some(vec![person("Edited Writer", Some(CreatorRole::Story))]),
+                people: Some(vec![person("Edited Writer", &[CreditRole::Writer])]),
                 tags: Some(vec!["lanterns".to_owned()]),
                 ..nothing_edited()
             },
@@ -799,5 +808,58 @@ async fn refuses_submissions_for_another_series_or_an_evicted_editor() {
             .title
             .edited
             .is_none()
+    );
+}
+
+#[tokio::test]
+async fn keeps_every_other_persons_roles_when_one_person_is_removed() {
+    let scanned = Scanned::with("detail-edits-roles", &[(SERIES_01, EVERY_CREDIT)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+    let from_file = scanned
+        .library
+        .series_details(series)
+        .await
+        .unwrap()
+        .people
+        .from_file;
+
+    scanned
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                people: Some(
+                    from_file
+                        .into_iter()
+                        .filter(|person| person.name != "Sample Penciller")
+                        .collect(),
+                ),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+
+    let stored: Vec<(String, String)> =
+        rusqlite::Connection::open(scanned.home.path().join("library.sqlite"))
+            .unwrap()
+            .prepare("SELECT name, role FROM series_edit_person ORDER BY name, role")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+    assert_eq!(
+        stored,
+        [
+            ("Sample Colourist", "colourist"),
+            ("Sample Cover Artist", "cover_artist"),
+            ("Sample Editor", "editor"),
+            ("Sample Inker", "inker"),
+            ("Sample Inker", "writer"),
+            ("Sample Letterer", "letterer"),
+            ("Sample Writer", "writer"),
+        ]
+        .map(|(name, role)| (name.to_owned(), role.to_owned()))
     );
 }

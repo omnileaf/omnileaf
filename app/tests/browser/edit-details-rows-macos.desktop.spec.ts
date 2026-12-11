@@ -21,10 +21,10 @@ const EDITED_DETAILS = {
     edited: "The Harbour Gate",
   },
   people: {
-    fromFile: [{ name: "Author A", role: "story" }],
+    fromFile: [{ name: "Author A", roles: ["writer"] }],
     edited: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
   },
   tags: { fromFile: ["Seinen", "Sea"], edited: ["Seinen", "Sea", "Slice"] },

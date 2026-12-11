@@ -13,7 +13,7 @@ mod support;
 use books::write_book_with;
 use omnileaf_db::{Config, Database, store::Store};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, CreatorRole, CreatorSeries, DetailEdits, Inclusion, LabelChanges,
+    AdultContent, AdultTreatment, CreatorSeries, CreditRole, DetailEdits, Inclusion, LabelChanges,
     Library, LibraryError, LibraryFilter, LibraryListing, LibrarySeries, RelatedReason,
     SeriesBookListing, SeriesCreator, SeriesFormat, SeriesId, SeriesPerson,
 };
@@ -794,18 +794,18 @@ async fn offers_the_languages_and_tags_the_library_holds_to_filter_by() {
     );
 }
 
-fn creator(name: &str, role: Option<CreatorRole>, series_count: u32) -> SeriesCreator {
+fn creator(name: &str, roles: &[CreditRole], series_count: u32) -> SeriesCreator {
     SeriesCreator {
         name: name.to_owned(),
-        role,
+        roles: roles.to_vec(),
         series_count,
     }
 }
 
-fn person(name: &str, role: Option<CreatorRole>) -> SeriesPerson {
+fn person(name: &str, roles: &[CreditRole]) -> SeriesPerson {
     SeriesPerson {
         name: name.to_owned(),
-        role,
+        roles: roles.to_vec(),
     }
 }
 
@@ -835,9 +835,13 @@ async fn sums_up_a_series_with_the_format_summary_creators_and_tags_its_books_gi
     assert_eq!(
         overview.creators,
         [
-            creator("Sample Artist", Some(CreatorRole::Art), 1),
-            creator("Sample Author", Some(CreatorRole::StoryAndArt), 2),
-            creator("Sample Letterer", None, 1),
+            creator("Sample Artist", &[CreditRole::Penciller], 1),
+            creator(
+                "Sample Author",
+                &[CreditRole::Penciller, CreditRole::Writer],
+                2
+            ),
+            creator("Sample Letterer", &[CreditRole::Letterer], 1),
         ]
     );
     assert_eq!(overview.tags, ["harbour", "Mystery"]);
@@ -867,9 +871,12 @@ async fn gives_the_details_a_series_files_name_with_nothing_edited() {
     assert_eq!(
         details.people.from_file,
         [
-            person("Sample Artist", Some(CreatorRole::Art)),
-            person("Sample Author", Some(CreatorRole::StoryAndArt)),
-            person("Sample Letterer", None),
+            person("Sample Artist", &[CreditRole::Penciller]),
+            person(
+                "Sample Author",
+                &[CreditRole::Penciller, CreditRole::Writer]
+            ),
+            person("Sample Letterer", &[CreditRole::Letterer]),
         ]
     );
 }
@@ -885,15 +892,18 @@ async fn lists_the_series_a_creator_is_named_in_with_what_they_did_on_each() {
         .await
         .unwrap();
 
-    let roles: Vec<(&str, Option<CreatorRole>)> = found
+    let roles: Vec<(&str, &[CreditRole])> = found
         .iter()
-        .map(|series: &CreatorSeries| (series.title.as_str(), series.role))
+        .map(|series: &CreatorSeries| (series.title.as_str(), series.roles.as_slice()))
         .collect();
     assert_eq!(
         roles,
         [
-            (SERIES_01, Some(CreatorRole::StoryAndArt)),
-            (SERIES_02, Some(CreatorRole::Story))
+            (
+                SERIES_01,
+                [CreditRole::Penciller, CreditRole::Writer].as_slice()
+            ),
+            (SERIES_02, [CreditRole::Writer].as_slice())
         ]
     );
     assert_eq!(

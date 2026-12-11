@@ -194,7 +194,7 @@ function longNamedCreatorOn(platform: Platform): FakeBackend {
         id,
         title,
         cover: null,
-        role: "storyAndArt",
+        roles: ["writer", "penciller"],
       })),
   };
 }

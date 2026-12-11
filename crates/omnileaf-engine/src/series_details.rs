@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
 use crate::{
-    CreatorRole, Library, LibraryError, LibraryUndoId, SeriesId, ValueSource,
-    ipc_brand::branded_number,
+    CreditRole, Library, LibraryError, LibraryUndoId, SeriesId, ValueSource,
+    ipc_brand::branded_number, series_overview::credit_roles,
 };
 
 /// A series' details as its files give them, each with the edit kept over it, which is never written into the files.
@@ -74,7 +74,7 @@ pub struct EditedSummary {
 #[serde(rename_all = "camelCase")]
 pub struct SeriesPerson {
     pub name: String,
-    pub role: Option<CreatorRole>,
+    pub roles: Vec<CreditRole>,
 }
 
 /// The details to keep over a series' files; an absent field goes back to the file's.
@@ -190,7 +190,7 @@ impl DetailEdits {
                 people
                     .into_iter()
                     .map(|person| EditedPerson {
-                        roles: roles_of(person.role),
+                        roles: person.roles.into_iter().map(PersonRole::from).collect(),
                         name: person.name,
                     })
                     .collect()
@@ -201,19 +201,10 @@ impl DetailEdits {
     }
 }
 
-fn roles_of(role: Option<CreatorRole>) -> Vec<PersonRole> {
-    match role {
-        Some(CreatorRole::Story) => vec![PersonRole::Writer],
-        Some(CreatorRole::Art) => vec![PersonRole::Penciller],
-        Some(CreatorRole::StoryAndArt) => vec![PersonRole::Writer, PersonRole::Penciller],
-        None => Vec::new(),
-    }
-}
-
 impl From<StoredPerson> for SeriesPerson {
     fn from(person: StoredPerson) -> Self {
         Self {
-            role: CreatorRole::of(&person.roles),
+            roles: credit_roles(&person.roles),
             name: person.name,
         }
     }
@@ -222,7 +213,7 @@ impl From<StoredPerson> for SeriesPerson {
 impl From<EditedPerson> for SeriesPerson {
     fn from(person: EditedPerson) -> Self {
         Self {
-            role: CreatorRole::of(&person.roles),
+            roles: credit_roles(&person.roles),
             name: person.name,
         }
     }

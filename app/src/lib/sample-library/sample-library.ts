@@ -1,5 +1,5 @@
 import type {
-  CreatorRole,
+  CreditRole,
   ReadingDirection,
   RelatedReason,
 } from "#lib/ipc/bindings.ts";
@@ -29,7 +29,7 @@ export interface SampleBook {
 
 export interface SampleCreator {
   readonly name: string;
-  readonly role: CreatorRole | null;
+  readonly roles: CreditRole[];
 }
 
 export interface SampleSeries {
@@ -253,10 +253,10 @@ function numbered(number: number): string {
 export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
   return [
     series(1, numbered(1), 1, volumes(12, 9), {
-      creators: [{ name: AUTHOR_A, role: "storyAndArt" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer", "penciller"] }],
     }),
     series(4, numbered(4), 2, sample04Books(sixthVolume), {
-      creators: [{ name: AUTHOR_A, role: "storyAndArt" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer", "penciller"] }],
       summary:
         "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
       tags: ["Slice of life", "Seinen", "Sea", "Letters"],
@@ -279,10 +279,10 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
       {
         format: "Light novel",
         creators: [
-          { name: AUTHOR_A, role: "story" },
-          { name: "Author B", role: "story" },
-          { name: "Author C", role: "art" },
-          { name: "Author D", role: "art" },
+          { name: AUTHOR_A, roles: ["writer"] },
+          { name: "Author B", roles: ["writer"] },
+          { name: "Author C", roles: ["penciller"] },
+          { name: "Author D", roles: ["penciller"] },
         ],
         summary:
           "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
@@ -294,7 +294,7 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
     }),
     series(5, numbered(5), 1, volumes(1, 1)),
     series(6, numbered(6), 3, volumes(9, 7), {
-      creators: [{ name: AUTHOR_A, role: "story" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer"] }],
       tags: ["Slice of life"],
     }),
     series(8, numbered(8), 2, volumes(4, 0)),
@@ -303,7 +303,7 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
     series(11, numbered(11), 1, longSeriesBooks()),
     series(12, numbered(12), 3, volumes(30, 0)),
     series(7, numbered(7), 4, volumes(5, 3), {
-      creators: [{ name: AUTHOR_A, role: "story" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer"] }],
     }),
     series(13, numbered(13), 5, volumes(7, 2)),
     series(14, numbered(14), 1, volumes(3, 0)),

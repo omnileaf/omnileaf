@@ -272,10 +272,10 @@ const longTitle: ShelfRewrite = (shelf) => {
     {
       format: "Light novel",
       creators: [
-        { name: AUTHOR_A, role: "story" },
-        { name: "Author B", role: "story" },
-        { name: "Author C", role: "art" },
-        { name: "Author D", role: "art" },
+        { name: AUTHOR_A, roles: ["writer"] },
+        { name: "Author B", roles: ["writer"] },
+        { name: "Author C", roles: ["penciller"] },
+        { name: "Author D", roles: ["penciller"] },
       ],
       summary:
         "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
@@ -306,12 +306,15 @@ const longTitle: ShelfRewrite = (shelf) => {
         return [
           {
             ...found,
-            creators: [{ name: "Author B", role: "story" as const }],
+            creators: [{ name: "Author B", roles: ["writer" as const] }],
           },
         ];
       case 10:
         return [
-          { ...found, creators: [{ name: "Author D", role: "art" as const }] },
+          {
+            ...found,
+            creators: [{ name: "Author D", roles: ["penciller" as const] }],
+          },
         ];
       case 7:
         return [seven === undefined ? found : withoutAuthorA(seven)];
@@ -453,12 +456,12 @@ function hundredAndTwentyEight(): SampleContent {
 
 const CREATORS_BY_GROUP: ReadonlyMap<number, readonly SampleCreator[]> =
   new Map([
-    [1, [{ name: AUTHOR_A, role: "storyAndArt" }]],
-    [2, [{ name: "Author B", role: "story" }]],
-    [4, [{ name: AUTHOR_A, role: "storyAndArt" }]],
-    [5, [{ name: "Author B", role: "story" }]],
+    [1, [{ name: AUTHOR_A, roles: ["writer", "penciller"] }]],
+    [2, [{ name: "Author B", roles: ["writer"] }]],
+    [4, [{ name: AUTHOR_A, roles: ["writer", "penciller"] }]],
+    [5, [{ name: "Author B", roles: ["writer"] }]],
     [6, []],
-    [7, [{ name: AUTHOR_A, role: "story" }]],
+    [7, [{ name: AUTHOR_A, roles: ["writer"] }]],
   ]);
 
 const WEBTOON_CHAPTERS = 142;
@@ -558,18 +561,18 @@ const longTitleInLibrary: ShelfRewrite = (shelf, sixthVolume) => {
 const FILE_SUMMARY =
   "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.";
 const FILE_PEOPLE: readonly SampleCreator[] = [
-  { name: AUTHOR_A, role: "story" },
-  { name: "Author C", role: "art" },
-  { name: "Author D", role: null },
-  { name: "Author E", role: null },
-  { name: "Author F", role: null },
-  { name: "Author G", role: null },
-  { name: "Author H", role: "story" },
-  { name: "Author J", role: null },
-  { name: "Author K", role: "art" },
-  { name: "Author L", role: null },
-  { name: "Author M", role: "story" },
-  { name: "Author N", role: null },
+  { name: AUTHOR_A, roles: ["writer"] },
+  { name: "Author C", roles: ["penciller"] },
+  { name: "Author D", roles: [] },
+  { name: "Author E", roles: ["letterer"] },
+  { name: "Author F", roles: [] },
+  { name: "Author G", roles: [] },
+  { name: "Author H", roles: ["writer"] },
+  { name: "Author J", roles: ["editor"] },
+  { name: "Author K", roles: ["inker", "colourist"] },
+  { name: "Author L", roles: [] },
+  { name: "Author M", roles: ["writer"] },
+  { name: "Author N", roles: [] },
 ];
 
 const NEAR_WHITE_ART: SampleArt = 6;
@@ -645,7 +648,7 @@ const harbourShelf: ShelfRewrite = (shelf) => {
         case 1:
           return {
             ...one,
-            creators: [{ name: AUTHOR_HARBOE, role: "story" as const }],
+            creators: [{ name: AUTHOR_HARBOE, roles: ["writer" as const] }],
             tags: ["Sea"],
             books: volumes(BOOKS_OF_SERIES_01, 9),
           };
@@ -767,7 +770,7 @@ export const DESIGN_VARIANTS = {
       ...one,
       related: [],
       tags: [UNSHARED_TAG],
-      creators: [{ name: UNSHARED_WRITER, role: "storyAndArt" }],
+      creators: [{ name: UNSHARED_WRITER, roles: ["writer", "penciller"] }],
     })),
   ),
   "designs-volume-gaps": derived(

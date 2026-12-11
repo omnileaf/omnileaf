@@ -100,7 +100,7 @@ test("draws an Android phone's series hero as a cover with the title beside it",
 test("tracks an Android phone's credit and count lines 0.25px, as body medium", async () => {
   await heroOn("android", undefined, {
     ...OVERVIEW,
-    creators: [{ name: "Author A", role: "story", seriesCount: 1 }],
+    creators: [{ name: "Author A", roles: ["writer"], seriesCount: 1 }],
   });
   const lines = [/^Story: Author A/, /^Manga · /].map(
     (words) => getComputedStyle(page.getByText(words).element()).letterSpacing,
@@ -381,9 +381,9 @@ test("starts an Android phone's show all creators at the order line", async () =
   await heroOn("android", SOURCED, {
     ...OVERVIEW,
     creators: [
-      { name: "Author A", role: "story", seriesCount: 1 },
-      { name: "Author B", role: "story", seriesCount: 1 },
-      { name: "Author C", role: "art", seriesCount: 1 },
+      { name: "Author A", roles: ["writer"], seriesCount: 1 },
+      { name: "Author B", roles: ["writer"], seriesCount: 1 },
+      { name: "Author C", roles: ["penciller"], seriesCount: 1 },
     ],
   });
 

@@ -183,8 +183,8 @@ pub enum RelatedReason {
 #[serde(rename_all = "camelCase")]
 pub struct SeriesCreator {
     pub name: String,
-    /// Absent when the books' details name the creator without saying what they did.
-    pub role: Option<CreatorRole>,
+    /// Empty when the books' details name the creator without saying what they did.
+    pub roles: Vec<CreditRole>,
     /// How many series in the library name this creator, this one included.
     pub series_count: u32,
 }
@@ -195,15 +195,19 @@ pub struct CreatorSeries {
     pub id: SeriesId,
     pub title: String,
     pub cover: Option<CoverPath>,
-    pub role: Option<CreatorRole>,
+    pub roles: Vec<CreditRole>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub enum CreatorRole {
-    Story,
-    Art,
-    StoryAndArt,
+pub enum CreditRole {
+    Writer,
+    Penciller,
+    Inker,
+    Colourist,
+    Letterer,
+    CoverArtist,
+    Editor,
 }
 
 impl SeriesOverview {
@@ -219,7 +223,7 @@ impl SeriesOverview {
                 .people
                 .into_iter()
                 .map(|person| SeriesCreator {
-                    role: CreatorRole::of(&person.roles),
+                    roles: credit_roles(&person.roles),
                     name: person.name,
                     series_count: person.series_count,
                 })
@@ -357,31 +361,40 @@ impl From<PersonSeries> for CreatorSeries {
             id: SeriesId(series.id),
             title: series.title,
             cover: series.cover.map(CoverPath),
-            role: CreatorRole::of(&series.roles),
+            roles: credit_roles(&series.roles),
         }
     }
 }
 
-impl CreatorRole {
-    pub(crate) fn of(roles: &[PersonRole]) -> Option<Self> {
-        let tells_the_story = roles.contains(&PersonRole::Writer);
-        let draws = roles.iter().copied().any(draws);
-        match (tells_the_story, draws) {
-            (true, true) => Some(Self::StoryAndArt),
-            (true, false) => Some(Self::Story),
-            (false, true) => Some(Self::Art),
-            (false, false) => None,
+pub(crate) fn credit_roles(roles: &[PersonRole]) -> Vec<CreditRole> {
+    roles.iter().copied().map(CreditRole::from).collect()
+}
+
+impl From<PersonRole> for CreditRole {
+    fn from(role: PersonRole) -> Self {
+        match role {
+            PersonRole::Writer => Self::Writer,
+            PersonRole::Penciller => Self::Penciller,
+            PersonRole::Inker => Self::Inker,
+            PersonRole::Colourist => Self::Colourist,
+            PersonRole::Letterer => Self::Letterer,
+            PersonRole::CoverArtist => Self::CoverArtist,
+            PersonRole::Editor => Self::Editor,
         }
     }
 }
 
-const fn draws(role: PersonRole) -> bool {
-    match role {
-        PersonRole::Penciller
-        | PersonRole::Inker
-        | PersonRole::Colourist
-        | PersonRole::CoverArtist => true,
-        PersonRole::Writer | PersonRole::Letterer | PersonRole::Editor => false,
+impl From<CreditRole> for PersonRole {
+    fn from(role: CreditRole) -> Self {
+        match role {
+            CreditRole::Writer => Self::Writer,
+            CreditRole::Penciller => Self::Penciller,
+            CreditRole::Inker => Self::Inker,
+            CreditRole::Colourist => Self::Colourist,
+            CreditRole::Letterer => Self::Letterer,
+            CreditRole::CoverArtist => Self::CoverArtist,
+            CreditRole::Editor => Self::Editor,
+        }
     }
 }
 

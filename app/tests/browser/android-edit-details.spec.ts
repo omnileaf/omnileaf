@@ -32,8 +32,8 @@ const EDITED = {
   title: { ...DETAILS.title, edited: "The Harbour Gate" },
   people: {
     fromFile: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
     edited: null,
   },
@@ -445,7 +445,7 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       people: {
         fromFile: Array.from({ length: 12 }, (_, index) => ({
           name: `Author ${String(index + 1)}`,
-          role: "story",
+          roles: ["writer"],
         })),
         edited: null,
       },

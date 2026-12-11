@@ -4,10 +4,26 @@ import type { SeriesCreator } from "#lib/ipc/bindings.ts";
 
 import { creditsOf, creatorsByRole } from "./credits.ts";
 
-const A: SeriesCreator = { name: "Author A", role: "story", seriesCount: 1 };
-const B: SeriesCreator = { name: "Author B", role: "story", seriesCount: 1 };
-const C: SeriesCreator = { name: "Author C", role: "art", seriesCount: 1 };
-const D: SeriesCreator = { name: "Author D", role: "art", seriesCount: 1 };
+const A: SeriesCreator = {
+  name: "Author A",
+  roles: ["writer"],
+  seriesCount: 1,
+};
+const B: SeriesCreator = {
+  name: "Author B",
+  roles: ["writer"],
+  seriesCount: 1,
+};
+const C: SeriesCreator = {
+  name: "Author C",
+  roles: ["penciller"],
+  seriesCount: 1,
+};
+const D: SeriesCreator = {
+  name: "Author D",
+  roles: ["penciller"],
+  seriesCount: 1,
+};
 
 describe("creditsOf", () => {
   it("credits no one when the books name no creator", () => {
@@ -15,7 +31,7 @@ describe("creditsOf", () => {
   });
 
   it("credits one creator of story and art by name", () => {
-    const creator = { ...A, role: "storyAndArt" } as const;
+    const creator: SeriesCreator = { ...A, roles: ["writer", "penciller"] };
     expect(creditsOf([creator])).toEqual({
       kind: "by",
       creators: [creator],
@@ -35,7 +51,7 @@ describe("creditsOf", () => {
   });
 
   it("credits the first two by name when the books give no roles", () => {
-    const unroled = [A, B, C, D].map((creator) => ({ ...creator, role: null }));
+    const unroled = [A, B, C, D].map((creator) => ({ ...creator, roles: [] }));
 
     expect(creditsOf(unroled)).toEqual({
       kind: "by",
@@ -54,7 +70,7 @@ describe("creatorsByRole", () => {
   });
 
   it("lists creators without a role together", () => {
-    const creator = { ...A, role: null };
+    const creator = { ...A, roles: [] };
     expect(creatorsByRole([creator])).toEqual([
       { role: null, creators: [creator] },
     ]);

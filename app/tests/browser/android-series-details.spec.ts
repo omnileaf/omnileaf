@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { CreditRole } from "../../src/lib/ipc/bindings.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import {
   expect,
@@ -15,10 +16,11 @@ const EDIT = `${SERIES}/edit`;
 const AUTHOR = "Gale Rowan";
 const YEAR = 2019;
 const UNREAD = { state: "notStarted" } as const;
-const CREATOR = { name: AUTHOR, role: "storyAndArt", seriesCount: 2 } as const;
+const ROLES: CreditRole[] = ["writer", "penciller"];
+const CREATOR = { name: AUTHOR, roles: ROLES, seriesCount: 2 };
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
-  people: { fromFile: [{ name: AUTHOR, role: "storyAndArt" }], edited: null },
+  people: { fromFile: [{ name: AUTHOR, roles: ROLES }], edited: null },
   tags: { fromFile: [], edited: null },
   summary: { fromFile: null, edited: null },
   year: { fromFile: YEAR, source: "folderName" },
@@ -44,7 +46,12 @@ const withDetails = {
     tags: { fromFile: [], edited: null },
   }),
   creatorSeries: () => [
-    { id: SERIES_ID, title: SERIES_TITLE, cover: null, role: CREATOR.role },
+    {
+      id: SERIES_ID,
+      title: SERIES_TITLE,
+      cover: null,
+      roles: [...CREATOR.roles],
+    },
   ],
 };
 
@@ -352,7 +359,7 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
           title: { fromFile: "An older title", source: "files", edited: null },
           year: { fromFile: 1981, source: "files" },
           people: {
-            fromFile: [{ name: "An older writer", role: "art" }],
+            fromFile: [{ name: "An older writer", roles: ["penciller"] }],
             edited: null,
           },
         }),
@@ -492,8 +499,8 @@ test.describe(
             },
             year: { fromFile: 1981, source: "fileName" },
             people: {
-              fromFile: [{ name: "Other Writer", role: "story" }],
-              edited: [{ name: "Other Writer", role: "art" }],
+              fromFile: [{ name: "Other Writer", roles: ["writer"] }],
+              edited: [{ name: "Other Writer", roles: ["penciller"] }],
             },
           };
         },

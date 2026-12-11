@@ -14,7 +14,7 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
-  people: { fromFile: [{ name: "Author A", role: "story" }], edited: null },
+  people: { fromFile: [{ name: "Author A", roles: ["writer"] }], edited: null },
   tags: { fromFile: ["Seinen", "Sea"], edited: null },
   summary: { fromFile: "A lighthouse keeper’s apprentice.", edited: null },
   year: null,

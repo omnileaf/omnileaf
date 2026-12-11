@@ -7,6 +7,8 @@ import type {
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+import { sameRoles } from "./creator-role.ts";
+
 export interface SourceLine {
   readonly words: string;
   readonly icon: IconName;
@@ -43,8 +45,10 @@ export function legacyDetailSources(
   const peopleSource = details.people.edited === null ? "files" : "edited";
   const samePeople =
     people.length === overview.creators.length &&
-    overview.creators.every(({ name, role }) =>
-      people.some((person) => person.name === name && person.role === role),
+    overview.creators.every(({ name, roles }) =>
+      people.some(
+        (person) => person.name === name && sameRoles(person.roles, roles),
+      ),
     );
 
   return {

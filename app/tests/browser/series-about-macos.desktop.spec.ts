@@ -14,7 +14,7 @@ type Box = Awaited<ReturnType<typeof boxOf>>;
 const WINDOW = { width: 1280, height: 800 };
 const shelf = new FakeShelf(
   Array.from({ length: 8 }, () => ({ state: "notStarted" }) as const),
-  { creators: [{ name: "Author A", role: "story", seriesCount: 1 }] },
+  { creators: [{ name: "Author A", roles: ["writer"], seriesCount: 1 }] },
 );
 
 const MACOS = {
