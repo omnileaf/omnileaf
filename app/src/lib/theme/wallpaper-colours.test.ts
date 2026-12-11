@@ -84,6 +84,7 @@ const WALLPAPER_KEYS = [
 const MARKS: readonly Pair[] = [
   ["button-outline-edge", "card"],
   ["switch-off-border", "card"],
+  ["secondary", "--color-dialog"],
 ];
 
 async function showWallpaper(

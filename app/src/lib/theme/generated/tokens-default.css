@@ -40,6 +40,7 @@
   --native-color-icon-button-fill-pressed: var(--color-hover);
   --native-color-icon-button-fill-disabled: var(--color-hover);
   --native-color-on-button-secondary: var(--secondary-foreground);
+  --native-color-secondary: var(--color-muted);
   --native-color-button-primary-hover: var(--accent);
   --native-color-button-primary-pressed: var(--accent);
   --native-color-button-secondary-hover: var(--accent);
