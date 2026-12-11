@@ -44,7 +44,7 @@ async function binOn(
   const ask = page.getByRole("alertdialog", { name: "Delete Plan to read?" });
   await expect.element(ask).toBeVisible();
   const dialog = ask.element() as HTMLElement;
-  const bin = dialog.querySelector("svg");
+  const bin = dialog.querySelector("svg, [data-icon]");
   if (bin === null) {
     throw new Error("the dialog draws no bin");
   }
