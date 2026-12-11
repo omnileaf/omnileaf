@@ -125,7 +125,7 @@ Where a platform draws a different structure, for example a bottom sheet against
 
 ## Icons
 
-`Icon` (`app/src/lib/components/ui/icon/`) takes a shared name and draws it as a mask in the current text colour: Framework7 Icons on iOS, Material Symbols on Android, Lucide everywhere else. `filled` swaps in the filled artwork where a platform has one. Android's artwork is inlined in `app/src/lib/icons/material-symbols/android-icons.css`, which the root layout loads before the first page on Android only, so its glyphs draw at first paint without a request each and no other platform downloads them.
+`Icon` (`app/src/lib/components/ui/icon/`) takes a shared name and draws it as a mask in the current text colour: Framework7 Icons on iOS, Material Symbols on Android, Lucide everywhere else. `filled` swaps in the filled artwork where a platform has one. Android's artwork is inlined in `app/src/lib/icons/material-symbols/android-icons.css`, which the root layout loads before the first page on Android only, so its glyphs draw at first paint without a request each and no other platform downloads them. The layout waits for it at most a second: a sheet that fails to load is reported as an interface error and the glyphs keep Lucide's artwork, and a late one applies when it arrives.
 
 To add an icon:
 

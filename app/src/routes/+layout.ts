@@ -6,7 +6,6 @@ import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
 import { textSizeChoice } from "#lib/accessibility/text-size-choice.svelte.ts";
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 import { rememberLockWords } from "#lib/app-lock/app-lock.ts";
-import { loadAndroidArtwork } from "#lib/icons/android-artwork.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import {
   FIRST_LAUNCH_ROUTE,
@@ -17,6 +16,7 @@ import {
   openingPage,
   opensOnSettingForDocument,
 } from "#lib/general/opens-on.svelte.ts";
+import { loadAndroidArtwork } from "#lib/icons/android-artwork.ts";
 import { commands } from "#lib/ipc/bindings.ts";
 import { savedRoute } from "#lib/navigation/restored-route.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
