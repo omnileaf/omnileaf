@@ -110,6 +110,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0074_count_the_categories_of_each_series"),
     migration!("0075_count_the_volumes_of_each_series_by_number"),
     migration!("0076_find_series_by_file_and_personal_tags"),
+    migration!("0077_name_translators_among_the_people_of_each_book"),
 ];
 
 pub(crate) fn pending(
@@ -264,7 +265,9 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId, TagId};
+    use omnileaf_sync_proto::{
+        BookId, Fingerprint, ImageEntry, ProfileId, SeriesId, SourceId, TagId,
+    };
 
     use rusqlite::types::Value;
 
@@ -377,10 +380,172 @@ mod tests {
         assert!(matches!(
             Database::open_with(&scratch.config, earlier),
             Err(Error::NewerSchema {
-                found: 76,
+                found,
                 supported: 75
-            })
+            }) if usize::try_from(found).unwrap() == MIGRATIONS.len()
         ));
+    }
+
+    const BEFORE_TRANSLATORS: usize = 76;
+    const TABLES_NAMING_ROLES: [&str; 3] = ["book_person", "series_person", "series_edit_person"];
+    const PEOPLE_AND_EDITS: &str = "
+        INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+            VALUES ({series_1}, {source}, 'sample series 01', 'Sample Series 01', x'', 0),
+                ({series_2}, {source}, 'sample series 02', 'Sample Series 02', x'', 0);
+        INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+            VALUES ({book_1}, 1, 'Volume 01', x'01', 0), ({book_2}, 1, 'Volume 02', x'02', 0),
+                ({book_3}, 2, 'Volume 01', x'01', 0);
+        INSERT INTO book_details (book_id) VALUES ({book_1}), ({book_2}), ({book_3});
+        INSERT INTO book_person (book_id, role, name, name_key)
+            VALUES ({book_1}, 'writer', 'Sample Author', x'01'),
+                ({book_1}, 'letterer', 'Sample Letterer', x'02'),
+                ({book_2}, 'writer', 'Sample Author', x'01'),
+                ({book_2}, 'editor', 'Sample Editor', x'03'),
+                ({book_3}, 'penciller', 'Sample Artist', x'04');
+        INSERT INTO series_edit_person (series_id, position, role, name, name_key)
+            SELECT id, 0, 'writer', 'Edited Author', x'05' FROM series WHERE local_id = 2
+            UNION ALL SELECT id, 1, '', 'Edited Helper', x'06' FROM series WHERE local_id = 2;
+        INSERT INTO series_edit (series_id, has_people)
+            SELECT id, 1 FROM series WHERE local_id = 2;";
+    const EVERY_PERSON_ROW: &str = "
+        SELECT 'book', hex(book_id), role, name, hex(name_key) FROM book_person
+        UNION ALL SELECT 'series', series_local_id, role, name, hex(name_key) || book_count
+            FROM series_person
+        UNION ALL SELECT 'edit', hex(series_id) || position, role, name, hex(name_key)
+            FROM series_edit_person
+        UNION ALL SELECT 'search', id, kind, name, ascii_tag_name FROM search_name
+        ORDER BY 1, 2, 3, 4";
+    const SAMPLE_OR_EDITED: &str = "sample* OR edited*";
+    const SEARCH_HITS: &str = "SELECT search_name.name FROM search_name_fts JOIN search_name
+            ON search_name.id = search_name_fts.rowid
+        WHERE search_name_fts MATCH ?1 ORDER BY search_name.name";
+
+    fn without_quotes_or_spacing(sql: &str) -> String {
+        sql.replace('"', "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+            .replace(" )", ")")
+    }
+
+    fn with_translators_in_role_checks(
+        (kind, name, sql): &(String, String, Option<String>),
+    ) -> (String, String, Option<String>) {
+        let sql = sql.as_deref().map(without_quotes_or_spacing).map(|sql| {
+            if TABLES_NAMING_ROLES.contains(&name.as_str()) && kind == "table" {
+                sql.replace("'editor'", "'editor', 'translator'")
+            } else {
+                sql
+            }
+        });
+        (kind.clone(), name.clone(), sql)
+    }
+
+    fn rows(
+        connection: &Connection,
+        sql: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Vec<Vec<Value>> {
+        let mut statement = connection.prepare(sql).unwrap();
+        let columns = statement.column_count();
+        statement
+            .query_map(parameters, |row| {
+                (0..columns).map(|column| row.get(column)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn lets_translators_be_named_and_changes_nothing_else_in_the_schema() {
+        let earlier = ScratchLibrary::new("translators-schema-earlier");
+        drop(Database::open_with(&earlier.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let latest = ScratchLibrary::new("translators-schema-latest");
+        drop(Database::open_with(&latest.config, &MIGRATIONS[..=BEFORE_TRANSLATORS]).unwrap());
+
+        let (_, _, before) = schema_of(&earlier.config.path);
+        let (_, _, after) = schema_of(&latest.config.path);
+
+        let expected: Vec<_> = before.iter().map(with_translators_in_role_checks).collect();
+        let found: Vec<_> = after
+            .iter()
+            .map(|(kind, name, sql)| {
+                (
+                    kind.clone(),
+                    name.clone(),
+                    sql.as_deref().map(without_quotes_or_spacing),
+                )
+            })
+            .collect();
+        assert_eq!(found, expected);
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn keeps_every_person_edit_and_search_name_through_the_translator_rebuild() {
+        let scratch = ScratchLibrary::new("translators-rows-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        let blob = |bytes: &[u8]| {
+            let digits: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("x'{digits}'")
+        };
+        let seed = PEOPLE_AND_EDITS
+            .replace("{source}", &blob(SourceId::local().as_bytes()))
+            .replace(
+                "{series_1}",
+                &blob(SeriesId::local("Sample Series 01").unwrap().as_bytes()),
+            )
+            .replace(
+                "{series_2}",
+                &blob(SeriesId::local("Sample Series 02").unwrap().as_bytes()),
+            )
+            .replace("{book_1}", &blob(book(1).as_bytes()))
+            .replace("{book_2}", &blob(book(2).as_bytes()))
+            .replace("{book_3}", &blob(book(3).as_bytes()));
+        connection.execute_batch(&seed).unwrap();
+        let before = rows(&connection, EVERY_PERSON_ROW, []);
+        let hits_before = rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]);
+
+        apply(&mut connection, &scratch.config.path, MIGRATIONS).unwrap();
+
+        assert_eq!(rows(&connection, EVERY_PERSON_ROW, []), before);
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]),
+            hits_before
+        );
+        assert_eq!(
+            hits_before,
+            [
+                "Edited Author",
+                "Edited Helper",
+                "Sample Author",
+                "Sample Editor",
+                "Sample Letterer"
+            ]
+            .map(|name| [Value::Text(name.to_owned())])
+        );
+        connection
+            .execute(
+                "INSERT INTO book_person (book_id, role, name, name_key)
+                 VALUES (?1, 'translator', 'Sample Translator', x'07')",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, ["translator"]),
+            [[Value::Text("Sample Translator".to_owned())]]
+        );
+        let counted: u32 = connection
+            .query_row(
+                "SELECT book_count FROM series_person WHERE role = 'translator'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(counted, 1);
     }
 
     #[test]
