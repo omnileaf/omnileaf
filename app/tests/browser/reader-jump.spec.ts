@@ -617,9 +617,11 @@ test.describe("a long series on an Android phone", { tag: "@native" }, () => {
         Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
       ),
     ).toBeGreaterThanOrEqual(ANDROID_FIND_HEIGHT / 2);
-    expect(Math.round((await boxOf(field.locator("svg").first())).width)).toBe(
-      ANDROID_FIND_ICON,
-    );
+    expect(
+      Math.round(
+        (await boxOf(field.locator("svg, [data-icon]").first())).width,
+      ),
+    ).toBe(ANDROID_FIND_ICON);
   });
 });
 

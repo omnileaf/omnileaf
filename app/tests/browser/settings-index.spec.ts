@@ -101,7 +101,7 @@ test("points each section's chevron toward the end of the line in a right-to-lef
     document.documentElement.dir = "rtl";
   });
 
-  const chevron = general.locator("svg").last();
+  const chevron = general.locator("svg, [data-icon]").last();
 
   await expect(chevron).toHaveCSS("scale", "-1 1");
 });

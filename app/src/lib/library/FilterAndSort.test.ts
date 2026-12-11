@@ -426,7 +426,7 @@ test("draws More tags on an Android phone as an outlined chip in ink with no fil
   });
 
   const more = page.getByRole("button", { name: "More tags" }).element();
-  const plus = more.querySelector("svg");
+  const plus = more.querySelector("svg, [data-icon]");
 
   expect(getComputedStyle(more).color).toBe(
     resolvedColour("--color-foreground", "color"),
@@ -446,7 +446,7 @@ test("starts More tags' plus 8px in on an Android phone, its words 34px in and 1
 
   const more = page.getByRole("button", { name: "More tags" }).element();
   const chip = more.getBoundingClientRect();
-  const plus = more.querySelector("svg")?.getBoundingClientRect();
+  const plus = more.querySelector("svg, [data-icon]")?.getBoundingClientRect();
   const words = document.createRange();
   words.selectNodeContents(more);
   const wordsBox = [...words.getClientRects()].at(-1);

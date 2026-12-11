@@ -236,7 +236,9 @@ test("gives an Android phone chip's cross a 24 point button 4 from the chip's en
     .getByRole("button", { name: "Remove the Unread filter" })
     .element();
   const button = remove.getBoundingClientRect();
-  const cross = remove.querySelector("svg")?.getBoundingClientRect();
+  const cross = remove
+    .querySelector("svg, [data-icon]")
+    ?.getBoundingClientRect();
 
   expect([button.width, button.height]).toEqual([24, 24]);
   expect(cross?.width).toBe(18);

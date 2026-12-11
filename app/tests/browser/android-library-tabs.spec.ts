@@ -508,7 +508,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
 
     const ask = page.getByRole("alertdialog", { name: "Delete Manga?" });
     const title = ask.getByRole("heading", { name: "Delete Manga?" });
-    const icon = await boxOf(ask.locator("svg").first());
+    const icon = await boxOf(ask.locator("svg, [data-icon]").first());
     await expect(title).toHaveCSS("text-align", "center");
     expect(icon.y + icon.height).toBeLessThan((await boxOf(title)).y);
     await expect(ask).toContainText("Its 6 series stay in your library.");

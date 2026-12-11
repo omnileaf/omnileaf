@@ -111,7 +111,7 @@ test.describe(
       const menu = page.getByRole("menu", { name: "Reading direction" });
       await settle(menu);
       const choice = menu.getByRole("menuitemradio", { name: "Right to left" });
-      const icon = await boxOf(choice.locator("svg").first());
+      const icon = await boxOf(choice.locator("svg, [data-icon]").first());
       const wordsStart = await wordsStartOf(choice);
 
       await expect(name).toHaveCSS("color", restingInk);

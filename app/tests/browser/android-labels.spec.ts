@@ -302,7 +302,9 @@ test.describe(
       expect(
         (
           await boxOf(
-            sea.getByRole("button", { name: "Remove Sea" }).locator("svg"),
+            sea
+              .getByRole("button", { name: "Remove Sea" })
+              .locator("svg, [data-icon]"),
           )
         ).width,
       ).toBeCloseTo(18, 0);
@@ -352,7 +354,9 @@ test.describe(
 
           expect((await boxOf(chip)).height).toBeCloseTo(32, 0);
           await expect(chip).toHaveCSS("border-top-left-radius", "8px");
-          expect((await boxOf(chip.locator("svg"))).width).toBeCloseTo(18, 0);
+          expect(
+            (await boxOf(chip.locator("svg, [data-icon]"))).width,
+          ).toBeCloseTo(18, 0);
         }
       });
 
@@ -370,7 +374,10 @@ test.describe(
           const chip = sheet.getByRole("button", { name: `Add ${tag}` });
 
           await expect(chip).toHaveCSS("color", foreground);
-          await expect(chip.locator("svg")).toHaveCSS("color", accent);
+          await expect(chip.locator("svg, [data-icon]")).toHaveCSS(
+            "color",
+            accent,
+          );
         }
       });
 

@@ -2594,6 +2594,11 @@
     touch-action: manipulation;
   }
 
+  :where([data-lucide-size]) {
+    inline-size: var(--lucide-size);
+    block-size: var(--lucide-size);
+  }
+
   :root[data-still~="loading"] {
     --transition-duration-spin: var(--transition-duration-spin-slow);
     --transition-duration-indicator-cycle: var(

@@ -66,7 +66,7 @@ test("fills an Android phone's no-match box in the highest container, with a 20p
   const icon = page
     .getByRole("button", { name: "Clear the search" })
     .element()
-    .querySelector("svg");
+    .querySelector("svg, [data-icon]");
   if (box === null || icon === null) {
     throw new Error("the box is not drawn");
   }
