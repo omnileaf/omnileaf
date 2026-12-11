@@ -35,7 +35,7 @@ const THEIR_SERIES: readonly WireCreatorSeries[] = [
     id: "0190a3e4-0000-8000-8000-0000000000b1",
     title: "Sample Series 07",
     cover: null,
-    roles: ["writer"],
+    roles: ["letterer", "colourist"],
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000b2",
@@ -173,7 +173,7 @@ test.describe("a creator with series in the library", () => {
     await expect(page.getByText("3 series in your library")).toBeVisible();
     await expect(items).toHaveCount(3);
     await expect(items.nth(0)).toContainText("Story and art");
-    await expect(items.nth(1)).toContainText("Story");
+    await expect(items.nth(1)).toContainText("Colours and letters");
     await expect(items.nth(2)).toHaveText("Sample Series 01");
   });
 
