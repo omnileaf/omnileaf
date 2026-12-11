@@ -3,4 +3,4 @@ type: feat
 area: series
 credit: [kaiserbh]
 ---
-Translators named in a comic's ComicInfo now show under Translation in Details, on creator pages and in Edit details, where you can also add a person as Translation.
+A comic's translators now show under Translation in Details, on creator pages and in Edit details, where you can add one. Books already in the library show theirs after the next rescan; on phones, where rescans are off, after you start one.
