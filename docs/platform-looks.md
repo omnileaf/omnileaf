@@ -133,6 +133,17 @@ To add an icon:
 2. Run `pnpm --dir app icons`. It fetches the pinned packages named in `PORTED_CODE`, copies the artwork the map needs, and writes `icons.css` and the `IconName` type.
 3. Commit the artwork, the generated files and the map together. A test fails when the artwork on disk doesn't match the map.
 
+### Lucide glyphs on an Android phone
+
+Screens also import Lucide's components straight from `@lucide/svelte`. On an Android phone those draw Material Symbols instead, as the Android designs do; every other platform, and the Android tablet, keeps Lucide's own glyph.
+
+- **How:** one alias, `LUCIDE_ALIAS` in `app/scripts/lucide-alias.ts`, sends the bare name `@lucide/svelte` to `app/src/lib/icons/on-android/index.ts`. The Vite config uses it, so the app's build, the component tests and the browser tests' build all resolve the same way. That module re-exports Lucide and replaces each mapped glyph with a wrapper drawing the shared `Icon`'s Material artwork. Type checking still reads Lucide's own types, and every wrapper is declared with its Lucide glyph's type. Deeper paths such as `@lucide/svelte/icons` reach Lucide itself; only the wrappers use them.
+- **The table:** `app/src/lib/icons/lucide-on-android.ts`. `LUCIDE_ON_ANDROID` maps a Lucide glyph to the shared icon whose Material artwork the designs draw; `LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS` holds the nearest Material glyph for one the designs never draw; `LUCIDE_WAITING_FOR_ANDROID` lists the glyphs Android still draws as Lucide.
+- **To map a glyph:** add its shared icon to `icon-map.json` if it is new, move the glyph from the waiting list into one of the two maps, and run `pnpm --dir app icons`, which writes the wrappers and the module. Commit them with the table.
+- **When a test fails:** `scripts/lucide-on-android.node.test.ts` fails when a screen imports a glyph that is in no list, imports Lucide any other way, or gives a glyph the designs do not draw the same artwork as another glyph. `scripts/lucide-wrappers.test.ts` fails when the wrappers on disk don't match the table.
+- **Control marks:** a mark a control draws as part of itself, such as a checkbox's tick, comes from `app/src/lib/icons/control-marks.ts` and keeps Lucide's heavier stroke everywhere, as the Android designs draw it.
+- **Styles and tests:** on an Android phone the glyph is a `span[data-icon]`, not an `svg`, so a selector or test that finds an icon names both: `:is(svg, [data-icon])`.
+
 ## Testing
 
 - **Component tests:** loop over all five platforms with `followCorePlatform`, and check that the accessible name, role and behaviour stay the same everywhere. Then check each platform's look by computed size and colour. `app/src/lib/components/ui/button/native-button.test.ts` is an example.
