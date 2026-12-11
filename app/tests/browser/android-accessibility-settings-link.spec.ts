@@ -63,6 +63,33 @@ test.describe(
       await expect(link).toHaveCSS("outline-offset", "-2px");
     });
 
+    test("draws the link's leading glyph in the muted colour of its chevron", async ({
+      page,
+    }) => {
+      await openAccessibility(page);
+      const link = page.getByRole("button", {
+        name: "Open Android accessibility settings",
+      });
+
+      const colours = await link.evaluate((row) => {
+        const colourOf = (selector: string): string => {
+          const found = row.querySelector(selector);
+          return found === null ? "" : getComputedStyle(found).color;
+        };
+        const glyphs = row.querySelectorAll("[data-icon]");
+        const lead = glyphs.item(0);
+        const end = glyphs.item(glyphs.length - 1);
+        return {
+          lead: getComputedStyle(lead).color,
+          end: getComputedStyle(end).color,
+          title: colourOf("[data-slot=item-title]"),
+        };
+      });
+
+      expect(colours.lead).toBe(colours.end);
+      expect(colours.lead).not.toBe(colours.title);
+    });
+
     test("says Android's settings couldn't be opened", async ({ page }) => {
       opensSettings = false;
       await openAccessibility(page);
