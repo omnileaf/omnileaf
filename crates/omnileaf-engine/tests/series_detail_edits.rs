@@ -811,6 +811,17 @@ async fn refuses_submissions_for_another_series_or_an_evicted_editor() {
     );
 }
 
+fn edited_people(scanned: &Scanned) -> Vec<(String, String)> {
+    rusqlite::Connection::open(scanned.home.path().join("library.sqlite"))
+        .unwrap()
+        .prepare("SELECT name, role FROM series_edit_person ORDER BY name, role")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
 #[tokio::test]
 async fn keeps_every_other_persons_roles_when_one_person_is_removed() {
     let scanned = Scanned::with("detail-edits-roles", &[(SERIES_01, EVERY_CREDIT)]).await;
@@ -840,17 +851,8 @@ async fn keeps_every_other_persons_roles_when_one_person_is_removed() {
         .await
         .unwrap();
 
-    let stored: Vec<(String, String)> =
-        rusqlite::Connection::open(scanned.home.path().join("library.sqlite"))
-            .unwrap()
-            .prepare("SELECT name, role FROM series_edit_person ORDER BY name, role")
-            .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
     assert_eq!(
-        stored,
+        edited_people(&scanned),
         [
             ("Sample Colourist", "colourist"),
             ("Sample Cover Artist", "cover_artist"),
@@ -858,6 +860,56 @@ async fn keeps_every_other_persons_roles_when_one_person_is_removed() {
             ("Sample Inker", "inker"),
             ("Sample Inker", "writer"),
             ("Sample Letterer", "letterer"),
+            ("Sample Writer", "writer"),
+        ]
+        .map(|(name, role)| (name.to_owned(), role.to_owned()))
+    );
+}
+
+#[tokio::test]
+async fn drops_only_the_role_left_out_for_a_person_with_two() {
+    let scanned = Scanned::with("detail-edits-one-role", &[(SERIES_01, EVERY_CREDIT)]).await;
+    let series = scanned.series_named(SERIES_01).await;
+    let from_file = scanned
+        .library
+        .series_details(series)
+        .await
+        .unwrap()
+        .people
+        .from_file;
+
+    scanned
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                people: Some(
+                    from_file
+                        .into_iter()
+                        .map(|kept| {
+                            if kept.name == "Sample Inker" {
+                                person("Sample Inker", &[CreditRole::Inker])
+                            } else {
+                                kept
+                            }
+                        })
+                        .collect(),
+                ),
+                ..nothing_edited()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        edited_people(&scanned),
+        [
+            ("Sample Colourist", "colourist"),
+            ("Sample Cover Artist", "cover_artist"),
+            ("Sample Editor", "editor"),
+            ("Sample Inker", "inker"),
+            ("Sample Letterer", "letterer"),
+            ("Sample Penciller", "penciller"),
             ("Sample Writer", "writer"),
         ]
         .map(|(name, role)| (name.to_owned(), role.to_owned()))
