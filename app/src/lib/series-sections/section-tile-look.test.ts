@@ -690,7 +690,7 @@ async function drawAwayTiles(
   return { said, tile };
 }
 
-test("keeps a volume that isn't connected from opening, dims and tags it on an Android phone", async () => {
+test("keeps a volume that isn't connected from opening on an Android phone", async () => {
   const { said, tile } = await drawAwayTiles(
     "android",
     ANDROID_PHONE_WINDOW,
@@ -706,13 +706,47 @@ test("keeps a volume that isn't connected from opening, dims and tags it on an A
     said,
     opener: opener.element().tagName,
     readerLinks: tile.querySelectorAll('a[href^="/read/"]').length,
-    cover: styleOf(tile.querySelector("[data-pickable-link] > span")).opacity,
   }).toEqual({
     said: ["Volume 1"],
     opener: "BUTTON",
     readerLinks: 0,
-    cover: "0.45",
   });
+});
+
+function drawnOpacity(element: Element, within: Element): number {
+  let opacity = 1;
+  for (
+    let at: Element | null = element;
+    at !== null && at !== within.parentElement;
+    at = at.parentElement
+  ) {
+    opacity *= Number(getComputedStyle(at).opacity);
+  }
+  return opacity;
+}
+
+function alphaOf(colour: string): number {
+  const channels = /\(([^)]*)\)/.exec(colour)?.[1]?.split(/[\s,/]+/) ?? [];
+  return channels.length === 4 ? Number(channels[3]) : 1;
+}
+
+test("dims a volume that isn't connected to 45% and keeps its read check whole on an Android phone", async () => {
+  const { tile } = await drawAwayTiles(
+    "android",
+    ANDROID_PHONE_WINDOW,
+    PHONE_BOOKS_COLUMN,
+  );
+  const cover = tile.querySelector("[data-pickable-link] > span");
+  const check = tile.querySelector("[data-read-mark]");
+  if (cover === null || check === null) {
+    throw new Error("the tile draws no cover or no read check");
+  }
+
+  expect({
+    cover: alphaOf(getComputedStyle(cover).backgroundColor) *
+      drawnOpacity(cover, tile),
+    check: drawnOpacity(check, tile),
+  }).toEqual({ cover: 0.45, check: 1 });
 });
 
 for (const key of ["Enter", "Space"] as const) {
