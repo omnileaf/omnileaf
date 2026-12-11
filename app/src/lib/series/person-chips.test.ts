@@ -1,0 +1,63 @@
+import { expect, test } from "vitest";
+
+import type { SeriesPerson } from "#lib/ipc/bindings.ts";
+
+import { personChips, withoutChip } from "./person-chips.ts";
+
+const BOTH: SeriesPerson = { name: "Author A", roles: ["penciller", "writer"] };
+const INKS_AND_COLOURS: SeriesPerson = {
+  name: "Author K",
+  roles: ["inker", "colourist"],
+};
+const UNSAID: SeriesPerson = { name: "Author N", roles: [] };
+
+test("gives each person a chip per role, in the edit list's role order", () => {
+  expect(personChips([BOTH, UNSAID, INKS_AND_COLOURS])).toEqual([
+    { at: 0, name: "Author A", word: "story" },
+    { at: 0, name: "Author A", word: "art" },
+    { at: 1, name: "Author N", word: null },
+    { at: 2, name: "Author K", word: "art" },
+    { at: 2, name: "Author K", word: "colours" },
+  ]);
+});
+
+test("gives a penciller who also inks one Art chip", () => {
+  expect(
+    personChips([{ name: "Author C", roles: ["penciller", "inker"] }]),
+  ).toEqual([{ at: 0, name: "Author C", word: "art" }]);
+});
+
+test("removes only the chip's role and keeps the person under the rest", () => {
+  expect(
+    withoutChip([BOTH, INKS_AND_COLOURS], {
+      at: 1,
+      name: "Author K",
+      word: "art",
+    }),
+  ).toEqual([BOTH, { name: "Author K", roles: ["colourist"] }]);
+});
+
+test("removes every stored role a word stands for", () => {
+  expect(
+    withoutChip(
+      [{ name: "Author C", roles: ["penciller", "inker", "letterer"] }],
+      { at: 0, name: "Author C", word: "art" },
+    ),
+  ).toEqual([{ name: "Author C", roles: ["letterer"] }]);
+});
+
+test("removes a person whose last role goes", () => {
+  expect(
+    withoutChip([UNSAID, { name: "Author H", roles: ["writer"] }], {
+      at: 1,
+      name: "Author H",
+      word: "story",
+    }),
+  ).toEqual([UNSAID]);
+});
+
+test("removes a person the files give no role", () => {
+  expect(
+    withoutChip([UNSAID, BOTH], { at: 0, name: "Author N", word: null }),
+  ).toEqual([BOTH]);
+});
