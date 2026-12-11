@@ -12,12 +12,15 @@ import Page from "./+page.svelte";
 const PageWithAppContext = WithAppContext<ComponentProps<typeof Page>>;
 
 let hiddenTypes: FileType[] = [];
+let listings = 0;
 
 beforeEach(() => {
   hiddenTypes = [];
+  listings = 0;
   mockIPC(
     (command) => {
       if (command === "hidden_file_types") {
+        listings += 1;
         return hiddenTypes;
       }
       if (command === "library_adult_content") {
@@ -142,6 +145,8 @@ test("names the hidden file types on a row of their own", async () => {
 test("leaves Hidden file types out while no file type is hidden", async () => {
   const screen = await renderPage();
 
+  await expect.poll(() => listings).toBe(1);
+  await new Promise((answered) => setTimeout(answered, 0));
   await expect
     .element(screen.getByRole("link", { name: /^18\+ content/ }))
     .toBeVisible();

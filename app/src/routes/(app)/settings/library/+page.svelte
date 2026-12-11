@@ -22,6 +22,7 @@
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { hiddenTypesSummary } from "#lib/settings/hidden-file-types.ts";
+  import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import {
     FLUSH_FOOTER,
     FLUSH_LIST,
@@ -129,17 +130,19 @@
   );
 
   let tagCount = $state<number | undefined>();
-  let hiddenTypes = $state<string | undefined>();
+  const hiddenFileTypes = getHiddenFileTypes();
+  const hiddenTypes = $derived(
+    hiddenFileTypes.reading.kind === "read"
+      ? hiddenTypesSummary(hiddenFileTypes.reading.types)
+      : undefined,
+  );
 
   onMount(() => {
     void adultContent.load();
     void commands.libraryTags().then((kept) => {
       tagCount = kept.status === "ok" ? kept.data.length : undefined;
     });
-    void commands.hiddenFileTypes().then((hidden) => {
-      hiddenTypes =
-        hidden.status === "ok" ? hiddenTypesSummary(hidden.data) : undefined;
-    });
+    void hiddenFileTypes.load();
   });
 </script>
 

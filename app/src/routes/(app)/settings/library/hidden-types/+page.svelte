@@ -10,10 +10,9 @@
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { commands, type FileType } from "#lib/ipc/bindings.ts";
+  import type { FileType } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
+  import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
@@ -42,24 +41,11 @@
   const android = androidListLook();
   const phone = new AndroidPhone();
   const notices = getNotices();
+  const hiddenFileTypes = getHiddenFileTypes();
 
-  let types = $state<readonly FileType[] | undefined>();
   let list = $state<HTMLUListElement | null>(null);
   let none = $state<HTMLParagraphElement | null>(null);
   const showing = new SvelteSet<FileType>();
-
-  async function loadTypes(): Promise<void> {
-    const listed = await commands.hiddenFileTypes();
-    if (listed.status === "error") {
-      reportError(listed.error);
-      return;
-    }
-    types = listed.data;
-  }
-
-  function rescan(): void {
-    rescanEveryFolder().catch(reportFailure);
-  }
 
   async function focusAfterRemoving(index: number): Promise<void> {
     await tick();
@@ -69,14 +55,18 @@
     (next ?? none)?.focus();
   }
 
-  async function show(fileType: FileType): Promise<void> {
-    if (types === undefined || showing.has(fileType)) {
+  async function show(
+    fileType: FileType,
+    types: readonly FileType[],
+  ): Promise<void> {
+    if (showing.has(fileType)) {
       return;
     }
     showing.add(fileType);
     const type = fileTypeLabel(fileType);
+    const index = types.indexOf(fileType);
     try {
-      const shown = await commands.showFileType(fileType);
+      const shown = await hiddenFileTypes.showAgain(fileType);
       if (shown.status === "error") {
         noticeFailureOf(
           notices,
@@ -85,19 +75,9 @@
         );
         return;
       }
-      const index = types.indexOf(fileType);
-      types = types.filter((one) => one !== fileType);
-      rescan();
       notices.offerUndo({
         title: m.file_type_shown({ type }),
-        undo: retryableUndo(
-          notices,
-          () => commands.hideFileType(fileType),
-          async () => {
-            rescan();
-            await loadTypes();
-          },
-        ),
+        undo: retryableUndo(notices, () => hiddenFileTypes.hideAgain(fileType)),
       });
       await focusAfterRemoving(index);
     } finally {
@@ -106,7 +86,7 @@
   }
 
   onMount(() => {
-    void loadTypes();
+    void hiddenFileTypes.load();
   });
 </script>
 
@@ -115,7 +95,8 @@
     title={m.hidden_file_types_title()}
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
-  {#if types !== undefined}
+  {#if hiddenFileTypes.reading.kind === "read"}
+    {@const types = hiddenFileTypes.reading.types}
     <div
       class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
     >
@@ -185,7 +166,7 @@
                     class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
                     aria-label={label}
                     onclick={() => {
-                      void show(fileType);
+                      void show(fileType, types);
                     }}
                   >
                     {#if phone.isOn}

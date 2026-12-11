@@ -16,6 +16,11 @@
     LabelFailures,
     setLabelFailures,
   } from "#lib/library/label-failures.svelte.ts";
+  import { CoalescedRescan } from "#lib/library/coalesced-rescan.ts";
+  import {
+    HiddenFileTypes,
+    setHiddenFileTypes,
+  } from "#lib/library/hidden-file-types.svelte.ts";
   import {
     LibraryReturn,
     setLibraryReturn,
@@ -67,6 +72,17 @@
   setAnimationsSetting(new AnimationsSetting(undefined));
   setScheduledRescansSetting(new ScheduledRescansSetting(undefined));
   setLibraryReturn(new LibraryReturn("/"));
+  setHiddenFileTypes(
+    new HiddenFileTypes(
+      {
+        list: commands.hiddenFileTypes,
+        hide: commands.hideFileType,
+        hideLike: commands.hideFilesLike,
+        show: commands.showFileType,
+      },
+      new CoalescedRescan(commands.rescanLibraryFolders, notices),
+    ),
+  );
 
   const Page = $derived(page);
 </script>

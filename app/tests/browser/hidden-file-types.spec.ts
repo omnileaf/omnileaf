@@ -11,7 +11,14 @@ import {
 } from "./reader-book.ts";
 
 const hidden = new Set<FileType>();
-let rescans = 0;
+const rescansSaw: FileType[][] = [];
+const heldRescans: (() => void)[] = [];
+let holdsRescans = false;
+let listings = 0;
+
+function listed(): FileType[] {
+  return [...hidden].toSorted();
+}
 
 test.use({
   backend: {
@@ -42,9 +49,15 @@ test.use({
       hidden.delete(fileType);
       return null;
     },
-    hiddenFileTypes: () => [...hidden].toSorted(),
-    rescanLibraryFolders: () => {
-      rescans += 1;
+    hiddenFileTypes: () => {
+      listings += 1;
+      return listed();
+    },
+    rescanLibraryFolders: async () => {
+      rescansSaw.push(listed());
+      if (holdsRescans) {
+        await new Promise<void>((release) => heldRescans.push(release));
+      }
       return [];
     },
   } satisfies FakeBackend,
@@ -52,7 +65,10 @@ test.use({
 
 test.beforeEach(() => {
   hidden.clear();
-  rescans = 0;
+  rescansSaw.length = 0;
+  heldRescans.length = 0;
+  holdsRescans = false;
+  listings = 0;
 });
 
 function hiddenTypesRow(page: Page): Locator {
@@ -77,7 +93,7 @@ async function openHiddenTypes(page: Page): Promise<void> {
   await expect(
     page.getByRole("heading", { level: 1, name: "Hidden file types" }),
   ).toBeVisible();
-  await expect.poll(() => rescans).toBe(LAUNCH_RESCANS);
+  await expect.poll(() => rescansSaw.length).toBe(LAUNCH_RESCANS);
 }
 
 test(
@@ -112,7 +128,7 @@ test(
     await expect(page.getByText("No file types are hidden.")).toBeFocused();
     await expect(typeRows(page)).toHaveCount(0);
     expect([...hidden]).toEqual([]);
-    await expect.poll(() => rescans).toBe(LAUNCH_RESCANS + 1);
+    await expect.poll(() => rescansSaw.length).toBe(LAUNCH_RESCANS + 1);
   },
 );
 
@@ -130,7 +146,7 @@ test(
 
     await expect(typeRows(page)).toHaveText(["RAR Files ending in .rar"]);
     expect([...hidden]).toEqual(["rar"]);
-    await expect.poll(() => rescans).toBe(LAUNCH_RESCANS + 2);
+    await expect.poll(() => rescansSaw.length).toBe(LAUNCH_RESCANS + 2);
   },
 );
 
@@ -160,11 +176,62 @@ test(
     await page.getByRole("button", { name: "Show CBR files again" }).click();
     await expect(page.getByText("No file types are hidden.")).toBeVisible();
 
+    listings = 0;
+
     await page.goto("/settings/library");
 
+    await expect.poll(() => listings).toBeGreaterThan(0);
     await expect(
       page.getByRole("link", { name: /^18\+ content/ }),
     ).toBeVisible();
     await expect(hiddenTypesRow(page)).toHaveCount(0);
+  },
+);
+
+test(
+  "runs one rescan at a time for quick shows and Undos, the last seeing what was kept last",
+  { tag: "@native" },
+  async ({ page }) => {
+    hidden.add("cbr");
+    hidden.add("rar");
+    await openHiddenTypes(page);
+    holdsRescans = true;
+    const showCbr = page.getByRole("button", { name: "Show CBR files again" });
+
+    await showCbr.click();
+    await shownNotice(page, "CBR")
+      .getByRole("button", { name: "Undo" })
+      .click();
+    await expect(showCbr).toBeVisible();
+    await showCbr.click();
+    await expect(typeRows(page)).toHaveText(["RAR Files ending in .rar"]);
+
+    expect(rescansSaw).toHaveLength(LAUNCH_RESCANS + 1);
+    heldRescans.shift()?.();
+    await expect.poll(() => rescansSaw.length).toBe(LAUNCH_RESCANS + 2);
+    expect(rescansSaw.at(-1)).toEqual(["rar"]);
+    heldRescans.shift()?.();
+  },
+);
+
+test(
+  "brings the row back to Settings › Library when Undo is tapped there",
+  { tag: "@native" },
+  async ({ page }) => {
+    hidden.add("rar");
+    await openHiddenTypes(page);
+    await page.getByRole("button", { name: "Show RAR files again" }).click();
+    await expect(page.getByText("No file types are hidden.")).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to Library" }).click();
+    await expect(
+      page.getByRole("link", { name: /^18\+ content/ }),
+    ).toBeVisible();
+    await expect(hiddenTypesRow(page)).toHaveCount(0);
+    await shownNotice(page, "RAR")
+      .getByRole("button", { name: "Undo" })
+      .click();
+
+    await expect(hiddenTypesRow(page)).toContainText("RAR");
   },
 );

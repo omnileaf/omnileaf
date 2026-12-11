@@ -42,6 +42,11 @@
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
   import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
+  import { CoalescedRescan } from "#lib/library/coalesced-rescan.ts";
+  import {
+    HiddenFileTypes,
+    setHiddenFileTypes,
+  } from "#lib/library/hidden-file-types.svelte.ts";
   import {
     languageSettingForDocument,
     setLanguageSetting,
@@ -162,12 +167,23 @@
   const animations = setAnimationsSetting(animationsSettingForDocument());
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
-  setNotices(
+  const notices = setNotices(
     new Notices(
       () => undo.rules,
       undefined,
       undefined,
       () => commands.screenReaderIsRunning(),
+    ),
+  );
+  setHiddenFileTypes(
+    new HiddenFileTypes(
+      {
+        list: commands.hiddenFileTypes,
+        hide: commands.hideFileType,
+        hideLike: commands.hideFilesLike,
+        show: commands.showFileType,
+      },
+      new CoalescedRescan(rescanEveryFolder, notices),
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());

@@ -9,6 +9,7 @@
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
+  import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
@@ -33,6 +34,11 @@
   const shown = $derived(data.shown);
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
+  const hiddenFileTypes = getHiddenFileTypes();
+  const hideFilesLike: typeof commands.hideFilesLike = (book) =>
+    hiddenFileTypes.hideLike(book);
+  const showFileType: typeof commands.showFileType = (fileType) =>
+    hiddenFileTypes.undoHiding(fileType);
   const showFile = $derived(
     libraryBookFileShower(
       shown.kind === "found" ? shown.book : shown.place,
@@ -137,8 +143,8 @@
     place={named.place}
     file={named.file}
     platform={data.appInfo.platform}
-    hideFilesLike={commands.hideFilesLike}
-    showFileType={commands.showFileType}
+    {hideFilesLike}
+    {showFileType}
     onShowFile={showFile}
     {notices}
     {wayBack}
