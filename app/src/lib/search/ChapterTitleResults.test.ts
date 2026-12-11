@@ -145,14 +145,20 @@ test.each([
   "wraps a long chapter title that isn't connected onto a second line on an Android phone in %s, cutting nothing",
   async (_font, family) => {
     const screen = await renderHits("android", {
-      hits: [{ ...AWAY, title: "Chapter 4 · Salt and Harbour Lights of the Winter Sea" }],
+      hits: [
+        {
+          ...AWAY,
+          title: "Chapter 4 · Salt and Harbour Lights of the Winter Sea",
+        },
+      ],
     });
     const row = screen.getByRole("button", { name: /Salt and Harbour Lights/ });
     if (family !== null) {
       row.element().setAttribute("style", `font-family: ${family}`);
     }
-    const title = row.getByText("Harbour", { exact: true }).element()
-      .parentElement;
+    const title = row
+      .getByText("Harbour", { exact: true })
+      .element().parentElement;
     if (title === null) {
       throw new Error("the row drew no title");
     }
