@@ -1,5 +1,7 @@
 import type { CreditRole } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { getLocale } from "#lib/paraglide/runtime.js";
 
 export type ShownRole = "story" | "art" | "storyAndArt";
 
@@ -45,4 +47,66 @@ export function roleName(role: ShownRole | null): string {
     case null:
       return m.series_detail_by();
   }
+}
+
+export type RoleWord =
+  "story" | "art" | "colours" | "letters" | "cover" | "editing";
+
+export const ROLE_WORD_ORDER: readonly RoleWord[] = [
+  "story",
+  "art",
+  "colours",
+  "letters",
+  "cover",
+  "editing",
+];
+
+function roleWord(role: CreditRole): RoleWord {
+  switch (role) {
+    case "writer":
+      return "story";
+    case "penciller":
+    case "inker":
+      return "art";
+    case "colourist":
+      return "colours";
+    case "letterer":
+      return "letters";
+    case "coverArtist":
+      return "cover";
+    case "editor":
+      return "editing";
+  }
+}
+
+function wordInList(word: RoleWord): string {
+  switch (word) {
+    case "story":
+      return m.series_role_word_story();
+    case "art":
+      return m.series_role_word_art();
+    case "colours":
+      return m.series_role_word_colours();
+    case "letters":
+      return m.series_role_word_letters();
+    case "cover":
+      return m.series_role_word_cover();
+    case "editing":
+      return m.series_role_word_editing();
+  }
+}
+
+export function roleWords(roles: readonly CreditRole[]): RoleWord[] {
+  const held = new Set(roles.map(roleWord));
+  return ROLE_WORD_ORDER.filter((word) => held.has(word));
+}
+
+export function roleWordsWording(words: readonly RoleWord[]): string {
+  const listed = joinedList(words.map(wordInList));
+  return `${listed.slice(0, 1).toLocaleUpperCase(getLocale())}${listed.slice(1)}`;
+}
+
+export function rolesWording(roles: readonly CreditRole[]): string | null {
+  const words = roleWords(roles);
+  return words.length === 0 ? null : roleWordsWording(words);
 }

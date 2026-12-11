@@ -1,8 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { CreditRole } from "#lib/ipc/bindings.ts";
 
-import { sameRoles, type ShownRole, shownRole } from "./creator-role.ts";
+import { getLocale, overwriteGetLocale } from "#lib/paraglide/runtime.js";
+
+import {
+  roleWords,
+  rolesWording,
+  sameRoles,
+  type ShownRole,
+  shownRole,
+} from "./creator-role.ts";
 
 const CASES: readonly (readonly [readonly CreditRole[], ShownRole | null])[] = [
   [[], null],
@@ -58,4 +66,57 @@ describe("sameRoles", () => {
       expect(sameRoles(one, other)).toBe(same);
     },
   );
+});
+
+describe("roleWords", () => {
+  it.each([
+    [[], []],
+    [["writer"], ["story"]],
+    [["penciller"], ["art"]],
+    [["inker"], ["art"]],
+    [["colourist"], ["colours"]],
+    [["letterer"], ["letters"]],
+    [["coverArtist"], ["cover"]],
+    [["editor"], ["editing"]],
+    [["penciller", "inker"], ["art"]],
+    [
+      ["editor", "letterer", "colourist", "coverArtist", "penciller", "writer"],
+      ["story", "art", "colours", "letters", "cover", "editing"],
+    ],
+  ] satisfies [CreditRole[], string[]][])("words %j as %j", (roles, words) => {
+    expect(roleWords(roles)).toEqual(words);
+  });
+});
+
+describe("rolesWording", () => {
+  const appLocale = getLocale;
+
+  afterEach(() => {
+    overwriteGetLocale(appLocale);
+  });
+
+  it.each([
+    [["writer"], "Story"],
+    [["penciller"], "Art"],
+    [["inker"], "Art"],
+    [["colourist"], "Colours"],
+    [["letterer"], "Letters"],
+    [["coverArtist"], "Cover"],
+    [["editor"], "Editing"],
+    [["writer", "penciller"], "Story and art"],
+    [["letterer", "colourist"], "Colours and letters"],
+    [["inker", "penciller", "writer"], "Story and art"],
+    [
+      ["writer", "inker", "colourist", "editor"],
+      "Story, art, colours and editing",
+    ],
+  ] satisfies [CreditRole[], string][])("words %j as %s", (roles, wording) => {
+    overwriteGetLocale(() => "en");
+
+    expect(rolesWording(roles)).toBe(wording);
+  });
+
+  it("words no role as nothing", () => {
+    expect(rolesWording([])).toBeNull();
+  });
 });
