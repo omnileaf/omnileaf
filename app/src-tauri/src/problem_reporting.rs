@@ -1,8 +1,6 @@
-use std::{
-    io,
-    path::PathBuf,
-    sync::{Mutex, PoisonError},
-};
+use std::sync::{Mutex, PoisonError};
+#[cfg(not(target_os = "android"))]
+use std::{io, path::PathBuf};
 
 use omnileaf_engine::{
     Core, Library, LocalDay, LogStandIns, ProblemReport, ProblemReportPreview, RecentLog,
@@ -16,6 +14,7 @@ use crate::{ipc_error::IpcError, version_details};
 #[derive(Debug, Default)]
 pub(crate) struct ShownProblemReport {
     shown: Mutex<Option<ProblemReport>>,
+    #[cfg(not(target_os = "android"))]
     saved: Mutex<Option<PathBuf>>,
     status_key: Mutex<Option<KeyedCode>>,
 }
@@ -40,7 +39,8 @@ impl ShownProblemReport {
             .clone()
     }
 
-    pub(crate) fn last_saved(&self) -> Result<PathBuf, IpcError> {
+    #[cfg(not(target_os = "android"))]
+    fn last_saved(&self) -> Result<PathBuf, IpcError> {
         self.saved
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -127,6 +127,22 @@ pub(crate) fn save(
         },
         file,
     })
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn show_saved(app: &AppHandle) -> Result<(), IpcError> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let saved = app.state::<ShownProblemReport>().last_saved()?;
+    app.opener()
+        .reveal_item_in_dir(saved)
+        .map_err(|error| IpcError::file_manager_unavailable(&error))
+}
+
+/// Android has no reveal for a file in Downloads, so it opens the Downloads view that lists it.
+#[cfg(target_os = "android")]
+pub(crate) fn show_saved(app: &AppHandle) -> Result<(), IpcError> {
+    crate::report_downloads::show(app).map_err(|error| IpcError::file_manager_unavailable(&error))
 }
 
 #[cfg(not(target_os = "android"))]

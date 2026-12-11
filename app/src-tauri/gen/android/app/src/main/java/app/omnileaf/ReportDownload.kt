@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import android.app.DownloadManager
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.os.Environment
@@ -19,6 +20,16 @@ internal fun saveToDownloads(
     name: String,
     text: String,
 ): String = writer.write(name, "text/plain", text)
+
+internal fun interface ViewStarter {
+    /** Answers false when no app on the phone takes the view. */
+    fun start(action: String): Boolean
+}
+
+/** Android's Downloads view lists the collection the report was saved into, with no permission asked. */
+internal fun showDownloads(starter: ViewStarter) {
+    if (!starter.start(DownloadManager.ACTION_VIEW_DOWNLOADS)) throw IOException("no app on the phone shows Downloads")
+}
 
 /** MediaStore renames a file that would collide, so the name it kept is what the person finds in Downloads. */
 internal class MediaStoreDownloads(

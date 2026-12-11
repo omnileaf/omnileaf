@@ -81,6 +81,24 @@ test("says which folder a saved report went to and offers to show it", () => {
   ]);
 });
 
+test("says an Android phone's report is in Downloads and offers to show the folder", () => {
+  const showFolder = { label: "Show the folder", run: () => undefined };
+
+  const notice = sharedNotice(
+    {
+      way: "save",
+      saved: { place: { kind: "folder", folder: "Downloads" }, file: FILE },
+    },
+    { ...context("android", "ipad", true), showFolder },
+  );
+
+  expect([notice?.title, notice?.body, notice?.action]).toEqual([
+    "Report saved",
+    `In Downloads: ${FILE}`,
+    showFolder,
+  ]);
+});
+
 test("says an iPhone's saved report is in Files, with nothing to show it", () => {
   const notice = sharedNotice(
     { way: "save", saved: { place: { kind: "appFiles" }, file: FILE } },

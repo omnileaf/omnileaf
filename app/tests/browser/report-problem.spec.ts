@@ -587,6 +587,8 @@ for (const [device, userAgent, place] of [
 }
 
 test.describe("on Android", () => {
+  const shown: string[] = [];
+
   testOnlyInItsWebview("android");
   test.use({
     ...onPlatform("android"),
@@ -596,10 +598,20 @@ test.describe("on Android", () => {
         place: { kind: "folder", folder: "Downloads" },
         file: "omnileaf-report-2026-10-16.txt",
       }),
+      showSavedProblemReport: () => {
+        shown.push("shown");
+        return null;
+      },
     },
   });
 
-  test("saves it to Downloads and says where", async ({ page }) => {
+  test.beforeEach(() => {
+    shown.length = 0;
+  });
+
+  test("saves it to Downloads, says where and shows the folder", async ({
+    page,
+  }) => {
     await openReport(page);
 
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
@@ -610,7 +622,35 @@ test.describe("on Android", () => {
     await expect(notice).toContainText(
       "In Downloads: omnileaf-report-2026-10-16.txt",
     );
-    await expect(notice.getByRole("button", { name: /^Show/ })).toHaveCount(0);
+    await notice.getByRole("button", { name: "Show the folder" }).click();
+    await expect.poll(() => shown).toEqual(["shown"]);
+  });
+
+  test("puts Show the folder under where it was saved on a phone", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the phone's snackbar",
+    );
+    await openReport(page);
+
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" });
+    await expect(notice).toBeVisible();
+    await settle(notice);
+    const place = await boxOf(
+      notice.getByText("In Downloads: omnileaf-report-2026-10-16.txt", {
+        exact: true,
+      }),
+    );
+    const action = await boxOf(
+      notice.getByRole("button", { name: "Show the folder" }),
+    );
+    expect(action.y).toBeGreaterThanOrEqual(place.y + place.height);
   });
 
   test("sets where it was saved on its own line under Report saved on a phone", async ({
@@ -639,6 +679,43 @@ test.describe("on Android", () => {
     );
     expect(Math.abs(place.y - (title.y + title.height))).toBeLessThanOrEqual(1);
     expect(Math.abs(place.x - title.x)).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("when Android can't show the folder", () => {
+  testOnlyInItsWebview("android");
+  test.use({
+    ...onPlatform("android"),
+    backend: {
+      ...onPlatform("android").backend,
+      saveProblemReport: () => ({
+        place: { kind: "folder", folder: "Downloads" },
+        file: "omnileaf-report-2026-10-16.txt",
+      }),
+      showSavedProblemReport: () => {
+        throw new CommandFailure({
+          code: "fileManagerUnavailable",
+          message: "the file manager could not be opened",
+        });
+      },
+    },
+  });
+
+  test("says the folder couldn't be opened", async ({ page }) => {
+    await openReport(page);
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" })
+      .getByRole("button", { name: "Show the folder" })
+      .click();
+
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn’t open the folder. Try again." }),
+    ).toBeVisible();
   });
 });
 

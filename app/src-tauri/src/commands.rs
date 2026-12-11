@@ -1886,10 +1886,7 @@ async fn save_problem_report(
 #[tauri::command]
 #[specta::specta]
 async fn show_saved_problem_report(app: AppHandle) -> Result<(), IpcError> {
-    let saved = app.state::<ShownProblemReport>().last_saved()?;
-    app.opener()
-        .reveal_item_in_dir(saved)
-        .map_err(|error| IpcError::file_manager_unavailable(&error))
+    off_the_runtime(move || problem_reporting::show_saved(&app)).await
 }
 
 #[tauri::command]
