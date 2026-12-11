@@ -27,6 +27,7 @@
   import { barChip } from "#lib/series/series-chip.ts";
 
   import { showsSectionsBeside } from "./panes.ts";
+  import { settingsHref } from "./settings-href.ts";
   import type { ParentPage } from "./sections";
 
   let {
@@ -82,7 +83,7 @@
       {#snippet child({ props })}
         <a
           {...props}
-          href={resolve(parent.route)}
+          href={settingsHref(parent.route)}
           data-crumb-back
           aria-label={backLabel}
           class={hasTitleBar
@@ -115,7 +116,9 @@
       <BreadcrumbSeparator class="text-muted" />
       {#if isNested}
         <BreadcrumbItem>
-          <a href={resolve(parent.route)} class={CRUMB_LINK}>{parent.title}</a>
+          <a href={settingsHref(parent.route)} class={CRUMB_LINK}>
+            {parent.title}
+          </a>
         </BreadcrumbItem>
         <BreadcrumbSeparator class="text-muted" />
       {/if}
@@ -129,7 +132,7 @@
 {#if isIosPhone}
   <header class="grid grid-cols-sheet-header items-center gap-sm">
     <a
-      href={resolve(parent.route)}
+      href={settingsHref(parent.route)}
       data-back-link
       aria-label={backLabel}
       class={cn(
@@ -155,7 +158,7 @@
       ]}
     >
       <a
-        href={resolve(parent.route)}
+        href={settingsHref(parent.route)}
         data-back-link
         aria-label={backLabel}
         class={cn(
@@ -173,7 +176,7 @@
 {:else if hasAndroidTopBar}
   <AndroidTopAppBar
     {title}
-    back={{ href: resolve(parent.route), label: backLabel }}
+    back={{ href: settingsHref(parent.route), label: backLabel }}
     size="medium"
   />
 {:else if !hasTitleBar}
@@ -184,7 +187,7 @@
       {#snippet child({ props })}
         <a
           {...props}
-          href={resolve(parent.route)}
+          href={settingsHref(parent.route)}
           data-back-link
           aria-label={backLabel}
           class={[

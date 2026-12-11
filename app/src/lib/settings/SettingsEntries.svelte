@@ -17,8 +17,6 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
 
-  import { resolve } from "$app/paths";
-
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
@@ -32,6 +30,7 @@
   import { PLATED_LIST } from "#lib/page/plates.ts";
 
   import { FLUSH_LIST } from "./android-flush-look.ts";
+  import { settingsHref } from "./settings-href.ts";
 
   let { entries }: { readonly entries: readonly SettingsEntry[] } = $props();
 
@@ -48,7 +47,7 @@
       <li>
         <Item look="row">
           {#snippet child({ props })}
-            <a href={resolve(entry.route)} {...props}>
+            <a href={settingsHref(entry.route)} {...props}>
               <Icon
                 name={entry.iconName}
                 class={["shrink-0", phone.isOn && "text-muted"]}
@@ -73,7 +72,7 @@
     {#each entries as entry (entry.route)}
       <li>
         <a
-          href={resolve(entry.route)}
+          href={settingsHref(entry.route)}
           class={[
             "group flex items-center gap-md py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
             "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
