@@ -284,3 +284,22 @@ test("adds nothing for a person already listed in that role", async () => {
   await expect.element(dialog).not.toBeInTheDocument();
   expect(onDraft).not.toHaveBeenCalled();
 });
+
+test("leaves the Enter that ends a composition to the input method", async () => {
+  const { onDraft, dialog } = await openAddPerson("android");
+  const name = dialog.getByRole("textbox", { name: "Name" });
+
+  await name.fill("Author Z");
+  await chooseRole("android", "Story");
+  name.element().dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+
+  await expect.element(dialog).toBeVisible();
+  expect(onDraft).not.toHaveBeenCalled();
+});
