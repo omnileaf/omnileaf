@@ -31,7 +31,7 @@ const RECORD_DETAILS: &str = "INSERT INTO book_details (
             excluded.summary, excluded.publisher, excluded.format, excluded.language,
             excluded.reading_direction, excluded.age_rating, excluded.year, excluded.is_manga)";
 const MARK_DETAILS_READ: &str =
-    "UPDATE book_details SET reader_version = ?2 WHERE book_id = ?1 AND reader_version < ?2";
+    "UPDATE book_details SET reader_version = ?2 WHERE book_id = ?1 AND reader_version != ?2";
 
 const PEOPLE: NamedRows = NamedRows {
     stored: "SELECT role, name FROM book_person WHERE book_id = ?1",
