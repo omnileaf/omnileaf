@@ -64,7 +64,7 @@ fn stored_people(home: &Path, series: SeriesId) -> Value {
     Value::from_cbor(&cbor).unwrap()
 }
 
-fn arrived_from_a_newer_version(home: &Path, series: SeriesId, people: &str) {
+fn arrived_beside_the_readable_people_already_shown(home: &Path, series: SeriesId, people: &str) {
     let replaced = database(home)
         .execute(
             REPLACE_STORED_PEOPLE,
@@ -118,7 +118,7 @@ async fn saving_people_keeps_a_line_whose_role_this_version_does_not_know() {
         )
         .await
         .unwrap();
-    arrived_from_a_newer_version(
+    arrived_beside_the_readable_people_already_shown(
         home.path(),
         series,
         "writer\tSample Writer\ntranslator\tSample Translator\npenciller\tSample Penciller",
@@ -167,7 +167,11 @@ async fn undoing_a_people_save_restores_the_lines_this_version_cannot_read() {
         .await
         .unwrap();
     let held = "translator\tSample Translator\nwriter\tSample Writer\nWriter\tSample Other";
-    arrived_from_a_newer_version(home.path(), series, held);
+    arrived_beside_the_readable_people_already_shown(home.path(), series, held);
+    assert_eq!(
+        library.series_details(series).await.unwrap().people.edited,
+        Some(vec![person("Sample Writer", &[CreditRole::Writer])])
+    );
     let undo = library
         .edit_series_details_undoable(
             series,
