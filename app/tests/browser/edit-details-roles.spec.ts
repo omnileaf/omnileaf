@@ -155,7 +155,7 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   });
 });
 
-test.describe("Edit details off Android", () => {
+test.describe("Edit details off Android", { tag: "@native" }, () => {
   const offAndroid = base.extend<{ sample: FakeBackend }>({
     sample: async ({ platform }, use) => {
       test.skip(platform === "android", "the Android editor is above");
