@@ -23,7 +23,7 @@
   );
   const LUCIDE_SIZE = 24;
   const PASSED_ON = /^(?:aria-|data-|on)|^(?:id|role|title|style|tabindex)$/u;
-  const NAMING = /^aria-|^(?:role|title)$/u;
+  const NAMING = /^aria-(?!hidden$)|^(?:role|title)$/u;
 
   const passedOn = $derived(
     Object.fromEntries(
@@ -55,7 +55,7 @@
       : undefined}
     data-lucide-size=""
     role={props.role ?? (isLabelled ? "img" : undefined)}
-    aria-hidden={isNamed ? undefined : "true"}
+    aria-hidden={props["aria-hidden"] ?? (isNamed ? undefined : "true")}
     class={props.class ?? undefined}
     style:--lucide-size={sizeValue}
     style:color={props.color}

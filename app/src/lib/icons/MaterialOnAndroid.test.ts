@@ -230,3 +230,33 @@ for (const look of [
     line.remove();
   });
 }
+
+test("keeps a caller's aria-hidden on an Android phone", async () => {
+  followCorePlatform("android");
+  const { container } = await render(glyph("Trash"), { "aria-hidden": "true" });
+
+  const icon = androidGlyphIn(container);
+
+  expect(icon.getAttribute("aria-hidden")).toBe("true");
+  expect(icon.hasAttribute("role")).toBe(false);
+});
+
+test("hides an Android glyph given nothing, as Lucide's is", async () => {
+  followCorePlatform("android");
+  const { container } = await render(glyph("Trash"), {});
+
+  expect(androidGlyphIn(container).getAttribute("aria-hidden")).toBe("true");
+});
+
+test("keeps a caller's aria-hidden beside a label on an Android phone", async () => {
+  followCorePlatform("android");
+  const { container } = await render(glyph("Trash"), {
+    "aria-label": "Bin",
+    "aria-hidden": "true",
+  });
+
+  const icon = androidGlyphIn(container);
+
+  expect(icon.getAttribute("aria-hidden")).toBe("true");
+  expect(icon.getAttribute("aria-label")).toBe("Bin");
+});
