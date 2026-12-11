@@ -264,7 +264,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
         .click();
       await page
         .locator(
-          '[role="menuitem"]:has(.lucide-list-checks), [role="dialog"] button:has(.lucide-list-checks)',
+          '[role="menuitem"]:has(.lucide-list-checks, [data-icon="list-checks"]), [role="dialog"] button:has(.lucide-list-checks, [data-icon="list-checks"])',
         )
         .click();
       await expectEvenRowsWhileScrolling(page);
