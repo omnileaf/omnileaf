@@ -33,6 +33,9 @@ export const ANDROID_GLYPHS: Readonly<Record<string, IconName>> = {
   ...LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS,
 };
 
+/** Glyphs that share another glyph's Material artwork, each with why the two mean the same. */
+export const SHARING_A_MEANING = {} as const satisfies Record<string, string>;
+
 export const LUCIDE_WAITING_FOR_ANDROID: readonly string[] = [
   "AppWindow",
   "ArrowLeftRight",

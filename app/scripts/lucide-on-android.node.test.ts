@@ -9,13 +9,15 @@ import {
   LUCIDE_ON_ANDROID,
   LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS,
   LUCIDE_WAITING_FOR_ANDROID,
+  SHARING_A_MEANING,
 } from "../src/lib/icons/lucide-on-android.ts";
 
 const SOURCE = new URL("../src/", import.meta.url).pathname;
 const ICONS = "lib/icons/";
-const LUCIDE_IMPORT = /import\s*\{([^}]*)\}\s*from\s*"@lucide\/svelte"/gu;
+const LUCIDE_IMPORT =
+  /(?:import|export)\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"@lucide\/svelte"/gu;
 const OTHER_LUCIDE_IMPORT =
-  /(?:import\s+(?:\*\s+as\s+\w+|\w+)\s+from|import\(|from)\s*"@lucide\/svelte(?:\/[^"]*)?"/gu;
+  /(?:import\s+(?:\*\s+as\s+\w+|\w+)\s+from|export\s*\*(?:\s*as\s+\w+)?\s*from|import\(|from)\s*"@lucide\/svelte(?:\/[^"]*)?"/gu;
 const LUCIDE_TYPES = new Set(["IconProps", "LucideIcon", "LucideProps"]);
 
 function sourceFiles(folder: string): string[] {
@@ -108,17 +110,28 @@ test("maps every counterpart to a shared icon with Material Symbols artwork", ()
   ).toEqual([]);
 });
 
-test("gives a glyph the designs do not draw artwork no other glyph draws", () => {
+test("counts a glyph a file passes on with a re-export", () => {
+  expect(
+    importedGlyphs('export { Trash, X as Close } from "@lucide/svelte";'),
+  ).toEqual(["Trash", "X"]);
+});
+
+test("names every glyph that shares another glyph's artwork, with its reason", () => {
   const icons: Record<string, { readonly material?: string }> = map;
   const artworkOf = (name: string): string | undefined => icons[name]?.material;
-  const notDrawn: Readonly<Record<string, string>> =
-    LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS;
-  const shared = Object.entries(notDrawn).filter(([glyph, name]) =>
-    Object.entries(ANDROID_GLYPHS).some(
-      ([other, otherName]) =>
-        other !== glyph && artworkOf(otherName) === artworkOf(name),
-    ),
-  );
+  const glyphs = Object.entries(ANDROID_GLYPHS);
+  const sharing = glyphs
+    .filter(([glyph, name]) =>
+      glyphs.some(
+        ([other, otherName]) =>
+          other !== glyph && artworkOf(otherName) === artworkOf(name),
+      ),
+    )
+    .map(([glyph]) => glyph);
+  const reasons: Readonly<Record<string, string>> = SHARING_A_MEANING;
 
-  expect(shared).toEqual([]);
+  expect(sharing.filter((glyph) => !reasons[glyph])).toEqual([]);
+  expect(
+    Object.keys(reasons).filter((glyph) => !sharing.includes(glyph)),
+  ).toEqual([]);
 });
