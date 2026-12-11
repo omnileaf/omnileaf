@@ -38,6 +38,7 @@ const FIRST_VOLUME: &str = "<ComicInfo>
     <Writer>Sample Author</Writer>
     <Penciller>Sample Artist</Penciller>
     <Letterer>Sample Letterer</Letterer>
+    <Translator>Sample Translator</Translator>
     <Format>Digital</Format>
     <Tags>harbour</Tags>
 </ComicInfo>";
@@ -842,6 +843,7 @@ async fn sums_up_a_series_with_the_format_summary_creators_and_tags_its_books_gi
                 2
             ),
             creator("Sample Letterer", &[CreditRole::Letterer], 1),
+            creator("Sample Translator", &[CreditRole::Translator], 1),
         ]
     );
     assert_eq!(overview.tags, ["harbour", "Mystery"]);
@@ -877,6 +879,7 @@ async fn gives_the_details_a_series_files_name_with_nothing_edited() {
                 &[CreditRole::Penciller, CreditRole::Writer]
             ),
             person("Sample Letterer", &[CreditRole::Letterer]),
+            person("Sample Translator", &[CreditRole::Translator]),
         ]
     );
 }

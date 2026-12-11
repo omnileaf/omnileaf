@@ -69,6 +69,16 @@ describe("creatorsByRole", () => {
     ]);
   });
 
+  it("lists a translator alone with the creators of no header role, as a letterer", () => {
+    const translator = { ...C, roles: ["translator"] } satisfies SeriesCreator;
+    const letterer = { ...D, roles: ["letterer"] } satisfies SeriesCreator;
+
+    expect(creatorsByRole([translator, A, letterer])).toEqual([
+      { role: "story", creators: [A] },
+      { role: null, creators: [translator, letterer] },
+    ]);
+  });
+
   it("lists creators without a role together", () => {
     const creator = { ...A, roles: [] };
     expect(creatorsByRole([creator])).toEqual([
@@ -91,9 +101,19 @@ describe("creatorsByWord", () => {
     const letters = roled("Author E", ["letterer"]);
     const colours = roled("Author D", ["colourist"]);
     const inks = roled("Author K", ["inker"]);
+    const translation = roled("Author G", ["translator"]);
 
     expect(
-      creatorsByWord([editor, cover, letters, colours, inks, both, B]),
+      creatorsByWord([
+        translation,
+        editor,
+        cover,
+        letters,
+        colours,
+        inks,
+        both,
+        B,
+      ]),
     ).toEqual([
       { word: "story", creators: [both, B] },
       { word: "art", creators: [inks, both] },
@@ -101,6 +121,7 @@ describe("creatorsByWord", () => {
       { word: "letters", creators: [letters] },
       { word: "cover", creators: [cover] },
       { word: "editing", creators: [editor] },
+      { word: "translation", creators: [translation] },
     ]);
   });
 

@@ -25,6 +25,7 @@ test("says which role a person is removed from", () => {
     "letters",
     "cover",
     "editing",
+    "translation",
     null,
   ] as const;
 
@@ -39,6 +40,7 @@ test("says which role a person is removed from", () => {
     "Remove Author C as letters",
     "Remove Author C as cover",
     "Remove Author C as editing",
+    "Remove Author C as translation",
     "Remove Author C",
   ]);
 });

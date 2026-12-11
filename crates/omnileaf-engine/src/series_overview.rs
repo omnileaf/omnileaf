@@ -212,6 +212,7 @@ pub enum CreditRole {
     Letterer,
     CoverArtist,
     Editor,
+    Translator,
 }
 
 impl SeriesOverview {
@@ -386,6 +387,7 @@ impl From<PersonRole> for CreditRole {
             PersonRole::Letterer => Self::Letterer,
             PersonRole::CoverArtist => Self::CoverArtist,
             PersonRole::Editor => Self::Editor,
+            PersonRole::Translator => Self::Translator,
         }
     }
 }
@@ -400,6 +402,7 @@ impl From<CreditRole> for PersonRole {
             CreditRole::Letterer => Self::Letterer,
             CreditRole::CoverArtist => Self::CoverArtist,
             CreditRole::Editor => Self::Editor,
+            CreditRole::Translator => Self::Translator,
         }
     }
 }

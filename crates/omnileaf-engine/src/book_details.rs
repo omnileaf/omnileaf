@@ -26,6 +26,7 @@ fn details_of(info: ComicInfo) -> BookDetails {
         (PersonRole::Letterer, info.letterers),
         (PersonRole::CoverArtist, info.cover_artists),
         (PersonRole::Editor, info.editors),
+        (PersonRole::Translator, info.translators),
     ]
     .into_iter()
     .flat_map(|(role, names)| names.into_iter().map(move |name| BookPerson { role, name }))

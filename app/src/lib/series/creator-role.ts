@@ -12,6 +12,7 @@ const DRAWS = {
   letterer: false,
   coverArtist: true,
   editor: false,
+  translator: false,
 } as const satisfies Record<CreditRole, boolean>;
 
 export function shownRole(roles: readonly CreditRole[]): ShownRole | null {
@@ -49,7 +50,7 @@ export function roleName(role: ShownRole | null): string {
 }
 
 export type RoleWord =
-  "story" | "art" | "colours" | "letters" | "cover" | "editing";
+  "story" | "art" | "colours" | "letters" | "cover" | "editing" | "translation";
 
 export const ROLE_WORD_ORDER: readonly RoleWord[] = [
   "story",
@@ -58,6 +59,7 @@ export const ROLE_WORD_ORDER: readonly RoleWord[] = [
   "letters",
   "cover",
   "editing",
+  "translation",
 ];
 
 export function roleWord(role: CreditRole): RoleWord {
@@ -75,6 +77,8 @@ export function roleWord(role: CreditRole): RoleWord {
       return "cover";
     case "editor":
       return "editing";
+    case "translator":
+      return "translation";
   }
 }
 
@@ -92,6 +96,8 @@ function wordInList(word: RoleWord): string {
       return m.series_role_word_cover();
     case "editing":
       return m.series_role_word_editing();
+    case "translation":
+      return m.series_role_word_translation();
   }
 }
 
@@ -114,6 +120,8 @@ function wordAlone(word: RoleWord): string {
       return m.series_role_cover();
     case "editing":
       return m.series_role_editing();
+    case "translation":
+      return m.series_role_translation();
   }
 }
 

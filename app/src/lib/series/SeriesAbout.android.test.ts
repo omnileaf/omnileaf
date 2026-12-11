@@ -326,6 +326,7 @@ async function sourcedDetailsOn(platform: Platform) {
 }
 
 const EVERY_ROLE: SeriesOverview["creators"] = [
+  { name: "Author G", roles: ["translator"], seriesCount: 1 },
   { name: "Author J", roles: ["editor"], seriesCount: 1 },
   { name: "Author N", roles: [], seriesCount: 1 },
   { name: "Author F", roles: ["coverArtist"], seriesCount: 1 },
@@ -354,6 +355,7 @@ test.each(["android", "ios"] as const)(
       ["Letters", "Author E"],
       ["Cover", "Author F"],
       ["Editing", "Author J"],
+      ["Translation", "Author G"],
       ["By", "Author N"],
       ["Format", "Manga"],
     ]);

@@ -86,6 +86,7 @@ pub enum PersonRole {
     Letterer,
     CoverArtist,
     Editor,
+    Translator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,7 +215,7 @@ impl NamedStatements<'_> {
 }
 
 impl PersonRole {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Writer,
         Self::Penciller,
         Self::Inker,
@@ -222,6 +223,7 @@ impl PersonRole {
         Self::Letterer,
         Self::CoverArtist,
         Self::Editor,
+        Self::Translator,
     ];
 
     pub(crate) fn stored(name: String) -> Result<Self, Error> {
@@ -240,6 +242,7 @@ impl PersonRole {
             Self::Letterer => "letterer",
             Self::CoverArtist => "cover_artist",
             Self::Editor => "editor",
+            Self::Translator => "translator",
         }
     }
 }

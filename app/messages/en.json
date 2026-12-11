@@ -2465,12 +2465,14 @@
   "series_role_letters": "Letters",
   "series_role_cover": "Cover",
   "series_role_editing": "Editing",
+  "series_role_translation": "Translation",
   "series_role_word_story": "story",
   "series_role_word_art": "art",
   "series_role_word_colours": "colours",
   "series_role_word_letters": "letters",
   "series_role_word_cover": "cover",
   "series_role_word_editing": "editing",
+  "series_role_word_translation": "translation",
   "series_more_creators": [
     {
       "declarations": ["input count", "local formattedCount = count: number"],
@@ -2563,6 +2565,7 @@
   "edit_details_remove_letters": "Remove {name} as letters",
   "edit_details_remove_cover": "Remove {name} as cover",
   "edit_details_remove_editing": "Remove {name} as editing",
+  "edit_details_remove_translation": "Remove {name} as translation",
   "edit_details_show_all": "Show all {count}",
   "edit_details_add_person": "Add a person",
   "edit_details_person_name": "Name",
