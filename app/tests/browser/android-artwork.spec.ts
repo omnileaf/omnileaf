@@ -1,8 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { expect, onPlatform, test } from "./fixtures.ts";
+import { androidArtworkInPlace, expect, onPlatform, test } from "./fixtures.ts";
+import {
+  artworkResponses,
+  carriesAndroidArtwork,
+  glyphsWithoutArtwork,
+} from "./glyph-artwork.ts";
 
-const ANDROID_ARTWORK = /\/android-icons[^/]*\.css/u;
 const MATERIAL_FILE = /\/material-symbols\/[^/]+\.svg/u;
 
 function androidGlyphRules(page: Page): Promise<number> {
@@ -36,15 +40,13 @@ for (const platform of ["ios", "linux", "macos", "windows"] as const) {
 
     test("downloads none of Android's glyph artwork", async ({ page }) => {
       const urls = requestsOf(page);
+      const artwork = artworkResponses(page);
       await page.goto("/");
       await expect(page.getByRole("main")).toBeVisible();
       await page.waitForLoadState("networkidle");
 
-      expect(
-        urls.filter(
-          (url) => ANDROID_ARTWORK.test(url) || MATERIAL_FILE.test(url),
-        ),
-      ).toEqual([]);
+      expect(await artwork()).toEqual([]);
+      expect(urls.filter((url) => MATERIAL_FILE.test(url))).toEqual([]);
       expect(await androidGlyphRules(page)).toBe(0);
     });
   });
@@ -57,26 +59,58 @@ test.describe("starting on Android", () => {
     page,
   }) => {
     const urls = requestsOf(page);
+    const artwork = artworkResponses(page);
     await page.goto("/");
     await expect(page.locator("[data-icon]").first()).toBeAttached();
     await page.waitForLoadState("networkidle");
 
-    expect(urls.filter((url) => ANDROID_ARTWORK.test(url))).toHaveLength(1);
+    expect(await artwork()).toHaveLength(1);
     expect(urls.filter((url) => MATERIAL_FILE.test(url))).toEqual([]);
   });
 
-  test("draws every glyph in its Material artwork once the first page has painted", async ({
+  test("marks the artwork attached and draws every glyph in it", async ({
     page,
   }) => {
     await page.goto("/");
-    const glyph = page.locator("[data-icon]").first();
-    await glyph.waitFor({ state: "attached" });
+    await expect(page.locator("[data-icon]").first()).toBeAttached();
+    await androidArtworkInPlace(page);
 
-    await expect
-      .poll(() =>
-        glyph.evaluate((element) => getComputedStyle(element).maskImage),
-      )
-      .toContain("data:image/svg+xml");
+    await expect(page.locator(":root")).toHaveAttribute(
+      "data-android-artwork",
+      "attached",
+    );
+    expect(await glyphsWithoutArtwork(page)).toEqual([]);
+  });
+
+  test("draws every glyph in its artwork when the page changed before the artwork arrived", async ({
+    page,
+  }) => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\.js(?:\?|$)/u, async (route) => {
+      const response = await route.fetch();
+      if (await carriesAndroidArtwork(response)) {
+        await held;
+      }
+      await route.fulfill({ response });
+    });
+    await page.goto("/");
+    await expect(page.locator(":root")).toHaveAttribute(
+      "data-android-artwork",
+      "loading",
+    );
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    await expect(page).toHaveURL(/\/settings/u);
+    release();
+    await androidArtworkInPlace(page);
+
+    await expect(page.locator(":root")).toHaveAttribute(
+      "data-android-artwork",
+      "attached",
+    );
+    expect(await glyphsWithoutArtwork(page)).toEqual([]);
   });
 
   test("exposes no glyph on an Android phone's library as an unnamed image", async ({

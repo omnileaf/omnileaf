@@ -1,5 +1,3 @@
-import artworkAddress from "./material-symbols/android-icons.css?url";
-
 import { announceInterfaceError } from "#lib/crash-report/interface-errors.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
@@ -9,19 +7,16 @@ export interface ArtworkWays {
   readonly attach: (css: string) => void;
   readonly afterPaint: (then: () => void) => void;
   readonly report: (error: unknown) => void;
-  readonly markMissing: () => void;
+  readonly mark: (state: ArtworkState) => void;
 }
 
-const MISSING = "missing";
+/** Where Android's glyph artwork stands, on the root element as `data-android-artwork`, for the page's styles and for anything that pictures the page. */
+export type ArtworkState = "loading" | "attached" | "missing";
 
 async function fetchArtwork(): Promise<string> {
-  const response = await fetch(artworkAddress);
-  if (!response.ok) {
-    throw new Error(
-      `Android's glyph artwork answered ${String(response.status)}.`,
-    );
-  }
-  return response.text();
+  const { default: css } =
+    await import("./material-symbols/android-icons.css?raw");
+  return css;
 }
 
 function attachArtwork(css: string): void {
@@ -43,8 +38,8 @@ const PAGE_WAYS: ArtworkWays = {
   report: (error) => {
     announceInterfaceError(window, error);
   },
-  markMissing: () => {
-    document.documentElement.dataset.androidArtwork = MISSING;
+  mark: (state) => {
+    document.documentElement.dataset.androidArtwork = state;
   },
 };
 
@@ -63,11 +58,12 @@ export class AndroidArtwork {
     if (platform !== "android" || this.#css !== undefined) {
       return;
     }
+    this.#ways.mark("loading");
     this.#css = this.#ways.fetchText().then(
       (css) => css,
       (error: unknown) => {
         this.#ways.report(error);
-        this.#ways.markMissing();
+        this.#ways.mark("missing");
         return undefined;
       },
     );
@@ -89,6 +85,7 @@ export class AndroidArtwork {
     if (css !== undefined && !this.#isAttached) {
       this.#isAttached = true;
       this.#ways.attach(css);
+      this.#ways.mark("attached");
     }
   }
 }

@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 
 import { expect, openFakeApp, test } from "./fixtures.ts";
+import { withoutAndroidArtwork } from "./glyph-artwork.ts";
 import { SCREENS, visit } from "./screens.ts";
 import { backendAtFixedTime } from "../visual/routes/backend-at-fixed-time.ts";
 import {
@@ -10,7 +11,6 @@ import {
   settleDrawing,
 } from "../visual/ready-to-shoot.ts";
 
-const ANDROID_ARTWORK = "**/android-icons*.css";
 const GLYPHS = "[data-icon], svg";
 const WORDS_ONLY =
   "*, *::before, *::after { border-color: transparent !important; outline-color: transparent !important; box-shadow: none !important; }";
@@ -24,9 +24,7 @@ async function seriesPage(
   const context = await browser.newContext();
   try {
     if (!withArtwork) {
-      await context.route(ANDROID_ARTWORK, (route) =>
-        route.fulfill({ status: 200, contentType: "text/css", body: "" }),
-      );
+      await withoutAndroidArtwork(context);
     }
     const page: Page = await openFakeApp(
       context,

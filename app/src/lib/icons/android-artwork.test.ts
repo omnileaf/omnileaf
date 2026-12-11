@@ -17,7 +17,7 @@ function fakeWays(fetchText: () => Promise<string>): FakeWays {
       painted.push(then);
     },
     report: vi.fn(),
-    markMissing: vi.fn(),
+    mark: vi.fn(),
     paint: () => {
       for (const then of painted.splice(0)) then();
     },
@@ -41,9 +41,11 @@ test("attaches Android's artwork only after the first paint, though fetched befo
 
   expect(fetchText).toHaveBeenCalledOnce();
   expect(ways.attach).not.toHaveBeenCalled();
+  expect(ways.mark).toHaveBeenLastCalledWith("loading");
   ways.paint();
   await settle();
   expect(ways.attach).toHaveBeenCalledExactlyOnceWith(CSS);
+  expect(ways.mark).toHaveBeenLastCalledWith("attached");
 });
 
 test("attaches Android's artwork when it arrives after the first paint", async () => {
@@ -78,7 +80,7 @@ test("reports a failed fetch and lets the old shapes show, without waiting on it
   await settle();
 
   expect(ways.report).toHaveBeenCalledWith(failure);
-  expect(ways.markMissing).toHaveBeenCalledOnce();
+  expect(ways.mark).toHaveBeenLastCalledWith("missing");
   expect(ways.attach).not.toHaveBeenCalled();
 });
 
@@ -94,4 +96,5 @@ test("fetches nothing on another platform", async () => {
 
   expect(fetchText).not.toHaveBeenCalled();
   expect(ways.attach).not.toHaveBeenCalled();
+  expect(ways.mark).not.toHaveBeenCalled();
 });
