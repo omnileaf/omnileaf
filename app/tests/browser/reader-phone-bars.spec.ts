@@ -151,6 +151,78 @@ async function openBookBeforeControlsHide(page: Page): Promise<void> {
   await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
 }
 
+interface FadeFrames {
+  readonly fades: number;
+  readonly backgroundAnimations: readonly string[];
+  readonly fills: Readonly<Record<"start" | "middle" | "end", string[]>>;
+}
+
+function fadeFrames(page: Page): Promise<FadeFrames> {
+  return page.evaluate(() => {
+    const bars = [
+      document.querySelector("main > header > div"),
+      document.querySelector("main > div:has(input[type=range]) > div"),
+    ].filter((bar) => bar !== null);
+    const targetOf = (animation: Animation): Element | null =>
+      animation.effect instanceof KeyframeEffect
+        ? animation.effect.target
+        : null;
+    const running = document.getAnimations();
+    const fades = running.filter((animation) => {
+      const target = targetOf(animation);
+      return target !== null && bars.some((bar) => target.contains(bar));
+    });
+    const animatesBackground = (animation: Animation): boolean => {
+      if (animation instanceof CSSTransition) {
+        return animation.transitionProperty.startsWith("background");
+      }
+      return (
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect
+          .getKeyframes()
+          .some((frame) =>
+            Object.keys(frame).some((key) => key.startsWith("background")),
+          )
+      );
+    };
+    const backgroundAnimationsNow = (): string[] =>
+      document
+        .getAnimations()
+        .filter((animation) => {
+          const target = targetOf(animation);
+          return (
+            target !== null &&
+            bars.some((bar) => bar === target || bar.contains(target)) &&
+            animatesBackground(animation)
+          );
+        })
+        .map((animation) => targetOf(animation)?.outerHTML.slice(0, 80) ?? "");
+    const fillsAt = (share: number): string[] => {
+      for (const fade of fades) {
+        fade.pause();
+        const { endTime = 0 } = fade.effect?.getComputedTiming() ?? {};
+        fade.currentTime = Math.min(
+          Number(endTime) * share,
+          Number(endTime) - 1,
+        );
+      }
+      return bars.map((bar) => getComputedStyle(bar).backgroundColor);
+    };
+    const start = fillsAt(0);
+    const middle = fillsAt(0.5);
+    const backgroundAnimations = backgroundAnimationsNow();
+    const end = fillsAt(1);
+    for (const fade of fades) {
+      fade.finish();
+    }
+    return {
+      fades: fades.length,
+      backgroundAnimations,
+      fills: { start, middle, end },
+    };
+  });
+}
+
 async function chooseSolidBars(page: Page): Promise<void> {
   await page.addInitScript(() => {
     localStorage.setItem("omnileaf.solidReaderBars", "on");
@@ -857,7 +929,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
   });
 
-  test("keeps Android's see-through fill from the first frame to the last while the bars fade out", async ({
+  test("keeps Android's see-through fill at the start, middle and end of the bars' fade out and back in, with nothing animating their background", async ({
     page,
     platform,
   }) => {
@@ -873,36 +945,20 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     );
 
     await page.getByRole("button", { name: "Hide the controls" }).click();
-    const frames = await page.evaluate(() => {
-      const bars = [
-        document.querySelector("main > header > div"),
-        document.querySelector("main > div:has(input[type=range]) > div"),
-      ].filter((bar) => bar !== null);
-      const fades = document.getAnimations().filter((animation) => {
-        const target =
-          animation.effect instanceof KeyframeEffect
-            ? animation.effect.target
-            : null;
-        return target !== null && bars.some((bar) => target.contains(bar));
-      });
-      const fillsAt = (moment: "first" | "last"): string[] => {
-        for (const fade of fades) {
-          fade.pause();
-          const { endTime = 0 } = fade.effect?.getComputedTiming() ?? {};
-          fade.currentTime = moment === "first" ? 0 : Number(endTime) - 1;
-        }
-        return bars.map((bar) => getComputedStyle(bar).backgroundColor);
-      };
-      return {
-        fades: fades.length,
-        first: fillsAt("first"),
-        last: fillsAt("last"),
-      };
-    });
+    const hiding = await fadeFrames(page);
+    await expectControlsHidden(page);
+    await page.getByRole("button", { name: "Show the controls" }).click();
+    const showing = await fadeFrames(page);
 
-    expect(frames.fades).toBeGreaterThan(0);
-    expect(frames.first).toEqual([fill, fill]);
-    expect(frames.last).toEqual([fill, fill]);
+    for (const fade of [hiding, showing]) {
+      expect(fade.fades).toBeGreaterThan(0);
+      expect(fade.backgroundAnimations).toEqual([]);
+      expect(fade.fills).toEqual({
+        start: [fill, fill],
+        middle: [fill, fill],
+        end: [fill, fill],
+      });
+    }
   });
 
   test("opens Android's More as a sheet of 56 dp rows under the book, its series and page", async ({
