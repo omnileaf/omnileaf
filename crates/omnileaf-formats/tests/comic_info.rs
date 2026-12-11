@@ -57,6 +57,18 @@ fn reads_the_details_of_a_full_comic_info() {
 }
 
 #[test]
+fn reads_translators_as_a_credit_field_like_the_others() {
+    let xml = "<ComicInfo><Letterer>Sample Letterer</Letterer>\
+        <Translator> Sample Translator ,Second Translator, </Translator></ComicInfo>";
+
+    let info = parse_comic_info(xml.as_bytes()).unwrap();
+
+    assert_eq!(info.translators, ["Sample Translator", "Second Translator"]);
+    assert_eq!(info.letterers, ["Sample Letterer"]);
+    assert!(!info.other.contains_key("Translator"));
+}
+
+#[test]
 fn reads_each_tag_without_the_whitespace_around_it() {
     let xml = "<ComicInfo><Tags>Action ,  Action,&#160;Action&#160;,\tRomance\n</Tags></ComicInfo>";
 
