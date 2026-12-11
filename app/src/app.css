@@ -2599,6 +2599,11 @@
     block-size: var(--lucide-size);
   }
 
+  [data-icon][data-lucide-size] {
+    display: block;
+    vertical-align: middle;
+  }
+
   :root[data-still~="loading"] {
     --transition-duration-spin: var(--transition-duration-spin-slow);
     --transition-duration-indicator-cycle: var(

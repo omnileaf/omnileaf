@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -140,3 +140,93 @@ test("keeps the caller's mirroring class on Android", async () => {
     "rtl:-scale-x-100",
   );
 });
+
+function androidGlyphIn(container: HTMLElement): Element {
+  const icon = container.querySelector("[data-icon]");
+  if (icon === null) throw new Error("No Android glyph was drawn.");
+  return icon;
+}
+
+for (const [prop, value, given] of [
+  ["title", "Bin", "a title"],
+  ["aria-label", "Bin", "an aria-label"],
+] as const) {
+  test(`names an Android glyph given ${given} as an image, as Lucide's does`, async () => {
+    followCorePlatform("android");
+    const { container } = await render(glyph("Trash"), { [prop]: value });
+
+    const icon = androidGlyphIn(container);
+
+    expect(icon.getAttribute("role")).toBe("img");
+    expect(icon.getAttribute(prop)).toBe(value);
+    expect(icon.hasAttribute("aria-hidden")).toBe(false);
+  });
+}
+
+test("leaves an Android glyph with any aria attribute out of hiding, as Lucide's does", async () => {
+  followCorePlatform("android");
+  const { container } = await render(glyph("Trash"), {
+    "aria-describedby": "note",
+  });
+
+  const icon = androidGlyphIn(container);
+
+  expect(icon.hasAttribute("aria-hidden")).toBe(false);
+  expect(icon.getAttribute("aria-describedby")).toBe("note");
+});
+
+test("passes an Android glyph's style, tab stop and events on", async () => {
+  followCorePlatform("android");
+  const onclick = vi.fn();
+  const { container } = await render(glyph("Trash"), {
+    style: "opacity: 0.5;",
+    tabindex: 0,
+    onclick,
+  });
+
+  const icon = androidGlyphIn(container);
+  icon.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  expect(getComputedStyle(icon).opacity).toBe("0.5");
+  expect(icon.getAttribute("tabindex")).toBe("0");
+  expect(onclick).toHaveBeenCalledOnce();
+});
+
+test("watches no window width for a glyph on a platform other than Android", async () => {
+  followCorePlatform("linux");
+  const watch = vi.spyOn(window, "matchMedia");
+
+  await render(glyph("Search"), {});
+
+  expect(watch).not.toHaveBeenCalled();
+  watch.mockRestore();
+});
+
+test("shares one window width watcher between every Android glyph", async () => {
+  followCorePlatform("android");
+  await render(glyph("Search"), {});
+  const watch = vi.spyOn(window, "matchMedia");
+
+  await render(glyph("Search"), {});
+  await render(glyph("X"), {});
+
+  expect(watch).not.toHaveBeenCalled();
+  watch.mockRestore();
+});
+
+for (const look of [
+  { name: "an Android phone", platform: "android" },
+  { name: "Linux", platform: "linux" },
+] as const) {
+  test(`adds no line height round a glyph in a plain line on ${look.name}`, async () => {
+    followCorePlatform(look.platform);
+    const line = document.createElement("div");
+    line.style.lineHeight = "40px";
+    line.style.fontSize = "20px";
+    document.body.append(line);
+    await render(glyph("Search"), { target: line, props: { size: 16 } });
+
+    expect(line.getBoundingClientRect().height).toBe(16);
+    line.remove();
+  });
+}

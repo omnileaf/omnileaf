@@ -3,8 +3,9 @@
   import type { Component } from "svelte";
 
   import type { IconName } from "#lib/icons/names.ts";
-  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+
+  import { androidGlyphWidth } from "./android-glyph-width.ts";
 
   let {
     lucide: Lucide,
@@ -15,13 +16,14 @@
     name: IconName;
   } = $props();
 
-  const platform = currentPlatform();
-  const width = new WindowWidth();
+  const width =
+    currentPlatform() === "android" ? androidGlyphWidth() : undefined;
   const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
+    width !== undefined && phoneOf("android", width.current) === "android",
   );
   const LUCIDE_SIZE = 24;
-  const PASSED_ON = /^(?:aria-|data-)|^(?:id|role)$/u;
+  const PASSED_ON = /^(?:aria-|data-|on)|^(?:id|role|title|style|tabindex)$/u;
+  const NAMING = /^aria-|^(?:role|title)$/u;
 
   const passedOn = $derived(
     Object.fromEntries(
@@ -29,7 +31,14 @@
     ),
   );
   const isNamed = $derived(
-    props.role !== undefined || props["aria-label"] !== undefined,
+    Object.entries(props).some(
+      ([key, value]) => NAMING.test(key) && value != null,
+    ),
+  );
+  const isLabelled = $derived(
+    props.title != null ||
+      props["aria-label"] != null ||
+      props["aria-labelledby"] != null,
   );
   const size = $derived(props.size ?? LUCIDE_SIZE);
   const sizeValue = $derived(
@@ -45,6 +54,7 @@
       ? ""
       : undefined}
     data-lucide-size=""
+    role={props.role ?? (isLabelled ? "img" : undefined)}
     aria-hidden={isNamed ? undefined : "true"}
     class={props.class ?? undefined}
     style:--lucide-size={sizeValue}
