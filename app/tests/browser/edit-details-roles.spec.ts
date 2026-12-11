@@ -131,6 +131,37 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
       .toEqual(WITH_Z_IN_TWO_ROLES);
   });
 
+  test("keeps the dialog and the page behind still while the role menu opens", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    await page
+      .getByRole("group", { name: "People" })
+      .getByRole("button", { name: "Add a person" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
+    const behind = page.getByRole("heading", { name: "Edit details" });
+    await expect(dialog).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document
+              .getAnimations()
+              .filter((animation) => animation.playState === "running").length,
+        ),
+      )
+      .toBe(0);
+    const before = [await dialog.boundingBox(), await behind.boundingBox()];
+
+    await dialog.getByRole("combobox", { name: "Role" }).click();
+    await expect(page.getByRole("option", { name: "Editing" })).toBeVisible();
+
+    expect([await dialog.boundingBox(), await behind.boundingBox()]).toEqual(
+      before,
+    );
+  });
+
   test("adds no one when the dialog is left with Cancel or Back", async ({
     page,
   }) => {
