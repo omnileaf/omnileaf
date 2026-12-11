@@ -100,3 +100,13 @@ test("changes nothing for a name of only spaces", () => {
 
   expect(withPersonAdded(people, "  ", "story")).toBe(people);
 });
+
+test("reads tabs and line breaks in a typed name as spaces, as saving does", () => {
+  expect([
+    withPersonAdded([BOTH], "Author\tA", "editing"),
+    withPersonAdded([], " Author\r\nZ ", "story"),
+  ]).toEqual([
+    [{ name: "Author A", roles: ["penciller", "writer", "editor"] }],
+    [{ name: "Author  Z", roles: ["writer"] }],
+  ]);
+});

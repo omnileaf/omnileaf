@@ -39,6 +39,7 @@ import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
+import { cleanDetailText } from "#lib/series/detail-text.ts";
 import {
   chapterCountOf,
   isFiledInVolume,
@@ -811,10 +812,6 @@ const DETAIL_KEYS = {
   summary: "summary",
   adultMark: "isMarkedAdult",
 } as const satisfies Record<DetailField, keyof DetailEdits>;
-
-function cleanDetailText(text: string): string {
-  return text.replace(/[\n\r\t]/gu, " ").trim();
-}
 
 function cleanDetailTags(tags: readonly string[]): string[] {
   return [...new Set(tags.map(cleanDetailText).filter(Boolean))];

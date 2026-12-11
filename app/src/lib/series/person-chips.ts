@@ -1,6 +1,7 @@
 import type { CreditRole, SeriesPerson } from "#lib/ipc/bindings.ts";
 
 import { type RoleWord, roleWord, roleWords } from "./creator-role.ts";
+import { cleanDetailText } from "./detail-text.ts";
 
 export interface PersonChip {
   readonly at: number;
@@ -52,11 +53,13 @@ export function withPersonAdded(
   typed: string,
   word: RoleWord,
 ): readonly SeriesPerson[] {
-  const name = typed.trim();
+  const name = cleanDetailText(typed);
   if (name === "") {
     return people;
   }
-  const at = people.findIndex((person) => person.name === name);
+  const at = people.findIndex(
+    (person) => cleanDetailText(person.name) === name,
+  );
   const listed = people[at];
   if (listed === undefined) {
     return [...people, { name, roles: [storedRole(word)] }];
