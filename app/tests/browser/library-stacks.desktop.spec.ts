@@ -17,6 +17,7 @@ type WireSeries = Awaited<
 function series(number: number, bookCount: number): WireSeries {
   return {
     id: `0190a3e4-0000-8000-8000-0000000000${String(number).padStart(2, "0")}`,
+    localNumber: number,
     title: `Sample Series ${String(number).padStart(2, "0")}`,
     bookCount,
     volumeCount: 0,

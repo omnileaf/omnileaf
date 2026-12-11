@@ -11,6 +11,7 @@ import ChapterTitleResults from "./ChapterTitleResults.svelte";
 
 const AWAY: ChapterHit = {
   series: "0190a3e4-0000-8000-8000-0000000000b2" as ChapterHit["series"],
+  seriesNumber: 178,
   seriesTitle: "Sample Series 02",
   book: "0190a3e4-0000-8001-8000-0000000000b2" as ChapterHit["book"],
   position: 4,

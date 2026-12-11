@@ -22,6 +22,7 @@ const BOARD = {
 
 const RELATED: Related = {
   id: "0190a3e4-0000-8000-8000-0000000000a1" as Related["id"],
+  localNumber: 161,
   title: "Sample Series 07",
   cover: null,
   bookCount: 5,

@@ -65,6 +65,7 @@ function listedSeries(): Awaited<
     series: [
       {
         id: SERIES_ID,
+        localNumber: 1,
         title: SERIES_TITLE,
         bookCount: 3,
         volumeCount: 0,

@@ -66,6 +66,7 @@ test.beforeEach(() => {
 
 const LISTED_SERIES = {
   id: SERIES_ID,
+  localNumber: 1,
   title: SERIES_TITLE,
   bookCount: 12,
   volumeCount: 0,
@@ -81,6 +82,7 @@ const LISTED_SERIES = {
 
 const RELATED_SERIES = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 1,
   title: "Sample Series 01",
   cover: null,
   bookCount: 12,

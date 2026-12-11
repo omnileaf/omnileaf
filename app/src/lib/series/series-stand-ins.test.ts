@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import type {
+  ChapterHit,
   HistoryEntry,
   OpenedBook,
   SeriesBook,
@@ -19,6 +20,7 @@ import type { SeriesId } from "#lib/series/series-id.ts";
 import {
   standInBook,
   standInBookPlace,
+  standInChapterHit,
   standInHistoryEntry,
   standInOpenedBook,
   standInOverview,
@@ -36,6 +38,7 @@ function readEntry(): HistoryEntry {
     book,
     bookTitle: "Hidden Story v04",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Hidden Story",
     position: 4,
     cover: null,
@@ -75,6 +78,7 @@ function seriesBook(position: number): SeriesBook {
 function overview(): SeriesOverview {
   return {
     id: SERIES,
+    localNumber: 1,
     title: "Hidden Story",
     bookCount: 8,
     readCount: 2,
@@ -161,10 +165,9 @@ test("names a history entry's series as the library does and its book by its pla
 
   const standIn = standInHistoryEntry(entry);
 
-  const series = standInLook({ id: SERIES, title: "", cover: null }).title;
   expect([standIn.seriesTitle, standIn.bookTitle]).toEqual([
-    series,
-    `${series} · Book 4`,
+    "Series 01",
+    "Book 4",
   ]);
 });
 
@@ -191,6 +194,7 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
     id: next,
     title: "Hidden Story v04",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Hidden Story",
     pages: [],
     startPage: 0,
@@ -238,6 +242,7 @@ test("leaves no kind or number on a book opened in Screenshot mode or the books 
     id,
     title: "Hidden Story v04",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Hidden Story",
     pages: [],
     startPage: 0,
@@ -298,6 +303,7 @@ test("names a book's place by its series' stand-in and an unnumbered book, since
     id: book,
     title: "Sample Series 01 v02",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Sample Series 01",
     isInLibrary: true,
   };
@@ -305,7 +311,7 @@ test("names a book's place by its series' stand-in and an unnumbered book, since
   const named = standInBookPlace(place);
 
   expect(named.seriesTitle).toBe(
-    standInLook({ id: SERIES, title: "", cover: null }).title,
+    standInLook({ id: SERIES, localNumber: 1, title: "", cover: null }).title,
   );
   expect(named.title).toBe(`${named.seriesTitle} · Book`);
   expect([named.id, named.series, named.isInLibrary]).toEqual([
@@ -313,4 +319,115 @@ test("names a book's place by its series' stand-in and an unnumbered book, since
     SERIES,
     true,
   ]);
+});
+
+const LIBRARY_NUMBER = 7;
+const OTHER_SERIES = "0190a3e4-0000-8000-8000-0000000000f9" as SeriesId;
+
+function openedAt(position: number): OpenedBook {
+  const id = bookIdIn("0190a3e4-0000-8000-8000-0000000000b4");
+  if (id === undefined) {
+    throw new Error("a sample book needs an id's shape");
+  }
+  const neighbour = (title: string): SeriesNeighbour => ({
+    id,
+    title,
+    cover: null,
+    reading: { state: "notStarted" },
+    kind: "volume",
+    numbers: { first: 1, last: 1 },
+    pageCount: null,
+  });
+  return {
+    id,
+    title: "Hidden Story v04",
+    series: SERIES,
+    seriesNumber: LIBRARY_NUMBER,
+    seriesTitle: "Hidden Story",
+    pages: [],
+    startPage: 0,
+    reading: { state: "notStarted" },
+    kind: "volume",
+    numbers: { first: position, last: position },
+    position,
+    previous: neighbour("Hidden Story v03"),
+    next: neighbour("Hidden Story v05"),
+    readingDirection: null,
+    bookmarkedPages: null,
+    damage: null,
+    secondsPerPage: null,
+    isInLibrary: true,
+  };
+}
+
+function chapterHit(): ChapterHit {
+  const book = bookIdIn("0190a3e4-0000-8000-8000-0000000000b4");
+  if (book === undefined) {
+    throw new Error("a sample book needs an id's shape");
+  }
+  return {
+    series: SERIES,
+    seriesNumber: LIBRARY_NUMBER,
+    seriesTitle: "Hidden Story",
+    book,
+    position: 4,
+    title: "The Lighthouse Chapter",
+    matchedIn: "fileName",
+    file: { kind: "present" },
+    cover: null,
+    isAdult: false,
+  };
+}
+
+test("numbers a series by the library's own number for it, whatever its id", () => {
+  const named = [SERIES, OTHER_SERIES].map(
+    (id) =>
+      standInLook({ id, localNumber: LIBRARY_NUMBER, title: "", cover: null })
+        .title,
+  );
+
+  expect(named).toEqual(["Series 07", "Series 07"]);
+});
+
+test("names a series the same in the library, History, search, its page, the reader and a book's place", () => {
+  const library = standInLook({
+    id: SERIES,
+    localNumber: LIBRARY_NUMBER,
+    title: "Hidden Story",
+    cover: null,
+  }).title;
+  const book = openedAt(4);
+
+  const everywhere = [
+    standInHistoryEntry({ ...readEntry(), seriesNumber: LIBRARY_NUMBER })
+      .seriesTitle,
+    standInChapterHit(chapterHit()).seriesTitle,
+    standInOverview({ ...overview(), localNumber: LIBRARY_NUMBER }).title,
+    standInOpenedBook(book).seriesTitle,
+    standInBookPlace({
+      id: book.id,
+      title: book.title,
+      series: SERIES,
+      seriesNumber: LIBRARY_NUMBER,
+      seriesTitle: book.seriesTitle,
+      isInLibrary: true,
+    }).seriesTitle,
+  ];
+
+  expect(everywhere).toEqual(Array.from({ length: 5 }, () => library));
+});
+
+test("names the open book and the books either side by their place alone, as Jump to a book and History name them", () => {
+  const book = openedAt(4);
+
+  const standIn = standInOpenedBook(book);
+
+  expect([
+    standIn.title,
+    standIn.previous?.title,
+    standIn.next?.title,
+    standInHistoryEntry(readEntry()).bookTitle,
+    standInBook(seriesBook(4)).title,
+    standInChapterHit(chapterHit()).title,
+  ]).toEqual(["Book 4", "Book 3", "Book 5", "Book 4", "Book 4", "Book 4"]);
 });

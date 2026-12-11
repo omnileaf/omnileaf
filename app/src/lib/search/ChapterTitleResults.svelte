@@ -65,6 +65,7 @@
     <ListCover
       cover={lookOf({
         id: hit.series,
+        localNumber: hit.seriesNumber,
         title: hit.seriesTitle,
         cover: hit.cover,
       }).cover}

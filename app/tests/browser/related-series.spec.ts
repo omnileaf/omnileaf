@@ -15,6 +15,7 @@ const NOT_STARTED = { state: "notStarted" } as const;
 const RELATED = [
   {
     id: "0190a3e4-0000-8000-8000-0000000000a7",
+    localNumber: 7,
     title: "Sample Series 07",
     cover: null,
     bookCount: 5,
@@ -24,6 +25,7 @@ const RELATED = [
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000a6",
+    localNumber: 6,
     title: "Sample Series 06",
     cover: null,
     bookCount: 8,
@@ -33,6 +35,7 @@ const RELATED = [
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000a1",
+    localNumber: 1,
     title: "Sample Series 01",
     cover: null,
     bookCount: 12,

@@ -35,6 +35,7 @@ const UNSUPPORTED: FakeBackend = {
     id: BOOK_ID,
     title: BOOK_TITLE,
     series: BOOK_SERIES_ID,
+    seriesNumber: 1,
     seriesTitle: BOOK_SERIES_TITLE,
     isInLibrary: true,
   }),

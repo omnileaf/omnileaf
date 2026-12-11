@@ -40,6 +40,7 @@ const BOOK: SeriesBook = {
 
 const OVERVIEW: SeriesOverview = {
   id: "0190a3e4-0000-8000-8000-0000000000a1" as SeriesOverview["id"],
+  localNumber: 161,
   title: "Sample Series 04",
   year: null,
   bookCount: 8,

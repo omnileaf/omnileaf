@@ -44,6 +44,7 @@ const AWAY_CHAPTER = "Salt and Harbour Lights";
 const CHAPTER_HITS = [
   {
     series: THERE?.id ?? "",
+    seriesNumber: THERE?.localNumber ?? 1,
     seriesTitle: THERE?.title ?? "",
     book: "0190a3e4-0000-8000-8000-000000000101",
     position: 1,
@@ -55,6 +56,7 @@ const CHAPTER_HITS = [
   },
   {
     series: AWAY_SERIES?.id ?? "",
+    seriesNumber: AWAY_SERIES?.localNumber ?? 1,
     seriesTitle: AWAY_TITLE,
     book: "0190a3e4-0000-8000-8000-000000000102",
     position: 4,

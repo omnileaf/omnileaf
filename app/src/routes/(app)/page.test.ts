@@ -38,6 +38,7 @@ type WireSeries = Omit<LibrarySeries, "id" | "cover"> & {
 
 const SAMPLE_SERIES: WireSeries = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 161,
   title: "Sample Series 01",
   bookCount: 3,
   volumeCount: 0,

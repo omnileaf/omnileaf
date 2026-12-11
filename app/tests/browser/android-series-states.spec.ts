@@ -12,6 +12,7 @@ import { fitPhoneToShowRow } from "./show-row-fit.ts";
 const TONAL_BAR = "rgb(233, 240, 232)";
 const OTHER_SERIES = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 1,
   title: "Sample Series 01",
   cover: null,
   bookCount: 12,

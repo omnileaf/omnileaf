@@ -404,6 +404,7 @@ test.describe(
     const librarySeries = sampleSeries(1);
     const related = {
       id: "0190a3e4-0000-8000-8000-0000000000a1",
+      localNumber: 1,
       title: "Sample Series 01",
       cover: null,
       bookCount: 1,

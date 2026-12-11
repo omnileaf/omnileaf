@@ -377,6 +377,7 @@ function startedEntry(
     book: `0190a3e4-0000-8000-8002-${String(number).padStart(12, "0")}`,
     bookTitle: `${series.title} v01`,
     series: series.id,
+    seriesNumber: series.localNumber,
     seriesTitle: series.title,
     position: 1,
     cover: null,

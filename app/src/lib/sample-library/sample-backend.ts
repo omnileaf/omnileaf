@@ -1460,6 +1460,7 @@ export function sampleBackend(
   function wireSeries(series: SampleSeries) {
     return {
       id: sampleSeriesId(series.number),
+      localNumber: series.number,
       title: titleOf(series),
       bookCount: series.books.length,
       volumeCount: volumeCountOf(
@@ -1577,6 +1578,7 @@ export function sampleBackend(
           id,
           title: book.title,
           series: sampleSeriesId(series.number),
+          seriesNumber: series.number,
           seriesTitle: titleOf(series),
           isInLibrary: true,
         };
@@ -1762,6 +1764,7 @@ export function sampleBackend(
   function chapterHit(series: SampleSeries, book: SampleBook, index: number) {
     return {
       series: sampleSeriesId(series.number),
+      seriesNumber: series.number,
       seriesTitle: titleOf(series),
       book: bookIdIn(series, index),
       position: index + 1,
@@ -1815,6 +1818,7 @@ export function sampleBackend(
             book: bookIdIn(series, index),
             bookTitle: book.title,
             series: sampleSeriesId(series.number),
+            seriesNumber: series.number,
             seriesTitle,
             position: index + 1,
             cover: bookCoverOf(series, slotOf(series, index), book.art),
@@ -2858,6 +2862,7 @@ export function sampleBackend(
       const numberings = readNumberings.map(({ numbering }) => numbering);
       return {
         id,
+        localNumber: series.number,
         title: titleOf(series),
         year: yearOf(series),
         detailSources: {
@@ -2900,6 +2905,7 @@ export function sampleBackend(
             const other = seriesWith(sampleSeriesId(number));
             return {
               id: sampleSeriesId(number),
+              localNumber: number,
               title: titleOf(other),
               cover: coverOf(other),
               bookCount: other.books.length,
@@ -2960,6 +2966,7 @@ export function sampleBackend(
     creatorSeries: (creator) =>
       seriesBy(creator).map((series) => ({
         id: sampleSeriesId(series.number),
+        localNumber: series.number,
         title: titleOf(series),
         cover: coverOf(series),
         roles:
@@ -3112,6 +3119,7 @@ export function sampleBackend(
         id,
         title: book.title,
         series: sampleSeriesId(series.number),
+        seriesNumber: series.number,
         seriesTitle: titleOf(series),
         pages: Array.from({ length: readablePages }, (_, page) => {
           const kind = series.isStrip ? "strips" : "pages";

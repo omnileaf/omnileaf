@@ -47,6 +47,7 @@ function fakeSeries(
   return {
     series: {
       id: `0190a3e4-0000-8000-8000-${String(number).padStart(12, "0")}`,
+      localNumber: number,
       title,
       bookCount: 2,
       volumeCount: 0,

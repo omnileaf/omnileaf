@@ -11,6 +11,7 @@ export function sampleSeries(count: number, from = 1): WireSeries[] {
     const number = String(from + index).padStart(4, "0");
     return {
       id: `0190a3e4-0000-8000-8000-${number.padStart(12, "0")}`,
+      localNumber: from + index,
       title: `Sample Series ${number}`,
       bookCount: 1,
       volumeCount: 0,

@@ -48,6 +48,7 @@ const withDetails = {
   creatorSeries: () => [
     {
       id: SERIES_ID,
+      localNumber: 1,
       title: SERIES_TITLE,
       cover: null,
       roles: [...CREATOR.roles],
@@ -201,6 +202,7 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
   test.describe("when the source lookup outlasts its Series page", () => {
     const other = {
       id: "0190a3e4-0000-8000-8000-0000000000a9",
+      localNumber: 9,
       title: "Harbour Ledger",
       cover: null,
       bookCount: 1,

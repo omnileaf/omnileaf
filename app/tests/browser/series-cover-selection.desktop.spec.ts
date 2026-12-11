@@ -292,6 +292,7 @@ test.describe("marking the picked covers", () => {
 test.describe("going back while picking", () => {
   const shelved = {
     id: SERIES_ID,
+    localNumber: 1,
     title: SERIES_TITLE,
     bookCount: 2,
     volumeCount: 0,

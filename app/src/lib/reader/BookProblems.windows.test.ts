@@ -55,6 +55,7 @@ function place(): BookPlace {
     id: BOOK,
     title: "Volume 6",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Sample Series 04",
     isInLibrary: true,
   };

@@ -1,8 +1,5 @@
 import type { LibrarySeries } from "#lib/ipc/bindings.ts";
-import {
-  standInName,
-  standInNumberFor,
-} from "#lib/screenshot-mode/stand-ins.ts";
+import { standInName } from "#lib/screenshot-mode/stand-ins.ts";
 
 import type { CoverPath } from "./cover-url";
 
@@ -16,7 +13,10 @@ export interface SeriesLook {
   readonly cover: ShownCover;
 }
 
-export type NamedSeries = Pick<LibrarySeries, "id" | "title" | "cover">;
+export type NamedSeries = Pick<
+  LibrarySeries,
+  "id" | "localNumber" | "title" | "cover"
+>;
 
 export type LookOf = (series: NamedSeries) => SeriesLook;
 
@@ -29,6 +29,6 @@ export const realLook: LookOf = (series) => ({
 });
 
 export const standInLook: LookOf = (series) => ({
-  title: standInName("series", standInNumberFor(series.id)),
+  title: standInName("series", series.localNumber),
   cover: { kind: "standIn" },
 });

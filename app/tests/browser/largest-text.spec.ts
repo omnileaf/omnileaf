@@ -84,6 +84,7 @@ function historyEntry(
     book: `0190a3e4-0000-8000-8000-00000000000${String(number)}`,
     bookTitle: `Sample Series 0${String(number)} v0${String(number)}`,
     series: `0190a3e4-0000-8000-8001-00000000000${String(number)}`,
+    seriesNumber: number,
     seriesTitle: `Sample Series 0${String(number)}`,
     position: number,
     cover: null,
