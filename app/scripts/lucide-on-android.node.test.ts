@@ -8,7 +8,6 @@ import {
   ANDROID_GLYPHS,
   LUCIDE_ON_ANDROID,
   LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS,
-  LUCIDE_WAITING_FOR_ANDROID,
   SHARING_A_MEANING,
 } from "../src/lib/icons/lucide-on-android.ts";
 
@@ -54,13 +53,10 @@ test("finds the app's Lucide glyphs", () => {
   expect(imported).toContain("Search");
 });
 
-test("gives every Lucide glyph the app draws a Material Symbols counterpart or a place on the waiting list", () => {
-  const accounted = new Set([
-    ...Object.keys(ANDROID_GLYPHS),
-    ...LUCIDE_WAITING_FOR_ANDROID,
-  ]);
-
-  expect([...imported].filter((name) => !accounted.has(name))).toEqual([]);
+test("draws every Lucide glyph the app imports in Material Symbols on an Android phone", () => {
+  expect(
+    [...imported].filter((name) => !Object.hasOwn(ANDROID_GLYPHS, name)),
+  ).toEqual([]);
 });
 
 test("reaches Lucide only by named imports of the package itself, outside the icons", () => {
@@ -76,14 +72,6 @@ test("reaches Lucide only by named imports of the package itself, outside the ic
   expect(otherImports).toEqual([]);
 });
 
-test("keeps no glyph both mapped and waiting", () => {
-  expect(
-    LUCIDE_WAITING_FOR_ANDROID.filter((name) =>
-      Object.hasOwn(ANDROID_GLYPHS, name),
-    ),
-  ).toEqual([]);
-});
-
 test("keeps no glyph both drawn and not drawn in the designs", () => {
   expect(
     Object.keys(LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS).filter((name) =>
@@ -94,9 +82,7 @@ test("keeps no glyph both drawn and not drawn in the designs", () => {
 
 test("lists no glyph the app no longer draws", () => {
   expect(
-    [...Object.keys(ANDROID_GLYPHS), ...LUCIDE_WAITING_FOR_ANDROID].filter(
-      (name) => !imported.has(name),
-    ),
+    Object.keys(ANDROID_GLYPHS).filter((name) => !imported.has(name)),
   ).toEqual([]);
 });
 

@@ -102,6 +102,7 @@ export const LUCIDE_ON_ANDROID_NOT_DRAWN_IN_THE_DESIGNS = {
   BookCheck: "book-check",
   BookmarkMinus: "bookmark-minus",
   BookmarkPlus: "bookmark-plus",
+  BookmarkX: "circle-alert",
   CircleCheckBig: "circle-check-big",
   Code: "code",
   DatabaseZap: "database-zap",
@@ -126,14 +127,14 @@ export const ANDROID_GLYPHS: Readonly<Record<string, IconName>> = {
 
 /** Glyphs that share another glyph's Material artwork, each with why the two mean the same. */
 export const SHARING_A_MEANING = {
+  BookmarkX: "Both mark a failure, which the designs draw as error.",
+  CircleAlert: "Both mark a failure, which the designs draw as error.",
   Library:
-    "Opening the series is opening its place in the library, as the designs draw it.",
+    "Both stand for the library; the designs draw Open the series as library_books.",
   LibraryBig:
-    "Opening the series is opening its place in the library, as the designs draw it.",
+    "Both stand for the library; the designs draw Open the series as library_books.",
   ScanEye: "Screenshot mode, which the designs draw as frame_inspect.",
   ScanLine: "Screenshot mode, which the designs draw as frame_inspect.",
   Tag: "The designs draw one tag and several tags alike, as sell.",
   Tags: "The designs draw one tag and several tags alike, as sell.",
 } as const satisfies Record<string, string>;
-
-export const LUCIDE_WAITING_FOR_ANDROID: readonly string[] = ["BookmarkX"];
