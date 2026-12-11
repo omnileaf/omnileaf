@@ -10,6 +10,7 @@ import { contrastChoice } from "#lib/page/contrast-choice.svelte.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import ReaderHudHarness from "./ReaderHudHarness.svelte";
+import todaysLooks from "./reader-bars-today.json";
 import ReaderTopBarHarness from "./ReaderTopBarHarness.svelte";
 
 type Theme = "light" | "dark";
@@ -118,28 +119,39 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+function todaysLook(name: string): readonly (readonly string[])[] {
+  const look = (todaysLooks as Record<string, string[][] | undefined>)[name];
+  if (look === undefined) {
+    throw new Error(`no look was recorded for "${name}"`);
+  }
+  return look;
+}
+
 for (const theme of THEMES) {
-  test(`draws solid reader bars on an Android phone in ${theme} as before`, async () => {
+  const solidName = `draws solid reader bars on an Android phone in ${theme} as before`;
+  test(solidName, async () => {
     solidReaderBars.choose(true);
     const bars = await openBars(ANDROID_PHONE, theme);
 
-    expect(bars.map(drawnStyles)).toMatchSnapshot();
+    expect(bars.map(drawnStyles)).toEqual(todaysLook(solidName));
   });
 
   for (const contrast of CONTRASTS) {
-    test(`draws solid reader bars on an Android phone at ${contrast} contrast in ${theme} as before`, async () => {
+    const contrastName = `draws solid reader bars on an Android phone at ${contrast} contrast in ${theme} as before`;
+    test(contrastName, async () => {
       contrastChoice.followSystem(contrast);
       const bars = await openBars(ANDROID_PHONE, theme);
 
-      expect(bars.map(drawnStyles)).toMatchSnapshot();
+      expect(bars.map(drawnStyles)).toEqual(todaysLook(contrastName));
     });
   }
 
   for (const screen of OTHER_SCREENS) {
-    test(`draws the reader bars on ${screen.name} in ${theme} as before`, async () => {
+    const screenName = `draws the reader bars on ${screen.name} in ${theme} as before`;
+    test(screenName, async () => {
       const bars = await openBars(screen, theme);
 
-      expect(bars.map(drawnStyles)).toMatchSnapshot();
+      expect(bars.map(drawnStyles)).toEqual(todaysLook(screenName));
     });
   }
 }
