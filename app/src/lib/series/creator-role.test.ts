@@ -116,6 +116,15 @@ describe("rolesWording", () => {
     expect(rolesWording(roles)).toBe(wording);
   });
 
+  it("takes a word's capital from its own message, not from a case change", () => {
+    overwriteGetLocale(() => "en-XA");
+
+    expect([
+      rolesWording(["writer"]),
+      rolesWording(["writer", "penciller"]),
+    ]).toEqual(["⟦Šţöŕý··⟧", "⟦Šţöŕý··⟧ and ⟦áŕţ··⟧"]);
+  });
+
   it("words no role as nothing", () => {
     expect(rolesWording([])).toBeNull();
   });
