@@ -17,12 +17,13 @@ pub(crate) struct ScratchLibrary {
 }
 
 impl ScratchLibrary {
-    /// Cargo runs tests as threads of one process, so every call gets a folder of its own.
+    /// Every call gets a folder of its own beside the others in the temp directory, so no folder is shared and each guard removes the one it made.
     pub(crate) fn new(name: &str) -> Self {
         let serial = CREATED.fetch_add(1, Ordering::Relaxed);
-        let folder = env::temp_dir()
-            .join(format!("omnileaf-db-unit-{}", process::id()))
-            .join(format!("{name}-{serial}"));
+        let folder = env::temp_dir().join(format!(
+            "omnileaf-db-unit-{}-{name}-{serial}",
+            process::id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         let config = Config {
@@ -58,5 +59,48 @@ impl ScratchLibrary {
 impl Drop for ScratchLibrary {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaves_nothing_of_its_own_in_the_temp_directory_once_dropped() {
+        let scratch = ScratchLibrary::new("dropped");
+        let folder = scratch.folder.clone();
+        fs::write(&scratch.config.path, b"x").unwrap();
+        assert!(folder.is_dir());
+
+        drop(scratch);
+
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn keeps_a_folder_alive_while_another_is_dropped() {
+        let first = ScratchLibrary::new("first");
+        let second = ScratchLibrary::new("second");
+        let first_folder = first.folder.clone();
+
+        drop(first);
+
+        assert!(!first_folder.exists());
+        assert!(second.folder.is_dir());
+        let second_folder = second.folder.clone();
+        drop(second);
+        assert!(!second_folder.exists());
+    }
+
+    #[test]
+    fn leaves_the_files_of_another_guard_alone() {
+        let first = ScratchLibrary::new("mine");
+        let second = ScratchLibrary::new("theirs");
+        fs::write(&second.config.path, b"x").unwrap();
+
+        drop(first);
+
+        assert!(second.config.path.is_file());
     }
 }
