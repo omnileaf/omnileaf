@@ -458,6 +458,7 @@ test.describe("a long strip in Screenshot mode", { tag: "@native" }, () => {
       const words = panel.getByText(BLANK_PAGE_ONE, { exact: true });
       await expect(words).toBeVisible();
       await expect(panel).toHaveCSS("background-color", await readerGrey(page));
+      await words.scrollIntoViewIfNeeded();
       expect(await contrastUnder(words)).toBeGreaterThanOrEqual(READABLE);
     });
   }
