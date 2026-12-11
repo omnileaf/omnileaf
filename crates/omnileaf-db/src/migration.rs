@@ -275,14 +275,17 @@ mod tests {
     use super::*;
     use crate::{
         Database, Language,
-        catalog::{PageRequest, PageSize, native_path, writers},
+        catalog::{PageRequest, PageSize, PersonRole, native_path, writers},
         connection,
         first_launch::first_launch_finished,
         library_view::{
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
-        store::{Clock, Continuity, SessionPlace, Store, projector::set_tag_kept},
+        store::{
+            Clock, Continuity, EditedPerson, SeriesEdits, SessionPlace, Store, Writer,
+            projector::set_tag_kept,
+        },
         title_key::{TitleCollation, TitleStamp, stored_stamp},
     };
 
@@ -403,11 +406,7 @@ mod tests {
                 ({book_2}, 'writer', 'Sample Author', x'01'),
                 ({book_2}, 'editor', 'Sample Editor', x'03'),
                 ({book_3}, 'penciller', 'Sample Artist', x'04');
-        INSERT INTO series_edit_person (series_id, position, role, name, name_key)
-            SELECT id, 0, 'writer', 'Edited Author', x'05' FROM series WHERE local_id = 2
-            UNION ALL SELECT id, 1, '', 'Edited Helper', x'06' FROM series WHERE local_id = 2;
-        INSERT INTO series_edit (series_id, has_people)
-            SELECT id, 1 FROM series WHERE local_id = 2;";
+";
     const EVERY_PERSON_ROW: &str = "
         SELECT 'book', hex(book_id), role, name, hex(name_key) FROM book_person
         UNION ALL SELECT 'series', series_local_id, role, name, hex(name_key) || book_count
@@ -510,6 +509,26 @@ mod tests {
             .replace("{book_2}", &blob(book(2).as_bytes()))
             .replace("{book_3}", &blob(book(3).as_bytes()));
         connection.execute_batch(&seed).unwrap();
+        let mut writer = Writer::begin(&connection, 0).unwrap();
+        writer
+            .edit_series(
+                SeriesId::local("Sample Series 02").unwrap(),
+                SeriesEdits {
+                    people: Some(vec![
+                        EditedPerson {
+                            name: "Edited Author".to_owned(),
+                            roles: vec![PersonRole::Writer],
+                        },
+                        EditedPerson {
+                            name: "Edited Helper".to_owned(),
+                            roles: Vec::new(),
+                        },
+                    ]),
+                    ..SeriesEdits::default()
+                },
+            )
+            .unwrap();
+        writer.finish().unwrap();
         let before = rows(&connection, EVERY_PERSON_ROW, []);
         let hits_before = rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]);
 
