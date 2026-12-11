@@ -34,6 +34,7 @@
     iconSize = ICON_SIZE,
     choices,
     value,
+    placeholder,
     onChoose,
     ...fieldAttributes
   }: FieldAttributes & {
@@ -43,6 +44,7 @@
     iconSize?: number;
     choices: readonly SelectChoice<Value>[];
     value: Value;
+    placeholder?: string | undefined;
     onChoose: (value: Value) => void;
   } = $props();
 
@@ -80,7 +82,11 @@
         {...fieldAttributes}
         class={cn(FIELD, "flex items-center text-start", fieldClass)}
       >
-        <span class="truncate">{chosenLabel}</span>
+        {#if chosenLabel === "" && placeholder !== undefined}
+          <span class="truncate text-muted">{placeholder}</span>
+        {:else}
+          <span class="truncate">{chosenLabel}</span>
+        {/if}
       </SelectPrimitive.Trigger>
       <SelectMenu
         {choices}
@@ -97,6 +103,9 @@
         choose(currentTarget.value);
       }}
     >
+      {#if placeholder !== undefined}
+        <option value="" disabled>{placeholder}</option>
+      {/if}
       {#each choices as choice (choice.value)}
         <option value={choice.value}>{choice.label}</option>
       {/each}
