@@ -9,7 +9,9 @@ use crate::{
     store::{
         key::{Key, SeriesEditKey},
         metadata_tag_version,
-        series_edit::{SeriesEdits, clean_tags, encode_people, encode_tags, series_edits},
+        series_edit::{
+            SeriesEdits, clean_tags, encode_people_keeping_unread, encode_tags, series_edits,
+        },
     },
 };
 
@@ -37,9 +39,14 @@ impl Writer<'_> {
         }
         let people = SeriesEditKey::People(series);
         if includes(people) && wanted.people != kept.people {
+            let stored = self.stored_text(people)?.unwrap_or_default();
             self.write_edit(
                 people,
-                &optional_text(wanted.people.map(|names| encode_people(&names))),
+                &optional_text(
+                    wanted
+                        .people
+                        .map(|names| encode_people_keeping_unread(&names, &stored)),
+                ),
             )?;
         }
         let tags = SeriesEditKey::Tags(series);
@@ -82,6 +89,16 @@ impl Writer<'_> {
             )?;
         }
         Ok(())
+    }
+
+    fn stored_text(&self, key: SeriesEditKey) -> Result<Option<String>, Error> {
+        Ok(self
+            .register_at(Key::SeriesEdit(key))?
+            .and_then(|register| Value::from_cbor(&register.value).ok())
+            .and_then(|value| match value {
+                Value::Text(text) => Some(text),
+                Value::Null | Value::Bool(_) | Value::Unsigned(_) => None,
+            }))
     }
 
     fn write_edit(&mut self, key: SeriesEditKey, value: &Value) -> Result<(), Error> {

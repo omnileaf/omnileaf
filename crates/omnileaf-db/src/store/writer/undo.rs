@@ -166,7 +166,7 @@ impl Writer<'_> {
         }
     }
 
-    fn register_at(&self, key: Key) -> Result<Option<StoredRegister>, Error> {
+    pub(super) fn register_at(&self, key: Key) -> Result<Option<StoredRegister>, Error> {
         register::read(self.connection, &key.address(self.local.profile()))
     }
 
