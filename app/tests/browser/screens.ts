@@ -155,6 +155,13 @@ function sampleLibraryAsking(
   return (platform) => sampleLibraryOn(platform, asked);
 }
 
+function sampleLibraryHidingTypes(platform: Platform): FakeBackend {
+  return {
+    ...sampleLibraryOn(platform),
+    hiddenFileTypes: () => ["cbr", "rar"],
+  };
+}
+
 function emptyLibraryOn(platform: Platform): FakeBackend {
   return onPlatform(platform).backend;
 }
@@ -524,6 +531,29 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("folder guide", "/settings/library/folders", [
     heading(english.folder_guide_title),
   ]),
+  {
+    ...sampleScreen(
+      "library settings with file types hidden",
+      "/settings/library",
+      [heading(english.library_title)],
+    ),
+    backend: sampleLibraryHidingTypes,
+  },
+  {
+    ...sampleScreen("hidden file types", "/settings/library/hidden-types", [
+      heading(english.hidden_file_types_title),
+      text(english.hidden_file_types_intro),
+    ]),
+    backend: sampleLibraryHidingTypes,
+  },
+  sampleScreen(
+    "hidden file types with none hidden",
+    "/settings/library/hidden-types",
+    [
+      heading(english.hidden_file_types_title),
+      text(english.hidden_file_types_none),
+    ],
+  ),
   sampleScreen("appearance settings", "/settings/appearance", [
     heading(english.appearance_title),
   ]),

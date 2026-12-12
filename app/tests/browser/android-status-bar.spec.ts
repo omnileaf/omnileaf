@@ -54,6 +54,7 @@ const LIBRARY_SCREENS: readonly GuardedScreen[] = [
     "/settings/library",
     "/settings/library/adult-content",
     "/settings/library/folders",
+    "/settings/library/hidden-types",
     "/settings/library/tabs",
     "/settings/library/tags",
     "/settings/reading",

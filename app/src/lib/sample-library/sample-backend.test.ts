@@ -422,6 +422,23 @@ test("lists the file types hidden in order", async () => {
   expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
 });
 
+test("starts with CBR and RAR hidden when asked to", async () => {
+  const { backend } = backendFor("hidden=types");
+
+  expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
+});
+
+test("hides a type shown again once more, as Undo asks", async () => {
+  const { backend } = backendFor("hidden=types");
+
+  await backend.showFileType("rar");
+  const shown = await backend.hiddenFileTypes();
+  await backend.hideFileType("rar");
+
+  expect(shown).toEqual(["cbr"]);
+  expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
+});
+
 test("refuses to hide a file type this version reads", async () => {
   const { backend } = backendFor();
 

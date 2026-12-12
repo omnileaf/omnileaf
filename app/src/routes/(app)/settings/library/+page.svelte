@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { EyeOff, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
+  import { EyeOff, FileX, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
 
   import {
@@ -21,6 +21,8 @@
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { hiddenTypesSummary } from "#lib/settings/hidden-file-types.ts";
+  import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import {
     FLUSH_FOOTER,
     FLUSH_LIST,
@@ -128,12 +130,19 @@
   );
 
   let tagCount = $state<number | undefined>();
+  const hiddenFileTypes = getHiddenFileTypes();
+  const hiddenTypes = $derived(
+    hiddenFileTypes.reading.kind === "read"
+      ? hiddenTypesSummary(hiddenFileTypes.reading.types)
+      : undefined,
+  );
 
   onMount(() => {
     void adultContent.load();
     void commands.libraryTags().then((kept) => {
       tagCount = kept.status === "ok" ? kept.data.length : undefined;
     });
+    void hiddenFileTypes.load();
   });
 </script>
 
@@ -206,6 +215,17 @@
           iconName: "folder-open",
           label: m.folder_guide_title(),
         },
+        ...(hiddenTypes === undefined
+          ? []
+          : [
+              {
+                route: "/(app)/settings/library/hidden-types",
+                icon: FileX,
+                iconName: "file-x",
+                label: m.hidden_file_types_title(),
+                summary: hiddenTypes,
+              } as const,
+            ]),
       ]}
     />
   </div>

@@ -224,13 +224,14 @@ test("keeps Hide on offer, without reporting, when hiding fails", async () => {
   expect(reported).not.toHaveBeenCalled();
 });
 
-test("says hiding keeps files of the type out of the library from now on", async () => {
+test("says hiding keeps files of the type out of the library, and where to bring them back", async () => {
   const { screen } = await shown(CBR_FILE);
 
   await expect
     .element(
       screen.getByText(
-        "Hiding keeps CBR files out of your library from now on.",
+        "Hiding keeps CBR files out of your library from now on. You can bring them back in Settings › Library.",
+        { exact: true },
       ),
     )
     .toBeVisible();
