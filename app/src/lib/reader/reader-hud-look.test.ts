@@ -6,12 +6,16 @@ import "../../app.css";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import type { BookKindName } from "#lib/series-sections/book-number-words.ts";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import ReaderHudHarness from "./ReaderHudHarness.svelte";
 
 const PHONE = { width: 400, height: 800 };
+const NARROW_PHONE_WIDTH = 360;
+const LONGEST_TIME_LEFT = (12 * 60 + 59) * 60;
+const PLATFORMS = ["android", "ios", "linux", "macos", "windows"] as const;
 const STRIP_HEIGHT = 64;
 const STRIP_COLUMNS = 3;
 const PILL = { width: 56, height: 32 };
@@ -33,12 +37,15 @@ async function openHud(
     canPlay?: boolean;
     hidesSlider?: boolean;
     showsPreviews?: boolean;
+    secondsLeft?: number;
+    timeLeftIn?: BookKindName;
+    width?: number;
   } = {},
 ): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(options.width ?? PHONE.width, PHONE.height);
   await render(ReaderHudHarness, { platform, ...options });
 }
 
@@ -66,12 +73,23 @@ function pillOf(item: HTMLElement): HTMLElement {
   return pill;
 }
 
-function timeLeft(): HTMLElement {
-  const element = page.getByText(/left in this chapter/).element();
+function timeLeft(kind: BookKindName = "chapter"): HTMLElement {
+  const element = page.getByText(new RegExp(`left in this ${kind}$`)).element();
   if (!(element instanceof HTMLElement)) {
     throw new Error("the reader drew no time left");
   }
   return element;
+}
+
+function linesOf(element: HTMLElement): number {
+  const tops = [...element.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].map((rect) => Math.round(rect.top));
+    });
+  return new Set(tops).size;
 }
 
 afterEach(() => {
@@ -229,6 +247,35 @@ test("keeps the time left under the page previews on the other platforms", async
     .toBeInTheDocument();
   expect(page.getByText(/left in this chapter/).elements()).toHaveLength(1);
 });
+
+for (const timeLeftIn of ["chapter", "volume", "book"] as const) {
+  test(`names the open ${timeLeftIn} in the time left`, async () => {
+    await openHud("android", { timeLeftIn });
+
+    expect(timeLeft(timeLeftIn).textContent.trim()).toBe(
+      `About 10 min left in this ${timeLeftIn}`,
+    );
+  });
+}
+
+for (const platform of PLATFORMS) {
+  test(`keeps the longest time left on one line at 360 wide on ${platform}`, async () => {
+    for (const timeLeftIn of ["chapter", "volume"] as const) {
+      await openHud(platform, {
+        secondsLeft: LONGEST_TIME_LEFT,
+        timeLeftIn,
+        width: NARROW_PHONE_WIDTH,
+      });
+      const line = timeLeft(timeLeftIn);
+
+      expect(line.textContent.trim()).toBe(
+        `About 12 h 59 min left in this ${timeLeftIn}`,
+      );
+      expect(linesOf(line)).toBe(1);
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+    }
+  });
+}
 
 function previews(): HTMLElement[] {
   return [

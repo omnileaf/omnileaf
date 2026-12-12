@@ -3,7 +3,9 @@ import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-export type NamedBook = Pick<SeriesBook, "kind" | "numbers" | "title">;
+type KindAndNumbers = Pick<SeriesBook, "kind" | "numbers">;
+
+export type NamedBook = KindAndNumbers & Pick<SeriesBook, "title">;
 
 export type NumberedBook = NamedBook & Pick<SeriesBook, "volume">;
 
@@ -33,17 +35,38 @@ function rangeWords(range: NumberRange, names: RangeNames): string {
     : names.many(range);
 }
 
-export function bookWords(book: NamedBook): string {
-  if (book.numbers === null) {
-    return book.title;
+export type BookKindName = "volume" | "chapter" | "book";
+
+type BookName =
+  | { readonly kind: "volume" | "chapter"; readonly numbers: NumberRange }
+  | { readonly kind: "book" };
+
+function bookName({ kind, numbers }: KindAndNumbers): BookName {
+  if (numbers === null) {
+    return { kind: "book" };
   }
-  switch (book.kind) {
+  switch (kind) {
     case "volume":
-      return rangeWords(book.numbers, VOLUME_NAMES);
     case "chapter":
-      return rangeWords(book.numbers, CHAPTER_NAMES);
+      return { kind, numbers };
     case "special":
     case null:
+      return { kind: "book" };
+  }
+}
+
+export function bookKindName(book: KindAndNumbers): BookKindName {
+  return bookName(book).kind;
+}
+
+export function bookWords(book: NamedBook): string {
+  const name = bookName(book);
+  switch (name.kind) {
+    case "volume":
+      return rangeWords(name.numbers, VOLUME_NAMES);
+    case "chapter":
+      return rangeWords(name.numbers, CHAPTER_NAMES);
+    case "book":
       return book.title;
   }
 }

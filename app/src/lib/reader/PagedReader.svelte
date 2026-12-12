@@ -35,6 +35,7 @@
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { bookKindName } from "#lib/series-sections/book-number-words.ts";
   import { standInOpenedBook } from "#lib/series/series-stand-ins.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
@@ -1998,6 +1999,7 @@
           !smartFeatures.showsTimeLeft
             ? undefined
             : (pageCount - turner.shown) * book.secondsPerPage}
+          timeLeftIn={bookKindName(book)}
           onSeek={(index: number) => {
             jumpTo(index);
           }}

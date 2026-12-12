@@ -1,15 +1,25 @@
-import { wholeHoursAndMinutes } from "#lib/history/reading-time.ts";
+import {
+  readingTime,
+  wholeHoursAndMinutes,
+} from "#lib/history/reading-time.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { BookKindName } from "#lib/series-sections/book-number-words.ts";
 
-export function timeLeftWords(secondsLeft: number): string {
+const TIME_LEFT_IN = {
+  volume: m.reader_time_left_volume,
+  chapter: m.reader_time_left_chapter,
+  book: m.reader_time_left_book,
+} satisfies Record<BookKindName, (inputs: { time: string }) => string>;
+
+const UNDER_A_MINUTE_LEFT_IN = {
+  volume: m.reader_time_left_short_volume,
+  chapter: m.reader_time_left_short_chapter,
+  book: m.reader_time_left_short_book,
+} satisfies Record<BookKindName, () => string>;
+
+export function timeLeftWords(secondsLeft: number, kind: BookKindName): string {
   const { hours, minutes } = wholeHoursAndMinutes(secondsLeft);
-  if (hours === 0 && minutes === 0) {
-    return m.reader_time_left_short();
-  }
-  if (hours === 0) {
-    return m.reader_time_left({ minutes });
-  }
-  return minutes === 0
-    ? m.reader_time_left_hours({ hours })
-    : m.reader_time_left_hours_and_minutes({ hours, minutes });
+  return hours === 0 && minutes === 0
+    ? UNDER_A_MINUTE_LEFT_IN[kind]()
+    : TIME_LEFT_IN[kind]({ time: readingTime(secondsLeft) });
 }
