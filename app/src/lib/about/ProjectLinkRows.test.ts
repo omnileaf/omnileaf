@@ -118,5 +118,5 @@ test("draws the Android source code row with a Material icon and no Lucide glyph
   const row = page.getByRole("button", { name: /^Source code/ }).element();
 
   expect(row.querySelector("[data-icon=code]")).not.toBeNull();
-  expect(row.querySelectorAll("svg").length).toBe(1);
+  expect(row.querySelectorAll("svg").length).toBe(0);
 });

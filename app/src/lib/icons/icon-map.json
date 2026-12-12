@@ -64,6 +64,10 @@
     "lucide": "book",
     "material": "book"
   },
+  "book-check": {
+    "lucide": "book-check",
+    "material": "library_add_check"
+  },
   "book-open": {
     "framework7": "book",
     "lucide": "book-open",
@@ -220,6 +224,10 @@
     "lucide": "file-exclamation-point",
     "material": "problem"
   },
+  "file-question-mark": {
+    "lucide": "file-question-mark",
+    "material": "unknown_document"
+  },
   "file-text": {
     "framework7": "doc_text",
     "lucide": "file-text",
@@ -228,6 +236,10 @@
   "file-x": {
     "lucide": "file-x",
     "material": "scan_delete"
+  },
+  "flask-conical": {
+    "lucide": "flask-conical",
+    "material": "science"
   },
   "folder": {
     "framework7": "folder",
@@ -407,6 +419,10 @@
     "lucide": "move-vertical",
     "material": "height"
   },
+  "palette": {
+    "lucide": "palette",
+    "material": "palette"
+  },
   "panel-left": {
     "framework7": "sidebar_left",
     "lucide": "panel-left",
@@ -489,6 +505,10 @@
     "lucide": "share-2",
     "material": "share"
   },
+  "shield": {
+    "lucide": "shield",
+    "material": "shield"
+  },
   "shield-check": {
     "framework7": "checkmark_shield",
     "lucide": "shield-check",
@@ -519,6 +539,10 @@
     "framework7": "checkmark_square",
     "lucide": "square-check",
     "material": "check_box"
+  },
+  "square-terminal": {
+    "lucide": "square-terminal",
+    "material": "terminal"
   },
   "star": {
     "framework7": "star",
@@ -588,5 +612,9 @@
     "framework7": "xmark",
     "lucide": "x",
     "material": "close"
+  },
+  "zoom-out": {
+    "lucide": "zoom-out",
+    "material": "zoom_out"
   }
 }

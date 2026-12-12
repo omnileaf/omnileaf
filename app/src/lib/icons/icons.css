@@ -110,6 +110,14 @@
   --icon: url("./framework7/book.svg");
 }
 
+[data-icon="book-check"] {
+  --icon: url("./lucide/book-check.svg");
+}
+
+:root[data-platform="ios"] [data-icon="book-check"] {
+  --icon: url("./lucide/light/book-check.svg");
+}
+
 [data-icon="book-open"] {
   --icon: url("./lucide/book-open.svg");
 }
@@ -370,6 +378,14 @@
   --icon: url("./lucide/light/file-exclamation-point.svg");
 }
 
+[data-icon="file-question-mark"] {
+  --icon: url("./lucide/file-question-mark.svg");
+}
+
+:root[data-platform="ios"] [data-icon="file-question-mark"] {
+  --icon: url("./lucide/light/file-question-mark.svg");
+}
+
 [data-icon="file-text"] {
   --icon: url("./lucide/file-text.svg");
 }
@@ -384,6 +400,14 @@
 
 :root[data-platform="ios"] [data-icon="file-x"] {
   --icon: url("./lucide/light/file-x.svg");
+}
+
+[data-icon="flask-conical"] {
+  --icon: url("./lucide/flask-conical.svg");
+}
+
+:root[data-platform="ios"] [data-icon="flask-conical"] {
+  --icon: url("./lucide/light/flask-conical.svg");
 }
 
 [data-icon="folder"] {
@@ -682,6 +706,14 @@
   --icon: url("./framework7/arrow_up_down.svg");
 }
 
+[data-icon="palette"] {
+  --icon: url("./lucide/palette.svg");
+}
+
+:root[data-platform="ios"] [data-icon="palette"] {
+  --icon: url("./lucide/light/palette.svg");
+}
+
 [data-icon="panel-left"] {
   --icon: url("./lucide/panel-left.svg");
 }
@@ -814,6 +846,14 @@
   --icon: url("./framework7/square_arrow_up.svg");
 }
 
+[data-icon="shield"] {
+  --icon: url("./lucide/shield.svg");
+}
+
+:root[data-platform="ios"] [data-icon="shield"] {
+  --icon: url("./lucide/light/shield.svg");
+}
+
 [data-icon="shield-check"] {
   --icon: url("./lucide/shield-check.svg");
 }
@@ -860,6 +900,14 @@
 
 :root[data-platform="ios"] [data-icon="square-check"] {
   --icon: url("./framework7/checkmark_square.svg");
+}
+
+[data-icon="square-terminal"] {
+  --icon: url("./lucide/square-terminal.svg");
+}
+
+:root[data-platform="ios"] [data-icon="square-terminal"] {
+  --icon: url("./lucide/light/square-terminal.svg");
 }
 
 [data-icon="star"] {
@@ -964,4 +1012,12 @@
 
 :root[data-platform="ios"] [data-icon="x"] {
   --icon: url("./framework7/xmark.svg");
+}
+
+[data-icon="zoom-out"] {
+  --icon: url("./lucide/zoom-out.svg");
+}
+
+:root[data-platform="ios"] [data-icon="zoom-out"] {
+  --icon: url("./lucide/light/zoom-out.svg");
 }
