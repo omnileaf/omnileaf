@@ -293,7 +293,8 @@ async fn reads_each_book_an_older_reader_read_once_and_then_none_again() {
 #[tokio::test]
 async fn reads_only_the_books_an_older_reader_read_in_a_partly_read_library() {
     let folder = Rescanned::new("rescan-older-reader-partly").await;
-    folder.mark_details_read_by_an_older_reader("Sample Series 01/*");
+    let first_series = Path::new(SERIES_01).join("*").display().to_string();
+    folder.mark_details_read_by_an_older_reader(&first_series);
 
     let read = folder.books_read().await;
 
