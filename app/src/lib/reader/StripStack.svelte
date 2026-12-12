@@ -11,6 +11,7 @@
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
+  import { BLANK_PAGE_LOOK } from "#lib/reader/page-surface.ts";
   import {
     type Heading,
     type PagesKept,
@@ -394,8 +395,18 @@
               page: index + 1,
               count: pages.length,
             })}
-            class="border-be-2 border-reader-black bg-reader-page block-full inline-full"
-          ></div>
+            class={[
+              BLANK_PAGE_LOOK,
+              "border-be-2 border-reader-black block-full inline-full",
+            ]}
+          >
+            <span aria-hidden="true">
+              {m.reader_blank_page({
+                page: index + 1,
+                count: pages.length,
+              })}
+            </span>
+          </div>
         {:else}
           <img
             {@attach asked.freshImage(index)}

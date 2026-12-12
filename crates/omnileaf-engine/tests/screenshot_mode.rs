@@ -17,9 +17,9 @@ use std::sync::{
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf,
-    LabelChanges, Library, LibraryListing, LibrarySearch, ProbedFormat, ReadMark, ReadingArrival,
-    ResourceRouter, SeriesBookListing, UtcOffset,
+    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf, Inclusion,
+    LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy, ProbedFormat,
+    ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing, SortDirection, UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -955,4 +955,194 @@ async fn counts_no_day_read_only_in_18_plus_series_while_they_are_left_out() {
     let hidden = days().await;
 
     assert_eq!((shown, in_screenshot_mode, hidden), (1, 0, 0));
+}
+
+impl Scanned {
+    async fn listed_number(&self, listing: LibraryListing, title: &str) -> u32 {
+        self.library
+            .series(listing, None)
+            .await
+            .unwrap()
+            .series
+            .into_iter()
+            .find(|series| series.title == title)
+            .unwrap()
+            .local_number
+    }
+
+    async fn listed_numbers(&self, title: &str) -> Vec<u32> {
+        let mut numbers = Vec::new();
+        for by in [
+            LibrarySortBy::Title,
+            LibrarySortBy::DateAdded,
+            LibrarySortBy::LastRead,
+            LibrarySortBy::LastUpdated,
+            LibrarySortBy::UnreadCount,
+            LibrarySortBy::TimeLeft,
+        ] {
+            for direction in [SortDirection::Ascending, SortDirection::Descending] {
+                let listing = LibraryListing {
+                    sort: LibrarySort { by, direction },
+                    ..LibraryListing::default()
+                };
+                numbers.push(self.listed_number(listing, title).await);
+            }
+        }
+        let mut started = LibraryListing::default();
+        started.filter.started = Inclusion::Only;
+        numbers.push(self.listed_number(started, title).await);
+        let mut english = LibraryListing::default();
+        english.filter.languages = vec!["en".to_owned()];
+        numbers.push(self.listed_number(english, title).await);
+        numbers
+    }
+
+    async fn numbers_named_for(&self, title: &str) -> Vec<u32> {
+        let library = &self.library;
+        let id = self.series_named(title).await;
+        let mut numbers = self.listed_numbers(title).await;
+        let search = LibrarySearch {
+            text: title.to_owned(),
+            filter: LibraryListing::default().filter,
+        };
+        let found = library.search(search.clone(), None).await.unwrap().series;
+        numbers.extend(
+            found
+                .iter()
+                .filter(|one| one.id == id)
+                .map(|one| one.local_number),
+        );
+        let chapters = library
+            .search_chapters(
+                LibrarySearch {
+                    text: "v01".to_owned(),
+                    ..search
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        numbers.extend(
+            chapters
+                .hits
+                .iter()
+                .filter(|hit| hit.series == id)
+                .map(|hit| hit.series_number),
+        );
+        let history = library.history(None, HistoryOf::Everything).await.unwrap();
+        numbers.extend(
+            history
+                .entries
+                .iter()
+                .filter(|entry| entry.series == id)
+                .map(|entry| entry.series_number),
+        );
+        numbers.push(library.series_overview(id).await.unwrap().local_number);
+        let other = library
+            .series_overview(self.series_named(OTHER).await)
+            .await
+            .unwrap();
+        numbers.extend(
+            other
+                .related
+                .iter()
+                .filter(|one| one.id == id)
+                .map(|one| one.local_number),
+        );
+        let creator = library
+            .creator_series("Pat Writer".to_owned())
+            .await
+            .unwrap();
+        numbers.extend(
+            creator
+                .iter()
+                .filter(|one| one.id == id)
+                .map(|one| one.local_number),
+        );
+        let book = library
+            .series_books(id, SeriesBookListing::default(), None)
+            .await
+            .unwrap()
+            .books
+            .first()
+            .unwrap()
+            .id;
+        let opened = self
+            .router
+            .open_book(library, book, Vec::<ProbedFormat>::new())
+            .await
+            .unwrap();
+        numbers.push(opened.series_number);
+        numbers.push(
+            library
+                .book_place(book)
+                .await
+                .unwrap()
+                .unwrap()
+                .series_number,
+        );
+        numbers
+    }
+}
+
+#[tokio::test]
+async fn numbers_a_series_the_same_on_every_screen_whatever_the_sort_or_filter() {
+    let scanned = Scanned::read_in_every_series("numbered-everywhere").await;
+    scanned.library.set_screenshot_mode(true);
+    let listed = scanned
+        .listed_number(LibraryListing::default(), SHOWN)
+        .await;
+
+    let numbers = scanned.numbers_named_for(SHOWN).await;
+    let logged = scanned
+        .library
+        .log_stand_ins()
+        .await
+        .unwrap()
+        .clean(&format!("INFO scan: found {SHOWN}"));
+
+    assert_eq!(numbers.len(), 22, "{numbers:?}");
+    assert!(
+        numbers.iter().all(|number| *number == listed),
+        "{numbers:?}"
+    );
+    assert_eq!(logged, format!("INFO scan: found Series {listed:02}"));
+}
+
+#[tokio::test]
+async fn numbers_series_apart_and_a_series_added_later_after_every_earlier_one() {
+    let scanned = Scanned::read_in("numbered-in-order", &[]).await;
+    let earlier: Vec<u32> = scanned
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series
+        .into_iter()
+        .map(|series| series.local_number)
+        .collect();
+    let later = ScratchFolder::new("numbered-in-order-later");
+    write_book_with(
+        &later.path().join("Sample Series 09/v01.cbz"),
+        9,
+        Some(PLAIN_WRITER),
+    );
+    scanned
+        .library
+        .add_folder(later.path().to_path_buf())
+        .await
+        .unwrap();
+
+    let added = scanned
+        .listed_number(LibraryListing::default(), "Sample Series 09")
+        .await;
+
+    let mut apart = earlier.clone();
+    apart.sort_unstable();
+    apart.dedup();
+    assert_eq!(apart.len(), earlier.len(), "{earlier:?}");
+    assert!(
+        earlier.iter().all(|number| *number >= 1 && *number < added),
+        "{earlier:?} {added}"
+    );
 }

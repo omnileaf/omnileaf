@@ -12,7 +12,7 @@
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
-  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import { BLANK_PAGE_LOOK, READER_GROUNDS } from "#lib/reader/page-surface.ts";
   import type {
     PageFit,
     ReaderBackground,
@@ -849,7 +849,7 @@
                   role="img"
                   aria-label={m.reader_page({ page: index + 1 })}
                   aria-hidden={isShown ? undefined : "true"}
-                  class="flex items-center justify-center bg-reader-grey text-body font-semibold text-on-reader block-full inline-full"
+                  class={[BLANK_PAGE_LOOK, "block-full inline-full"]}
                 >
                   <span aria-hidden="true">
                     {m.reader_blank_page({

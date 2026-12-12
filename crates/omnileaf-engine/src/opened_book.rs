@@ -17,6 +17,8 @@ pub struct OpenedBook {
     pub id: BookId,
     pub title: String,
     pub series: SeriesId,
+    /// Zero for a file opened from outside the library.
+    pub series_number: u32,
     pub series_title: String,
     /// In reading order.
     pub pages: Vec<BookPage>,
@@ -86,6 +88,8 @@ pub struct BookPlace {
     pub id: BookId,
     pub title: String,
     pub series: SeriesId,
+    /// Zero for a file opened from outside the library.
+    pub series_number: u32,
     pub series_title: String,
     pub is_in_library: bool,
 }

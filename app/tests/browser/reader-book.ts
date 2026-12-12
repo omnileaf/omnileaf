@@ -71,6 +71,7 @@ export function readerBook(
     id: BOOK_ID,
     title: BOOK_TITLE,
     series: BOOK_SERIES_ID,
+    seriesNumber: 1,
     seriesTitle: BOOK_SERIES_TITLE,
     pages: Array.from({ length: pageCount }, (_, index) => ({
       path: `page/v1/${BOOK_ID}/1/${String(index)}`,

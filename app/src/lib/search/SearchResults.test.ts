@@ -33,6 +33,7 @@ async function foundSeries(): Promise<readonly LibrarySeries[]> {
     series: [
       {
         id: "0190a3e4-0000-8000-8000-0000000000a1",
+        localNumber: 1,
         title: REAL_TITLE,
         bookCount: 3,
         unreadCount: 3,
@@ -353,6 +354,7 @@ test.each([{ width: WIDE_WINDOW }, { width: NARROW_WINDOW }])(
 
 const AWAY: LibrarySeries = {
   id: "0190a3e4-0000-8000-8000-0000000000a2" as LibrarySeries["id"],
+  localNumber: 162,
   title: "The Harbour Letters",
   bookCount: 3,
   volumeCount: 0,

@@ -26,6 +26,7 @@ const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const NOTHING = "nothing-here";
 const CHAPTER_HITS = [1, 2].map((position) => ({
   series: CATALOG[0]?.id ?? "",
+  seriesNumber: CATALOG[0]?.localNumber ?? 1,
   seriesTitle: CATALOG[0]?.title ?? "",
   book: `0190a3e4-0000-8000-8000-00000000010${String(position)}`,
   position,

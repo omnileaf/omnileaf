@@ -75,6 +75,7 @@
       id: book.id,
       title: book.title,
       series: book.series,
+      seriesNumber: book.seriesNumber,
       seriesTitle: book.seriesTitle,
       isInLibrary: book.isInLibrary,
     }}

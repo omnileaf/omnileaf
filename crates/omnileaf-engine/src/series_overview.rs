@@ -19,6 +19,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct SeriesOverview {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub year: Option<u16>,
     #[specta(optional)]
@@ -145,6 +146,7 @@ pub struct VolumesRead {
 #[serde(rename_all = "camelCase")]
 pub struct RelatedSeries {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub cover: Option<CoverPath>,
     pub book_count: u32,
@@ -157,6 +159,7 @@ impl RelatedSeries {
     fn of(series: catalog::RelatedSeries, adult: AdultContent) -> Self {
         Self {
             id: SeriesId(series.id),
+            local_number: series.local_number,
             title: series.title,
             cover: series.cover.map(CoverPath),
             book_count: series.book_count,
@@ -193,6 +196,7 @@ pub struct SeriesCreator {
 #[serde(rename_all = "camelCase")]
 pub struct CreatorSeries {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub cover: Option<CoverPath>,
     pub roles: Vec<CreditRole>,
@@ -245,6 +249,7 @@ impl SeriesOverview {
             .map(|(pages, seconds)| pages.saturating_mul(seconds));
         Self {
             id: SeriesId(overview.id),
+            local_number: overview.local_number,
             title: overview.title,
             year: overview.year.map(|year| year.value),
             detail_sources: SeriesDetailSources::default(),
@@ -359,6 +364,7 @@ impl From<PersonSeries> for CreatorSeries {
     fn from(series: PersonSeries) -> Self {
         Self {
             id: SeriesId(series.id),
+            local_number: series.local_number,
             title: series.title,
             cover: series.cover.map(CoverPath),
             roles: credit_roles(&series.roles),
@@ -409,6 +415,7 @@ mod tests {
     fn catalog_overview() -> catalog::SeriesOverview {
         catalog::SeriesOverview {
             id: omnileaf_sync_proto::SeriesId::local("Sample Series 04").unwrap(),
+            local_number: 4,
             title: "Sample Series 04".to_owned(),
             file_title: "Sample Series 04".to_owned(),
             title_source: None,
@@ -740,6 +747,7 @@ mod tests {
     fn tells_the_interface_whether_a_related_series_counts_as_18_plus() {
         let related = RelatedSeries {
             id: sample_overview().id,
+            local_number: 7,
             title: "Sample Series 07".to_owned(),
             cover: None,
             book_count: 5,

@@ -191,8 +191,9 @@ function longNamedCreatorOn(platform: Platform): FakeBackend {
   return {
     ...sampleLibraryOn(platform),
     creatorSeries: () =>
-      LONG_SERIES.map(({ id, title }) => ({
+      LONG_SERIES.map(({ id, localNumber, title }) => ({
         id,
+        localNumber,
         title,
         cover: null,
         roles: ["writer", "penciller"],
@@ -221,6 +222,7 @@ function historyEntryOf(series: WireSeries, position: number): WireEntry {
     book: bookIdOf(position),
     bookTitle: `${series.title} Volume ${String(position)}`,
     series: series.id,
+    seriesNumber: series.localNumber,
     seriesTitle: series.title,
     position,
     cover: null,

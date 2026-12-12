@@ -20,6 +20,7 @@ const PAGE_SIZE = 2;
 
 const FIRST: WireSeries = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 161,
   title: "Sample Series 01",
   bookCount: 3,
   volumeCount: 0,
@@ -34,6 +35,7 @@ const FIRST: WireSeries = {
 };
 const SECOND: WireSeries = {
   id: "0190a3e4-0000-8000-8000-0000000000a2",
+  localNumber: 162,
   title: "Sample Series 02",
   bookCount: 1,
   volumeCount: 0,
@@ -57,6 +59,7 @@ afterEach(() => {
 function sampleSeries(count: number): WireSeries[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `0190a3e4-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
+    localNumber: index + 1,
     title: `Sample Series ${String(index + 1).padStart(2, "0")}`,
     bookCount: 1,
     volumeCount: 0,

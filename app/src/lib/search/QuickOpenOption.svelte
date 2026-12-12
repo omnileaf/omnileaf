@@ -88,6 +88,7 @@
         return {
           cover: lookOf({
             id: entry.series,
+            localNumber: entry.seriesNumber,
             title: entry.seriesTitle,
             cover: entry.cover,
           }).cover,

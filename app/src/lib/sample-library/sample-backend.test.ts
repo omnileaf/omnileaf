@@ -3505,6 +3505,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
     hits: [
       {
         series: sampleSeriesId(19),
+        seriesNumber: 19,
         seriesTitle: LONG_TITLE,
         book: sampleBookId(19, 1),
         position: 1,
@@ -3516,6 +3517,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
       },
       {
         series: sampleSeriesId(11),
+        seriesNumber: 11,
         seriesTitle: "Sample Series 11",
         book: sampleBookId(11, 148),
         position: 148,

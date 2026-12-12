@@ -189,6 +189,7 @@ export class SectionShelf {
         }
         return {
           id: SERIES_ID,
+          localNumber: 1,
           title: SERIES_TITLE,
           year: null,
           bookCount: this.#books.length,

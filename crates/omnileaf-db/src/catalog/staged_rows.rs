@@ -30,7 +30,7 @@ pub(crate) struct TitlePlace {
 
 macro_rules! summary_columns {
     () => {
-        "SELECT series.id AS id, series.title, series.title_key, series.book_count,
+        "SELECT series.id AS id, series.local_id AS local_number, series.title, series.title_key, series.book_count,
             series.volume_count, series.chapter_books, series.added_at_ms,
             series.last_read_at_ms, series.updated_at_ms, series.time_left_key,
             cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
@@ -260,6 +260,7 @@ impl<P> Listing<P> {
 fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
     Ok(SeriesSummary {
         id: stored_id(row, "id")?,
+        local_number: row.get("local_number")?,
         title: row.get("title")?,
         book_count: row.get("book_count")?,
         volume_count: row.get("volume_count")?,

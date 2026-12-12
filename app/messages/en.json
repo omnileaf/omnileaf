@@ -1542,7 +1542,7 @@
   "shortcut_key_command": "⌘",
   "shortcut_key_shift": "Shift",
   "stand_in_series": "Series {number}",
-  "stand_in_book": "{series} · Book {number}",
+  "stand_in_unnumbered_series": "Series",
   "stand_in_series_book": "Book {number}",
   "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",

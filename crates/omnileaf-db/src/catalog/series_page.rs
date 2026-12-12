@@ -125,6 +125,7 @@ pub(crate) fn added_place(row: &Row<'_>) -> rusqlite::Result<Position> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeriesSummary {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub book_count: u32,
     pub volume_count: u32,

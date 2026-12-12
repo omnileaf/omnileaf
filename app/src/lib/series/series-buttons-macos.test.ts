@@ -37,6 +37,7 @@ const BOOK: SeriesBook = {
 
 const OVERVIEW: SeriesOverview = {
   id: SERIES_ID,
+  localNumber: 1,
   title: "Sample Series",
   year: null,
   bookCount: 3,

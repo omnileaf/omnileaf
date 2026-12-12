@@ -1542,7 +1542,7 @@
   "shortcut_key_command": "⟦⌘·⟧",
   "shortcut_key_shift": "⟦Šĥíƒţ··⟧",
   "stand_in_series": "⟦Šéŕíéš {number}······⟧",
-  "stand_in_book": "⟦{series} · Ɓööķ {number}··········⟧",
+  "stand_in_unnumbered_series": "⟦Šéŕíéš···⟧",
   "stand_in_series_book": "⟦Ɓööķ {number}······⟧",
   "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",

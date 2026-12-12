@@ -23,7 +23,7 @@ use crate::{
 const OVERVIEW_OF_SERIES: &str = concat!(
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
         library_root.tree_name, library_root.tree_place,
-        series.id AS id, series.title, series.file_title, series.title_source, series.year, series.year_source,
+        series.id AS id, series.local_id AS local_number, series.title, series.file_title, series.title_source, series.year, series.year_source,
         series.language, series.language_source, series.book_count, series.read_count,
         series.pages_left, series.uncounted_books, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
         series.marked_adult = 1 AS is_marked_adult,
@@ -67,6 +67,7 @@ const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeriesOverview {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub file_title: String,
     /// Absent for a series keyed by name alone, which its next rescan files by folder.
@@ -154,6 +155,7 @@ fn overview(row: &Row<'_>) -> rusqlite::Result<SeriesOverview> {
         .transpose()?;
     Ok(SeriesOverview {
         id: stored_id(row, "id")?,
+        local_number: row.get("local_number")?,
         title: row.get("title")?,
         file_title: row.get("file_title")?,
         title_source: row.get("title_source")?,

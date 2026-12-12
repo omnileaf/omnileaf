@@ -16,7 +16,7 @@ use crate::{
 
 const BOOK_TO_READ: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
-        library_root.tree_name, library_root.tree_place, book_file.location, book.title, series.id AS series_id, series.title AS series_title,
+        library_root.tree_name, library_root.tree_place, book_file.location, book.title, series.id AS series_id, series.local_id AS series_number, series.title AS series_title,
         book_file.id AS file_id, book_file.rev, book_file.size_bytes, book_file.modified_at_ms,
         book_state.is_read, book_state.is_started, book_state.position_page, book.page_count,
         book.kind, book.first_number, book.last_number, book.number_source,
@@ -35,6 +35,8 @@ pub struct BookToRead {
     pub id: BookId,
     pub title: String,
     pub series: SeriesId,
+    /// Zero for a file opened from outside the library, whose series has no row; a stored series counts from 1.
+    pub series_number: u32,
     pub series_title: String,
     /// The book's first file, which its pages are read from.
     pub file: BookFileId,
@@ -62,6 +64,7 @@ fn stored_book(book: BookId, row: &Row<'_>) -> rusqlite::Result<BookToRead> {
         id: book,
         title: row.get("title")?,
         series: stored_id(row, "series_id")?,
+        series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
         file: BookFileId(row.get("file_id")?),
         rev: row.get("rev")?,

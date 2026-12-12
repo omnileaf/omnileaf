@@ -33,6 +33,7 @@ const TURNS = [
 const UNNUMBERED_CHAPTER = "Sample Series 04 Extra.cbz";
 const SECOND_SERIES = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 1,
   title: "Sample Series 01",
   cover: null,
   bookCount: CHAPTER_COUNT,

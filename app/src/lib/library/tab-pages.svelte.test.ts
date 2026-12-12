@@ -270,6 +270,7 @@ test("reads no held page again when shown the same listing anew", async () => {
 function keptSeries(...titles: string[]): LibrarySeries[] {
   return titles.map((title, index) => ({
     id: `0190a3e4-0000-8000-8000-00000000000${String(index)}` as LibrarySeries["id"],
+    localNumber: index + 1,
     title,
     bookCount: 1,
     volumeCount: 0,

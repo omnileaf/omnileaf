@@ -1166,6 +1166,7 @@ fn opened_book(
         id: BookId(found.id),
         title: found.title,
         series: SeriesId(found.series),
+        series_number: found.series_number,
         series_title: found.series_title,
         pages,
         start_page,

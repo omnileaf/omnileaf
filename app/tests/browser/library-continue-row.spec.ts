@@ -52,6 +52,7 @@ function unfinished(number: number): WireEntry {
     book: bookId(number),
     bookTitle: bookTitle(number),
     series: seriesId(number),
+    seriesNumber: number,
     seriesTitle: seriesTitle(number),
     position: 1,
     cover: null,

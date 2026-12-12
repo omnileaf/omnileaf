@@ -64,6 +64,7 @@
   function coverOf(entry: HistoryEntry): ShownCover {
     return (usesStandIns ? standInLook : realLook)({
       id: entry.series,
+      localNumber: entry.seriesNumber,
       title: entry.seriesTitle,
       cover: entry.cover,
     }).cover;

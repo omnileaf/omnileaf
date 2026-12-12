@@ -27,18 +27,21 @@ const CREATOR = "Author A";
 const THEIR_SERIES: readonly WireCreatorSeries[] = [
   {
     id: SERIES_ID,
+    localNumber: 1,
     title: SERIES_TITLE,
     cover: null,
     roles: ["writer", "penciller"],
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000b1",
+    localNumber: 177,
     title: "Sample Series 07",
     cover: null,
     roles: ["letterer", "colourist"],
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000b2",
+    localNumber: 178,
     title: "Sample Series 01",
     cover: null,
     roles: [],
@@ -339,6 +342,7 @@ test.describe("a creator with a long name and a series with an unbroken title", 
       creatorSeries: () => [
         {
           id: "0190a3e4-0000-8000-8000-0000000000b1",
+          localNumber: 177,
           title: UNBROKEN_TITLE,
           cover: null,
           roles: ["writer"],

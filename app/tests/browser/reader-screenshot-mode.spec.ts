@@ -1,4 +1,4 @@
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
@@ -15,9 +15,12 @@ import {
   NOT_STARTED,
   PAGE_COUNT,
   PREVIOUS_BOOK,
+  openLongStrip,
   readerBook,
   servePages,
+  tallStripBackend,
 } from "./reader-book.ts";
+import { contrastUnder } from "./reader-paint.ts";
 import type { WireBook } from "./series-shelf.ts";
 
 const NEXT_COVER = `thumb/v1/${NEXT_BOOK.id}/1/1`;
@@ -33,6 +36,7 @@ const PLACE = {
   id: BOOK_ID,
   title: BOOK_TITLE,
   series: BOOK_SERIES_ID,
+  seriesNumber: 1,
   seriesTitle: BOOK_SERIES_TITLE,
   isInLibrary: true,
 };
@@ -162,6 +166,53 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
     await expect(page.getByRole("slider", { name: "Page" })).toBeVisible();
 
     await expectNoRealName(page);
+  });
+
+  test("names the open book by its place alone on the book line, as Jump to a book names it", async ({
+    page,
+  }) => {
+    await expect(
+      page.getByText("Book 2", { exact: true }).first(),
+    ).toBeVisible();
+    expect(await wordsOnScreen(page)).not.toMatch(/Series \d+ · Book/);
+
+    await page
+      .getByRole("button", { name: /Jump to a book/ })
+      .first()
+      .click();
+    const current = page.locator("[aria-current='true']");
+
+    await expect(current).toContainText(/^Book 2\b/);
+  });
+
+  test("names the next book on Up next by its place alone", async ({
+    page,
+  }) => {
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("img", {
+        name: `Page ${String(PAGE_COUNT)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.getByRole("link", { name: "Read Book 3", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("keeps every real name out of the document's title", async ({
+    page,
+  }) => {
+    await expect(page.getByRole("slider", { name: "Page" })).toBeVisible();
+
+    const title = await page.title();
+
+    for (const name of REAL_NAMES) {
+      expect(title).not.toContain(name);
+    }
   });
 
   test("names no real series or book in the More sheet", async ({ page }) => {
@@ -355,3 +406,92 @@ test.describe(
     });
   },
 );
+
+const READER_BACKGROUNDS = ["black", "grey", "white"] as const;
+const READABLE = 4.5;
+const BLANK_PAGE_ONE = `Page 1 of ${String(PAGE_COUNT)}`;
+
+async function withBackground(
+  page: Page,
+  background: (typeof READER_BACKGROUNDS)[number],
+): Promise<void> {
+  await page.addInitScript((value) => {
+    localStorage.setItem("omnileaf.readerSettings.all", value);
+  }, JSON.stringify({ background }));
+}
+
+async function readerGrey(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.className = "bg-reader-grey";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+}
+
+async function fontWeightOf(words: Locator): Promise<string> {
+  return words.evaluate((element) => getComputedStyle(element).fontWeight);
+}
+
+const BOARD_WEIGHT = { android: "500", other: "600" } as const;
+
+function weightOn(platform: string | undefined): string {
+  return platform === "android" ? BOARD_WEIGHT.android : BOARD_WEIGHT.other;
+}
+
+test.describe("a long strip in Screenshot mode", { tag: "@native" }, () => {
+  test.use({ backend: tallStripBackend(BACKEND) });
+
+  for (const background of READER_BACKGROUNDS) {
+    test(`writes each page's number on its grey panel, readable on a ${background} reader`, async ({
+      page,
+    }) => {
+      await turnOn(page, { activity: { kind: "on" } });
+      await withBackground(page, background);
+      await openLongStrip(page);
+
+      const panel = page
+        .locator("[data-strip]")
+        .getByRole("img", { name: BLANK_PAGE_ONE, exact: true });
+      const words = panel.getByText(BLANK_PAGE_ONE, { exact: true });
+      await expect(words).toBeVisible();
+      await expect(panel).toHaveCSS("background-color", await readerGrey(page));
+      await words.scrollIntoViewIfNeeded();
+      expect(await contrastUnder(words)).toBeGreaterThanOrEqual(READABLE);
+    });
+  }
+
+  test("writes a page's number in a paged page's type", async ({
+    page,
+    platform,
+  }) => {
+    await turnOn(page, { activity: { kind: "on" } });
+    await openLongStrip(page);
+
+    const words = page
+      .locator("[data-strip]")
+      .getByText(BLANK_PAGE_ONE, { exact: true });
+
+    expect(await fontWeightOf(words)).toBe(weightOn(platform));
+  });
+});
+
+test.describe("a paged page in Screenshot mode", { tag: "@native" }, () => {
+  test("writes its number at the board's weight on Android and as before elsewhere", async ({
+    page,
+    platform,
+  }) => {
+    await turnOn(page, { activity: { kind: "on" } });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+
+    const words = page
+      .getByRole("img", { name: "Page 1", exact: true })
+      .getByText(BLANK_PAGE_ONE, { exact: true });
+    await expect(words).toBeVisible();
+
+    expect(await fontWeightOf(words)).toBe(weightOn(platform));
+  });
+});

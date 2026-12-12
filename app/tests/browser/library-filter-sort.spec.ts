@@ -52,6 +52,7 @@ function fakeSeries(
   return {
     series: {
       id: `0190a3e4-0000-8000-8000-0000000000${name}`,
+      localNumber: number,
       title: `Sample Series ${name}`,
       bookCount: 2,
       volumeCount: 0,

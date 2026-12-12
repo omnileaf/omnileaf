@@ -53,6 +53,7 @@ const FROM_FILES = {
 
 const LISTED_SERIES = {
   id: SERIES_ID,
+  localNumber: 1,
   title: SERIES_TITLE,
   bookCount: 3,
   volumeCount: 0,
@@ -72,6 +73,7 @@ const DETAILS_SAVED = "Details saved";
 const OTHER_LISTED_SERIES = {
   ...LISTED_SERIES,
   id: "0190a3e4-0000-8000-8000-0000000000b7",
+  localNumber: 7,
   title: OTHER_SERIES_TITLE,
 };
 

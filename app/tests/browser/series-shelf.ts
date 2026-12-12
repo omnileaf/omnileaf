@@ -160,6 +160,7 @@ export class FakeShelf {
         }
         return {
           id: SERIES_ID,
+          localNumber: 1,
           title: SERIES_TITLE,
           bookCount: this.#books.length,
           readCount: this.#books.filter((book) => book.reading.state === "read")

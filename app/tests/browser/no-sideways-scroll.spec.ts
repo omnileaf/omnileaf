@@ -60,6 +60,7 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
       id: BOOK_ID,
       title: LONG_FOLDER_NAME,
       series: BOOK_SERIES_ID,
+      seriesNumber: 1,
       seriesTitle: BOOK_SERIES_TITLE,
       isInLibrary: true,
     }),

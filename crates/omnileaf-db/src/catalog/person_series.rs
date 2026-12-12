@@ -11,7 +11,7 @@ const SERIES_NAMING_PERSON: &str = concat!(
     "WITH named AS (
         SELECT series_local_id, role FROM series_person WHERE name = :person
     )
-    SELECT series.id AS id, series.title, named.role,
+    SELECT series.id AS id, series.local_id AS local_number, series.title, named.role,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev
     FROM named
     JOIN series ON series.local_id = named.series_local_id ",
@@ -25,6 +25,7 @@ const SERIES_NAMING_PERSON: &str = concat!(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PersonSeries {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub cover: Option<Cover>,
     pub roles: Vec<PersonRole>,
@@ -65,6 +66,7 @@ pub fn person_series(
 fn named_series(row: &Row<'_>) -> rusqlite::Result<(PersonSeries, String)> {
     let series = PersonSeries {
         id: stored_id(row, "id")?,
+        local_number: row.get("local_number")?,
         title: row.get("title")?,
         cover: stored_cover(row)?,
         roles: Vec::new(),

@@ -115,6 +115,8 @@ export const commands = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  Zero for a file opened from outside the library. */
+	seriesNumber: number,
 	seriesTitle: string,
 	isInLibrary: boolean,
 } | null, IpcError>(__TAURI_INVOKE("book_place", { book })),
@@ -357,6 +359,8 @@ export type BookPlace = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  Zero for a file opened from outside the library. */
+	seriesNumber: number,
 	seriesTitle: string,
 	isInLibrary: boolean,
 };
@@ -395,6 +399,7 @@ export type ChangeKind = "breaking" | "sec" | "feat" | "perf" | "fix";
 
 export type ChapterHit = {
 	series: string & { readonly __brand: "SeriesId" },
+	seriesNumber: number,
 	seriesTitle: string,
 	book: string & { readonly __brand: "BookId" },
 	position: number,
@@ -473,6 +478,7 @@ export type CrashReportOffer = {
 
 export type CreatorSeries = {
 	id: string & { readonly __brand: "SeriesId" },
+	localNumber: number,
 	title: string,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	roles: CreditRole[],
@@ -634,6 +640,7 @@ export type HistoryEntry = {
 	book: string & { readonly __brand: "BookId" },
 	bookTitle: string,
 	series: string & { readonly __brand: "SeriesId" },
+	seriesNumber: number,
 	seriesTitle: string,
 	/**  Counting from 1 in the series' order. */
 	position: number,
@@ -793,6 +800,8 @@ export type LibrarySearch = {
 
 export type LibrarySeries = {
 	id: string & { readonly __brand: "SeriesId" },
+	/**  Grows in the order series join the library and never changes, so Screenshot mode numbers a series the same on every screen. */
+	localNumber: number,
 	title: string,
 	bookCount: number,
 	volumeCount: number,
@@ -907,6 +916,8 @@ export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	/**  Zero for a file opened from outside the library. */
+	seriesNumber: number,
 	seriesTitle: string,
 	/**  In reading order. */
 	pages: BookPage[],
@@ -1008,6 +1019,7 @@ export type RelatedReason = { kind: "sameWriter" } | { kind: "sameArtist" } | { 
 
 export type RelatedSeries = {
 	id: string & { readonly __brand: "SeriesId" },
+	localNumber: number,
 	title: string,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	bookCount: number,
@@ -1177,6 +1189,7 @@ export type SeriesNumbering = {
 
 export type SeriesOverview = {
 	id: string & { readonly __brand: "SeriesId" },
+	localNumber: number,
 	title: string,
 	year: number | null,
 	detailSources?: SeriesDetailSources,

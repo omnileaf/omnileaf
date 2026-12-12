@@ -328,6 +328,7 @@ test.describe("a series of volumes only", () => {
 test.describe("moving from one series to another like it", () => {
   const OTHER_SERIES = {
     id: "0190a3e4-0000-8000-8000-0000000000b2",
+    localNumber: 2,
     title: "Sample Series 12",
   };
   const shelf = new SectionShelf(volumes(1, 2, 3));

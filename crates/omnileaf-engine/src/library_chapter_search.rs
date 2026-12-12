@@ -15,6 +15,7 @@ pub enum ChapterTitleSource {
 #[serde(rename_all = "camelCase")]
 pub struct ChapterHit {
     pub series: SeriesId,
+    pub series_number: u32,
     pub series_title: String,
     pub book: BookId,
     pub position: u32,
@@ -50,6 +51,7 @@ impl ChapterHit {
     fn new(hit: catalog::ChapterHit, adult: AdultContent) -> Self {
         Self {
             series: SeriesId(hit.series),
+            series_number: hit.series_number,
             series_title: hit.series_title,
             book: BookId(hit.book),
             position: hit.position,
@@ -130,6 +132,7 @@ mod tests {
     fn stored_hit() -> catalog::ChapterHit {
         catalog::ChapterHit {
             series: stored_series(),
+            series_number: 1,
             series_title: "Sample Series 01".to_owned(),
             book: stored_book(),
             position: 3,
@@ -159,6 +162,7 @@ mod tests {
             hit,
             ChapterHit {
                 series: SeriesId(stored_series()),
+                series_number: 1,
                 series_title: "Sample Series 01".to_owned(),
                 book: BookId(stored_book()),
                 position: 3,

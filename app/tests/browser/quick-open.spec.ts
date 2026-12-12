@@ -32,6 +32,7 @@ const LENGTHY_TITLE = `The Lengthy Tale ${"of Many Volumes ".repeat(14)}`;
 function seriesTitled(number: number, title: string): WireSeries {
   return {
     id: `0190a3e4-0000-8000-8000-${String(number).padStart(12, "0")}`,
+    localNumber: number,
     title,
     bookCount: 1,
     volumeCount: 0,
@@ -96,6 +97,7 @@ const SEARCHING_BACKEND: FakeBackend = {
     }
     return {
       id: series.id,
+      localNumber: series.localNumber,
       title: series.title,
       bookCount: series.bookCount,
       readCount: 0,

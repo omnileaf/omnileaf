@@ -1,8 +1,6 @@
 import type { LibrarySeries } from "#lib/ipc/bindings.ts";
-import {
-  standInName,
-  standInNumberFor,
-} from "#lib/screenshot-mode/stand-ins.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { standInName } from "#lib/screenshot-mode/stand-ins.ts";
 
 import type { CoverPath } from "./cover-url";
 
@@ -16,7 +14,10 @@ export interface SeriesLook {
   readonly cover: ShownCover;
 }
 
-export type NamedSeries = Pick<LibrarySeries, "id" | "title" | "cover">;
+export type NamedSeries = Pick<
+  LibrarySeries,
+  "id" | "localNumber" | "title" | "cover"
+>;
 
 export type LookOf = (series: NamedSeries) => SeriesLook;
 
@@ -28,7 +29,12 @@ export const realLook: LookOf = (series) => ({
       : { kind: "picture", path: series.cover },
 });
 
+const OUTSIDE_THE_LIBRARY = 0;
+
 export const standInLook: LookOf = (series) => ({
-  title: standInName("series", standInNumberFor(series.id)),
+  title:
+    series.localNumber === OUTSIDE_THE_LIBRARY
+      ? m.stand_in_unnumbered_series()
+      : standInName("series", series.localNumber),
   cover: { kind: "standIn" },
 });

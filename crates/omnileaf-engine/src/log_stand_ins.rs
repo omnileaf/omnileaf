@@ -1,6 +1,6 @@
 use std::{cmp::Reverse, collections::HashMap};
 
-use crate::{SeriesId, crash_report::scrub};
+use crate::crash_report::scrub;
 
 const LINE_BYTE_LIMIT: usize = 1_000;
 const STAND_IN_NUMBERS: u32 = 999;
@@ -31,11 +31,11 @@ struct NameStandIn {
 impl LogStandIns {
     #[must_use]
     pub fn new(
-        series: impl IntoIterator<Item = (SeriesId, String)>,
+        series: impl IntoIterator<Item = (u32, String)>,
         folders: impl IntoIterator<Item = String>,
     ) -> Self {
-        let series = series.into_iter().map(|(id, title)| NameStandIn {
-            stand_in: format!("Series {:02}", stand_in_number(&id.to_string())),
+        let series = series.into_iter().map(|(number, title)| NameStandIn {
+            stand_in: format!("Series {number:02}"),
             name: title,
         });
         let folders = folders.into_iter().map(|name| NameStandIn {

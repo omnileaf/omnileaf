@@ -1,28 +1,20 @@
-#![expect(
-    clippy::unwrap_used,
-    reason = "each test opens its own library in a scratch folder, so a failed set-up should stop the test"
-)]
-
 #[expect(
     dead_code,
     reason = "these tests need scratch folders but none of the files support can put in them"
 )]
 mod support;
 
-use omnileaf_engine::{Library, LogStandIns, SeriesId};
+use omnileaf_engine::{Library, LogStandIns};
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use proptest::prelude::*;
 use support::{FixedClock, ScratchFolder};
 
-const SERIES_ID: &str = "0190a3e4-0000-8000-8000-000000000042";
-const SERIES_STAND_IN: &str = "Series 68";
+const SERIES_NUMBER: u32 = 7;
+const SERIES_STAND_IN: &str = "Series 07";
 const FOLDER_STAND_IN: &str = "Folder 731";
 
-fn series(title: &str) -> (SeriesId, String) {
-    (
-        SeriesId::try_from(SERIES_ID.to_owned()).unwrap(),
-        title.to_owned(),
-    )
+fn series(title: &str) -> (u32, String) {
+    (SERIES_NUMBER, title.to_owned())
 }
 
 fn no_folders() -> Vec<String> {

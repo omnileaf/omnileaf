@@ -8,6 +8,7 @@ import { shownRelated } from "./related-shown.ts";
 function related(title: string, isAdult: boolean): RelatedSeries {
   return {
     id: `0190a3e4-0000-8000-8000-${title.padStart(12, "0")}` as SeriesId,
+    localNumber: 1,
     title,
     cover: null,
     bookCount: 5,

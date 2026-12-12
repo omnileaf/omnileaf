@@ -17,6 +17,7 @@ const ADULT_CHAPTER = "Harbour chapter 18";
 const CHAPTER_HITS = [
   {
     series: ADULT?.id ?? "",
+    seriesNumber: ADULT?.localNumber ?? 1,
     seriesTitle: ADULT_TITLE,
     book: "0190a3e4-0000-8000-8000-000000000118",
     position: 1,

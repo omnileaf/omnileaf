@@ -35,6 +35,7 @@
   const cover = $derived(
     (usesStandIns ? standInLook : realLook)({
       id: listed.series,
+      localNumber: listed.seriesNumber,
       title: listed.seriesTitle,
       cover: listed.cover,
     }).cover,
