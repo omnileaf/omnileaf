@@ -505,10 +505,16 @@ test.describe("a series with one creator, a summary and tags", () => {
     const list = about(page).getByRole("definition");
     await expect(about(page).getByRole("term")).toHaveText([
       "Title",
-      "Story and art",
+      "Story",
+      "Art",
       "Format",
     ]);
-    await expect(list).toHaveText([SERIES_TITLE, "Author A", "Manga"]);
+    await expect(list).toHaveText([
+      SERIES_TITLE,
+      "Author A",
+      "Author A",
+      "Manga",
+    ]);
   });
 
   test.describe("with the details' sources known", () => {
@@ -555,7 +561,8 @@ test.describe("a series with one creator, a summary and tags", () => {
       ).toBeVisible();
       await expect(about(page).getByRole("term")).toHaveText([
         "Title",
-        "Story and art",
+        "Story",
+        "Art",
         "Year",
         "Format",
       ]);

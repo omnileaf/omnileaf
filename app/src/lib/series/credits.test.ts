@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesCreator } from "#lib/ipc/bindings.ts";
 
-import { creditsOf, creatorsByRole } from "./credits.ts";
+import { creditsOf, creatorsByRole, creatorsByWord } from "./credits.ts";
 
 const A: SeriesCreator = {
   name: "Author A",
@@ -73,6 +73,43 @@ describe("creatorsByRole", () => {
     const creator = { ...A, roles: [] };
     expect(creatorsByRole([creator])).toEqual([
       { role: null, creators: [creator] },
+    ]);
+  });
+});
+
+describe("creatorsByWord", () => {
+  const roled = (name: string, roles: SeriesCreator["roles"]) => ({
+    name,
+    roles,
+    seriesCount: 1,
+  });
+
+  it("lists everyone under each of their roles, in the edit list's order", () => {
+    const both = roled("Author A", ["penciller", "writer"]);
+    const editor = roled("Author J", ["editor"]);
+    const cover = roled("Author F", ["coverArtist"]);
+    const letters = roled("Author E", ["letterer"]);
+    const colours = roled("Author D", ["colourist"]);
+    const inks = roled("Author K", ["inker"]);
+
+    expect(
+      creatorsByWord([editor, cover, letters, colours, inks, both, B]),
+    ).toEqual([
+      { word: "story", creators: [both, B] },
+      { word: "art", creators: [inks, both] },
+      { word: "colours", creators: [colours] },
+      { word: "letters", creators: [letters] },
+      { word: "cover", creators: [cover] },
+      { word: "editing", creators: [editor] },
+    ]);
+  });
+
+  it("lists creators without a role together, last", () => {
+    const unroled = roled("Author N", []);
+
+    expect(creatorsByWord([unroled, C])).toEqual([
+      { word: "art", creators: [C] },
+      { word: null, creators: [unroled] },
     ]);
   });
 });

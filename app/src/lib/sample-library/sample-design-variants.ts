@@ -563,9 +563,9 @@ const FILE_SUMMARY =
 const FILE_PEOPLE: readonly SampleCreator[] = [
   { name: AUTHOR_A, roles: ["writer"] },
   { name: "Author C", roles: ["penciller"] },
-  { name: "Author D", roles: [] },
+  { name: "Author D", roles: ["colourist"] },
   { name: "Author E", roles: ["letterer"] },
-  { name: "Author F", roles: [] },
+  { name: "Author F", roles: ["coverArtist"] },
   { name: "Author G", roles: [] },
   { name: "Author H", roles: ["writer"] },
   { name: "Author J", roles: ["editor"] },

@@ -2458,6 +2458,12 @@
   "series_role_story": "⟦Šţöŕý··⟧",
   "series_role_art": "⟦Áŕţ··⟧",
   "series_role_story_and_art": "⟦Šţöŕý áñð áŕţ······⟧",
+  "series_role_word_story": "⟦šţöŕý··⟧",
+  "series_role_word_art": "⟦áŕţ··⟧",
+  "series_role_word_colours": "⟦çöļöûŕš···⟧",
+  "series_role_word_letters": "⟦ļéţţéŕš···⟧",
+  "series_role_word_cover": "⟦çöṽéŕ··⟧",
+  "series_role_word_editing": "⟦éðíţíñĝ···⟧",
   "series_more_creators": [
     {
       "declarations": ["input count", "local formattedCount = count: number"],

@@ -324,6 +324,41 @@ async function sourcedDetailsOn(platform: Platform) {
   };
 }
 
+const EVERY_ROLE: SeriesOverview["creators"] = [
+  { name: "Author J", roles: ["editor"], seriesCount: 1 },
+  { name: "Author N", roles: [], seriesCount: 1 },
+  { name: "Author F", roles: ["coverArtist"], seriesCount: 1 },
+  { name: "Author E", roles: ["letterer"], seriesCount: 1 },
+  { name: "Author D", roles: ["colourist"], seriesCount: 1 },
+  { name: "Author K", roles: ["inker"], seriesCount: 1 },
+  { name: "Author A", roles: ["writer", "penciller"], seriesCount: 1 },
+];
+
+test.each(["android", "ios"] as const)(
+  "lists everyone under a %s Details row per role, in the edit list's order",
+  async (platform) => {
+    await heroOn(platform, undefined, { ...OVERVIEW, creators: EVERY_ROLE });
+    await page.getByRole("button", { name: "Details" }).click();
+
+    const rows = [...document.querySelectorAll("dt")].map((term) => [
+      term.textContent.trim(),
+      term.nextElementSibling?.textContent.replace(/\s+/g, " ").trim(),
+    ]);
+
+    expect(rows).toEqual([
+      ["Title", "Sample Series 04"],
+      ["Story", "Author A"],
+      ["Art", "Author K, Author A"],
+      ["Colours", "Author D"],
+      ["Letters", "Author E"],
+      ["Cover", "Author F"],
+      ["Editing", "Author J"],
+      ["By", "Author N"],
+      ["Format", "Manga"],
+    ]);
+  },
+);
+
 test("says the order details win in at the top of an Android phone's details", async () => {
   const { order, firstRow } = await sourcedDetailsOn("android");
   if (!(order instanceof HTMLElement) || firstRow === null) {
