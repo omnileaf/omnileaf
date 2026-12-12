@@ -61,7 +61,7 @@ export const ROLE_WORD_ORDER: readonly RoleWord[] = [
   "editing",
 ];
 
-function roleWord(role: CreditRole): RoleWord {
+export function roleWord(role: CreditRole): RoleWord {
   switch (role) {
     case "writer":
       return "story";

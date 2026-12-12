@@ -53,4 +53,72 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
         { name: "Author N", roles: [] },
       ]);
   });
+  test("removes one role of a person's two and keeps the other", async ({
+    page,
+    sample,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    const people = page.getByRole("group", { name: "People" });
+
+    await people.getByRole("button", { name: "Show all 12" }).click();
+    await people
+      .getByRole("button", { name: "Remove Author K as art" })
+      .click();
+    await expect(people.getByText("Colours · Author K")).toBeVisible();
+    await page.getByRole("button", { name: "Save" }).click();
+
+    await expect
+      .poll(async () =>
+        (await sample.seriesDetails(SERIES)).people.edited?.find(
+          ({ name }) => name === "Author K",
+        ),
+      )
+      .toEqual({ name: "Author K", roles: ["colourist"] });
+  });
+});
+
+test.describe("Edit details off Android", () => {
+  const offAndroid = base.extend<{ sample: FakeBackend }>({
+    sample: async ({ platform }, use) => {
+      test.skip(platform === "android", "the Android editor is above");
+      await use(
+        sampleLibraryOn(platform ?? "linux", {
+          content: "designs-edit-details",
+          details: "file",
+        }),
+      );
+    },
+    backend: async ({ sample }, use) => {
+      await use(sample);
+    },
+  });
+
+  offAndroid.beforeEach(async ({ page }) => {
+    await serveSampleArt(page);
+  });
+
+  offAndroid(
+    "removes one role of a person's two and keeps the other",
+    async ({ page, sample }) => {
+      await page.goto(`/series/${SERIES}/edit`);
+      const people = page.getByRole("group", { name: "People" });
+
+      await people.getByRole("button", { name: "Show all 12" }).click();
+      await people
+        .getByRole("button", { name: "Remove Art · Author K" })
+        .click();
+      await expect(
+        people.getByRole("button", { name: "Remove Colours · Author K" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Save" }).click();
+
+      await expect
+        .poll(async () =>
+          (await sample.seriesDetails(SERIES)).people.edited?.find(
+            ({ name }) => name === "Author K",
+          ),
+        )
+        .toEqual({ name: "Author K", roles: ["colourist"] });
+    },
+  );
 });

@@ -1,48 +1,52 @@
 import { expect, test } from "vitest";
 
-import type { CreditRole, SeriesPerson } from "#lib/ipc/bindings.ts";
-
 import {
   changedWording,
+  chipLabel,
   fileValuesWording,
-  personLabel,
+  removeChipLabel,
   removeFromRoleLabel,
-  removePersonLabel,
 } from "./detail-wording.ts";
 
-test("names a person by what they did", () => {
-  const story: SeriesPerson = { name: "Author A", roles: ["writer"] };
+test("names a chip by its role, then the person", () => {
+  const chip = { at: 0, name: "Author D", word: "colours" } as const;
 
-  expect([personLabel(story), removePersonLabel(story)]).toEqual([
-    "Story · Author A",
-    "Remove Story · Author A",
+  expect([chipLabel(chip), removeChipLabel(chip)]).toEqual([
+    "Colours · Author D",
+    "Remove Colours · Author D",
   ]);
 });
 
 test("says which role a person is removed from", () => {
-  const roles: CreditRole[][] = [
-    ["writer"],
-    ["penciller"],
-    ["writer", "penciller"],
-    [],
-  ];
+  const words = [
+    "story",
+    "art",
+    "colours",
+    "letters",
+    "cover",
+    "editing",
+    null,
+  ] as const;
 
-  const removed = roles.map((credited) =>
-    removeFromRoleLabel({ name: "Author C", roles: credited }),
+  const removed = words.map((word) =>
+    removeFromRoleLabel({ at: 0, name: "Author C", word }),
   );
 
   expect(removed).toEqual([
     "Remove Author C as story",
     "Remove Author C as art",
-    "Remove Author C as story and art",
+    "Remove Author C as colours",
+    "Remove Author C as letters",
+    "Remove Author C as cover",
+    "Remove Author C as editing",
     "Remove Author C",
   ]);
 });
 
 test("names a person the files give no role by name alone", () => {
-  const unsaid = { name: "Author B", roles: [] };
+  const unsaid = { at: 0, name: "Author B", word: null };
 
-  expect([personLabel(unsaid), removePersonLabel(unsaid)]).toEqual([
+  expect([chipLabel(unsaid), removeChipLabel(unsaid)]).toEqual([
     "Author B",
     "Remove Author B",
   ]);

@@ -27,12 +27,13 @@
   } from "./detail-edits.ts";
   import {
     backToFileTitle,
+    chipLabel,
     fileValuesWording,
-    personLabel,
+    removeChipLabel,
     removeFromRoleLabel,
-    removePersonLabel,
     useFileLabel,
   } from "./detail-wording.ts";
+  import { type PersonChip, personChips, withoutChip } from "./person-chips.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
   import { focusAfterRemoval } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
@@ -202,10 +203,13 @@
     tags: isEdited("tags", details, draft),
     summary: isEdited("summary", details, draft),
   });
-  const peopleShown = $derived(
-    isShowingEveryone || draft.people.length <= PEOPLE_SHOWN_FIRST
-      ? draft.people
-      : draft.people.slice(0, PEOPLE_SHOWN_FIRST),
+  const isShowingFirstPeople = $derived(
+    !isShowingEveryone && draft.people.length > PEOPLE_SHOWN_FIRST,
+  );
+  const chipsShown = $derived(
+    personChips(draft.people).filter(
+      ({ at }) => !isShowingFirstPeople || at < PEOPLE_SHOWN_FIRST,
+    ),
   );
 
   function listedFromFile(
@@ -224,7 +228,10 @@
       : edited.title
         ? m.edit_details_from_file_quoted({ value: details.title.fromFile })
         : m.edit_details_file_title(),
-    people: listedFromFile("people", details.people.fromFile.map(personLabel)),
+    people: listedFromFile(
+      "people",
+      personChips(details.people.fromFile).map(chipLabel),
+    ),
     tags: listedFromFile("tags", details.tags.fromFile),
     summary:
       isLeftEmpty("summary", draft) && details.summary.fromFile !== null
@@ -249,13 +256,10 @@
     });
   }
 
-  function removePerson(at: number): void {
-    onDraft({
-      ...draft,
-      people: draft.people.filter((_, index) => index !== at),
-    });
+  function removeChip(chip: PersonChip, shownAt: number): void {
+    onDraft({ ...draft, people: withoutChip(draft.people, chip) });
     if (removesByCross) {
-      void focusAfterRemoval(peopleChips, at);
+      void focusAfterRemoval(peopleChips, shownAt);
     }
   }
 
@@ -451,25 +455,25 @@
       }}
     />
     <DetailBox {isGrouped} cardClass={listCardClass}>
-      {#if !isSheet || peopleShown.length > 0}
+      {#if !isSheet || chipsShown.length > 0}
         <div
           bind:this={peopleChips}
           role="group"
           aria-labelledby="{id}-people"
           class={chipsClass}
         >
-          {#each peopleShown as person, index (`${String(index)}·${person.name}`)}
+          {#each chipsShown as chip, index (`${String(chip.at)}·${chip.name}·${chip.word ?? ""}`)}
             {@render removable(
-              personLabel(person),
+              chipLabel(chip),
               removesByCross
-                ? removeFromRoleLabel(person)
-                : removePersonLabel(person),
+                ? removeFromRoleLabel(chip)
+                : removeChipLabel(chip),
               () => {
-                removePerson(index);
+                removeChip(chip, index);
               },
             )}
           {/each}
-          {#if peopleShown.length < draft.people.length}
+          {#if isShowingFirstPeople}
             <button
               type="button"
               class={cn(DETAIL_CHIP, "pe-md", chipExtras)}
