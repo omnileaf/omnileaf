@@ -2464,12 +2464,14 @@
   "series_role_letters": "⟦Ļéţţéŕš···⟧",
   "series_role_cover": "⟦Çöṽéŕ··⟧",
   "series_role_editing": "⟦Éðíţíñĝ···⟧",
+  "series_role_translation": "⟦Ţŕáñšļáţíöñ·····⟧",
   "series_role_word_story": "⟦šţöŕý··⟧",
   "series_role_word_art": "⟦áŕţ··⟧",
   "series_role_word_colours": "⟦çöļöûŕš···⟧",
   "series_role_word_letters": "⟦ļéţţéŕš···⟧",
   "series_role_word_cover": "⟦çöṽéŕ··⟧",
   "series_role_word_editing": "⟦éðíţíñĝ···⟧",
+  "series_role_word_translation": "⟦ţŕáñšļáţíöñ·····⟧",
   "series_more_creators": [
     {
       "declarations": ["input count", "local formattedCount = count: number"],
@@ -2562,6 +2564,7 @@
   "edit_details_remove_letters": "⟦Ŕéɱöṽé {name} áš ļéţţéŕš··········⟧",
   "edit_details_remove_cover": "⟦Ŕéɱöṽé {name} áš çöṽéŕ·········⟧",
   "edit_details_remove_editing": "⟦Ŕéɱöṽé {name} áš éðíţíñĝ··········⟧",
+  "edit_details_remove_translation": "⟦Ŕéɱöṽé {name} áš ţŕáñšļáţíöñ············⟧",
   "edit_details_show_all": "⟦Šĥöŵ áļļ {count}·······⟧",
   "edit_details_add_person": "⟦Áðð á þéŕšöñ·····⟧",
   "edit_details_person_name": "⟦Ñáɱé··⟧",

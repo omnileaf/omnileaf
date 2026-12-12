@@ -36,6 +36,7 @@ const EVERY_CREDIT: &str = "<ComicInfo>
     <Letterer>Sample Letterer</Letterer>
     <CoverArtist>Sample Cover Artist</CoverArtist>
     <Editor>Sample Editor</Editor>
+    <Translator>Sample Translator</Translator>
 </ComicInfo>";
 
 struct Scanned {
@@ -860,6 +861,7 @@ async fn keeps_every_other_persons_roles_when_one_person_is_removed() {
             ("Sample Inker", "inker"),
             ("Sample Inker", "writer"),
             ("Sample Letterer", "letterer"),
+            ("Sample Translator", "translator"),
             ("Sample Writer", "writer"),
         ]
         .map(|(name, role)| (name.to_owned(), role.to_owned()))
@@ -910,6 +912,7 @@ async fn drops_only_the_role_left_out_for_a_person_with_two() {
             ("Sample Inker", "inker"),
             ("Sample Letterer", "letterer"),
             ("Sample Penciller", "penciller"),
+            ("Sample Translator", "translator"),
             ("Sample Writer", "writer"),
         ]
         .map(|(name, role)| (name.to_owned(), role.to_owned()))

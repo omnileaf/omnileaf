@@ -531,7 +531,7 @@ test("gives the edit-details variant's first eight people the roles its long fra
     ["Colours", "Author D"],
     ["Letters", "Author E"],
     ["Cover", "Author F"],
-    [null, "Author G"],
+    ["Translation", "Author G"],
     ["Story", "Author H"],
     ["Editing", "Author J"],
   ]);

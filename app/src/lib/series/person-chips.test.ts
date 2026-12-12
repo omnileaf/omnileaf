@@ -69,6 +69,7 @@ test.each([
   ["letters", "letterer"],
   ["cover", "coverArtist"],
   ["editing", "editor"],
+  ["translation", "translator"],
 ] as const)("stores a person added for %s as a %s", (word, role) => {
   expect(withPersonAdded([BOTH], "Author K", word)).toEqual([
     BOTH,

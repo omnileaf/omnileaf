@@ -21,7 +21,10 @@ use books::{write_book, write_book_with, write_page};
 use details::stored_details;
 use omnileaf_db::{
     Config, Database,
-    catalog::{BookListing, SeriesListing, SeriesOrder, SeriesSort, series_books, series_page},
+    catalog::{
+        BookListing, DETAILS_READER_VERSION, SeriesListing, SeriesOrder, SeriesSort, series_books,
+        series_page,
+    },
     rusqlite::{Connection, types::Value},
     store::{ReadingState, Store, reading_state},
 };
@@ -235,6 +238,95 @@ async fn reads_the_details_of_unchanged_books_kept_before_details_were() {
         details.iter().map(|row| row[4].clone()).collect::<Vec<_>>(),
         [Value::Text("A sample summary.".to_owned())]
     );
+}
+
+impl Rescanned {
+    fn mark_details_read_by_an_older_reader(&self, series_titles: &str) {
+        self.writer()
+            .execute(
+                "UPDATE book_details SET reader_version = 0 WHERE book_id IN (
+                    SELECT book.id FROM book
+                    JOIN series ON series.local_id = book.series_local_id
+                    WHERE series.title GLOB ?1)",
+                [series_titles],
+            )
+            .unwrap();
+    }
+
+    fn reader_versions(&self) -> Vec<u32> {
+        self.scanned
+            .connection()
+            .prepare(
+                "SELECT reader_version FROM book_details JOIN book_file USING (book_id)
+                 ORDER BY location",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    async fn books_read(&self) -> ScanCount {
+        self.rescan().await.1.last().copied().unwrap()
+    }
+}
+
+const fn reading(books: u32) -> ScanCount {
+    ScanCount::Reading {
+        scanned: books,
+        total: books,
+    }
+}
+
+#[tokio::test]
+async fn reads_each_book_an_older_reader_read_once_and_then_none_again() {
+    let folder = Rescanned::new("rescan-older-reader").await;
+    folder.mark_details_read_by_an_older_reader("*");
+
+    let (rescan, progress) = folder.rescan().await;
+
+    assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
+    assert_eq!(progress.last().copied(), Some(reading(3)));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
+    assert_eq!(folder.books_read().await, reading(0));
+}
+
+#[tokio::test]
+async fn reads_only_the_books_an_older_reader_read_in_a_partly_read_library() {
+    let folder = Rescanned::new("rescan-older-reader-partly").await;
+    folder.mark_details_read_by_an_older_reader(SERIES_01);
+
+    let read = folder.books_read().await;
+
+    assert_eq!(read, reading(2));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn keeps_an_older_reader_s_details_of_a_book_it_cannot_open_and_reads_them_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Rescanned::new("rescan-older-reader-locked").await;
+    folder.mark_details_read_by_an_older_reader("*");
+    let locked = folder.path("Sample Series 01/v02.cbz");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let first = folder.changes().await;
+    let kept = folder.reader_versions();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    let later = folder.books_read().await;
+
+    assert_eq!(
+        first,
+        rescanned(FileChanges {
+            unreadable_books: 1,
+            ..FileChanges::default()
+        })
+    );
+    assert_eq!(kept, [DETAILS_READER_VERSION, 0, DETAILS_READER_VERSION]);
+    assert_eq!(later, reading(1));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
 }
 
 #[tokio::test]

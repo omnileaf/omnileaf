@@ -110,6 +110,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0074_count_the_categories_of_each_series"),
     migration!("0075_count_the_volumes_of_each_series_by_number"),
     migration!("0076_find_series_by_file_and_personal_tags"),
+    migration!("0077_read_the_translators_of_each_book"),
 ];
 
 pub(crate) fn pending(
@@ -260,25 +261,31 @@ fn latest_version(migrations: &[Migration]) -> u32 {
 #[cfg(test)]
 mod tests {
     use std::{
+        fmt::Write,
         fs,
         path::{Path, PathBuf},
     };
 
-    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId, TagId};
+    use omnileaf_sync_proto::{
+        BookId, Fingerprint, ImageEntry, ProfileId, SeriesId, SourceId, TagId,
+    };
 
     use rusqlite::types::Value;
 
     use super::*;
     use crate::{
         Database, Language,
-        catalog::{PageRequest, PageSize, native_path, writers},
+        catalog::{PageRequest, PageSize, PersonRole, native_path, writers},
         connection,
         first_launch::first_launch_finished,
         library_view::{
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
-        store::{Clock, Continuity, SessionPlace, Store, projector::set_tag_kept},
+        store::{
+            Clock, Continuity, EditedPerson, SeriesEdits, SessionPlace, Store, Writer,
+            projector::set_tag_kept,
+        },
         title_key::{TitleCollation, TitleStamp, stored_stamp},
     };
 
@@ -377,10 +384,292 @@ mod tests {
         assert!(matches!(
             Database::open_with(&scratch.config, earlier),
             Err(Error::NewerSchema {
-                found: 76,
+                found,
                 supported: 75
-            })
+            }) if usize::try_from(found).unwrap() == MIGRATIONS.len()
         ));
+    }
+
+    const BEFORE_TRANSLATORS: usize = 76;
+    const TABLES_NAMING_ROLES: [&str; 3] = ["book_person", "series_person", "series_edit_person"];
+    const PEOPLE_AND_EDITS: &str = "
+        INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+            VALUES ({series_1}, {source}, 'sample series 01', 'Sample Series 01', x'', 0),
+                ({series_2}, {source}, 'sample series 02', 'Sample Series 02', x'', 0);
+        INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+            VALUES ({book_1}, 1, 'Volume 01', x'01', 0), ({book_2}, 1, 'Volume 02', x'02', 0),
+                ({book_3}, 2, 'Volume 01', x'01', 0);
+        INSERT INTO book_details (book_id, title, summary, language, age_rating, year)
+            VALUES ({book_1}, 'The Harbour Gate', 'A sample summary.', 'ja', 'x_18', 2019);
+        INSERT INTO book_details (book_id) VALUES ({book_2}), ({book_3});
+        INSERT INTO book_tag (book_id, kind, name)
+            VALUES ({book_1}, 'genre', 'Mystery'), ({book_1}, 'tag', 'storms');
+        INSERT INTO book_person (book_id, role, name, name_key)
+            VALUES ({book_1}, 'writer', 'Sample Author', x'01'),
+                ({book_1}, 'letterer', 'Sample Letterer', x'02'),
+                ({book_2}, 'writer', 'Sample Author', x'01'),
+                ({book_2}, 'editor', 'Sample Editor', x'03'),
+                ({book_3}, 'penciller', 'Sample Artist', x'04');
+";
+    const EVERY_PERSON_ROW: &str = "
+        SELECT 'book', hex(book_id), role, name, hex(name_key) FROM book_person
+        UNION ALL SELECT 'series', series_local_id, role, name, hex(name_key) || book_count
+            FROM series_person
+        UNION ALL SELECT 'edit', hex(series_id) || position, role, name, hex(name_key)
+            FROM series_edit_person
+        UNION ALL SELECT 'search', id, kind, name, ascii_tag_name FROM search_name
+        ORDER BY 1, 2, 3, 4";
+    const SAMPLE_OR_EDITED: &str = "sample* OR edited*";
+    const SEARCH_HITS: &str = "SELECT search_name.name FROM search_name_fts JOIN search_name
+            ON search_name.id = search_name_fts.rowid
+        WHERE search_name_fts MATCH ?1 ORDER BY search_name.name";
+
+    fn without_quotes_or_spacing(sql: &str) -> String {
+        sql.replace('"', "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+            .replace(" )", ")")
+    }
+
+    fn with_translators_and_reader_version(
+        (kind, name, sql): &(String, String, Option<String>),
+    ) -> (String, String, Option<String>) {
+        let sql = sql.as_deref().map(without_quotes_or_spacing).map(|sql| {
+            if kind != "table" {
+                sql
+            } else if TABLES_NAMING_ROLES.contains(&name.as_str()) {
+                sql.replace("'editor'", "'editor', 'translator'")
+            } else if name == "book_details" {
+                sql.replace(
+                    ") STRICT,",
+                    ", reader_version INTEGER NOT NULL DEFAULT 0 CHECK (reader_version >= 0)) STRICT,",
+                )
+            } else {
+                sql
+            }
+        });
+        (kind.clone(), name.clone(), sql)
+    }
+
+    fn rows(
+        connection: &Connection,
+        sql: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Vec<Vec<Value>> {
+        let mut statement = connection.prepare(sql).unwrap();
+        let columns = statement.column_count();
+        statement
+            .query_map(parameters, |row| {
+                (0..columns).map(|column| row.get(column)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    fn seed_people_details_and_edits(connection: &Connection) {
+        let blob = |bytes: &[u8]| {
+            let digits = bytes.iter().fold(String::new(), |mut digits, byte| {
+                write!(digits, "{byte:02x}").unwrap();
+                digits
+            });
+            format!("x'{digits}'")
+        };
+        let seed = PEOPLE_AND_EDITS
+            .replace("{source}", &blob(SourceId::local().as_bytes()))
+            .replace(
+                "{series_1}",
+                &blob(SeriesId::local("Sample Series 01").unwrap().as_bytes()),
+            )
+            .replace(
+                "{series_2}",
+                &blob(SeriesId::local("Sample Series 02").unwrap().as_bytes()),
+            )
+            .replace("{book_1}", &blob(book(1).as_bytes()))
+            .replace("{book_2}", &blob(book(2).as_bytes()))
+            .replace("{book_3}", &blob(book(3).as_bytes()));
+        connection.execute_batch(&seed).unwrap();
+        let mut writer = Writer::begin(connection, 0).unwrap();
+        writer
+            .edit_series(
+                SeriesId::local("Sample Series 02").unwrap(),
+                SeriesEdits {
+                    people: Some(vec![
+                        EditedPerson {
+                            name: "Edited Author".to_owned(),
+                            roles: vec![PersonRole::Writer],
+                        },
+                        EditedPerson {
+                            name: "Edited Helper".to_owned(),
+                            roles: Vec::new(),
+                        },
+                    ]),
+                    ..SeriesEdits::default()
+                },
+            )
+            .unwrap();
+        writer.finish().unwrap();
+    }
+
+    fn every_row(connection: &Connection, columns_of: &[(String, Vec<String>)]) -> Vec<String> {
+        let mut found = Vec::new();
+        for (table, columns) in columns_of {
+            let listed = columns
+                .iter()
+                .map(|column| format!("\"{column}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            for row in rows(connection, &format!("SELECT {listed} FROM \"{table}\""), []) {
+                found.push(format!("{table} {row:?}"));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn columns_of_every_table(connection: &Connection) -> Vec<(String, Vec<String>)> {
+        let tables: Vec<String> = connection
+            .prepare(
+                "SELECT name FROM sqlite_schema
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        tables
+            .into_iter()
+            .map(|table| {
+                let columns = connection
+                    .prepare("SELECT name FROM pragma_table_info(?1)")
+                    .unwrap()
+                    .query_map([&table], |row| row.get(0))
+                    .unwrap()
+                    .collect::<Result<_, _>>()
+                    .unwrap();
+                (table, columns)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn changes_no_detail_a_series_shows_until_its_books_are_read_again() {
+        let scratch = ScratchLibrary::new("translators-details-kept");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        seed_people_details_and_edits(&connection);
+        let shown: (String, u32, u32, u32, u32) = connection
+            .query_row(
+                "SELECT language, adult_rated_books, year,
+                    (SELECT count(*) FROM book_title_search WHERE kind = 'comic_info'),
+                    (SELECT count(*) FROM series_tag WHERE series_local_id = 1)
+                 FROM series WHERE local_id = 1",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        let columns = columns_of_every_table(&connection);
+        let before = every_row(&connection, &columns);
+
+        apply(&mut connection, &scratch.config.path, MIGRATIONS).unwrap();
+
+        assert_eq!(shown, ("ja".to_owned(), 1, 2019, 1, 2));
+        assert_eq!(every_row(&connection, &columns), before);
+        let unread: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM book_details WHERE reader_version = 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(unread, 3);
+    }
+
+    #[test]
+    fn lets_translators_be_named_and_books_be_read_again_and_changes_nothing_else_in_the_schema() {
+        let earlier = ScratchLibrary::new("translators-schema-earlier");
+        drop(Database::open_with(&earlier.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let latest = ScratchLibrary::new("translators-schema-latest");
+        drop(Database::open_with(&latest.config, &MIGRATIONS[..=BEFORE_TRANSLATORS]).unwrap());
+
+        let (_, _, before) = schema_of(&earlier.config.path);
+        let (_, _, after) = schema_of(&latest.config.path);
+
+        let expected: Vec<_> = before
+            .iter()
+            .map(with_translators_and_reader_version)
+            .collect();
+        let found: Vec<_> = after
+            .iter()
+            .map(|(kind, name, sql)| {
+                (
+                    kind.clone(),
+                    name.clone(),
+                    sql.as_deref().map(without_quotes_or_spacing),
+                )
+            })
+            .collect();
+        assert_eq!(found, expected);
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn keeps_every_person_edit_and_search_name_through_the_translator_rebuild() {
+        let scratch = ScratchLibrary::new("translators-rows-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        seed_people_details_and_edits(&connection);
+        let before = rows(&connection, EVERY_PERSON_ROW, []);
+        let hits_before = rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]);
+
+        apply(&mut connection, &scratch.config.path, MIGRATIONS).unwrap();
+
+        assert_eq!(rows(&connection, EVERY_PERSON_ROW, []), before);
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]),
+            hits_before
+        );
+        assert_eq!(
+            hits_before,
+            [
+                "Edited Author",
+                "Edited Helper",
+                "Sample Author",
+                "Sample Editor",
+                "Sample Letterer"
+            ]
+            .map(|name| [Value::Text(name.to_owned())])
+        );
+        connection
+            .execute(
+                "INSERT INTO book_person (book_id, role, name, name_key)
+                 VALUES (?1, 'translator', 'Sample Translator', x'07')",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, ["translator"]),
+            [[Value::Text("Sample Translator".to_owned())]]
+        );
+        let counted: u32 = connection
+            .query_row(
+                "SELECT book_count FROM series_person WHERE role = 'translator'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(counted, 1);
     }
 
     #[test]

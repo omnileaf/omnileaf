@@ -13,9 +13,9 @@ use std::{
 use omnileaf_db::{
     Database,
     catalog::{
-        BookDetails, BookFile, NewRoot, NewSeries, RootId, RootKind, RootLocator, ScannedBook,
-        StoredFile, add_root, record_scanned_books, remove_book_files, remove_books_without_files,
-        root_files,
+        BookDetails, BookFile, DETAILS_READER_VERSION, NewRoot, NewSeries, RootId, RootKind,
+        RootLocator, ScannedBook, StoredFile, add_root, record_scanned_books, remove_book_files,
+        remove_books_without_files, root_files,
     },
 };
 use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry};
@@ -109,6 +109,40 @@ impl Library {
             .write(|transaction| Ok(transaction.execute("DELETE FROM book_details", [])?))
             .await
             .unwrap();
+    }
+
+    async fn mark_details_read_by_an_older_reader(&self) {
+        self.database
+            .write(|transaction| {
+                Ok(transaction.execute("UPDATE book_details SET reader_version = 0", [])?)
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn mark_details_read_by_a_newer_reader(&self) {
+        self.database
+            .write(move |transaction| {
+                Ok(transaction.execute(
+                    "UPDATE book_details SET reader_version = ?1",
+                    [DETAILS_READER_VERSION + 1],
+                )?)
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn reader_version(&self) -> u32 {
+        self.database
+            .read(|connection| {
+                Ok(
+                    connection.query_row("SELECT reader_version FROM book_details", [], |row| {
+                        row.get(0)
+                    })?,
+                )
+            })
+            .await
+            .unwrap()
     }
 
     async fn book_ids(&self) -> BTreeSet<BookId> {
@@ -260,4 +294,73 @@ async fn tells_which_files_hold_a_book_whose_details_were_never_read() {
             ..stored(book, "Sample Series 01/Volume 01.cbz", 100)
         }]
     );
+}
+
+#[tokio::test]
+async fn tells_which_files_hold_a_book_whose_details_an_older_reader_read() {
+    let library = Library::open("root-files-older-details");
+    let comics = library.add_root(COMICS).await;
+    let book = library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_an_older_reader().await;
+
+    let files = library.files(comics).await;
+
+    assert_eq!(
+        files,
+        [StoredFile {
+            has_details: false,
+            ..stored(book, "Sample Series 01/Volume 01.cbz", 100)
+        }]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_book_read_again_by_this_reader_as_read() {
+    let library = Library::open("root-files-details-read-again");
+    let comics = library.add_root(COMICS).await;
+    library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_an_older_reader().await;
+
+    let book = library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+
+    assert_eq!(
+        library.files(comics).await,
+        [stored(book, "Sample Series 01/Volume 01.cbz", 100)]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_book_a_newer_reader_read_as_read() {
+    let library = Library::open("root-files-newer-details");
+    let comics = library.add_root(COMICS).await;
+    let book = library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_a_newer_reader().await;
+
+    let files = library.files(comics).await;
+
+    assert_eq!(files, [stored(book, "Sample Series 01/Volume 01.cbz", 100)]);
+}
+
+#[tokio::test]
+async fn says_this_reader_read_the_details_it_records_over_a_newer_reader_s() {
+    let library = Library::open("root-files-details-read-over-newer");
+    let comics = library.add_root(COMICS).await;
+    library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+    library.mark_details_read_by_a_newer_reader().await;
+
+    library
+        .record(comics, "Sample Series 01/Volume 01.cbz", 1)
+        .await;
+
+    assert_eq!(library.reader_version().await, DETAILS_READER_VERSION);
 }

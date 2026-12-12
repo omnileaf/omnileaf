@@ -95,6 +95,23 @@ test("names an Android chip's remove button by the person and the role", async (
   ]);
 });
 
+test.each([
+  ["android", "Remove Author G as translation"],
+  ["ios", "Remove Translation · Author G"],
+] as const)(
+  "chips a translator under Translation on %s, removed as %s",
+  async (look, removeName) => {
+    const { people } = await fieldsOn(look, [
+      { name: "Author G", roles: ["translator"] },
+    ]);
+
+    expect(chipWords(people.element())).toEqual(["Translation · Author G"]);
+    await expect
+      .element(page.getByRole("button", { name: removeName, exact: true }))
+      .toBeInTheDocument();
+  },
+);
+
 test("keeps the visible words inside an iPhone chip's name", async () => {
   const { people } = await fieldsOn("ios");
 
@@ -217,7 +234,7 @@ test.each(["android", "ios"] as const)(
   },
 );
 
-test("lists the six role words in the edit list's order, with nothing chosen", async () => {
+test("lists the seven role words in the edit list's order, with nothing chosen", async () => {
   await openAddPerson("android");
   const role = page.getByRole("combobox", { name: "Role" });
 
@@ -230,7 +247,15 @@ test("lists the six role words in the edit list's order, with nothing chosen", a
         option.textContent.trim(),
       ),
     )
-    .toEqual(["Story", "Art", "Colours", "Letters", "Cover", "Editing"]);
+    .toEqual([
+      "Story",
+      "Art",
+      "Colours",
+      "Letters",
+      "Cover",
+      "Editing",
+      "Translation",
+    ]);
 });
 
 test.each(["android", "ios"] as const)(
@@ -313,7 +338,7 @@ test.each([
     await openAddPerson("android");
     await page.viewport(width, height);
     await page.getByRole("combobox", { name: "Role" }).click();
-    const last = page.getByRole("option", { name: "Editing" });
+    const last = page.getByRole("option", { name: "Translation" });
     await expect.element(last).toBeVisible();
 
     const box = last.element().getBoundingClientRect();

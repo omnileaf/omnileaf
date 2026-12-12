@@ -45,6 +45,8 @@ function storedRole(word: RoleWord): CreditRole {
       return "coverArtist";
     case "editing":
       return "editor";
+    case "translation":
+      return "translator";
   }
 }
 

@@ -484,7 +484,7 @@ export type CreatorSeries = {
 	roles: CreditRole[],
 };
 
-export type CreditRole = "writer" | "penciller" | "inker" | "colourist" | "letterer" | "coverArtist" | "editor";
+export type CreditRole = "writer" | "penciller" | "inker" | "colourist" | "letterer" | "coverArtist" | "editor" | "translator";
 
 export type DamageCause = "archiveEndsEarly";
 

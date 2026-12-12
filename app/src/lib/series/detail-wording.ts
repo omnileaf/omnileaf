@@ -53,6 +53,8 @@ export function removeFromRoleLabel({ name, word }: PersonChip): string {
       return m.edit_details_remove_cover({ name });
     case "editing":
       return m.edit_details_remove_editing({ name });
+    case "translation":
+      return m.edit_details_remove_translation({ name });
     case null:
       return m.edit_details_remove_named({ name });
   }
