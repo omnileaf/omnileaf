@@ -132,7 +132,14 @@ for (const scale of [100, 130] as const) {
               } else {
                 await expect(menu).toHaveCount(1);
                 await expect(menu).toBeVisible();
-                await expect(control).toHaveCSS("background-image", "none");
+                await expect(control).toHaveCSS(
+                  "background-image",
+                  `linear-gradient(${OPEN_TINTS[placement]}, ${OPEN_TINTS[placement]})`,
+                );
+                await expect(control).toHaveCSS(
+                  "border-top-left-radius",
+                  "8px",
+                );
               }
             };
 
@@ -222,6 +229,11 @@ async function onDesktopWindow(
   test.skip(!hasToolbar(page), "the desktop's card");
   await page.setViewportSize(size);
 }
+
+const OPEN_TINTS = {
+  band: "rgba(65, 87, 73, 0.1)",
+  folded: "rgba(88, 97, 90, 0.1)",
+} as const;
 
 async function openSeries(page: Page): Promise<void> {
   await page.goto(`/series/${SERIES_ID}`);

@@ -571,6 +571,7 @@
   --native-color-button-secondary: #d0e8d7;
   --native-color-search-view: #e2eae2;
   --native-color-on-button-secondary: #415749;
+  --native-color-secondary: #4e6456;
   --native-color-button-primary-hover: #e6ffed14;
   --native-color-button-primary-pressed: #e6ffed1a;
   --native-color-button-secondary-hover: #41574914;
@@ -673,6 +674,7 @@
   --native-color-button-secondary: #2b4033;
   --native-color-search-view: #1a211c;
   --native-color-on-button-secondary: #adc5b4;
+  --native-color-secondary: #b4ccbb;
   --native-color-button-primary-hover: #1f483314;
   --native-color-button-primary-pressed: #1f48331a;
   --native-color-button-secondary-hover: #adc5b414;
@@ -772,6 +774,7 @@
 :root[data-platform="android"][data-contrast="medium"] [data-theme="light"] {
   --native-color-button-primary: #114c32;
   --native-color-on-button-primary: #ace7c3;
+  --native-color-secondary: #33473b;
   --native-color-button-primary-hover: #ace7c314;
   --native-color-button-primary-pressed: #ace7c31a;
   --native-color-switch-on: #114c32;
@@ -831,6 +834,7 @@
 :root[data-platform="android"][data-contrast="medium"] [data-theme="dark"] {
   --native-color-button-primary: #a4d1b4;
   --native-color-on-button-primary: #133e29;
+  --native-color-secondary: #b4ccbb;
   --native-color-button-primary-hover: #133e2914;
   --native-color-button-primary-pressed: #133e291a;
   --native-color-switch-on: #a4d1b4;
@@ -890,6 +894,7 @@
 :root[data-platform="android"][data-contrast="high"] [data-theme="light"] {
   --native-color-button-primary: #002a18;
   --native-color-on-button-primary: #ace7c3;
+  --native-color-secondary: #14281d;
   --native-color-button-primary-hover: #ace7c314;
   --native-color-button-primary-pressed: #ace7c31a;
   --native-color-switch-on: #002a18;
@@ -949,6 +954,7 @@
 :root[data-platform="android"][data-contrast="high"] [data-theme="dark"] {
   --native-color-button-primary: #c2f0d2;
   --native-color-on-button-primary: #063320;
+  --native-color-secondary: #d3ebda;
   --native-color-button-primary-hover: #06332014;
   --native-color-button-primary-pressed: #0633201a;
   --native-color-switch-on: #c2f0d2;
@@ -1011,6 +1017,7 @@
   --native-color-button-secondary: var(--android-wallpaper-light-secondary-container);
   --native-color-search-view: var(--android-wallpaper-light-surface-container-high);
   --native-color-on-button-secondary: var(--android-wallpaper-light-on-secondary-container);
+  --native-color-secondary: var(--android-wallpaper-light-secondary);
   --native-color-button-primary-hover: color-mix(in srgb, var(--android-wallpaper-light-on-primary) 8%, transparent);
   --native-color-button-primary-pressed: color-mix(in srgb, var(--android-wallpaper-light-on-primary) 10%, transparent);
   --native-color-button-secondary-hover: color-mix(in srgb, var(--android-wallpaper-light-on-secondary-container) 8%, transparent);
@@ -1091,6 +1098,7 @@
   --native-color-button-secondary: var(--android-wallpaper-dark-secondary-container);
   --native-color-search-view: var(--android-wallpaper-dark-surface-container-high);
   --native-color-on-button-secondary: var(--android-wallpaper-dark-on-secondary-container);
+  --native-color-secondary: var(--android-wallpaper-dark-secondary);
   --native-color-button-primary-hover: color-mix(in srgb, var(--android-wallpaper-dark-on-primary) 8%, transparent);
   --native-color-button-primary-pressed: color-mix(in srgb, var(--android-wallpaper-dark-on-primary) 10%, transparent);
   --native-color-button-secondary-hover: color-mix(in srgb, var(--android-wallpaper-dark-on-secondary-container) 8%, transparent);

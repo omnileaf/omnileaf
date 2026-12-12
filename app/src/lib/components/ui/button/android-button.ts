@@ -67,3 +67,6 @@ export function androidButtonStates(
     : FOCUSED_LAYER[variant];
   return `transition-shape ${RESTING_SHAPE[size]} ${PRESSED_SHAPE[size]} ${DISABLED[variant]} ${focusedLayer} ${icon}`;
 }
+
+export const ANDROID_PHONE_OPEN_MENU_BUTTON =
+  "aria-expanded:rounded-android-sm aria-expanded:tint-native-icon-button-plain-pressed";

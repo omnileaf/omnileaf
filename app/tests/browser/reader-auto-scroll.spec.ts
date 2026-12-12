@@ -31,12 +31,12 @@ const SIX_SECONDS_MS = 6000;
 const FEW_SECONDS_MS = 2000;
 const CLOSE_PX = 8;
 const CONTROLS_GONE_MS = 4000;
-const ANDROID_ROUND_BUTTON_PX = 48;
+const ANDROID_TARGET_PX = 48;
 const NARROWEST_WIDTHS = [360, 375] as const;
+const BAR_EDGE_PX = 4;
 const NARROW_HEIGHT = 800;
 const SMALLEST_IPHONE_WIDTH = 375;
 const VERY_LARGE_TEXT_SCALE = 3;
-const ANDROID_SPEED_BUTTON_PX = 40;
 
 async function openStrip(page: Page, look: object = {}): Promise<void> {
   await page.clock.install();
@@ -94,6 +94,15 @@ function overlapping(spans: readonly Span[]): Span[][] {
     const next = spans[index + 1];
     return next !== undefined && span.end > next.start ? [[span, next]] : [];
   });
+}
+
+function readout(page: Page): Locator {
+  return bar(page).getByRole("button", { name: /^Auto scroll speed, / });
+}
+
+async function touchTheBarItself(page: Page): Promise<void> {
+  const { height } = await boxOf(bar(page));
+  await bar(page).click({ position: { x: BAR_EDGE_PX, y: height / 2 } });
 }
 
 function ascending(edges: readonly number[]): number[] {
@@ -313,7 +322,7 @@ test.describe(
   () => {
     test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
-    test("leads with the round Pause, then the readout, then Slower and Faster", async ({
+    test("leads with the round Pause, then the readout, then Stop", async ({
       page,
       platform,
     }) => {
@@ -328,8 +337,7 @@ test.describe(
       const lefts = await leftEdgesOf([
         bar(page).getByRole("button", { name: "Pause" }),
         bar(page).getByText("3 screens a minute", { exact: true }),
-        bar(page).getByRole("button", { name: "Slower" }),
-        bar(page).getByRole("button", { name: "Faster" }),
+        bar(page).getByRole("button", { name: "Stop auto scroll" }),
       ]);
       expect(lefts).toEqual(ascending(lefts));
     });
@@ -354,7 +362,7 @@ test.describe(
       expect(lefts).toEqual(ascending(lefts));
     });
 
-    test("draws the round button at 48 dp and Slower and Faster at 40 dp", async ({
+    test("draws Pause and Stop at 48 dp, with no Slower or Faster", async ({
       page,
       platform,
     }) => {
@@ -369,14 +377,15 @@ test.describe(
       expect(
         await sizesOf([
           bar(page).getByRole("button", { name: "Pause" }),
-          bar(page).getByRole("button", { name: "Slower" }),
-          bar(page).getByRole("button", { name: "Faster" }),
+          bar(page).getByRole("button", { name: "Stop auto scroll" }),
         ]),
       ).toEqual([
-        [ANDROID_ROUND_BUTTON_PX, ANDROID_ROUND_BUTTON_PX],
-        [ANDROID_SPEED_BUTTON_PX, ANDROID_SPEED_BUTTON_PX],
-        [ANDROID_SPEED_BUTTON_PX, ANDROID_SPEED_BUTTON_PX],
+        [ANDROID_TARGET_PX, ANDROID_TARGET_PX],
+        [ANDROID_TARGET_PX, ANDROID_TARGET_PX],
       ]);
+      await expect(
+        bar(page).getByRole("button", { name: /^(Slower|Faster)$/ }),
+      ).toHaveCount(0);
     });
 
     test("tucks the toolbar away three seconds after auto scroll starts", async ({
@@ -407,7 +416,7 @@ test.describe(
       await startAutoScroll(page);
       await page.clock.runFor(FEW_SECONDS_MS);
 
-      await bar(page).getByRole("button", { name: "Faster" }).click();
+      await touchTheBarItself(page);
       await page.clock.runFor(FEW_SECONDS_MS);
 
       await expect(bar(page)).toBeVisible();
@@ -465,7 +474,7 @@ test.describe(
       }
       await openStrip(page);
       await startAutoScroll(page);
-      await bar(page).getByRole("button", { name: "Faster" }).focus();
+      await readout(page).focus();
       await page.keyboard.press("Tab");
       const stop = bar(page).getByRole("button", { name: "Stop auto scroll" });
       await expect(stop).toBeFocused();
@@ -489,7 +498,8 @@ test.describe(
       }
       await openStrip(page);
       await startAutoScroll(page);
-      await bar(page).getByRole("button", { name: "Faster" }).click();
+      await bar(page).getByRole("button", { name: "Pause" }).click();
+      await bar(page).getByRole("button", { name: "Play" }).click();
 
       await page.clock.runFor(TOOLBAR_TUCKS_MS);
 
@@ -507,7 +517,7 @@ test.describe(
       }
       await openStrip(page);
       await startAutoScroll(page);
-      await bar(page).getByRole("button", { name: "Faster" }).focus();
+      await readout(page).focus();
 
       await page.keyboard.press("Shift");
       await page.clock.runFor(TOOLBAR_TUCKS_MS);
@@ -515,7 +525,7 @@ test.describe(
       await expect(bar(page)).toBeVisible();
     });
 
-    test("keeps the toolbar up while Faster has focus from a screen reader's tap", async ({
+    test("keeps the toolbar up while the readout has focus from a screen reader's tap", async ({
       page,
       platform,
     }) => {
@@ -525,14 +535,14 @@ test.describe(
       }
       await openStrip(page);
       await startAutoScroll(page);
-      const faster = bar(page).getByRole("button", { name: "Faster" });
+      const speed = readout(page);
 
-      await faster.dispatchEvent("pointerdown");
-      await faster.focus();
+      await speed.dispatchEvent("pointerdown");
+      await speed.focus();
       await page.clock.runFor(TOOLBAR_TUCKS_MS);
 
       await expect(bar(page)).toBeVisible();
-      await expect(faster).toBeFocused();
+      await expect(speed).toBeFocused();
     });
 
     test("announces Paused from one live line when a key pauses the tucked toolbar", async ({
@@ -652,7 +662,7 @@ test.describe(
       ).toBeVisible();
     });
 
-    test("shows and announces the new speed from Faster, never the chapter percentage", async ({
+    test("shows and announces a speed set from the readout, never the chapter percentage", async ({
       page,
       platform,
     }) => {
@@ -663,7 +673,12 @@ test.describe(
       await openStrip(page);
       await startAutoScroll(page);
 
-      await bar(page).getByRole("button", { name: "Faster" }).click();
+      await readout(page).focus();
+      await page.keyboard.press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Auto scroll speed" });
+      await sheet.getByRole("slider", { name: "Screens a minute" }).focus();
+      await page.keyboard.press("ArrowRight");
+      await page.goBack();
 
       await expect(
         bar(page).getByText("4 screens a minute", { exact: true }),
@@ -685,7 +700,7 @@ test.describe(
       await startAutoScroll(page);
 
       const lefts = await leftEdgesOf([
-        bar(page).getByRole("button", { name: "Faster" }),
+        bar(page).getByText("3 screens a minute", { exact: true }),
         bar(page).getByRole("button", { name: "Stop auto scroll" }),
       ]);
       expect(lefts).toEqual(ascending(lefts));

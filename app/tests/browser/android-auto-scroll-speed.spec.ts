@@ -15,6 +15,7 @@ import {
 
 const SHARED_KEY = "omnileaf.readerSettings.all";
 const SERIES_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
+const ANDROID_TABLET = { width: 900, height: 1200 } as const;
 
 test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
@@ -146,9 +147,10 @@ test.describe(
       await expect(speed).toContainText("Saved for every series.");
     });
 
-    test("keeps Faster on the toolbar to a series with no speed of its own", async ({
+    test("keeps Faster on an Android tablet's toolbar to a series with no speed of its own", async ({
       page,
     }) => {
+      await page.setViewportSize(ANDROID_TABLET);
       await openStrip(page, { shared: 3 });
       await page.getByRole("button", { name: "Show the controls" }).click();
       await page.getByRole("button", { name: "Start auto scroll" }).click();
@@ -160,9 +162,10 @@ test.describe(
       expect(await storedSpeeds(page)).toEqual({ shared: 3, series: 4 });
     });
 
-    test("keeps Faster on the toolbar to this series' own speed", async ({
+    test("keeps Faster on an Android tablet's toolbar to this series' own speed", async ({
       page,
     }) => {
+      await page.setViewportSize(ANDROID_TABLET);
       await openStrip(page, { shared: 3, series: 5 });
       await page.getByRole("button", { name: "Show the controls" }).click();
       await page.getByRole("button", { name: "Start auto scroll" }).click();

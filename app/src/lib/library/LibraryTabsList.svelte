@@ -13,6 +13,7 @@
   } from "@lucide/svelte";
   import { tick } from "svelte";
 
+  import { ANDROID_PHONE_OPEN_MENU_BUTTON } from "#lib/components/ui/button/android-button.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
@@ -456,6 +457,7 @@
                     class={[
                       android.isOn &&
                         "native-target text-muted block-native-button inline-native-button",
+                      androidPhone.isOn && ANDROID_PHONE_OPEN_MENU_BUTTON,
                       ios.isOn && "block-native-button inline-native-button",
                     ]}
                     aria-label={m.library_tabs_more({

@@ -208,7 +208,7 @@
       {@render toggle()}
     {/if}
     <div class={look.actions}>
-      {#if speed.kind === "set"}
+      {#if look.hasSpeedButtons && speed.kind === "set"}
         <button
           type="button"
           aria-label={m.reader_auto_scroll_slower()}

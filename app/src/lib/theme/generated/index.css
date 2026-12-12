@@ -45,6 +45,7 @@
   --color-native-icon-button-fill-pressed: var(--native-color-icon-button-fill-pressed);
   --color-native-icon-button-fill-disabled: var(--native-color-icon-button-fill-disabled);
   --color-native-on-button-secondary: var(--native-color-on-button-secondary);
+  --color-native-secondary: var(--native-color-secondary);
   --color-native-button-primary-hover: var(--native-color-button-primary-hover);
   --color-native-button-primary-pressed: var(--native-color-button-primary-pressed);
   --color-native-button-secondary-hover: var(--native-color-button-secondary-hover);

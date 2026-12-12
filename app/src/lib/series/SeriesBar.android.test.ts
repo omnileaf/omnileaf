@@ -120,3 +120,50 @@ test("opens an Android phone's series menu 4px under More, with muted 20px icons
     ink: "rgb(88, 97, 90)",
   });
 });
+
+function moreLook(): { radius: string; fill: string; layer: string } {
+  const style = getComputedStyle(
+    page.getByRole("button", { name: /^More/ }).element(),
+  );
+  return {
+    radius: style.borderTopLeftRadius,
+    fill: style.backgroundColor,
+    layer: style.backgroundImage,
+  };
+}
+
+async function openMore(): Promise<void> {
+  await page.getByRole("button", { name: /^More/ }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+}
+
+test.each([
+  ["over the cover", false, "rgb(208, 232, 215)", "rgba(65, 87, 73, 0.1)"],
+  ["once the bar folds", true, "rgba(0, 0, 0, 0)", "rgba(88, 97, 90, 0.1)"],
+] as const)(
+  "keeps an Android phone's More pressed while its menu is open, %s",
+  async (_, isTitleUnderBar, fill, tint) => {
+    await barOn("android", isTitleUnderBar);
+    await openMore();
+
+    await expect.poll(moreLook).toEqual({
+      radius: "8px",
+      fill,
+      layer: `linear-gradient(${tint}, ${tint})`,
+    });
+  },
+);
+
+test.each([
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+] as const)(
+  "leaves More as it was while its menu is open on %s",
+  async (_, platform, viewport) => {
+    await barOn(platform, false, viewport);
+    const closed = moreLook();
+    await openMore();
+
+    expect(moreLook()).toEqual(closed);
+  },
+);

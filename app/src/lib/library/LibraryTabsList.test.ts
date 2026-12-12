@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { tick } from "svelte";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -11,6 +11,7 @@ import type { LibraryCategory } from "#lib/ipc/bindings.ts";
 
 import type { ArrangedTab } from "./library-tabs.ts";
 import LibraryTabsList from "./LibraryTabsList.svelte";
+import LibraryTabsListInSettingsHarness from "./LibraryTabsListInSettingsHarness.svelte";
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
@@ -41,6 +42,8 @@ const CATEGORY_TABS: readonly ArrangedTab[] = [
   categoryTab("reading", "Reading"),
   categoryTab("manga", "Manga"),
 ];
+const PHONE = { width: 414, height: 896 } as const;
+const TABLET = { width: 768, height: 1024 } as const;
 const FIRST_POINTER = 1;
 const SECOND_POINTER = 2;
 const NUDGE = 10;
@@ -115,6 +118,67 @@ test("draws the Android More icon in the muted colour, as its drag handle", asyn
   expect(getComputedStyle(dots).color).toBe(getComputedStyle(grip).color);
   expect(getComputedStyle(dots).color).not.toBe(getComputedStyle(name).color);
 });
+
+function moreLook(more: HTMLElement): { radius: string; layer: string } {
+  const style = getComputedStyle(more);
+  return { radius: style.borderTopLeftRadius, layer: style.backgroundImage };
+}
+
+async function openFirstMore(): Promise<{
+  more: HTMLElement;
+  closed: ReturnType<typeof moreLook>;
+}> {
+  const screen = await render(LibraryTabsListInSettingsHarness, PROPS);
+  const more = element("button[aria-label^='More for']", screen.container);
+  const closed = moreLook(more);
+  await userEvent.click(more);
+  await expect.element(screen.getByRole("menu")).toBeVisible();
+  return { more, closed };
+}
+
+test("keeps a tab's More pressed, 8px and tinted, while its menu is open on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  const { more } = await openFirstMore();
+
+  await expect
+    .poll(() => moreLook(more))
+    .toEqual({
+      radius: "8px",
+      layer: "linear-gradient(rgba(88, 97, 90, 0.1), rgba(88, 97, 90, 0.1))",
+    });
+});
+
+test("drops a tab's More tint once Escape closes its menu on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  const { more, closed } = await openFirstMore();
+  await expect.poll(() => moreLook(more).radius).toBe("8px");
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+
+  await expect.poll(() => moreLook(more)).toEqual(closed);
+});
+
+test.each([
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+  ["Linux", "linux", TABLET],
+] as const)(
+  "leaves a tab's More as it was while its menu is open on %s",
+  async (_, platform, size) => {
+    followCorePlatform(platform);
+    await page.viewport(size.width, size.height);
+    try {
+      const { more, closed } = await openFirstMore();
+
+      expect(moreLook(more)).toEqual(closed);
+    } finally {
+      await page.viewport(PHONE.width, PHONE.height);
+    }
+  },
+);
 
 test("sets the Android Hidden badge without a border, 12px medium on a filled 8px corner", async () => {
   followCorePlatform("android");

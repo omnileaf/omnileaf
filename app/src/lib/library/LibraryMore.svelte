@@ -11,6 +11,7 @@
 
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { ANDROID_PHONE_OPEN_MENU_BUTTON } from "#lib/components/ui/button/android-button.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     DropdownMenu,
@@ -76,7 +77,10 @@
             {...props}
             look="header-control"
             aria-label={m.library_more()}
-            class="block-native-target inline-native-target hover:tint-hover active:tint-pressed medium:block-touch-target medium:inline-touch-target large:block-touch-target ios:medium:block-native-target ios:medium:inline-native-target android:max-medium:aria-expanded:rounded-native-segment android:max-medium:aria-expanded:bg-native-row-pressed desktop-shell:hidden"
+            class={[
+              "block-native-target inline-native-target hover:tint-hover active:tint-pressed medium:block-touch-target medium:inline-touch-target large:block-touch-target ios:medium:block-native-target ios:medium:inline-native-target desktop-shell:hidden",
+              isAndroidPhone && ANDROID_PHONE_OPEN_MENU_BUTTON,
+            ]}
           >
             {#if isAndroidPhone}
               <Icon name="ellipsis" />

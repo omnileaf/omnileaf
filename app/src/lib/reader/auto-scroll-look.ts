@@ -17,6 +17,7 @@ export interface AutoScrollLook {
   readonly caption: string;
   readonly state: string;
   readonly actions: string;
+  readonly hasSpeedButtons: boolean;
   readonly speedButton: string;
   readonly stopButton: string;
   readonly hasKitIcons: boolean;
@@ -38,6 +39,7 @@ const GLASS_LOOK: AutoScrollLook = {
   caption: "text-caption text-muted",
   state: "text-small font-semibold",
   actions: "flex items-center justify-end gap-xs",
+  hasSpeedButtons: true,
   speedButton: READER_BUTTON,
   stopButton: READER_BUTTON,
   hasKitIcons: false,
@@ -58,11 +60,12 @@ const FLOATING_TOOLBAR_LOOK: AutoScrollLook = {
     "absolute inset-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   caption: "text-caption font-medium text-muted",
   state: "text-body font-medium",
-  actions: "flex shrink-0 items-center gap-sm",
-  speedButton: variantClasses("secondary", "regular", true, "android"),
+  actions: "flex shrink-0 items-center",
+  hasSpeedButtons: false,
+  speedButton: "",
   stopButton: cn(
     variantClasses("plain", "regular", true, "android"),
-    "-ms-sm text-foreground",
+    "rounded-full text-foreground block-native-target inline-native-target",
   ),
   hasKitIcons: true,
 };
