@@ -59,7 +59,9 @@ test("marks an Android phone's veiled cover with a 20px eye, 14px 18+ and an 11p
     const style = getComputedStyle(page.getByText(text).element());
     return [style.fontSize, style.lineHeight, style.fontWeight];
   };
-  const eye = document.querySelector("svg")?.getBoundingClientRect();
+  const eye = document
+    .querySelector("svg, [data-icon]")
+    ?.getBoundingClientRect();
 
   expect({
     eye: [eye?.width, eye?.height],

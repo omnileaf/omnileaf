@@ -138,6 +138,11 @@ function sharedRules(icon: IconEntry): readonly string[] {
   ];
 }
 
+/** A glyph drawn for a Lucide import is filled inside a pressed button, as the Android designs fill a pressed button's or a reader quick item's, though never a pressed chip's. */
+function filledSelector(scoped: string, own: string): string {
+  return `${scoped}[data-filled],\n  :root[data-platform="${ANDROID}"] button[aria-pressed="true"]:not([data-toggle-root]) ${own}[data-lucide-size]`;
+}
+
 function androidRules(icon: IconEntry, read: ReadArtwork): readonly string[] {
   const own = `[data-icon="${icon.name}"]`;
   const scoped = `:root[data-platform="${ANDROID}"] ${own}`;
@@ -148,7 +153,7 @@ function androidRules(icon: IconEntry, read: ReadArtwork): readonly string[] {
         ? [inlineRule(scoped, read(plain))]
         : [
             inlineRule(scoped, read(plain)),
-            inlineRule(`${scoped}[data-filled]`, read(filled)),
+            inlineRule(filledSelector(scoped, own), read(filled)),
           ],
     );
 }

@@ -113,7 +113,7 @@ function colourOf(token: string): string {
 }
 
 function iconColourOf(toast: Locator): string {
-  const icon = toast.element().querySelector("svg");
+  const icon = toast.element().querySelector("svg, [data-icon]");
   if (icon === null) {
     throw new Error("the toast has no icon");
   }
@@ -420,7 +420,7 @@ test.each(["light", "dark"] as const)(
     const added = toastSaying("Added 7 books from Sample Library");
     await expect.element(added).toBeVisible();
 
-    const icon = added.element().querySelector("svg");
+    const icon = added.element().querySelector("svg, [data-icon]");
     const card = added.element().querySelector(":scope > div");
     if (icon === null || card === null) {
       throw new Error("the toast has no icon or card");

@@ -62,7 +62,7 @@ test.describe(
     }) => {
       await page.goto("/settings");
       const card = attentionCard(page);
-      const icons = card.locator("svg");
+      const icons = card.locator("svg, [data-icon]");
       const cardBox = await boxOf(card);
 
       await expect(icons).toHaveCount(1);
@@ -93,7 +93,10 @@ test.describe(
       await expect(count).toHaveCSS("font-size", "14px");
       await expect(count).toHaveCSS("line-height", "20px");
       await expect(count).toHaveCSS("color", onWarning);
-      await expect(card.locator("svg")).toHaveCSS("color", onWarning);
+      await expect(card.locator("svg, [data-icon]")).toHaveCSS(
+        "color",
+        onWarning,
+      );
     });
 
     test("ends with the red count 16px in from its edge, in 11px type", async ({
@@ -126,7 +129,9 @@ test.describe(
     test("keeps its filled icon disc and its chevron", async ({ page }) => {
       await page.goto("/settings");
 
-      await expect(attentionCard(page).locator("svg")).toHaveCount(2);
+      await expect(attentionCard(page).locator("svg, [data-icon]")).toHaveCount(
+        2,
+      );
     });
   },
 );
@@ -267,10 +272,9 @@ test.describe(
         .getByRole("listitem")
         .first();
 
-      expect((await boxOf(row.locator("svg").first())).width).toBeCloseTo(
-        16,
-        0,
-      );
+      expect(
+        (await boxOf(row.locator("svg, [data-icon]").first())).width,
+      ).toBeCloseTo(16, 0);
     });
   },
 );
@@ -292,10 +296,9 @@ test.describe(
     test("draws a 24px warning icon", async ({ page }) => {
       await page.goto("/");
 
-      expect((await boxOf(barButton(page).locator("svg"))).width).toBeCloseTo(
-        ICON_SIZE,
-        0,
-      );
+      expect(
+        (await boxOf(barButton(page).locator("svg, [data-icon]"))).width,
+      ).toBeCloseTo(ICON_SIZE, 0);
     });
 
     test("lays its count over the icon's top end, in 11px type", async ({
@@ -379,10 +382,9 @@ test.describe(
     test("keeps its 16px warning icon", async ({ page }) => {
       await page.goto("/");
 
-      expect((await boxOf(barButton(page).locator("svg"))).width).toBeCloseTo(
-        16,
-        0,
-      );
+      expect(
+        (await boxOf(barButton(page).locator("svg, [data-icon]"))).width,
+      ).toBeCloseTo(16, 0);
     });
   },
 );

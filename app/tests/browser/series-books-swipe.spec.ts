@@ -164,7 +164,7 @@ async function restingInsetsOf(
 ): Promise<{ icon: boolean; words: boolean }> {
   const row = bookRow(page, index);
   const action = row.getByRole("button", { name: label, exact: true });
-  const icon = await boxOf(action.locator("svg"));
+  const icon = await boxOf(action.locator("svg, [data-icon]"));
   const words = await labelBoxOf(action, label);
   const swiped = await boxOf(row.locator("[data-swiped]"));
   const holder = await boxOf(row);
@@ -447,7 +447,7 @@ test.describe(
           await tokenColour(page, "--color-chip"),
         );
         await expect(action).toHaveText("");
-        await expect(action.locator("svg")).toBeVisible();
+        await expect(action.locator("svg, [data-icon]")).toBeVisible();
         await lift(finger);
       });
     }
@@ -469,7 +469,7 @@ test.describe(
           await tokenColour(page, "--color-native-row-current"),
         );
         await expect(action).toHaveText(label);
-        const icon = await boxOf(action.locator("svg"));
+        const icon = await boxOf(action.locator("svg, [data-icon]"));
         const words = await labelBoxOf(action, label);
         expect(icon.x + icon.width).toBeLessThan(words.x);
         expect(
@@ -500,7 +500,7 @@ test.describe(
         await expect
           .poll(() => restingInsetsOf(page, PLAIN_BOOK, label))
           .toEqual({ icon: true, words: true });
-        const icon = await boxOf(action.locator("svg"));
+        const icon = await boxOf(action.locator("svg, [data-icon]"));
         const words = await labelBoxOf(action, label);
         expect(icon.x + icon.width).toBeLessThan(words.x);
         expect(
@@ -566,7 +566,7 @@ test.describe(
         name: "Remove bookmark",
         exact: true,
       });
-      await expect(action.locator("svg")).toBeVisible();
+      await expect(action.locator("svg, [data-icon]")).toBeVisible();
 
       await expect
         .poll(() =>

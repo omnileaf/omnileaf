@@ -261,7 +261,8 @@ test.describe("Needs attention on an Android phone", () => {
       await tokenColour(page, "--color-danger-fill"),
     );
     expect(
-      (await boxOf(badge)).y - (await boxOf(attention(page).locator("svg"))).y,
+      (await boxOf(badge)).y -
+        (await boxOf(attention(page).locator("svg, [data-icon]"))).y,
     ).toBeCloseTo(-2, 0);
   });
 });

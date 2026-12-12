@@ -333,7 +333,7 @@ async function startPickingAnyLanguage(page: Page, index: number) {
   await plateRows(page).nth(index).getByRole("button").click();
   await page
     .locator(
-      '[role="menuitem"]:has(.lucide-list-checks), [role="dialog"] button:has(.lucide-list-checks)',
+      '[role="menuitem"]:has(.lucide-list-checks, [data-icon="list-checks"]), [role="dialog"] button:has(.lucide-list-checks, [data-icon="list-checks"])',
     )
     .click();
 }
