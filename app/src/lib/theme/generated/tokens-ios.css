@@ -217,6 +217,7 @@
   --native-spacing-reader-quick-pill-block: 0px;
   --native-spacing-reader-guide-card-end: 0px;
   --native-shadow-bar-button-lift: var(--native-shadow-shadow-glass);
+  --native-color-reader-bar-fill: var(--native-color-top-bar-scrolled);
   --native-color-on-tab-hover: var(--muted-foreground);
   --native-color-on-tab-disabled: var(--muted-foreground);
   --native-spacing-tab-bar: 62px;

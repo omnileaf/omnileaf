@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -50,6 +51,7 @@ function textOf(text: string): HTMLElement {
 }
 
 afterEach(() => {
+  solidReaderBars.choose(false);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -64,7 +66,8 @@ test("sets Android's series title at 22 over 28 in a regular weight inside the j
   expect(style.fontWeight).toBe("400");
 });
 
-test("sets Android's book line at 12 over 16 with the book name in the strong ink and a 16 chevron after it", async () => {
+test("sets Android's book line at 12 over 16 with a 16 chevron after the book name, in the strong ink on solid bars", async () => {
+  solidReaderBars.choose(true);
   await openBar("android");
   const book = getComputedStyle(textOf("Volume 2"));
   const pageText = getComputedStyle(textOf("· Page 4 of 64"));

@@ -15,7 +15,7 @@
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
 
   import {
-    EDGE_TO_EDGE_BARS,
+    edgeToEdgeBars,
     READER_CAPSULE,
     READER_GLASS,
     readerButton,
@@ -134,7 +134,10 @@
           "flex flex-col",
           panelLook.rowGap,
           chrome.spans
-            ? [EDGE_TO_EDGE_BARS, "px-lg pbs-sm pbe-native-reader-bar-end"]
+            ? [
+                edgeToEdgeBars(chrome.hasSolidBars),
+                "px-lg pbs-sm pbe-native-reader-bar-end",
+              ]
             : [
                 READER_GLASS,
                 "p-sm expanded:justify-center expanded:min-block-reader-top-wide large:py-none",

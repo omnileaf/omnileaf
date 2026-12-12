@@ -373,7 +373,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test.describe("on Android", () => {
   test.use({ backend: readerBackend(onPlatform("android").backend) });
 
-  test("lays the bars on the surface container, a phone's on the top bar's own, with no edge or blur, as Material 3 does", async ({
+  test("lays the bars on the surface container, a phone's see-through on the top bar's own colour, with no edge or blur, as Material 3 does", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -387,9 +387,32 @@ test.describe("on Android", () => {
       await tokenColour(
         page,
         viewportOf(page).width < MEDIUM_MIN_WIDTH
-          ? "--native-color-top-bar-scrolled"
+          ? "--native-color-reader-bar-fill"
           : "--android-container",
       ),
+    );
+    await expect(bar).toHaveCSS("backdrop-filter", "none");
+  });
+
+  test("lays a phone's bars on the top bar's own colour once Solid bars is on, with no edge or blur", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "a tablet's bars float on the surface container either way",
+    );
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.solidReaderBars", "on");
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openBook(page);
+
+    const bar = page.locator("main header > div");
+
+    expect(await drawnEdgeOf(bar)).toBe("rgba(0, 0, 0, 0)");
+    await expect(bar).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-top-bar-scrolled"),
     );
     await expect(bar).toHaveCSS("backdrop-filter", "none");
   });

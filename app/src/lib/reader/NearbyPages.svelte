@@ -34,7 +34,9 @@
   } = $props();
 
   const chrome = getReaderChrome();
-  const look = $derived(nearbyPagesLook(chrome.platform, chrome.width));
+  const look = $derived(
+    nearbyPagesLook(chrome.platform, chrome.width, chrome.hasSolidBars),
+  );
   const wide = $derived(previewWindow(shown, pages.length, WIDE_REACH));
   const phone = $derived(previewWindow(shown, pages.length, PHONE_REACH));
   const shownAtThisWidth = $derived(chrome.width === "expanded" ? wide : phone);

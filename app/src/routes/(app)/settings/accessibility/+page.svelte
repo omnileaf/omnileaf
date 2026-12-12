@@ -1,5 +1,6 @@
 <script lang="ts">
   import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
+  import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
   import {
     TEXT_SIZES,
     type TextSize,
@@ -136,6 +137,18 @@
         reduceMotion(!isMotionReduced);
       }}
     />
+    {#if phone.isOn}
+      <SettingSwitch
+        bleeds
+        label={m.accessibility_solid_reader_bars()}
+        description={m.accessibility_solid_reader_bars_help()}
+        isOn={solidReaderBars.isOn}
+        disabled={solidReaderBars.isKeptByContrast}
+        onToggle={() => {
+          solidReaderBars.choose(!solidReaderBars.isChosen);
+        }}
+      />
+    {/if}
     <SettingSwitch
       bleeds
       label={m.accessibility_higher_contrast()}

@@ -2166,6 +2166,11 @@
   );
 }
 
+@utility reader-bar-main-ink {
+  --secondary-text: var(--foreground);
+  --native-color-focus-ring: var(--foreground);
+}
+
 @utility grid-cols-alert {
   grid-template-columns: auto minmax(0, 1fr);
 }

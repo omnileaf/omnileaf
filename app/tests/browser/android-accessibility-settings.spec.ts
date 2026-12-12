@@ -5,6 +5,9 @@ import type { FakeChannel } from "./fake-backend.ts";
 import { expect, onPlatform, test } from "./fixtures.ts";
 import { ANDROID_SCREENS } from "./android-screens.ts";
 
+const SOLID_BARS = "Solid bars instead of see-through";
+const SOLID_BARS_HELP = "Reader controls get a solid background.";
+
 let contrasts: FakeChannel<SystemContrast> | undefined;
 
 test.use({
@@ -67,6 +70,81 @@ for (const { name, viewport } of ANDROID_SCREENS) {
           section.getByRole("switch", { name: "Higher contrast" }),
         ).toBeVisible();
       });
+
+      if (name === "phone") {
+        test("lists Solid bars, off, between Reduce motion and Higher contrast", async ({
+          page,
+        }) => {
+          await openAccessibility(page);
+          const section = page.getByRole("region", {
+            name: "Motion and contrast",
+          });
+
+          const switches = section.getByRole("switch");
+          await expect(switches).toHaveCount(3);
+          await expect(switches.nth(0)).toHaveAccessibleName("Reduce motion");
+          await expect(switches.nth(1)).toHaveAccessibleName(SOLID_BARS);
+          await expect(switches.nth(2)).toHaveAccessibleName("Higher contrast");
+          await expect(
+            section.getByRole("switch", { name: SOLID_BARS }),
+          ).not.toBeChecked();
+          await expect(section).toContainText(SOLID_BARS_HELP);
+        });
+
+        test("keeps Solid bars on after the app opens again", async ({
+          page,
+        }) => {
+          await openAccessibility(page);
+          await page.getByRole("switch", { name: SOLID_BARS }).click();
+
+          await page.reload();
+
+          await expect(
+            page.getByRole("switch", { name: SOLID_BARS }),
+          ).toBeChecked();
+        });
+
+        for (const contrast of ["medium", "high"] as const) {
+          test(`holds Solid bars on while the phone's contrast is ${contrast}`, async ({
+            page,
+          }) => {
+            await openAccessibility(page);
+            const solid = page.getByRole("switch", { name: SOLID_BARS });
+
+            await reportContrast(contrast);
+
+            await expect(solid).toBeChecked();
+            await expect(solid).toBeDisabled();
+          });
+        }
+
+        test("hands Solid bars back once the phone's contrast is standard again", async ({
+          page,
+        }) => {
+          await openAccessibility(page);
+          await reportContrast("high");
+          const solid = page.getByRole("switch", { name: SOLID_BARS });
+          await expect(solid).toBeDisabled();
+
+          await reportContrast("standard");
+
+          await expect(solid).toBeEnabled();
+          await expect(solid).not.toBeChecked();
+        });
+      } else {
+        test("leaves Solid bars out, as a tablet's reader bars float", async ({
+          page,
+        }) => {
+          await openAccessibility(page);
+
+          await expect(
+            page.getByRole("switch", { name: "Reduce motion" }),
+          ).toBeVisible();
+          await expect(
+            page.getByRole("switch", { name: SOLID_BARS }),
+          ).toHaveCount(0);
+        });
+      }
 
       test("holds every animation still with Reduce motion on", async ({
         page,
