@@ -37,7 +37,7 @@ function rules(menu: Element): Element[] {
 }
 
 function checkOf(element: Element): Element {
-  const check = element.querySelector("svg");
+  const check = element.querySelector("svg, [data-icon]");
   if (check === null) {
     throw new Error("the radio item drew no check");
   }
@@ -145,7 +145,7 @@ test("draws Android's menu as a 16 rounded card of 48 tall rows rounded 12 at ea
 });
 
 function leadingIconOf(name: string): Element {
-  const icon = item(name).querySelector("svg");
+  const icon = item(name).querySelector("svg, [data-icon]");
   if (icon === null) {
     throw new Error(`the ${name} item drew no icon`);
   }
@@ -297,7 +297,7 @@ test("leaves a trailing icon in an Android phone menu item its own size and ink"
   await page.viewport(PHONE.width, PHONE.height);
   await openMenuOn("android", "light");
 
-  const trailing = item("Move to").querySelector("svg");
+  const trailing = item("Move to").querySelector("svg, [data-icon]");
 
   expect(trailing?.getBoundingClientRect().width).toBe(16);
   expect(trailing && style(trailing).color).toBe(style(item("Move to")).color);

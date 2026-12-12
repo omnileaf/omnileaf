@@ -311,14 +311,16 @@ test.describe(
       const row = page
         .getByRole("main")
         .getByRole("link", { name: /^General/ });
-      const icon = row.locator("[data-icon]");
+      const icon = row.locator("[data-icon]").first();
 
       await expect(icon).toHaveCSS("width", "24px");
       await expect(icon.locator("xpath=..")).toHaveCSS(
         "background-color",
         "rgba(0, 0, 0, 0)",
       );
-      await expect(row.locator("svg:visible")).toHaveCount(0);
+      await expect(
+        row.locator(':is(svg, [data-icon="chevron-right"]):visible'),
+      ).toHaveCount(0);
     });
 
     test("lays the rows flush, the icon at x=16 and the name at x=56, with no line between rows", async ({
@@ -328,7 +330,7 @@ test.describe(
       const row = page
         .getByRole("main")
         .getByRole("link", { name: /^General/ });
-      const icon = await boxOf(row.locator("[data-icon]"));
+      const icon = await boxOf(row.locator("[data-icon]").first());
       const name = await boxOf(row.getByText("General", { exact: true }));
 
       expect(icon.x).toBe(16);

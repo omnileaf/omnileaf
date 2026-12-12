@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { androidArtworkInPlace } from "../browser/fixtures.ts";
+
 export const KIT_THEMES = ["light", "dark"] as const;
 
 export type KitTheme = (typeof KIT_THEMES)[number];
@@ -22,6 +24,7 @@ export async function openKitPageFor(
   const series = page.getByRole("list", { name: "Series" });
   await series.scrollIntoViewIfNeeded();
   await expect(series.locator('[aria-checked="true"]')).not.toHaveCount(0);
+  await androidArtworkInPlace(page);
 }
 
 export async function openKitPage(page: Page, theme: KitTheme): Promise<void> {

@@ -32,6 +32,7 @@ import {
   fakeProtocolRoute,
 } from "./fake-backend.ts";
 import {
+  androidArtworkInPlace,
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
@@ -306,6 +307,7 @@ export async function settleOnceAnswered(page: Page): Promise<void> {
       intervals: [QUIET_POLL_MS],
     })
     .toBe(true);
+  await androidArtworkInPlace(page);
   await settle(page.locator("body"));
 }
 

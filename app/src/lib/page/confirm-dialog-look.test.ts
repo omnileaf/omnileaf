@@ -425,7 +425,7 @@ test("draws Android's icon dialog with the icon centred above a centred title", 
     .element();
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
 
-  const icon = alert.querySelector("svg");
+  const icon = alert.querySelector("svg, [data-icon]");
   const title = page.getByRole("heading", { name: "Delete downloads?" });
   const box = alert.getBoundingClientRect();
   const iconBox = icon?.getBoundingClientRect();

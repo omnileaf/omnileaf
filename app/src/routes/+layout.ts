@@ -16,6 +16,7 @@ import {
   openingPage,
   opensOnSettingForDocument,
 } from "#lib/general/opens-on.svelte.ts";
+import { androidArtwork } from "#lib/icons/android-artwork.ts";
 import { commands } from "#lib/ipc/bindings.ts";
 import { savedRoute } from "#lib/navigation/restored-route.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -51,6 +52,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
     commands.homeArrival(),
   ]);
   followCorePlatform(appInfo.platform);
+  androidArtwork.fetchFor(appInfo.platform);
   followSystemTextSize(appInfo.platform);
   followSystemContrast(appInfo.platform);
   textSizeChoice.markDocument();

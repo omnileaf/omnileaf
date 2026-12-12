@@ -566,7 +566,7 @@ test.describe(
         const chips = await openLibrary(page);
         const remove = chips.getByRole("button", { name: /^Remove / }).first();
 
-        const icon = await boxOf(remove.locator("svg"));
+        const icon = await boxOf(remove.locator("svg, [data-icon]"));
         await remove.click();
 
         expect(icon.width).toBeCloseTo(REMOVE_ICON_SIZE, 0);
@@ -680,7 +680,7 @@ test.describe(
         await expect(group.getByRole("radio").last()).toHaveAccessibleName(
           "Creator",
         );
-        await expect(group.locator("svg")).toHaveCount(0);
+        await expect(group.locator("svg, [data-icon]")).toHaveCount(0);
         await expect(group).toHaveAccessibleDescription(
           "A series with two writers shows under both.",
         );
@@ -718,7 +718,7 @@ test.describe(
         ).toBeCloseTo(SETTING_END, 0);
         expect(groupBox.y).toBeLessThan(words.y + words.height);
         await expect(group.getByRole("radio")).toHaveCount(3);
-        await expect(group.locator("svg")).toHaveCount(0);
+        await expect(group.locator("svg, [data-icon]")).toHaveCount(0);
         await expect(sheet.getByText("Display", { exact: true })).toHaveCSS(
           "font-weight",
           HEADING_WEIGHT,
@@ -1009,10 +1009,9 @@ test.describe(
         await expect(title).toHaveCSS("font-weight", "400");
         await expect(line).toHaveCSS("font-size", "14px");
         await expect(line).toHaveCSS("line-height", "20px");
-        expect((await boxOf(region.locator("svg").first())).width).toBeCloseTo(
-          48,
-          0,
-        );
+        expect(
+          (await boxOf(region.locator("svg, [data-icon]").first())).width,
+        ).toBeCloseTo(48, 0);
         await expect(
           region.getByRole("button", { name: "Clear all filters" }),
         ).toBeVisible();

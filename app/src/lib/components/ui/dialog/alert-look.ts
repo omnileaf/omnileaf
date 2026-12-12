@@ -153,7 +153,7 @@ const ANDROID_ICON_DIALOG_LOOK: AlertLook = {
   ...ANDROID_LOOK,
   header: "max-medium:flex-col max-medium:gap-lg",
   badge:
-    "max-medium:bg-transparent max-medium:text-native-secondary max-medium:block-native-icon max-medium:inline-native-icon max-medium:[&>svg]:block-native-icon max-medium:[&>svg]:inline-native-icon",
+    "max-medium:bg-transparent max-medium:text-native-secondary max-medium:block-native-icon max-medium:inline-native-icon max-medium:[&>:is(svg,[data-icon])]:block-native-icon max-medium:[&>:is(svg,[data-icon])]:inline-native-icon",
   title: `${ANDROID_LOOK.title} max-medium:text-center`,
 };
 

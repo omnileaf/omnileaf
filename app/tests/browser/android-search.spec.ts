@@ -254,7 +254,9 @@ test.describe(
           `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
         ),
       );
-      expect((await boxOf(remove.locator("svg"))).width).toBeCloseTo(18, 0);
+      expect(
+        (await boxOf(remove.locator("svg, [data-icon]"))).width,
+      ).toBeCloseTo(18, 0);
 
       await remove.click();
 
@@ -278,7 +280,9 @@ test.describe(
       const hint = page.getByText("Check the spelling", { exact: false });
       await expect(hint).toHaveCSS("font-size", "14px");
       await expect(hint).toHaveCSS("line-height", "20px");
-      const icon = page.locator("[data-slot=empty-media] svg");
+      const icon = page.locator(
+        "[data-slot=empty-media] :is(svg, [data-icon])",
+      );
       expect((await boxOf(icon)).width).toBeCloseTo(48, 0);
       await expect(page.getByText("Coming with Browse.")).toHaveCSS(
         "font-size",
@@ -312,14 +316,14 @@ test.describe(
         "background-color",
         await tokenColour(page, "--native-color-accent-soft"),
       );
-      await expect(everything.locator("svg")).toHaveCount(1);
-      await expect(manga.locator("svg")).toHaveCount(0);
+      await expect(everything.locator("svg, [data-icon]")).toHaveCount(1);
+      await expect(manga.locator("svg, [data-icon]")).toHaveCount(0);
 
       await manga.click();
 
       await expect(manga).toHaveAttribute("aria-pressed", "true");
-      await expect(manga.locator("svg")).toHaveCount(1);
-      await expect(everything.locator("svg")).toHaveCount(0);
+      await expect(manga.locator("svg, [data-icon]")).toHaveCount(1);
+      await expect(everything.locator("svg, [data-icon]")).toHaveCount(0);
     });
 
     test("heads the results in the green accent at 14px on a 20px line at 500", async ({
@@ -871,7 +875,7 @@ test.describe(
     }) => {
       const chips = await openSearch(page);
       const everything = chips.getByRole("button", { name: "Everything" });
-      const check = await boxOf(everything.locator("svg"));
+      const check = await boxOf(everything.locator("svg, [data-icon]"));
       const chip = await boxOf(everything);
 
       expect(check.width).toBe(CHECK);

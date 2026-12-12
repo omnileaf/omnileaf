@@ -610,7 +610,7 @@ test.describe(
 
       const [note, icon, clear, chips, bar] = await Promise.all([
         boxOf(region.locator('[data-slot="empty-description"]')),
-        boxOf(region.locator("svg").first()),
+        boxOf(region.locator("svg, [data-icon]").first()),
         boxOf(region.getByRole("button", { name: "Clear all filters" })),
         boxOf(page.getByRole("button", { name: "Clear all", exact: true })),
         boxOf(page.getByRole("navigation", { name: "Main" })),

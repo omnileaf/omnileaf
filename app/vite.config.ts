@@ -13,6 +13,7 @@ import {
 import { buildDateOf } from "./scripts/build-date.ts";
 import { BUILD_TARGET } from "./scripts/browser-floor.ts";
 import { ecmascriptFloor } from "./scripts/ecmascript-floor.ts";
+import { LUCIDE_ALIAS } from "./scripts/lucide-alias.ts";
 import { sampleLibraryArt } from "./scripts/sample-library-art.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 
@@ -71,6 +72,7 @@ export default defineConfig({
     assetsInlineLimit: keepIconArtworkOutOfTheCss,
   },
   clearScreen: false,
+  resolve: { alias: [LUCIDE_ALIAS] },
   server: {
     port: DEV_SERVER_PORT,
     strictPort: true,

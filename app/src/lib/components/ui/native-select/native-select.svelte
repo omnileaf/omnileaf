@@ -4,15 +4,19 @@
   import type { ClassValue } from "svelte/elements";
 
   import { cn } from "#lib/components/cn.ts";
+  import { Icon as SharedIcon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
     type SelectChoice,
     type SelectName,
     SelectMenu,
   } from "#lib/components/ui/select-menu/index.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   const ICON_SIZE = 16;
+  const ICON_CLASS =
+    "pointer-events-none absolute inset-e-pill-inline text-muted";
 
   const FIELD =
     "flex-1 appearance-none rounded-select border border-select-edge bg-select ps-md pe-select-end text-label text-ellipsis block-panel-field min-inline-none macos:shadow-raised windows:border-be-windows-stroke-strong linux:shadow-raised";
@@ -26,7 +30,7 @@
   let {
     class: className,
     fieldClass,
-    icon: Icon = ChevronDown,
+    icon,
     iconSize = ICON_SIZE,
     choices,
     value,
@@ -42,7 +46,13 @@
     onChoose: (value: Value) => void;
   } = $props();
 
-  const drawsItsOwnMenu = currentPlatform() === "android";
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const drawsItsOwnMenu = platform === "android";
+  const drawsMaterialArrow = $derived(
+    icon === undefined && phoneOf(platform, width.current) === "android",
+  );
+  const Glyph = $derived(icon ?? ChevronDown);
   const name: SelectName = $derived(
     fieldAttributes["aria-label"] === undefined
       ? { "aria-labelledby": fieldAttributes["aria-labelledby"] }
@@ -92,9 +102,9 @@
       {/each}
     </select>
   {/if}
-  <Icon
-    size={iconSize}
-    aria-hidden="true"
-    class="pointer-events-none absolute inset-e-pill-inline text-muted"
-  />
+  {#if drawsMaterialArrow}
+    <SharedIcon name="arrow-drop-down" size={iconSize} class={ICON_CLASS} />
+  {:else}
+    <Glyph size={iconSize} aria-hidden="true" class={ICON_CLASS} />
+  {/if}
 </div>

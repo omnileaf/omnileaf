@@ -111,7 +111,7 @@ test.describe(
       await page.goto("/settings");
       const row = page.getByRole("link", { name: /General/ });
       const summary = row.getByText(/opens to/);
-      const icon = row.locator("[data-icon]");
+      const icon = row.locator("[data-icon]").first();
 
       await expect(icon).toHaveCSS(
         "color",

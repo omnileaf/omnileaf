@@ -28,6 +28,7 @@
   import { appInterfaceErrors } from "#lib/crash-report/interface-error-relay.ts";
   import type { PromptLook } from "#lib/crash-report/look.ts";
   import IconActionsSync from "#lib/icon-actions/IconActionsSync.svelte";
+  import { androidArtwork } from "#lib/icons/android-artwork.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
@@ -308,6 +309,7 @@
   );
 
   onMount(() => {
+    androidArtwork.attachAfterFirstPaint();
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
       void rescanEveryFolder();

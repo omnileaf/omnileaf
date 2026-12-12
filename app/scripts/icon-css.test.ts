@@ -1,14 +1,40 @@
 import { expect, test } from "vitest";
 
 import map from "../src/lib/icons/icon-map.json";
-import { iconArtwork, renderIconFiles } from "./icon-css.ts";
+import {
+  type IconArtwork,
+  iconArtwork,
+  renderIconFiles,
+  svgDataUri,
+} from "./icon-css.ts";
 
 const COMMITTED = import.meta.glob<string>(
-  ["../src/lib/icons/icons.css", "../src/lib/icons/names.ts"],
+  [
+    "../src/lib/icons/icons.css",
+    "../src/lib/icons/material-symbols/android-icons.css",
+    "../src/lib/icons/names.ts",
+  ],
   { query: "?raw", import: "default", eager: true },
 );
 
-const COMMITTED_ARTWORK = import.meta.glob("../src/lib/icons/**/*.svg");
+const COMMITTED_ARTWORK = import.meta.glob<string>(
+  "../src/lib/icons/**/*.svg",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+);
+
+function fakeArtwork({ set, name }: IconArtwork): string {
+  return `<svg id="${set}/${name}"/>`;
+}
+
+function committedArtwork({ set, name }: IconArtwork): string {
+  const svg = COMMITTED_ARTWORK[`../src/lib/icons/${set}/${name}.svg`];
+  if (svg === undefined) throw new Error(`No artwork at ${set}/${name}.`);
+  return svg;
+}
 
 const LIBRARY = {
   lucide: "library",
@@ -21,7 +47,9 @@ const LIBRARY = {
 const ERASER = { lucide: "eraser", material: "ink_eraser" };
 
 test("draws today's icon by default and each platform's own artwork under it", () => {
-  const css = renderIconFiles({ library: LIBRARY }).get("icons.css");
+  const css = renderIconFiles({ library: LIBRARY }, fakeArtwork).get(
+    "icons.css",
+  );
 
   expect(css).toContain(
     `[data-icon="library"] {
@@ -35,16 +63,36 @@ test("draws today's icon by default and each platform's own artwork under it", (
 }
 `,
   );
-  expect(css).toContain(
-    `:root[data-platform="android"] [data-icon="library"] {
-  --icon: url("./material-symbols/library_books.svg");
+  expect(css).not.toContain('data-platform="android"');
+});
+
+test("inlines Android's artwork in a stylesheet of its own, in the base layer", () => {
+  const css = renderIconFiles({ library: LIBRARY }, fakeArtwork).get(
+    "material-symbols/android-icons.css",
+  );
+
+  expect(css).toBe(`@layer base {
+  :root[data-platform="android"] [data-icon="library"] {
+    --icon: url("${svgDataUri('<svg id="material-symbols/library_books"/>')}");
+  }
+
+  :root[data-platform="android"] [data-icon="library"][data-filled] {
+    --icon: url("${svgDataUri('<svg id="material-symbols/library_books-fill"/>')}");
+  }
 }
-`,
+`);
+});
+
+test("writes artwork as a data address a stylesheet can hold", () => {
+  expect(svgDataUri('<svg d="a#b"\n  x="50%"/>')).toBe(
+    "data:image/svg+xml,%3Csvg d='a%23b' x='50%25'/%3E",
   );
 });
 
 test("swaps in each platform's filled artwork for a filled icon", () => {
-  const css = renderIconFiles({ library: LIBRARY }).get("icons.css");
+  const css = renderIconFiles({ library: LIBRARY }, fakeArtwork).get(
+    "icons.css",
+  );
 
   expect(css).toContain(
     `:root[data-platform="ios"] [data-icon="library"][data-filled] {
@@ -52,16 +100,11 @@ test("swaps in each platform's filled artwork for a filled icon", () => {
 }
 `,
   );
-  expect(css).toContain(
-    `:root[data-platform="android"] [data-icon="library"][data-filled] {
-  --icon: url("./material-symbols/library_books-fill.svg");
-}
-`,
-  );
+  expect(css).not.toContain('data-platform="android"');
 });
 
 test("keeps a lighter Lucide stroke on iOS where Framework7 has no artwork", () => {
-  const css = renderIconFiles({ eraser: ERASER }).get("icons.css");
+  const css = renderIconFiles({ eraser: ERASER }, fakeArtwork).get("icons.css");
 
   expect(css).toContain(
     `:root[data-platform="ios"] [data-icon="eraser"] {
@@ -72,7 +115,7 @@ test("keeps a lighter Lucide stroke on iOS where Framework7 has no artwork", () 
 });
 
 test("masks the current colour with the chosen artwork, in forced colours too", () => {
-  const css = renderIconFiles({ eraser: ERASER }).get("icons.css");
+  const css = renderIconFiles({ eraser: ERASER }, fakeArtwork).get("icons.css");
 
   expect(css).toMatch(
     /^\[data-icon\] \{\n {2}display: inline-block;\n {2}flex-shrink: 0;\n {2}background-color: currentColor;\n {2}mask: var\(--icon\) center \/ contain no-repeat;\n {2}forced-color-adjust: none;\n\}\n/,
@@ -80,9 +123,10 @@ test("masks the current colour with the chosen artwork, in forced colours too", 
 });
 
 test("names every icon in one type, in order", () => {
-  const names = renderIconFiles({ library: LIBRARY, eraser: ERASER }).get(
-    "names.ts",
-  );
+  const names = renderIconFiles(
+    { library: LIBRARY, eraser: ERASER },
+    fakeArtwork,
+  ).get("names.ts");
 
   expect(names).toBe(
     `export const ICON_NAMES = ["eraser", "library"] as const;
@@ -110,15 +154,15 @@ test("lists the artwork each set has to ship, once each", () => {
 test("names an icon that has no Android artwork", () => {
   const withoutAndroid = { lucide: "eraser" };
 
-  expect(() => renderIconFiles({ eraser: withoutAndroid })).toThrow(
-    'Icon "eraser" needs a material name.',
-  );
+  expect(() =>
+    renderIconFiles({ eraser: withoutAndroid }, fakeArtwork),
+  ).toThrow('Icon "eraser" needs a material name.');
 });
 
 test("names a field the icon map does not know", () => {
   const misspelt = { ...ERASER, materialFill: "ink_eraser" };
 
-  expect(() => renderIconFiles({ eraser: misspelt })).toThrow(
+  expect(() => renderIconFiles({ eraser: misspelt }, fakeArtwork)).toThrow(
     'Icon "eraser" has an unknown field, materialFill.',
   );
 });
@@ -131,7 +175,7 @@ test("matches the committed icon files, so a change to the map is regenerated", 
     ]),
   );
 
-  const rendered = Object.fromEntries(renderIconFiles(map));
+  const rendered = Object.fromEntries(renderIconFiles(map, committedArtwork));
 
   expect(committed).toEqual(rendered);
 });

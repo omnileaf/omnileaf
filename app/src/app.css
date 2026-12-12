@@ -2594,6 +2594,21 @@
     touch-action: manipulation;
   }
 
+  :where([data-lucide-size]) {
+    inline-size: var(--lucide-size);
+    block-size: var(--lucide-size);
+  }
+
+  [data-icon][data-lucide-size] {
+    display: block;
+    vertical-align: middle;
+  }
+
+  :where(:root[data-platform="android"]:not([data-android-artwork="missing"]))
+    [data-icon] {
+    --icon: linear-gradient(transparent, transparent);
+  }
+
   :root[data-still~="loading"] {
     --transition-duration-spin: var(--transition-duration-spin-slow);
     --transition-duration-indicator-cycle: var(
