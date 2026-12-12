@@ -460,3 +460,48 @@ test("dims and tags a series that isn't connected on an Android tablet", async (
     found,
   }).toEqual({ opacity: "0.45", found: ["The Harbour Letters"] });
 });
+
+const LONG_TITLE =
+  "The Lighthouse Keeper and the Long Winter of the Northern Harbour";
+
+test.each(["ltr", "rtl"] as const)(
+  "wraps a long series title onto two lines on an Android phone, %s, its option named in full",
+  async (direction) => {
+    await page.viewport(390, 800);
+    document.documentElement.dir = direction;
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    const screen = await render(SearchResults, {
+      series: [{ ...AWAY, title: LONG_TITLE, isConnected: true }],
+      count: 1,
+      isComplete: true,
+      onNearEnd: () => undefined,
+      coverUrl: fakeCoverUrl,
+      usesStandIns: false,
+      listId: "results",
+      activeKey: undefined,
+      onOpen: () => undefined,
+      onSelect: () => undefined,
+      onFind: () => undefined,
+      words: "",
+      view: undefined,
+      adultTreatment: "show",
+    });
+
+    const found = screen.getByRole("option").nth(0);
+    const title = found.getByText(LONG_TITLE).element();
+    const lines = Math.round(
+      title.getBoundingClientRect().height /
+        Number.parseFloat(getComputedStyle(title).lineHeight),
+    );
+    document.documentElement.removeAttribute("dir");
+
+    expect([lines, title.scrollHeight <= title.clientHeight]).toEqual([
+      2,
+      true,
+    ]);
+    await expect
+      .element(found)
+      .toHaveAccessibleName(new RegExp(`^${LONG_TITLE}`));
+  },
+);

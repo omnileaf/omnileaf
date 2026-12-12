@@ -199,7 +199,7 @@
       <Item look="row" class={ROW_FOCUS_RING}>
         {#snippet child({ props })}
           <button type="button" {...props} onclick={openAndroidSettings}>
-            <Icon name="external-link" class="shrink-0" />
+            <Icon name="external-link" class="shrink-0 text-muted" />
             <ItemContent>
               <ItemTitle>{m.accessibility_open_android_settings()}</ItemTitle>
             </ItemContent>

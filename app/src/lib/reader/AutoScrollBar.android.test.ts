@@ -321,3 +321,16 @@ test("draws Android's Pause button as a 48px circle", async () => {
 
   expect([box.width, box.height, drawnRadius]).toEqual([48, 48, 24]);
 });
+
+test("ends Android's bar 8px after Stop, as it starts 8px before Pause", async () => {
+  await openBar({ platform: "android", speed: THREE_SCREENS });
+  const bar = page
+    .getByRole("region", { name: "Auto scroll" })
+    .element()
+    .getBoundingClientRect();
+
+  expect([
+    toggleBox().getBoundingClientRect().left - bar.left,
+    bar.right - buttonBox("Stop auto scroll").right,
+  ]).toEqual([8, 8]);
+});

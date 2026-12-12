@@ -16,6 +16,36 @@ const LABELLED_PAGES = TITLED_PAGES.filter(
   ({ route }) => route === "/browse" || route === "/history",
 );
 
+async function screenshotModeLabel(page: Page, route: string) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.screenshotMode",
+      JSON.stringify({ activity: { kind: "on" } }),
+    );
+  });
+  await page.goto(route);
+  const label = page
+    .locator("main")
+    .getByText("Screenshot mode", { exact: true });
+  await expect(label).toBeVisible();
+  return label;
+}
+
+function heightAndRadius(
+  label: Awaited<ReturnType<typeof screenshotModeLabel>>,
+) {
+  return label.evaluate((pill) => {
+    const height = pill.getBoundingClientRect().height;
+    return [
+      height,
+      Math.min(
+        Number.parseFloat(getComputedStyle(pill).borderStartStartRadius),
+        height / 2,
+      ),
+    ];
+  });
+}
+
 function titleTextStart(page: Page, title: string): Promise<number> {
   return page
     .getByRole("heading", { level: 1, name: title, exact: true })
@@ -72,5 +102,33 @@ test.describe(
         expect(labelStart).toBe(TITLE_TEXT_START);
       });
     }
+
+    test("draws the Screenshot mode label 20px tall and fully round", async ({
+      page,
+    }) => {
+      const label = await screenshotModeLabel(page, "/history");
+
+      expect(await heightAndRadius(label)).toEqual([20, 10]);
+    });
+  },
+);
+
+test.describe(
+  "the Screenshot mode label on an iPhone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("ios") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "ios", "the iPhone's look");
+    });
+
+    test("keeps the iPhone's label 24px tall and fully round", async ({
+      page,
+    }) => {
+      const label = await screenshotModeLabel(page, "/history");
+
+      expect(await heightAndRadius(label)).toEqual([24, 12]);
+    });
   },
 );

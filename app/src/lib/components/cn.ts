@@ -724,7 +724,6 @@ export const TOKEN_THEME = {
     "read-mark-inset",
     "reader-auto-bar",
     "reader-auto-bar-bottom",
-    "reader-auto-bar-end",
     "reader-back-named",
     "reader-back-start-wide",
     "reader-bar-block-wide",

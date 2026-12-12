@@ -26,8 +26,8 @@
   const ANDROID_SETTINGS = {
     section: FLUSH_BLEED,
     title: FLUSH_HEADING,
-    hint: "px-lg text-native-row-subtitle text-muted",
-    control: "mx-lg",
+    hint: "px-lg mbe-lg text-native-row-subtitle text-muted",
+    control: "mx-lg mbe-sm",
   };
 
   type Placement = "settings" | "first-launch" | "setup-row";
@@ -35,14 +35,14 @@
   const LOOKS = {
     settings: {
       section:
-        "touch:max-medium:rounded-list touch:max-medium:border touch:max-medium:border-border touch:max-medium:bg-card touch:max-medium:p-list-row",
+        "gap-sm touch:max-medium:rounded-list touch:max-medium:border touch:max-medium:border-border touch:max-medium:bg-card touch:max-medium:p-list-row",
       title:
         "font-semibold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted",
       hint: "text-footnote text-muted touch:medium:order-last desktop:order-last",
       control: "",
     },
     "first-launch": {
-      section: "",
+      section: "gap-sm",
       title:
         "font-semibold touch:medium:text-label touch:medium:text-muted desktop:text-footnote desktop:text-muted touch:max-medium:text-label ios:max-medium:font-bold android:max-medium:font-medium",
       hint: "order-last text-footnote text-muted android:max-medium:text-native-first-launch-note/native-first-launch-note android:max-medium:font-native-first-launch-note android:max-medium:tracking-native-first-launch-note",
@@ -62,6 +62,7 @@
   let {
     title,
     hint,
+    isHintShown = true,
     placement = "settings",
     icon: Icon,
     class: className,
@@ -69,6 +70,7 @@
     title: string;
     icon?: Glyph;
     hint?: Snippet | undefined;
+    isHintShown?: boolean;
     placement?: Placement;
     class?: ClassValue;
   } = $props();
@@ -89,7 +91,7 @@
   data-settings-group
   aria-labelledby={headingId}
   class={[
-    placement !== "setup-row" && "flex flex-col gap-sm",
+    placement !== "setup-row" && "flex flex-col",
     look.section,
     className,
   ]}
@@ -103,7 +105,11 @@
     {title}
   </h2>
   {#if hint !== undefined}
-    <p id={hintId} class={look.hint}>
+    <p
+      id={hintId}
+      aria-hidden={isHintShown ? undefined : "true"}
+      class={[look.hint, !isHintShown && "invisible"]}
+    >
       {@render hint()}
     </p>
   {/if}
@@ -112,7 +118,7 @@
     labels={THEME_LABELS}
     chosen={theme.preference}
     labelledBy={headingId}
-    describedBy={hint === undefined ? undefined : hintId}
+    describedBy={hint === undefined || !isHintShown ? undefined : hintId}
     isSetupRow={placement === "setup-row"}
     class={look.control}
     onChoose={(preference: ThemePreference) => {

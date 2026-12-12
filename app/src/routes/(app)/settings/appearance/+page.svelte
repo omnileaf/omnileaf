@@ -24,7 +24,8 @@
 
 <ThemeChoice
   title={m.appearance_light_or_dark()}
-  hint={theme.preference === "system" ? systemHint : undefined}
+  hint={systemHint}
+  isHintShown={theme.preference === "system"}
   class="mbs-pane-gap android:mbs-none"
 />
 {#if data.appInfo.platform === "windows"}

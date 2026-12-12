@@ -39,12 +39,13 @@ async function renderHits(
   handlers: {
     onNotConnected?: (hit: ChapterHit) => void;
     onFind?: (hit: ChapterHit) => void;
+    hits?: readonly ChapterHit[];
   } = {},
 ) {
   await page.viewport(390, 800);
   followCorePlatform(platform);
   return render(ChapterTitleResults, {
-    hits: [THERE, AWAY],
+    hits: handlers.hits ?? [THERE, AWAY],
     isComplete: true,
     onShowAll: () => undefined,
     onNotConnected: handlers.onNotConnected ?? (() => undefined),
@@ -128,4 +129,60 @@ test("sets the letters an Android phone's search matched in a chapter's title in
   await expect
     .element(row)
     .toHaveAccessibleName("The Harbour Gate at Night Sample Series 04");
+});
+
+function linesOf(text: HTMLElement): number {
+  return Math.round(
+    text.getBoundingClientRect().height /
+      Number.parseFloat(getComputedStyle(text).lineHeight),
+  );
+}
+
+test.each([
+  ["the phone's own font", null],
+  ["CI's wider DejaVu Sans", '"DejaVu Sans"'],
+])(
+  "wraps a long chapter title that isn't connected onto a second line on an Android phone in %s, cutting nothing",
+  async (_font, family) => {
+    const screen = await renderHits("android", {
+      hits: [
+        {
+          ...AWAY,
+          title: "Chapter 4 · Salt and Harbour Lights of the Winter Sea",
+        },
+      ],
+    });
+    const row = screen.getByRole("button", { name: /Salt and Harbour Lights/ });
+    if (family !== null) {
+      row.element().setAttribute("style", `font-family: ${family}`);
+    }
+    const title = row
+      .getByText("Harbour", { exact: true })
+      .element().parentElement;
+    if (title === null) {
+      throw new Error("the row drew no title");
+    }
+
+    expect([
+      linesOf(title),
+      title.scrollHeight <= title.clientHeight,
+      title.scrollWidth <= title.clientWidth,
+    ]).toEqual([2, true, true]);
+  },
+);
+
+test("stops the words of a chapter that isn't connected 40px before its Find the folder button on an Android phone", async () => {
+  const screen = await renderHits("android");
+  const row = screen.getByRole("button", { name: /Salt and Harbour Lights/ });
+  const words = row.getByText("Harbour", { exact: true }).element()
+    .parentElement?.parentElement;
+  if (words === null || words === undefined) {
+    throw new Error("the row drew no words");
+  }
+  const find = screen
+    .getByRole("button", { name: "Find the folder for Sample Series 02" })
+    .element()
+    .getBoundingClientRect();
+
+  expect(find.left - words.getBoundingClientRect().right).toBe(40);
 });

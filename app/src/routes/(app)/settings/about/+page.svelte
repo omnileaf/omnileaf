@@ -190,8 +190,10 @@
   </div>
   <p
     class={[
-      "px-md text-center text-footnote text-muted",
-      look === "android" && "pbs-xl",
+      "text-center text-muted",
+      look === "android"
+        ? "pbs-xl text-native-row-subtitle"
+        : "px-md text-footnote",
     ]}
   >
     {m.about_licence()}
