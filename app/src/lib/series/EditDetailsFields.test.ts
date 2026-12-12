@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -170,3 +170,158 @@ test("lists the file's people chip by chip once People is edited", async () => {
     )
     .toBeVisible();
 });
+
+async function openAddPerson(look: "android" | "ios") {
+  const fields = await fieldsOn(look);
+  await fields.people.getByRole("button", { name: "Add a person" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a person" });
+  await expect.element(dialog).toBeVisible();
+  return { ...fields, dialog };
+}
+
+async function chooseRole(look: "android" | "ios", role: string) {
+  const choice = page.getByRole("combobox", { name: "Role" });
+  if (look === "ios") {
+    await choice.selectOptions(role);
+    return;
+  }
+  await choice.click();
+  await page.getByRole("option", { name: role, exact: true }).click();
+}
+
+test.each(["android", "ios"] as const)(
+  "adds a person with the role chosen in the %s dialog",
+  async (look) => {
+    const { onDraft, dialog } = await openAddPerson(look);
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    const add = dialog.getByRole("button", { name: "Add", exact: true });
+
+    await expect.poll(() => document.activeElement).toBe(name.element());
+    await expect.element(add).toHaveAttribute("aria-disabled", "true");
+    await name.fill("Author Z");
+    await expect.element(add).toHaveAttribute("aria-disabled", "true");
+    await chooseRole(look, "Letters");
+    await expect.element(add).not.toHaveAttribute("aria-disabled");
+    await name.click();
+    await userEvent.keyboard("{Enter}");
+
+    expect(onDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        people: [...PEOPLE, { name: "Author Z", roles: ["letterer"] }],
+      }),
+    );
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .poll(() => document.activeElement?.textContent.trim())
+      .toBe("Add a person");
+  },
+);
+
+test("lists the six role words in the edit list's order, with nothing chosen", async () => {
+  await openAddPerson("android");
+  const role = page.getByRole("combobox", { name: "Role" });
+
+  await expect.element(role).toHaveTextContent("Choose a role");
+  await role.click();
+
+  await expect
+    .poll(() =>
+      [...document.querySelectorAll("[role=option]")].map((option) =>
+        option.textContent.trim(),
+      ),
+    )
+    .toEqual(["Story", "Art", "Colours", "Letters", "Cover", "Editing"]);
+});
+
+test.each(["android", "ios"] as const)(
+  "closes the %s dialog with Escape and adds no one",
+  async (look) => {
+    const { onDraft, dialog } = await openAddPerson(look);
+
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Author Z");
+    await userEvent.keyboard("{Escape}");
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(onDraft).not.toHaveBeenCalled();
+    await expect
+      .poll(() => document.activeElement?.textContent.trim())
+      .toBe("Add a person");
+  },
+);
+
+test("closes with Cancel and adds no one", async () => {
+  const { onDraft, dialog } = await openAddPerson("android");
+
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Author Z");
+  await chooseRole("android", "Story");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onDraft).not.toHaveBeenCalled();
+});
+
+test("adds a listed person's new role to them, not a second person", async () => {
+  const { onDraft, dialog } = await openAddPerson("android");
+
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Author N");
+  await chooseRole("android", "Editing");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+
+  expect(onDraft).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      people: [PEOPLE[0], PEOPLE[1], { name: "Author N", roles: ["editor"] }],
+    }),
+  );
+});
+
+test("adds nothing for a person already listed in that role", async () => {
+  const { onDraft, dialog } = await openAddPerson("android");
+
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Author K");
+  await chooseRole("android", "Art");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onDraft).not.toHaveBeenCalled();
+});
+
+test("leaves the Enter that ends a composition to the input method", async () => {
+  const { onDraft, dialog } = await openAddPerson("android");
+  const name = dialog.getByRole("textbox", { name: "Name" });
+
+  await name.fill("Author Z");
+  await chooseRole("android", "Story");
+  name.element().dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+
+  await expect.element(dialog).toBeVisible();
+  expect(onDraft).not.toHaveBeenCalled();
+});
+
+test.each([
+  [400, 800],
+  [1024, 768],
+] as const)(
+  "lets every role in the Android menu be tapped at %ipx wide",
+  async (width, height) => {
+    await openAddPerson("android");
+    await page.viewport(width, height);
+    await page.getByRole("combobox", { name: "Role" }).click();
+    const last = page.getByRole("option", { name: "Editing" });
+    await expect.element(last).toBeVisible();
+
+    const box = last.element().getBoundingClientRect();
+    const onTop = document.elementFromPoint(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    );
+
+    expect(last.element().contains(onTop)).toBe(true);
+  },
+);

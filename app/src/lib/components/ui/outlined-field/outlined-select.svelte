@@ -20,6 +20,7 @@
     class: className,
     choices,
     value,
+    placeholder,
     menuNote,
     onChoose,
     ...triggerProps
@@ -32,6 +33,7 @@
     class?: ClassValue;
     choices: readonly SelectChoice<Value>[];
     value: Value;
+    placeholder?: string | undefined;
     menuNote?: string | undefined;
     onChoose: (value: Value) => void;
   } = $props();
@@ -70,7 +72,11 @@
       class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent ps-lg pe-select-end text-start text-body outline-none block-native-outlined-field inline-full focus-visible:border-accent aria-expanded:border-accent android:max-medium:tracking-native-row-title"
       {...triggerProps}
     >
-      <span class="truncate">{chosenLabel}</span>
+      {#if chosenLabel === "" && placeholder !== undefined}
+        <span class="truncate text-muted">{placeholder}</span>
+      {:else}
+        <span class="truncate">{chosenLabel}</span>
+      {/if}
     </SelectPrimitive.Trigger>
     <SelectMenu
       {choices}

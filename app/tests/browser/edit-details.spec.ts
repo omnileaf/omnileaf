@@ -1685,8 +1685,8 @@ test.describe(
       const shown = await openEditor(page, "ios");
       await settle(shown);
 
-      await tap(shown.getByRole("button", { name: "Add a person" }));
-      const field = shown.getByRole("textbox", { name: "Add a person" });
+      await tap(shown.getByRole("button", { name: "Add a tag" }));
+      const field = shown.getByRole("textbox", { name: "Add a tag" });
       const row = field.locator("xpath=..");
       const [fieldBox, rowBox] = await Promise.all([boxOf(field), boxOf(row)]);
       await page.mouse.move(
@@ -1707,7 +1707,7 @@ test.describe(
       await page.mouse.up();
       await field.press("Escape");
       await expect(
-        shown.getByRole("button", { name: "Add a person" }),
+        shown.getByRole("button", { name: "Add a tag" }),
       ).toBeVisible();
     });
 

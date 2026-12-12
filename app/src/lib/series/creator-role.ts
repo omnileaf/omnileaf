@@ -1,7 +1,6 @@
 import type { CreditRole } from "#lib/ipc/bindings.ts";
 import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 
 export type ShownRole = "story" | "art" | "storyAndArt";
 
@@ -101,9 +100,28 @@ export function roleWords(roles: readonly CreditRole[]): RoleWord[] {
   return ROLE_WORD_ORDER.filter((word) => held.has(word));
 }
 
+function wordAlone(word: RoleWord): string {
+  switch (word) {
+    case "story":
+      return m.series_role_story();
+    case "art":
+      return m.series_role_art();
+    case "colours":
+      return m.series_role_colours();
+    case "letters":
+      return m.series_role_letters();
+    case "cover":
+      return m.series_role_cover();
+    case "editing":
+      return m.series_role_editing();
+  }
+}
+
 export function roleWordsWording(words: readonly RoleWord[]): string {
-  const listed = joinedList(words.map(wordInList));
-  return `${listed.slice(0, 1).toLocaleUpperCase(getLocale())}${listed.slice(1)}`;
+  const [first, ...rest] = words;
+  return first === undefined
+    ? ""
+    : joinedList([wordAlone(first), ...rest.map(wordInList)]);
 }
 
 export function rolesWording(roles: readonly CreditRole[]): string | null {

@@ -467,6 +467,20 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("series details", `/series/${SAMPLE_SERIES}/edit`, [
     heading(english.series_edit_details),
   ]),
+  {
+    ...sampleScreen("series details adding a person", "/", []),
+    open: async (page) => {
+      await page.goto(`/series/${SAMPLE_SERIES}/edit`);
+      await page
+        .getByRole("group", { name: english.edit_details_people })
+        .getByRole("button", { name: english.edit_details_add_person })
+        .click();
+    },
+    shows: [
+      (page) =>
+        page.getByRole("dialog", { name: english.edit_details_add_person }),
+    ],
+  },
   sampleScreen(
     "creator",
     `/creator/${encodeURIComponent(SAMPLE_CREATOR)}?from=${SAMPLE_SERIES}`,
