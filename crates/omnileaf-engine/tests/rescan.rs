@@ -241,12 +241,14 @@ async fn reads_the_details_of_unchanged_books_kept_before_details_were() {
 }
 
 impl Rescanned {
-    fn mark_details_read_by_an_older_reader(&self, locations: &str) {
+    fn mark_details_read_by_an_older_reader(&self, series_titles: &str) {
         self.writer()
             .execute(
                 "UPDATE book_details SET reader_version = 0 WHERE book_id IN (
-                    SELECT book_id FROM book_file WHERE location GLOB ?1)",
-                [locations],
+                    SELECT book.id FROM book
+                    JOIN series ON series.local_id = book.series_local_id
+                    WHERE series.title GLOB ?1)",
+                [series_titles],
             )
             .unwrap();
     }
@@ -293,8 +295,7 @@ async fn reads_each_book_an_older_reader_read_once_and_then_none_again() {
 #[tokio::test]
 async fn reads_only_the_books_an_older_reader_read_in_a_partly_read_library() {
     let folder = Rescanned::new("rescan-older-reader-partly").await;
-    let first_series = Path::new(SERIES_01).join("*").display().to_string();
-    folder.mark_details_read_by_an_older_reader(&first_series);
+    folder.mark_details_read_by_an_older_reader(SERIES_01);
 
     let read = folder.books_read().await;
 
