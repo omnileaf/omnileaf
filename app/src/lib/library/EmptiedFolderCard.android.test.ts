@@ -106,6 +106,7 @@ async function cardOn(
   size: { width: number; height: number },
   card: {
     emptied?: "foundEmpty" | "removalFailed";
+    isBusy?: boolean;
     onShow?: ((asker: HTMLButtonElement) => void) | undefined;
   } = {},
 ): Promise<HTMLElement> {
@@ -114,7 +115,7 @@ async function cardOn(
   const { container } = await render(EmptiedFolderCard, {
     folder: OLD_COMICS,
     emptied: card.emptied ?? "foundEmpty",
-    isBusy: false,
+    isBusy: card.isBusy ?? false,
     onRescan: () => undefined,
     onRemove: () => undefined,
     onShow: "onShow" in card ? card.onShow : () => undefined,
@@ -262,3 +263,19 @@ function spacing(token: string): string {
   probe.remove();
   return length;
 }
+
+test.each([
+  ["an Android phone", "android", PHONE],
+  ["a desktop", "linux", { width: 1280, height: 800 }],
+] as const)(
+  "disables Show the folder with the other buttons while busy on %s",
+  async (_name, platform, size) => {
+    const card = await cardOn(platform, size, { isBusy: true });
+
+    const enabled = [...card.querySelectorAll("button")].filter(
+      (button) => !button.disabled,
+    );
+
+    expect(enabled).toEqual([]);
+  },
+);

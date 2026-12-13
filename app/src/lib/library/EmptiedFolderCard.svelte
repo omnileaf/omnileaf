@@ -102,6 +102,7 @@
         <AlertButton
           emphasis="quiet"
           aria-label={m.library_show_folder_label({ action: showLabel, name })}
+          disabled={isBusy}
           class={android.isOn
             ? [
                 ALERT_TEXT_BUTTON,
