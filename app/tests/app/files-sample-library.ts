@@ -48,6 +48,7 @@ interface SampleLibraryFixture {
   readonly name: string;
   readonly parent: string;
   moveAway(): Promise<void>;
+  empty(): Promise<void>;
   remove(): Promise<void>;
 }
 
@@ -67,6 +68,9 @@ async function fillSampleLibrary(
     parent: fixture.name,
     moveAway: async () => {
       await adbShell("mv", `'${path}'`, `'${path} moved away'`);
+    },
+    empty: async () => {
+      await adbShell("rm", "-rf", `'${path}'/*`);
     },
     remove: fixture.remove,
   };
