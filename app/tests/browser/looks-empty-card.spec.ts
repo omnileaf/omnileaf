@@ -140,7 +140,9 @@ test.describe("a folder that looks empty", { tag: "@native" }, () => {
 
     await expect(page.getByText(`${EMPTIED} removed`)).toBeVisible();
     await expect(
-      page.getByText("Its files stay where they are."),
+      page.getByText(
+        "Its books left your library. Its files stay where they are.",
+      ),
     ).toBeVisible();
   });
 });

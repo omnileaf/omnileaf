@@ -1173,7 +1173,7 @@
   "library_remove_folder_cancel": "Cancel",
   "library_remove_folder_failed": "Couldn’t remove {name}. Try again.",
   "library_folder_removed": "{name} removed",
-  "library_folder_removed_files_stay": "Its files stay where they are.",
+  "library_folder_removed_files_stay": "Its books left your library. Its files stay where they are.",
   "library_folders_removed": "{count} removed",
   "library_folders_none": "No folders linked. Add one to fill your library.",
   "library_folders_removed_files_stay": "{names}. Their files stay where they are.",

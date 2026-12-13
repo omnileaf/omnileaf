@@ -595,7 +595,7 @@ test("removes a folder at once and offers to undo it", async () => {
   await expect
     .element(toasts.getByRole("listitem").filter({ hasText: "removed" }))
     .toHaveTextContent(
-      "Sample Comics removed Its files stay where they are. Undo Ctrl Z",
+      "Sample Comics removed Its books left your library. Its files stay where they are. Undo Ctrl Z",
     );
   await expect.element(dialog).not.toBeInTheDocument();
   expect(removed).toEqual([]);
@@ -2442,7 +2442,9 @@ test("keeps a single removal's Undo beside its two lines on an Android phone", a
     .filter({ hasText: "Sample Comics removed" });
   await expect.element(notice).toBeVisible();
   const filesStay = notice
-    .getByText("Its files stay where they are.", { exact: true })
+    .getByText("Its books left your library. Its files stay where they are.", {
+      exact: true,
+    })
     .element()
     .getBoundingClientRect();
   expect(
