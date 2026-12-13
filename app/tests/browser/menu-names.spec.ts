@@ -1,9 +1,16 @@
-import type { Browser, Locator, Page } from "@playwright/test";
+import type {
+  Browser,
+  BrowserContextOptions,
+  Locator,
+  Page,
+} from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import {
   expect,
+  IPAD_USER_AGENT,
+  LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   openFakeApp,
   platformsShownBy,
@@ -20,6 +27,10 @@ const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
 const SERIES_MORE_NAME = /^More for Sample Series \d+$/u;
 const STAND_IN_MORE_NAME = /^More for Series \d+$/u;
 const HAS_WORDS = /\S/u;
+const WIDE_IPAD = {
+  viewport: { width: LARGE_MIN_WIDTH, height: 900 },
+  userAgent: IPAD_USER_AGENT,
+} as const satisfies BrowserContextOptions;
 
 test.use({
   userAgent: async ({ browserName, hasTouch, userAgent, viewport }, use) => {
@@ -40,13 +51,14 @@ async function onEachPlatformOf(
   { browser, browserName, hasTouch }: Shown,
   platforms: readonly Platform[],
   check: (page: Page, platform: Platform) => Promise<void>,
+  contextOptions: BrowserContextOptions = {},
 ): Promise<void> {
   for (const platform of platformsShownBy({ browserName, hasTouch })) {
     if (!platforms.includes(platform)) {
       continue;
     }
     await test.step(`on ${platform}`, async () => {
-      const context = await browser.newContext();
+      const context = await browser.newContext(contextOptions);
       try {
         const page = await openFakeApp(context, sampleLibraryOn(platform));
         await serveSampleArt(page);
@@ -141,6 +153,28 @@ test.describe("open menus", { tag: "@native" }, () => {
             .first(),
         );
       },
+    );
+  });
+
+  test("names a History entry's menu by its button on an iPad 1200px wide", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      ["ios"],
+      async (page) => {
+        await page.goto("/history");
+        await opensMenuNamedAfter(
+          page,
+          page
+            .getByRole("main")
+            .getByRole("button", { name: /^More for Sample Series 04, / })
+            .first(),
+        );
+      },
+      WIDE_IPAD,
     );
   });
 

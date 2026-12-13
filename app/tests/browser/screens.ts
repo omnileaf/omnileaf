@@ -466,7 +466,7 @@ function historyEntryMoreButton(
   const opensASheet =
     platform !== "android" &&
     (page.viewportSize()?.width ?? 0) < LARGE_MIN_WIDTH;
-  return platform === "ios" || opensASheet
+  return opensASheet
     ? undefined
     : page
         .getByRole("main")
