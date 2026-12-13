@@ -1063,10 +1063,17 @@ test("warns under its row that a folder the rescan found empty looks empty", asy
     .toBeVisible();
 });
 
+function blurWhatHasFocus(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
 test("shows a folder that looks empty in the file manager and keeps focus on its button", async () => {
   const shown: unknown[] = [];
   serveFolders([HOME, COMICS], (id) => {
     shown.push(id);
+    blurWhatHasFocus();
     return null;
   });
   const { folders, toasts } = await renderSettings({
@@ -1086,6 +1093,7 @@ test("shows a folder that looks empty in the file manager and keeps focus on its
 
 test("says a folder that looks empty could not be opened, and keeps its card", async () => {
   serveFolders([HOME, COMICS], () => {
+    blurWhatHasFocus();
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
     throw { code: "fileManagerUnavailable", message: "no such folder" };
   });
