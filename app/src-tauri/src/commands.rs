@@ -2039,13 +2039,7 @@ async fn show_library_folder_in_file_manager(
     id: FolderId,
 ) -> Result<(), IpcError> {
     match library.folder_shown(id).await? {
-        FolderShown::Tree(tree) => {
-            let top = omnileaf_engine::ShownInTree {
-                tree,
-                folder: PathBuf::new(),
-            };
-            show_tree_folder(&app, &top).await
-        }
+        FolderShown::Tree(tree) => show_tree_top(&app, tree).await,
         FolderShown::Disk(folder) => {
             off_the_runtime(move || {
                 let folder = crate::shown_folder::existing_folder(folder)
@@ -2055,6 +2049,39 @@ async fn show_library_folder_in_file_manager(
             .await
         }
     }
+}
+
+#[cfg(target_os = "android")]
+async fn show_tree_top(
+    app: &AppHandle,
+    tree: omnileaf_engine::AndroidTree,
+) -> Result<(), IpcError> {
+    use omnileaf_folder_access::{DocumentTree, FolderAccess};
+
+    let access = app.state::<FolderAccess<tauri::Wry>>().inner().clone();
+    off_the_runtime(move || {
+        DocumentTree::new(access.clone(), &tree, std::env::temp_dir())
+            .top_answers()
+            .map_err(|error| IpcError::file_manager_unavailable(&error))?;
+        access
+            .show_folder(tree.uri(), None)
+            .map_err(|error| IpcError::file_manager_unavailable(&std::io::Error::other(error)))
+    })
+    .await
+}
+
+#[cfg(not(target_os = "android"))]
+#[expect(
+    clippy::unused_async,
+    reason = "it stands in for the Android version, which awaits"
+)]
+async fn show_tree_top(
+    _app: &AppHandle,
+    _tree: omnileaf_engine::AndroidTree,
+) -> Result<(), IpcError> {
+    Err(IpcError::file_manager_unavailable(&std::io::Error::other(
+        "no Android tree on this platform",
+    )))
 }
 
 #[cfg(target_os = "android")]

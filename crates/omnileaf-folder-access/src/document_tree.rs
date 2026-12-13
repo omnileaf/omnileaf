@@ -81,6 +81,11 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
+    /// Android's Files app opens on a dead address when a tree's storage is gone, so a tree must answer a listing of its top before it is shown.
+    pub fn top_answers(&self) -> io::Result<()> {
+        self.documents.children(&self.tree, None).map(drop)
+    }
+
     pub fn folder_id_in_tree(&self, folder: &Path) -> io::Result<Option<DocumentId>> {
         let Some((parent, name)) = split(folder) else {
             return Ok(None);
@@ -528,6 +533,25 @@ mod tests {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         bytes
+    }
+
+    #[test]
+    fn answers_at_the_top_of_a_tree_that_is_there() {
+        let fixture = Fixture::new();
+
+        fixture.tree.top_answers().unwrap();
+
+        assert_eq!(fixture.listings(), 1);
+    }
+
+    #[test]
+    fn refuses_a_tree_whose_storage_is_gone() {
+        let fixture = Fixture::new();
+        fixture.documents.fail_with(io::ErrorKind::NotFound);
+
+        let answered = fixture.tree.top_answers();
+
+        assert_eq!(answered.unwrap_err().kind(), io::ErrorKind::NotFound);
     }
 
     #[test]
