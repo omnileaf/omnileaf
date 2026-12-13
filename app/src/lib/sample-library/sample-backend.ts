@@ -1286,7 +1286,7 @@ export function sampleBackend(
     treatment: content.adultTreatment,
   };
   let libraryTabs: Parameters<FakeBackend["setLibraryTabs"]>[0] = [
-    ...NEW_LIBRARY_TABS,
+    ...(content.libraryTabs ?? NEW_LIBRARY_TABS),
   ];
   const isAdultNumbered = (series: number): boolean =>
     (adultContent.countsAgeRatings && content.adultSeries.has(series)) ||
