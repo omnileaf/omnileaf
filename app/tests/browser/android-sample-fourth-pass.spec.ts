@@ -260,8 +260,8 @@ test.describe(
         await page.goto("/search?q=harbour");
 
         await expect(
-          page.getByRole("option", {
-            name: /The Harbour Letters.*Not connected/u,
+          page.getByRole("button", {
+            name: /^The Harbour Letters.*Not connected/u,
           }),
         ).toBeVisible();
         await expect(
