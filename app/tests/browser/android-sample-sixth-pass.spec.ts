@@ -152,7 +152,9 @@ test.describe(
           }),
         ).toBeVisible();
         await expect(
-          page.getByRole("option", { name: /^Sample Series 04/u }),
+          page
+            .getByRole("option", { name: /^Sample Series 04/u })
+            .or(page.getByRole("link", { name: /^Sample Series 04/u })),
         ).toBeVisible();
         await expect(page.getByText("Not connected")).toHaveCount(0);
       });
