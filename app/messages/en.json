@@ -2989,7 +2989,6 @@
   "reader_volume_keys": "Volume keys turn pages",
   "reader_volume_keys_help": "Only in the reader; everywhere else they change the volume.",
   "reader_actions": "Reader actions",
-  "reader_more": "More",
   "reader_mark_read": "Mark read",
   "reader_start_over": "Start over",
   "reader_show_file": "Show the file",

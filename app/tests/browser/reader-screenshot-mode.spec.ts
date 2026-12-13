@@ -19,6 +19,7 @@ import {
   readerBook,
   servePages,
   tallStripBackend,
+  READER_MORE,
 } from "./reader-book.ts";
 import { contrastUnder } from "./reader-paint.ts";
 import type { WireBook } from "./series-shelf.ts";
@@ -216,7 +217,12 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
   });
 
   test("names no real series or book in the More sheet", async ({ page }) => {
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    const more = page.getByRole("button", { name: READER_MORE });
+    const moreName = (await more.getAttribute("aria-label")) ?? "";
+    for (const name of REAL_NAMES) {
+      expect(moreName).not.toContain(name);
+    }
+    await more.click();
 
     await expect(
       page.getByRole("dialog").or(page.getByRole("menu")).first(),

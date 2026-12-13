@@ -25,7 +25,9 @@ async function openMore(
   document.documentElement.dataset.theme = "light";
   await page.viewport(size.width, size.height);
   await render(ReaderTopBarHarness, { platform, onShowFile });
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More for Volume 2", exact: true })
+    .click();
 }
 
 afterEach(() => {
@@ -268,7 +270,9 @@ test("moves the Android phone More menu's Tab stop with the arrows and starts it
   const moved = tabStops();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More for Volume 2", exact: true })
+    .click();
 
   expect([moved, tabStops()]).toEqual([["Show the file"], ["Mark read"]]);
 });

@@ -6,7 +6,11 @@ import type {
 } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
-import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import {
+  sampleBookId,
+  sampleLibrary,
+  sampleSeriesId,
+} from "../../src/lib/sample-library/sample-library.ts";
 import {
   expect,
   IPAD_USER_AGENT,
@@ -27,6 +31,9 @@ const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
 const SERIES_MORE_NAME = /^More for Sample Series \d+$/u;
 const STAND_IN_MORE_NAME = /^More for Series \d+$/u;
 const HAS_WORDS = /\S/u;
+const OPEN_BOOK_TITLE =
+  sampleLibrary("present").find((series) => series.number === 4)?.books[1]
+    ?.title ?? "";
 const WIDE_IPAD = {
   viewport: { width: LARGE_MIN_WIDTH, height: 900 },
   userAgent: IPAD_USER_AGENT,
@@ -175,6 +182,34 @@ test.describe("open menus", { tag: "@native" }, () => {
         );
       },
       WIDE_IPAD,
+    );
+  });
+
+  test("names the reader's More button and its menu after the open book", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      [...PHONES, ...DESKTOPS],
+      async (page) => {
+        expect(OPEN_BOOK_TITLE).toMatch(HAS_WORDS);
+        await page.goto(`/read/${sampleBookId(4, 2)}`);
+        await page
+          .getByRole("button", {
+            name: `More for ${OPEN_BOOK_TITLE}`,
+            exact: true,
+          })
+          .click();
+
+        await expect(
+          page
+            .getByRole("menu", { name: HAS_WORDS })
+            .or(page.getByRole("dialog", { name: HAS_WORDS }))
+            .first(),
+        ).toBeVisible();
+      },
     );
   });
 

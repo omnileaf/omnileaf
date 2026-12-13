@@ -137,7 +137,7 @@ test("runs Android's title up to the actions, which sit 8 apart and 4 from the e
   await openBar("android");
   const bookmark = boxNamed("button", "Bookmark this page");
   const settings = boxNamed("button", "Reading settings");
-  const more = boxNamed("button", "More");
+  const more = boxNamed("button", "More for Volume 2");
 
   expect(bookmark.left - jumpTrigger().getBoundingClientRect().right).toBe(
     ACTION_GAP,
