@@ -76,7 +76,7 @@
         ]}
       >
         {#if android.isOn}
-          <Icon name="hard-drive" class="shrink-0" />
+          <Icon name="hard-drive" class="shrink-0 text-muted" />
         {:else}
           <span
             aria-hidden="true"

@@ -531,6 +531,23 @@ test("names the home folder in the app's own storage App storage on an Android t
   );
 });
 
+test("tints the home folder's drive icon muted, as its path, on an Android phone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+
+  const { home } = await renderSettings({ platform: "android" });
+  await expect.element(home.getByText("/data/Omnileaf")).toBeVisible();
+  const drive = home.element().querySelector("[data-icon=hard-drive]");
+  const path = home.getByText("/data/Omnileaf").element();
+  if (drive === null) {
+    throw new Error("the home folder drew no drive icon");
+  }
+
+  expect(getComputedStyle(drive).color).toBe(getComputedStyle(path).color);
+});
+
 test("offers Remove on linked folders only", async () => {
   serveFolders([HOME, COMICS]);
 
