@@ -54,6 +54,7 @@
       showsFolder: onShow !== undefined,
     }),
   );
+  const showsTextButton = $derived(android.isOn && actions.includes("show"));
 </script>
 
 <Alert
@@ -73,7 +74,7 @@
   >
     {android.isOn ? look.androidPhoneBody({ name }) : look.body({ name })}
   </AlertDescription>
-  <AlertActions class={android.isOn ? "-ms-md mbs-xs" : undefined}>
+  <AlertActions class={showsTextButton ? "-ms-md mbs-xs" : undefined}>
     {#each actions as action (action)}
       {#if action === "remove"}
         <AlertButton
@@ -111,7 +112,7 @@
             onShow?.(event.currentTarget);
           }}
         >
-          {#if android.isOn}
+          {#if showsTextButton}
             <Icon
               name="folder-open"
               class="block-native-button-icon inline-native-button-icon"

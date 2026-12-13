@@ -239,3 +239,26 @@ test("draws Show the folder's icon at 20px on an Android phone, as its button's 
 
   expect([box.width, box.height]).toEqual([20, 20]);
 });
+
+test("keeps the removal-failed card's buttons where they sit on an Android phone", async () => {
+  const card = await cardOn("android", PHONE, { emptied: "removalFailed" });
+  const actions = card.querySelector("[data-slot=alert-actions]") ?? card;
+  const description =
+    card.querySelector("[data-slot=alert-description]") ?? card;
+
+  const style = getComputedStyle(actions);
+
+  expect(actions.getBoundingClientRect().left).toBe(
+    description.getBoundingClientRect().left,
+  );
+  expect(style.marginBlockStart).toBe(spacing("--spacing-sm"));
+});
+
+function spacing(token: string): string {
+  const probe = document.createElement("div");
+  probe.style.marginBlockStart = `var(${token})`;
+  document.body.append(probe);
+  const length = getComputedStyle(probe).marginBlockStart;
+  probe.remove();
+  return length;
+}
