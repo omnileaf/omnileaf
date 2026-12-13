@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { OPEN_MENU } from "./open-menu.ts";
+
 const CONTROLS =
-  "button, a[href], [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio]";
+  "button, a[href], [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
 const MOST_CONTROLS_PER_SCREEN = 20;
 const ACTION_TIMEOUT_MS = 2_000;
 const INK_DISTANCE = 48;
@@ -11,16 +13,20 @@ const OPENED = "[role=menu], [role=listbox], [role=dialog], [role=alertdialog]";
 
 type State = "hovered" | "focused" | "pressed";
 
-function markOneControlPerLook(page: Page): Promise<number> {
+export function markOneControlPerLook(page: Page): Promise<number> {
   return page.evaluate(
-    ({ selector, most }) => {
+    ({ selector, most, openMenu }) => {
       for (const marked of document.querySelectorAll<HTMLElement>(
         "[data-ink-check]",
       )) {
         delete marked.dataset.inkCheck;
       }
       const looks = new Set<string>();
-      for (const control of document.querySelectorAll<HTMLElement>(selector)) {
+      const scope =
+        [...document.querySelectorAll<HTMLElement>(openMenu)].findLast(
+          (menu) => menu.getBoundingClientRect().width > 0,
+        ) ?? document;
+      for (const control of scope.querySelectorAll<HTMLElement>(selector)) {
         const look = `${control.tagName} ${control.getAttribute("class") ?? ""}`;
         const { width, height } = control.getBoundingClientRect();
         const isReachable =
@@ -35,7 +41,7 @@ function markOneControlPerLook(page: Page): Promise<number> {
       }
       return looks.size;
     },
-    { selector: CONTROLS, most: MOST_CONTROLS_PER_SCREEN },
+    { selector: CONTROLS, most: MOST_CONTROLS_PER_SCREEN, openMenu: OPEN_MENU },
   );
 }
 
