@@ -79,6 +79,8 @@ import {
   sampleUpdates,
 } from "./sample-updates.ts";
 import {
+  BUILD_KINDS,
+  type BuildKind,
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
@@ -132,6 +134,7 @@ export interface SampleScenario {
   readonly updates: UpdateKind;
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
+  readonly build: BuildKind;
 }
 
 export interface SampleEvents {
@@ -366,6 +369,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
+    build: oneOf(BUILD_KINDS, search.get("build"), "development"),
     shownMissing: oneOf(
       SHOWN_MISSING_KINDS,
       search.get("shownmissing"),
@@ -1962,7 +1966,7 @@ export function sampleBackend(
       version: updates.version,
       platform: scenario.platform,
       sourceCode: "repo.example.org/omnileaf",
-      isDevelopmentBuild: true,
+      isDevelopmentBuild: scenario.build === "development",
       windowBackdrop: scenario.backdrop,
       checksForUpdates: updates.checks,
     }),

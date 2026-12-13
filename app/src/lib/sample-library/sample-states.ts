@@ -21,6 +21,7 @@ export const FOLDER_KINDS = [
 ] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;
 export const DETAIL_KINDS = ["folder", "file"] as const;
+export const BUILD_KINDS = ["development", "release"] as const;
 export const READER_KINDS = [
   "fine",
   "page-fails",
@@ -34,6 +35,7 @@ export type FolderKind = (typeof FOLDER_KINDS)[number];
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 export type ReaderKind = (typeof READER_KINDS)[number];
+export type BuildKind = (typeof BUILD_KINDS)[number];
 
 /** The name a page's path starts with when the page's read fails, as no art is drawn for it. */
 export const FAILING_PAGE_PREFIX = "unreadable-";
