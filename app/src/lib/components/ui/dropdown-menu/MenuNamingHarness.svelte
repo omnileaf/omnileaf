@@ -11,13 +11,40 @@
   let {
     opener,
     menuLabel,
-  }: { opener: string; menuLabel?: string | undefined } = $props();
+    wiresOpenerLate = false,
+  }: {
+    opener: string;
+    menuLabel?: string | undefined;
+    wiresOpenerLate?: boolean;
+  } = $props();
+  let isOpen = $state<boolean>(false);
+  let isOpenerWired = $state(false);
+
+  $effect(() => {
+    if (!isOpen || !wiresOpenerLate) {
+      return undefined;
+    }
+    const wiring = setTimeout(() => {
+      isOpenerWired = true;
+    });
+    return () => {
+      clearTimeout(wiring);
+    };
+  });
 </script>
 
-<DropdownMenu>
+<DropdownMenu bind:open={isOpen}>
   <DropdownMenuTrigger>
     {#snippet child({ props })}
-      <Button {...props} variant="plain" iconOnly label={opener}>
+      <Button
+        {...props}
+        aria-controls={wiresOpenerLate && !isOpenerWired
+          ? undefined
+          : (props["aria-controls"] as string | undefined)}
+        variant="plain"
+        iconOnly
+        label={opener}
+      >
         <Icon name="ellipsis" />
       </Button>
     {/snippet}

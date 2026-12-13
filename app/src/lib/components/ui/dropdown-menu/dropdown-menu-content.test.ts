@@ -46,3 +46,21 @@ test("keeps the name a caller gives its menu", async () => {
     .element(page.getByRole("menu", { name: "Reading direction", exact: true }))
     .toBeVisible();
 });
+
+test("names an open menu once its button points at it a moment after it opens", async () => {
+  await render(MenuNamingHarness, {
+    opener: "More for Sample Series 04",
+    wiresOpenerLate: true,
+  });
+
+  await page.getByRole("button", { name: "More for Sample Series 04" }).click();
+
+  await expect
+    .element(
+      page.getByRole("menu", {
+        name: "More for Sample Series 04",
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+});

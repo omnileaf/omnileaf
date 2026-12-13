@@ -10,7 +10,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
-  import { openerOf } from "./menu-opener.ts";
+  import { openerOf, watchForOpener } from "./menu-opener.ts";
 
   const OPENER_GAP_PX = 8;
   const SCREEN_EDGE_GAP_PX = 8;
@@ -24,10 +24,21 @@
     "aria-labelledby": ownLabelledBy,
     ...restProps
   }: DropdownMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
-  const openerId = $derived(ref === null ? undefined : openerOf(ref)?.id);
+  let openerId = $derived(ref === null ? undefined : openerOf(ref)?.id);
   const labelledBy = $derived(
     ownLabelledBy ?? (ownLabel ? undefined : openerId),
   );
+
+  $effect(() => {
+    if (ref === null || openerId !== undefined) {
+      return undefined;
+    }
+    const menu = ref;
+    const stopWatching = watchForOpener(menu, (opener) => {
+      openerId = opener.id;
+    });
+    return stopWatching;
+  });
   const platform = currentPlatform();
   const look = menuLook(platform);
   const width = new WindowWidth();
