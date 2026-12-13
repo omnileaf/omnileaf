@@ -9,17 +9,18 @@ use omnileaf_engine::{
     ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEditId, DetailEdits,
     DetailSubmission, DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType,
     FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage,
-    FolderRescan, FolderScan, FolderScanState, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf,
-    HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges, LastSeen, Library,
-    LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices, LibraryListing,
-    LibrarySearch, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView,
-    LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview,
-    ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest,
-    ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode, ResourceRouter,
-    ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId, SeriesBookListing,
-    SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels, SeriesOverview,
-    SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion, StorageUse,
-    UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    FolderRescan, FolderScan, FolderScanState, FolderShown, FoundLibrary, HistoryCursor,
+    HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges,
+    LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices,
+    LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome,
+    LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
+    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
+    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
+    ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
+    StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor,
+    WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -217,6 +218,7 @@ macro_rules! app_commands {
             sign_in_to_library_folder,
             show_series_in_folder,
             show_book_in_folder,
+            show_library_folder_in_file_manager,
             remove_library_folder,
             preview_removal,
             remove_from_library,
@@ -2027,6 +2029,25 @@ async fn show_book_in_folder(
         return Err(LibraryError::BookNotFound { id: book }.into());
     };
     show_in_file_manager(&app, &file)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn show_library_folder_in_file_manager(
+    app: AppHandle,
+    library: State<'_, Library>,
+    id: FolderId,
+) -> Result<(), IpcError> {
+    match library.folder_shown(id).await? {
+        FolderShown::Tree(tree) => {
+            let top = omnileaf_engine::ShownInTree {
+                tree,
+                folder: PathBuf::new(),
+            };
+            show_tree_folder(&app, &top).await
+        }
+        FolderShown::Disk(folder) => open_in_file_manager(&app, &folder),
+    }
 }
 
 #[cfg(target_os = "android")]
