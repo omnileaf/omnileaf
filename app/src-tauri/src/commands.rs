@@ -2056,13 +2056,10 @@ async fn show_tree_top(
     app: &AppHandle,
     tree: omnileaf_engine::AndroidTree,
 ) -> Result<(), IpcError> {
-    use omnileaf_folder_access::{DocumentTree, FolderAccess};
+    use omnileaf_folder_access::FolderAccess;
 
     let access = app.state::<FolderAccess<tauri::Wry>>().inner().clone();
     off_the_runtime(move || {
-        DocumentTree::new(access.clone(), &tree, std::env::temp_dir())
-            .top_answers()
-            .map_err(|error| IpcError::file_manager_unavailable(&error))?;
         access
             .show_folder(tree.uri(), None)
             .map_err(|error| IpcError::file_manager_unavailable(&std::io::Error::other(error)))

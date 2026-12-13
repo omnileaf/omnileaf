@@ -152,8 +152,10 @@ public class FolderAccessPlugin
         @Command
         public fun showFolder(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
+            val tree = args.tree.toUri()
             answer(invoke) {
-                host.startActivity(folderViewIntent(args.tree.toUri(), args.document))
+                scope.withinBound(LISTING_BOUND) { signal -> checkTreeTop(host.contentResolver, tree, signal) }
+                host.startActivity(folderViewIntent(tree, args.document))
                 null
             }
         }
