@@ -36,6 +36,7 @@ import {
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
@@ -450,24 +451,22 @@ function withMenuOpen(
 }
 
 function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
-  const opensFrom: Partial<Record<Platform, string>> = {
-    android: sampleTitleOf(4),
-    windows: "Volume 1",
-  };
-  const title = opensFrom[platform];
-  return title === undefined
-    ? undefined
-    : page.getByRole("button", {
-        name: english.series_book_more.replace("{title}", title),
+  return platform === "android"
+    ? page.getByRole("button", {
+        name: english.series_book_more.replace("{title}", sampleTitleOf(4)),
         exact: true,
-      });
+      })
+    : undefined;
 }
 
 function historyEntryMoreButton(
   page: Page,
   platform: Platform,
 ): Locator | undefined {
-  return platform === "ios"
+  const opensASheet =
+    platform !== "android" &&
+    (page.viewportSize()?.width ?? 0) < LARGE_MIN_WIDTH;
+  return platform === "ios" || opensASheet
     ? undefined
     : page
         .getByRole("main")
