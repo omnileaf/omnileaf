@@ -2046,7 +2046,14 @@ async fn show_library_folder_in_file_manager(
             };
             show_tree_folder(&app, &top).await
         }
-        FolderShown::Disk(folder) => open_in_file_manager(&app, &folder),
+        FolderShown::Disk(folder) => {
+            off_the_runtime(move || {
+                let folder = crate::shown_folder::existing_folder(folder)
+                    .map_err(|error| IpcError::file_manager_unavailable(&error))?;
+                open_in_file_manager(&app, &folder)
+            })
+            .await
+        }
     }
 }
 

@@ -49,6 +49,7 @@ mod scheduled_rescans;
 mod screen_orientation;
 mod screen_reader;
 mod share_sign_in;
+mod shown_folder;
 mod storage;
 mod system_app_language;
 mod system_bars;

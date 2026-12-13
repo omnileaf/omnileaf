@@ -252,3 +252,13 @@ async fn shows_a_folder_found_empty_at_its_own_place_on_disk() {
 
     assert_eq!(shown, FolderShown::Disk(linked.comics.path().to_path_buf()));
 }
+
+#[tokio::test]
+async fn refuses_to_show_a_folder_the_library_does_not_have() {
+    let linked = Linked::new("emptied-shown-unknown").await;
+    let unknown: omnileaf_engine::FolderId = "999".parse().unwrap();
+
+    let shown = linked.scanned.library.folder_shown(unknown).await;
+
+    assert!(shown.is_err());
+}
