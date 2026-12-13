@@ -34,7 +34,10 @@ const FLOATING_LOOK: RestingCountLook = {
 
 const ANDROID_PAGED_LOOK: RestingCountLook = {
   place: "inset-be-reader-count-bottom",
-  pill: cn(ANDROID_PILL, "bg-native-top-bar-scrolled text-foreground"),
+  pill: cn(
+    ANDROID_PILL,
+    "bg-native-top-bar-scrolled text-foreground shadow-android-level-2",
+  ),
   wording: "position",
 };
 

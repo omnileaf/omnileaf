@@ -21,6 +21,8 @@ import {
 } from "./reader-book.ts";
 
 const PILL_HEIGHT = 24;
+const ELEVATION_TWO =
+  /rgba\(0, 0, 0, 0\.3\) 0px 1px 2px 0px, rgba\(0, 0, 0, 0\.15\) 0px 2px 6px 2px$/u;
 const PAGED_PILL_LIFT = 40;
 const STRIP_PILL_LIFT = 32;
 const GUIDES_SEEN = ["omnileaf.readerGuide.leftToRight"];
@@ -72,7 +74,7 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
       },
     });
 
-    test("rests as a 24 tall pill on the bar's colour, 40 above the screen's foot", async ({
+    test("rests as a 24 tall pill on the bar's colour, raised to elevation 2, 40 above the screen's foot", async ({
       page,
     }) => {
       await page.addInitScript((guides) => {
@@ -97,6 +99,7 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
         "background-color",
         await tokenColour(page, "--native-color-top-bar-scrolled", "dark"),
       );
+      await expect(pill).toHaveCSS("box-shadow", ELEVATION_TWO);
       await expect(pill).toHaveText(`14 / ${String(PAGE_COUNT)}`);
     });
   });
@@ -129,6 +132,7 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
         "background-color",
         await tokenColour(page, "--native-color-notice", "dark"),
       );
+      await expect(pill).toHaveCSS("box-shadow", "none");
       await expect(pill).toHaveText(
         `${BOOK_TITLE} · Page 1 of ${String(PAGE_COUNT)}`,
       );
