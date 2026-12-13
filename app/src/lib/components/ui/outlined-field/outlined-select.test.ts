@@ -88,6 +88,31 @@ test("draws an Android phone's field focused, a 2px accent outline and an accent
 });
 
 test.each([
+  ["a value is picked", "pick"],
+  ["Escape closes the menu", "escape"],
+] as const)(
+  "takes an Android phone's open look away once %s",
+  async (_, closing) => {
+    const { closed } = await openLook("android", 400);
+    const select = page.getByRole("combobox");
+    if (closing === "pick") {
+      await page.getByRole("option", { name: "Long strip" }).click();
+    } else {
+      await userEvent.keyboard("{Escape}");
+    }
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    const label = page.getByText("Reading mode", { exact: true }).element();
+    const style = getComputedStyle(select.element());
+
+    expect({
+      border: style.borderTopWidth,
+      ring: style.boxShadow,
+      label: getComputedStyle(label).color,
+    }).toEqual({ border: "1px", ring: closed.ring, label: closed.label });
+  },
+);
+
+test.each([
   ["an Android tablet", "android", 800],
   ["an iPhone", "ios", 400],
   ["Linux", "linux", 1024],
