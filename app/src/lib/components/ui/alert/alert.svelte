@@ -40,10 +40,7 @@
   {#if isAndroid}
     <Icon name={iconName} class={ALERT_TONES[tone].icon} />
   {:else}
-    <Shape
-      size={ICON_SIZE}
-      class={cn(ALERT_TONES[tone].icon, "windows:mbs-2xs")}
-    />
+    <Shape size={ICON_SIZE} class={cn(ALERT_TONES[tone].icon, "mbs-2xs")} />
   {/if}
   {@render children?.()}
 </div>
