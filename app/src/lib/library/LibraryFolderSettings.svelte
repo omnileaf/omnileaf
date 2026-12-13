@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
@@ -280,15 +281,25 @@
 
   const folderNotice: Snippet<[LibraryFolder]> = emptiedNotice;
 
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
   async function showEmptied(
     folder: LibraryFolder,
     asker: HTMLButtonElement,
   ): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
     const shown = libraryFolderShown(folder, usesStandIns);
-    await showLibraryFolder(
-      { id: folder.id, name: folderTitle(shown) },
-      notices,
-    );
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: folderTitle(shown) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
     await returnFocus(asker, folder);
   }
 
@@ -345,6 +356,7 @@
     {:else}
       <EmptiedFolderCard
         {...card}
+        isOpening={opening.has(folder.id)}
         onShow={showsLibraryFolders(platform)
           ? (asker: HTMLButtonElement) => {
               void showEmptied(folder, asker);

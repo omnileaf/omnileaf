@@ -168,7 +168,7 @@ afterEach(async () => {
 
 function serveFolders(
   folders: readonly WireFolder[],
-  showFolder?: (id: unknown) => null,
+  showFolder?: (id: unknown) => unknown,
 ): void {
   mockIPC((command, payload) => {
     if (
@@ -1120,6 +1120,39 @@ test("says a folder that looks empty could not be opened, and keeps its card", a
     )
     .toBeVisible();
   await expect.element(show).toHaveFocus();
+});
+
+test("opens a folder that looks empty once while an open is in progress, and offers it again after a failure", async () => {
+  const opening = Promise.withResolvers<null>();
+  let opens = 0;
+  serveFolders([HOME, COMICS], () => {
+    opens += 1;
+    return opening.promise;
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+  await expect.element(show).toBeEnabled();
+
+  const button = show.element();
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new Error("Show the folder is not a button");
+  }
+  button.click();
+  button.click();
+
+  await expect.element(show).toBeDisabled();
+  expect(opens).toBe(1);
+  opening.reject({ code: "fileManagerUnavailable", message: "no such folder" });
+  await expect
+    .element(toasts.getByText("Couldn’t open Sample Comics", { exact: false }))
+    .toBeVisible();
+  await expect.element(show).toBeEnabled();
+  expect(opens).toBe(1);
 });
 
 test("offers only Show the folder on an Android phone's card for a folder that looks empty", async () => {

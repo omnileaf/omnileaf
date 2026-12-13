@@ -34,6 +34,7 @@
     onRescan,
     onRemove,
     onShow,
+    isOpening = false,
   }: {
     folder: LibraryFolder;
     emptied: EmptiedFolder;
@@ -41,6 +42,7 @@
     onRescan: (asker: HTMLButtonElement) => void;
     onRemove: (asker: HTMLButtonElement) => void;
     onShow?: ((asker: HTMLButtonElement) => void) | undefined;
+    isOpening?: boolean;
   } = $props();
 
   const titleId = $props.id();
@@ -102,7 +104,7 @@
         <AlertButton
           emphasis="quiet"
           aria-label={m.library_show_folder_label({ action: showLabel, name })}
-          disabled={isBusy}
+          disabled={isBusy || isOpening}
           class={android.isOn
             ? [
                 ALERT_TEXT_BUTTON,
