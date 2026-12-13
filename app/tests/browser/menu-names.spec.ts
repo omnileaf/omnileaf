@@ -19,6 +19,7 @@ const PHONES: readonly Platform[] = ["android", "ios"];
 const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
 const SERIES_MORE_NAME = /^More for Sample Series \d+$/u;
 const STAND_IN_MORE_NAME = /^More for Series \d+$/u;
+const HAS_WORDS = /\S/u;
 
 test.use({
   userAgent: async ({ browserName, hasTouch, userAgent, viewport }, use) => {
@@ -65,10 +66,11 @@ function menuNamed(page: Page, name: string | RegExp): Locator {
 }
 
 async function opensMenuNamedAfter(page: Page, opener: Locator) {
-  const openerName = await opener.getAttribute("aria-label");
+  const openerName = (await opener.getAttribute("aria-label")) ?? "";
+  expect(openerName).toMatch(HAS_WORDS);
   await opener.click();
   await expect(page.getByRole("menu")).toBeVisible();
-  await expect(menuNamed(page, openerName ?? "")).toBeVisible();
+  await expect(menuNamed(page, openerName)).toBeVisible();
 }
 
 function seriesList(page: Page): Locator {
