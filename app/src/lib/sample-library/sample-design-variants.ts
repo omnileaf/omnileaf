@@ -3,7 +3,10 @@ import type {
   LinkedFolder,
   SampleContent,
 } from "./sample-content.ts";
-import { DESIGN_CONTENT } from "./sample-design-content.ts";
+import {
+  DESIGN_CONTENT,
+  DESIGN_FILE_SUMMARY,
+} from "./sample-design-content.ts";
 import {
   LONG_CHAPTER_TITLES,
   LONG_TITLE,
@@ -56,6 +59,11 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-settings-folders",
   "designs-no-downloads",
   "designs-reader-problems",
+  "designs-tabs-volume-10",
+  "designs-volume-5-started",
+  "designs-harbour-search",
+  "designs-more-categories",
+  "designs-edit-details-two-people",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -240,14 +248,14 @@ const LONG_TITLE_SHELF_ORDER = [1, 4, 2, 19, 3, 5, 6, 8, 9, 10, 11, 12, 7];
 
 const LONG_TITLED_BOOKS: readonly (readonly [string, number, SampleReading])[] =
   [
-    ["Volume 1 · Arrival at the Harbour Gate", 212, READ],
-    ["Volume 2 · The Lighthouse Keeper and the Long Winter", 230, READ],
+    ["Volume 1 · Arrival at the Harbour Gate", 188, READ],
+    ["Volume 2 · The Lighthouse Keeper and the Long Winter", 176, READ],
     ["Volume 3 · Letters from Across the Northern Sea", 192, started(14)],
     ["Volume 4 · A Quiet Season by the Northern Sea", 184, NOT_STARTED],
-    ["Volume 5 · The Lamp at Low Tide", 206, NOT_STARTED],
-    ["Volume 6 · A Letter Unsent", 198, NOT_STARTED],
-    ["Volume 7 · The Second Winter", 210, NOT_STARTED],
-    ["Volume 8 · What the Keeper Kept", 220, NOT_STARTED],
+    ["Volume 5 · The Lamp at Low Tide", 190, NOT_STARTED],
+    ["Volume 6 · A Letter Unsent", 186, NOT_STARTED],
+    ["Volume 7 · The Second Winter", 200, NOT_STARTED],
+    ["Volume 8 · What the Keeper Kept", 196, NOT_STARTED],
   ];
 const BOOKMARKED_OF_LONG_TITLED = new Set([1, 2]);
 
@@ -307,6 +315,18 @@ const longTitle: ShelfRewrite = (shelf) => {
           {
             ...found,
             creators: [{ name: "Author B", roles: ["writer" as const] }],
+          },
+        ];
+      case 6:
+        return [
+          {
+            ...found,
+            creators: [
+              {
+                name: AUTHOR_A,
+                roles: ["writer" as const, "letterer" as const],
+              },
+            ],
           },
         ];
       case 10:
@@ -558,8 +578,6 @@ const longTitleInLibrary: ShelfRewrite = (shelf, sixthVolume) => {
   );
 };
 
-const FILE_SUMMARY =
-  "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.";
 const FILE_PEOPLE: readonly SampleCreator[] = [
   { name: AUTHOR_A, roles: ["writer"] },
   { name: "Author C", roles: ["penciller"] },
@@ -630,7 +648,7 @@ const FOURTH_BOOK = 3;
 const SALT_AND_LIGHTS = "Chapter 4 · Salt and Harbour Lights";
 const SEARCH_CHAPTERS: HarbourChapters = new Map([
   [2, new Map([[FOURTH_BOOK, SALT_AND_LIGHTS]])],
-  [4, new Map([[2, "Volume 3 · The Harbour Gate at Night"]])],
+  [4, new Map([[2, "Chapter 12 · The Harbour Gate at Night"]])],
 ]);
 const AUTHOR_HARBOE = "Author Harboe";
 const BOOKS_OF_SERIES_01 = 12;
@@ -687,6 +705,79 @@ const SERIES_IN_THE_ONLY_FOLDER = 180;
 const THIRD_VOLUME_OF_SERIES_04 = 2;
 const SAVED_PAGE_OF_A_FAILING_READ = 15;
 
+const readFiledVolumeThree = (): SampleBook[] =>
+  filedVolumeThree().map((each) => ({ ...each, reading: READ }));
+
+const continuingOnVolumeTen: Rewrite = (one) =>
+  withBooks(
+    one,
+    one.books.map((each) => {
+      switch (each.title) {
+        case "Volume 11":
+          return { ...each, reading: NOT_STARTED };
+        case "Special 1":
+          return { ...each, reading: READ };
+        default:
+          return each;
+      }
+    }),
+  );
+
+const asSampledSeriesFour: ShelfRewrite = (shelf, sixthVolume) => {
+  const sampled = sampleLibrary(sixthVolume).find(
+    ({ number }) => number === SERIES_04,
+  );
+  return rewriting(SERIES_04, (one) =>
+    withBooks(
+      one,
+      one.books.map((each, index) => {
+        const before = sampled?.books[index];
+        return before === undefined
+          ? each
+          : { ...each, pageCount: before.pageCount, reading: before.reading };
+      }),
+    ),
+  )(shelf, sixthVolume);
+};
+
+const FAVOURITES = new Set([1, 4]);
+const SEINEN = new Set([4, 7]);
+const SEA_STORIES = new Set([4, 6, 7]);
+
+function moreCategories(): SampleContent {
+  const hundred = hundredAndTwentyEight();
+  return {
+    ...hundred,
+    categories: new Map([
+      ...hundred.categories,
+      ["favourites", FAVOURITES],
+      ["seinen", SEINEN],
+      ["sea-stories", SEA_STORIES],
+    ]),
+    libraryTabs: [
+      { id: { kind: "all" }, isHidden: false },
+      { id: { kind: "newChapters" }, isHidden: false },
+    ],
+  };
+}
+
+const editDetails = (people: readonly SampleCreator[]): SampleContent =>
+  derived(
+    rewriting(4, (one) => ({
+      ...one,
+      title: LONG_TITLE,
+      summary: DESIGN_FILE_SUMMARY,
+    })),
+    {
+      file: {
+        ...SAMPLE_FILE_CONTENT,
+        summary: DESIGN_FILE_SUMMARY,
+        people,
+        keepsSummary: true,
+      },
+    },
+  );
+
 /** The named variants of the designs content, each a small rewrite of the base for the screens whose designs contradict it. */
 export const DESIGN_VARIANTS = {
   "designs-chapters": derived(rewriting(4, withChapters)),
@@ -720,21 +811,7 @@ export const DESIGN_VARIANTS = {
       }),
     { reportLog: longReport() },
   ),
-  "designs-edit-details": derived(
-    rewriting(4, (one) => ({
-      ...one,
-      title: LONG_TITLE,
-      summary: FILE_SUMMARY,
-    })),
-    {
-      file: {
-        ...SAMPLE_FILE_CONTENT,
-        summary: FILE_SUMMARY,
-        people: FILE_PEOPLE,
-        keepsSummary: true,
-      },
-    },
-  ),
+  "designs-edit-details": editDetails(FILE_PEOPLE),
   "designs-long-title-library": derived(longTitleInLibrary, {
     adultSeries: new Set([7]),
     adultTreatment: "hide",
@@ -883,6 +960,18 @@ export const DESIGN_VARIANTS = {
       ],
     },
   ),
+  "designs-tabs-volume-10": derived(
+    inOrder(
+      seriesFourInTabs(readFiledVolumeThree),
+      rewriting(SERIES_04, continuingOnVolumeTen),
+    ),
+  ),
+  "designs-volume-5-started": derived(asSampledSeriesFour),
+  "designs-harbour-search": derived(harbourShelf, {
+    searchChapters: SEARCH_CHAPTERS,
+  }),
+  "designs-more-categories": moreCategories(),
+  "designs-edit-details-two-people": editDetails(SAMPLE_FILE_CONTENT.people),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent
