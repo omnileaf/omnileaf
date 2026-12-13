@@ -43,7 +43,10 @@
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
   import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
-  import { CoalescedRescan } from "#lib/library/coalesced-rescan.ts";
+  import {
+    CoalescedRescan,
+    setEveryFolderRescan,
+  } from "#lib/library/coalesced-rescan.ts";
   import {
     HiddenFileTypes,
     setHiddenFileTypes,
@@ -176,6 +179,9 @@
       () => commands.screenReaderIsRunning(),
     ),
   );
+  const everyFolderRescan = setEveryFolderRescan(
+    new CoalescedRescan(rescanEveryFolder, notices),
+  );
   setHiddenFileTypes(
     new HiddenFileTypes(
       {
@@ -184,7 +190,7 @@
         hideLike: commands.hideFilesLike,
         show: commands.showFileType,
       },
-      new CoalescedRescan(rescanEveryFolder, notices),
+      everyFolderRescan,
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
@@ -213,20 +219,6 @@
   const rescansOnReturn = $derived(
     !isPointer(data.appInfo.platform) && data.libraryProblem === null,
   );
-
-  let isRescanningOnReturn = false;
-
-  async function rescanOnReturn(): Promise<void> {
-    if (isRescanningOnReturn) {
-      return;
-    }
-    isRescanningOnReturn = true;
-    try {
-      await rescanEveryFolder();
-    } finally {
-      isRescanningOnReturn = false;
-    }
-  }
 
   function followColours(): void {
     void followWallpaperColours(data.appInfo.platform, colours.choice);
@@ -257,7 +249,7 @@
       followPhoneClock();
     }
     if (rescansOnReturn && document.visibilityState === "visible") {
-      void rescanOnReturn();
+      void everyFolderRescan.request("quiet");
     }
   }
 
@@ -328,7 +320,7 @@
     androidArtwork.attachAfterFirstPaint();
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
-      void rescanEveryFolder();
+      void everyFolderRescan.request("quiet");
     }
     const stopFollowingWindow = followWindowActivity(window);
     const stopDelivering = appInterfaceErrors.deliverTo((error) => {
