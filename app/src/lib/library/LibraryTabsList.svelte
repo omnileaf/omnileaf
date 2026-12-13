@@ -105,7 +105,7 @@
   );
   const newCategoryLook = $derived(
     android.isOn
-      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row-two"
+      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row"
       : rowLook,
   );
   const leadingSlotLook = $derived(
