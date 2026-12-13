@@ -27,6 +27,7 @@ const CATEGORIES = [
   { id: "manga", name: "Manga" },
 ] satisfies Awaited<ReturnType<FakeBackend["libraryCategories"]>>;
 const DRAG_STEPS = 8;
+const ONE_LINE_ROW = 56;
 const MATERIAL_LEVEL_FOUR =
   "rgba(0, 0, 0, 0.3) 0px 2px 3px 0px, rgba(0, 0, 0, 0.15) 0px 6px 10px 4px";
 const PART_OF_A_ROW = 20;
@@ -110,7 +111,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(more.locator("svg")).toHaveCount(0);
   });
 
-  test("sets New category as a full-width row after the tabs, its plus 16px in and its words 60px in, both in the accent", async ({
+  test("sets New category as a full-width one-line 56px row after the tabs, its plus 16px in and its words 60px in, both in the accent", async ({
     page,
   }) => {
     await page.goto("/settings/library/tabs");
@@ -127,7 +128,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
 
     expect(addBox.x).toBe(rowBox.x);
     expect(addBox.width).toBe(rowBox.width);
-    expect(addBox.height).toBe(rowBox.height);
+    expect(addBox.height).toBe(ONE_LINE_ROW);
     expect(addBox.y).toBeCloseTo(rowBox.y + rowBox.height, 0);
     expect(plusBox.x - addBox.x).toBeCloseTo(16, 0);
     expect(wordsBox.x - addBox.x).toBeCloseTo(60, 0);
