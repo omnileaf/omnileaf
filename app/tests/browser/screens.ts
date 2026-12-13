@@ -162,6 +162,49 @@ function sampleLibraryHidingTypes(platform: Platform): FakeBackend {
   };
 }
 
+const EMPTIED_HOME = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/data/Omnileaf",
+  isAvailable: true,
+} as const;
+const EMPTIED_FOLDER = {
+  id: "2",
+  kind: "linked",
+  name: "Old comics",
+  location: "/media/Old comics",
+  isAvailable: true,
+} as const;
+
+function emptiedFolderOn(platform: Platform): FakeBackend {
+  return {
+    ...onPlatform(platform).backend,
+    libraryFolders: () => ({
+      folders: [EMPTIED_HOME, EMPTIED_FOLDER],
+      next: null,
+    }),
+    libraryFolderScans: () => [
+      {
+        scan: 1,
+        revision: 1,
+        task: {
+          kind: "rescanning",
+          folder: EMPTIED_FOLDER.id,
+          step: {
+            kind: "finished",
+            result: {
+              id: EMPTIED_FOLDER.id,
+              name: EMPTIED_FOLDER.name,
+              outcome: { kind: "foundEmpty" },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
 function emptyLibraryOn(platform: Platform): FakeBackend {
   return onPlatform(platform).backend;
 }
@@ -526,6 +569,15 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("library settings", "/settings/library", [
     heading(english.library_title),
   ]),
+  {
+    name: "library settings with a folder that looks empty",
+    backend: emptiedFolderOn,
+    open: goingTo("/settings/library"),
+    shows: [
+      heading(english.library_title),
+      text(`${EMPTIED_FOLDER.name} looks empty`),
+    ],
+  },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
   ]),
