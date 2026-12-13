@@ -16,7 +16,10 @@
     LabelFailures,
     setLabelFailures,
   } from "#lib/library/label-failures.svelte.ts";
-  import { CoalescedRescan } from "#lib/library/coalesced-rescan.ts";
+  import {
+    CoalescedRescan,
+    setEveryFolderRescan,
+  } from "#lib/library/coalesced-rescan.ts";
   import {
     HiddenFileTypes,
     setHiddenFileTypes,
@@ -80,7 +83,9 @@
         hideLike: commands.hideFilesLike,
         show: commands.showFileType,
       },
-      new CoalescedRescan(commands.rescanLibraryFolders, notices),
+      setEveryFolderRescan(
+        new CoalescedRescan(commands.rescanLibraryFolders, notices),
+      ),
     ),
   );
 

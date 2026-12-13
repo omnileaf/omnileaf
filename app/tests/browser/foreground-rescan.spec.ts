@@ -89,7 +89,7 @@ test.describe("on a phone coming back while a rescan runs", () => {
     });
   });
 
-  test("waits for the launch rescan, then rescans once for every return made while it ran", async ({
+  test("waits for the launch rescan, then rescans once more for all returns made while it ran", async ({
     page,
   }) => {
     await openAfterTheLaunchRescan(page);
