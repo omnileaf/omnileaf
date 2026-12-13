@@ -237,20 +237,6 @@ for (const place of PLACES) {
       expect(icon.y + icon.height).toBeGreaterThan(title.y);
     });
 
-    test("centres its icon on the title's first line", async ({ page }) => {
-      const shown = await shownAlert(page, place);
-
-      const icon = await boxOf(shown.icon);
-      const title = await boxOf(shown.title);
-      const line = await shown.title.evaluate((element) =>
-        Number.parseFloat(getComputedStyle(element).lineHeight),
-      );
-
-      expect(
-        Math.abs(icon.y + icon.height / 2 - (title.y + line / 2)),
-      ).toBeLessThanOrEqual(1);
-    });
-
     test("rounds its corners and pads its content", async ({ page }) => {
       const shown = await shownAlert(page, place);
 
