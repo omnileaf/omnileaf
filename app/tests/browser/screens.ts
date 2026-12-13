@@ -355,7 +355,7 @@ function pageSlider(page: Page): Locator {
 }
 
 function firstResult(page: Page): Locator {
-  return page.getByRole("option").first();
+  return page.locator('[aria-label="Series found"] > li').first();
 }
 
 function opensReaderQuietly(page: Page, platform: Platform): boolean {

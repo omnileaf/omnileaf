@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
+  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import type {
     AdultTreatment,
     LibrarySeries,
@@ -9,6 +11,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import ListCover from "#lib/library/ListCover.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import RowActionButton from "#lib/library/RowActionButton.svelte";
   import { SCREEN_SIZES } from "#lib/library/library-view.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -60,9 +63,11 @@
   const phone = $derived(phoneOf(platform, width.current));
   const look = $derived(searchLook(platform, phone));
   const listbox = $derived(
-    look.selectsOnClick
-      ? { id: listId, activeKey, onChoose: onSelect, onActivate: onOpen }
-      : { id: listId, activeKey, onChoose: onOpen },
+    !look.isListbox
+      ? undefined
+      : look.selectsOnClick
+        ? { id: listId, activeKey, onChoose: onSelect, onActivate: onOpen }
+        : { id: listId, activeKey, onChoose: onOpen },
   );
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
 
@@ -88,7 +93,10 @@
 {#snippet coverAndWords(
   one: LibrarySeries,
   away: NotConnectedResultLook | undefined,
+  isInButton = false,
 )}
+  {@const block = isInButton ? "span" : "div"}
+  {@const line = isInButton ? "span" : "p"}
   {@const shown = lookOf(one)}
   {@const isChosen = one.id === activeKey}
   <ListCover
@@ -97,8 +105,19 @@
     isBlurred={adultTreatment !== "show" && one.isAdult}
     class={[look.cover, isChosen && look.selectedCover, away?.cover]}
   />
-  <div class={["flex flex-1 flex-col min-inline-none", look.words]}>
-    <p class={[look.title, isChosen && look.selectedTitle, away?.title]}>
+  <svelte:element
+    this={block}
+    class={["flex flex-1 flex-col min-inline-none", look.words]}
+  >
+    <svelte:element
+      this={line}
+      class={[
+        isInButton && "block",
+        look.title,
+        isChosen && look.selectedTitle,
+        away?.title,
+      ]}
+    >
       {#each matchedWords(shown.title, words) as part, index (index)}
         {#if part.isMatch}
           <mark class={cn(look.mark, away?.mark)}>{part.text}</mark>
@@ -106,24 +125,64 @@
           {part.text}
         {/if}
       {/each}
-    </p>
+    </svelte:element>
     {#if hasWords}
-      <p class={look.line}>
+      <svelte:element this={line} class={[isInButton && "block", look.line]}>
         {m.search_matched_title()}
-      </p>
+      </svelte:element>
     {/if}
-    <p class={[look.line, away?.line]}>
+    <svelte:element
+      this={line}
+      class={[isInButton && "block", look.line, away?.line]}
+    >
       {m.library_series_books({ count: one.bookCount })}
       {#if away !== undefined}
         <NotConnectedTag class={away.tag} />
       {/if}
-    </p>
-  </div>
+    </svelte:element>
+  </svelte:element>
+{/snippet}
+
+{#snippet listed(one: LibrarySeries, away: NotConnectedResultLook | undefined)}
+  {#if away === undefined}
+    <a
+      href={resolve("/(app)/series/[id]", { id: one.id })}
+      class={look.opens}
+      onclick={(event) => {
+        event.preventDefault();
+        onOpen(one);
+      }}
+    >
+      {@render coverAndWords(one, away)}
+    </a>
+  {:else}
+    <button
+      type="button"
+      class={[away.opens, "text-start active:bg-accent-soft", ROW_FOCUS_RING]}
+      onclick={() => {
+        onOpen(one);
+      }}
+    >
+      {@render coverAndWords(one, away, true)}
+    </button>
+    <RowActionButton
+      label={m.missing_find_folder_for({ title: lookOf(one).title })}
+      tooltip={m.missing_find_folder()}
+      class={away.findButton}
+      onclick={() => {
+        onFind(one);
+      }}
+    >
+      <Icon name="folder-search" />
+    </RowActionButton>
+  {/if}
 {/snippet}
 
 {#snippet found(one: LibrarySeries)}
   {@const away = one.isConnected ? undefined : look.notConnected}
-  {#if away === undefined}
+  {#if !look.isListbox}
+    {@render listed(one, away)}
+  {:else if away === undefined}
     {@render coverAndWords(one, away)}
   {:else}
     <div data-away class={away.opens}>

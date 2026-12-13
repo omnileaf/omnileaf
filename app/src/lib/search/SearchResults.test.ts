@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -403,7 +403,7 @@ async function renderAway(
 test("dims, mutes and tags a series that isn't connected on an Android phone", async () => {
   const screen = await renderAway("android");
 
-  const away = screen.getByRole("option", { name: /The Harbour Letters/ });
+  const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
   const cover = away.element().querySelector('[data-slot="list-cover"]');
 
   await expect.element(away.getByText("Not connected")).toBeVisible();
@@ -415,7 +415,7 @@ test("dims, mutes and tags a series that isn't connected on an Android phone", a
 test("leaves a connected series untagged on an Android phone", async () => {
   const screen = await renderAway("android");
 
-  const connected = screen.getByRole("option", {
+  const connected = screen.getByRole("link", {
     name: new RegExp(REAL_TITLE),
   });
 
@@ -430,7 +430,9 @@ test("finds the folder from the icon that ends a series that isn't connected, wi
     onOpen: ({ title }) => opened.push(title),
   });
 
-  await screen.getByTitle("Find the folder").first().click();
+  await screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .click();
 
   expect({ found, opened }).toEqual({
     found: ["The Harbour Letters"],
@@ -467,7 +469,7 @@ const LONG_TITLE =
   "The Lighthouse Keeper and the Long Winter of the Northern Harbour";
 
 test.each(["ltr", "rtl"] as const)(
-  "wraps a long series title onto two lines on an Android phone, %s, its option named in full",
+  "wraps a long series title onto two lines on an Android phone, %s, its link named in full",
   async (direction) => {
     await page.viewport(390, 800);
     document.documentElement.dir = direction;
@@ -490,7 +492,7 @@ test.each(["ltr", "rtl"] as const)(
       adultTreatment: "show",
     });
 
-    const found = screen.getByRole("option").nth(0);
+    const found = screen.getByRole("link").nth(0);
     const title = found.getByText(LONG_TITLE).element();
     const lines = Math.round(
       title.getBoundingClientRect().height /
@@ -505,5 +507,79 @@ test.each(["ltr", "rtl"] as const)(
     await expect
       .element(found)
       .toHaveAccessibleName(new RegExp(`^${LONG_TITLE}`));
+  },
+);
+
+test("lists an Android phone's series results as links and buttons, not a listbox", async () => {
+  const opened: string[] = [];
+  const screen = await renderAway("android", {
+    onOpen: ({ title }) => opened.push(title),
+  });
+
+  await screen.getByRole("link", { name: new RegExp(REAL_TITLE) }).click();
+  await screen.getByRole("button", { name: /^The Harbour Letters/ }).click();
+
+  expect({
+    listbox: screen.getByRole("listbox").elements().length,
+    options: screen.getByRole("option").elements().length,
+    items: screen.getByRole("listitem").elements().length,
+    opened,
+  }).toEqual({
+    listbox: 0,
+    options: 0,
+    items: 2,
+    opened: [REAL_TITLE, "The Harbour Letters"],
+  });
+});
+
+test("reaches an Android phone's Find the folder by keyboard right after its row, a 40px button with a 48px target the row's tap never covers", async () => {
+  const screen = await renderAway("android");
+  const row = screen
+    .getByRole("button", { name: /^The Harbour Letters/ })
+    .element();
+  const find = screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .element();
+  row.focus();
+
+  await userEvent.tab();
+  const box = find.getBoundingClientRect();
+  const target = getComputedStyle(find, "::before");
+  const hit = document.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+
+  expect({
+    focused: document.activeElement === find,
+    isExposed: find.closest("[aria-hidden=true]") === null,
+    size: [box.width, box.height],
+    target: [target.width, target.height],
+    hitsFind: hit !== null && find.contains(hit),
+    insideRow: row.contains(find),
+  }).toEqual({
+    focused: true,
+    isExposed: true,
+    size: [40, 40],
+    target: ["48px", "48px"],
+    hitsFind: true,
+    insideRow: false,
+  });
+});
+
+test.each<[string, Platform, number]>([
+  ["an Android tablet", "android", 900],
+  ["an iPhone", "ios", 390],
+  ["Windows", "windows", 1280],
+  ["a Mac", "macos", 1280],
+])(
+  "keeps the results a listbox of options on %s",
+  async (_, platform, width) => {
+    const screen = await renderAway(platform, {}, width);
+
+    expect({
+      listbox: screen.getByRole("listbox").elements().length,
+      options: screen.getByRole("option").elements().length,
+    }).toEqual({ listbox: 1, options: 2 });
   },
 );
