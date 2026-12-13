@@ -17,7 +17,8 @@ const TEST_TIMEOUT_MS = 360_000;
 const SCAN_TIMEOUT_MS = 60_000;
 const BACK_KEY = 4;
 const FOLDER_TYPE = "vnd.android.document/directory";
-const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/;
+const FOCUSED_PACKAGE = /mCurrentFocus=Window\{\S+ \S+ ([\w.]+)\//;
+const SYSTEM_CHOOSER = "android";
 const HANDLER_COMPONENT = /^\s*([\w.]+)\/[\w.$]+\s*$/;
 
 describeOnEmulator("a linked folder that looks empty", (appSession) => {
@@ -39,9 +40,9 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
     return handler[1];
   }
 
-  async function focusedWindow(): Promise<string> {
+  async function focusedPackage(): Promise<string> {
     const windows = await adbShell("dumpsys", "window", "displays");
-    return FOCUSED_WINDOW.exec(windows)?.[0] ?? "";
+    return FOCUSED_PACKAGE.exec(windows)?.[1] ?? "";
   }
 
   test(
@@ -50,6 +51,7 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
     () =>
       withSampleLibraryOnDevice(async (sample) => {
         const files = await folderViewPackage();
+        expect(files).not.toBe(SYSTEM_CHOOSER);
         await addSampleLibraryFromFiles(appSession(), sample);
         await sample.empty();
         await openSettingsPage(appSession(), "Library");
@@ -71,8 +73,8 @@ describeOnEmulator("a linked folder that looks empty", (appSession) => {
 
         try {
           await expect
-            .poll(focusedWindow, { timeout: ELEMENT_TIMEOUT_MS })
-            .toContain(` ${files}/`);
+            .poll(focusedPackage, { timeout: ELEMENT_TIMEOUT_MS })
+            .toBe(files);
         } finally {
           await appSession().runMobileCommand("pressKey", {
             keycode: BACK_KEY,
