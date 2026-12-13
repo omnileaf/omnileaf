@@ -59,6 +59,7 @@ export interface Screen {
   readonly prepare?: (page: Page) => Promise<void>;
   readonly open: (page: Page) => Promise<void>;
   readonly shows: readonly Shown[];
+  readonly excusedIcons?: (platform: Platform) => string | undefined;
 }
 
 type WireEntry = Awaited<
@@ -177,19 +178,22 @@ const EMPTIED_FOLDER = {
   isAvailable: true,
 } as const;
 
-/** The card's alert icon still sits 2px off its title on macOS, Linux and iOS, so the card is checked where its icon is centred. */
-const EMPTIED_CARD_CHECKED_ON: readonly Platform[] = ["android", "windows"];
-
 function emptiedFolderOn(platform: Platform): FakeBackend {
-  const isChecked = EMPTIED_CARD_CHECKED_ON.includes(platform);
   return {
     ...onPlatform(platform).backend,
     libraryFolders: () => ({
       folders: [EMPTIED_HOME, EMPTIED_FOLDER],
       next: null,
     }),
-    libraryFolderScans: () => (isChecked ? emptiedFolderScan() : []),
+    libraryFolderScans: emptiedFolderScan,
   };
+}
+
+/** The shared alert's icon sits 2px above its title's first line except on Android and Windows, a known offset fixed on its own. */
+function alertIconOffItsLine(platform: Platform): string | undefined {
+  return platform === "android" || platform === "windows"
+    ? undefined
+    : "[data-slot=alert] > svg";
 }
 
 function emptiedFolderScan(): Awaited<
@@ -585,11 +589,9 @@ export const SCREENS: readonly Screen[] = [
     open: goingTo("/settings/library"),
     shows: [
       heading(english.library_title),
-      (page, platform) =>
-        EMPTIED_CARD_CHECKED_ON.includes(platform)
-          ? text(`${EMPTIED_FOLDER.name} looks empty`)(page, platform)
-          : undefined,
+      text(`${EMPTIED_FOLDER.name} looks empty`),
     ],
+    excusedIcons: alertIconOffItsLine,
   },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
