@@ -60,6 +60,23 @@ impl From<LibraryRoot> for LibraryFolder {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FolderShown {
+    Tree(AndroidTree),
+    Disk(PathBuf),
+}
+
+impl From<RootLocator> for FolderShown {
+    fn from(locator: RootLocator) -> Self {
+        match locator {
+            RootLocator::AndroidTree(tree) => Self::Tree(tree),
+            RootLocator::Path(folder) | RootLocator::AppleBookmark { path: folder, .. } => {
+                Self::Disk(folder)
+            }
+        }
+    }
+}
+
 #[must_use]
 pub fn home_location(home: &Path) -> String {
     folder_location(&RootLocator::Path(home.to_path_buf()))

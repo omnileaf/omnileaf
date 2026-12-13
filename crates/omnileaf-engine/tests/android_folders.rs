@@ -16,7 +16,7 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, Library, LibraryError,
+    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderShown, Library, LibraryError,
     LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY, RescanConditions,
     RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing, SeriesShown,
     ShownInTree, TreeUri,
@@ -576,4 +576,20 @@ fn in_tree(shown: Option<SeriesShown>) -> Option<ShownInTree> {
         Some(SeriesShown::Tree(in_tree)) => Some(in_tree),
         Some(SeriesShown::Disk(_)) | None => None,
     }
+}
+
+#[tokio::test]
+async fn shows_an_android_folder_at_the_top_of_its_tree() {
+    let home = ScratchFolder::new("tree-show-folder-home");
+    let tree = TreeOfFolder::new("tree-show-folder-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let folder = linked_folder(&library).await;
+
+    let shown = library.folder_shown(folder.id).await.unwrap();
+
+    let RootLocator::AndroidTree(picked) = sample_tree() else {
+        unreachable!("the sample tree is an Android tree")
+    };
+    assert_eq!(shown, FolderShown::Tree(picked));
 }
