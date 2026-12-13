@@ -8,11 +8,12 @@ const SMALLEST_TARGET_PX: Readonly<Record<string, number>> = {
 };
 const SMALLEST_POINTER_TARGET_PX = 24;
 const NAME_LENGTH = 40;
+export const SMALL_TARGETS_BY_DESIGN = "data-small-targets-by-design";
 
 /** Names each control whose target, counting a touch bleed drawn by its ::before, is smaller than its platform asks (48px on Android, 44px on iOS and 24px for a pointer) and has another control within a circle that size around its middle, the spacing rule WCAG 2.5.8 allows. */
 export function targetsTooSmall(page: Page): Promise<string[]> {
   return page.evaluate(
-    ({ controls, smallest, smallestPointer, nameLength }) => {
+    ({ controls, smallest, smallestPointer, nameLength, byDesign }) => {
       const platform = document.documentElement.dataset.platform ?? "";
       const least = smallest[platform] ?? smallestPointer;
       const bleedOf = (element: Element): { width: number; height: number } => {
@@ -37,7 +38,8 @@ export function targetsTooSmall(page: Page): Promise<string[]> {
           box.height > 0 &&
           style.visibility !== "hidden" &&
           style.pointerEvents !== "none" &&
-          control.closest("[aria-hidden=true], [inert], [disabled]") === null
+          control.closest("[aria-hidden=true], [inert], [disabled]") === null &&
+          control.closest(`[${byDesign}]`) === null
         );
       };
       const shown = [...document.body.querySelectorAll(controls)].filter(
@@ -89,6 +91,7 @@ export function targetsTooSmall(page: Page): Promise<string[]> {
       smallest: SMALLEST_TARGET_PX,
       smallestPointer: SMALLEST_POINTER_TARGET_PX,
       nameLength: NAME_LENGTH,
+      byDesign: SMALL_TARGETS_BY_DESIGN,
     },
   );
 }

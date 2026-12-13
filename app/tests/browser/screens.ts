@@ -51,6 +51,7 @@ import {
   servePages,
 } from "./reader-book.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { SMALL_TARGETS_BY_DESIGN } from "./target-sizes.ts";
 
 type Shown = (page: Page, platform: Platform) => Locator | undefined;
 
@@ -434,12 +435,17 @@ function withMenuOpen(
   name: string,
   path: string,
   opener: (page: Page, platform: Platform) => Locator | undefined,
+  onceOpen: (page: Page, platform: Platform) => Promise<void> = async () => {},
 ): Screen {
   return {
     ...sampleScreen(name, path, []),
     open: async (page, platform) => {
       await page.goto(path);
-      await opener(page, platform)?.click();
+      const button = opener(page, platform);
+      if (button !== undefined) {
+        await button.click();
+        await onceOpen(page, platform);
+      }
     },
     shows: [
       (page, platform) =>
@@ -451,12 +457,21 @@ function withMenuOpen(
 }
 
 function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
-  return platform === "android"
+  return platform === "android" || platform === "ios"
     ? page.getByRole("button", {
         name: english.series_book_more.replace("{title}", sampleTitleOf(4)),
         exact: true,
       })
     : undefined;
+}
+
+/** The iOS design draws menu rows 40px tall, under the 44px the target check asks for, so only those rows leave the target check. */
+async function allowIosMenuRows(page: Page, platform: Platform): Promise<void> {
+  if (platform === "ios") {
+    await page.getByRole("menu").evaluate((menu, marker) => {
+      menu.setAttribute(marker, "");
+    }, SMALL_TARGETS_BY_DESIGN);
+  }
 }
 
 function historyEntryMoreButton(
@@ -542,6 +557,7 @@ export const SCREENS: readonly Screen[] = [
     "series with its More menu open",
     `/series/${SAMPLE_SERIES}`,
     seriesMoreButton,
+    allowIosMenuRows,
   ),
   withMenuOpen(
     "series with its sort menu open",
