@@ -32,7 +32,7 @@ async function newBadgeOn(platform: Platform, width: number) {
   };
 }
 
-test("draws an Android phone's New badge 24px tall on the secondary container, as its board's status badge", async () => {
+test("draws an Android phone's New badge 24px tall on the secondary container, as the designs' status badge", async () => {
   expect(await newBadgeOn("android", 390)).toEqual({
     height: 24,
     fill: "rgb(208, 232, 215)",
