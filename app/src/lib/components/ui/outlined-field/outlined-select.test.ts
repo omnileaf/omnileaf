@@ -80,11 +80,11 @@ test("draws an Android phone's field focused, a 2px accent outline and an accent
   const { open } = await openLook("android", 400);
   const accent = resolvedColour("--color-accent", "backgroundColor");
 
-  expect(open).toEqual({
+  expect({ border: open.border, label: open.label }).toEqual({
     border: ["1px", accent],
-    ring: expect.stringContaining(`${accent} 0px 0px 0px 1px inset`),
     label: accent,
   });
+  expect(open.ring).toContain(`${accent} 0px 0px 0px 1px inset`);
 });
 
 test.each([
