@@ -502,6 +502,7 @@ test.describe(
       let countRequests: string[];
       let mangaCount = 0;
       let addsToExistingFolder: boolean;
+      let isMangaFoundEmpty: boolean;
 
       test.use({
         backend: {
@@ -522,7 +523,9 @@ test.describe(
           rescanLibraryFolder: rescanning((id) => ({
             id,
             name: MANGA.name,
-            outcome: { kind: "foundEmpty" },
+            outcome: isMangaFoundEmpty
+              ? { kind: "foundEmpty" }
+              : { kind: "rescanned", ...NO_CHANGES, removed: 4 },
           })),
           libraryFolderBookCount: () => 4,
           removeBooksOfEmptiedFolder: () => {
@@ -561,6 +564,7 @@ test.describe(
         comicsCount = 12;
         mangaCount = 4;
         addsToExistingFolder = false;
+        isMangaFoundEmpty = true;
         countRequests = [];
       });
 
@@ -604,11 +608,9 @@ test.describe(
           "Sample Manga Looks empty · SD card › Private Parent › Sample Manga",
         );
 
-        await page.getByRole("button", { name: "Remove its books" }).click();
-        const question = page.getByRole("alertdialog", {
-          name: "Remove its books?",
-        });
-        await question.getByRole("button", { name: "Remove 4 books" }).click();
+        isMangaFoundEmpty = false;
+        mangaCount = 0;
+        await row.getByRole("button", { name: "Rescan Sample Manga" }).click();
 
         await expect(row).toHaveText(
           "Sample Manga 0 books · SD card › Private Parent › Sample Manga",

@@ -13,6 +13,10 @@
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPhone, phoneOf } from "#lib/page/platform.ts";
+  import {
+    showLibraryFolder,
+    showsLibraryFolders,
+  } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
@@ -276,6 +280,18 @@
 
   const folderNotice: Snippet<[LibraryFolder]> = emptiedNotice;
 
+  async function showEmptied(
+    folder: LibraryFolder,
+    asker: HTMLButtonElement,
+  ): Promise<void> {
+    const shown = libraryFolderShown(folder, usesStandIns);
+    await showLibraryFolder(
+      { id: folder.id, name: folderTitle(shown) },
+      notices,
+    );
+    await returnFocus(asker, folder);
+  }
+
   async function rescanEmptied(
     folder: LibraryFolder,
     asker: HTMLButtonElement,
@@ -327,7 +343,14 @@
     {#if isNative}
       <NativeEmptiedFolderCard {...card} />
     {:else}
-      <EmptiedFolderCard {...card} />
+      <EmptiedFolderCard
+        {...card}
+        onShow={showsLibraryFolders(platform)
+          ? (asker: HTMLButtonElement) => {
+              void showEmptied(folder, asker);
+            }
+          : undefined}
+      />
     {/if}
   {/if}
 {/snippet}

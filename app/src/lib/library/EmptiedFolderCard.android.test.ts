@@ -26,6 +26,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+function cardBody(): Element {
+  return (
+    document.querySelector("[data-slot=alert-description]") ?? document.body
+  );
+}
+
 async function bodyTypeOn(
   platform: Platform,
   size: { width: number; height: number },
@@ -39,8 +45,7 @@ async function bodyTypeOn(
     onRescan: () => undefined,
     onRemove: () => undefined,
   });
-  const body = page.getByText(/^Its books stay in your library/u).element();
-  const style = getComputedStyle(body);
+  const style = getComputedStyle(cardBody());
   return [style.fontSize, style.lineHeight];
 }
 
@@ -64,10 +69,7 @@ async function iconColourOn(
 ): Promise<{ icon: string; warning: string; onWarning: string }> {
   document.documentElement.dataset.theme = theme;
   await bodyTypeOn("android", size);
-  const card = page
-    .getByText(/^Its books stay in your library/u)
-    .element()
-    .closest("[data-slot=alert]");
+  const card = cardBody().closest("[data-slot=alert]");
   const icon =
     card?.querySelector(":scope > [data-icon], :scope > svg") ?? document.body;
   return {
@@ -93,4 +95,137 @@ test("keeps a looks-empty card's icon in the warning ink on a light Android phon
   );
 
   expect(icon).toBe(onWarning);
+});
+
+const PHONE = { width: 390, height: 844 };
+const NARROW_WINDOWS_CARD = { width: 245, height: 800 };
+const TABLET = { width: 820, height: 1180 };
+
+async function cardOn(
+  platform: Platform,
+  size: { width: number; height: number },
+  card: {
+    emptied?: "foundEmpty" | "removalFailed";
+    onShow?: ((asker: HTMLButtonElement) => void) | undefined;
+  } = {},
+): Promise<HTMLElement> {
+  await page.viewport(size.width, size.height);
+  followCorePlatform(platform);
+  const { container } = await render(EmptiedFolderCard, {
+    folder: OLD_COMICS,
+    emptied: card.emptied ?? "foundEmpty",
+    isBusy: false,
+    onRescan: () => undefined,
+    onRemove: () => undefined,
+    onShow: "onShow" in card ? card.onShow : () => undefined,
+  });
+  return container;
+}
+
+function buttonNames(card: HTMLElement): string[] {
+  return [...card.querySelectorAll("button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent.trim(),
+  );
+}
+
+test("offers only Show the folder on an Android phone's looks-empty card, with the drawn sentence", async () => {
+  const card = await cardOn("android", PHONE);
+
+  expect(buttonNames(card)).toEqual(["Show the folder, Old comics"]);
+  expect(card.querySelector("button")?.textContent.trim()).toBe(
+    "Show the folder",
+  );
+  await expect
+    .element(page.getByRole("heading", { name: "Old comics looks empty" }))
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByText(
+        "Nothing in your library changed. It may have moved, or its drive isn’t connected.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("keeps Remove and Rescan on an Android phone's card for a removal that failed", async () => {
+  const card = await cardOn("android", PHONE, { emptied: "removalFailed" });
+
+  expect(buttonNames(card)).toEqual(["Try again", "Rescan"]);
+});
+
+test("adds Show the folder after Remove and Rescan on an Android tablet", async () => {
+  const card = await cardOn("android", TABLET);
+
+  expect(buttonNames(card)).toEqual([
+    "Remove its books",
+    "Rescan",
+    "Show the folder, Old comics",
+  ]);
+});
+
+test.each([
+  ["macos", "Show in Finder, Old comics"],
+  ["windows", "Show in File Explorer, Old comics"],
+  ["linux", "Show in folder, Old comics"],
+] as const)(
+  "adds %s's own Show after Remove and Rescan on a desktop",
+  async (platform, show) => {
+    const card = await cardOn(platform, { width: 1280, height: 800 });
+
+    expect(buttonNames(card)).toEqual(["Remove its books", "Rescan", show]);
+  },
+);
+
+test("keeps only Remove and Rescan where the folder cannot be shown", async () => {
+  const card = await cardOn("ios", TABLET, { onShow: undefined });
+
+  expect(buttonNames(card)).toEqual(["Remove its books", "Rescan"]);
+});
+
+test("gives Show the folder a 48px target on an Android phone", async () => {
+  const card = await cardOn("android", PHONE);
+  const button = card.querySelector("button") ?? document.body;
+  const box = button.getBoundingClientRect();
+  const centre = box.left + box.width / 2;
+
+  expect(box.height).toBeLessThan(48);
+  expect(button.contains(document.elementFromPoint(centre, box.top - 3))).toBe(
+    true,
+  );
+  expect(
+    button.contains(document.elementFromPoint(centre, box.bottom + 3)),
+  ).toBe(true);
+});
+
+test("hands the Show the folder button to its asker and keeps focus on it", async () => {
+  const asked: HTMLButtonElement[] = [];
+  await cardOn("android", PHONE, {
+    onShow: (asker) => {
+      asked.push(asker);
+    },
+  });
+  const show = page.getByRole("button", {
+    name: "Show the folder, Old comics",
+  });
+
+  await show.click();
+
+  expect(asked).toEqual([show.element()]);
+  expect(document.activeElement).toBe(show.element());
+});
+
+test("keeps every button inside the card's column when the card is narrow on Windows", async () => {
+  const card = await cardOn("windows", NARROW_WINDOWS_CARD);
+  const actions =
+    card.querySelector("[data-slot=alert-actions]") ?? document.body;
+  const edge = actions.getBoundingClientRect().right;
+
+  const rights = [...actions.querySelectorAll("button")].map(
+    (button) => button.getBoundingClientRect().right,
+  );
+
+  expect(rights).toHaveLength(3);
+  for (const right of rights) {
+    expect(right).toBeLessThanOrEqual(edge + 0.5);
+  }
 });
