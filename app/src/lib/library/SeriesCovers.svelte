@@ -1016,7 +1016,11 @@
   </ContextMenu.Trigger>
   {#if menu !== undefined && menuSeries !== undefined && pickedMenu === undefined}
     {@const target = menuSeries}
-    <ContextMenuContent to="main" class="min-inline-book-menu">
+    <ContextMenuContent
+      to="main"
+      aria-label={m.series_book_more({ title: lookOf(target).title })}
+      class="min-inline-book-menu"
+    >
       {#if target.continuesFrom !== null}
         {@const book = target.continuesFrom}
         <ContextMenuItem
