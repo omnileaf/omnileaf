@@ -1263,6 +1263,9 @@
   ],
   "library_found_empty_title": "{name} looks empty",
   "library_found_empty_body": "Its books stay in your library in case its drive isn’t connected. If you emptied it, remove them.",
+  "library_found_empty_body_unchanged": "Nothing in your library changed. It may have moved, or its drive isn’t connected.",
+  "library_show_folder_label": "{action}, {name}",
+  "library_show_folder_failed": "Couldn’t open {name}. It may have moved, or its drive isn’t connected.",
   "library_remove_books_title": "Remove its books?",
   "library_remove_books_detail": [
     {

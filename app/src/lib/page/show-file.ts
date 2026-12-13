@@ -1,4 +1,9 @@
-import { type BookPlace, commands, type Platform } from "#lib/ipc/bindings.ts";
+import {
+  type BookPlace,
+  commands,
+  type LibraryFolder,
+  type Platform,
+} from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { noticeFailure, noticeIfFailed } from "#lib/notices/notice-failure.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -19,6 +24,14 @@ const SHOW_FOLDER = {
   linux: m.series_show_in_folder,
 } satisfies Record<Platform, () => string>;
 
+const SHOWS_LIBRARY_FOLDERS = {
+  ios: false,
+  android: true,
+  macos: true,
+  windows: true,
+  linux: true,
+} satisfies Record<Platform, boolean>;
+
 const OPENED_FROM = {
   ios: m.reader_opened_from_files,
   android: m.reader_opened_from_file_manager,
@@ -33,6 +46,22 @@ export function showFileLabel(platform: Platform): string {
 
 export function showFolderLabel(platform: Platform): string {
   return SHOW_FOLDER[platform]();
+}
+
+export function showsLibraryFolders(platform: Platform): boolean {
+  return SHOWS_LIBRARY_FOLDERS[platform];
+}
+
+export async function showLibraryFolder(
+  folder: Pick<LibraryFolder, "id" | "name">,
+  notices: Pick<Notices, "show">,
+): Promise<void> {
+  const shown = await commands.showLibraryFolderInFileManager(folder.id);
+  noticeIfFailed(
+    notices,
+    shown,
+    m.library_show_folder_failed({ name: folder.name }),
+  );
 }
 
 export function openedFromLabel(platform: Platform): string {
