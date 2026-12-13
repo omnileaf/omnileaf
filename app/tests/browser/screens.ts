@@ -57,7 +57,7 @@ export interface Screen {
   readonly name: string;
   readonly backend: (platform: Platform) => FakeBackend;
   readonly prepare?: (page: Page) => Promise<void>;
-  readonly open: (page: Page) => Promise<void>;
+  readonly open: (page: Page, platform: Platform) => Promise<void>;
   readonly shows: readonly Shown[];
 }
 
@@ -429,6 +429,64 @@ function readerScreen(
   };
 }
 
+function withMenuOpen(
+  name: string,
+  path: string,
+  opener: (page: Page, platform: Platform) => Locator | undefined,
+): Screen {
+  return {
+    ...sampleScreen(name, path, []),
+    open: async (page, platform) => {
+      await page.goto(path);
+      await opener(page, platform)?.click();
+    },
+    shows: [
+      (page, platform) =>
+        opener(page, platform) === undefined
+          ? undefined
+          : page.getByRole("menu"),
+    ],
+  };
+}
+
+function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
+  const opensFrom: Partial<Record<Platform, string>> = {
+    android: sampleTitleOf(4),
+    windows: "Volume 1",
+  };
+  const title = opensFrom[platform];
+  return title === undefined
+    ? undefined
+    : page.getByRole("button", {
+        name: english.series_book_more.replace("{title}", title),
+        exact: true,
+      });
+}
+
+function historyEntryMoreButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  return platform === "ios"
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.history_more) })
+        .first();
+}
+
+function seriesSortButton(page: Page, platform: Platform): Locator | undefined {
+  const sortsInASheet =
+    platform === "android" &&
+    (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
+  return sortsInASheet
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.series_sort) })
+        .first();
+}
+
 function firstLaunchStep(
   name: string,
   step: number,
@@ -481,6 +539,21 @@ export const SCREENS: readonly Screen[] = [
         page.getByRole("dialog", { name: english.edit_details_add_person }),
     ],
   },
+  withMenuOpen(
+    "series with its More menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesMoreButton,
+  ),
+  withMenuOpen(
+    "series with its sort menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesSortButton,
+  ),
+  withMenuOpen(
+    "history with an entry's menu open",
+    "/history",
+    historyEntryMoreButton,
+  ),
   sampleScreen(
     "creator",
     `/creator/${encodeURIComponent(SAMPLE_CREATOR)}?from=${SAMPLE_SERIES}`,
@@ -732,7 +805,7 @@ export async function visit(
   platform: Platform,
 ): Promise<void> {
   await screen.prepare?.(page);
-  await screen.open(page);
+  await screen.open(page, platform);
   for (const shown of screen.shows) {
     const locator = shown(page, platform);
     if (locator !== undefined) {
