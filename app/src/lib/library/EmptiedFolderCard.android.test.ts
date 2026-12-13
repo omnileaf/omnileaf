@@ -229,3 +229,13 @@ test("keeps every button inside the card's column when the card is narrow on Win
     expect(right).toBeLessThanOrEqual(edge + 0.5);
   }
 });
+
+test("draws Show the folder's icon at 20px on an Android phone, as its button's icons are", async () => {
+  const card = await cardOn("android", PHONE);
+  const icon =
+    card.querySelector("button [data-icon=folder-open]") ?? document.body;
+
+  const box = icon.getBoundingClientRect();
+
+  expect([box.width, box.height]).toEqual([20, 20]);
+});

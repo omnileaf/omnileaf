@@ -112,7 +112,10 @@
           }}
         >
           {#if android.isOn}
-            <Icon name="folder-open" />
+            <Icon
+              name="folder-open"
+              class="block-native-button-icon inline-native-button-icon"
+            />
           {/if}
           {showLabel}
         </AlertButton>
