@@ -238,6 +238,91 @@ test("names what a scaled row clips past its edge", async ({ page }) => {
   ]);
 });
 
+test("names what a mirrored box clips past its viewport left edge", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<main style="padding-inline: 20px">
+      <div id="mirror" style="width: 300px; border-left: 3px solid; border-right: 9px solid; overflow-x: clip; scale: -1 1">
+        <div id="wide" style="width: 305px">Clipped contents</div>
+      </div>
+    </main>`,
+  );
+
+  expect(await sidewaysOverflow(page)).toEqual([
+    expect.stringMatching(
+      /^<div id="mirror"[^>]*> clips 5px past its left edge, reached past by <div id="wide"[^>]*> “Clipped contents”$/,
+    ),
+  ]);
+});
+
+test("measures mirrored clipping from the inside of the scrollbar", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<style>#mirror::-webkit-scrollbar { width: 16px; }</style>
+    <main style="padding-inline: 20px">
+      <div id="mirror" style="width: 300px; height: 20px; border-left: 3px solid; border-right: 9px solid; overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; scale: -1 1">
+        <div id="wide" style="width: calc(100% + 5px); height: 40px">Clipped contents</div>
+      </div>
+    </main>`,
+  );
+
+  expect(await sidewaysOverflow(page)).toEqual([
+    expect.stringMatching(
+      /^<div id="mirror"[^>]*> hides 5px past its left edge, reached past by <div id="wide"[^>]*> “Clipped contents”$/,
+    ),
+  ]);
+});
+
+test("names a right-anchored pseudo-element cut off by a mirrored box", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<style>
+      #mirror::after { content: ""; position: absolute; right: -5px; width: 10px; height: 10px; background: red; }
+    </style>
+    <main style="padding-inline: 20px">
+      <div id="mirror" style="width: 300px; height: 20px; border-left: 3px solid; border-right: 9px solid; overflow-x: clip; scale: -1 1"></div>
+    </main>`,
+  );
+
+  expect(await sidewaysOverflow(page)).toEqual([
+    expect.stringMatching(
+      /^<div id="mirror"[^>]*> clips 5px past its left edge, reached past by <div id="mirror"[^>]*>::after$/,
+    ),
+  ]);
+});
+
+test("recognises a scaled tablist pseudo-element reached by scrolling", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<style>
+      #shelf::after { content: ""; position: absolute; top: 0; left: 360px; width: 10px; height: 10px; background: red; z-index: 1; }
+    </style>
+    <main style="padding-inline: 20px">
+      <div id="shelf" role="tablist" style="width: 300px; overflow-x: auto; scale: 1.02">
+        <div id="contents" style="width: 400px; height: 20px">Series</div>
+      </div>
+    </main>`,
+  );
+  const painted = await page.locator("#shelf").evaluate((shelf) => {
+    shelf.scrollLeft = 100;
+    const { left, top, width } = shelf.getBoundingClientRect();
+    return (
+      document.elementFromPoint(left + (265 / 300) * width, top + 5) === shelf
+    );
+  });
+
+  expect(painted).toBe(true);
+  expect(await sidewaysOverflow(page)).toEqual([]);
+});
+
 test("reports clipped contents inside a box whose edges clip on purpose", async ({
   page,
 }) => {

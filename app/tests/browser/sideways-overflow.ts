@@ -160,10 +160,22 @@ export function sidewaysOverflow(
         const { left, right } = rectOf(element);
         return { start: left, end: right };
       };
-      const areaOf = memoized((block): Area => {
+      const horizontalAxisOf = memoized((block) => {
         const scale = horizontalScaleOf(block);
-        const start = rectOf(block).left + block.clientLeft * scale;
-        return { start, end: start + block.clientWidth * scale };
+        const { left, right } = rectOf(block);
+        return {
+          origin: (scale < 0 ? right : left) + block.clientLeft * scale,
+          scale,
+          width: block.clientWidth,
+        };
+      });
+      const areaOf = memoized((block): Area => {
+        const { origin, scale, width } = horizontalAxisOf(block);
+        const opposite = origin + width * scale;
+        return {
+          start: Math.min(origin, opposite),
+          end: Math.max(origin, opposite),
+        };
       });
 
       const clipsToAPixel = (element: Element): boolean => {
@@ -217,15 +229,15 @@ export function sidewaysOverflow(
       };
       const startOf = (
         style: CSSStyleDeclaration,
-        area: Area,
-        size: { readonly width: number; readonly scale: number },
+        containingWidth: number,
+        width: number,
       ): number => {
         if (style.left !== "auto") {
-          return area.start + Number.parseFloat(style.left) * size.scale;
+          return Number.parseFloat(style.left);
         }
         return style.right === "auto"
-          ? area.start
-          : area.end - Number.parseFloat(style.right) * size.scale - size.width;
+          ? 0
+          : containingWidth - Number.parseFloat(style.right) - width;
       };
       const boxPiecesOf = (element: Element): Piece[] => {
         const { left, right, width } = rectOf(element);
@@ -233,7 +245,11 @@ export function sidewaysOverflow(
           return [];
         }
         const style = styleOf(element);
-        const scale = horizontalScaleOf(element);
+        const parent = element.parentElement;
+        const scale = parent === null ? 1 : horizontalScaleOf(parent);
+        const { marginLeft, marginRight } = style;
+        const [leftMargin, rightMargin] =
+          scale < 0 ? [marginRight, marginLeft] : [marginLeft, marginRight];
         return [
           {
             element,
@@ -242,8 +258,8 @@ export function sidewaysOverflow(
             right,
             from: containingBlockOf(element),
             bleed: {
-              left: Math.max(0, -pixelsOf(style.marginLeft) * scale),
-              right: Math.max(0, -pixelsOf(style.marginRight) * scale),
+              left: Math.max(0, -pixelsOf(leftMargin) * Math.abs(scale)),
+              right: Math.max(0, -pixelsOf(rightMargin) * Math.abs(scale)),
             },
           },
         ];
@@ -289,13 +305,18 @@ export function sidewaysOverflow(
             ? element
             : (nearestAncestor(element, establishes) ??
               (style.position === "fixed" ? null : root));
-          const area = block === null ? windowArea : areaOf(block);
-          const scale = block === null ? 1 : horizontalScaleOf(block);
-          const drawnWidth = width * scale;
-          const left =
-            startOf(style, area, { width: drawnWidth, scale }) +
-            shiftOf(style, width) * scale;
-          const right = left + drawnWidth;
+          const axis =
+            block === null
+              ? { origin: windowArea.start, scale: 1, width: root.clientWidth }
+              : horizontalAxisOf(block);
+          const scroll =
+            block === null || isWindow(block) ? 0 : block.scrollLeft;
+          const offset =
+            startOf(style, axis.width, width) + shiftOf(style, width) - scroll;
+          const start = axis.origin + offset * axis.scale;
+          const end = start + width * axis.scale;
+          const left = Math.min(start, end);
+          const right = Math.max(start, end);
           const owner =
             element.clientWidth > 0 ? areaOf(element) : ownBoxOf(element);
           return [
@@ -475,15 +496,22 @@ export function sidewaysOverflow(
         const area = areaOf(box);
         const scale = horizontalScaleOf(box);
         const isRightToLeft = style.direction === "rtl";
-        const contentEdge = isRightToLeft
-          ? area.start + pixelsOf(style.paddingLeft) * scale
-          : area.end - pixelsOf(style.paddingRight) * scale;
+        const endIsLeft = isRightToLeft !== scale < 0;
+        const padding = pixelsOf(
+          isRightToLeft ? style.paddingLeft : style.paddingRight,
+        );
+        const contentEdge = endIsLeft
+          ? area.start + padding * Math.abs(scale)
+          : area.end - padding * Math.abs(scale);
         const reachesIntoPadding = (child: Element): boolean => {
           const { left, right } = rectOf(child);
           const { marginLeft, marginRight } = styleOf(child);
-          return isRightToLeft
-            ? left - pixelsOf(marginLeft) * scale < contentEdge - subpixel
-            : right + pixelsOf(marginRight) * scale > contentEdge + subpixel;
+          const margin =
+            pixelsOf(isRightToLeft ? marginLeft : marginRight) *
+            Math.abs(scale);
+          return endIsLeft
+            ? left - margin < contentEdge - subpixel
+            : right + margin > contentEdge + subpixel;
         };
         return [...box.children]
           .filter(
@@ -531,7 +559,8 @@ export function sidewaysOverflow(
           0,
         );
         const unreachable =
-          outOfView - Math.max(0, scrollable) * horizontalScaleOf(box);
+          outOfView -
+          Math.max(0, scrollable) * Math.abs(horizontalScaleOf(box));
         const scrolls =
           scrollable > 0 && !isMeantToScroll(box)
             ? [
