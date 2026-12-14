@@ -73,7 +73,7 @@ export class HiddenFileTypes {
 
   async #changedRescanning(changed: Changed): Promise<Changed> {
     if (changed.status === "ok") {
-      this.#rescan.request();
+      void this.#rescan.request("shown");
       await this.load();
     }
     return changed;

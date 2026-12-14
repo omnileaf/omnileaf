@@ -40,21 +40,16 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import { getEveryFolderRescan } from "#lib/library/coalesced-rescan.ts";
   import { checkFolderAgain } from "#lib/library/folder-check.ts";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
-  import {
-    rescanEveryFolder,
-    rescanFolderReportingFailure,
-  } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
-  import {
-    noticeFailure,
-    noticeFailureOf,
-  } from "#lib/notices/notice-failure.ts";
+  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -155,6 +150,7 @@
     DESKTOPS.includes(data.appInfo.platform) && isWide.current,
   );
   const notices = getNotices();
+  const everyFolderRescan = getEveryFolderRescan();
   const isNotConnected = $derived(
     marksNotConnected && found?.overview.connection.kind === "notConnected",
   );
@@ -285,15 +281,7 @@
   let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
-    const rescanned = await rescanEveryFolder();
-    if (rescanned.status === "error") {
-      noticeFailureOf(notices, rescanned.error, m.library_rescan_all_failed());
-    } else if (
-      rescanned.data.length > 0 &&
-      rescanned.data.every(({ outcome }) => outcome.kind === "unreachable")
-    ) {
-      noticeFailure(notices, m.library_rescan_all_failed());
-    }
+    await everyFolderRescan.request("shown");
     readAgain();
   }
 

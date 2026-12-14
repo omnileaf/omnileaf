@@ -89,7 +89,7 @@ test.describe("on a phone coming back while a rescan runs", () => {
     });
   });
 
-  test("starts no second rescan for a return while its rescan still runs", async ({
+  test("waits for the launch rescan, then rescans once more for all returns made while it ran", async ({
     page,
   }) => {
     await openAfterTheLaunchRescan(page);
@@ -97,8 +97,11 @@ test.describe("on a phone coming back while a rescan runs", () => {
     await leaveAndComeBack(page);
     await leaveAndComeBack(page);
     await settleCommands(page);
-
+    const whileLaunchRan = calls.rescans;
     finishRescans();
-    expect(calls.rescans).toBe(2);
+    await expect.poll(() => calls.rescans).toBe(2);
+    await settleCommands(page);
+
+    expect([whileLaunchRan, calls.rescans]).toEqual([1, 2]);
   });
 });
