@@ -87,6 +87,7 @@
     showsLoadingAtOnce,
     isSliderHeld,
     onNextPage,
+    onFocusLeft,
     onShownReady,
     onSettled,
   }: {
@@ -110,6 +111,7 @@
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
     onNextPage: () => void;
+    onFocusLeft: () => void;
     onShownReady: () => void;
     onSettled: () => void;
   } = $props();
@@ -134,6 +136,7 @@
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const retrying = new SvelteSet<number>();
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
@@ -253,6 +256,9 @@
   const isShownReady = $derived(isReady(shown));
   const loadingInSpread = $derived(spread.find((index) => !isReady(index)));
   const failedInSpread = $derived(spread.find((index) => failed.has(index)));
+  const retryingInSpread = $derived(
+    spread.find((index) => retrying.has(index)),
+  );
   const isAtRest = $derived(flight === undefined && slide === 0);
   const held = $derived(
     spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
@@ -275,7 +281,9 @@
       : [],
   );
   const problemPage = $derived(
-    failedInSpread ?? (isSlowSaid ? loadingInSpread : undefined),
+    failedInSpread ??
+      retryingInSpread ??
+      (isSlowSaid ? loadingInSpread : undefined),
   );
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
@@ -586,6 +594,7 @@
       untrack(() => {
         decoded.delete(index);
         failed.delete(index);
+        retrying.delete(index);
         retries.delete(index);
         groundedPages.delete(index);
       });
@@ -599,15 +608,21 @@
     return retry === undefined ? url : `${url}?retry=${String(retry)}`;
   }
 
+  function markFailed(index: number): void {
+    failed.add(index);
+    retrying.delete(index);
+  }
+
   function failsWhenStalled(index: number): () => void {
     return () => {
-      failed.add(index);
+      markFailed(index);
     };
   }
 
   function tryAgain(index: number): void {
     if (failed.has(index)) {
       groundedPages.add(index);
+      retrying.add(index);
     }
     failed.delete(index);
     asked.askAgain(index);
@@ -620,7 +635,7 @@
       asked.askAgain(index);
       retries.set(index, tried + 1);
     } else {
-      failed.add(index);
+      markFailed(index);
     }
   }
 
@@ -671,11 +686,12 @@
       return;
     }
     if (!isDecoded) {
-      failed.add(index);
+      markFailed(index);
       return;
     }
     decoded.add(index);
     failed.delete(index);
+    retrying.delete(index);
     groundedPages.delete(index);
     if (imagesInView.has(image)) {
       decodedInView.add(index);
@@ -932,6 +948,7 @@
       {@render overlay()}
       <PageProblem
         failedPage={failedInSpread}
+        retryingPage={retryingInSpread}
         slowPage={isSlowSaid ? loadingInSpread : undefined}
         surface={problemPage !== undefined && isLeftOnGround(problemPage)
           ? background
@@ -939,6 +956,7 @@
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
+        {onFocusLeft}
       />
     </div>
     {#if pageLight !== undefined}

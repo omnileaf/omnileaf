@@ -1,6 +1,6 @@
 import { type ComponentProps, createRawSnippet, flushSync } from "svelte";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -27,6 +27,10 @@ const PAGE: BookPage = {
   thumbnail: "thumbnails/0" as BookPage["thumbnail"],
   size: { width: 1000, height: 1500 },
 };
+const UNREADABLE_PAGE: BookPage = {
+  ...PAGE,
+  path: "data:image/svg+xml,unreadable" as BookPage["path"],
+};
 const CLOSE_TO_ITS_GROUND = 1.2;
 
 afterEach(() => {
@@ -38,12 +42,13 @@ async function showPageOn(
   background: ReaderBackground,
   platform: Platform = "android",
   size = PHONE,
+  shownPage = PAGE,
 ) {
   Reflect.set(window, "__TAURI_INTERNALS__", { convertFileSrc: () => "" });
   followCorePlatform(platform);
   await page.viewport(size.width, size.height);
   const props: ComponentProps<typeof PageStack> = {
-    pages: [PAGE],
+    pages: [shownPage],
     crop: "whole",
     shown: 0,
     spreads: [[0]],
@@ -63,6 +68,7 @@ async function showPageOn(
     showsLoadingAtOnce: false,
     isSliderHeld: false,
     onNextPage: () => {},
+    onFocusLeft: () => {},
     onShownReady: () => {},
     onSettled: () => {},
   };
@@ -128,3 +134,49 @@ for (const [name, platform, size] of [
     );
   });
 }
+
+function framesWithFocusOnTheBody(): () => number {
+  let frames = 0;
+  let isWatching = true;
+  const watch = (): void => {
+    if (document.activeElement === document.body) {
+      frames += 1;
+    }
+    if (isWatching) {
+      requestAnimationFrame(watch);
+    }
+  };
+  requestAnimationFrame(watch);
+  return () => {
+    isWatching = false;
+    return frames;
+  };
+}
+
+test("keeps focus on Try again after a retry that fails again, and never on the body between", async () => {
+  await showPageOn("black", "android", PHONE, UNREADABLE_PAGE);
+  const tryAgain = page.getByRole("button", { name: "Try again" });
+  await expect.element(tryAgain).toBeVisible();
+  const button = tryAgain.element();
+  if (!(button instanceof HTMLElement)) {
+    throw new Error("Try again is not a button");
+  }
+  button.focus();
+  const blurs: (EventTarget | null)[] = [];
+  button.addEventListener("blur", (event) => {
+    blurs.push(event.relatedTarget);
+  });
+  const stopWatching = framesWithFocusOnTheBody();
+
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .poll(() =>
+      document.querySelector('img[alt="Page 1"]')?.getAttribute("src"),
+    )
+    .toMatch(/retry=2$/u);
+  await expect.element(page.getByText(/^Page 1 may be damaged/u)).toBeVisible();
+
+  expect(document.activeElement).toBe(button);
+  expect(blurs).toEqual([]);
+  expect(stopWatching()).toBe(0);
+});

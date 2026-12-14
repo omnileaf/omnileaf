@@ -1823,6 +1823,9 @@
               onNextPage={() => {
                 act("next");
               }}
+              onFocusLeft={() => {
+                heading?.focus({ preventScroll: true });
+              }}
               onSettled={() => {
                 isSettling = false;
                 if (slide === 0) {

@@ -1138,6 +1138,125 @@ test("shows a page that never decodes as one that couldn't be shown, covering it
   expect(bare).toEqual([]);
 });
 
+function pageFailingFirst(failures: number): (index: number) => boolean {
+  let asks = 0;
+  return (index) => {
+    if (index + 1 !== 15) {
+      return false;
+    }
+    asks += 1;
+    return asks <= failures;
+  };
+}
+
+async function watchFocusOnTheBody(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.omnileafFocusOnBodyFrames = 0;
+    const watch = (): void => {
+      if (document.activeElement === document.body) {
+        window.omnileafFocusOnBodyFrames =
+          (window.omnileafFocusOnBodyFrames ?? 0) + 1;
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+}
+
+async function pressOnFailedPage(page: Page, name: string): Promise<Locator> {
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+  const button = page
+    .getByRole("main")
+    .locator("section")
+    .getByRole("button", { name });
+  await button.focus();
+  await watchFocusOnTheBody(page);
+  await page.keyboard.press("Enter");
+  return button;
+}
+
+async function tryAgainFromTheKeyboard(page: Page): Promise<Locator> {
+  return pressOnFailedPage(page, "Try again");
+}
+
+function framesWithFocusOnTheBody(page: Page): Promise<number> {
+  return page.evaluate(() => window.omnileafFocusOnBodyFrames ?? 0);
+}
+
+test(
+  "keeps focus on Try again from the keyboard while it asks again, and says so",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageArrives: neverFrom(15), pageFails: pageFailingFirst(2) },
+    );
+
+    const tryAgain = await tryAgainFromTheKeyboard(page);
+
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading page 15" }),
+    ).toBeVisible();
+    await expect(tryAgain).toBeFocused();
+    await expect(tryAgain).toHaveAttribute("aria-disabled", "true");
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "keeps focus on Try again from the keyboard when the page fails again",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageFails: pageFailingFirst(Number.POSITIVE_INFINITY) },
+    );
+
+    const tryAgain = await tryAgainFromTheKeyboard(page);
+    await framesPassed(page);
+
+    await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+    await expect(tryAgain).toBeFocused();
+    await expect(tryAgain).not.toHaveAttribute("aria-disabled");
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "moves focus to the reader's heading from the keyboard once the page asked for again arrives",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(page, {}, { pageFails: pageFailingFirst(2) });
+
+    await tryAgainFromTheKeyboard(page);
+    await expectDecoded(page, 15);
+
+    await expect(page.locator("main h1")).toBeFocused();
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "moves focus to the reader's heading from the keyboard once Next page turns on",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageFails: pageFailingFirst(Number.POSITIVE_INFINITY) },
+    );
+
+    await pressOnFailedPage(page, "Next page");
+    await expectOnPage(page, 16);
+
+    await expect(page.locator("main h1")).toBeFocused();
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
 test.describe("two pages at a time", () => {
   test("says which page of the pair couldn't be shown and asks for that page again", async ({
     page,
@@ -2320,6 +2439,7 @@ const THEMES_ON = { black: "dark", grey: "dark", white: "light" } as const;
 
 declare global {
   interface Window {
+    omnileafFocusOnBodyFrames?: number;
     omnileafGroundBatches?: string[][];
   }
 }

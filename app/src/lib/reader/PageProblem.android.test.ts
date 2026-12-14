@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { variantClasses } from "#lib/components/ui/button/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -39,11 +40,13 @@ async function showProblem(
   await page.viewport(size.width, size.height);
   return render(PageProblem, {
     failedPage,
+    retryingPage: undefined,
     slowPage,
     surface: "black",
     bookTitle: "Volume 3",
     onTryAgain: () => undefined,
     onNextPage: () => undefined,
+    onFocusLeft: () => undefined,
   });
 }
 
@@ -224,11 +227,13 @@ async function showOnThePage(
     target: reader,
     props: {
       failedPage: state.failedPage,
+      retryingPage: undefined,
       slowPage: state.slowPage,
       surface: background,
       bookTitle: "Volume 3",
       onTryAgain: () => undefined,
       onNextPage: () => undefined,
+      onFocusLeft: () => undefined,
     },
   });
 }
@@ -408,3 +413,121 @@ for (const [name, platform, size] of [
     ).toBeNull();
   });
 }
+
+async function showRetry(
+  onFocusLeft: () => void,
+  platform: Platform = "android",
+  size = PHONE,
+) {
+  document.body.replaceChildren();
+  followCorePlatform(platform);
+  document.documentElement.dataset.theme = "dark";
+  await page.viewport(size.width, size.height);
+  return render(PageProblem, {
+    failedPage: FAILED_PAGE,
+    retryingPage: undefined,
+    slowPage: undefined,
+    surface: "black",
+    bookTitle: "Volume 3",
+    onTryAgain: () => undefined,
+    onNextPage: () => undefined,
+    onFocusLeft,
+  });
+}
+
+test("says the page is loading again and keeps Try again, busy, while it asks", async () => {
+  const screen = await showRetry(() => undefined);
+  const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+
+  await screen.rerender({ failedPage: undefined, retryingPage: FAILED_PAGE });
+
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("Loading page 15");
+  expect(screen.getByRole("button", { name: "Try again" }).element()).toBe(
+    tryAgain,
+  );
+  expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
+});
+
+test("hands focus on once the page it asked for again arrives", async () => {
+  let handedOn = 0;
+  const screen = await showRetry(() => {
+    handedOn += 1;
+  });
+  const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+  if (tryAgain instanceof HTMLElement) {
+    tryAgain.focus();
+  }
+  await screen.rerender({ failedPage: undefined, retryingPage: FAILED_PAGE });
+
+  await screen.rerender({ retryingPage: undefined });
+
+  expect(handedOn).toBe(1);
+});
+
+test("leaves focus alone when its actions go while focus is elsewhere", async () => {
+  let handedOn = 0;
+  const screen = await showRetry(() => {
+    handedOn += 1;
+  });
+
+  await screen.rerender({ failedPage: undefined });
+
+  expect(handedOn).toBe(0);
+});
+
+function settled(element: Element): CSSStyleDeclaration {
+  for (const animation of element.getAnimations()) {
+    animation.finish();
+  }
+  return getComputedStyle(element);
+}
+
+function disabledOutlineButton(): readonly string[] {
+  const button = document.createElement("button");
+  button.disabled = true;
+  button.className = variantClasses("outline", "regular", false, "android");
+  document.body.append(button);
+  const style = getComputedStyle(button);
+  const drawn = [style.color, style.boxShadow];
+  button.remove();
+  return drawn;
+}
+
+test("draws Try again in the outlined button's disabled look while it asks again, and keeps it focusable", async () => {
+  const screen = await showRetry(() => undefined);
+  const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+
+  await screen.rerender({ failedPage: undefined, retryingPage: FAILED_PAGE });
+  if (tryAgain instanceof HTMLElement) {
+    tryAgain.focus();
+  }
+  const style = settled(tryAgain);
+
+  expect([style.color, style.boxShadow]).toEqual(disabledOutlineButton());
+  expect(document.activeElement).toBe(tryAgain);
+});
+
+test("draws Try again in the disabled label colour on a Mac window while it asks again", async () => {
+  const screen = await showRetry(() => undefined, "macos", TABLET);
+  const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+
+  await screen.rerender({ failedPage: undefined, retryingPage: FAILED_PAGE });
+
+  expect(settled(tryAgain).color).toBe(
+    colourOfClass("text-native-on-button-disabled"),
+  );
+});
+
+test("draws Try again as before once the page fails again", async () => {
+  const screen = await showRetry(() => undefined);
+  const tryAgain = screen.getByRole("button", { name: "Try again" }).element();
+  const before = settled(tryAgain).color;
+
+  await screen.rerender({ failedPage: undefined, retryingPage: FAILED_PAGE });
+  await screen.rerender({ failedPage: FAILED_PAGE, retryingPage: undefined });
+
+  expect(settled(tryAgain).color).toBe(before);
+  expect(tryAgain.hasAttribute("aria-disabled")).toBe(false);
+});
