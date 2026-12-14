@@ -21,6 +21,7 @@ const OLD_COMICS: MissingFolder = {
 function handlers(): MissingFolderActions {
   return {
     showAnyway: vi.fn(),
+    hide: vi.fn(),
     find: vi.fn(),
     unlink: vi.fn(),
     signIn: vi.fn(),
@@ -35,17 +36,15 @@ function cardOn(
   missing: MissingFolder = OLD_COMICS,
 ) {
   const asked = handlers();
-  const onHide = vi.fn();
   const card = missingFolderCardOf({
     missing,
     shown: missing,
     isStillFailing: false,
     handlers: asked,
-    onHide,
     platform,
     isAndroidPhone,
   });
-  return { card, asked, onHide };
+  return { card, asked };
 }
 
 function pressEach(card: ReturnType<typeof cardOn>["card"]): void {
@@ -110,7 +109,7 @@ test.each([
 
 test("offers Find the folder and Hide them again once its series are shown anyway", () => {
   const shownAnyway = { ...OLD_COMICS, isShownAnyway: true };
-  const { card, asked, onHide } = cardOn("linux", false, shownAnyway);
+  const { card, asked } = cardOn("linux", false, shownAnyway);
 
   pressEach(card);
 
@@ -123,7 +122,7 @@ test("offers Find the folder and Hide them again once its series are shown anywa
     "1 series from it is shown, but can’t be opened until it’s back. Your reading progress is safe.",
   );
   expect(asked.find).toHaveBeenCalledWith(shownAnyway, undefined);
-  expect(onHide).toHaveBeenCalledWith(shownAnyway);
+  expect(asked.hide).toHaveBeenCalledWith(shownAnyway);
 });
 
 test("keeps Show them anyway and Find the folder on iPhone and iPad, with no Show", () => {

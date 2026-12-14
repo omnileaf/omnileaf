@@ -45,6 +45,7 @@ async function toastOnWindows(missing: MissingFolder = MISSING, width = 1280) {
       },
       handlers: {
         showAnyway: () => undefined,
+        hide: () => undefined,
         find: () => undefined,
         unlink: () => undefined,
         signIn: () => undefined,

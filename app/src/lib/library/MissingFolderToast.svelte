@@ -7,12 +7,12 @@
   import { toastLook } from "#lib/notices/toast-look.ts";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
-  import { showFolderLabel, showsLibraryFolders } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { missingFolderCardOf } from "./missing-folder-card.ts";
   import type { MissingFolderActions } from "./missing-folder-notices.ts";
   import { remedyOf, wordingOf } from "./missing-folder-wording.ts";
 
@@ -48,7 +48,21 @@
   const shown = $derived(
     screenshotMode.isOn ? standInMissingFolder(missing) : missing,
   );
-  const wording = $derived(wordingOf(shown, isStillFailing, android.isOn));
+  const looksEmpty = $derived(
+    remedy === "showFolder"
+      ? missingFolderCardOf({
+          missing,
+          shown,
+          isStillFailing,
+          handlers,
+          platform,
+          isAndroidPhone: android.isOn,
+        })
+      : undefined,
+  );
+  const wording = $derived(
+    looksEmpty ?? wordingOf(shown, isStillFailing, android.isOn),
+  );
 </script>
 
 <ToastCard
@@ -91,50 +105,17 @@
       >
         {isStillFailing ? m.missing_sign_in_again() : m.missing_sign_in()}
       </Button>
-    {:else if remedy === "showFolder"}
-      {#if platform !== "android"}
+    {:else if looksEmpty !== undefined}
+      {#each looksEmpty.actions as action, index (index)}
         <Button
           type="button"
-          {...mainAction}
-          onclick={() => {
-            handlers.showAnyway(missing);
-          }}
+          {...index === 0 ? mainAction : otherAction}
+          aria-label={action.name}
+          onclick={action.run}
         >
-          {m.missing_show_anyway()}
+          {action.label}
         </Button>
-      {/if}
-      {#snippet showFolder(look: typeof mainAction | typeof otherAction)}
-        {#if showsLibraryFolders(platform)}
-          <Button
-            type="button"
-            {...look}
-            aria-label={m.library_show_folder_label({
-              action: showFolderLabel(platform),
-              name: shown.folder.name,
-            })}
-            onclick={() => {
-              handlers.showFolder(missing);
-            }}
-          >
-            {showFolderLabel(platform)}
-          </Button>
-        {/if}
-      {/snippet}
-      {#if platform === "android"}
-        {@render showFolder(mainAction)}
-      {/if}
-      <Button
-        type="button"
-        {...otherAction}
-        onclick={() => {
-          handlers.find(missing);
-        }}
-      >
-        {m.missing_find_folder()}
-      </Button>
-      {#if platform !== "android"}
-        {@render showFolder(otherAction)}
-      {/if}
+      {/each}
     {:else if remedy === "tryAgain"}
       <Button
         type="button"

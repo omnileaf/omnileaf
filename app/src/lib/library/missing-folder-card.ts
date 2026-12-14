@@ -29,7 +29,6 @@ interface CardAsk {
   readonly shown: MissingFolder;
   readonly isStillFailing: boolean;
   readonly handlers: MissingFolderActions;
-  readonly onHide: (missing: MissingFolder) => void;
   readonly platform: Platform;
   readonly isAndroidPhone: boolean;
 }
@@ -39,7 +38,6 @@ export function missingFolderCardOf({
   shown,
   isStillFailing,
   handlers,
-  onHide,
   platform,
   isAndroidPhone,
 }: CardAsk): MissingFolderCardContent {
@@ -54,7 +52,7 @@ export function missingFolderCardOf({
   const hide = {
     label: m.missing_hide_again(),
     run: () => {
-      onHide(missing);
+      handlers.hide(missing);
     },
   };
   switch (remedy) {
@@ -64,7 +62,6 @@ export function missingFolderCardOf({
         shown,
         wording,
         handlers,
-        onHide,
         platform,
       });
     case "chooseAgain":
@@ -142,7 +139,6 @@ interface LooksEmptyAsk {
   readonly shown: MissingFolder;
   readonly wording: MissingFolderWording;
   readonly handlers: MissingFolderActions;
-  readonly onHide: (missing: MissingFolder) => void;
   readonly platform: Platform;
 }
 
@@ -151,7 +147,6 @@ function looksEmptyCard({
   shown,
   wording,
   handlers,
-  onHide,
   platform,
 }: LooksEmptyAsk): MissingFolderCardContent {
   const label = showFolderLabel(platform);
@@ -191,7 +186,7 @@ function looksEmptyCard({
         {
           label: m.missing_hide_again(),
           run: () => {
-            onHide(missing);
+            handlers.hide(missing);
           },
         },
         ...showFolder,

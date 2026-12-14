@@ -27,13 +27,11 @@
     missing,
     isStillFailing,
     handlers,
-    onHide,
     onDismiss,
   }: {
     missing: MissingFolder;
     isStillFailing: boolean;
     handlers: MissingFolderActions;
-    onHide: (missing: MissingFolder) => void;
     onDismiss: (missing: MissingFolder) => void;
   } = $props();
 
@@ -45,20 +43,13 @@
 </script>
 
 {#if currentPlatform() === "ios"}
-  <NativeMissingFolderCard
-    {missing}
-    {isStillFailing}
-    {handlers}
-    {onHide}
-    {onDismiss}
-  />
+  <NativeMissingFolderCard {missing} {isStillFailing} {handlers} {onDismiss} />
 {:else}
   {@const content = missingFolderCardOf({
     missing,
     shown,
     isStillFailing,
     handlers,
-    onHide,
     platform: currentPlatform(),
     isAndroidPhone: android.isOn,
   })}

@@ -378,6 +378,20 @@
         })
         .then(loadMissingFolders);
     },
+    hide: ({ folder }) => {
+      void commands
+        .showMissingLibraryFolder(folder.id, false)
+        .then((hidden) => {
+          noticeIfFailed(
+            notices,
+            hidden,
+            m.missing_hide_failed({
+              name: shownFolderName(folder, screenshotMode.isOn),
+            }),
+          );
+        })
+        .then(loadMissingFolders);
+    },
     find: (missing, opener) => {
       folderFinder.find(missing);
       sharePickerOpener =
@@ -1882,20 +1896,6 @@
             missing={card}
             isStillFailing={stillFailing.includes(card.folder.id)}
             handlers={folderHandlers}
-            onHide={({ folder }: MissingFolder) => {
-              void commands
-                .showMissingLibraryFolder(folder.id, false)
-                .then((hidden) => {
-                  noticeIfFailed(
-                    notices,
-                    hidden,
-                    m.missing_hide_failed({
-                      name: shownFolderName(folder, screenshotMode.isOn),
-                    }),
-                  );
-                })
-                .then(loadMissingFolders);
-            }}
             onDismiss={({ folder }: MissingFolder) => {
               if (focusedFolderNoticeId() === folder.id) {
                 focusPageHeading({ preventScroll: true });

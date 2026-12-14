@@ -83,6 +83,24 @@ async function recoverWithFocusInCard(page: Page): Promise<void> {
   ).toBeFocused();
 }
 
+async function showAndHideSeries(page: Page): Promise<void> {
+  await openLibrary(page);
+  const show = page.getByRole("button", { name: "Show them anyway" });
+  const hide = page.getByRole("button", { name: "Hide them again" });
+  const count = page.locator("main [data-slot=series-count]");
+  await show.click();
+  await expect(count).not.toContainText("hidden");
+  await expect(hide).toBeVisible();
+
+  await hide.click();
+  await expect(count).toContainText("1 hidden");
+  await expect(show).toBeVisible();
+
+  await show.click();
+  await expect(count).not.toContainText("hidden");
+  await expect(hide).toBeVisible();
+}
+
 test.describe(
   "a folder that looks empty, in the Library",
   { tag: "@native" },
@@ -134,7 +152,7 @@ test.describe(
       await expect.poll(() => state.found).toEqual([OLD_COMICS.folder.id]);
     });
 
-    test("shows its series anyway from its card where the look offers it", async ({
+    test("shows, hides and shows its series again from its card where offered", async ({
       page,
       platform,
     }) => {
@@ -142,11 +160,16 @@ test.describe(
         platform === "android",
         "Android offers Find the folder instead",
       );
-      await openLibrary(page);
+      await showAndHideSeries(page);
+    });
 
-      await page.getByRole("button", { name: "Show them anyway" }).click();
-
-      await expect.poll(() => state.isShownAnyway).toBe(true);
+    test("shows, hides and shows its series again from the iPad notice", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "ios", "iPad look");
+      await page.setViewportSize({ width: 820, height: 1180 });
+      await showAndHideSeries(page);
     });
 
     test("opens the folder in the file manager from its card", async ({
@@ -190,6 +213,12 @@ test.describe(
         page,
       }) => {
         await recoverWithFocusInCard(page);
+      });
+
+      test("shows, hides and shows its series again from the info bar", async ({
+        page,
+      }) => {
+        await showAndHideSeries(page);
       });
     });
 

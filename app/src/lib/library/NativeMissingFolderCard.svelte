@@ -18,13 +18,11 @@
     missing,
     isStillFailing,
     handlers,
-    onHide,
     onDismiss,
   }: {
     missing: MissingFolder;
     isStillFailing: boolean;
     handlers: MissingFolderActions;
-    onHide: (missing: MissingFolder) => void;
     onDismiss: (missing: MissingFolder) => void;
   } = $props();
 
@@ -40,7 +38,6 @@
       shown,
       isStillFailing,
       handlers,
-      onHide,
       platform: currentPlatform(),
       isAndroidPhone: false,
     }),
