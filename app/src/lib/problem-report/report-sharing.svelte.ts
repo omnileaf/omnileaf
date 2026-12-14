@@ -13,6 +13,7 @@ export type ShareBackend = Pick<
   | "copyProblemReport"
   | "openProblemReportIssue"
   | "saveProblemReport"
+  | "saveProblemReportWithScreenshot"
 >;
 
 export type ShareWay = "send" | "github" | "copy" | "save";
@@ -66,11 +67,13 @@ const WAYS = {
     })),
   copy: async (backend) =>
     sharedAs(await backend.copyProblemReport(), () => ({ way: "copy" })),
-  save: async (backend, { today, screenshotId }) =>
-    sharedAs(await backend.saveProblemReport(today, screenshotId), (saved) => ({
-      way: "save",
-      saved,
-    })),
+  save: async (backend, { today, screenshotId }) => {
+    const saved =
+      screenshotId === null
+        ? await backend.saveProblemReport(today)
+        : await backend.saveProblemReportWithScreenshot(today, screenshotId);
+    return sharedAs(saved, (report) => ({ way: "save", saved: report }));
+  },
 } satisfies Record<
   ShareWay,
   (backend: ShareBackend, request: ShareRequest) => Promise<Outcome>

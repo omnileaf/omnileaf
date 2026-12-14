@@ -3596,6 +3596,12 @@ export function sampleBackend(
       });
     },
     discardProblemReportScreenshot: () => null,
+    saveProblemReportWithScreenshot: () => {
+      throw new CommandFailure({
+        code: "reportNotSaved",
+        message: "no saved screenshot is available",
+      });
+    },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"

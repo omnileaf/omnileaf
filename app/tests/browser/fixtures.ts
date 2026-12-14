@@ -350,6 +350,12 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   discardProblemReportScreenshot: () => null,
+  saveProblemReportWithScreenshot: () => {
+    throw new CommandFailure({
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    });
+  },
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",

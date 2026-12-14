@@ -1,0 +1,135 @@
+<script lang="ts">
+  import { Camera } from "@lucide/svelte";
+  import { Dialog } from "bits-ui";
+
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import {
+    DialogContent,
+    DialogTitle,
+  } from "#lib/components/ui/dialog/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { Switch } from "#lib/components/ui/switch/index.ts";
+  import { m } from "#lib/paraglide/messages.js";
+
+  import IncludedRow from "./IncludedRow.svelte";
+  import type { ReportScreenshot } from "./report-screenshot.svelte.ts";
+
+  let { screenshot }: { screenshot: ReportScreenshot } = $props();
+
+  let isPreviewShown = $state(false);
+  const preview = $derived(
+    screenshot.checking ?? (isPreviewShown ? screenshot.accepted : undefined),
+  );
+  const hasScreenshot = $derived(screenshot.accepted !== undefined);
+  const hint = $derived(
+    screenshot.failed
+      ? m.report_screenshot_failed()
+      : hasScreenshot
+        ? m.report_screenshot_taken()
+        : m.report_screenshot_local(),
+  );
+
+  function close(): void {
+    isPreviewShown = false;
+    screenshot.cancelCheck();
+  }
+</script>
+
+<IncludedRow
+  icon={Camera}
+  iconName="camera"
+  label={m.report_screenshot()}
+  {hint}
+  leading={hasScreenshot ? thumbnail : undefined}
+>
+  {#snippet action()}
+    {#if hasScreenshot}
+      <Button
+        variant="plain"
+        iconOnly
+        label={m.report_screenshot_retake()}
+        onclick={() => void screenshot.take()}
+      >
+        <Icon name="camera" />
+      </Button>
+      <Switch
+        class="native-target flex shrink-0 items-center justify-center min-block-native-target min-inline-native-target"
+        bind:checked={screenshot.included}
+        aria-label={m.report_screenshot_include()}
+      />
+    {:else}
+      <Button variant="plain" onclick={() => void screenshot.take()}>
+        {m.report_screenshot_add()}
+      </Button>
+    {/if}
+  {/snippet}
+</IncludedRow>
+
+{#snippet thumbnail()}
+  {#if screenshot.accepted !== undefined}
+    <button
+      type="button"
+      class="relative flex shrink-0 items-center justify-center rounded-control block-native-icon inline-native-icon focus-visible:focus-ring"
+      aria-label={m.report_screenshot_preview()}
+      onclick={() => {
+        isPreviewShown = true;
+      }}
+    >
+      <span aria-hidden="true" class="absolute -inset-md"></span>
+      <img
+        src={screenshot.accepted.source}
+        alt=""
+        class="rounded-control object-cover object-top block-full inline-full"
+      />
+    </button>
+  {/if}
+{/snippet}
+
+<Dialog.Root
+  open={preview !== undefined}
+  onOpenChange={(open) => {
+    if (!open) {
+      close();
+    }
+  }}
+>
+  <DialogContent
+    class="inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+  >
+    <DialogTitle>{m.report_screenshot_check()}</DialogTitle>
+    <Dialog.Description class="text-detail text-muted">
+      {m.report_screenshot_local()}
+    </Dialog.Description>
+    {#if preview !== undefined}
+      {@const image = preview}
+      {#key image.id}
+        <img
+          src={image.source}
+          alt={m.report_screenshot_taken()}
+          class="object-contain inline-full min-block-none"
+          {@attach (element: HTMLImageElement) => {
+            void screenshot.decodePreview(image.id, element);
+          }}
+        />
+      {/key}
+    {/if}
+    <div class="flex flex-wrap justify-end gap-sm">
+      {#if screenshot.checking !== undefined}
+        <Button variant="plain" onclick={close}>
+          {m.report_screenshot_cancel()}
+        </Button>
+        <Button
+          disabled={!screenshot.canAccept}
+          onclick={() => {
+            isPreviewShown = false;
+            screenshot.accept();
+          }}
+        >
+          {m.report_screenshot_use()}
+        </Button>
+      {:else}
+        <Button onclick={close}>{m.report_screenshot_done()}</Button>
+      {/if}
+    </div>
+  </DialogContent>
+</Dialog.Root>

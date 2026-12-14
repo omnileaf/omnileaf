@@ -16,6 +16,7 @@ const BACKEND: ShareBackend = {
   copyProblemReport: unused,
   openProblemReportIssue: unused,
   saveProblemReport: unused,
+  saveProblemReportWithScreenshot: unused,
 };
 
 afterEach(() => {

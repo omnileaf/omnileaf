@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import { Info, ScrollText } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -9,7 +11,13 @@
   import IncludedRow from "./IncludedRow.svelte";
   import { CurrentReportRowsLook, REPORT_LISTS } from "./report-rows-look.ts";
 
-  let { report }: { report: ProblemReportPreview } = $props();
+  let {
+    report,
+    screenshot,
+  }: {
+    report: ProblemReportPreview;
+    screenshot?: Snippet;
+  } = $props();
 
   const logId = $props.id();
   const rowsLook = new CurrentReportRowsLook();
@@ -31,7 +39,11 @@
   );
 </script>
 
-<section data-settings-group aria-label={m.report_included()}>
+<section
+  data-report-capture-safe
+  data-settings-group
+  aria-label={m.report_included()}
+>
   <ul class={REPORT_LISTS[rowsLook.current]}>
     <IncludedRow
       icon={Info}
@@ -82,5 +94,6 @@
           )}</pre>
       {/if}
     </IncludedRow>
+    {@render screenshot?.()}
   </ul>
 </section>

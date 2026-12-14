@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import {
     ItemContent,
     ItemDescription,
@@ -21,6 +23,7 @@
     hint,
     hintKind = "prose",
     look,
+    leading,
   }: {
     icon: Glyph;
     iconName: IconName;
@@ -28,13 +31,16 @@
     hint?: string | undefined;
     hintKind?: HintKind | undefined;
     look: AboutLook;
+    leading?: Snippet | undefined;
   } = $props();
 
   const phone = new AndroidPhone();
   const isAddress = $derived(hintKind === "address");
 </script>
 
-{#if look === "android"}
+{#if leading !== undefined}
+  {@render leading()}
+{:else if look === "android"}
   <MaterialIcon
     name={iconName}
     class={["shrink-0", phone.isOn && "text-muted"]}

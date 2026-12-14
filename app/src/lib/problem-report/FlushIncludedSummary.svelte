@@ -4,10 +4,11 @@
 
   import type { IncludedSummaryProps } from "./report-row-props.ts";
 
-  let { icon, iconName, label, hint, action }: IncludedSummaryProps = $props();
+  let { icon, iconName, label, hint, action, leading }: IncludedSummaryProps =
+    $props();
 </script>
 
 <Item look="row-static">
-  <RowText {icon} {iconName} {label} {hint} look="android" />
+  <RowText {icon} {iconName} {label} {hint} {leading} look="android" />
   {@render action?.()}
 </Item>

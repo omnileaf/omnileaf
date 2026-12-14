@@ -60,7 +60,10 @@
     phone.isOn ? "mbs-sm" : "mbs-lg",
   ]}
 >
-  <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
+  <div
+    data-report-capture-safe
+    class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}
+  >
     {#if phone.isOn}
       <OutlinedField
         label={m.report_reply_email()}
@@ -93,7 +96,10 @@
       </p>
     {/if}
   </div>
-  <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
+  <div
+    data-report-capture-safe
+    class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}
+  >
     <Button
       type="button"
       {...look.send}

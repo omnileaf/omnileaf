@@ -43,6 +43,40 @@ describeOnEmulator("a saved problem report", (appSession) => {
     return FOCUSED_WINDOW.exec(windows)?.[0] ?? "";
   }
 
+  test("saves an accepted screenshot in Downloads and saves text when omitted", async () => {
+    await openSettingsPage(appSession(), "About");
+    await clickWhenShown(appSession(), settingsRow("Report a problem"));
+    await shownPage(appSession(), "Report a problem");
+
+    await clickWhenShown(
+      appSession(),
+      xpath("//*[normalize-space()='Add a screenshot']"),
+    );
+    await clickWhenShown(
+      appSession(),
+      xpath("//*[normalize-space()='Use screenshot']"),
+    );
+    await clickWhenShown(appSession(), SAVE_AS_A_FILE);
+    await appSession().waitFor(
+      xpath(
+        "//*[starts-with(normalize-space(), 'In Downloads:') and contains(normalize-space(), '.zip')]",
+      ),
+      ELEMENT_TIMEOUT_MS,
+    );
+
+    await clickWhenShown(
+      appSession(),
+      xpath("//main//*[@role='switch'][@aria-label='Include the screenshot']"),
+    );
+    await clickWhenShown(appSession(), SAVE_AS_A_FILE);
+    await appSession().waitFor(
+      xpath(
+        "//*[starts-with(normalize-space(), 'In Downloads:') and contains(normalize-space(), '.txt')]",
+      ),
+      ELEMENT_TIMEOUT_MS,
+    );
+  });
+
   test("shows the Downloads folder it was saved to", async () => {
     const downloads = await downloadsViewPackage();
     await openSettingsPage(appSession(), "About");

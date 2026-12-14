@@ -32,6 +32,7 @@ function sharingWith(sending: Sending = { status: "ok", data: SENT }) {
     copyProblemReport: unused,
     openProblemReportIssue: unused,
     saveProblemReport: unused,
+    saveProblemReportWithScreenshot: unused,
   };
   const sharing = new ReportSharing(
     backend,

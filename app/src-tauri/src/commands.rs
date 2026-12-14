@@ -254,6 +254,7 @@ macro_rules! app_commands {
             capture_problem_report_screenshot,
             discard_problem_report_screenshot,
             save_problem_report,
+            save_problem_report_with_screenshot,
             show_saved_problem_report,
             offer_saved_crash_report,
             offer_interface_error_report,
@@ -1982,7 +1983,10 @@ async fn copy_problem_report_code(app: AppHandle, code: ReportCode) -> Result<()
 async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result<String, IpcError> {
     #[cfg(target_os = "android")]
     {
-        if !app.state::<Library>().screenshot_mode() {
+        if !app
+            .try_state::<Library>()
+            .is_some_and(|library| library.screenshot_mode())
+        {
             return Err(problem_reporting::screenshot_unavailable());
         }
         let report = problem_reporting::shown_or_gathered(&app).await?;
@@ -2016,6 +2020,23 @@ async fn discard_problem_report_screenshot(app: AppHandle, id: String) -> Result
 #[tauri::command]
 #[specta::specta]
 async fn save_problem_report(
+    app: AppHandle,
+    today: LocalDay,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, today, None).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn save_problem_report_with_screenshot(
+    app: AppHandle,
+    today: LocalDay,
+    screenshot_id: String,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, today, Some(screenshot_id)).await
+}
+
+async fn save_report_to_file(
     app: AppHandle,
     today: LocalDay,
     screenshot_id: Option<String>,

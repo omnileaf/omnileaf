@@ -36,6 +36,7 @@ export class ScreenshotMode {
   #settings: ScreenshotModeSettings = $state.raw(DEFAULT_SCREENSHOT_MODE);
   #reportHolds = $state(0);
   #cancelTurningOff: (() => void) | undefined;
+  #engineIsMasked = false;
   #engineReady: Promise<void> = Promise.resolve();
 
   constructor(
@@ -96,6 +97,11 @@ export class ScreenshotMode {
     };
   }
 
+  async reportMaskIsReady(): Promise<boolean> {
+    await this.#engineReady;
+    return this.#reportHolds > 0 && this.#engineIsMasked;
+  }
+
   choose(choice: OptionChoice): void {
     this.#apply(chooseOption(this.#settings, choice, this.clock.now()));
   }
@@ -123,7 +129,9 @@ export class ScreenshotMode {
   async #tellEngine(isOn: boolean): Promise<void> {
     try {
       await this.engine.setOn(isOn);
+      this.#engineIsMasked = isOn;
     } catch (error) {
+      this.#engineIsMasked = false;
       this.engine.reportFailure(error);
       if (isOn && this.activity.kind !== "off") {
         this.#apply(turnOff(this.#settings));
