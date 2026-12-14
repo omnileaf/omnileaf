@@ -389,6 +389,71 @@ test.describe(
     test.describe("on an Android tablet", () => {
       test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 900 } });
 
+      test.describe("while a library refresh changes a series' connection", () => {
+        let isConnected = false;
+        let refreshAsked = false;
+        let refresh = Promise.withResolvers<undefined>();
+        test.beforeEach(() => {
+          refreshAsked = false;
+          refresh = Promise.withResolvers<undefined>();
+        });
+        test.use({
+          backend: {
+            ...backend,
+            librarySearch: async () => {
+              const connected = isConnected;
+              if (refreshAsked) {
+                await refresh.promise;
+              }
+              return {
+                series: CATALOG.map((one) =>
+                  one.id === AWAY_SERIES?.id
+                    ? { ...one, isConnected: connected }
+                    : one,
+                ),
+                next: null,
+              };
+            },
+          },
+        });
+
+        for (const startedConnected of [false, true]) {
+          test(`preserves keyboard focus when an active ${startedConnected ? "result link" : "folder action"} disappears during refresh`, async ({
+            page,
+          }) => {
+            isConnected = startedConnected;
+            await search(page);
+            const field = searchField(page);
+            const find = seriesFind(page);
+            const link = awaySeries(page).getByRole("link");
+            const focused = startedConnected ? link : find;
+            await expect(focused).toBeVisible();
+            await expect(field).toBeFocused();
+
+            isConnected = !startedConnected;
+            refreshAsked = true;
+            await emitFakeEvent(page, "library-changed");
+            await expect
+              .poll(async () => (await commandsAsked(page)).unanswered)
+              .toBe(1);
+            await field.press("ArrowDown");
+            await page.keyboard.press("ArrowDown");
+            if (!startedConnected) {
+              await page.keyboard.press("Tab");
+            }
+            await expect(focused).toBeFocused();
+            refresh.resolve(undefined);
+
+            await expect(startedConnected ? find : link).toBeVisible();
+            await expect(field).toBeFocused();
+            await page.keyboard.press("ArrowDown");
+            await expect(
+              seriesResults(page).first().getByRole("link"),
+            ).toBeFocused();
+          });
+        }
+      });
+
       test.describe("with a newer search pending", () => {
         const nextWord = "lantern";
         const nextCatalog = sampleSeries(1, 5);
@@ -787,6 +852,79 @@ test.describe(
         );
         expect(find.y + find.height / 2).toBe(row.y + row.height / 2);
       });
+    });
+
+    test.describe("while chapter search and refresh overlap", () => {
+      const word = "lantern";
+      const nextTitle = "Lantern stories";
+      const nextBook = "0190a3e4-0000-8000-8000-000000000103";
+      const nextHits = CHAPTER_HITS.slice(1).map((hit) => ({
+        ...hit,
+        book: nextBook,
+        seriesTitle: nextTitle,
+        title: "The Lantern Room",
+      }));
+      let reads = 0;
+      let first = Promise.withResolvers<undefined>();
+      let refresh = Promise.withResolvers<undefined>();
+      test.beforeEach(() => {
+        reads = 0;
+        first = Promise.withResolvers<undefined>();
+        refresh = Promise.withResolvers<undefined>();
+      });
+      test.use({
+        backend: {
+          ...backend,
+          librarySearchChapters: async (query) => {
+            if (query.text !== word) {
+              return {
+                hits: CHAPTER_HITS,
+                next: null,
+                count: CHAPTER_HITS.length,
+              };
+            }
+            reads += 1;
+            await (reads === 1 ? first.promise : refresh.promise);
+            return { hits: nextHits, next: null, count: nextHits.length };
+          },
+        },
+      });
+
+      for (const refreshFirst of [true, false]) {
+        test(`enables only the current chapter action when the ${refreshFirst ? "refresh" : "original request"} answers first`, async ({
+          page,
+        }) => {
+          await search(page);
+          const oldFind = chapterFind(page);
+          await expect(oldFind).toBeVisible();
+          await searchField(page).fill(word);
+          await expect.poll(() => reads).toBe(1);
+          await emitFakeEvent(page, "library-changed");
+          await expect.poll(() => reads).toBe(2);
+
+          if (refreshFirst) {
+            refresh.resolve(undefined);
+          } else {
+            first.resolve(undefined);
+            await expect
+              .poll(async () => (await commandsAsked(page)).unanswered)
+              .toBe(1);
+            await oldFind.press("Enter");
+            expect(asked).toEqual([]);
+            refresh.resolve(undefined);
+          }
+          const find = page.getByRole("button", {
+            name: `Find the folder for ${nextTitle}`,
+            exact: true,
+          });
+          await expect(find).toBeVisible();
+          await find.press("Enter");
+          await expect
+            .poll(() => asked)
+            .toEqual([`book ${nextBook}`, `relocate ${FOLDER.folder.id}`]);
+          first.resolve(undefined);
+        });
+      }
     });
 
     for (const colorScheme of ["light", "dark"] as const) {

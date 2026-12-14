@@ -147,6 +147,7 @@
   const results = librarySeriesList((after) =>
     commands.librarySearch(after, listedSearch),
   );
+  let listedChapterSearch = query.search;
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
     readonly key: string;
@@ -156,10 +157,12 @@
     ChapterHit,
     NonNullable<ChapterHitPage["next"]>
   >(async (after) => {
-    const search = query.search;
-    const key = searchKey;
+    const key = chaptersAskedKey;
     const firstPage = after === null ? ++latestChapterFirstPage : null;
-    const page = await commands.librarySearchChapters(search, after);
+    const page = await commands.librarySearchChapters(
+      listedChapterSearch,
+      after,
+    );
     if (
       page.status === "ok" &&
       firstPage === latestChapterFirstPage &&
@@ -460,9 +463,7 @@
     hit: ChapterHit,
     opener?: HTMLButtonElement,
   ): void {
-    if (opener === undefined || chaptersAnsweredKey === searchKey) {
-      findFolder(commands.bookMissingFolder(hit.book), opener);
-    }
+    findFolder(commands.bookMissingFolder(hit.book), opener);
   }
 
   function focusField(): void {
@@ -574,7 +575,7 @@
     activeKey = undefined;
     void found.load();
     if (listsChapterTitles) {
-      void lookForChapters(key);
+      void readChapters(key);
     }
     await readSeries();
   }
@@ -583,11 +584,6 @@
     const key = searchKey;
     const read = ++latestSeriesRead;
     listedSearch = query.search;
-    const focused = document.activeElement;
-    const keepsFocus =
-      isAndroidTablet &&
-      focused instanceof HTMLButtonElement &&
-      document.getElementById(listId)?.contains(focused) === true;
     if (answeredKey === key) {
       await results.load();
     } else {
@@ -598,15 +594,29 @@
       return;
     }
     answeredKey = key;
-    await tick();
-    if (
-      keepsFocus &&
-      !focused.isConnected &&
-      document.activeElement === document.body
-    ) {
-      focusField();
-    }
   }
+
+  function keepSeriesResultFocus(): void {
+    const focused = document.activeElement;
+    if (
+      !isAndroidTablet ||
+      !(focused instanceof HTMLElement) ||
+      document.getElementById(listId)?.contains(focused) !== true
+    ) {
+      return;
+    }
+    void tick().then(() => {
+      if (!focused.isConnected && document.activeElement === document.body) {
+        focusField();
+      }
+    });
+  }
+
+  $effect.pre(() => {
+    if (results.list.kind !== "loading") {
+      untrack(keepSeriesResultFocus);
+    }
+  });
 
   function showAllChapters(): void {
     if (chapters.list.kind === "loaded") {
@@ -618,17 +628,26 @@
   }
 
   async function readAllChaptersAgain(): Promise<void> {
-    await chapters.start();
-    await chapters.loadAll();
+    if (await readChapters(searchKey)) {
+      await chapters.loadAll();
+    }
   }
 
-  async function lookForChapters(key: string): Promise<void> {
+  async function readChapters(key: string): Promise<boolean> {
     chaptersAskedKey = key;
+    listedChapterSearch = query.search;
     const look = ++latestChapterLook;
-    await chapters.start();
-    if (look === latestChapterLook) {
-      chaptersAnsweredKey = key;
+    if (chaptersAnsweredKey === key) {
+      await chapters.load();
+    } else {
+      chaptersAnsweredKey = undefined;
+      await chapters.start();
     }
+    if (look !== latestChapterLook || key !== searchKey) {
+      return false;
+    }
+    chaptersAnsweredKey = key;
+    return true;
   }
 
   /** Reads the whole address rather than its query, so arriving at the same one again still starts over. */
@@ -655,7 +674,7 @@
     if (listsChapterTitles) {
       untrack(() => {
         if (isLookingFor && chaptersAskedKey !== searchKey) {
-          void lookForChapters(searchKey);
+          void readChapters(searchKey);
         }
       });
     }
@@ -684,7 +703,7 @@
         void readSeries();
         void found.load();
         if (listsChapterTitles) {
-          void chapters.load();
+          void readChapters(searchKey);
         }
       }
     }, reportFailure),
@@ -722,6 +741,7 @@
     {count}
     {isComplete}
     {hasFailed}
+    isCurrent={chaptersAnsweredKey === searchKey}
     onShowAll={() => {
       showAllChapters();
     }}
