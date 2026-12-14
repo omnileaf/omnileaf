@@ -25,6 +25,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 import type { WireBook } from "./series-shelf.ts";
 
@@ -258,7 +259,7 @@ test.describe("undoing a mark with Jump to a book open", () => {
     marked = false;
     await servePages(page);
     await page.goto(`/read/${before.id}`);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
     await page.getByRole("menuitem", { name: "Mark read" }).click();
     const from = await openJumpList(page);
     await from.getByRole("link", { name: new RegExp(BOOK_TITLE, "u") }).click();

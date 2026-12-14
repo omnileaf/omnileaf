@@ -9,6 +9,7 @@ import {
   pinchTo,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -436,7 +437,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
   }) => {
     test.skip(platform !== "ios", "the edge swipe is the iPhone's");
     await openBookFromItsSeries(page);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.setViewportSize(SMALL_PHONE_SIDEWAYS);
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -528,7 +529,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     {
       panel: "More",
       open: (page: Page) =>
-        page.getByRole("button", { name: "More", exact: true }).click(),
+        page.getByRole("button", { name: READER_MORE }).click(),
     },
     {
       panel: "Light",

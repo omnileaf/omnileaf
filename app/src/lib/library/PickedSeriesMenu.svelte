@@ -21,10 +21,16 @@
     canLabel: boolean;
     showInFolderLabel: string;
   } = $props();
+  const headingId = $props.id();
 </script>
 
-<ContextMenuContent to="main" class="min-inline-book-menu">
+<ContextMenuContent
+  to="main"
+  aria-labelledby={headingId}
+  class="min-inline-book-menu"
+>
   <div
+    id={headingId}
     class="hidden px-sm pbs-xs pbe-2xs text-native-title-bar-title/native-title-bar-title font-native-title-bar-title text-muted macos:block"
   >
     {m.library_picked_menu_heading({ count })}

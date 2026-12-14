@@ -464,7 +464,7 @@ test.describe("Just read on Android Series", { tag: "@native" }, () => {
   }) => {
     shelf.readTo(READING, PAGES);
     await openBook(page, READING, PAGES);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: /^More for / }).click();
     await page
       .getByRole("dialog")
       .getByRole("menuitem", { name: "Mark read", exact: true })

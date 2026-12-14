@@ -36,6 +36,7 @@ import {
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
@@ -50,6 +51,7 @@ import {
   servePages,
 } from "./reader-book.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { SMALL_TARGETS_BY_DESIGN } from "./target-sizes.ts";
 
 type Shown = (page: Page, platform: Platform) => Locator | undefined;
 
@@ -57,7 +59,7 @@ export interface Screen {
   readonly name: string;
   readonly backend: (platform: Platform) => FakeBackend;
   readonly prepare?: (page: Page) => Promise<void>;
-  readonly open: (page: Page) => Promise<void>;
+  readonly open: (page: Page, platform: Platform) => Promise<void>;
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
 }
@@ -486,6 +488,76 @@ function readerScreen(
   };
 }
 
+function withMenuOpen(
+  name: string,
+  path: string,
+  opener: (page: Page, platform: Platform) => Locator | undefined,
+  onceOpen: (page: Page, platform: Platform) => Promise<void> = async () => {},
+): Screen {
+  return {
+    ...sampleScreen(name, path, []),
+    open: async (page, platform) => {
+      await page.goto(path);
+      const button = opener(page, platform);
+      if (button !== undefined) {
+        await button.click();
+        await onceOpen(page, platform);
+      }
+    },
+    shows: [
+      (page, platform) =>
+        opener(page, platform) === undefined
+          ? undefined
+          : page.getByRole("menu"),
+    ],
+  };
+}
+
+function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
+  return platform === "android" || platform === "ios"
+    ? page.getByRole("button", {
+        name: english.series_book_more.replace("{title}", sampleTitleOf(4)),
+        exact: true,
+      })
+    : undefined;
+}
+
+/** The iOS design draws menu rows 40px tall, under the 44px the target check asks for, so only those rows leave the target check. */
+async function allowIosMenuRows(page: Page, platform: Platform): Promise<void> {
+  if (platform === "ios") {
+    await page.getByRole("menu").evaluate((menu, marker) => {
+      menu.setAttribute(marker, "");
+    }, SMALL_TARGETS_BY_DESIGN);
+  }
+}
+
+function historyEntryMoreButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  const opensASheet =
+    platform !== "android" &&
+    (page.viewportSize()?.width ?? 0) < LARGE_MIN_WIDTH;
+  return opensASheet
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.history_more) })
+        .first();
+}
+
+function seriesSortButton(page: Page, platform: Platform): Locator | undefined {
+  const sortsInASheet =
+    platform === "android" &&
+    (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
+  return sortsInASheet
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.series_sort) })
+        .first();
+}
+
 function firstLaunchStep(
   name: string,
   step: number,
@@ -538,6 +610,22 @@ export const SCREENS: readonly Screen[] = [
         page.getByRole("dialog", { name: english.edit_details_add_person }),
     ],
   },
+  withMenuOpen(
+    "series with its More menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesMoreButton,
+    allowIosMenuRows,
+  ),
+  withMenuOpen(
+    "series with its sort menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesSortButton,
+  ),
+  withMenuOpen(
+    "history with an entry's menu open",
+    "/history",
+    historyEntryMoreButton,
+  ),
   sampleScreen(
     "creator",
     `/creator/${encodeURIComponent(SAMPLE_CREATOR)}?from=${SAMPLE_SERIES}`,
@@ -799,7 +887,7 @@ export async function visit(
   platform: Platform,
 ): Promise<void> {
   await screen.prepare?.(page);
-  await screen.open(page);
+  await screen.open(page, platform);
   for (const shown of screen.shows) {
     const locator = shown(page, platform);
     if (locator !== undefined) {

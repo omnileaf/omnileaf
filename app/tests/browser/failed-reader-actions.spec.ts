@@ -24,6 +24,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 const reports = new ErrorReports();
@@ -59,7 +60,7 @@ test.describe("a book in a library that refuses writes", () => {
     page,
   }) => {
     await openBook(page);
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
     const more = isWide(page)
       ? page.getByRole("menu")
       : page.getByRole("dialog");

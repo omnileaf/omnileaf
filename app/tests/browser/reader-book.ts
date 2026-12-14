@@ -3,6 +3,8 @@ import { expect, type Page, type Route } from "@playwright/test";
 import type { PageCrop } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
 
+export const READER_MORE = /^More for /u;
+
 type WireBook = Awaited<ReturnType<FakeBackend["openBook"]>>;
 type WireReading = WireBook["reading"];
 

@@ -95,7 +95,7 @@ function walkOn(platform: Platform): void {
 
       await page
         .getByRole("button", { name: "Every category" })
-        .or(page.getByRole("button", { name: "More", exact: true }))
+        .or(page.getByRole("button", { name: "More categories", exact: true }))
         .first()
         .click();
 

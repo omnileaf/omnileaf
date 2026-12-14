@@ -105,7 +105,7 @@ test("shows each command's label under its 20 wide icon", async () => {
 test("keeps More an icon on its own, 48 wide", async () => {
   await openReader("windows");
 
-  expect(boxOf("More").width).toBe(48);
+  expect(boxOf("More for Volume 2").width).toBe(48);
   expect(page.getByText("More", { exact: true }).query()).toBeNull();
 });
 

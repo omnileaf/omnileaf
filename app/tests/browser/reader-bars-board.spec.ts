@@ -23,6 +23,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 type Box = Awaited<ReturnType<typeof boxOf>>;
@@ -99,7 +100,7 @@ async function openBook(page: Page): Promise<void> {
 }
 
 async function openMore(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: READER_MORE }).click();
   const more = page.getByRole("dialog").or(page.getByRole("menu")).first();
   await settle(more);
   return more;
@@ -153,7 +154,7 @@ test("sizes the bar's buttons as the boards do", async ({ page }) => {
   await openBook(page);
   const size = isWide(page) ? DESKTOP_BUTTON : DENSE_BUTTON;
 
-  for (const name of ["Reading settings", "More"]) {
+  for (const name of ["Reading settings", READER_MORE]) {
     const box = await boxOf(page.getByRole("button", { name, exact: true }));
     expect([box.width, box.height]).toEqual([size, size]);
   }

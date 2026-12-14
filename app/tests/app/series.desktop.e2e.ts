@@ -24,7 +24,7 @@ const MARK_READ_BUTTON = xpath(
   "//*[@role='group'][@aria-label='Selected books']//button[normalize-space()='Mark read' or @aria-label='Mark read']",
 );
 const READ_COUNT = xpath("//main//p[normalize-space()='1 of 3 read']");
-const READER_MORE = xpath("//button[@aria-label='More']");
+const READER_MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
 const READER_MARK_READ = xpath(
   "//*[@role='menuitem'][normalize-space()='Mark read']",
 );

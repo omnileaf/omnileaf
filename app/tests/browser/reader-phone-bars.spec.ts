@@ -25,6 +25,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 const TABLET = { width: 820, height: 1180 };
@@ -396,7 +397,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(title).toContainText(BOOK_TITLE);
     await expect(title).toContainText(`· ${FIRST_PAGE}`);
     await expect(actions.getByRole("button")).toHaveCount(3);
-    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
       await expect(
         actions.getByRole("button", { name, exact: true }),
       ).toBeVisible();
@@ -610,7 +615,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await readerActions(page).getByRole("button", { name: "More" }).click();
+    await readerActions(page)
+      .getByRole("button", { name: READER_MORE })
+      .click();
 
     const menu = page.getByRole("menu");
     const actions = menu.getByRole("group", {
@@ -704,7 +711,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await openBook(page);
     const main = await tokenColour(page, "--foreground", READER_THEME);
 
-    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
       const action = topBar(page).getByRole("button", { name, exact: true });
       const box = await boxOf(action);
       const icon = await boxOf(action.locator("[data-icon]"));
@@ -738,7 +749,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await openBook(page);
     const muted = await tokenColour(page, "--secondary-text", READER_THEME);
 
-    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
       await expect(
         topBar(page).getByRole("button", { name, exact: true }),
       ).toHaveCSS("color", muted);
@@ -971,7 +986,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
@@ -1003,7 +1018,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       }
       await page.emulateMedia({ colorScheme });
       await openBook(page);
-      await topBar(page).getByRole("button", { name: "More" }).click();
+      await topBar(page).getByRole("button", { name: READER_MORE }).click();
       await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -1019,7 +1034,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBook(page);
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
@@ -1087,7 +1102,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
 
     const overlaps = await overlappingTargets([
       topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
-      ...["Bookmark this page", "Reading settings", "More"].map((name) =>
+      ...["Bookmark this page", "Reading settings", READER_MORE].map((name) =>
         topBar(page).getByRole("button", { name, exact: true }),
       ),
     ]);
@@ -1104,7 +1119,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBookBeforeControlsHide(page);
-    const more = topBar(page).getByRole("button", { name: "More" });
+    const more = topBar(page).getByRole("button", { name: READER_MORE });
     await more.click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await expect(sheet).toBeVisible();
@@ -1138,7 +1153,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBookBeforeControlsHide(page);
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await expect(sheet).toBeVisible();
 
@@ -1175,7 +1190,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       "background-color",
       CLEAR,
     );
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
@@ -1186,7 +1201,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.setViewportSize(LANDSCAPE_TABLET);
     await openBook(page);
 
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
 
     const menu = page.getByRole("menu");
     const rule = menu.getByRole("separator");

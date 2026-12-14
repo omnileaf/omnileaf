@@ -10,6 +10,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
+  import { openerOf, watchForOpener } from "./menu-opener.ts";
 
   const OPENER_GAP_PX = 8;
   const SCREEN_EDGE_GAP_PX = 8;
@@ -19,8 +20,25 @@
     ref = $bindable(null),
     to = "body",
     class: className,
+    "aria-label": ownLabel,
+    "aria-labelledby": ownLabelledBy,
     ...restProps
   }: DropdownMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
+  let openerId = $derived(ref === null ? undefined : openerOf(ref)?.id);
+  const labelledBy = $derived(
+    ownLabelledBy ?? (ownLabel ? undefined : openerId),
+  );
+
+  $effect(() => {
+    if (ref === null || openerId !== undefined) {
+      return undefined;
+    }
+    const menu = ref;
+    const stopWatching = watchForOpener(menu, (opener) => {
+      openerId = opener.id;
+    });
+    return stopWatching;
+  });
   const platform = currentPlatform();
   const look = menuLook(platform);
   const width = new WindowWidth();
@@ -37,6 +55,8 @@
     {@attach closesOnBack}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={screenEdgeGap}
+    aria-label={ownLabel}
+    aria-labelledby={labelledBy}
     class={cn(
       "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:medium:px-none android:medium:py-sm",
       look.surface,
