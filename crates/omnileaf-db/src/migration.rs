@@ -111,6 +111,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0075_count_the_volumes_of_each_series_by_number"),
     migration!("0076_find_series_by_file_and_personal_tags"),
     migration!("0077_read_the_translators_of_each_book"),
+    migration!("0078_remember_the_folders_that_look_empty"),
 ];
 
 pub(crate) fn pending(

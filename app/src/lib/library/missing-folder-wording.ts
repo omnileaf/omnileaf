@@ -2,18 +2,21 @@ import { assertNever } from "#lib/assert-never.ts";
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+import { EMPTIED_FOLDER_LOOKS } from "./emptied-folder-looks.ts";
+
 export interface MissingFolderWording {
   readonly title: string;
   readonly body: string;
 }
 
 export type MissingFolderRemedy =
-  "showOrFind" | "chooseAgain" | "signIn" | "tryAgain";
+  "showOrFind" | "chooseAgain" | "signIn" | "tryAgain" | "showFolder";
 
 const REMEDIES = {
   missing: "showOrFind",
   driveDisconnected: "showOrFind",
   lostAccess: "chooseAgain",
+  looksEmpty: "showFolder",
   needsSignIn: "signIn",
   needsMounting: "tryAgain",
   shareUnreachable: "chooseAgain",
@@ -26,6 +29,7 @@ export function remedyOf(missing: MissingFolder): MissingFolderRemedy {
 export function wordingOf(
   missing: MissingFolder,
   isStillFailing: boolean,
+  isAndroidPhone = false,
 ): MissingFolderWording {
   const { name } = missing.folder;
   const count = missing.hiddenSeries;
@@ -46,6 +50,15 @@ export function wordingOf(
         title: m.missing_access_title({ name }),
         body: m.missing_access_body(),
       };
+    case "looksEmpty": {
+      const looks = EMPTIED_FOLDER_LOOKS.foundEmpty;
+      return {
+        title: looks.title({ name }),
+        body: isAndroidPhone
+          ? looks.androidPhoneBody({ name })
+          : looks.body({ name }),
+      };
+    }
     case "needsSignIn":
       return isStillFailing
         ? {

@@ -59,6 +59,7 @@
     children,
     actions,
     isDismissable = true,
+    folderNoticeId,
     onDismiss,
   }: {
     tone: NoticeTone;
@@ -73,6 +74,7 @@
     children?: Snippet;
     actions?: Snippet | undefined;
     isDismissable?: boolean;
+    folderNoticeId?: string | undefined;
     onDismiss: () => void;
   } = $props();
 
@@ -110,11 +112,13 @@
     {children}
     {actions}
     {isDismissable}
+    {folderNoticeId}
     {onDismiss}
   />
 {:else}
   <div
     {@attach isSnackbar && room?.()?.watches}
+    data-folder-notice-id={folderNoticeId}
     class={[
       "flex border font-ui wrap-anywhere shadow-toast group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent android:medium:rounded-android-xs",
       isSnackbar

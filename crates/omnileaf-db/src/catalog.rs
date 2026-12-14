@@ -115,7 +115,10 @@ pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
     add_root, relocate_root, remove_root,
 };
-pub use root_availability::{mark_root_available, mark_root_unavailable, show_root_while_missing};
+pub use root_availability::{
+    mark_root_available, mark_root_unavailable, note_root_looks_empty, root_looks_empty,
+    show_root_while_missing,
+};
 pub use root_files::{
     StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
 };

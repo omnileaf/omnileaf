@@ -1399,7 +1399,7 @@ export function sampleBackend(
   function emptiedFolderEntry() {
     return {
       folder: troubledFolder(),
-      problem: { kind: "missing" } as const,
+      problem: { kind: "looksEmpty" } as const,
       hiddenSeries: EMPTIED_FOLDER_SERIES.size,
       isShownAnyway: emptiedFolder.isShownAnyway,
     };

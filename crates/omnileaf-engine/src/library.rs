@@ -22,14 +22,14 @@ use omnileaf_db::{
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, library_root, library_roots, mark_root_available,
         mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
-        page_dimensions, person_series, place_in_series, record_page_count, related_series,
-        relocate_roots, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
-        series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, store_page_dimensions, unread_books, up_next,
-        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
-        writerless_series_page, writers,
+        note_root_looks_empty, page_dimensions, person_series, place_in_series, record_page_count,
+        related_series, relocate_roots, remember_root_share, remove_book_files,
+        remove_books_without_files, remove_root, root_book_count, root_files, root_share,
+        series_books, series_chapter_volumes, series_count, series_file_details, series_numberings,
+        series_overview, series_page, series_people, series_sections_read, series_titles,
+        series_volume, series_volumes_read, show_root_while_missing, store_page_dimensions,
+        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
+        writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -2663,20 +2663,28 @@ impl Library {
     ) -> Result<(), LibraryError> {
         let database = self.store.database();
         match (outcome, unavailable_since_ms) {
-            (RescanOutcome::Rescanned(_), None)
-            | (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, Some(_)) => {}
+            (RescanOutcome::Rescanned(_), None) => {}
             (RescanOutcome::Rescanned(_), Some(_)) => {
                 database
                     .write(move |transaction| mark_root_available(transaction, root))
                     .await?;
                 self.note_catalog_written();
             }
-            (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, None) => {
+            (RescanOutcome::Unreachable | RescanOutcome::FoundEmpty, was_unavailable) => {
                 let since_ms = self.now_ms();
-                database
-                    .write(move |transaction| mark_root_unavailable(transaction, root, since_ms))
+                let looks_empty = matches!(outcome, RescanOutcome::FoundEmpty);
+                let is_new = was_unavailable.is_none();
+                let changed = database
+                    .write(move |transaction| {
+                        if is_new {
+                            mark_root_unavailable(transaction, root, since_ms)?;
+                        }
+                        note_root_looks_empty(transaction, root, looks_empty)
+                    })
                     .await?;
-                self.note_catalog_written();
+                if is_new || changed {
+                    self.note_catalog_written();
+                }
             }
         }
         Ok(())
