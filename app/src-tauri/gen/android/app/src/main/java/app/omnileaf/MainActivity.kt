@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.annotation.ColorInt
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.WindowCompat
 
 class MainActivity : TauriActivity() {
     private val startingTheme: StartingTheme by lazy { RememberedTheme(this).theme() }
@@ -17,8 +18,15 @@ class MainActivity : TauriActivity() {
     private var orientation: ScreenOrientation = ScreenOrientation.PortraitOnPhones
     internal val volumeKeys = VolumeKeyCapture()
     internal val launchRequests = LaunchRequests(ChosenIconActions)
+    private val insetsController
+        get() = WindowCompat.getInsetsController(window, window.decorView)
+    internal val statusBarAppearance =
+        StatusBarAppearance(
+            current = { insetsController.isAppearanceLightStatusBars },
+            draw = { insetsController.isAppearanceLightStatusBars = it },
+        )
     private val appLock by lazy {
-        AppLockGate(this) { isCovered ->
+        AppLockGate(this, onStatusBarChanged = statusBarAppearance::showCover) { isCovered ->
             backNavigation?.followCover(isCovered)
             if (isCovered) webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
         }

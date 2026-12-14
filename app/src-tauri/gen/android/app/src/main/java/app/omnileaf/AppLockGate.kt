@@ -12,10 +12,11 @@ import androidx.lifecycle.LifecycleOwner
 internal class AppLockGate(
     private val activity: FragmentActivity,
     private val state: LockState = AppLocks.state,
+    onStatusBarChanged: (Boolean?) -> Unit,
     private val onCovered: (Boolean) -> Unit,
 ) : DefaultLifecycleObserver {
     private val choices = AppLockChoices(activity.applicationContext)
-    private val cover = LockCover(activity, onUnlock = ::ask)
+    private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = onStatusBarChanged)
     private val prompt = LockPrompt()
     private var keepsBackOut: OnBackPressedCallback? = null
     private var recentsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null

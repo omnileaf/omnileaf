@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -20,6 +21,7 @@ import androidx.annotation.AttrRes
 import androidx.annotation.DrawableRes
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -38,8 +40,13 @@ internal const val IS_COVER_FOCUS_HIGHLIGHTED = false
 internal class LockCover(
     private val activity: Activity,
     private val onUnlock: () -> Unit,
+    private val onStatusBarChanged: (Boolean?) -> Unit,
 ) {
     private var shown: Shown? = null
+        set(value) {
+            field = value
+            onStatusBarChanged(value?.statusIconsAreDark)
+        }
 
     val isShown: Boolean
         get() = shown != null
@@ -102,9 +109,10 @@ internal class LockCover(
                 defaultFocusHighlightEnabled = IS_COVER_FOCUS_HIGHLIGHTED
                 addView(column, FrameLayout.LayoutParams(MATCH, WRAP))
             }
+        val background = activity.getColor(theme.pageBackground())
         val root =
             FrameLayout(themed).apply {
-                setBackgroundColor(activity.getColor(theme.pageBackground()))
+                setBackgroundColor(background)
                 isClickable = true
                 isFocusable = true
                 isFocusableInTouchMode = true
@@ -112,7 +120,9 @@ internal class LockCover(
                 addView(scroller, FrameLayout.LayoutParams(MATCH, MATCH))
             }
         keepClearOfSystemAreas(root, column)
-        return Shown(root, behind)
+        val statusIconsAreDark =
+            ColorUtils.calculateContrast(Color.BLACK, background) >= ColorUtils.calculateContrast(Color.WHITE, background)
+        return Shown(root, behind, statusIconsAreDark)
     }
 
     private fun keepClearOfSystemAreas(
@@ -181,6 +191,7 @@ internal class LockCover(
     private class Shown(
         val root: View,
         val behind: Behind,
+        val statusIconsAreDark: Boolean,
     )
 
     private class Behind(

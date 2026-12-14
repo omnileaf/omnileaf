@@ -49,8 +49,11 @@ class SystemBarsPlugin(
     @Command
     fun showIcons(invoke: Invoke) {
         val icons = invoke.parseArgs(BarIcons::class.java)
-        val shownActivity = PluginManager.activity ?: return invoke.reject("no activity is showing the app")
-        shownActivity.runOnUiThread { shownActivity.showBarIcons(icons) }
+        val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
+        shownActivity.runOnUiThread {
+            val statusAreDark = shownActivity.statusBarAppearance.forPage(icons.statusAreDark ?: icons.areDark)
+            shownActivity.showBarIcons(icons, statusAreDark)
+        }
         invoke.resolve()
     }
 
@@ -66,9 +69,12 @@ class SystemBarsPlugin(
     }
 }
 
-fun ComponentActivity.showBarIcons(icons: BarIcons) {
+fun ComponentActivity.showBarIcons(
+    icons: BarIcons,
+    statusAreDark: Boolean = icons.statusAreDark ?: icons.areDark,
+) {
     enableEdgeToEdge(
-        statusBarStyle = barStyle(icons.statusAreDark ?: icons.areDark),
+        statusBarStyle = barStyle(statusAreDark),
         navigationBarStyle = barStyle(icons.areDark),
     )
 }
