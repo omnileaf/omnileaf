@@ -541,8 +541,9 @@ async fn match_system_bars(
     app: AppHandle,
     theme: Theme,
     preference: ThemePreference,
+    status_theme: Option<Theme>,
 ) -> Result<(), IpcError> {
-    system_bars::match_theme(&app, theme, preference).await
+    system_bars::match_theme(&app, theme, preference, status_theme).await
 }
 
 #[tauri::command]

@@ -8,6 +8,7 @@
   import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+  import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -31,6 +32,7 @@
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -41,7 +43,7 @@
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
-  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
@@ -206,6 +208,8 @@
   const screenshotMode = getScreenshotMode();
   const smartFeatures = getSmartFeatures();
   const animations = getAnimationsSetting();
+  const theme = getThemeSetting();
+  const bookPresence = getBookPresence();
   const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
 
   const turner = untrack(
@@ -502,6 +506,28 @@
   const isUpNextCurrent = $derived(
     turner.isPastEnd && leaving === undefined && !isStripShown,
   );
+  const showsUpNextScreen = $derived(
+    isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
+  );
+  const statusBarOverPage = $derived(
+    platform === "android" &&
+      !(chrome.spans && controls.isShown && !isOffPages) &&
+      !showsUpNextScreen,
+  );
+  const statusBarTheme = $derived(
+    statusBarOverPage
+      ? SURFACE_THEMES[look.background]
+      : look.controls === "dark"
+        ? "dark"
+        : theme.resolved,
+  );
+
+  $effect(() => {
+    if (platform === "android") {
+      bookPresence.androidStatusBarTheme = statusBarTheme;
+    }
+  });
+
   const countLook = $derived(
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
@@ -1512,6 +1538,9 @@
     heading?.focus();
     return () => {
       controls.stop();
+      if (platform === "android") {
+        bookPresence.androidStatusBarTheme = null;
+      }
       dropWaitingTap();
       stopWatchingSettingsBack?.();
     };
@@ -1848,6 +1877,16 @@
         {@render light()}
       {/if}
     </div>
+    {#if statusBarOverPage}
+      <div
+        aria-hidden="true"
+        data-reader-status-protection
+        class={[
+          "pointer-events-none absolute inset-x-none inset-bs-none opacity-75 block-safe-top",
+          READER_GROUNDS[look.background],
+        ]}
+      ></div>
+    {/if}
     <h1 bind:this={heading} tabindex="-1" class="sr-only">{headingTitle}</h1>
     {#if isStripShown && turner.isPastEnd}
       {@render upNext(true)}

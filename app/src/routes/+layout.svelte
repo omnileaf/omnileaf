@@ -253,17 +253,32 @@
     }
   }
 
+  let matchingSystemBars = Promise.resolve();
   $effect(() => {
     if (!isThemeKept) {
       return;
     }
-    void followWindowBackdropOnceThemed(
-      data.appInfo.windowBackdrop,
-      commands.matchSystemBars(
-        systemBarsTheme(themeSetting.resolved, bookPresence.isOpen),
-        themeSetting.preference,
-      ),
-    );
+    const backdrop = data.appInfo.windowBackdrop;
+    const theme = systemBarsTheme(themeSetting.resolved, bookPresence.isOpen);
+    const preference = themeSetting.preference;
+    const statusTheme = bookPresence.isOpen
+      ? bookPresence.androidStatusBarTheme
+      : null;
+    let superseded = false;
+    matchingSystemBars = matchingSystemBars
+      .then(() => {
+        if (!superseded) {
+          return followWindowBackdropOnceThemed(
+            backdrop,
+            commands.matchSystemBars(theme, preference, statusTheme),
+          );
+        }
+        return undefined;
+      })
+      .catch(reportFailure);
+    return () => {
+      superseded = true;
+    };
   });
 
   $effect(() => {

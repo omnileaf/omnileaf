@@ -16,6 +16,7 @@ import app.tauri.plugin.PluginManager
 @InvokeArg
 class BarIcons(
     var areDark: Boolean = false,
+    var statusAreDark: Boolean? = null,
 )
 
 @InvokeArg
@@ -67,10 +68,10 @@ class SystemBarsPlugin(
 
 fun ComponentActivity.showBarIcons(icons: BarIcons) {
     enableEdgeToEdge(
-        statusBarStyle = barStyle(icons),
-        navigationBarStyle = barStyle(icons),
+        statusBarStyle = barStyle(icons.statusAreDark ?: icons.areDark),
+        navigationBarStyle = barStyle(icons.areDark),
     )
 }
 
-private fun barStyle(icons: BarIcons): SystemBarStyle =
-    if (icons.areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+private fun barStyle(areDark: Boolean): SystemBarStyle =
+    if (areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)

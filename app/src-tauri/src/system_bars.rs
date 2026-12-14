@@ -31,6 +31,7 @@ pub(crate) enum ThemePreference {
 )]
 struct BarIcons {
     are_dark: bool,
+    status_are_dark: bool,
 }
 
 #[cfg_attr(
@@ -38,9 +39,10 @@ struct BarIcons {
     expect(dead_code, reason = "only Android restyles its system bar icons")
 )]
 impl BarIcons {
-    fn for_theme(theme: Theme) -> Self {
+    fn for_theme(theme: Theme, status_theme: Option<Theme>) -> Self {
         Self {
             are_dark: theme == Theme::Light,
+            status_are_dark: status_theme.unwrap_or(theme) == Theme::Light,
         }
     }
 }
@@ -209,6 +211,7 @@ pub(crate) async fn match_theme(
     app: &tauri::AppHandle,
     _theme: Theme,
     preference: ThemePreference,
+    _status_theme: Option<Theme>,
 ) -> Result<(), crate::ipc_error::IpcError> {
     use tauri::Manager;
 
@@ -229,6 +232,7 @@ pub(crate) async fn match_theme(
     _app: &tauri::AppHandle,
     _theme: Theme,
     _preference: ThemePreference,
+    _status_theme: Option<Theme>,
 ) -> Result<(), crate::ipc_error::IpcError> {
     Ok(())
 }
@@ -287,8 +291,9 @@ mod android {
         app: &AppHandle,
         theme: Theme,
         preference: ThemePreference,
+        status_theme: Option<Theme>,
     ) -> Result<(), IpcError> {
-        restyle(app, theme, preference)
+        restyle(app, theme, preference, status_theme)
             .await
             .map_err(|error| IpcError::internal(&error))
     }
@@ -297,12 +302,13 @@ mod android {
         app: &AppHandle,
         theme: Theme,
         preference: ThemePreference,
+        status_theme: Option<Theme>,
     ) -> Result<(), SystemBarsError> {
         let bars = app
             .try_state::<SystemBars>()
             .ok_or(SystemBarsError::NotRegistered)?;
         bars.0
-            .run_mobile_plugin_async::<()>(SHOW_ICONS, BarIcons::for_theme(theme))
+            .run_mobile_plugin_async::<()>(SHOW_ICONS, BarIcons::for_theme(theme, status_theme))
             .await?;
         bars.0
             .run_mobile_plugin_async::<()>(
@@ -334,6 +340,7 @@ mod ios {
         app: &AppHandle,
         _theme: Theme,
         preference: ThemePreference,
+        _status_theme: Option<Theme>,
     ) -> Result<(), IpcError> {
         restyle(app, preference)
             .await
@@ -425,16 +432,38 @@ mod tests {
 
     #[test]
     fn a_light_theme_asks_for_dark_icons() {
-        let icons = BarIcons::for_theme(Theme::Light);
+        let icons = BarIcons::for_theme(Theme::Light, None);
 
-        assert_eq!(icons, BarIcons { are_dark: true });
+        assert_eq!(
+            icons,
+            BarIcons {
+                are_dark: true,
+                status_are_dark: true
+            }
+        );
     }
 
     #[test]
     fn a_dark_theme_asks_for_light_icons() {
-        let icons = BarIcons::for_theme(Theme::Dark);
+        let icons = BarIcons::for_theme(Theme::Dark, None);
 
-        assert_eq!(icons, BarIcons { are_dark: false });
+        assert_eq!(
+            icons,
+            BarIcons {
+                are_dark: false,
+                status_are_dark: false
+            }
+        );
+    }
+
+    #[test]
+    fn light_reader_controls_change_only_the_status_icons() {
+        let icons = BarIcons::for_theme(Theme::Dark, Some(Theme::Light));
+
+        assert_eq!(
+            serde_json::to_value(icons).unwrap(),
+            serde_json::json!({ "areDark": false, "statusAreDark": true })
+        );
     }
 
     #[test]

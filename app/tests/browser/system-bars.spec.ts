@@ -2,32 +2,37 @@ import type { Theme, ThemePreference } from "../../src/lib/ipc/bindings.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
-const reportedThemes: Theme[] = [];
-const reportedPreferences: ThemePreference[] = [];
+const reports: {
+  readonly theme: Theme;
+  readonly preference: ThemePreference;
+  readonly statusTheme: Theme;
+}[] = [];
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
-    matchSystemBars: (theme, preference) => {
-      reportedThemes.push(theme);
-      reportedPreferences.push(preference);
+    matchSystemBars: (theme, preference, statusTheme) => {
+      reports.push({ theme, preference, statusTheme: statusTheme ?? theme });
       return null;
     },
   },
 });
 
 test.beforeEach(() => {
-  reportedThemes.length = 0;
-  reportedPreferences.length = 0;
+  reports.length = 0;
 });
 
 function lastReportedTheme(): Theme | undefined {
-  return reportedThemes.at(-1);
+  return reports.at(-1)?.theme;
+}
+
+function lastReportedStatusTheme(): Theme | undefined {
+  return reports.at(-1)?.statusTheme;
 }
 
 function lastReportedPreference(): ThemePreference | undefined {
-  return reportedPreferences.at(-1);
+  return reports.at(-1)?.preference;
 }
 
 test("reports the device's theme when the app opens", async ({ page }) => {
@@ -94,4 +99,117 @@ test("draws the bars dark over a book that couldn't be opened, as the reader's o
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   await expect.poll(lastReportedTheme).toBe("dark");
+});
+
+test.describe("Android reader status bar", { tag: "@native" }, () => {
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform !== "android", "Android's status bar has its own style");
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.setProperty(
+          "--system-inset-top",
+          "24px",
+        );
+      });
+    });
+    await servePages(page);
+  });
+
+  for (const solid of [false, true]) {
+    test(`updates the status icons with ${solid ? "solid" : "see-through"} controls in Reading settings`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: "light" });
+      if (solid) {
+        await page.addInitScript(() => {
+          localStorage.setItem("omnileaf.solidReaderBars", "on");
+        });
+      }
+      await page.goto(`/read/${BOOK_ID}`);
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+
+      const controls = page.getByRole("radiogroup", {
+        name: "Controls",
+        exact: true,
+      });
+      await controls
+        .getByRole("radio", { name: "Match the app", exact: true })
+        .click();
+
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      expect(lastReportedTheme()).toBe("dark");
+
+      await controls.getByRole("radio", { name: "Dark", exact: true }).click();
+
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+    });
+  }
+
+  test("follows the page backdrop when controls hide and restores the shell on exit", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({
+          background: "white",
+        }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+
+    const protection = page.locator("[data-reader-status-protection]");
+    await expect(protection).toHaveCount(0);
+    await page
+      .locator("[data-tap-zones]")
+      .getByRole("button", { name: "Next page", exact: true })
+      .click();
+
+    await expect(
+      page.getByRole("img", { name: "Page 2", exact: true }),
+    ).toBeVisible();
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await expect(protection).toHaveCSS("height", "24px");
+    await expect(protection).toHaveCSS("opacity", "0.75");
+
+    const ground = await page.locator("main").evaluate((element) => {
+      return getComputedStyle(element).backgroundColor;
+    });
+    await expect(protection).toHaveCSS("background-color", ground);
+    const reportCount = reports.length;
+    await page
+      .locator("[data-tap-zones]")
+      .getByRole("button", { name: "Next page", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Page 3", exact: true }),
+    ).toBeVisible();
+    expect(reports).toHaveLength(reportCount);
+
+    await page
+      .getByRole("button", { name: "Show the controls", exact: true })
+      .click();
+
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+    await expect(protection).toHaveCount(0);
+
+    await page
+      .getByRole("button", { name: "Hide the controls", exact: true })
+      .click();
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await page.keyboard.press("Escape");
+
+    await expect(page).not.toHaveURL(/\/read\//u);
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+    expect(lastReportedPreference()).toBe("system");
+  });
 });
