@@ -1,5 +1,5 @@
 use omnileaf_db::{
-    catalog::{self, BookSummary, Numbering, PersonRole, PersonSeries, SeriesFileDetails},
+    catalog::{self, Numbering, PersonRole, PersonSeries, SeriesFileDetails},
     store::SeriesEdits,
 };
 use std::path::Path;
@@ -241,7 +241,7 @@ impl SeriesOverview {
 
     pub(crate) fn new(
         overview: catalog::SeriesOverview,
-        up_next: Option<BookSummary>,
+        up_next: Option<SeriesBook>,
         seconds_per_page: Option<u32>,
     ) -> Self {
         let seconds_left = overview
@@ -263,7 +263,7 @@ impl SeriesOverview {
                 .folder
                 .map(|locator| folder_name(&root_folder(&locator))),
             folder_path: folder_path(overview.series_folder.as_deref()),
-            up_next: up_next.map(SeriesBook::from),
+            up_next,
             format: None,
             creators: Vec::new(),
             summary: None,

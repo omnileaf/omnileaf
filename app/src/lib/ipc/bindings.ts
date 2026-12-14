@@ -1106,7 +1106,7 @@ export type SeriesBook = {
 	pageCount: number | null,
 	isBookmarked: boolean,
 	isFirstPageBookmarked: boolean,
-	/**  Whether the library found the book since its series was last looked at. */
+	/**  The New badge expires a fixed time after the library first found the book. */
 	isNew: boolean,
 	file: BookFileState,
 	/**  Absent, like the numbers, volume and section, for a book found before the library read numbers from names, until it is scanned again. */
