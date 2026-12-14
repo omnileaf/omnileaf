@@ -1,26 +1,42 @@
+import type { Page } from "@playwright/test";
+
 import type {
   LibraryCategory,
   LibraryDisplay,
-  LibraryFolder,
   LibraryGrouping,
 } from "../../src/lib/ipc/bindings.ts";
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import { boxOf, expect, onPlatform, test, viewportOf } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
 const GROUP_HEAD_GAP = 16;
+const FIRST_GROUP_INSET = 8;
+const LATER_GROUP_INSET = 16;
 const GROUP_GAP = 40;
 const TITLE_TO_FIRST_GROUP = 24;
 const CHEVRON_END_GAP = 4;
+type WireFolder = Awaited<
+  ReturnType<FakeBackend["libraryFolders"]>
+>["folders"][number];
+
 const FOLDER = {
   id: "comics-folder",
   kind: "linked",
   name: "Comics",
   location: "/media/Comics",
   isAvailable: true,
-} as LibraryFolder;
+} satisfies WireFolder;
+
+async function expectGroupInset(page: Page, name: string, inset: number) {
+  const section = page.getByRole("region", { name, exact: true });
+  const heading = section.getByRole("heading", { level: 2 });
+  await expect(heading).toBeVisible();
+  await expect
+    .poll(async () => (await boxOf(heading)).y - (await boxOf(section)).y)
+    .toBeCloseTo(inset, 0);
+}
 
 test.use({
   backend: {
@@ -140,14 +156,12 @@ test.describe(
       page,
     }) => {
       await page.goto("/");
-      const inset = async (name: string) => {
-        const section = page.getByRole("region", { name });
-        const heading = await boxOf(section.getByRole("heading", { level: 2 }));
-        return heading.y - (await boxOf(section)).y;
-      };
-
-      expect(await inset("Author A")).toBeCloseTo(8, 0);
-      expect(await inset("No creator in the files")).toBeCloseTo(16, 0);
+      await expectGroupInset(page, "Author A", FIRST_GROUP_INSET);
+      await expectGroupInset(
+        page,
+        "No creator in the files",
+        LATER_GROUP_INSET,
+      );
     });
 
     test("opens the writer's page from a chevron link 4px from the edge", async ({
@@ -274,6 +288,98 @@ const SPACED_GROUPINGS: readonly {
   },
 ];
 const SPACED_DISPLAYS: readonly LibraryDisplay[] = ["grid", "compact", "list"];
+
+test.describe(
+  "folder heading insets on an Android phone",
+  { tag: "@native" },
+  () => {
+    const folders = [
+      FOLDER,
+      {
+        ...FOLDER,
+        id: "manga-folder",
+        name: "Manga",
+        location: "/media/Manga",
+      },
+      {
+        ...FOLDER,
+        id: "novels-folder",
+        name: "Novels",
+        location: "/media/Novels",
+      },
+    ] satisfies WireFolder[];
+    let populatedFolders: readonly string[];
+
+    function seriesIn(folder: string) {
+      const index = folders.findIndex(({ id }) => id === folder);
+      return populatedFolders.includes(folder)
+        ? LIBRARY.slice(index, index + 1)
+        : [];
+    }
+
+    function visibleSeries() {
+      return folders.flatMap(({ id }) => seriesIn(id));
+    }
+
+    test.use({
+      backend: {
+        ...onPlatform("android").backend,
+        librarySeries: pagedSeries(visibleSeries),
+        librarySeriesCount: () => visibleSeries().length,
+        libraryFolders: () => ({ folders, next: null }),
+        folderSeries: (folder, after, listing) =>
+          pagedSeries(() => seriesIn(folder))(after, listing),
+        folderSeriesCount: (folder) => seriesIn(folder).length,
+        libraryView: () => ({ ...DEFAULT_LIBRARY_VIEW, groupBy: "folder" }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's Material group heading");
+      populatedFolders = ["manga-folder", "novels-folder"];
+    });
+
+    test("gives the first visible folder the smaller inset when an earlier folder is empty", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expectGroupInset(page, "Manga", FIRST_GROUP_INSET);
+      await expectGroupInset(page, "Novels", LATER_GROUP_INSET);
+      await expect(
+        page.getByRole("region", { name: "Comics", exact: true }),
+      ).toHaveCount(0);
+    });
+
+    test("updates the insets as folders gain and lose series", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expectGroupInset(page, "Novels", LATER_GROUP_INSET);
+
+      populatedFolders = [FOLDER.id, "novels-folder"];
+      await emitFakeEvent(page, "library-changed");
+
+      await expectGroupInset(page, "Comics", FIRST_GROUP_INSET);
+      await expectGroupInset(page, "Novels", LATER_GROUP_INSET);
+
+      populatedFolders = ["novels-folder"];
+      await emitFakeEvent(page, "library-changed");
+
+      await expectGroupInset(page, "Novels", FIRST_GROUP_INSET);
+
+      populatedFolders = [];
+      await emitFakeEvent(page, "library-changed");
+
+      await expect(page.getByText("Your library is empty")).toBeVisible();
+      for (const { name } of folders) {
+        await expect(
+          page.getByRole("region", { name, exact: true }),
+        ).toHaveCount(0);
+      }
+    });
+  },
+);
 
 for (const { groupBy, first, next, backend } of SPACED_GROUPINGS) {
   for (const display of SPACED_DISPLAYS) {
