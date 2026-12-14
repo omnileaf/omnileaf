@@ -236,6 +236,7 @@
   }
 
   const rereadsColoursOnFocus = $derived(data.appInfo.platform === "windows");
+  let androidAppearanceRefresh = $state(0);
 
   function followFocus(): void {
     settleScreenshotMode();
@@ -248,6 +249,12 @@
     settleScreenshotMode();
     if (document.visibilityState === "visible") {
       followColours();
+      if (
+        keepsThemeNatively &&
+        (colours.choice === "wallpaper" || lastAndroidStatus?.theme === null)
+      ) {
+        androidAppearanceRefresh += 1;
+      }
       followSystemLanguage();
       followPhoneClock();
     }
@@ -266,7 +273,16 @@
     }
     const backdrop = data.appInfo.windowBackdrop;
     const isReader = bookPresence.isOpen;
-    const theme = systemBarsTheme(themeSetting.resolved, isReader);
+    const shellTheme = themeSetting.resolved;
+    const theme = systemBarsTheme(shellTheme, isReader);
+    const androidShell = keepsThemeNatively
+      ? {
+          theme: shellTheme,
+          usesWallpaper: colours.choice === "wallpaper",
+          isReader,
+        }
+      : null;
+    const appearanceRefresh = androidAppearanceRefresh;
     const preference = themeSetting.preference;
     const statusTheme = isReader ? bookPresence.androidStatusBarTheme : null;
     const androidStatusTheme = statusTheme ?? theme;
@@ -284,7 +300,8 @@
     }
 
     let superseded = false;
-    const isSuperseded = (): boolean => superseded;
+    const isSuperseded = (): boolean =>
+      superseded || appearanceRefresh !== androidAppearanceRefresh;
     let handoffEnd: ReturnType<typeof setTimeout> | undefined;
     matchingSystemBars = matchingSystemBars
       .then(async () => {
@@ -305,6 +322,7 @@
             theme,
             preference,
             statusTheme,
+            androidShell,
           );
           await followWindowBackdropOnceThemed(backdrop, matching);
           const { status } = await matching;

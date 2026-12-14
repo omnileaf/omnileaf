@@ -60,7 +60,7 @@ use crate::{
     share_sign_in::{self, SignInOutcome},
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
-    system_bars::{self, SystemBarsAppearance, Theme, ThemePreference},
+    system_bars::{self, AndroidShellAppearance, SystemBarsAppearance, Theme, ThemePreference},
     system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
@@ -542,11 +542,13 @@ async fn match_system_bars(
     theme: Theme,
     preference: ThemePreference,
     status_theme: Option<Theme>,
+    android_shell: Option<AndroidShellAppearance>,
 ) -> Result<(), IpcError> {
     let appearance = SystemBarsAppearance {
         theme,
         preference,
         status_theme,
+        android_shell,
     };
     system_bars::match_theme(&app, appearance).await
 }

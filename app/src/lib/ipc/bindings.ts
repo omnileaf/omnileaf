@@ -16,7 +16,11 @@ export const commands = {
 } | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
-	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme })),
+	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null, androidShell: {
+	theme: Theme,
+	usesWallpaper: boolean,
+	isReader: boolean,
+} | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme, androidShell })),
 	rememberedTheme: () => typedError<"system" | "light" | "dark" | null, IpcError>(__TAURI_INVOKE("remembered_theme")),
 	followBackHistory: (canGoBack: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("follow_back_history", { canGoBack })),
 	watchBackSwipes: (onSwipe: Channel<BackSwipe>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_back_swipes", { onSwipe })),
@@ -314,6 +318,12 @@ export type AdultTreatment = "show" |
 "blur" | 
 /**  Leaves them out of the library, its counts and search. */
 "hide";
+
+export type AndroidShellAppearance = {
+	theme: Theme,
+	usesWallpaper: boolean,
+	isReader: boolean,
+};
 
 export type AppInfo = {
 	version: string,

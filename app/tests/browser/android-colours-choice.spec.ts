@@ -7,6 +7,7 @@ import {
   accessibilityViolations,
   boxOf,
   expect,
+  leaveAndComeBack,
   onPlatform,
   test,
   tokenColour,
@@ -18,10 +19,24 @@ const BLUE_PRIMARY = "#416189";
 const OMNILEAF_FOOTER = "Covers and pages keep their own colours.";
 
 let isWallpaperReadable = true;
+let canKeepNativeShell = true;
+let nativeShell: unknown;
+let requestedNativeShell: unknown;
 
 test.use({
   backend: {
     ...onPlatform("android").backend,
+    matchSystemBars: (...args: unknown[]) => {
+      requestedNativeShell = args[3];
+      if (!canKeepNativeShell) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "could not keep the starting appearance",
+        });
+      }
+      nativeShell = args[3];
+      return null;
+    },
     wallpaperColours: () => {
       if (!isWallpaperReadable) {
         throw new CommandFailure({
@@ -37,6 +52,9 @@ test.use({
 
 test.beforeEach(() => {
   isWallpaperReadable = true;
+  canKeepNativeShell = true;
+  nativeShell = null;
+  requestedNativeShell = null;
 });
 
 async function openAppearance(page: Page): Promise<void> {
@@ -126,6 +144,68 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
     await expect
       .poll(() => tokenColour(page, "--native-color-button-primary"))
       .toBe(omnileafPrimary);
+  });
+
+  test("updates Android's shell when the colours or theme change", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await openAppearance(page);
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        theme: "light",
+        usesWallpaper: false,
+      });
+
+    await page.getByRole("radio", { name: "From your wallpaper" }).click();
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        theme: "light",
+        usesWallpaper: true,
+      });
+
+    await page.getByRole("radio", { name: "Dark" }).click();
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        theme: "dark",
+        usesWallpaper: true,
+      });
+
+    await page.getByRole("radio", { name: "Omnileaf" }).click();
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        theme: "dark",
+        usesWallpaper: false,
+      });
+  });
+
+  test("retries the wallpaper appearance when Android returns to the app", async ({
+    page,
+  }) => {
+    await openAppearance(page);
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({ usesWallpaper: false });
+    canKeepNativeShell = false;
+
+    await page.getByRole("radio", { name: "From your wallpaper" }).click();
+    await expect(page.locator(ROOT)).toHaveAttribute(
+      "data-colours",
+      "wallpaper",
+    );
+    await expect
+      .poll(() => requestedNativeShell)
+      .toMatchObject({ usesWallpaper: true });
+    expect(nativeShell).toMatchObject({ usesWallpaper: false });
+
+    canKeepNativeShell = true;
+    await leaveAndComeBack(page);
+
+    await expect.poll(() => nativeShell).toMatchObject({ usesWallpaper: true });
   });
 
   test("draws the wallpaper's swatch from the wallpaper while Omnileaf's colours are on", async ({
