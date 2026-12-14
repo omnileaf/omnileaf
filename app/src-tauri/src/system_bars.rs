@@ -29,6 +29,12 @@ pub(crate) struct AndroidShellAppearance {
     theme: Theme,
     uses_wallpaper: bool,
     is_reader: bool,
+    applied_wallpaper: Option<AppliedWallpaper>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+struct AppliedWallpaper {
+    rgb: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -509,6 +515,9 @@ mod tests {
                 theme: Theme::Light,
                 uses_wallpaper: true,
                 is_reader: true,
+                applied_wallpaper: Some(super::AppliedWallpaper {
+                    rgb: Some(0xf9_f9_fe),
+                }),
             }),
         };
         let icons = BarIcons::for_theme(appearance.theme, appearance.status_theme);
@@ -522,7 +531,12 @@ mod tests {
         assert_eq!(background.remembered, StartingTheme::Light);
         assert_eq!(
             serde_json::to_value(background.shell).unwrap(),
-            serde_json::json!({ "theme": "light", "usesWallpaper": true, "isReader": true }),
+            serde_json::json!({
+                "theme": "light",
+                "usesWallpaper": true,
+                "isReader": true,
+                "appliedWallpaper": { "rgb": 0xf9_f9_fe },
+            }),
         );
         assert_eq!(
             serde_json::to_value(icons).unwrap(),

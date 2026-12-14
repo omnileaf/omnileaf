@@ -20,6 +20,7 @@ export const commands = {
 	theme: Theme,
 	usesWallpaper: boolean,
 	isReader: boolean,
+	appliedWallpaper: AppliedWallpaper | null,
 } | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme, androidShell })),
 	rememberedTheme: () => typedError<"system" | "light" | "dark" | null, IpcError>(__TAURI_INVOKE("remembered_theme")),
 	followBackHistory: (canGoBack: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("follow_back_history", { canGoBack })),
@@ -323,6 +324,7 @@ export type AndroidShellAppearance = {
 	theme: Theme,
 	usesWallpaper: boolean,
 	isReader: boolean,
+	appliedWallpaper: AppliedWallpaper | null,
 };
 
 export type AppInfo = {
@@ -340,6 +342,10 @@ export type AppLock = {
 };
 
 export type AppLockTurning = "turnedOn" | "notConfirmed" | "noScreenLock";
+
+export type AppliedWallpaper = {
+	rgb: number | null,
+};
 
 export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
 

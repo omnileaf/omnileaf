@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import type { Platform, WallpaperColours } from "../../src/lib/ipc/bindings.ts";
 import { BLUE_WALLPAPER } from "../sample-wallpaper.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
@@ -12,6 +12,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
 const ROOT = ":root";
 const LIGHT_PRIMARY = "--android-wallpaper-light-primary";
@@ -22,10 +23,13 @@ let isWallpaperReadable = true;
 let canKeepNativeShell = true;
 let nativeShell: unknown;
 let requestedNativeShell: unknown;
+let readWallpaper: (() => Promise<WallpaperColours>) | undefined;
+let nativePage: unknown;
 
 test.use({
   backend: {
     ...onPlatform("android").backend,
+    openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
     matchSystemBars: (...args: unknown[]) => {
       requestedNativeShell = args[3];
       if (!canKeepNativeShell) {
@@ -35,9 +39,13 @@ test.use({
         });
       }
       nativeShell = args[3];
+      nativePage = args[0];
       return null;
     },
     wallpaperColours: () => {
+      if (readWallpaper !== undefined) {
+        return readWallpaper();
+      }
       if (!isWallpaperReadable) {
         throw new CommandFailure({
           code: "internal",
@@ -55,6 +63,8 @@ test.beforeEach(() => {
   canKeepNativeShell = true;
   nativeShell = null;
   requestedNativeShell = null;
+  readWallpaper = undefined;
+  nativePage = null;
 });
 
 async function openAppearance(page: Page): Promise<void> {
@@ -164,6 +174,7 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
       .toMatchObject({
         theme: "light",
         usesWallpaper: true,
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
       });
 
     await page.getByRole("radio", { name: "Dark" }).click();
@@ -172,6 +183,7 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
       .toMatchObject({
         theme: "dark",
         usesWallpaper: true,
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.dark.surface },
       });
 
     await page.getByRole("radio", { name: "Omnileaf" }).click();
@@ -180,6 +192,86 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
       .toMatchObject({
         theme: "dark",
         usesWallpaper: false,
+      });
+  });
+
+  test("waits for wallpaper colours before the first page and falls back on a rejected read", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.colours", "wallpaper");
+    });
+    const response = Promise.withResolvers<WallpaperColours>();
+    const requested = Promise.withResolvers<undefined>();
+    readWallpaper = () => {
+      requested.resolve(undefined);
+      return response.promise;
+    };
+    await page.goto("/settings/appearance", { waitUntil: "domcontentloaded" });
+    await requested.promise;
+
+    try {
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Appearance" }),
+      ).toHaveCount(0);
+    } finally {
+      response.reject(new Error("wallpaper transport disconnected"));
+    }
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Appearance" }),
+    ).toBeVisible();
+    await expect(page.locator(ROOT)).not.toHaveAttribute("data-colours");
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        usesWallpaper: true,
+        appliedWallpaper: { rgb: null },
+      });
+    readWallpaper = undefined;
+    await leaveAndComeBack(page);
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        usesWallpaper: true,
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
+      });
+  });
+
+  test("uses the reader's page appearance until the wallpaper shell returns", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await servePages(page);
+    await openAppearance(page);
+    await page.getByRole("radio", { name: "From your wallpaper" }).click();
+    await expect(page.locator(ROOT)).toHaveAttribute(
+      "data-colours",
+      "wallpaper",
+    );
+
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => nativePage).toBe("dark");
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        theme: "light",
+        isReader: true,
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
+      });
+
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/\/read\//u);
+    await expect.poll(() => nativePage).toBe("light");
+    await expect
+      .poll(() => nativeShell)
+      .toMatchObject({
+        isReader: false,
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
       });
   });
 

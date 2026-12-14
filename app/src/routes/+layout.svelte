@@ -15,7 +15,10 @@
     setThemeSetting,
     themeSettingForDocument,
   } from "#lib/appearance/theme.svelte.ts";
-  import { followWallpaperColours } from "#lib/appearance/wallpaper-colours.ts";
+  import {
+    followWallpaperColours,
+    type WallpaperSurfaces,
+  } from "#lib/appearance/wallpaper-colours.ts";
   import {
     crashReportSettingForDocument,
     setCrashReportSetting,
@@ -146,6 +149,10 @@
     });
   }
   const colours = setColoursSetting(coloursSettingForDocument());
+  const startingColours = untrack(() => data.androidColours);
+  let wallpaperSurfaces = $state<WallpaperSurfaces | null>(
+    startingColours?.wallpaper ?? null,
+  );
   const language = setLanguageSetting(languageSettingForDocument());
   const screenshotMode = setScreenshotMode(
     screenshotModeForDocument({
@@ -224,7 +231,13 @@
   );
 
   function followColours(): void {
-    void followWallpaperColours(data.appInfo.platform, colours.choice);
+    void followWallpaperColours(data.appInfo.platform, colours.choice).then(
+      (wallpaper) => {
+        if (wallpaper !== undefined) {
+          wallpaperSurfaces = wallpaper;
+        }
+      },
+    );
   }
 
   function followSystemLanguage(): void {
@@ -280,6 +293,7 @@
           theme: shellTheme,
           usesWallpaper: colours.choice === "wallpaper",
           isReader,
+          appliedWallpaper: { rgb: wallpaperSurfaces?.[shellTheme] ?? null },
         }
       : null;
     const appearanceRefresh = androidAppearanceRefresh;
@@ -352,7 +366,15 @@
     libraryReturn.forgetUnlessDrawnWith(screenshotMode.isOn);
   });
 
-  $effect(followColours);
+  let hasFollowedColours = false;
+  $effect(() => {
+    const shouldRead =
+      hasFollowedColours || colours.choice !== startingColours?.choice;
+    hasFollowedColours = true;
+    if (shouldRead) {
+      followColours();
+    }
+  });
 
   $effect(followSystemLanguage);
 
