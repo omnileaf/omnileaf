@@ -4,6 +4,8 @@ mod app_updates;
 mod back_navigation;
 mod back_swipe;
 mod commands;
+#[cfg(test)]
+mod content_policy;
 mod crash_reporting;
 mod default_viewer;
 mod document_handover;
