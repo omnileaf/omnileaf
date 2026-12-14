@@ -1180,7 +1180,7 @@
     },
     {
       "name": "getrandom",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         33
@@ -2891,7 +2891,7 @@
     },
     {
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
@@ -2907,7 +2907,7 @@
     },
     {
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
@@ -2915,7 +2915,7 @@
     },
     {
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
@@ -4032,6 +4032,14 @@
     {
       "name": "windows-sys",
       "version": "0.45.0",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        7
+      ]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.52.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         7
