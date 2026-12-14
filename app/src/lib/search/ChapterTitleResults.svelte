@@ -40,7 +40,7 @@
     hasFailed: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
-    onFind: (hit: ChapterHit) => void;
+    onFind: (hit: ChapterHit, opener: HTMLButtonElement) => void;
     words: string;
     coverUrl: CoverUrl;
     usesStandIns: boolean;
@@ -147,8 +147,10 @@
             label={m.missing_find_folder_for({ title: hit.seriesTitle })}
             tooltip={m.missing_find_folder()}
             class={away.chapterFind}
-            onclick={() => {
-              onFind(hit);
+            onclick={(
+              event: MouseEvent & { currentTarget: HTMLButtonElement },
+            ) => {
+              onFind(hit, event.currentTarget);
             }}
           >
             <Icon name="folder-search" />

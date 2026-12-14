@@ -29,6 +29,7 @@
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import type { MissingFolderLookup } from "#lib/library/folder-finder.svelte.ts";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
@@ -142,8 +143,9 @@
 
   const query = new SearchQuery(filterWords(), getLocale());
 
+  let listedSearch = query.search;
   const results = librarySeriesList((after) =>
-    commands.librarySearch(after, query.search),
+    commands.librarySearch(after, listedSearch),
   );
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
@@ -224,7 +226,7 @@
   /** The search as typed with its edges trimmed, so a space after the words changes nothing. */
   const searchKey = $derived(JSON.stringify(query.search));
   let answeredKey: string | undefined = $state();
-  let latestLook = 0;
+  let latestSeriesRead = 0;
   const isAnswered = $derived(answeredKey === searchKey);
   let chaptersAnsweredKey: string | undefined = $state();
   let chaptersAskedKey: string | undefined;
@@ -412,8 +414,18 @@
     series: LibrarySeries,
     opener?: HTMLButtonElement,
   ): void {
-    folderOpener = isAndroidTablet ? opener : undefined;
-    void folderFinder.findFrom(commands.seriesMissingFolder(series.id));
+    if (opener === undefined || isAnswered) {
+      findFolder(commands.seriesMissingFolder(series.id), opener);
+    }
+  }
+
+  function findFolder(
+    lookup: MissingFolderLookup,
+    opener: HTMLButtonElement | undefined,
+  ): void {
+    void folderFinder.findFrom(lookup, () => {
+      folderOpener = opener;
+    });
   }
 
   async function refreshAfterFindingFolder(): Promise<void> {
@@ -421,19 +433,14 @@
       await lookAgain(searchKey);
       return;
     }
-    const focused = document.activeElement;
-    await Promise.all([results.load(), found.load()]);
-    await tick();
-    if (
-      focused instanceof HTMLButtonElement &&
-      !focused.isConnected &&
-      document.activeElement === document.body
-    ) {
-      focusField();
-    }
+    await Promise.all([readSeries(), found.load()]);
   }
 
   function returnFocusFromFolderSheet(event: Event): void {
+    if (folderFinder.shareToChoose !== undefined) {
+      event.preventDefault();
+      return;
+    }
     const opener = folderOpener;
     folderOpener = undefined;
     if (opener === undefined) {
@@ -449,8 +456,13 @@
     });
   }
 
-  function findChapterFolder(hit: ChapterHit): void {
-    void folderFinder.findFrom(commands.bookMissingFolder(hit.book));
+  function findChapterFolder(
+    hit: ChapterHit,
+    opener?: HTMLButtonElement,
+  ): void {
+    if (opener === undefined || chaptersAnsweredKey === searchKey) {
+      findFolder(commands.bookMissingFolder(hit.book), opener);
+    }
   }
 
   function focusField(): void {
@@ -560,14 +572,39 @@
 
   async function lookAgain(key: string): Promise<void> {
     activeKey = undefined;
-    const look = ++latestLook;
     void found.load();
     if (listsChapterTitles) {
       void lookForChapters(key);
     }
-    await results.start();
-    if (look === latestLook) {
-      answeredKey = key;
+    await readSeries();
+  }
+
+  async function readSeries(): Promise<void> {
+    const key = searchKey;
+    const read = ++latestSeriesRead;
+    listedSearch = query.search;
+    const focused = document.activeElement;
+    const keepsFocus =
+      isAndroidTablet &&
+      focused instanceof HTMLButtonElement &&
+      document.getElementById(listId)?.contains(focused) === true;
+    if (answeredKey === key) {
+      await results.load();
+    } else {
+      answeredKey = undefined;
+      await results.start();
+    }
+    if (read !== latestSeriesRead || key !== searchKey) {
+      return;
+    }
+    answeredKey = key;
+    await tick();
+    if (
+      keepsFocus &&
+      !focused.isConnected &&
+      document.activeElement === document.body
+    ) {
+      focusField();
     }
   }
 
@@ -644,7 +681,7 @@
   onMount(() =>
     listenForLibraryChanges(() => {
       if (isLookingFor) {
-        void results.load();
+        void readSeries();
         void found.load();
         if (listsChapterTitles) {
           void chapters.load();
@@ -856,7 +893,9 @@
         count={found.count}
         isComplete={results.list.isComplete}
         onNearEnd={() => {
-          void results.loadMore();
+          if (isAnswered) {
+            void results.loadMore();
+          }
         }}
         {coverUrl}
         usesStandIns={screenshotMode.isOn}

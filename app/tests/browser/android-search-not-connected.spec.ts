@@ -14,6 +14,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { commandsAsked, emitFakeEvent } from "./fake-backend.ts";
 import {
   pagedSeries,
   sampleSeries,
@@ -49,6 +50,13 @@ const FOLDER: MissingFolder = {
 };
 
 const AWAY_CHAPTER = "Salt and Harbour Lights";
+const SHARE_FOLDER: MissingFolder = {
+  ...FOLDER,
+  problem: {
+    kind: "shareUnreachable",
+    share: { server: "nas", name: "nas/Comics" },
+  },
+};
 const CHAPTER_HITS = [
   {
     series: THERE?.id ?? "",
@@ -78,6 +86,7 @@ const CHAPTER_HITS = [
 
 let asked: string[] = [];
 let missingFolder = FOLDER;
+let chapterFolder = FOLDER;
 
 const backend = {
   ...DEFAULT_BACKEND,
@@ -95,7 +104,7 @@ const backend = {
   },
   bookMissingFolder: (id) => {
     asked.push(`book ${id}`);
-    return FOLDER;
+    return chapterFolder;
   },
   relocateLibraryFolder: (id) => {
     asked.push(`relocate ${id}`);
@@ -192,6 +201,7 @@ test.describe(
       test.skip(platform !== "android", "Android's Not connected look");
       asked = [];
       missingFolder = FOLDER;
+      chapterFolder = FOLDER;
     });
 
     test("dims the cover to 45% and ends the last line with the Not connected tag", async ({
@@ -379,6 +389,185 @@ test.describe(
     test.describe("on an Android tablet", () => {
       test.use({ viewport: { width: MEDIUM_MIN_WIDTH + 100, height: 900 } });
 
+      test.describe("with a newer search pending", () => {
+        const nextWord = "lantern";
+        const nextCatalog = sampleSeries(1, 5);
+        let reads = 0;
+        let first = Promise.withResolvers<typeof nextCatalog>();
+        let refreshed = Promise.withResolvers<undefined>();
+        let relocation = Promise.withResolvers<undefined>();
+
+        test.beforeEach(() => {
+          reads = 0;
+          first = Promise.withResolvers<typeof nextCatalog>();
+          refreshed = Promise.withResolvers<undefined>();
+          relocation = Promise.withResolvers<undefined>();
+        });
+
+        test.use({
+          backend: {
+            ...backend,
+            librarySearch: async (_after, query) => {
+              if (query.text !== nextWord) {
+                return { series: CATALOG, next: null };
+              }
+              reads += 1;
+              if (reads === 1) {
+                return { series: await first.promise, next: null };
+              }
+              await refreshed.promise;
+              return { series: nextCatalog, next: null };
+            },
+            relocateLibraryFolder: async (id) => {
+              asked.push(`relocate ${id}`);
+              await relocation.promise;
+              return null;
+            },
+          },
+        });
+
+        test("keeps earlier rows inactive if a folder refresh supersedes the new search", async ({
+          page,
+        }) => {
+          await search(page);
+          const field = searchField(page);
+          await seriesFind(page).press("Enter");
+          await expect.poll(() => asked).toHaveLength(2);
+          await field.fill(nextWord);
+          await expect.poll(() => reads).toBe(1);
+          relocation.resolve(undefined);
+          await expect.poll(() => reads).toBe(2);
+
+          first.resolve(nextCatalog);
+          await expect
+            .poll(async () => (await commandsAsked(page)).unanswered)
+            .toBe(1);
+          await field.press("ArrowDown");
+          await expect(field).toBeFocused();
+          await seriesResults(page).first().getByRole("link").press("Enter");
+          await expect(page).toHaveURL("/search");
+
+          refreshed.resolve(undefined);
+          const next = page.getByRole("link", {
+            name: new RegExp(nextCatalog[0]?.title ?? ""),
+          });
+          await expect(next).toBeVisible();
+          await field.press("ArrowDown");
+          await expect(next).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(page).toHaveURL(`/series/${nextCatalog[0]?.id ?? ""}`);
+        });
+
+        test("ignores Enter on the old folder action while the new search is pending", async ({
+          page,
+        }) => {
+          missingFolder = SHARE_FOLDER;
+          await search(page);
+          await searchField(page).fill(nextWord);
+          await expect.poll(() => reads).toBe(1);
+
+          await seriesFind(page).press("Enter");
+          first.resolve(nextCatalog);
+
+          await expect(
+            page.getByRole("link", {
+              name: new RegExp(nextCatalog[0]?.title ?? ""),
+            }),
+          ).toBeVisible();
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+          expect(asked).toEqual([]);
+        });
+
+        test("enables the new rows when the library refresh answers before the original search", async ({
+          page,
+        }) => {
+          await search(page);
+          const field = searchField(page);
+          await field.fill(nextWord);
+          await expect.poll(() => reads).toBe(1);
+
+          await emitFakeEvent(page, "library-changed");
+          await expect.poll(() => reads).toBe(2);
+          refreshed.resolve(undefined);
+          const next = page.getByRole("link", {
+            name: new RegExp(nextCatalog[0]?.title ?? ""),
+          });
+          await expect(next).toBeVisible();
+          await field.press("ArrowDown");
+          await expect(next).toBeFocused();
+
+          first.resolve(CATALOG);
+          await expect
+            .poll(async () => (await commandsAsked(page)).unanswered)
+            .toBe(0);
+          await expect(next).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(page).toHaveURL(`/series/${nextCatalog[0]?.id ?? ""}`);
+        });
+      });
+
+      test.describe("when a folder comes back", () => {
+        let reconnected = false;
+        let relocation = Promise.withResolvers<undefined>();
+        test.beforeEach(() => {
+          reconnected = false;
+          relocation = Promise.withResolvers<undefined>();
+        });
+        test.use({
+          backend: {
+            ...backend,
+            librarySearch: () => ({
+              series: reconnected
+                ? CATALOG.map((one) => ({ ...one, isConnected: true }))
+                : CATALOG,
+              next: null,
+            }),
+            relocateLibraryFolder: async (id) => {
+              asked.push(`relocate ${id}`);
+              await relocation.promise;
+              return null;
+            },
+          },
+        });
+
+        for (const when of [
+          "on picker settlement",
+          "on a library event before picker settlement",
+          "after focus has intentionally moved",
+        ] as const) {
+          test(`keeps keyboard navigation available if the find button disappears ${when}`, async ({
+            page,
+          }) => {
+            await search(page);
+            const find = seriesFind(page);
+            await find.press("Enter");
+            await expect.poll(() => asked).toHaveLength(2);
+            await expect(find).toBeFocused();
+
+            const first = seriesResults(page).first().getByRole("link");
+            if (when === "after focus has intentionally moved") {
+              await first.focus();
+            }
+            reconnected = true;
+            if (when === "on a library event before picker settlement") {
+              await emitFakeEvent(page, "library-changed");
+              await expect(find).toHaveCount(0);
+            }
+            relocation.resolve(undefined);
+
+            await expect(awaySeries(page).getByRole("link")).toBeVisible();
+            await expect
+              .poll(async () => (await commandsAsked(page)).unanswered)
+              .toBe(0);
+            await expect(
+              when === "after focus has intentionally moved"
+                ? first
+                : searchField(page),
+            ).toBeFocused();
+          });
+        }
+      });
+
       test("offers separate keyboard actions for a disconnected series and its folder", async ({
         page,
       }) => {
@@ -426,13 +615,7 @@ test.describe(
       test("returns focus to the find button when the share instructions are cancelled", async ({
         page,
       }) => {
-        missingFolder = {
-          ...FOLDER,
-          problem: {
-            kind: "shareUnreachable",
-            share: { server: "nas", name: "nas/Comics" },
-          },
-        };
+        missingFolder = SHARE_FOLDER;
         await search(page);
         const find = seriesFind(page);
         await find.press("Enter");
@@ -446,6 +629,31 @@ test.describe(
         await expect(instructions).toBeHidden();
         await expect(find).toBeFocused();
         expect(asked).toEqual([`series ${AWAY_SERIES?.id ?? ""}`]);
+      });
+
+      test("returns to the chapter's find button after cancelling a tablet picker and switching to phone width", async ({
+        page,
+      }) => {
+        await search(page);
+        await seriesFind(page).press("Enter");
+        await expect.poll(() => asked).toHaveLength(2);
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        chapterFolder = SHARE_FOLDER;
+        await page.setViewportSize({ width: PHONE_WIDTH, height: 900 });
+
+        const find = chapterFind(page);
+        await find.press("Enter");
+        const instructions = page.getByRole("dialog");
+        await expect(instructions).toBeVisible();
+        await instructions
+          .getByRole("button", { name: "Not now" })
+          .press("Enter");
+
+        await expect(instructions).toBeHidden();
+        await expect(find).toBeFocused();
+        expect(asked.at(-1)).toBe(`book ${CHAPTER_HITS[1]?.book ?? ""}`);
       });
 
       test("uses stand-in names for both actions at the largest text size", async ({
