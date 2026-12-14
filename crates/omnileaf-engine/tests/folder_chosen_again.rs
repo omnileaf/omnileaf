@@ -1528,7 +1528,7 @@ async fn a_split_cannot_inherit_a_recreated_folders_labels_through_a_normalized_
     shelf.rescan(shelf.linked).await;
 
     let current = shelf.kept().await;
-    let mut recipients = Vec::new();
+    let mut recipients = std::collections::BTreeSet::new();
     for book in books {
         let split = current
             .series
@@ -1541,8 +1541,8 @@ async fn a_split_cannot_inherit_a_recreated_folders_labels_through_a_normalized_
             split.title, split.tags
         );
         assert_is_unlabelled(split);
-        recipients.push(split.id);
+        recipients.insert(split.id);
     }
-    assert_ne!(recipients[0], recipients[1]);
+    assert_eq!(recipients.len(), 2);
     assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
 }

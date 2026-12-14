@@ -70,8 +70,10 @@ pub(crate) fn find_books(
                 let found_before = layout.books.len();
                 layout.take_in(&folder, entries, &mut pending);
                 if place == Place::Root {
-                    layout.loose_books = layout.books[found_before..]
+                    layout.loose_books = layout
+                        .books
                         .iter()
+                        .skip(found_before)
                         .filter_map(|book| book.path.strip_prefix(root).ok())
                         .map(Path::to_path_buf)
                         .collect();
