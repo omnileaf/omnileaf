@@ -115,6 +115,7 @@ const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\]/g;
 const PLACEHOLDER = /\{\w+\}/;
 
 const QUIET_POLL_MS = 10;
+const PHONE_LIBRARY_MORE: ReadonlySet<Platform> = new Set(["android", "ios"]);
 
 export function sampleLibraryOn(
   platform: Platform,
@@ -529,6 +530,20 @@ function withMenuOpen(
   };
 }
 
+function libraryMoreButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  const name = PHONE_LIBRARY_MORE.has(platform)
+    ? english.library_more
+    : platform === "macos"
+      ? undefined
+      : english.library_more_categories;
+  return name === undefined
+    ? undefined
+    : page.getByRole("button", { name, exact: true });
+}
+
 function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
   return platform === "android" || platform === "ios"
     ? page.getByRole("button", {
@@ -631,6 +646,12 @@ export const SCREENS: readonly Screen[] = [
         page.getByRole("dialog", { name: english.edit_details_add_person }),
     ],
   },
+  withMenuOpen(
+    "library with its More menu open",
+    "/",
+    libraryMoreButton,
+    allowIosMenuRows,
+  ),
   withMenuOpen(
     "series with its More menu open",
     `/series/${SAMPLE_SERIES}`,
