@@ -3,7 +3,8 @@ const MOVE_EASING = "--ease-emphasized";
 const MS_PER_SECOND = 1000;
 
 export interface Pose {
-  readonly top: number;
+  readonly centreY: number;
+  readonly scale: string;
   readonly shadow: string;
 }
 
@@ -16,9 +17,12 @@ export function durationMs(duration: string): number {
 }
 
 export function poseOf(row: HTMLElement): Pose {
+  const { top, height } = row.getBoundingClientRect();
+  const { scale, boxShadow } = getComputedStyle(row);
   return {
-    top: row.getBoundingClientRect().top,
-    shadow: getComputedStyle(row).boxShadow,
+    centreY: top + height / 2,
+    scale,
+    shadow: boxShadow,
   };
 }
 
@@ -27,16 +31,25 @@ export function settleRow(
   lifted: Pose,
 ): Animation | undefined {
   const rest = poseOf(row);
-  const distance = lifted.top - rest.top;
+  const distance = lifted.centreY - rest.centreY;
   const style = getComputedStyle(row);
   const duration = durationMs(style.getPropertyValue(MOVE_DURATION));
-  if (duration === 0 || (distance === 0 && lifted.shadow === rest.shadow)) {
+  if (
+    duration === 0 ||
+    (distance === 0 &&
+      lifted.scale === rest.scale &&
+      lifted.shadow === rest.shadow)
+  ) {
     return undefined;
   }
   return row.animate(
     [
-      { translate: `0 ${String(distance)}px`, boxShadow: lifted.shadow },
-      { translate: "0 0", boxShadow: rest.shadow },
+      {
+        translate: `0 ${String(distance)}px`,
+        scale: lifted.scale,
+        boxShadow: lifted.shadow,
+      },
+      { translate: "0 0", scale: rest.scale, boxShadow: rest.shadow },
     ],
     { duration, easing: style.getPropertyValue(MOVE_EASING).trim() },
   );

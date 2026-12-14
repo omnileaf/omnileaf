@@ -6,9 +6,16 @@ const CULPRITS_NAMED = 3;
 const SUBPIXEL = 0.5;
 const SCROLL_WIDTH_ROUNDING = 1;
 
+interface ExpectedClip {
+  readonly parent: string;
+  readonly child: string;
+  readonly pixels: number;
+}
+
 export function sidewaysOverflow(
   page: Page,
   within = "main",
+  expectedClip?: ExpectedClip,
 ): Promise<string[]> {
   return page.evaluate(
     ([
@@ -18,6 +25,7 @@ export function sidewaysOverflow(
       culpritsNamed,
       subpixel,
       scrollWidthRounding,
+      expectedClip,
     ]) => {
       type Side = "left" | "right";
       interface Area {
@@ -549,10 +557,22 @@ export function sidewaysOverflow(
         return [...scrolls, ...hides];
       };
       const cutLinesOf = (box: Element): Line[] => {
-        const reaches = shown.boxes.get(box) ?? [];
         const { overflowX } = styleOf(box);
         const spills = overflowX === "visible";
         const verb = CUT_VERBS.get(overflowX) ?? "overflows";
+        const shownReaches = shown.boxes.get(box) ?? [];
+        const reaches =
+          overflowX === "clip" &&
+          expectedClip &&
+          box.matches(expectedClip.parent)
+            ? shownReaches.filter(
+                ({ piece, past }) =>
+                  piece.part !== "box" ||
+                  piece.element.parentElement !== box ||
+                  !piece.element.matches(expectedClip.child) ||
+                  past > expectedClip.pixels + subpixel,
+              )
+            : shownReaches;
         return SIDES.flatMap((side) => {
           const culprits = culpritsOf(reaches, side, spills).filter(
             (reach) => spills || !paintsNothing(reach.piece),
@@ -670,6 +690,7 @@ export function sidewaysOverflow(
       CULPRITS_NAMED,
       SUBPIXEL,
       SCROLL_WIDTH_ROUNDING,
+      expectedClip,
     ] as const,
   );
 }

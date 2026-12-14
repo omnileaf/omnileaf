@@ -50,6 +50,7 @@
   --native-spacing-button-inline: 16px;
   --native-spacing-target: 48px;
   --native-scale-text: 1;
+  --native-scale-drag-lift: 1.02;
   --native-text-button: calc(0.875rem * var(--text-scale));
   --native-text-button-small: calc(0.875rem * var(--text-scale));
   --native-leading-button: calc(1.25 / 0.875);

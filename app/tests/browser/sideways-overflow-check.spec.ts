@@ -238,6 +238,31 @@ test("names what a scaled row clips past its edge", async ({ page }) => {
   ]);
 });
 
+test("reports clipped contents inside a box whose edges clip on purpose", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<main style="padding-inline: 16px">
+      <div id="list" style="width: 300px; overflow-x: clip">
+        <div id="lifted" style="scale: 1.02">
+          <div id="wide" style="width: 100%">Fitted contents</div>
+        </div>
+      </div>
+    </main>`,
+  );
+
+  const expectedClip = { parent: "#list", child: "#lifted", pixels: 3 };
+  expect(await sidewaysOverflow(page, "main", expectedClip)).toEqual([
+    expect.stringMatching(
+      /^<div id="list"[^>]*> clips 3px past its left edge, reached past by <div id="wide"/,
+    ),
+    expect.stringMatching(
+      /^<div id="list"[^>]*> clips 3px past its right edge, reached past by <div id="wide"/,
+    ),
+  ]);
+});
+
 test("leaves out what people can't see or reach past the window's edges", async ({
   page,
 }) => {

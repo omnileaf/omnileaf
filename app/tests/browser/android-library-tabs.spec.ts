@@ -4,6 +4,7 @@ import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { LibraryTab } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -21,6 +22,7 @@ import {
   holdScriptedAnimations,
   slowMoves,
 } from "./held-animations.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 
 const CATEGORIES = [
   { id: "reading", name: "Reading" },
@@ -33,6 +35,7 @@ const MATERIAL_LEVEL_FOUR =
 const PART_OF_A_ROW = 20;
 const INSIDE_THE_ROW = 2;
 const SHORT_OF_HALF = 3;
+const LIFT_SCALE = 1.02;
 const TABS: readonly LibraryTab[] = [
   { id: { kind: "all" }, isHidden: false },
   { id: { kind: "newChapters" }, isHidden: true },
@@ -175,30 +178,45 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(row).toContainText("Reading");
   });
 
-  test("lifts the row a little off the page while it is dragged, no wider than the screen, then sets it down", async ({
+  test("lifts and scales the dragged row without making the page scroll sideways", async ({
     page,
   }) => {
     await page.goto("/settings/library/tabs");
     const row = rowOf(page, "Reading");
     const handle = row.getByRole("button", { name: /^Move Reading/ });
     const box = await boxOf(handle);
+    const resting = await boxOf(row);
 
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20);
+    const finger = await devToolsFinger(
+      page,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      { steps: DRAG_STEPS },
+    );
+    await finger.to(0, PART_OF_A_ROW);
 
     await expect(row).toHaveCSS("translate", "0px -6px");
     expect(
       await row.evaluate((element) => getComputedStyle(element).boxShadow),
     ).toMatch(new RegExp(`${RegExp.escape(MATERIAL_LEVEL_FOUR)}$`, "u"));
-    await expect(row).toHaveCSS("scale", "none");
+    await expect(row).toHaveCSS("scale", String(LIFT_SCALE));
+    const lifted = await boxOf(row);
+    expect(lifted.width / resting.width).toBeCloseTo(LIFT_SCALE, 3);
+    expect(lifted.height / resting.height).toBeCloseTo(LIFT_SCALE, 3);
+    expect(
+      await page.locator("main").evaluate((main) => main.scrollWidth),
+    ).toBe(await page.locator("main").evaluate((main) => main.clientWidth));
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(await page.evaluate(() => document.documentElement.clientWidth));
     await expect(row).toHaveCSS("border-top-left-radius", "12px");
     await expect(row).toHaveCSS(
       "background-color",
       await tokenColour(page, "--color-android-container-low"),
     );
-    await page.mouse.up();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await finger.release();
     await expect(row).toHaveCSS("translate", "none");
+    await expect(row).toHaveCSS("scale", "none");
   });
 
   test("settles a dropped row from where it was lifted to where it rests, with no jump at either end", async ({
@@ -223,17 +241,24 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
         settle.pause();
         settle.currentTime = 0;
       }
-      const start = element.getBoundingClientRect().y;
+      const { y: start, width: startWidth } = element.getBoundingClientRect();
+      const main = element.closest("main");
+      const sidewaysScroll =
+        main === null ? undefined : main.scrollWidth - main.clientWidth;
       for (const settle of settles) {
         settle.finish();
       }
-      return { start, end: element.getBoundingClientRect().y };
+      const { y: end, width: endWidth } = element.getBoundingClientRect();
+      return { start, startWidth, end, endWidth, sidewaysScroll };
     });
     await expect(row).toHaveCSS("box-shadow", "none");
     const rest = await boxOf(row);
 
     expect(ends.start).toBeCloseTo(lifted.y, 0);
+    expect(ends.startWidth).toBeCloseTo(lifted.width, 0);
+    expect(ends.sidewaysScroll).toBe(0);
     expect(ends.end).toBeCloseTo(rest.y, 0);
+    expect(ends.endWidth).toBeCloseTo(rest.width, 0);
   });
 
   test("measures a new drag from the row's resting place while the last drop still settles", async ({
