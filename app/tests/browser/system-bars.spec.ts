@@ -118,9 +118,13 @@ const STATUS_STRIP_SAMPLE = {
   height: ANDROID_STATUS_INSET,
 };
 const HEADER_FRAMES = [0.25, 0.75];
+const TABLET_STATUS_GUTTER_X = 64;
 
-async function statusStrip(page: Page): Promise<number[][]> {
-  const strip = await screenshotPixels(page, STATUS_STRIP_SAMPLE, "allow");
+async function statusStrip(
+  page: Page,
+  sample = STATUS_STRIP_SAMPLE,
+): Promise<number[][]> {
+  const strip = await screenshotPixels(page, sample, "allow");
   return HEADER_FRAMES.map((share) =>
     pixelAt(strip, 0, Math.floor(strip.height * share)),
   );
@@ -154,17 +158,21 @@ async function pauseHeaderTransition(
   expect(moving).toBe(true);
 }
 
-async function statusDuringHeaderTransition(page: Page): Promise<number[][][]> {
+async function statusDuringHeaderTransition(
+  page: Page,
+  sample = STATUS_STRIP_SAMPLE,
+  frames = HEADER_FRAMES,
+): Promise<number[][][]> {
   const header = page.locator("main > header");
   const samples = [];
-  for (const share of HEADER_FRAMES) {
+  for (const share of frames) {
     await header.evaluate((element, position) => {
       for (const animation of element.getAnimations({ subtree: true })) {
         const duration = Number(animation.effect?.getTiming().duration ?? 0);
         animation.currentTime = duration * position;
       }
     }, share);
-    samples.push(await statusStrip(page));
+    samples.push(await statusStrip(page, sample));
   }
   await header.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
@@ -340,6 +348,65 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         showing: [controlsBackdrop, controlsBackdrop],
         hiding: [pageBackdrop, pageBackdrop],
       });
+    });
+  }
+
+  for (const width of [700, 1024]) {
+    test(`keeps the bottom of the status inset clear while the ${String(width)}px Android header moves`, async ({
+      page,
+    }) => {
+      const frames = [0.25, 0.5, 0.75];
+      const bottomRow = {
+        x: TABLET_STATUS_GUTTER_X,
+        y: ANDROID_STATUS_INSET - 1,
+        width: 1,
+        height: 1,
+      };
+      await page.setViewportSize({ width, height: 768 });
+      await page.emulateMedia({
+        colorScheme: "dark",
+        reducedMotion: "no-preference",
+      });
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({ background: "white" }),
+        );
+      });
+      await page.goto(`/read/${BOOK_ID}`);
+      const header = page.locator("main > header");
+      await expect(header).toHaveCSS("opacity", "1");
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      const white = await pixelOf(page, "white");
+      const headerBox = await header.boundingBox();
+      if (headerBox === null) {
+        throw new Error("the tablet reader header is missing");
+      }
+      const shadowRow = {
+        ...bottomRow,
+        y: Math.ceil(headerBox.y + headerBox.height),
+      };
+      expect(await statusStrip(page, shadowRow)).not.toEqual([white, white]);
+
+      await pauseHeaderTransition(page, "Hide the controls");
+      const hiding = await statusDuringHeaderTransition(
+        page,
+        bottomRow,
+        frames,
+      );
+      await pauseHeaderTransition(page, "Show the controls");
+      const showing = await statusDuringHeaderTransition(
+        page,
+        bottomRow,
+        frames,
+      );
+
+      const clearFrames = frames.map(() => [white, white]);
+      expect({ hiding, showing }).toEqual({
+        hiding: clearFrames,
+        showing: clearFrames,
+      });
+      await expect.poll(lastReportedStatusTheme).toBe("light");
     });
   }
 

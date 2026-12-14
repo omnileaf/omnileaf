@@ -1920,12 +1920,12 @@
                   ? "inset-x-none inset-bs-none"
                   : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
               ],
-          headerSpansStatusBar &&
-            (controls.isShown
+          platform === "android" &&
+            (headerSpansStatusBar
               ? "reader-header-status-clip"
-              : "reader-header-status-clip-raised"),
+              : "reader-floating-header-status-clip"),
           !controls.isShown &&
-            "pointer-events-none opacity-0 android:-translate-y-md",
+            "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
       >

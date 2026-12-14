@@ -2162,11 +2162,27 @@
 }
 
 @utility reader-header-status-clip {
-  clip-path: inset(var(--spacing-safe-top) 0 0);
+  clip-path: inset(
+    calc(var(--spacing-safe-top) + var(--reader-header-lift, 0px)) 0 0
+  );
 }
 
-@utility reader-header-status-clip-raised {
-  clip-path: inset(calc(var(--spacing-safe-top) + var(--spacing-md)) 0 0);
+@utility reader-floating-header-status-clip {
+  --reader-header-top: var(--spacing-reader-bar-top);
+  @variant expanded {
+    --reader-header-top: var(--spacing-reader-bar-top-wide);
+  }
+  clip-path: inset(
+    calc(
+        var(--spacing-safe-top) - var(--reader-header-top) +
+          var(--reader-header-lift, 0px)
+      ) -100vw -100vh
+  );
+}
+
+@utility reader-header-raised {
+  --reader-header-lift: var(--spacing-md);
+  translate: 0 calc(-1 * var(--reader-header-lift));
 }
 
 @utility reader-top-scrim {
