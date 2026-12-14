@@ -509,8 +509,15 @@
   const showsUpNextScreen = $derived(
     isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
   );
+  const showsReaderGuide = $derived(
+    !isStripFoundDue && isGuideDue && !isOffPages,
+  );
+  const statusBarOverOverlay = $derived(
+    platform === "android" && (showsReaderGuide || areShortcutsOpen),
+  );
   const statusBarOverPage = $derived(
     platform === "android" &&
+      !statusBarOverOverlay &&
       !(chrome.spans && controls.isShown && !isOffPages) &&
       !showsUpNextScreen,
   );
@@ -1877,13 +1884,15 @@
         {@render light()}
       {/if}
     </div>
-    {#if statusBarOverPage}
+    {#if statusBarOverPage || statusBarOverOverlay}
       <div
         aria-hidden="true"
         data-reader-status-protection
         class={[
-          "pointer-events-none absolute inset-x-none inset-bs-none opacity-75 block-safe-top",
-          READER_GROUNDS[look.background],
+          "pointer-events-none absolute inset-x-none inset-bs-none block-safe-top",
+          statusBarOverOverlay
+            ? "z-notice bg-background"
+            : ["opacity-75", READER_GROUNDS[look.background]],
         ]}
       ></div>
     {/if}
@@ -2122,7 +2131,7 @@
         }}
         onDone={seeStripFound}
       />
-    {:else if isGuideDue && !isOffPages}
+    {:else if showsReaderGuide}
       <ReaderGuide
         {isStrip}
         direction={reading.direction}

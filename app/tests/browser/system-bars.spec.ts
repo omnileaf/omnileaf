@@ -149,6 +149,69 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     });
   }
 
+  test("uses the tap guide's status backdrop until the guide is dismissed", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ background: "white" }),
+      );
+    });
+    await page.goto("/settings/reading");
+    await page.getByRole("button", { name: "Replay the tap guide" }).click();
+    await page.goto(`/read/${BOOK_ID}`);
+
+    const guide = page.getByRole("note", { name: /to turn pages$/u });
+    await expect(guide).toBeVisible();
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+
+    await guide.getByRole("button", { name: "Got it" }).click();
+
+    await expect(guide).toBeHidden();
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+  });
+
+  test("keeps one status backdrop across a tablet while keyboard shortcuts are open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ background: "white" }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+
+    await page.getByRole("button", { name: "Keyboard shortcuts" }).click();
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(sheet).toBeVisible();
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+
+    const protection = page.locator("[data-reader-status-protection]");
+    await expect(protection).toHaveCSS("width", "1024px");
+    await expect(protection).toHaveCSS("height", "24px");
+    await expect(protection).toHaveCSS("opacity", "1");
+    await expect(protection).toHaveCSS(
+      "background-color",
+      await sheet.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+    );
+    await expect(sheet).toHaveCSS("inset-block-start", "24px");
+
+    await sheet
+      .getByRole("button", { name: "Close keyboard shortcuts" })
+      .click();
+
+    await expect(sheet).toBeHidden();
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+  });
+
   test("follows the page backdrop when controls hide and restores the shell on exit", async ({
     page,
   }) => {
