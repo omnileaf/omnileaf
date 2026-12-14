@@ -1,5 +1,14 @@
+import type { Page } from "@playwright/test";
+
 import type { Theme, ThemePreference } from "../../src/lib/ipc/bindings.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  pixelAt,
+  pixelOf,
+  screenshotPixels,
+  test,
+} from "./fixtures.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
 const reports: {
@@ -101,18 +110,82 @@ test("draws the bars dark over a book that couldn't be opened, as the reader's o
   await expect.poll(lastReportedTheme).toBe("dark");
 });
 
+const ANDROID_STATUS_INSET = 24;
+const STATUS_STRIP_SAMPLE = {
+  x: 12,
+  y: 0,
+  width: 1,
+  height: ANDROID_STATUS_INSET,
+};
+const HEADER_FRAMES = [0.25, 0.75];
+
+async function statusStrip(page: Page): Promise<number[][]> {
+  const strip = await screenshotPixels(page, STATUS_STRIP_SAMPLE, "allow");
+  return HEADER_FRAMES.map((share) =>
+    pixelAt(strip, 0, Math.floor(strip.height * share)),
+  );
+}
+
+async function pauseHeaderTransition(
+  page: Page,
+  control: string,
+): Promise<void> {
+  const moving = await page
+    .getByRole("button", { name: control, exact: true })
+    .evaluate(async (button) => {
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("the reader's control zone is missing");
+      }
+      button.click();
+      await new Promise(requestAnimationFrame);
+      const animations =
+        document
+          .querySelector("main > header")
+          ?.getAnimations({ subtree: true }) ?? [];
+      for (const animation of animations) {
+        animation.pause();
+      }
+      return animations.some(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.getKeyframes().some((frame) => "opacity" in frame),
+      );
+    });
+  expect(moving).toBe(true);
+}
+
+async function statusDuringHeaderTransition(page: Page): Promise<number[][][]> {
+  const header = page.locator("main > header");
+  const samples = [];
+  for (const share of HEADER_FRAMES) {
+    await header.evaluate((element, position) => {
+      for (const animation of element.getAnimations({ subtree: true })) {
+        const duration = Number(animation.effect?.getTiming().duration ?? 0);
+        animation.currentTime = duration * position;
+      }
+    }, share);
+    samples.push(await statusStrip(page));
+  }
+  await header.evaluate((element) => {
+    for (const animation of element.getAnimations({ subtree: true })) {
+      animation.finish();
+    }
+  });
+  return samples;
+}
+
 test.describe("Android reader status bar", { tag: "@native" }, () => {
   test.beforeEach(async ({ page, platform }) => {
     test.skip(platform !== "android", "Android's status bar has its own style");
-    await page.addInitScript(() => {
+    await page.addInitScript((inset) => {
       localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
       document.addEventListener("DOMContentLoaded", () => {
         document.documentElement.style.setProperty(
           "--system-inset-top",
-          "24px",
+          `${String(inset)}px`,
         );
       });
-    });
+    }, ANDROID_STATUS_INSET);
     await servePages(page);
   });
 
@@ -166,11 +239,23 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     const guide = page.getByRole("note", { name: /to turn pages$/u });
     await expect(guide).toBeVisible();
     await expect.poll(lastReportedStatusTheme).toBe("dark");
+    const protection = page.locator("[data-reader-status-protection]");
+    const guideFill = await protection.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    const guidePixel = await pixelOf(page, guideFill);
+    expect(await statusStrip(page)).toEqual([guidePixel, guidePixel]);
 
     await guide.getByRole("button", { name: "Got it" }).click();
 
     await expect(guide).toBeHidden();
     await expect.poll(lastReportedStatusTheme).toBe("light");
+    await expect(protection).toHaveCSS("opacity", "0.75");
+    const pageFill = await page
+      .locator("main")
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    const pagePixel = await pixelOf(page, pageFill);
+    expect(await statusStrip(page)).toEqual([pagePixel, pagePixel]);
   });
 
   test("keeps one status backdrop across a tablet while keyboard shortcuts are open", async ({
@@ -210,7 +295,53 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
 
     await expect(sheet).toBeHidden();
     await expect.poll(lastReportedStatusTheme).toBe("light");
+    const header = page.locator("main > header");
+    await expect(header).toHaveCSS("opacity", "1");
+    expect((await header.boundingBox())?.y).toBeGreaterThanOrEqual(
+      ANDROID_STATUS_INSET,
+    );
   });
+
+  for (const solid of [false, true]) {
+    test(`keeps the status inset readable while ${solid ? "solid" : "see-through"} controls animate`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({
+        colorScheme: "dark",
+        reducedMotion: "no-preference",
+      });
+      await page.addInitScript((hasSolidBars) => {
+        localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({ background: "white" }),
+        );
+        if (hasSolidBars) {
+          localStorage.setItem("omnileaf.solidReaderBars", "on");
+        }
+      }, solid);
+      await page.goto(`/read/${BOOK_ID}`);
+      const header = page.locator("main > header");
+      await expect(header).toHaveCSS("opacity", "1");
+      await page
+        .getByRole("button", { name: "Hide the controls", exact: true })
+        .click();
+      await expect(header).toHaveCSS("opacity", "0");
+      const pageBackdrop = await statusStrip(page);
+
+      await pauseHeaderTransition(page, "Show the controls");
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      const showing = await statusDuringHeaderTransition(page);
+      const controlsBackdrop = await statusStrip(page);
+
+      await pauseHeaderTransition(page, "Hide the controls");
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      const hiding = await statusDuringHeaderTransition(page);
+      expect({ showing, hiding }).toEqual({
+        showing: [controlsBackdrop, controlsBackdrop],
+        hiding: [pageBackdrop, pageBackdrop],
+      });
+    });
+  }
 
   test("follows the page backdrop when controls hide and restores the shell on exit", async ({
     page,

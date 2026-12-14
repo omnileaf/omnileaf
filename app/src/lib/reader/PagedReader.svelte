@@ -104,6 +104,7 @@
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
+  import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
   import { restingCountLook } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
@@ -515,10 +516,17 @@
   const statusBarOverOverlay = $derived(
     platform === "android" && (showsReaderGuide || areShortcutsOpen),
   );
+  const headerSpansStatusBar = $derived(platform === "android" && chrome.spans);
+  const statusBarOverControls = $derived(
+    headerSpansStatusBar &&
+      controls.isShown &&
+      !isOffPages &&
+      !statusBarOverOverlay,
+  );
   const statusBarOverPage = $derived(
     platform === "android" &&
       !statusBarOverOverlay &&
-      !(chrome.spans && controls.isShown && !isOffPages) &&
+      !statusBarOverControls &&
       !showsUpNextScreen,
   );
   const statusBarTheme = $derived(
@@ -1884,15 +1892,16 @@
         {@render light()}
       {/if}
     </div>
-    {#if statusBarOverPage || statusBarOverOverlay}
+    {#if statusBarOverPage || statusBarOverOverlay || statusBarOverControls}
       <div
         aria-hidden="true"
-        data-reader-status-protection
+        data-reader-status-protection={statusBarOverControls ? undefined : ""}
         class={[
           "pointer-events-none absolute inset-x-none inset-bs-none block-safe-top",
-          statusBarOverOverlay
-            ? "z-notice bg-background"
-            : ["opacity-75", READER_GROUNDS[look.background]],
+          statusBarOverOverlay && "z-notice bg-background",
+          statusBarOverPage && ["opacity-75", READER_GROUNDS[look.background]],
+          statusBarOverControls &&
+            edgeToEdgeBarFill(chrome.hasSolidBars ? "solid" : "seeThrough"),
         ]}
       ></div>
     {/if}
@@ -1906,11 +1915,15 @@
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
-                "expanded:inset-x-lg expanded:inset-bs-md",
+                "expanded:inset-x-lg expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
                 chrome.spans
                   ? "inset-x-none inset-bs-none"
                   : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
               ],
+          headerSpansStatusBar &&
+            (controls.isShown
+              ? "reader-header-status-clip"
+              : "reader-header-status-clip-raised"),
           !controls.isShown &&
             "pointer-events-none opacity-0 android:-translate-y-md",
         ]}
