@@ -10,10 +10,11 @@
 
 <Badge
   look="secondary"
+  aria-hidden={placement === "cover" ? true : undefined}
   class={[
     PHONE_NEW,
     placement === "cover"
-      ? "self-start wrap-anywhere max-inline-full min-block-xl"
+      ? "pointer-events-none absolute inset-s-xs inset-e-xs inset-be-xs ms-auto wrap-anywhere inline-fit min-block-xl"
       : "android:max-medium:block-xl",
   ]}
 >

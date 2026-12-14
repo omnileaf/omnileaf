@@ -8,6 +8,7 @@
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
+  import { m } from "#lib/paraglide/messages.js";
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
@@ -87,6 +88,9 @@
           <Icon name="check" size={look.readCheckSize} />
         </span>
       {/if}
+      {#if showsNew}
+        <NewBookBadge placement="cover" />
+      {/if}
     </span>
     <span aria-hidden="true" class={look.progressRow}>
       <BookProgress {book} class="inline-full" />
@@ -102,7 +106,7 @@
         {name}
       </span>
       {#if showsNew}
-        <NewBookBadge placement="cover" />
+        <span class="sr-only">{m.series_book_new()}</span>
       {/if}
       {#if showsFinish}
         <JustReadBadge />

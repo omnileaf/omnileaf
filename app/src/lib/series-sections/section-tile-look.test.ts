@@ -453,12 +453,22 @@ function captionOf(link: HTMLElement): {
   };
 }
 
-function coverOf(link: HTMLElement): DOMRect {
+function coverOf(link: Element): DOMRect {
   const cover = link.firstElementChild;
   if (cover === null) {
     throw new Error("the tile drew no cover");
   }
   return cover.getBoundingClientRect();
+}
+
+function newBadgeIn(link: Element): HTMLElement {
+  const badge = link.querySelector<HTMLElement>(
+    ":scope > span:first-child > [data-slot='badge']",
+  );
+  if (badge === null) {
+    throw new Error("the tile drew no New badge over its cover");
+  }
+  return badge;
 }
 
 test("lines up the titles of a started and an unstarted volume on an Android phone", async () => {
@@ -554,7 +564,7 @@ test.each([1, 2])(
     await render(SectionCoversHarness, {
       tiles: [
         NEW_VOLUME,
-        volume(2, { state: "notStarted" }),
+        volume(2, { state: "read" }),
         NEW_SPECIAL,
         {
           kind: "volume",
@@ -568,27 +578,41 @@ test.each([1, 2])(
 
     for (const name of ["Volume 1 New Read", "A winter special New Unread"]) {
       const link = page.getByRole("link", { name, exact: true });
-      const badge = link.getByText("New", { exact: true });
+      await expect.element(link).toBeVisible();
+      const badge = newBadgeIn(link.element());
       await expect.element(badge).toBeVisible();
-      const chip = badge.element().getBoundingClientRect();
-      const tile = link.element().getBoundingClientRect();
-      expect(chip.left).toBeGreaterThanOrEqual(tile.left);
-      expect(chip.right).toBeLessThanOrEqual(tile.right);
-      expect(badge.element().scrollHeight).toBeLessThanOrEqual(
-        badge.element().clientHeight,
-      );
+      expect(badge.textContent).toBe("New");
+      const chip = badge.getBoundingClientRect();
+      const art = coverOf(link.element());
+      expect(chip.left).toBeGreaterThanOrEqual(art.left);
+      expect(chip.right).toBeLessThanOrEqual(art.right);
+      expect(chip.top).toBeGreaterThanOrEqual(art.top);
+      expect(chip.bottom).toBeLessThanOrEqual(art.bottom);
+      expect(badge.scrollHeight).toBeLessThanOrEqual(badge.clientHeight);
     }
     const read = page.getByRole("link", {
       name: "Volume 1 New Read",
       exact: true,
     });
-    expect(read.element().querySelector("[data-read-mark]")).not.toBeNull();
-    await expect
-      .element(page.getByRole("link", { name: "Volume 2 Unread", exact: true }))
-      .toBeVisible();
-    await expect
-      .element(page.getByRole("link", { name: "Volume 4", exact: true }))
-      .toBeVisible();
+    const check = read.element().querySelector("[data-read-mark]");
+    const badge = newBadgeIn(read.element());
+    expect(check).not.toBeNull();
+    expect(badge.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      check?.getBoundingClientRect().bottom ?? 0,
+    );
+    const expired = page.getByRole("link", {
+      name: "Volume 2 Read",
+      exact: true,
+    });
+    await expect.element(expired).toBeVisible();
+    expect(read.element().getBoundingClientRect().height).toBe(
+      expired.element().getBoundingClientRect().height,
+    );
+    const aggregate = page.getByRole("link", { name: "Volume 4", exact: true });
+    await expect.element(aggregate).toBeVisible();
+    for (const link of [expired, aggregate]) {
+      await expect.element(link.getByText("New")).not.toBeInTheDocument();
+    }
   },
 );
 
@@ -605,7 +629,8 @@ test("keeps New and Just read visible together on an Android phone cover", async
     name: "Volume 1 New Read just now · 190 pages",
     exact: true,
   });
-  await expect.element(link.getByText("New", { exact: true })).toBeVisible();
+  await expect.element(link).toBeVisible();
+  await expect.element(newBadgeIn(link.element())).toBeVisible();
   await expect
     .element(link.getByText("Just read", { exact: true }))
     .toBeVisible();
