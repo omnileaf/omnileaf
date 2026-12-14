@@ -69,3 +69,18 @@ test("draws both of the warning's actions as standard buttons on Windows", async
     ]);
   }
 });
+
+test("wraps a folder that looks empty's three actions inside a narrow window's bar", async () => {
+  await toastOnWindows({ ...MISSING, problem: { kind: "looksEmpty" } }, 360);
+  const bar = document.querySelector("[data-severity]") ?? document.body;
+  const edge = bar.getBoundingClientRect().right;
+
+  const rights = [...bar.querySelectorAll("button")].map(
+    (button) => button.getBoundingClientRect().right,
+  );
+
+  expect(rights.length).toBeGreaterThanOrEqual(3);
+  for (const right of rights) {
+    expect(right).toBeLessThanOrEqual(edge + 0.5);
+  }
+});
