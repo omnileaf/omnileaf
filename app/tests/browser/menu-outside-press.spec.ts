@@ -371,6 +371,59 @@ test.describe("a press outside an open menu", { tag: "@native" }, () => {
     );
   });
 
+  test("opens the first cover clicked after the mouse was released in another document", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      ["linux"],
+      async (page) => {
+        await page.goto("/");
+        const other = await page.context().newPage();
+        await page.bringToFront();
+        const covers = page
+          .getByRole("list", { name: "Series" })
+          .getByRole("link");
+        await covers.nth(1).click({ button: "right" });
+        const shield = page.locator("[data-menu-shield]").last();
+        const pointerId = shield.evaluate(
+          (el: HTMLDivElement) =>
+            new Promise<number>((resolve) => {
+              el.addEventListener(
+                "pointerdown",
+                (e) => {
+                  resolve(e.pointerId);
+                },
+                {
+                  capture: true,
+                  once: true,
+                },
+              );
+            }),
+        );
+        const { x, y } = await middleOf(covers.first());
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await other.bringToFront();
+        await other.mouse.up();
+        await page.bringToFront();
+        await shield.dispatchEvent("pointermove", {
+          pointerId: await pointerId,
+          pointerType: "mouse",
+          buttons: 0,
+        });
+        await expect(
+          page.locator("[data-menu-shield][data-pressed]"),
+        ).toHaveCount(0);
+        await page.mouse.click(x, y);
+        await expect(page).toHaveURL(/\/series\//u);
+      },
+    );
+  });
+
   test("activates a cover on a fresh Windows click during the menu fade", async ({
     browser,
     browserName,

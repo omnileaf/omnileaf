@@ -19,7 +19,9 @@
         return;
       }
       pointerId = event.pointerId;
-      shield.setPointerCapture(pointerId);
+      if (event.pointerType !== "mouse") {
+        shield.setPointerCapture(pointerId);
+      }
       shield.dispatchEvent(
         new PointerEvent("pointerdown", {
           bubbles: true,
@@ -37,6 +39,13 @@
     return on(shield, "touchstart", consume, { passive: false });
   }
 
+  /** WebKit can deliver the mouse release to another document before the pointer returns here. */
+  function resumeMouse(event: PointerEvent): void {
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      finish(event);
+    }
+  }
+
   function finish(event: PointerEvent): void {
     if (pointerId === event.pointerId) {
       pointerId = undefined;
@@ -51,6 +60,7 @@
   data-pressed={pointerId === undefined ? undefined : ""}
   aria-hidden="true"
   class="pointer-events-auto fixed inset-none z-menu touch-none"
+  onpointermove={resumeMouse}
   onlostpointercapture={finish}
   onpointerup={finish}
   onpointercancel={finish}
