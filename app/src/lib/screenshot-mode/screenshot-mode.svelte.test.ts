@@ -149,44 +149,48 @@ test("still turns on when storage can't be used", () => {
   expect(mode.isOn).toBe(true);
 });
 
-test("tells the engine each time it turns on or off", () => {
+test("tells the engine each time it turns on or off", async () => {
   const engine = recordingEngine();
   const mode = new ScreenshotMode(memoryStore(), manualClock(), engine);
 
   mode.toggle();
   mode.toggle();
 
+  await mode.engineReady;
   expect(engine.told).toEqual([true, false]);
 });
 
-test("tells the engine nothing when an option changes but it stays on", () => {
+test("tells the engine nothing when an option changes but it stays on", async () => {
   const engine = recordingEngine();
   const mode = new ScreenshotMode(memoryStore(), manualClock(), engine);
   mode.toggle();
 
   mode.choose({ option: "showLabel", isChosen: false });
+  await mode.engineReady;
 
   expect(engine.told).toEqual([true]);
 });
 
-test("tells the engine when the hour is up", () => {
+test("tells the engine when the hour is up", async () => {
   const engine = recordingEngine();
   const clock = manualClock();
   const mode = new ScreenshotMode(memoryStore(), clock, engine);
   mode.toggle();
 
   clock.advanceBy(AUTO_OFF_DELAY_MS);
+  await mode.engineReady;
 
   expect(engine.told).toEqual([true, false]);
 });
 
-test("tells the engine it is on when the app starts with it on", () => {
+test("tells the engine it is on when the app starts with it on", async () => {
   const store = memoryStore();
   const clock = manualClock();
   new ScreenshotMode(store, clock, quietEngine()).toggle();
   const engine = recordingEngine();
 
-  new ScreenshotMode(store, clock, engine);
+  const mode = new ScreenshotMode(store, clock, engine);
+  await mode.engineReady;
 
   expect(engine.told).toEqual([true]);
 });
@@ -251,4 +255,41 @@ test("turns itself back off and reports when the engine can't be told it is on",
   await mode.engineReady;
 
   expect([mode.isOn, reported]).toEqual([false, [failure]]);
+});
+
+test("holds stand-ins and blank pages for a report without rewriting its preferences", async () => {
+  const engine = recordingEngine();
+  const store = memoryStore();
+  const mode = new ScreenshotMode(store, manualClock(), engine);
+  mode.choose({ option: "blankReaderPages", isChosen: false });
+  const key = "omnileaf.screenshotMode";
+  const stored = store.getItem(key);
+
+  const release = mode.holdForReport();
+  await mode.engineReady;
+
+  expect(mode.isOn).toBe(true);
+  expect(mode.options.blankReaderPages).toBe(true);
+  expect(store.getItem(key)).toBe(stored);
+
+  release();
+  await mode.engineReady;
+
+  expect(mode.isOn).toBe(false);
+  expect(mode.options.blankReaderPages).toBe(false);
+  expect(store.getItem(key)).toBe(stored);
+  expect(engine.told).toEqual([true, false]);
+});
+
+test("restores the regular mode after its timer expires during a report capture", () => {
+  const clock = manualClock();
+  const mode = new ScreenshotMode(memoryStore(), clock, quietEngine());
+  mode.toggle();
+  const release = mode.holdForReport();
+
+  clock.advanceBy(AUTO_OFF_DELAY_MS);
+  expect(mode.isOn).toBe(true);
+
+  release();
+  expect(mode.isOn).toBe(false);
 });

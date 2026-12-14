@@ -34,6 +34,7 @@ export interface ScreenshotModeEngine {
 
 export class ScreenshotMode {
   #settings: ScreenshotModeSettings = $state.raw(DEFAULT_SCREENSHOT_MODE);
+  #reportHolds = $state(0);
   #cancelTurningOff: (() => void) | undefined;
   #engineReady: Promise<void> = Promise.resolve();
 
@@ -57,11 +58,14 @@ export class ScreenshotMode {
   }
 
   get options(): ScreenshotModeOptions {
-    return this.#settings.options;
+    const options = this.#settings.options;
+    return this.#reportHolds === 0
+      ? options
+      : { ...options, blankReaderPages: true };
   }
 
   get isOn(): boolean {
-    return this.#settings.activity.kind !== "off";
+    return this.activity.kind !== "off" || this.#reportHolds > 0;
   }
 
   get showsLabel(): boolean {
@@ -70,10 +74,26 @@ export class ScreenshotMode {
 
   toggle(): void {
     this.#apply(
-      this.isOn
+      this.activity.kind !== "off"
         ? turnOff(this.#settings)
         : turnOn(this.#settings, this.clock.now()),
     );
+  }
+
+  holdForReport(): () => void {
+    const wasOn = this.isOn;
+    this.#reportHolds++;
+    this.#syncEngine(wasOn);
+    let held = true;
+    return () => {
+      if (!held) {
+        return;
+      }
+      held = false;
+      const wasOn = this.isOn;
+      this.#reportHolds--;
+      this.#syncEngine(wasOn);
+    };
   }
 
   choose(choice: OptionChoice): void {
@@ -88,11 +108,16 @@ export class ScreenshotMode {
   #apply(settings: ScreenshotModeSettings): void {
     const wasOn = this.isOn;
     this.#settings = settings;
-    if (this.isOn !== wasOn) {
-      this.#engineReady = this.#tellEngine(this.isOn);
-    }
+    this.#syncEngine(wasOn);
     rememberPreference(this.store, PREFERENCE_KEY, JSON.stringify(settings));
     this.#scheduleTurningOff(settings.activity);
+  }
+
+  #syncEngine(wasOn: boolean): void {
+    const isOn = this.isOn;
+    if (isOn !== wasOn) {
+      this.#engineReady = this.#engineReady.then(() => this.#tellEngine(isOn));
+    }
   }
 
   async #tellEngine(isOn: boolean): Promise<void> {
@@ -100,7 +125,7 @@ export class ScreenshotMode {
       await this.engine.setOn(isOn);
     } catch (error) {
       this.engine.reportFailure(error);
-      if (isOn) {
+      if (isOn && this.activity.kind !== "off") {
         this.#apply(turnOff(this.#settings));
       }
     }
