@@ -180,7 +180,7 @@ test("leaves the other series' details alone when asked for a file's", async () 
   expect(details.tags.edited).toBeNull();
 });
 
-test("hides the series of a folder found empty and lists the folder as missing, as the engine does", async () => {
+test("hides the series of a folder found empty and lists the folder as looking empty, as the engine does", async () => {
   const before = backendFor();
   const backend = backendFor("?folders=trouble");
 
@@ -190,7 +190,7 @@ test("hides the series of a folder found empty and lists the folder as missing, 
   expect(missing).toMatchObject([
     {
       folder: { name: "Sample Archive", isAvailable: false },
-      problem: { kind: "missing" },
+      problem: { kind: "looksEmpty" },
       hiddenSeries: 2,
       isShownAnyway: false,
     },

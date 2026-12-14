@@ -91,7 +91,7 @@ test.describe(
         await expect(row("Sample Weekly")).toContainText("Counting… 38 so far");
       });
 
-      test("hides the series of the folder that looks empty, as a folder that is not there", async ({
+      test("says the folder looks empty and counts its series as hidden", async ({
         page,
       }) => {
         await page.goto("/");
@@ -100,10 +100,13 @@ test.describe(
           "19 series · 2 hidden",
         );
         await expect(
-          page.getByText("Sample Archive isn’t there"),
+          page.getByText("Sample Archive looks empty"),
         ).toBeVisible();
         await expect(
-          page.getByRole("button", { name: "Show them anyway" }),
+          page.getByRole("button", { name: "Show the folder, Sample Archive" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Find the folder" }),
         ).toBeVisible();
       });
     });

@@ -30,13 +30,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function toastOnWindows() {
+async function toastOnWindows(missing: MissingFolder = MISSING, width = 1280) {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("windows");
-  await page.viewport(1280, 800);
+  await page.viewport(width, 800);
   await render(MissingFolderToastHarness, {
     props: {
-      missing: MISSING,
+      missing,
       isStillFailing: false,
       toast: {
         dismiss: () => undefined,
@@ -49,6 +49,7 @@ async function toastOnWindows() {
         unlink: () => undefined,
         signIn: () => undefined,
         tryAgain: () => undefined,
+        showFolder: () => undefined,
       },
     },
   });

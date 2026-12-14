@@ -59,6 +59,8 @@
     isStillFailing,
     handlers,
     onHide,
+    platform: currentPlatform(),
+    isAndroidPhone: android.isOn,
   })}
   <div role="status">
     <Alert
@@ -100,6 +102,7 @@
           <AlertButton
             emphasis="quiet"
             class={ALERT_TEXT_BUTTON}
+            aria-label={action.name}
             onclick={action.run}
           >
             {action.label}

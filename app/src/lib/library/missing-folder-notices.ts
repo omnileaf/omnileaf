@@ -16,6 +16,7 @@ export interface MissingFolderActions {
   readonly unlink: (missing: MissingFolder) => void;
   readonly signIn: (missing: MissingFolder) => void;
   readonly tryAgain: (missing: MissingFolder) => void;
+  readonly showFolder: (missing: MissingFolder) => void;
 }
 
 const dismissedThisVisit = new Set<string>();
@@ -37,6 +38,7 @@ function placeOf({ folder, problem }: MissingFolder): string {
     case "missing":
     case "driveDisconnected":
     case "lostAccess":
+    case "looksEmpty":
       return folder.location;
     default:
       return assertNever(problem);

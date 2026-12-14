@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -148,6 +148,7 @@
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+  import { showLibraryFolder } from "#lib/page/show-file.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -395,7 +396,26 @@
       void signInTo(missing);
     },
     tryAgain: readAgain,
+    showFolder: ({ folder }) => {
+      void showOnce(folder);
+    },
   };
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
+  async function showOnce(folder: LibraryFolder): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: shownFolderName(folder, screenshotMode.isOn) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
+  }
   const folderNotices = new MissingFolderNotices(
     notices,
     folderHandlers,

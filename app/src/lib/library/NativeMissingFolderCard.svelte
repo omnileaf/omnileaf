@@ -2,6 +2,7 @@
   import { TriangleAlert, X } from "@lucide/svelte";
 
   import type { MissingFolder } from "#lib/ipc/bindings.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
@@ -40,6 +41,8 @@
       isStillFailing,
       handlers,
       onHide,
+      platform: currentPlatform(),
+      isAndroidPhone: false,
     }),
   );
 </script>
@@ -64,7 +67,12 @@
   </p>
   <div class="col-span-full -mx-native-row-start mbs-md flex flex-col">
     {#each content.actions as action, index (index)}
-      <button type="button" class={NATIVE_ALERT_ROW} onclick={action.run}>
+      <button
+        type="button"
+        class={NATIVE_ALERT_ROW}
+        aria-label={action.name}
+        onclick={action.run}
+      >
         {action.label}
       </button>
     {/each}

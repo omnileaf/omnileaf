@@ -41,3 +41,9 @@ test("names the folder by its stand-in in Screenshot mode, never by its own name
     expect(sentence).not.toContain("Private");
   }
 });
+
+test("says a folder that looks empty could not be opened, not that a rescan failed", () => {
+  expect(notFixedWords(missing({ kind: "looksEmpty" }), false)).toBe(
+    "Couldn’t open Private Comics. It may have moved, or its drive isn’t connected.",
+  );
+});
