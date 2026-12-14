@@ -163,10 +163,20 @@ export function sidewaysOverflow(
       const horizontalAxisOf = memoized((block) => {
         const scale = horizontalScaleOf(block);
         const { left, right } = rectOf(block);
+        const style = styleOf(block);
+        const borderLeft = pixelsOf(style.borderLeftWidth);
+        const paddingBox =
+          pixelsOf(style.width) +
+          (style.boxSizing === "border-box"
+            ? -borderLeft - pixelsOf(style.borderRightWidth)
+            : pixelsOf(style.paddingLeft) + pixelsOf(style.paddingRight));
+        const gutters = Math.round(paddingBox) - block.clientWidth;
+        const leftGutter = block.clientLeft - Math.round(borderLeft);
         return {
-          origin: (scale < 0 ? right : left) + block.clientLeft * scale,
+          origin:
+            (scale < 0 ? right : left) + (borderLeft + leftGutter) * scale,
           scale,
-          width: block.clientWidth,
+          width: paddingBox - gutters,
         };
       });
       const areaOf = memoized((block): Area => {

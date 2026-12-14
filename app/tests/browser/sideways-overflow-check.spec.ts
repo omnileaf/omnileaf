@@ -257,6 +257,31 @@ test("names what a mirrored box clips past its viewport left edge", async ({
   ]);
 });
 
+test("measures a fractional mirrored clip inside a scaled parent", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<main style="padding-inline: 20px">
+      <div style="scale: 1.02; width: max-content; padding: 12px">
+        <div id="mirror" style="width: 300.484375px; border-left: 3px solid; border-right: 9px solid; overflow-x: clip; scale: -1.02 1">
+          <div id="child" style="width: 100%">Contents</div>
+        </div>
+      </div>
+    </main>`,
+  );
+  expect(await sidewaysOverflow(page)).toEqual([]);
+
+  await page.locator("#child").evaluate((child) => {
+    child.style.width = "calc(100% + 5px)";
+  });
+  expect(await sidewaysOverflow(page)).toEqual([
+    expect.stringMatching(
+      /^<div id="mirror"[^>]*> clips 5px past its left edge/,
+    ),
+  ]);
+});
+
 test("measures mirrored clipping from the inside of the scrollbar", async ({
   page,
 }) => {
