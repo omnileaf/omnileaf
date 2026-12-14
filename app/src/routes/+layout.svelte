@@ -257,8 +257,8 @@
   }
 
   let matchingSystemBars = Promise.resolve();
-  let lastRequestedAndroidStatus:
-    { readonly theme: Theme; readonly isReader: boolean } | undefined;
+  let lastAndroidStatus:
+    { readonly theme: Theme | null; readonly isReader: boolean } | undefined;
   let isAndroidStatusBarSettling = $state(false);
   $effect(() => {
     if (!isThemeKept) {
@@ -270,12 +270,15 @@
     const preference = themeSetting.preference;
     const statusTheme = isReader ? bookPresence.androidStatusBarTheme : null;
     const androidStatusTheme = statusTheme ?? theme;
+    const priorAndroidStatusTheme =
+      lastAndroidStatus === undefined
+        ? themeSetting.resolved
+        : lastAndroidStatus.theme;
     const protectsStatusBar =
       keepsThemeNatively &&
       (untrack(() => isAndroidStatusBarSettling) ||
-        ((isReader || lastRequestedAndroidStatus?.isReader === true) &&
-          androidStatusTheme !==
-            (lastRequestedAndroidStatus?.theme ?? themeSetting.resolved)));
+        ((isReader || lastAndroidStatus?.isReader === true) &&
+          androidStatusTheme !== priorAndroidStatusTheme));
     if (protectsStatusBar) {
       isAndroidStatusBarSettling = true;
     }
@@ -295,19 +298,25 @@
           return;
         }
         if (keepsThemeNatively) {
-          lastRequestedAndroidStatus = { theme: androidStatusTheme, isReader };
+          lastAndroidStatus = { theme: null, isReader };
         }
-        const matching = commands.matchSystemBars(
-          theme,
-          preference,
-          statusTheme,
-        );
-        await followWindowBackdropOnceThemed(backdrop, matching);
-        const { status } = await matching;
-        if (protectsStatusBar && !isSuperseded() && status === "ok") {
-          handoffEnd = setTimeout(() => {
-            isAndroidStatusBarSettling = false;
-          }, ANDROID_STATUS_BAR_HANDOFF_MS);
+        try {
+          const matching = commands.matchSystemBars(
+            theme,
+            preference,
+            statusTheme,
+          );
+          await followWindowBackdropOnceThemed(backdrop, matching);
+          const { status } = await matching;
+          if (keepsThemeNatively && status === "ok") {
+            lastAndroidStatus = { theme: androidStatusTheme, isReader };
+          }
+        } finally {
+          if (protectsStatusBar && !isSuperseded()) {
+            handoffEnd = setTimeout(() => {
+              isAndroidStatusBarSettling = false;
+            }, ANDROID_STATUS_BAR_HANDOFF_MS);
+          }
         }
       })
       .catch(reportFailure);

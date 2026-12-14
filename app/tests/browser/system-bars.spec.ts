@@ -9,7 +9,7 @@ import {
   screenshotPixels,
   test,
 } from "./fixtures.ts";
-import { commandsAsked } from "./fake-backend.ts";
+import { CommandFailure, commandsAsked } from "./fake-backend.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
 const reports: {
@@ -501,6 +501,124 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       for (const reply of replies) {
         reply();
       }
+    }
+  });
+
+  for (const failure of ["a native error", "a transport rejection"]) {
+    test(`clears the handoff after exiting the reader with ${failure}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto(`/read/${BOOK_ID}`);
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      const handoff = androidStatusHandoff(page);
+      await expect(handoff).toHaveCount(0);
+      const exitReply = Promise.withResolvers<null>();
+      delaySystemBars = () => exitReply.promise;
+
+      try {
+        await page.keyboard.press("Escape");
+        await expect(page).not.toHaveURL(/\/read\//u);
+        await expect.poll(lastReportedStatusTheme).toBe("light");
+        await expect(handoff).toBeVisible();
+
+        exitReply.reject(
+          failure === "a native error"
+            ? new CommandFailure({
+                code: "internal",
+                message: "bar update failed",
+              })
+            : new Error("system bars transport disconnected"),
+        );
+
+        await expect(handoff).toHaveCount(0);
+      } finally {
+        delaySystemBars = undefined;
+        exitReply.resolve(null);
+      }
+    });
+  }
+
+  test("keeps the latest handoff painted when a superseded request fails", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ controls: "matchApp" }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    const handoff = androidStatusHandoff(page);
+    await expect(handoff).toHaveCount(0);
+    const firstReply = Promise.withResolvers<null>();
+    const latestReply = Promise.withResolvers<null>();
+    const replies = [firstReply, latestReply];
+    delaySystemBars = () => replies.shift()?.promise ?? Promise.resolve(null);
+
+    try {
+      await page
+        .getByRole("button", { name: "Hide the controls", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await page
+        .getByRole("button", { name: "Show the controls", exact: true })
+        .click();
+
+      firstReply.reject(new Error("superseded transport disconnected"));
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      await page.clock.runFor(500);
+
+      await expect(handoff).toBeVisible();
+      latestReply.resolve(null);
+      await expect(handoff).toHaveCount(0);
+    } finally {
+      delaySystemBars = undefined;
+      firstReply.resolve(null);
+      latestReply.resolve(null);
+    }
+  });
+
+  test("protects a later reader request for the same style after a native error", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ background: "white" }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+    const handoff = androidStatusHandoff(page);
+    delaySystemBars = () =>
+      Promise.reject(
+        new CommandFailure({ code: "internal", message: "bar update failed" }),
+      );
+
+    await page
+      .getByRole("button", { name: "Hide the controls", exact: true })
+      .click();
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await expect(handoff).toHaveCount(0);
+
+    const count = reports.length;
+    const nextReply = Promise.withResolvers<null>();
+    delaySystemBars = () => nextReply.promise;
+    try {
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect.poll(() => reports.length).toBeGreaterThan(count);
+      expect(lastReportedStatusTheme()).toBe("light");
+      await expect(handoff).toBeVisible();
+      nextReply.resolve(null);
+      await expect(handoff).toHaveCount(0);
+    } finally {
+      delaySystemBars = undefined;
+      nextReply.resolve(null);
     }
   });
 
