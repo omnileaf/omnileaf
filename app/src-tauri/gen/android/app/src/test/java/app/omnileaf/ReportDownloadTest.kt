@@ -1,9 +1,12 @@
 package app.omnileaf
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.util.zip.ZipInputStream
 
 class ReportDownloadTest {
     @Test
@@ -11,7 +14,7 @@ class ReportDownloadTest {
         val written = mutableListOf<Triple<String, String, String>>()
         val writer =
             DownloadWriter { name, mime, text ->
-                written += Triple(name, mime, text)
+                written += Triple(name, mime, text.decodeToString())
                 "omnileaf-report-2026-10-16 (1).txt"
             }
 
@@ -19,6 +22,27 @@ class ReportDownloadTest {
 
         assertEquals("omnileaf-report-2026-10-16 (1).txt", kept)
         assertEquals(listOf(Triple("omnileaf-report-2026-10-16.txt", "text/plain", "the report")), written)
+    }
+
+    @Test
+    fun `saves the accepted image with the report in a zip`() {
+        val screenshot = byteArrayOf(7, 19, 26)
+        val name = "omnileaf-report-2026-10-16"
+        val writer =
+            DownloadWriter { filename, mime, bytes ->
+                assertEquals("$name.zip", filename)
+                assertEquals("application/zip", mime)
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    assertEquals("$name.txt", zip.nextEntry.name)
+                    assertEquals("the report", zip.readBytes().decodeToString())
+                    assertEquals("screenshot.png", zip.nextEntry.name)
+                    assertArrayEquals(screenshot, zip.readBytes())
+                    assertEquals(null, zip.nextEntry)
+                }
+                "$name (1).zip"
+            }
+
+        assertEquals("$name (1).zip", saveToDownloads(writer, "$name.txt", "the report", screenshot))
     }
 
     @Test
