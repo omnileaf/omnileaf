@@ -77,7 +77,20 @@ impl Database {
         T: Send + 'static,
         F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
     {
-        self.write_settling(job, |_| {}, leave_unsettled)
+        self.write_deferring_volume_counts_then(job, |_| {})
+    }
+
+    pub(crate) fn write_deferring_volume_counts_then<T, F, C>(
+        &self,
+        job: F,
+        committed: C,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F, C>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
+        C: FnOnce(&T) + Send + 'static,
+    {
+        self.write_settling(job, committed, leave_unsettled)
     }
 
     pub fn settle_volume_counts(&self) -> impl Future<Output = Result<(), Error>> + use<> {

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::BTreeSet, path::PathBuf};
 
 use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
 use rusqlite::{Statement, Transaction};
@@ -48,6 +48,13 @@ pub struct ScannedBook {
     pub file: BookFile,
     pub numbering: Option<Numbering>,
     pub name_language: Option<String>,
+}
+
+#[derive(Default)]
+pub struct RescanBatch {
+    pub scanned: Vec<ScannedBook>,
+    pub moved: Vec<ScannedBook>,
+    pub replaced: Vec<(BookId, BookId)>,
 }
 
 #[derive(Clone, Debug)]
@@ -145,8 +152,9 @@ pub fn record_verified_move_details(
 pub fn record_verified_placements(
     transaction: &Transaction<'_>,
     moved: &[ScannedPlacement],
+    observed: &BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
-    let mut recorder = Recorder::new(transaction, Filing::WhereFoundNow)?;
+    let mut recorder = Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?;
     moved
         .iter()
         .try_for_each(|book| recorder.record(book.placement(), None).map(|_| ()))
@@ -157,7 +165,7 @@ pub fn record_scanned_books(
     transaction: &Transaction<'_>,
     scanned: &[ScannedBook],
 ) -> Result<Vec<SeriesId>, Error> {
-    record(transaction, scanned, Filing::FollowingItsOnlyFile)
+    Recorder::new(transaction, Filing::FollowingItsOnlyFile, None)?.record_books(scanned)
 }
 
 #[tracing::instrument(skip_all, fields(books = moved.len()))]
@@ -165,10 +173,23 @@ pub fn record_moved_books(
     transaction: &Transaction<'_>,
     moved: &[ScannedBook],
 ) -> Result<Vec<SeriesId>, Error> {
-    record(transaction, moved, Filing::WhereFoundNow)
+    Recorder::new(transaction, Filing::WhereFoundNow, None)?.record_books(moved)
+}
+
+pub(crate) fn record_rescanned_books(
+    transaction: &Transaction<'_>,
+    batch: &RescanBatch,
+    observed: &BTreeSet<PathBuf>,
+) -> Result<(), Error> {
+    Recorder::new(transaction, Filing::FollowingItsOnlyFile, Some(observed))?
+        .record_books(&batch.scanned)?;
+    Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?
+        .record_books(&batch.moved)?;
+    Ok(())
 }
 
 struct Recorder<'t> {
+    observed: Option<&'t BTreeSet<PathBuf>>,
     collation: TitleCollation,
     series: SeriesAdder<'t>,
     folders: FolderJoins<'t>,
@@ -179,21 +200,14 @@ struct Recorder<'t> {
     series_of_book: Statement<'t>,
 }
 
-fn record(
-    transaction: &Transaction<'_>,
-    scanned: &[ScannedBook],
-    filing: Filing,
-) -> Result<Vec<SeriesId>, Error> {
-    let mut recorder = Recorder::new(transaction, filing)?;
-    scanned
-        .iter()
-        .map(|book| recorder.record(book.placement(), Some(&book.details)))
-        .collect()
-}
-
 impl<'t> Recorder<'t> {
-    fn new(transaction: &'t Transaction<'_>, filing: Filing) -> Result<Self, Error> {
+    fn new(
+        transaction: &'t Transaction<'_>,
+        filing: Filing,
+        observed: Option<&'t BTreeSet<PathBuf>>,
+    ) -> Result<Self, Error> {
         Ok(Self {
+            observed,
             collation: TitleCollation::stored(transaction)?,
             series: SeriesAdder::new(transaction)?,
             folders: FolderJoins::new(transaction)?,
@@ -205,6 +219,13 @@ impl<'t> Recorder<'t> {
         })
     }
 
+    fn record_books(&mut self, scanned: &[ScannedBook]) -> Result<Vec<SeriesId>, Error> {
+        scanned
+            .iter()
+            .map(|book| self.record(book.placement(), Some(&book.details)))
+            .collect()
+    }
+
     fn record(
         &mut self,
         scanned: PlaceBook<'_>,
@@ -214,6 +235,7 @@ impl<'t> Recorder<'t> {
             root: scanned.file.root,
             series: scanned.series,
             named_series: scanned.named_series,
+            observed: self.observed,
         };
         let series =
             self.folders

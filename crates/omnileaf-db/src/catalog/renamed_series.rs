@@ -56,6 +56,7 @@ pub struct FolderRenameProof {
 }
 
 pub struct RenamedFolder {
+    root: RootId,
     series: SeriesId,
     source: PathBuf,
     destination: PathBuf,
@@ -178,11 +179,6 @@ impl FolderRenameProof {
     }
 
     #[must_use]
-    pub fn root(&self) -> RootId {
-        self.scan.root
-    }
-
-    #[must_use]
     pub fn resolve_placements(
         &self,
         placements: Vec<ScannedPlacement>,
@@ -218,6 +214,7 @@ impl FolderRenameProof {
                 && !colliding.contains(&sample.series.natural_key)
             {
                 moved.push(RenamedFolder {
+                    root: self.scan.root,
                     series: id,
                     source: previous.location.clone(),
                     destination: location,
@@ -260,12 +257,13 @@ impl FolderRenameProof {
     }
 }
 
-#[tracing::instrument(skip_all, fields(%root, books = moved.books.len()))]
+#[tracing::instrument(skip_all, fields(root = %moved.root, books = moved.books.len()))]
 pub fn record_renamed_folder(
     transaction: &Transaction<'_>,
-    root: RootId,
     moved: &RenamedFolder,
+    observed: &BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
+    let root = moved.root;
     let collation = TitleCollation::stored(transaction)?;
     let series = SeriesAdder::new(transaction)?;
     let mut folders = FolderJoins::new(transaction)?;
@@ -279,7 +277,7 @@ pub fn record_renamed_folder(
         let year = moved.naming.year().map(|sourced| sourced.value);
         folders.add_at(root, &moved.destination, moved.series, year, &collation)?;
     }
-    record_verified_placements(transaction, &moved.books)
+    record_verified_placements(transaction, &moved.books, observed)
 }
 
 #[cfg(test)]

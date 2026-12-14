@@ -125,8 +125,9 @@ pub use root_files::{
     StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
 };
 pub use root_share::{remember_root_share, root_share};
+pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, ScannedBook, ScannedPlacement, record_moved_books, record_scanned_books,
+    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_moved_books, record_scanned_books,
     record_verified_move_details, record_verified_placements,
 };
 pub use search_text::SearchText;

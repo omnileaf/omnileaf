@@ -35,6 +35,7 @@ impl BookForm {
 pub(crate) struct Layout {
     pub(crate) books: Vec<FoundBook>,
     pub(crate) folders: BTreeSet<PathBuf>,
+    pub(crate) loose_books: Vec<PathBuf>,
     pub(crate) unreadable_folders: Vec<PathBuf>,
 }
 
@@ -68,6 +69,13 @@ pub(crate) fn find_books(
             Ok(entries) => {
                 let found_before = layout.books.len();
                 layout.take_in(&folder, entries, &mut pending);
+                if place == Place::Root {
+                    layout.loose_books = layout.books[found_before..]
+                        .iter()
+                        .filter_map(|book| book.path.strip_prefix(root).ok())
+                        .map(Path::to_path_buf)
+                        .collect();
+                }
                 if layout.books.len() > found_before {
                     on_found(layout.books.len());
                 }

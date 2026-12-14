@@ -9,12 +9,13 @@ mod session;
 mod tag_versions;
 mod writer;
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 pub use key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey};
 pub(crate) use local::current_profile;
 use omnileaf_sync_proto::ProfileId;
 pub use reading_state::{ReadingState, reading_state};
+use rusqlite::{Connection, Transaction};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
 pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
@@ -27,6 +28,7 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 
 use crate::{
     Database, Error, Language,
+    catalog::{RescanBatch, record_rescanned_books},
     title_key::{Resorted, sort_titles_for},
 };
 
@@ -115,18 +117,45 @@ impl Store {
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
         let written = self.database.write_then(
-            move |transaction| {
-                let mut writer = Writer::begin(transaction, clock.now_unix_ms())?;
-                let value = job(&mut writer)?;
-                let changed = writer.finish()?;
-                Ok((value, changed))
-            },
+            move |transaction| with_writer(transaction, clock.as_ref(), job),
             move |(value, changed)| {
                 committed(value);
                 announce(&subscribers, changed);
             },
         );
         async move { Ok(written.await?.0) }
+    }
+
+    /// Commits replacement files and their inherited progress together so a retry can see both.
+    pub async fn record_rescan_batch(
+        &self,
+        mut batch: RescanBatch,
+        observed: Arc<BTreeSet<PathBuf>>,
+    ) -> Result<(), Error> {
+        let replaced = std::mem::take(&mut batch.replaced);
+        let record = move |transaction: &Transaction<'_>| {
+            record_rescanned_books(transaction, &batch, &observed)
+        };
+        if replaced.is_empty() {
+            return self.database.write_deferring_volume_counts(record).await;
+        }
+
+        let clock = Arc::clone(&self.clock);
+        let subscribers = self.subscribers.clone();
+        self.database
+            .write_deferring_volume_counts_then(
+                move |transaction| {
+                    record(transaction)?;
+                    with_writer(transaction, clock.as_ref(), |writer| {
+                        replaced
+                            .into_iter()
+                            .try_for_each(|(old, new)| writer.carry_reading_state(old, new))
+                    })
+                },
+                move |((), changed)| announce(&subscribers, changed),
+            )
+            .await
+            .map(drop)
     }
 
     pub fn rebuild_projections(&self) -> impl Future<Output = Result<(), Error>> + use<> {
@@ -179,6 +208,16 @@ impl Store {
         );
         async move { sorted.await.map(drop) }
     }
+}
+
+fn with_writer<T>(
+    connection: &Connection,
+    clock: &dyn Clock,
+    job: impl FnOnce(&mut Writer<'_>) -> Result<T, Error>,
+) -> Result<(T, Changed), Error> {
+    let mut writer = Writer::begin(connection, clock.now_unix_ms())?;
+    let value = job(&mut writer)?;
+    Ok((value, writer.finish()?))
 }
 
 fn announce(subscribers: &broadcast::Sender<Changed>, changed: &Changed) {

@@ -1421,3 +1421,128 @@ fn assert_is_unlabelled(series: &KeptSeries) {
     assert!(series.tags.is_empty());
     assert!(series.edited_summary.is_none());
 }
+
+#[tokio::test]
+async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
+    let mut shelf = Shelf::new("series-rename-replacement-progress", Kind::AndroidTree).await;
+    let series = shelf.series_id(SERIES_01).await;
+    let old = shelf.first_book(series).await;
+    let before = shelf.kept().await;
+    let saved = before
+        .series
+        .iter()
+        .flat_map(|series| &series.books)
+        .find(|book| book.id == old)
+        .unwrap()
+        .reading;
+    assert!(matches!(saved, BookReading::Started { page: Some(_) }));
+    let comics = shelf.comics();
+    let replaced = comics.join(SERIES_01).join("v01.cbz");
+    let destination = comics.join(SERIES_02_RENAMED);
+    write_book(&replaced, 80);
+    shelf.change_every_book(FOLDER);
+    fs::rename(comics.join(SERIES_02), &destination).unwrap();
+
+    let (pause, release) = PausedRead::on_open("Sample Series 02 Renamed/v01.cbz", 2);
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+    let replacement;
+    {
+        let scanning = shelf.library.rescan_folder(shelf.linked);
+        tokio::pin!(scanning);
+        tokio::select! {
+            paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
+            finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
+        }
+        assert!(shelf.library.book_file_name(old).await.unwrap().is_none());
+        let books = shelf
+            .library
+            .series_books(series, SeriesBookListing::default(), None)
+            .await
+            .unwrap()
+            .books;
+        replacement = books
+            .iter()
+            .find(|book| book.id != old && book.title == "v01")
+            .unwrap()
+            .id;
+        write_book(&destination.join("v01.cbz"), 81);
+        drop(release);
+        assert!(scanning.await.is_err());
+    }
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let updated = current
+        .series
+        .iter()
+        .flat_map(|series| &series.books)
+        .find(|book| book.id == replacement)
+        .unwrap();
+    assert_eq!(updated.reading, saved);
+}
+
+#[tokio::test]
+async fn a_split_cannot_inherit_a_recreated_folders_labels_through_a_normalized_alias() {
+    let shelf = Shelf::new("series-recreated-alias-split", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    let alias = "Ｓample Series 02";
+    let other = "Split Sample Series";
+    let tag = "recreated";
+
+    let recreated_path = comics.join(SERIES_02);
+    fs::rename(&recreated_path, comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book(&recreated_path.join("v01.cbz"), 20);
+    write_book(&recreated_path.join("v02.cbz"), 21);
+    shelf.rescan(shelf.linked).await;
+    let recreated = shelf.series_id(SERIES_02).await;
+    assert_ne!(recreated, original);
+    shelf
+        .library
+        .label_series(
+            vec![recreated],
+            LabelChanges {
+                tags_added: vec![tag.to_owned()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let before = shelf.kept().await;
+    let books = &before
+        .series
+        .iter()
+        .find(|series| series.id == recreated)
+        .unwrap()
+        .books;
+    assert_eq!(books.len(), 2);
+    for (name, book) in [(alias, "v01.cbz"), (other, "v02.cbz")] {
+        fs::create_dir(comics.join(name)).unwrap();
+        fs::rename(recreated_path.join(book), comics.join(name).join(book)).unwrap();
+    }
+    fs::remove_dir(recreated_path).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let mut recipients = Vec::new();
+    for book in books {
+        let split = current
+            .series
+            .iter()
+            .find(|series| series.books.iter().any(|listed| listed.id == book.id))
+            .unwrap();
+        assert_ne!(
+            split.id, recreated,
+            "{} inherited {:?}",
+            split.title, split.tags
+        );
+        assert_is_unlabelled(split);
+        recipients.push(split.id);
+    }
+    assert_ne!(recipients[0], recipients[1]);
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
+}
