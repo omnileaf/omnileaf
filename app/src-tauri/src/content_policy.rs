@@ -4,7 +4,10 @@ const TAURI_CONFIG: &str = include_str!("../tauri.conf.json");
 
 fn policy() -> String {
     let config: serde_json::Value = serde_json::from_str(TAURI_CONFIG).unwrap();
-    config["app"]["security"]["csp"].as_str().unwrap().to_owned()
+    config["app"]["security"]["csp"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 
 /// Browsers obey the first copy of a repeated directive, so a policy that repeats one is refused rather than read.
@@ -80,9 +83,7 @@ fn allows_no_wildcard_inline_code_or_eval() {
     for (name, allowed) in directives(&policy()) {
         for source in allowed {
             assert!(
-                !source.contains('*')
-                    && source != "'unsafe-inline'"
-                    && source != "'unsafe-eval'",
+                !source.contains('*') && source != "'unsafe-inline'" && source != "'unsafe-eval'",
                 "{name} allows {source}"
             );
         }
