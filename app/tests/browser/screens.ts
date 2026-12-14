@@ -103,6 +103,8 @@ const UNKNOWN_ID = "0190a3e4-0000-8000-8000-00000000000f";
 const SAMPLE_SERIES = sampleSeriesId(4);
 const SAMPLE_LONG_TITLED_SERIES = sampleSeriesId(19);
 const SAMPLE_CREATOR = "Author A";
+const SAMPLE_CHAPTER_WORD = "Arrival";
+const SAMPLE_CHAPTER_TITLE = "Volume 1 · Arrival at the Harbour Gate";
 const NEWEST_KEPT_REPORT = "R-2QX9";
 const KEPT_REPORTS = JSON.stringify([
   { code: NEWEST_KEPT_REPORT, madeAtMs: Date.UTC(2026, 9, 15, 18, 5) },
@@ -417,6 +419,18 @@ function firstResult(page: Page): Locator {
   return page.locator('[aria-label="Series found"] > li').first();
 }
 
+/** A word only a chapter title holds lists that title where search lists chapter titles, and finds nothing elsewhere. */
+function chapterTitleOrNothing(page: Page): Locator {
+  return page
+    .getByRole("link", { name: new RegExp(literally(SAMPLE_CHAPTER_TITLE)) })
+    .or(
+      page.getByRole("heading", {
+        name: filledIn(english.search_nothing_matches),
+      }),
+    )
+    .first();
+}
+
 function opensReaderQuietly(page: Page, platform: Platform): boolean {
   const isPhoneSized = (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
   return platform === "android" || (isPhoneSized && platform === "ios");
@@ -585,6 +599,11 @@ export const SCREENS: readonly Screen[] = [
     heading(english.search_title),
     firstResult,
   ]),
+  sampleScreen(
+    "search with chapter titles alone",
+    `/search${searchQuery(SAMPLE_CHAPTER_WORD)}`,
+    [heading(english.search_title), chapterTitleOrNothing],
+  ),
   sampleScreen("series", `/series/${SAMPLE_SERIES}`, [
     heading(sampleTitleOf(4)),
   ]),
