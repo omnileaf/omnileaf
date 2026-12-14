@@ -2,7 +2,7 @@ use omnileaf_db::{
     Connection,
     catalog::{
         ChapterSuggestion, Page, PageRequest, SearchText, SeriesFilter, SeriesListing, SeriesOrder,
-        SeriesSearch, SeriesSort, SeriesSummary, closest_chapter_title, closest_title_words,
+        SeriesSearch, SeriesSort, SeriesSummary, Spelling, SpellingAsked, findable_spelling,
         search_chapters, search_chapters_count, search_count, search_page, series_count,
         series_page,
     },
@@ -66,7 +66,6 @@ pub(crate) struct SearchedAt {
     pub(crate) seconds_per_page: Option<u32>,
 }
 
-/// Offers nothing for text that already finds a series or a chapter title, and only words whose own search, through the same filter, lists something where the given titles are listed.
 pub(crate) fn spelling_suggestion(
     connection: &Connection,
     search: &LibrarySearch,
@@ -74,51 +73,24 @@ pub(crate) fn spelling_suggestion(
     adult: AdultView,
     at: SearchedAt,
 ) -> Result<Option<SpellingSuggestion>, omnileaf_db::Error> {
-    let text = search.text.as_str();
-    let every_series = LibraryListing::default().filter;
-    let finds = |words: &str, filter: &LibraryFilter, listed| {
-        let search = LibrarySearch {
-            text: words.to_owned(),
-            filter: filter.clone(),
-        };
-        finds_a_title(connection, &search, listed, adult, at)
-    };
-    if text.chars().count() > usize::from(LibrarySearch::MAX_CHARS)
-        || finds(text, &every_series, ListedTitles::SeriesAndChapters)?
-    {
+    if search.text.chars().count() > usize::from(LibrarySearch::MAX_CHARS) {
         return Ok(None);
     }
-    if let Some(series_words) = closest_title_words(connection, text, adult.hiding())?
-        && finds(&series_words, &search.filter, listed)?
-    {
-        return Ok(Some(SpellingSuggestion::of_series(series_words)));
-    }
-    if listed == ListedTitles::Series {
-        return Ok(None);
-    }
-    match closest_chapter_title(connection, text, adult.hiding())? {
-        Some(chapter) if finds(&chapter.chapter_words, &search.filter, listed)? => {
-            Ok(Some(SpellingSuggestion::of_chapter(chapter, adult)))
-        }
-        _ => Ok(None),
-    }
-}
-
-fn finds_a_title(
-    connection: &Connection,
-    search: &LibrarySearch,
-    listed: ListedTitles,
-    adult: AdultView,
-    at: SearchedAt,
-) -> Result<bool, omnileaf_db::Error> {
-    let StoredSearch::Text(search) =
-        StoredSearch::parse(search, at.now_ms, adult, at.seconds_per_page)?
-    else {
-        return Ok(false);
+    let filter = search.filter.at(at.now_ms, adult, at.seconds_per_page);
+    let every_series = LibraryListing::default().filter.at(at.now_ms, adult, None);
+    let asked = SpellingAsked {
+        text: &search.text,
+        filter: &filter,
+        every_series: &every_series,
+        lists_chapters: listed == ListedTitles::SeriesAndChapters,
+        hiding: adult.hiding(),
     };
-    Ok(search_count(connection, &search)? > 0
-        || (listed == ListedTitles::SeriesAndChapters
-            && search_chapters_count(connection, &search)? != Some(0)))
+    Ok(
+        findable_spelling(connection, &asked)?.map(|spelling| match spelling {
+            Spelling::Series(words) => SpellingSuggestion::of_series(words),
+            Spelling::Chapter(chapter) => SpellingSuggestion::of_chapter(chapter, adult),
+        }),
+    )
 }
 
 pub(crate) enum StoredSearch {

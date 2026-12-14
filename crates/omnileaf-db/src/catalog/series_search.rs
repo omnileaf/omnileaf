@@ -68,6 +68,24 @@ const CONTAINING_COUNT: &str = concat!(
     counted_conditions!()
 );
 
+const MATCHED_ANY: &str = concat!(
+    "SELECT EXISTS (SELECT 1 FROM series INDEXED BY series_by_stage_and_time_left
+    WHERE reading_stage IN (:unstarted, :in_progress, :finished)
+        AND local_id IN (",
+    matching_series!(),
+    ")",
+    counted_conditions!(),
+    ")"
+);
+
+const CONTAINING_ANY: &str = concat!(
+    "SELECT EXISTS (SELECT 1 FROM series INDEXED BY series_by_stage_and_time_left
+    WHERE reading_stage IN (:unstarted, :in_progress, :finished)
+        AND instr(fold_case(title), :characters) > 0",
+    counted_conditions!(),
+    ")"
+);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeriesSearch {
     pub text: SearchText,
@@ -97,6 +115,22 @@ pub fn search_page(
 
 #[tracing::instrument(skip_all, fields(filter = ?search.filter))]
 pub fn search_count(connection: &Connection, search: &SeriesSearch) -> Result<u32, Error> {
+    one_answer(connection, search, search.text.0.count())
+}
+
+#[tracing::instrument(skip_all, fields(filter = ?search.filter))]
+pub(crate) fn search_finds_a_series(
+    connection: &Connection,
+    search: &SeriesSearch,
+) -> Result<bool, Error> {
+    one_answer(connection, search, search.text.0.any())
+}
+
+fn one_answer<T: rusqlite::types::FromSql>(
+    connection: &Connection,
+    search: &SeriesSearch,
+    sql: &str,
+) -> Result<T, Error> {
     let lookup = &search.text.0;
     let _snapshot = snapshot(connection)?;
     let tags = TagParams::read(connection, &search.filter)?;
@@ -104,7 +138,7 @@ pub fn search_count(connection: &Connection, search: &SeriesSearch) -> Result<u3
     let mut params = filter.named().to_vec();
     params.extend_from_slice(&lookup.bound());
     Ok(connection
-        .prepare(lookup.count())?
+        .prepare(sql)?
         .query_row(params.as_slice(), |row| row.get(0))?)
 }
 
@@ -127,6 +161,13 @@ impl Lookup {
         match self {
             Self::Phrases(_) => MATCHED_COUNT,
             Self::Characters(_) => CONTAINING_COUNT,
+        }
+    }
+
+    const fn any(&self) -> &'static str {
+        match self {
+            Self::Phrases(_) => MATCHED_ANY,
+            Self::Characters(_) => CONTAINING_ANY,
         }
     }
 }
@@ -273,6 +314,41 @@ mod tests {
                     .into_iter()
                     .chain(tag_list_steps(2))
                     .collect::<Vec<_>>(),
+            ]
+        );
+    }
+
+    #[test]
+    fn asks_whether_any_series_matches_through_the_same_stretches_the_count_reads() {
+        let scratch = ScratchLibrary::new("search-any-plan");
+
+        let plans = [
+            scratch.query_plan(MATCHED_ANY),
+            scratch.query_plan(CONTAINING_ANY),
+        ];
+
+        let by_stage = "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)";
+        assert_eq!(
+            plans,
+            [
+                [
+                    "SCAN CONSTANT ROW".to_owned(),
+                    "SCALAR SUBQUERY 7".to_owned(),
+                    by_stage.to_owned(),
+                    "LIST SUBQUERY 4".to_owned(),
+                ]
+                .into_iter()
+                .chain(matching_titles_tags_and_people_for_a_count())
+                .chain(tag_list_steps(6))
+                .collect::<Vec<_>>(),
+                [
+                    "SCAN CONSTANT ROW".to_owned(),
+                    "SCALAR SUBQUERY 3".to_owned(),
+                    by_stage.to_owned(),
+                ]
+                .into_iter()
+                .chain(tag_list_steps(2))
+                .collect::<Vec<_>>(),
             ]
         );
     }

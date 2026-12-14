@@ -107,6 +107,15 @@ const BOOKS_COUNT: &str = concat!(
     smart_conditions!()
 );
 
+const ANY_BOOK: &str = concat!(
+    "SELECT EXISTS (SELECT 1 FROM ",
+    candidate_tables!(),
+    " WHERE book_title_fts MATCH :phrases AND book_title_fts.rowid <= :window_end
+        AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    smart_conditions!(),
+    ")"
+);
+
 struct CandidateWindow<'p> {
     phrases: &'p str,
     last_id: i64,
@@ -319,6 +328,29 @@ pub fn search_chapters_count(
     Ok(Some(count))
 }
 
+/// Whether the search finds a chapter title, counting a search with more candidates than one call reads as finding one, as its count does.
+#[tracing::instrument(skip_all, fields(filter = ?search.filter))]
+pub(crate) fn search_finds_a_chapter(
+    connection: &Connection,
+    search: &SeriesSearch,
+) -> Result<bool, Error> {
+    let Lookup::Phrases(phrases) = &search.text.0 else {
+        return Ok(false);
+    };
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &search.filter)?;
+    let filter = FilterParams::of(&search.filter, &tags);
+    let window = CandidateWindow::read(connection, phrases, &filter)?;
+    if window.leaves_more {
+        return Ok(true);
+    }
+    let mut params = filter.named().to_vec();
+    params.extend_from_slice(&window.bound());
+    Ok(connection
+        .prepare_cached(ANY_BOOK)?
+        .query_row(params.as_slice(), |row| row.get(0))?)
+}
+
 fn index_id_after(after: Option<&Cursor>) -> Result<i64, Error> {
     match after.map(|cursor| &cursor.0) {
         None => Ok(BEFORE_FIRST_CANDIDATE),
@@ -460,6 +492,25 @@ mod tests {
                 .chain(candidates_walked("0:M1<"))
                 .chain(tag_probe_steps(2))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn asks_whether_any_candidate_book_passes_in_row_order_reaching_each_by_primary_key() {
+        let scratch = ScratchLibrary::new("chapter-any-plan");
+
+        let plan = scratch.query_plan(ANY_BOOK);
+
+        assert_eq!(
+            plan,
+            [
+                "SCAN CONSTANT ROW".to_owned(),
+                "SCALAR SUBQUERY 5".to_owned()
+            ]
+            .into_iter()
+            .chain(candidates_walked("0:M1<"))
+            .chain(tag_probe_steps(2))
+            .collect::<Vec<_>>()
         );
     }
 }
