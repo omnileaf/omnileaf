@@ -7,15 +7,21 @@ fn policy() -> String {
     config["app"]["security"]["csp"].as_str().unwrap().to_owned()
 }
 
+/// Browsers obey the first copy of a repeated directive, so a policy that repeats one is refused rather than read.
 fn directives(policy: &str) -> BTreeMap<String, Vec<String>> {
-    policy
-        .split(';')
-        .filter_map(|directive| {
-            let mut words = directive.split_whitespace();
-            let name = words.next()?;
-            Some((name.to_owned(), words.map(str::to_owned).collect()))
-        })
-        .collect()
+    let mut read = BTreeMap::new();
+    for directive in policy.split(';') {
+        let mut words = directive.split_whitespace();
+        let Some(name) = words.next() else {
+            continue;
+        };
+        let sources = words.map(str::to_owned).collect();
+        assert!(
+            read.insert(name.to_owned(), sources).is_none(),
+            "{name} appears twice"
+        );
+    }
+    read
 }
 
 fn sources(list: &[&str]) -> Vec<String> {
@@ -38,6 +44,12 @@ fn allows_exactly_the_app_its_images_and_tauris_ipc() {
     ]);
 
     assert_eq!(directives(&policy()), expected);
+}
+
+#[test]
+#[should_panic(expected = "connect-src appears twice")]
+fn refuses_a_policy_that_names_a_directive_twice() {
+    directives("connect-src *; default-src 'self'; connect-src 'self'");
 }
 
 #[test]
