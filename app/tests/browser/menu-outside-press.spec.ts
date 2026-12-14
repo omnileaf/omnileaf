@@ -1,11 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { boxOf, expect, test } from "./fixtures.ts";
 import { onEachPlatformOf } from "./menu-platforms.ts";
+import { pressesBehindOpenMenu } from "./presses-behind-menu.ts";
+import { settleOnceAnswered } from "./screens.ts";
 
-const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
+const DESKTOPS = ["linux", "macos", "windows"] as const;
 const SERIES_PAGE = `/series/${sampleSeriesId(4)}`;
 const DRAG_PX = 240;
 const DRAG_STEPS = 8;
@@ -43,7 +44,11 @@ async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-async function tapWithAFinger(page: Page, locator: Locator): Promise<void> {
+async function touchWithAFinger(
+  page: Page,
+  locator: Locator,
+  finish: "touchEnd" | "touchCancel",
+): Promise<void> {
   const finger = await middleOf(locator);
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Input.dispatchTouchEvent", {
@@ -51,10 +56,14 @@ async function tapWithAFinger(page: Page, locator: Locator): Promise<void> {
     touchPoints: [finger],
   });
   await devtools.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
+    type: finish,
     touchPoints: [],
   });
   await devtools.detach();
+}
+
+function tapWithAFinger(page: Page, locator: Locator): Promise<void> {
+  return touchWithAFinger(page, locator, "touchEnd");
 }
 
 async function dragAFingerUp(page: Page, locator: Locator): Promise<void> {
@@ -153,7 +162,7 @@ test.describe("a press outside an open menu", { tag: "@native" }, () => {
     );
   });
 
-  test("keeps the Library still under a finger dragged over the covers while its More is open", async ({
+  test("closes More without scrolling when a finger drags over the Library covers", async ({
     browser,
     browserName,
     hasTouch,
@@ -176,62 +185,270 @@ test.describe("a press outside an open menu", { tag: "@native" }, () => {
 
         await dragAFingerUp(page, firstCover(page));
 
+        await expect(page.getByRole("menu")).toHaveCount(0);
         expect(await pageScroll(page)).toBe(before);
       },
     );
   });
 
-  test("closes a cover's right-click menu with a click on a cover and opens that series only on the next click", async ({
+  for (const control of ["Order", "Close"]) {
+    test(`dismisses only Sort by when tapping ${control} beneath the listbox`, async ({
+      browser,
+      browserName,
+      hasTouch,
+    }) => {
+      await onEachPlatformOf(
+        { browser, browserName, hasTouch },
+        ["android"],
+        async (page) => {
+          await page.goto("/");
+          await page.getByRole("button", { name: /^Sort and filter/u }).click();
+          const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+          const sortBy = sheet.getByRole("combobox", { name: "Sort by" });
+          const listbox = page.getByRole("listbox", { name: "Sort by" });
+          const order = sheet.getByRole("button", { name: /^Order:/u });
+          const initialOrder = await order.getAttribute("aria-label");
+          expect(initialOrder).toBeTruthy();
+          const target =
+            control === "Order"
+              ? order
+              : sheet.getByRole("button", { name: "Close", exact: true });
+          await sortBy.click();
+          await expect(listbox).toBeVisible();
+
+          await tapWithAFinger(page, target);
+
+          await expect(listbox).toHaveCount(0);
+          await expect(sheet).toBeVisible();
+          expect(await order.getAttribute("aria-label")).toBe(initialOrder);
+          await expect(sortBy).toBeFocused();
+
+          await tapWithAFinger(page, target);
+          if (control === "Close") {
+            await expect(sheet).toHaveCount(0);
+          } else {
+            await expect
+              .poll(() => order.getAttribute("aria-label"))
+              .not.toBe(initialOrder);
+          }
+        },
+      );
+    });
+  }
+
+  test("shields the sheet behind the open Sort by listbox in the screen check", async ({
     browser,
     browserName,
     hasTouch,
   }) => {
     await onEachPlatformOf(
       { browser, browserName, hasTouch },
-      DESKTOPS,
-      async (page, platform) => {
+      ["android"],
+      async (page) => {
         await page.goto("/");
-        const covers = page
-          .getByRole("list", { name: "Series" })
-          .getByRole("link");
-        await covers.nth(1).click({ button: "right" });
-        await expect(page.getByRole("menu")).toBeVisible();
+        await page.getByRole("button", { name: /^Sort and filter/u }).click();
+        const sheet = page.getByRole("dialog", { name: "Sort and filter" });
+        await sheet.getByRole("combobox", { name: "Sort by" }).click();
+        const listbox = page.getByRole("listbox", { name: "Sort by" });
+        await expect(listbox).toBeVisible();
+        await settleOnceAnswered(page);
 
-        await onlyClosesTheMenu(page, clickWithTheMouse, covers.first(), {
-          opensTo: /\/series\//u,
-          opensWith:
-            platform === "macos" ? doubleClickWithTheMouse : clickWithTheMouse,
-        });
+        expect(await pressesBehindOpenMenu(page)).toEqual([]);
+
+        const { x, y, width } = await boxOf(sheet);
+        await page.touchscreen.tap(x + width / 2, y / 2);
+        await expect(listbox).toHaveCount(0);
+        await expect(sheet).toBeVisible();
       },
     );
   });
 
-  test("closes the series' sort menu with a click on a book row and opens that book only on the next click", async ({
+  test("clears an interrupted Android touch on the menu shield", async ({
     browser,
     browserName,
     hasTouch,
   }) => {
     await onEachPlatformOf(
       { browser, browserName, hasTouch },
-      DESKTOPS,
+      ["android"],
       async (page) => {
-        await page.goto(SERIES_PAGE);
-        const row = page
-          .getByRole("main")
-          .getByRole("link", { name: /^Volume 1\b/u })
-          .first();
-        await expect(row).toBeVisible();
+        await page.goto("/");
+        await tapWithAFinger(
+          page,
+          page.getByRole("button", {
+            name: "More for the library",
+            exact: true,
+          }),
+        );
+        await expect(page.getByRole("menu")).toBeVisible();
+
+        await touchWithAFinger(page, firstCover(page), "touchCancel");
+
+        await expect(
+          page.locator("[data-menu-shield][data-pressed]"),
+        ).toHaveCount(0);
+        expect(page.url()).toMatch(/\/$/u);
+      },
+    );
+  });
+
+  test("dismisses More categories on a right-click without opening a cover menu", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      ["windows"],
+      async (page) => {
+        await page.goto("/");
+        const more = page.getByRole("button", {
+          name: "More categories",
+          exact: true,
+        });
+        await more.click();
+        await expect(page.getByRole("menu")).toBeVisible();
+        const cover = firstCover(page);
+        const { x, y } = await middleOf(cover);
+
+        await page.mouse.click(x, y, { button: "right" });
+
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await expect(more).toBeFocused();
+
+        await cover.click({ button: "right" });
+        await expect(
+          page.getByRole("menu", { name: /^More for Sample Series/u }),
+        ).toBeVisible();
+      },
+    );
+  });
+
+  test("keeps a held Windows press off the cover after the menu finishes fading", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      ["windows"],
+      async (page) => {
+        await page.goto("/");
+        const cover = firstCover(page);
+        const { x, y } = await middleOf(cover);
+        await cover.evaluate((link) => {
+          link.addEventListener("pointerup", () => {
+            link.setAttribute("data-got-release", "");
+          });
+        });
         await page
-          .getByRole("main")
-          .getByRole("button", { name: "Sort: In order", exact: true })
-          .first()
+          .getByRole("button", { name: "More categories", exact: true })
+          .click();
+        const menu = page.getByRole("menu", { includeHidden: true });
+        await expect(menu).toBeVisible();
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await expect(menu).toHaveCount(0);
+        await page.mouse.up();
+
+        await expect(cover).not.toHaveAttribute("data-got-release");
+        expect(page.url()).toMatch(/\/$/u);
+        await clickWithTheMouse(page, cover);
+        await expect(page).toHaveURL(/\/series\//u);
+      },
+    );
+  });
+
+  test("activates a cover on a fresh Windows click during the menu fade", async ({
+    browser,
+    browserName,
+    hasTouch,
+  }) => {
+    await onEachPlatformOf(
+      { browser, browserName, hasTouch },
+      ["windows"],
+      async (page) => {
+        await page.goto("/");
+        await page.evaluate(() => {
+          document.documentElement.dataset.systemMotion = "kept";
+        });
+        await page.addStyleTag({
+          content: '[role="menu"] { transition-duration: 10s !important; }',
+        });
+        const cover = firstCover(page);
+        await page
+          .getByRole("button", { name: "More categories", exact: true })
           .click();
         await expect(page.getByRole("menu")).toBeVisible();
 
-        await onlyClosesTheMenu(page, clickWithTheMouse, row, {
-          opensTo: /\/read\//u,
-        });
+        await clickWithTheMouse(page, cover);
+
+        await expect(
+          page.getByRole("menu", { includeHidden: true }),
+        ).toHaveAttribute("data-state", "closed");
+        expect(page.url()).toMatch(/\/$/u);
+        await clickWithTheMouse(page, cover);
+        await expect(page).toHaveURL(/\/series\//u);
       },
     );
   });
+
+  for (const platform of DESKTOPS) {
+    test(`closes a cover's right-click menu before the next press opens a series on ${platform}`, async ({
+      browser,
+      browserName,
+      hasTouch,
+    }) => {
+      await onEachPlatformOf(
+        { browser, browserName, hasTouch },
+        [platform],
+        async (page) => {
+          await page.goto("/");
+          const covers = page
+            .getByRole("list", { name: "Series" })
+            .getByRole("link");
+          await covers.nth(1).click({ button: "right" });
+          await expect(page.getByRole("menu")).toBeVisible();
+
+          await onlyClosesTheMenu(page, clickWithTheMouse, covers.first(), {
+            opensTo: /\/series\//u,
+            opensWith:
+              platform === "macos"
+                ? doubleClickWithTheMouse
+                : clickWithTheMouse,
+          });
+        },
+      );
+    });
+
+    test(`closes the series' sort menu before the next click opens a book on ${platform}`, async ({
+      browser,
+      browserName,
+      hasTouch,
+    }) => {
+      await onEachPlatformOf(
+        { browser, browserName, hasTouch },
+        [platform],
+        async (page) => {
+          await page.goto(SERIES_PAGE);
+          const row = page
+            .getByRole("main")
+            .getByRole("link", { name: /^Volume 1\b/u })
+            .first();
+          await expect(row).toBeVisible();
+          await page
+            .getByRole("main")
+            .getByRole("button", { name: "Sort: In order", exact: true })
+            .first()
+            .click();
+          await expect(page.getByRole("menu")).toBeVisible();
+
+          await onlyClosesTheMenu(page, clickWithTheMouse, row, {
+            opensTo: /\/read\//u,
+          });
+        },
+      );
+    });
+  }
 });

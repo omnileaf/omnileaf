@@ -4,4 +4,4 @@ area: platform
 credit: [kaiserbh]
 ---
 
-A tap or click outside an open menu now only closes it. On the Library it also opened the series under your finger, and the page could scroll behind the menu.
+A tap, drag or click outside an open menu dismisses it without scrolling or opening the item underneath. In the Library's Sort and filter sheet, tapping outside Sort by keeps the sheet open and preserves your settings.

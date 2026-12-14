@@ -70,7 +70,7 @@ test("stands the shield down as soon as an item closes the menu, while it still 
   expect(behindTakesPresses()).toBe(true);
 });
 
-test("keeps the shield through the fade once a press outside closed the menu, so the release lands on it", async () => {
+test("stands the shield down after the outside press ends, while the menu still fades", async () => {
   slowTheMenusFade();
   await render(MenuOverIslandHarness);
   await page.getByRole("button", { name: "Tag actions" }).click();
@@ -86,5 +86,5 @@ test("keeps the shield through the fade once a press outside closed the menu, so
   await expect
     .element(page.getByRole("menu", { includeHidden: true }))
     .toHaveAttribute("data-state", "closed");
-  expect(behindTakesPresses()).toBe(false);
+  expect(behindTakesPresses()).toBe(true);
 });

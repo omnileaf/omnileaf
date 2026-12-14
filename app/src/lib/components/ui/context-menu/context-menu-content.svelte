@@ -23,9 +23,7 @@
 </script>
 
 <ContextMenuPrimitive.Portal {to}>
-  {#if ref !== null}
-    <MenuShield />
-  {/if}
+  <MenuShield />
   <ContextMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}

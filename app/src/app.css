@@ -2672,8 +2672,8 @@
   pointer-events: none !important;
 }
 
-[data-menu-shield]:not([data-pressed]):has(
-    + [data-bits-floating-content-wrapper] > [data-state="closed"]
+[data-menu-shield]:not([data-pressed]):not(
+    :has(+ [data-bits-floating-content-wrapper] > [data-state="open"])
   ) {
   display: none;
 }
