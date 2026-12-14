@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -9,16 +9,17 @@ use rusqlite::{OptionalExtension, Transaction};
 use crate::{
     Error,
     catalog::{
-        RootId, ScannedBook,
+        NewSeries, RootId, ScannedPlacement,
         folder_joins::FolderJoins,
-        native_path,
+        native_path, record_verified_placements,
         series::{SeriesAdder, SeriesKey},
-        series_of_book,
         stored_id::stored_id,
     },
     title_key::TitleCollation,
 };
 
+const ROOT_FOLDERS: &str = "SELECT series.id, folder.location FROM series_folder AS folder
+    JOIN series ON series.local_id = folder.series_local_id WHERE folder.root_id = ?1";
 const SOLE_FOLDER: &str = "SELECT folder.location FROM series_folder AS folder
     JOIN series ON series.local_id = folder.series_local_id
     WHERE series.id = ?1 AND folder.root_id = ?2
@@ -43,96 +44,59 @@ pub struct SeriesFolderScan {
     pub folder_ids: BTreeSet<SeriesId>,
 }
 
-#[derive(Default)]
-struct Destination<'a> {
-    books: Vec<(&'a ScannedBook, BookId)>,
-}
-
 struct PriorFolder {
     location: PathBuf,
     books: BTreeSet<BookId>,
-    files: Vec<PathBuf>,
 }
 
-#[tracing::instrument(skip_all, fields(root = %scan.root))]
-pub fn follow_renamed_series<'a>(
-    transaction: &Transaction<'_>,
-    scan: &SeriesFolderScan,
-    read: impl Iterator<Item = &'a ScannedBook>,
-    gone: &[PathBuf],
-) -> Result<Vec<PathBuf>, Error> {
-    let mut destinations: BTreeMap<&Path, Destination<'_>> = BTreeMap::new();
-    let mut copies = BTreeMap::<BookId, usize>::new();
-    for book in read {
-        let id = BookId::local(&book.fingerprint);
-        let count = copies.entry(id).or_default();
-        *count = count.saturating_add(1);
-        if let SeriesKey::Folder { location, .. } = &book.series.key {
-            destinations
-                .entry(location)
-                .or_default()
-                .books
-                .push((book, id));
-        }
-    }
-    let mut keys = BTreeMap::<&str, usize>::new();
-    for destination in destinations.values() {
-        if let Some((sample, _)) = destination.books.first() {
-            let count = keys.entry(&sample.series.natural_key).or_default();
-            *count = count.saturating_add(1);
-        }
-    }
+pub struct FolderRenameProof {
+    scan: SeriesFolderScan,
+    sources: BTreeMap<SeriesId, PriorFolder>,
+    series_of_book: BTreeMap<BookId, SeriesId>,
+}
 
-    let gone: BTreeSet<&Path> = gone.iter().map(PathBuf::as_path).collect();
-    let collation = TitleCollation::stored(transaction)?;
-    let series = SeriesAdder::new(transaction)?;
-    let mut folders = FolderJoins::new(transaction)?;
-    let mut moved_files = Vec::new();
-    let mut prior_folders = BTreeMap::new();
-    for (location, destination) in &destinations {
-        let Some((sample, first)) = destination.books.first() else {
-            continue;
-        };
-        if keys.get(sample.series.natural_key.as_str()) != Some(&1)
-            || folders.series_at(scan.root, location)?.is_some()
-            || !destination.is_complete(scan, location, &copies)
-        {
-            continue;
-        }
-        let Some(id) = series_of_book(transaction, *first)? else {
-            continue;
-        };
-        let prior = match prior_folders.entry(id) {
-            Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(new) => new.insert(scan.source_membership(transaction, id, &gone)?),
-        };
-        let Some(previous) = prior
-            .as_ref()
-            .filter(|previous| destination.matches(previous))
-        else {
-            continue;
-        };
-        series.retitle_moved_folder(id, &sample.series, &collation)?;
-        transaction
-            .prepare_cached(FORGET_FOLDER)?
-            .execute((scan.root.0, native_path::to_bytes(&previous.location)))?;
-        let year = sample.series.year().map(|sourced| sourced.value);
-        folders.add_at(scan.root, location, id, year, &collation)?;
-        moved_files.extend(previous.files.iter().cloned());
-    }
-    Ok(moved_files)
+pub struct RenamedFolder {
+    series: SeriesId,
+    source: PathBuf,
+    destination: PathBuf,
+    naming: NewSeries,
+    books: Vec<ScannedPlacement>,
 }
 
 impl SeriesFolderScan {
     #[tracing::instrument(skip_all, fields(root = %self.root))]
-    pub fn protect_missing_folder_ids(&self, transaction: &Transaction<'_>) -> Result<(), Error> {
+    pub fn prepare_rename_proof(
+        self,
+        transaction: &Transaction<'_>,
+        gone: &[PathBuf],
+    ) -> Result<FolderRenameProof, Error> {
         let series = SeriesAdder::new(transaction)?;
         for &id in &self.folder_ids {
             if self.previous_folder(transaction, id)?.is_some() {
                 series.detach_missing_folder_key(id)?;
             }
         }
-        Ok(())
+        let gone: BTreeSet<&Path> = gone.iter().map(PathBuf::as_path).collect();
+        let mut statement = transaction.prepare_cached(ROOT_FOLDERS)?;
+        let mut rows = statement.query([self.root.0])?;
+        let mut sources = BTreeMap::new();
+        let mut series_of_book = BTreeMap::new();
+        while let Some(row) = rows.next()? {
+            let location = native_path::stored_native_path(row, 1)?;
+            if !self.folder_is_missing(&location) {
+                continue;
+            }
+            let id = stored_id(row, "id")?;
+            if let Some(source) = self.source_membership(transaction, id, &gone)? {
+                series_of_book.extend(source.books.iter().map(|book| (*book, id)));
+                sources.insert(id, source);
+            }
+        }
+        Ok(FolderRenameProof {
+            scan: self,
+            sources,
+            series_of_book,
+        })
     }
 
     fn previous_folder(
@@ -146,7 +110,7 @@ impl SeriesFolderScan {
                 native_path::stored_native_path(row, 0)
             })
             .optional()?;
-        Ok(previous.filter(|path| !self.folders.contains(path) && self.can_read(path)))
+        Ok(previous.filter(|path| self.folder_is_missing(path)))
     }
 
     fn source_membership(
@@ -161,7 +125,6 @@ impl SeriesFolderScan {
         let mut statement = transaction.prepare_cached(SOURCE_MEMBERSHIP)?;
         let mut rows = statement.query([id.as_bytes()])?;
         let mut books = BTreeSet::new();
-        let mut files = Vec::new();
         while let Some(row) = rows.next()? {
             let root: Option<i64> = row.get("root_id")?;
             let eligible: Option<bool> = row.get("rename_eligible")?;
@@ -173,19 +136,16 @@ impl SeriesFolderScan {
             if !file.starts_with(&location)
                 || !gone.contains(file.as_path())
                 || (file == location && !is_image_folder)
+                || !books.insert(stored_id(row, "id")?)
             {
                 return Ok(None);
             }
-            if !books.insert(stored_id(row, "id")?) {
-                return Ok(None);
-            }
-            files.push(file);
         }
-        Ok(Some(PriorFolder {
-            location,
-            books,
-            files,
-        }))
+        Ok(Some(PriorFolder { location, books }))
+    }
+
+    fn folder_is_missing(&self, location: &Path) -> bool {
+        !self.folders.contains(location) && self.can_read(location)
     }
 
     fn can_read(&self, location: &Path) -> bool {
@@ -196,26 +156,127 @@ impl SeriesFolderScan {
     }
 }
 
-impl Destination<'_> {
-    fn is_complete(
-        &self,
-        scan: &SeriesFolderScan,
-        location: &Path,
-        copies: &BTreeMap<BookId, usize>,
-    ) -> bool {
-        scan.folders.contains(location)
-            && scan.can_read(location)
-            && self
-                .books
-                .iter()
-                .all(|(book, id)| book.named_series.is_none() && copies.get(id) == Some(&1))
-            && scan.book_counts.get(location) == Some(&self.books.len())
+impl FolderRenameProof {
+    pub fn may_move(&self, book: BookId) -> bool {
+        self.series_of_book.contains_key(&book)
     }
 
-    fn matches(&self, previous: &PriorFolder) -> bool {
-        previous.books.len() == self.books.len()
-            && self.books.iter().all(|(_, id)| previous.books.contains(id))
+    pub fn could_move_to(&self, book: BookId, destination: &NewSeries) -> bool {
+        let SeriesKey::Folder { location, .. } = &destination.key else {
+            return false;
+        };
+        self.series_of_book
+            .get(&book)
+            .and_then(|id| self.sources.get(id))
+            .is_some_and(|source| {
+                self.scan.folders.contains(location)
+                    && self.scan.can_read(location)
+                    && self.scan.book_counts.get(location) == Some(&source.books.len())
+            })
     }
+
+    #[must_use]
+    pub fn root(&self) -> RootId {
+        self.scan.root
+    }
+
+    pub fn resolve_placements(
+        &self,
+        placements: Vec<ScannedPlacement>,
+        other_copies: &BTreeSet<BookId>,
+    ) -> (Vec<RenamedFolder>, Vec<ScannedPlacement>) {
+        let mut destinations: BTreeMap<PathBuf, Vec<ScannedPlacement>> = BTreeMap::new();
+        let mut ordinary = Vec::new();
+        let mut keys = BTreeMap::<&str, usize>::new();
+        for book in placements {
+            if let SeriesKey::Folder { location, .. } = &book.series.key {
+                destinations.entry(location.clone()).or_default().push(book);
+            } else {
+                ordinary.push(book);
+            }
+        }
+        for books in destinations.values() {
+            if let Some(sample) = books.first() {
+                let count = keys.entry(&sample.series.natural_key).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
+        let colliding: BTreeSet<String> = keys
+            .into_iter()
+            .filter(|(_, count)| *count > 1)
+            .map(|(key, _)| key.to_owned())
+            .collect();
+        let mut moved = Vec::new();
+        for (location, books) in destinations {
+            let Some(sample) = books.first() else {
+                continue;
+            };
+            if let Some((id, previous)) = self.matching_source(&location, &books, other_copies)
+                && !colliding.contains(&sample.series.natural_key)
+            {
+                moved.push(RenamedFolder {
+                    series: id,
+                    source: previous.location.clone(),
+                    destination: location,
+                    naming: sample.series.clone(),
+                    books,
+                });
+            } else {
+                ordinary.extend(books);
+            }
+        }
+        (moved, ordinary)
+    }
+
+    fn matching_source(
+        &self,
+        location: &Path,
+        books: &[ScannedPlacement],
+        other_copies: &BTreeSet<BookId>,
+    ) -> Option<(SeriesId, &PriorFolder)> {
+        let sample = books.first()?;
+        let series = *self
+            .series_of_book
+            .get(&BookId::local(&sample.fingerprint))?;
+        let previous = self.sources.get(&series)?;
+        if !self.scan.folders.contains(location)
+            || !self.scan.can_read(location)
+            || self.scan.book_counts.get(location) != Some(&books.len())
+            || previous.books.len() != books.len()
+        {
+            return None;
+        }
+        let ids: BTreeSet<_> = books
+            .iter()
+            .map(|book| BookId::local(&book.fingerprint))
+            .collect();
+        (ids == previous.books
+            && ids.is_disjoint(other_copies)
+            && books.iter().all(|book| book.named_series.is_none()))
+        .then_some((series, previous))
+    }
+}
+
+#[tracing::instrument(skip_all, fields(%root, books = moved.books.len()))]
+pub fn record_renamed_folder(
+    transaction: &Transaction<'_>,
+    root: RootId,
+    moved: RenamedFolder,
+) -> Result<(), Error> {
+    let collation = TitleCollation::stored(transaction)?;
+    let series = SeriesAdder::new(transaction)?;
+    let mut folders = FolderJoins::new(transaction)?;
+    if folders.series_at(root, &moved.source)? == Some(moved.series)
+        && folders.series_at(root, &moved.destination)?.is_none()
+    {
+        series.retitle_moved_folder(moved.series, &moved.naming, &collation)?;
+        transaction
+            .prepare_cached(FORGET_FOLDER)?
+            .execute((root.0, native_path::to_bytes(&moved.source)))?;
+        let year = moved.naming.year().map(|sourced| sourced.value);
+        folders.add_at(root, &moved.destination, moved.series, year, &collation)?;
+    }
+    record_verified_placements(transaction, &moved.books)
 }
 
 #[cfg(test)]

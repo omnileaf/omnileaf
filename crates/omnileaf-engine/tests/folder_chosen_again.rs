@@ -9,7 +9,11 @@ mod support;
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     time::{Duration, SystemTime},
 };
 
@@ -60,8 +64,24 @@ struct GrantedTree {
 #[derive(Debug)]
 struct PausedRead {
     file: &'static str,
+    open_number: usize,
+    opened_count: AtomicUsize,
     opened: Notify,
     release: Mutex<mpsc::Receiver<()>>,
+}
+
+impl PausedRead {
+    fn on_open(file: &'static str, open_number: usize) -> (Arc<Self>, mpsc::Sender<()>) {
+        let (release, waiting) = mpsc::channel();
+        let pause = Arc::new(Self {
+            file,
+            open_number,
+            opened_count: AtomicUsize::new(0),
+            opened: Notify::new(),
+            release: Mutex::new(waiting),
+        });
+        (pause, release)
+    }
 }
 
 impl GrantedTree {
@@ -93,6 +113,11 @@ impl Storage for GrantedTree {
     fn open(&self, file: &Path) -> io::Result<fs::File> {
         if let Some(pause) = &self.pause
             && file.ends_with(pause.file)
+            && pause
+                .opened_count
+                .fetch_add(1, Ordering::Relaxed)
+                .saturating_add(1)
+                == pause.open_number
         {
             pause.opened.notify_one();
             let _released = pause.release.lock().unwrap().recv();
@@ -627,6 +652,8 @@ async fn retries_a_rename_after_an_interruption_in_the_second_batch() {
     let (release, waiting) = mpsc::channel();
     let pause = Arc::new(PausedRead {
         file: "v35.cbz",
+        open_number: 1,
+        opened_count: AtomicUsize::new(0),
         opened: Notify::new(),
         release: Mutex::new(waiting),
     });
@@ -658,6 +685,8 @@ async fn records_unrelated_books_while_a_possible_series_rename_waits_for_its_la
     let (release, waiting) = mpsc::channel();
     let pause = Arc::new(PausedRead {
         file: "v35.cbz",
+        open_number: 1,
+        opened_count: AtomicUsize::new(0),
         opened: Notify::new(),
         release: Mutex::new(waiting),
     });
@@ -1184,6 +1213,207 @@ async fn later_comic_info_joins_the_books_of_a_recreated_folder() {
         .unwrap();
     assert_eq!(joined.books.len(), 2);
     assert_is_unlabelled(joined);
+}
+
+#[tokio::test]
+async fn changing_the_book_during_rename_revalidation_does_not_bind_the_destination() {
+    let mut shelf = Shelf::new("series-rename-revalidation", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let comics = shelf.comics();
+    let destination = comics.join(SERIES_02_RENAMED);
+    fs::rename(comics.join(SERIES_02), &destination).unwrap();
+    let (release, waiting) = mpsc::channel();
+    let pause = Arc::new(PausedRead {
+        file: "v01.cbz",
+        open_number: 2,
+        opened_count: AtomicUsize::new(0),
+        opened: Notify::new(),
+        release: Mutex::new(waiting),
+    });
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+    {
+        let scanning = shelf.library.rescan_folder(shelf.linked);
+        tokio::pin!(scanning);
+        tokio::select! {
+            paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
+            finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
+        }
+        write_book(&destination.join("v01.cbz"), 80);
+        drop(release);
+        assert!(scanning.await.is_err());
+    }
+    assert_eq!(shelf.series_id(SERIES_02).await, original);
+
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+    let after = shelf.kept().await;
+    let unrelated = after
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02_RENAMED)
+        .unwrap();
+    assert_ne!(unrelated.id, original);
+    assert_is_unlabelled(unrelated);
+}
+
+#[tokio::test]
+async fn an_interrupted_root_replacement_trusts_only_the_relative_paths_it_observed() {
+    let mut shelf = Shelf::new("series-choose-paused", Kind::AndroidTree).await;
+    let old = shelf.comics();
+    for volume in 3..=32 {
+        write_book(
+            &old.join(SERIES_01).join(format!("v{volume:02}.cbz")),
+            100 + volume,
+        );
+    }
+    shelf.rescan(shelf.linked).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let replacement = shelf.documents.path().join(FOLDER_RENAMED);
+    fs::create_dir_all(replacement.join(SERIES_01)).unwrap();
+    fs::create_dir(replacement.join(SERIES_02)).unwrap();
+    for file in fs::read_dir(old.join(SERIES_01)).unwrap() {
+        let file = file.unwrap();
+        fs::copy(
+            file.path(),
+            replacement.join(SERIES_01).join(file.file_name()),
+        )
+        .unwrap();
+    }
+    fs::copy(
+        old.join(SERIES_02).join("v01.cbz"),
+        replacement.join(SERIES_02).join("v01.cbz"),
+    )
+    .unwrap();
+    let witness = "A Newly Observed Series";
+    write_book(&replacement.join(witness).join("v01.cbz"), 200);
+    let (pause, release) = PausedRead::on_open("Sample Series 02/v01.cbz", 1);
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+
+    tokio::select! {
+        paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
+        finished = shelf.library.relocate_folder(shelf.linked, shelf.locator(FOLDER_RENAMED)) => {
+            panic!("the replacement scan finished before its second batch: {finished:?}");
+        }
+    }
+    assert!(
+        shelf
+            .kept()
+            .await
+            .series
+            .iter()
+            .any(|series| series.title == witness)
+    );
+    drop(release);
+
+    let shelf = shelf.reopen().await;
+    fs::rename(
+        replacement.join(SERIES_02),
+        replacement.join(SERIES_02_RENAMED),
+    )
+    .unwrap();
+    shelf.rescan(shelf.linked).await;
+    let current = shelf.kept().await;
+    let later = current
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02_RENAMED)
+        .unwrap();
+    assert_ne!(later.id, original);
+    assert_is_unlabelled(later);
+}
+
+async fn rescan_copy_across_batches(rename_to: &str, copy_to: &str) {
+    let shelf = Shelf::new("series-rename-copy-across-batches", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    for volume in 1..=32 {
+        write_book(
+            &comics
+                .join("Middle Sample Series")
+                .join(format!("v{volume:02}.cbz")),
+            100 + volume,
+        );
+    }
+    fs::rename(comics.join(SERIES_02), comics.join(rename_to)).unwrap();
+    fs::create_dir(comics.join(copy_to)).unwrap();
+    fs::copy(
+        comics.join(rename_to).join("v01.cbz"),
+        comics.join(copy_to).join("v01.cbz"),
+    )
+    .unwrap();
+
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let recipient = current
+        .series
+        .iter()
+        .find(|series| [rename_to, copy_to].contains(&series.title.as_str()))
+        .unwrap();
+    assert_ne!(recipient.id, original);
+    assert_is_unlabelled(recipient);
+}
+
+#[tokio::test]
+async fn copies_in_different_batches_do_not_claim_labels_in_either_enumeration_order() {
+    rescan_copy_across_batches("Another Sample Series", "Z Sample Series").await;
+    rescan_copy_across_batches("Z Sample Series", "Another Sample Series").await;
+}
+
+#[tokio::test]
+async fn files_renamed_inside_still_present_series_do_not_need_a_second_read() {
+    let mut shelf = Shelf::new("ordinary-move-near-series-rename", Kind::AndroidTree).await;
+    let comics = shelf.comics();
+    let first = shelf.series_id(SERIES_01).await;
+    let second = shelf.series_id(SERIES_02).await;
+    fs::rename(
+        comics.join(SERIES_01).join("v01.cbz"),
+        comics.join(SERIES_01).join("v01 Updated.cbz"),
+    )
+    .unwrap();
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    let (pause, release) = PausedRead::on_open("v01 Updated.cbz", 2);
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+
+    tokio::select! {
+        () = pause.opened.notified() => panic!("an ordinary file move was read twice"),
+        outcome = shelf.rescan(shelf.linked) => {
+            assert!(matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == 2));
+        }
+        () = tokio::time::sleep(omnileaf_testkit::GENEROUS_WAIT) => panic!("rescan did not finish"),
+    }
+    drop(release);
+    assert_eq!(shelf.series_id(SERIES_01).await, first);
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, second);
+}
+
+#[tokio::test]
+async fn a_renamed_series_keeps_its_identity_when_a_later_book_names_a_series() {
+    let shelf = Shelf::new("series-rename-later-comic-info", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    let destination = comics.join(SERIES_02_RENAMED);
+    fs::rename(comics.join(SERIES_02), &destination).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book_with(
+        &destination.join("v02.cbz"),
+        20,
+        Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>"),
+    );
+
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let renamed = current
+        .series
+        .iter()
+        .find(|series| series.id == original)
+        .unwrap();
+    assert_eq!(renamed.books.len(), 2);
+    assert_eq!(renamed.tags, [TAG]);
 }
 
 fn assert_is_unlabelled(series: &KeptSeries) {

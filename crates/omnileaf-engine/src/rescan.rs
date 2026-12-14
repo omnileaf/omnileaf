@@ -1,18 +1,20 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
+    io,
     path::{Path, PathBuf},
 };
 
 use omnileaf_db::{
     Database,
     catalog::{
-        RootId, RootKind, ScannedBook, SeriesFolderScan, StoredFile, follow_renamed_series,
-        record_moved_books, record_scanned_books, remove_book_files, remove_books_without_files,
-        root_files,
+        BookFile, FolderRenameProof, RootId, RootKind, SeriesFolderScan, StoredFile,
+        record_moved_books, record_renamed_folder, record_scanned_books,
+        record_verified_move_details, record_verified_placements, remove_book_files,
+        remove_books_without_files, root_files,
     },
     store::Store,
 };
-use omnileaf_sync_proto::{BookId, SeriesId};
+use omnileaf_sync_proto::{BookId, Fingerprint, FingerprintKind, SeriesId};
 use serde::Serialize;
 use specta::Type;
 use tokio::task::spawn_blocking;
@@ -20,7 +22,7 @@ use tokio::task::spawn_blocking;
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
     book_reader::{BOOKS_PER_BATCH, BookReader},
-    library_layout::{Layout, folder_name},
+    library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
     rescan_plan::{Forgetting, Plan, ReadBook, Replacement, ToRead},
@@ -67,6 +69,11 @@ pub(crate) struct Rescan {
 pub(crate) enum SeriesRenames {
     Detect,
     Skip,
+}
+
+struct MoveRead {
+    file: BookFile,
+    fingerprint: Fingerprint,
 }
 
 impl From<RescanOutcome> for Rescan {
@@ -234,12 +241,12 @@ async fn record_batches(
     let mut to_read = to_read.into_iter();
     let possible_rename = possible_rename.filter(|_| !plan.gone().is_empty());
     let possible_rename = if let Some(evidence) = possible_rename {
+        let gone = plan.gone().to_vec();
         Some(
             store
                 .database()
                 .write_deferring_volume_counts(move |transaction| {
-                    evidence.protect_missing_folder_ids(transaction)?;
-                    Ok(evidence)
+                    evidence.prepare_rename_proof(transaction, &gone)
                 })
                 .await?,
         )
@@ -247,6 +254,7 @@ async fn record_batches(
         None
     };
     let mut deferred = Vec::new();
+    let mut other_copies = BTreeSet::new();
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
         if batch.is_empty() {
@@ -261,8 +269,27 @@ async fn record_batches(
         )
         .await?;
         let mut recording = plan.sort(read, &removed);
-        if possible_rename.is_some() {
-            deferred.append(&mut recording.moved);
+        if let Some(proof) = &possible_rename {
+            for book in &recording.unmoved {
+                let id = BookId::local(&book.fingerprint);
+                if proof.may_move(id) {
+                    other_copies.insert(id);
+                }
+            }
+            recording.moved.retain(|book| {
+                let id = BookId::local(&book.fingerprint);
+                if book.named_series.is_some() || !proof.could_move_to(id, &book.series) {
+                    if proof.may_move(id) {
+                        other_copies.insert(id);
+                    }
+                    return true;
+                }
+                deferred.push(MoveRead {
+                    file: book.file.clone(),
+                    fingerprint: book.fingerprint,
+                });
+                false
+            });
         }
         store
             .database()
@@ -276,7 +303,13 @@ async fn record_batches(
     if let Some(evidence) = possible_rename
         && !deferred.is_empty()
     {
-        record_possible_rename(store.database(), evidence, deferred, plan.gone().to_vec()).await?;
+        record_possible_rename(
+            store.database(),
+            (&reader, &target.folder),
+            evidence,
+            (deferred, other_copies),
+        )
+        .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
     Ok(())
@@ -284,18 +317,79 @@ async fn record_batches(
 
 async fn record_possible_rename(
     database: &Database,
-    evidence: SeriesFolderScan,
-    moved: Vec<ScannedBook>,
-    gone: Vec<PathBuf>,
+    reading: (&BookReader, &Path),
+    proof: FolderRenameProof,
+    evidence: (Vec<MoveRead>, BTreeSet<BookId>),
 ) -> Result<(), LibraryError> {
-    Ok(database
-        .write_deferring_volume_counts(move |transaction| {
-            let former_files = follow_renamed_series(transaction, &evidence, moved.iter(), &gone)?;
-            record_moved_books(transaction, &moved)?;
-            remove_book_files(transaction, evidence.root, &former_files)?;
-            Ok(())
-        })
-        .await?)
+    let (reader, root_folder) = reading;
+    let (deferred, other_copies) = evidence;
+    let mut placements = Vec::new();
+    for batch in deferred.chunks(BOOKS_PER_BATCH) {
+        let found = batch
+            .iter()
+            .map(|expected| expected.found_at(root_folder))
+            .collect();
+        let read = reader.read(found).await?;
+        let mut verified = Vec::with_capacity(read.len());
+        for (expected, returned) in batch.iter().zip(read) {
+            let scanned = returned.map_err(|error| LibraryError::FolderUnreadable {
+                path: root_folder.to_owned(),
+                source: io::Error::other(error),
+            })?;
+            if scanned.fingerprint != expected.fingerprint {
+                return Err(LibraryError::FolderUnreadable {
+                    path: root_folder.to_owned(),
+                    source: io::Error::other(
+                        "a book changed while checking a series folder rename",
+                    ),
+                });
+            }
+            verified.push(scanned);
+        }
+        let placed = database
+            .write_deferring_volume_counts(move |transaction| {
+                record_verified_move_details(transaction, verified)
+            })
+            .await?;
+        placements.extend(placed);
+    }
+
+    let root = proof.root();
+    let (moves, ordinary) = proof.resolve_placements(placements, &other_copies);
+    for moved in moves {
+        database
+            .write_deferring_volume_counts(move |transaction| {
+                record_renamed_folder(transaction, root, moved)
+            })
+            .await?;
+    }
+    let mut placements = ordinary.into_iter();
+    loop {
+        let batch: Vec<_> = placements.by_ref().take(BOOKS_PER_BATCH).collect();
+        if batch.is_empty() {
+            return Ok(());
+        }
+        database
+            .write_deferring_volume_counts(move |transaction| {
+                record_verified_placements(transaction, &batch)
+            })
+            .await?;
+    }
+}
+
+impl MoveRead {
+    fn found_at(&self, root: &Path) -> FoundBook {
+        let form = match self.fingerprint.kind() {
+            FingerprintKind::Dir1 => BookForm::FolderOfImages,
+            FingerprintKind::Pmf1 | FingerprintKind::Raw1 => {
+                BookForm::of_file_listed_as(self.file.size_bytes)
+            }
+        };
+        FoundBook {
+            path: root.join(&self.file.location),
+            form,
+        }
+    }
 }
 
 async fn read_batch(
