@@ -10,10 +10,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 
 class MainActivity : TauriActivity() {
-    private val startingTheme: StartingTheme by lazy { RememberedTheme(this).theme() }
-
-    @get:ColorInt
-    private val startingBackground: Int by lazy { getColor(startingTheme.pageBackground()) }
+    private var pageBackground: Int? = null
     private var webView: WebView? = null
     private var orientation: ScreenOrientation = ScreenOrientation.PortraitOnPhones
     internal val volumeKeys = VolumeKeyCapture()
@@ -43,11 +40,14 @@ class MainActivity : TauriActivity() {
     override val handleBackNavigation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val remembered = RememberedTheme(this)
+        val startingTheme = remembered.theme()
+        val startingBackground = shellSurface(startingTheme, remembered.usesWallpaper())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
         showStartingBarIcons(startingTheme)
         showTheAppBehindTheNavigationButtons()
         turnScreen(resources.configuration)
-        showPageBackground(startingBackground)
+        showPageBackground(startingBackground, startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
     }
@@ -96,15 +96,17 @@ class MainActivity : TauriActivity() {
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }
-        webView.setBackgroundColor(startingBackground)
+        pageBackground?.let(webView::setBackgroundColor)
     }
 
     fun showPageBackground(
-        @ColorInt color: Int,
+        @ColorInt page: Int,
+        @ColorInt shell: Int,
     ) {
-        window.setBackgroundDrawable(color.toDrawable())
-        webView?.setBackgroundColor(color)
-        colourRecentsCard(color)
+        pageBackground = page
+        window.setBackgroundDrawable(page.toDrawable())
+        webView?.setBackgroundColor(page)
+        colourRecentsCard(shell)
     }
 
     fun orient(orientation: ScreenOrientation) {

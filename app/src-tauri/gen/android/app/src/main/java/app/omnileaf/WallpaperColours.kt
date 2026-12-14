@@ -44,6 +44,13 @@ private const val RGB = 0xFFFFFF
 
 internal typealias SchemeResources = Map<SchemeRole, ThemedColour>
 
+internal fun wallpaperResources(): SchemeResources =
+    when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN -> roleColours() + inverseRoleColours()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> paletteTones() + roleColours()
+        else -> paletteTones()
+    }
+
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun roleColours(): SchemeResources =
     mapOf(

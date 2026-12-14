@@ -33,6 +33,16 @@ class PageBackground {
 class WindowBackground {
     var shown: PageBackground = PageBackground()
     var remembered: StartingTheme = StartingTheme.DEVICE
+    var shell: ShellAppearance? = null
+}
+
+@InvokeArg
+class ShellAppearance {
+    var theme: String = "light"
+    var usesWallpaper: Boolean = false
+    var isReader: Boolean = false
+
+    fun pageTheme(): StartingTheme = if (theme == "dark") StartingTheme.DARK else StartingTheme.LIGHT
 }
 
 @TauriPlugin
@@ -60,12 +70,18 @@ class SystemBarsPlugin(
     @Command
     fun showBackground(invoke: Invoke) {
         val background = invoke.parseArgs(WindowBackground::class.java)
-        val color = background.shown.color()
         val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
-        RememberedTheme(shownActivity).keep(background.remembered)
-        shownActivity.keepStartingTheme(background.remembered)
-        shownActivity.runOnUiThread { shownActivity.showPageBackground(color) }
-        invoke.resolve()
+        val appearance = background.shell
+        val usesWallpaper = appearance?.usesWallpaper ?: remembered.usesWallpaper()
+        val saved = remembered.keep(background.remembered, usesWallpaper)
+        shownActivity.runOnUiThread {
+            shownActivity.keepStartingTheme(background.remembered)
+            val shown = background.shown.color()
+            val shell = appearance?.let { shownActivity.shellSurface(it.pageTheme(), usesWallpaper) } ?: shown
+            val page = if (appearance?.isReader == true) shown else shell
+            shownActivity.showPageBackground(page, shell)
+            if (saved) invoke.resolve() else invoke.reject("could not keep the starting appearance")
+        }
     }
 }
 
