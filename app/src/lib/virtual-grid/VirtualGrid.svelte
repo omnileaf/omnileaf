@@ -34,6 +34,7 @@
     class: className,
     style,
     itemClass,
+    id,
     listbox,
     onRevealReady,
     itemRole,
@@ -52,6 +53,7 @@
     class?: ClassValue;
     style?: string;
     itemClass?: ClassValue;
+    id?: string | undefined;
     listbox?: Listbox | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
@@ -492,7 +494,7 @@
 >
   <ul
     bind:this={list}
-    id={listbox?.id}
+    id={listbox?.id ?? id}
     role={listbox === undefined ? undefined : "listbox"}
     aria-label={label}
     class={["grid", className]}

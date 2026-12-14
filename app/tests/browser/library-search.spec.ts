@@ -117,7 +117,6 @@ function isDesktop(page: Page): boolean {
   return viewportOf(page).width >= LARGE_MIN_WIDTH;
 }
 
-/** An Android phone's field is a plain search field over a list; elsewhere a combobox over a listbox. */
 function searchField(page: Page): Locator {
   const main = page.getByRole("main");
   const name = "Search your library";

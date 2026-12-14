@@ -37,6 +37,7 @@
     activeId,
     hasChoices,
     onKey,
+    input = $bindable(null),
   }: {
     text: string;
     conditions: readonly FilterCondition[];
@@ -49,6 +50,7 @@
     activeId: string | undefined;
     hasChoices: boolean;
     onKey: (event: KeyboardEvent) => boolean;
+    input?: HTMLInputElement | null;
   } = $props();
 
   const android = new AndroidPhone();
@@ -59,7 +61,6 @@
   );
   const platform = currentPlatform();
   const isMac = platform === "macos";
-  let input = $state<HTMLInputElement | null>(null);
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
   const canClear = $derived(text !== "" || hasTokens);
 

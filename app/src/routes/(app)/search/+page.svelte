@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft } from "@lucide/svelte";
-  import { onDestroy, onMount, type Snippet, untrack } from "svelte";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto } from "$app/navigation";
@@ -195,6 +195,9 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
+  const isAndroidTablet = $derived(
+    data.appInfo.platform === "android" && !isAndroidPhone,
+  );
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
   const shownLook = $derived(
     searchLook(
@@ -206,7 +209,7 @@
   const notices = getNotices();
   const folderFinder = noticingFolderFinder(
     notices,
-    () => lookAgain(searchKey),
+    refreshAfterFindingFolder,
     () => screenshotMode.isOn,
   );
   const listsChapterTitles = $derived(
@@ -355,6 +358,8 @@
   let activeKey: string | undefined = $state();
   let drawnKey: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
+  let searchInput = $state<HTMLInputElement | null>(null);
+  let folderOpener: HTMLButtonElement | undefined;
   const shown: readonly LibrarySeries[] = $derived(
     results.list.kind === "loaded" ? results.list.items : [],
   );
@@ -403,8 +408,45 @@
     void goto(resolve("/(app)/series/[id]", { id: series.id }));
   }
 
-  function findSeriesFolder(series: LibrarySeries): void {
+  function findSeriesFolder(
+    series: LibrarySeries,
+    opener?: HTMLButtonElement,
+  ): void {
+    folderOpener = isAndroidTablet ? opener : undefined;
     void folderFinder.findFrom(commands.seriesMissingFolder(series.id));
+  }
+
+  async function refreshAfterFindingFolder(): Promise<void> {
+    if (!isAndroidTablet) {
+      await lookAgain(searchKey);
+      return;
+    }
+    const focused = document.activeElement;
+    await Promise.all([results.load(), found.load()]);
+    await tick();
+    if (
+      focused instanceof HTMLButtonElement &&
+      !focused.isConnected &&
+      document.activeElement === document.body
+    ) {
+      focusField();
+    }
+  }
+
+  function returnFocusFromFolderSheet(event: Event): void {
+    const opener = folderOpener;
+    folderOpener = undefined;
+    if (opener === undefined) {
+      return;
+    }
+    event.preventDefault();
+    void tick().then(() => {
+      if (opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      } else {
+        focusField();
+      }
+    });
   }
 
   function findChapterFolder(hit: ChapterHit): void {
@@ -412,11 +454,7 @@
   }
 
   function focusField(): void {
-    document
-      .querySelector<HTMLElement>(
-        `[role="combobox"][aria-controls="${listId}"]`,
-      )
-      ?.focus();
+    searchInput?.focus();
   }
 
   function select(series: LibrarySeries): void {
@@ -444,9 +482,26 @@
     }
   }
 
-  function navigate(event: KeyboardEvent): boolean {
+  async function focusResult(
+    series: LibrarySeries,
+    index: number,
+  ): Promise<void> {
+    const from = document.activeElement;
+    const drawn = await revealResult?.(index);
+    const target = drawn?.firstElementChild;
     if (
-      !shownLook.isListbox ||
+      activeKey === series.id &&
+      (document.activeElement === from ||
+        document.activeElement === document.body) &&
+      target instanceof HTMLElement
+    ) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function navigate(event: KeyboardEvent, from?: LibrarySeries): boolean {
+    if (
+      (!shownLook.isListbox && !isAndroidTablet) ||
       event.shiftKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -459,13 +514,19 @@
       return false;
     }
     if (key === "Enter") {
+      if (!shownLook.isListbox) {
+        return false;
+      }
       if (activeSeries !== undefined) {
         open(activeSeries);
       }
       return activeSeries !== undefined;
     }
     const list = document.getElementById(listId);
-    const next = movedTo(key, activeIndex, {
+    const index = isAndroidTablet
+      ? shown.findIndex((series) => series.id === from?.id)
+      : activeIndex;
+    const next = movedTo(key, index === -1 ? undefined : index, {
       count: shown.length,
       columns: list === null ? 1 : columnsOf(list),
     });
@@ -477,8 +538,24 @@
       return false;
     }
     activeKey = series.id;
-    void reveal(series, next);
+    if (isAndroidTablet) {
+      void focusResult(series, next);
+    } else {
+      void reveal(series, next);
+    }
     return true;
+  }
+
+  function navigateFromResult(
+    event: KeyboardEvent,
+    series: LibrarySeries,
+  ): void {
+    if (navigate(event, series)) {
+      event.preventDefault();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      focusField();
+    }
   }
 
   async function lookAgain(key: string): Promise<void> {
@@ -579,6 +656,7 @@
 
 {#snippet searchField()}
   <SearchField
+    bind:input={searchInput}
     text={query.text}
     conditions={query.conditions}
     {filterPlace}
@@ -787,6 +865,7 @@
         onOpen={choose}
         onSelect={select}
         onFind={findSeriesFolder}
+        onResultKey={isAndroidTablet ? navigateFromResult : undefined}
         words={query.search.text}
         {adultTreatment}
         view={libraryView.reading.kind === "read"
@@ -803,4 +882,8 @@
   <KeyHints platform={data.appInfo.platform} class="mbs-auto" />
 </div>
 
-<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+<FindFolderSheet
+  finder={folderFinder}
+  platform={data.appInfo.platform}
+  onCloseAutoFocus={returnFocusFromFolderSheet}
+/>
