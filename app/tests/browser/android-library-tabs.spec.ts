@@ -36,6 +36,21 @@ const PART_OF_A_ROW = 20;
 const INSIDE_THE_ROW = 2;
 const SHORT_OF_HALF = 3;
 const LIFT_SCALE = 1.02;
+const INSIDE_TAP_EDGE = 0.5;
+const DRAG_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+] as const;
+const TAP_TARGETS = [
+  { name: "default tap targets", width: 48, textScale: 1, isLarger: false },
+  {
+    name: "larger tap targets and text",
+    width: 56,
+    textScale: LARGEST_TEXT_SCALE,
+    isLarger: true,
+  },
+] as const;
+const FULL_TAP_TARGET = { left: true, right: true };
 const TABS: readonly LibraryTab[] = [
   { id: { kind: "all" }, isHidden: false },
   { id: { kind: "newChapters" }, isHidden: true },
@@ -64,6 +79,25 @@ function rowOf(page: Page, name: string): Locator {
   return tabList(page)
     .getByRole("listitem")
     .filter({ has: page.getByText(name, { exact: true }) });
+}
+
+async function hitsAtTapEdges(button: Locator, width: number) {
+  return button.evaluate(
+    (element, reach) => {
+      const bounds = element.getBoundingClientRect();
+      const centreX = bounds.left + bounds.width / 2;
+      const centreY = bounds.top + bounds.height / 2;
+      return {
+        left: element.contains(
+          document.elementFromPoint(centreX - reach, centreY),
+        ),
+        right: element.contains(
+          document.elementFromPoint(centreX + reach, centreY),
+        ),
+      };
+    },
+    (width * LIFT_SCALE) / 2 - INSIDE_TAP_EDGE,
+  );
 }
 
 test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
@@ -101,7 +135,7 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(detail).toHaveCSS("line-height", "20px");
     expect(await boxOf(handle)).toMatchObject({ width: 40, height: 40 });
     expect(await boxOf(more)).toMatchObject({ width: 40, height: 40 });
-    expect((await boxOf(handle)).x - (await boxOf(row)).x).toBeCloseTo(4, 0);
+    expect((await boxOf(handle)).x - (await boxOf(row)).x).toBeCloseTo(9, 0);
   });
 
   test("shows More as three dots one above the other", async ({ page }) => {
@@ -260,6 +294,61 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     expect(ends.end).toBeCloseTo(rest.y, 0);
     expect(ends.endWidth).toBeCloseTo(rest.width, 0);
   });
+
+  for (const viewport of DRAG_VIEWPORTS) {
+    for (const target of TAP_TARGETS) {
+      test(`keeps the full tap targets while lifting and settling at ${String(viewport.width)}px with ${target.name}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await setTextScale(page, target.textScale);
+        if (target.isLarger) {
+          await page.addInitScript(() => {
+            localStorage.setItem("omnileaf.largerTapTargets", "on");
+          });
+        }
+        await page.goto("/settings/library/tabs");
+        await slowMoves(page);
+        const row = rowOf(page, "Reading");
+        await expect(row).toHaveCSS(
+          "--native-spacing-target",
+          `${String(target.width)}px`,
+        );
+        const handle = row.getByRole("button", { name: /^Move Reading/ });
+        const more = row.getByRole("button", { name: "More for Reading" });
+        const box = await boxOf(handle);
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + PART_OF_A_ROW);
+        await expect(row).toHaveCSS("scale", String(LIFT_SCALE));
+        const lifted = {
+          handle: await hitsAtTapEdges(handle, target.width),
+          more: await hitsAtTapEdges(more, target.width),
+        };
+
+        await page.mouse.up();
+        await row.evaluate((element) => {
+          for (const animation of element.getAnimations()) {
+            animation.pause();
+            animation.currentTime = 0;
+          }
+        });
+        await expect(row).toHaveCSS("scale", String(LIFT_SCALE));
+        const settling = {
+          handle: await hitsAtTapEdges(handle, target.width),
+          more: await hitsAtTapEdges(more, target.width),
+        };
+
+        expect({ lifted, settling }).toEqual({
+          lifted: { handle: FULL_TAP_TARGET, more: FULL_TAP_TARGET },
+          settling: { handle: FULL_TAP_TARGET, more: FULL_TAP_TARGET },
+        });
+      });
+    }
+  }
 
   test("measures a new drag from the row's resting place while the last drop still settles", async ({
     page,
