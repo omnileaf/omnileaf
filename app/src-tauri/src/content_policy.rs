@@ -47,6 +47,29 @@ fn allows_exactly_the_app_its_images_and_tauris_ipc() {
 }
 
 #[test]
+fn leaves_the_policy_to_the_main_config_on_every_platform() {
+    let config_folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut overrides = 0;
+    for entry in std::fs::read_dir(config_folder).unwrap() {
+        let file_name = entry.unwrap().file_name().into_string().unwrap();
+        if !file_name.starts_with("tauri.")
+            || !file_name.ends_with(".conf.json")
+            || file_name == "tauri.conf.json"
+        {
+            continue;
+        }
+        overrides += 1;
+        let text = std::fs::read_to_string(config_folder.join(&file_name)).unwrap();
+        let config: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            config["app"]["security"].is_null(),
+            "{file_name} sets app.security"
+        );
+    }
+    assert!(overrides > 0, "no platform config was read");
+}
+
+#[test]
 #[should_panic(expected = "connect-src appears twice")]
 fn refuses_a_policy_that_names_a_directive_twice() {
     directives("connect-src *; default-src 'self'; connect-src 'self'");
