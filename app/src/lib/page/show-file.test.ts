@@ -7,6 +7,7 @@ import { bookIdIn } from "#lib/reader/opened-book.ts";
 import {
   libraryBookFileShower,
   openedFromLabel,
+  sayNotShown,
   showFileLabel,
   showBookFile,
   showFolderLabel,
@@ -165,4 +166,14 @@ test("says by name that a library folder could not be opened, without reporting 
     }),
   );
   expect(reported).not.toHaveBeenCalled();
+});
+
+test("lets the warning that a folder couldn't be opened lapse, as the tap can be repeated", () => {
+  const notices = noticeBoard();
+
+  sayNotShown(notices);
+
+  expect(notices.show).toHaveBeenCalledWith(
+    expect.objectContaining({ tone: "warning", mayLapse: true }),
+  );
 });

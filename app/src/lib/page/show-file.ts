@@ -5,7 +5,11 @@ import {
   type Platform,
 } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
-import { noticeFailure, noticeIfFailed } from "#lib/notices/notice-failure.ts";
+import {
+  MAY_LAPSE,
+  noticeFailure,
+  noticeIfFailed,
+} from "#lib/notices/notice-failure.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 const SHOW_FILE = {
@@ -69,14 +73,14 @@ export function openedFromLabel(platform: Platform): string {
 }
 
 export function sayNotShown(notices: Pick<Notices, "show">): void {
-  noticeFailure(notices, m.show_file_failed());
+  noticeFailure(notices, m.show_file_failed(), MAY_LAPSE);
 }
 
 function sayIfNotShown(
   shown: Awaited<ReturnType<typeof commands.showBookInFolder>>,
   notices: Pick<Notices, "show">,
 ): void {
-  noticeIfFailed(notices, shown, m.show_file_failed());
+  noticeIfFailed(notices, shown, m.show_file_failed(), MAY_LAPSE);
 }
 
 export function showBookFile(

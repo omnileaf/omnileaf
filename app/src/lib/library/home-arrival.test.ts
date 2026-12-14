@@ -95,3 +95,7 @@ test("hands over how the home arrived only the first time it's asked", () => {
 
   expect(taken).toEqual(["moved", null]);
 });
+
+test("keeps the warning that the library couldn't move until it's closed", () => {
+  expect(arrivalNotice("moveFailed", LOCATION)?.mayLapse).toBeUndefined();
+});

@@ -149,6 +149,7 @@
   import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
   import {
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
     noticeIfFailed,
@@ -486,7 +487,7 @@
 
   function showInFolder(series: LibrarySeries): void {
     void commands.showSeriesInFolder(series.id).then((shown) => {
-      noticeIfFailed(notices, shown, m.show_file_failed());
+      noticeIfFailed(notices, shown, m.show_file_failed(), MAY_LAPSE);
     });
   }
 
@@ -509,7 +510,7 @@
       }
     }
     if (hasFolderFailure) {
-      noticeFailure(notices, m.show_file_failed());
+      noticeFailure(notices, m.show_file_failed(), MAY_LAPSE);
     }
   }
 
