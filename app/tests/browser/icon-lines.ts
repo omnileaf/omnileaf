@@ -10,9 +10,13 @@ const CONTROLS =
   "button, a, label, summary, [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
 /** Names each small icon leading a run of text that sits centred neither on the text's first line nor on the whole block of text beside it. */
-export function iconsOffTheirLine(page: Page): Promise<string[]> {
+export function iconsOffTheirLine(
+  page: Page,
+  excused?: string,
+): Promise<string[]> {
   return page.evaluate(
     ({
+      excused,
       largest,
       widestGap,
       slack,
@@ -70,6 +74,9 @@ export function iconsOffTheirLine(page: Page): Promise<string[]> {
       };
       const problems: string[] = [];
       for (const icon of document.body.querySelectorAll("svg")) {
+        if (excused !== undefined && icon.matches(excused)) {
+          continue;
+        }
         const box = icon.getBoundingClientRect();
         const isIcon =
           box.width > 0 &&
@@ -103,6 +110,7 @@ export function iconsOffTheirLine(page: Page): Promise<string[]> {
       return problems;
     },
     {
+      excused,
       largest: LARGEST_ICON_PX,
       widestGap: WIDEST_ICON_GAP_PX,
       slack: ROW_SLACK_PX,

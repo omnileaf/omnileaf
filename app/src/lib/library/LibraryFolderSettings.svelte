@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
@@ -13,6 +14,10 @@
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { isPhone, phoneOf } from "#lib/page/platform.ts";
+  import {
+    showLibraryFolder,
+    showsLibraryFolders,
+  } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
@@ -276,6 +281,28 @@
 
   const folderNotice: Snippet<[LibraryFolder]> = emptiedNotice;
 
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
+  async function showEmptied(
+    folder: LibraryFolder,
+    asker: HTMLButtonElement,
+  ): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
+    const shown = libraryFolderShown(folder, usesStandIns);
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: folderTitle(shown) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
+    await returnFocus(asker, folder);
+  }
+
   async function rescanEmptied(
     folder: LibraryFolder,
     asker: HTMLButtonElement,
@@ -327,7 +354,15 @@
     {#if isNative}
       <NativeEmptiedFolderCard {...card} />
     {:else}
-      <EmptiedFolderCard {...card} />
+      <EmptiedFolderCard
+        {...card}
+        isOpening={opening.has(folder.id)}
+        onShow={showsLibraryFolders(platform)
+          ? (asker: HTMLButtonElement) => {
+              void showEmptied(folder, asker);
+            }
+          : undefined}
+      />
     {/if}
   {/if}
 {/snippet}

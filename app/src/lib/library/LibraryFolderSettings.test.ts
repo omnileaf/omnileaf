@@ -166,8 +166,17 @@ afterEach(async () => {
   clearMocks();
 });
 
-function serveFolders(folders: readonly WireFolder[]): void {
+function serveFolders(
+  folders: readonly WireFolder[],
+  showFolder?: (id: unknown) => unknown,
+): void {
   mockIPC((command, payload) => {
+    if (
+      command === "show_library_folder_in_file_manager" &&
+      showFolder !== undefined
+    ) {
+      return showFolder(Reflect.get(payload ?? {}, "id"));
+    }
     if (command !== "library_folders") {
       throw new Error(`the test serves no command \`${command}\``);
     }
@@ -586,7 +595,7 @@ test("removes a folder at once and offers to undo it", async () => {
   await expect
     .element(toasts.getByRole("listitem").filter({ hasText: "removed" }))
     .toHaveTextContent(
-      "Sample Comics removed Its files stay where they are. Undo Ctrl Z",
+      "Sample Comics removed Its books left your library. Its files stay where they are. Undo Ctrl Z",
     );
   await expect.element(dialog).not.toBeInTheDocument();
   expect(removed).toEqual([]);
@@ -1052,6 +1061,120 @@ test("warns under its row that a folder the rescan found empty looks empty", asy
   await expect
     .element(warning.getByRole("button", { name: "Remove its books" }))
     .toBeVisible();
+});
+
+function blurWhatHasFocus(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+test("shows a folder that looks empty in the file manager and keeps focus on its button", async () => {
+  const shown: unknown[] = [];
+  serveFolders([HOME, COMICS], (id) => {
+    shown.push(id);
+    blurWhatHasFocus();
+    return null;
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+
+  await show.click();
+
+  await expect.poll(() => shown).toEqual([COMICS.id]);
+  await expect.element(show).toHaveFocus();
+  expect(toasts.getByRole("status").elements()).toEqual([]);
+});
+
+test("says a folder that looks empty could not be opened, and keeps its card", async () => {
+  serveFolders([HOME, COMICS], () => {
+    blurWhatHasFocus();
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
+    throw { code: "fileManagerUnavailable", message: "no such folder" };
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+
+  await show.click();
+
+  await expect
+    .element(
+      toasts.getByText(
+        "Couldn’t open Sample Comics. It may have moved, or its drive isn’t connected.",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      folders.getByRole("heading", { name: "Sample Comics looks empty" }),
+    )
+    .toBeVisible();
+  await expect.element(show).toHaveFocus();
+});
+
+test("opens a folder that looks empty once while an open is in progress, and offers it again after a failure", async () => {
+  const opening = Promise.withResolvers<null>();
+  let opens = 0;
+  serveFolders([HOME, COMICS], () => {
+    opens += 1;
+    return opening.promise;
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+  await expect.element(show).toBeEnabled();
+
+  const button = show.element();
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new Error("Show the folder is not a button");
+  }
+  button.click();
+  button.click();
+
+  await expect.element(show).toBeDisabled();
+  expect(opens).toBe(1);
+  opening.reject({ code: "fileManagerUnavailable", message: "no such folder" });
+  await expect
+    .element(toasts.getByText("Couldn’t open Sample Comics", { exact: false }))
+    .toBeVisible();
+  await expect.element(show).toBeEnabled();
+  expect(opens).toBe(1);
+});
+
+test("offers only Show the folder on an Android phone's card for a folder that looks empty", async () => {
+  serveFolders([HOME, COMICS], () => null);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { screen } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+    platform: "android",
+  });
+  await screen.getByRole("button", { name: "Rescan Sample Comics" }).click();
+
+  const card = screen.getByRole("status", {
+    name: "Sample Comics looks empty",
+  });
+
+  await expect
+    .element(
+      card.getByRole("button", { name: "Show the folder, Sample Comics" }),
+    )
+    .toBeVisible();
+  expect(card.getByRole("button").elements()).toHaveLength(1);
 });
 
 test("leaves a folder found empty out of the rescan report, since its warning says it", async () => {
@@ -2352,7 +2475,9 @@ test("keeps a single removal's Undo beside its two lines on an Android phone", a
     .filter({ hasText: "Sample Comics removed" });
   await expect.element(notice).toBeVisible();
   const filesStay = notice
-    .getByText("Its files stay where they are.", { exact: true })
+    .getByText("Its books left your library. Its files stay where they are.", {
+      exact: true,
+    })
     .element()
     .getBoundingClientRect();
   expect(

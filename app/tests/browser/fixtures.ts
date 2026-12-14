@@ -249,6 +249,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   relocateLibraryFolder: () => null,
   signInToLibraryFolder: () => "cancelled",
   showSeriesInFolder: () => null,
+  showLibraryFolderInFileManager: () => null,
   showBookInFolder: () => null,
   setLibraryTabs: () => null,
   libraryTags: () => [],

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { commands } from "#lib/ipc/bindings.ts";
+import { commands, type LibraryFolder } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 
@@ -10,6 +10,8 @@ import {
   showFileLabel,
   showBookFile,
   showFolderLabel,
+  showLibraryFolder,
+  showsLibraryFolders,
 } from "./show-file";
 
 test("names showing a book's file in each platform's own words", () => {
@@ -118,4 +120,49 @@ test("shows no notice when the file's folder opened", async () => {
     expect(shown).toHaveBeenCalledOnce();
   });
   expect(notices.show).not.toHaveBeenCalled();
+});
+
+const OLD_COMICS = {
+  id: "3" as LibraryFolder["id"],
+  name: "Old comics",
+};
+
+test("shows a library folder in the file manager everywhere but iPhone and iPad", () => {
+  const shows = (["ios", "android", "macos", "windows", "linux"] as const).map(
+    showsLibraryFolders,
+  );
+
+  expect(shows).toEqual([false, true, true, true, true]);
+});
+
+test("asks to show the library folder it was handed", async () => {
+  const shown = vi
+    .spyOn(commands, "showLibraryFolderInFileManager")
+    .mockResolvedValue({ status: "ok", data: null });
+  const notices = noticeBoard();
+
+  await showLibraryFolder(OLD_COMICS, notices);
+
+  expect(shown).toHaveBeenCalledWith("3");
+  expect(notices.show).not.toHaveBeenCalled();
+});
+
+test("says by name that a library folder could not be opened, without reporting it", async () => {
+  vi.spyOn(commands, "showLibraryFolderInFileManager").mockResolvedValue({
+    status: "error",
+    error: { code: "fileManagerUnavailable", message: "no such folder" },
+  });
+  const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
+  const notices = noticeBoard();
+
+  await showLibraryFolder(OLD_COMICS, notices);
+
+  expect(notices.show).toHaveBeenCalledWith(
+    expect.objectContaining({
+      tone: "warning",
+      title:
+        "Couldn’t open Old comics. It may have moved, or its drive isn’t connected.",
+    }),
+  );
+  expect(reported).not.toHaveBeenCalled();
 });

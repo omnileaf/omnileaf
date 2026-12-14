@@ -16,7 +16,7 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, Library, LibraryError,
+    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderShown, Library, LibraryError,
     LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY, RescanConditions,
     RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing, SeriesShown,
     ShownInTree, TreeUri,
@@ -576,4 +576,61 @@ fn in_tree(shown: Option<SeriesShown>) -> Option<ShownInTree> {
         Some(SeriesShown::Tree(in_tree)) => Some(in_tree),
         Some(SeriesShown::Disk(_)) | None => None,
     }
+}
+
+#[tokio::test]
+async fn shows_an_android_folder_at_the_top_of_its_tree() {
+    let home = ScratchFolder::new("tree-show-folder-home");
+    let tree = TreeOfFolder::new("tree-show-folder-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let folder = linked_folder(&library).await;
+
+    let shown = library.folder_shown(folder.id).await.unwrap();
+
+    let RootLocator::AndroidTree(picked) = sample_tree() else {
+        unreachable!("the sample tree is an Android tree")
+    };
+    assert_eq!(shown, FolderShown::Tree(picked));
+}
+
+const PHONE_STORAGE_TREE: &str =
+    "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FSample%20Library";
+
+fn phone_storage_tree() -> RootLocator {
+    RootLocator::AndroidTree(
+        AndroidTree::new(
+            TreeUri::parse(PHONE_STORAGE_TREE.to_owned()).unwrap(),
+            SAMPLE_LIBRARY_NAME.to_owned(),
+            INTERNAL_DOCUMENTS.to_owned(),
+        )
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn counts_the_series_of_an_android_folder_that_looks_empty_as_hidden() {
+    let home = ScratchFolder::new("tree-looks-empty-home");
+    let tree = TreeOfFolder::new("tree-looks-empty-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    let listed = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series
+        .len();
+    for entry in fs::read_dir(tree.scratch.path().join(SAMPLE_LIBRARY_NAME)).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::FoundEmpty);
+
+    let hidden = library.hidden_series_count().await.unwrap();
+
+    assert_eq!(usize::try_from(hidden).unwrap(), listed);
 }

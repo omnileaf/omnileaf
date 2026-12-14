@@ -74,7 +74,7 @@ use crate::{
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
     library_changes::CatalogWritten,
-    library_folder::{folder_location, root_folder},
+    library_folder::{FolderShown, folder_location, root_folder},
     library_layout::folder_name,
     library_removal::{
         Expanded, RemovalRoot, RemovedBooks, expand, preview as removal_preview, removal_of,
@@ -1748,6 +1748,15 @@ impl Library {
             .database()
             .read(move |connection| book_to_read(connection, book))
             .await?)
+    }
+
+    pub async fn folder_shown(&self, id: FolderId) -> Result<FolderShown, LibraryError> {
+        let root = self
+            .store
+            .database()
+            .read(move |connection| library_root(connection, id.0))
+            .await?;
+        Ok(FolderShown::from(root.locator))
     }
 
     pub async fn series_shown(&self, id: SeriesId) -> Result<Option<SeriesShown>, LibraryError> {

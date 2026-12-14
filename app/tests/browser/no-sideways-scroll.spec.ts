@@ -8,6 +8,7 @@ import {
   boxOf,
   expect,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   setTextScale,
   settle,
@@ -165,7 +166,7 @@ for (const platform of PLATFORMS) {
           });
         }
 
-        test("fits a folder found empty, with its offer to remove its books", async ({
+        test("fits a folder found empty, with its actions", async ({
           page,
         }) => {
           await page.goto("/settings/library");
@@ -178,7 +179,12 @@ for (const platform of PLATFORMS) {
             })
             .click();
           await expect(
-            page.getByRole("button", { name: messages.library_remove_books }),
+            page.getByRole("heading", {
+              name: messages.library_found_empty_title.replace(
+                "{name}",
+                LONG_FOLDER_NAME,
+              ),
+            }),
           ).toBeVisible();
 
           const overflowing = await sidewaysOverflow(page);
@@ -188,7 +194,12 @@ for (const platform of PLATFORMS) {
 
         test("fits the question to remove the books of a folder found empty", async ({
           page,
+          viewport,
         }) => {
+          test.skip(
+            platform === "android" && (viewport?.width ?? 0) < MEDIUM_MIN_WIDTH,
+            "an Android phone's card offers only Show the folder",
+          );
           await page.goto("/settings/library");
           await page
             .getByRole("button", {

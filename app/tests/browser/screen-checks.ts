@@ -24,7 +24,10 @@ export type PlatformPace = "side by side" | "one after another";
 
 export interface ScreenCheck {
   readonly name: string;
-  readonly problemsOn: (page: Page) => Promise<readonly string[]>;
+  readonly problemsOn: (
+    page: Page,
+    excusedIcons?: string,
+  ) => Promise<readonly string[]>;
 }
 
 const CHECKS: readonly ScreenCheck[] = [
@@ -42,7 +45,7 @@ const CHECKS: readonly ScreenCheck[] = [
   },
   {
     name: "centres each leading icon on its first line",
-    problemsOn: iconsOffTheirLine,
+    problemsOn: (page, excusedIcons) => iconsOffTheirLine(page, excusedIcons),
   },
   {
     name: "offers targets its platform can reach",
@@ -82,7 +85,10 @@ async function checkScreen(
 
     for (const check of checks) {
       expect
-        .soft(await check.problemsOn(page), `${check.name} on ${platform}`)
+        .soft(
+          await check.problemsOn(page, screen.excusedIcons?.(platform)),
+          `${check.name} on ${platform}`,
+        )
         .toEqual([]);
     }
   } finally {

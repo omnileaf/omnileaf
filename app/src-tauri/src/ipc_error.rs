@@ -119,7 +119,7 @@ impl IpcError {
     }
 
     pub(crate) fn file_manager_unavailable(error: &dyn Error) -> Self {
-        tracing::warn!(error = %describe_error(error), "show a series' file in its folder");
+        tracing::warn!(error = %describe_error(error), "show a file or folder in the file manager");
         Self {
             code: IpcErrorCode::FileManagerUnavailable,
             message: "the file manager could not be opened",

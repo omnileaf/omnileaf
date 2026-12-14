@@ -150,7 +150,7 @@ pub use library_changes::{
 };
 pub use library_chapter_search::{ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource};
 pub use library_folder::{
-    FolderCursor, FolderId, FolderKind, FolderPage, LibraryFolder, home_location,
+    FolderCursor, FolderId, FolderKind, FolderPage, FolderShown, LibraryFolder, home_location,
     home_tree_location,
 };
 pub use library_folder_group::{

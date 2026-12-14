@@ -618,9 +618,7 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await rescanSampleComics(page);
-      await expect(
-        warningOf(page).getByRole("button", { name: "Remove its books" }),
-      ).toBeVisible();
+      await expect(warningOf(page).getByRole("button").first()).toBeVisible();
 
       const violations = await accessibilityViolations(page);
 

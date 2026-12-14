@@ -16,7 +16,7 @@ use omnileaf_db::{
     catalog::{BookListing, SeriesListing, SeriesOrder, SeriesSort, series_books, series_page},
     store::{ReadingState, Store, reading_state},
 };
-use omnileaf_engine::{BooksRemoval, FolderKind, LibraryFolder, RescanOutcome};
+use omnileaf_engine::{BooksRemoval, FolderKind, FolderShown, LibraryFolder, RescanOutcome};
 use omnileaf_sync_proto::BookId;
 use scanned::{Scanned, owned, whole_page};
 use support::{FixedClock, ScratchFolder};
@@ -236,4 +236,29 @@ async fn never_removes_the_books_of_the_home_folder() {
         .unwrap();
 
     assert_eq!(removal, BooksRemoval::Kept);
+}
+
+#[tokio::test]
+async fn shows_a_folder_found_empty_at_its_own_place_on_disk() {
+    let linked = Linked::new("emptied-shown").await;
+    linked.empty().await;
+
+    let shown = linked
+        .scanned
+        .library
+        .folder_shown(linked.scanned.id)
+        .await
+        .unwrap();
+
+    assert_eq!(shown, FolderShown::Disk(linked.comics.path().to_path_buf()));
+}
+
+#[tokio::test]
+async fn refuses_to_show_a_folder_the_library_does_not_have() {
+    let linked = Linked::new("emptied-shown-unknown").await;
+    let unknown: omnileaf_engine::FolderId = "999".parse().unwrap();
+
+    let shown = linked.scanned.library.folder_shown(unknown).await;
+
+    assert!(shown.is_err());
 }

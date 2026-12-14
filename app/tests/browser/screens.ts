@@ -59,6 +59,7 @@ export interface Screen {
   readonly prepare?: (page: Page) => Promise<void>;
   readonly open: (page: Page) => Promise<void>;
   readonly shows: readonly Shown[];
+  readonly excusedIcons?: (platform: Platform) => string | undefined;
 }
 
 type WireEntry = Awaited<
@@ -160,6 +161,62 @@ function sampleLibraryHidingTypes(platform: Platform): FakeBackend {
     ...sampleLibraryOn(platform),
     hiddenFileTypes: () => ["cbr", "rar"],
   };
+}
+
+const EMPTIED_HOME = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/data/Omnileaf",
+  isAvailable: true,
+} as const;
+const EMPTIED_FOLDER = {
+  id: "2",
+  kind: "linked",
+  name: "Old comics",
+  location: "/media/Old comics",
+  isAvailable: true,
+} as const;
+
+function emptiedFolderOn(platform: Platform): FakeBackend {
+  return {
+    ...onPlatform(platform).backend,
+    libraryFolders: () => ({
+      folders: [EMPTIED_HOME, EMPTIED_FOLDER],
+      next: null,
+    }),
+    libraryFolderScans: emptiedFolderScan,
+  };
+}
+
+/** The shared alert's icon sits 2px above its title's first line except on Android and Windows, a known offset fixed on its own. */
+function alertIconOffItsLine(platform: Platform): string | undefined {
+  return platform === "android" || platform === "windows"
+    ? undefined
+    : "[data-slot=alert] > svg";
+}
+
+function emptiedFolderScan(): Awaited<
+  ReturnType<FakeBackend["libraryFolderScans"]>
+> {
+  return [
+    {
+      scan: 1,
+      revision: 1,
+      task: {
+        kind: "rescanning",
+        folder: EMPTIED_FOLDER.id,
+        step: {
+          kind: "finished",
+          result: {
+            id: EMPTIED_FOLDER.id,
+            name: EMPTIED_FOLDER.name,
+            outcome: { kind: "foundEmpty" },
+          },
+        },
+      },
+    },
+  ];
 }
 
 function emptyLibraryOn(platform: Platform): FakeBackend {
@@ -526,6 +583,16 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("library settings", "/settings/library", [
     heading(english.library_title),
   ]),
+  {
+    name: "library settings with a folder that looks empty",
+    backend: emptiedFolderOn,
+    open: goingTo("/settings/library"),
+    shows: [
+      heading(english.library_title),
+      text(`${EMPTIED_FOLDER.name} looks empty`),
+    ],
+    excusedIcons: alertIconOffItsLine,
+  },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
   ]),

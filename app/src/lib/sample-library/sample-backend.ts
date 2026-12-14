@@ -2163,6 +2163,7 @@ export function sampleBackend(
       return null;
     },
     showSeriesInFolder: () => null,
+    showLibraryFolderInFileManager: () => null,
     showBookInFolder: () => null,
     signInToLibraryFolder: () => {
       if (scenario.signIn === "signedIn") {

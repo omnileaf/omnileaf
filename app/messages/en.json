@@ -1173,7 +1173,7 @@
   "library_remove_folder_cancel": "Cancel",
   "library_remove_folder_failed": "Couldn’t remove {name}. Try again.",
   "library_folder_removed": "{name} removed",
-  "library_folder_removed_files_stay": "Its files stay where they are.",
+  "library_folder_removed_files_stay": "Its books left your library. Its files stay where they are.",
   "library_folders_removed": "{count} removed",
   "library_folders_none": "No folders linked. Add one to fill your library.",
   "library_folders_removed_files_stay": "{names}. Their files stay where they are.",
@@ -1263,6 +1263,9 @@
   ],
   "library_found_empty_title": "{name} looks empty",
   "library_found_empty_body": "Its books stay in your library in case its drive isn’t connected. If you emptied it, remove them.",
+  "library_found_empty_body_hidden": "Its series are hidden until its books are back. It may have moved, or its drive isn’t connected.",
+  "library_show_folder_label": "{action}, {name}",
+  "library_show_folder_failed": "Couldn’t open {name}. It may have moved, or its drive isn’t connected.",
   "library_remove_books_title": "Remove its books?",
   "library_remove_books_detail": [
     {
