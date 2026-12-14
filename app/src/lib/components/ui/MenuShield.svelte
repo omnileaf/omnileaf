@@ -32,6 +32,11 @@
     });
   }
 
+  /** Chromium can hit-test a tap's compatibility click after pointerup has hidden the shield. */
+  function blocksTouchClick(shield: HTMLDivElement): () => void {
+    return on(shield, "touchstart", consume, { passive: false });
+  }
+
   function finish(event: PointerEvent): void {
     if (pointerId === event.pointerId) {
       pointerId = undefined;
@@ -41,6 +46,7 @@
 
 <div
   {@attach ownPress}
+  {@attach blocksTouchClick}
   data-menu-shield
   data-pressed={pointerId === undefined ? undefined : ""}
   aria-hidden="true"

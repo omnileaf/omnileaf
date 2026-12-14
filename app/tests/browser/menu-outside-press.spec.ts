@@ -47,7 +47,13 @@ async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
 async function touchWithAFinger(
   page: Page,
   locator: Locator,
-  finish: "touchEnd" | "touchCancel",
+  {
+    finish,
+    beforeFinish,
+  }: {
+    finish: "touchEnd" | "touchCancel";
+    beforeFinish?: () => Promise<void>;
+  },
 ): Promise<void> {
   const finger = await middleOf(locator);
   const devtools = await page.context().newCDPSession(page);
@@ -55,6 +61,7 @@ async function touchWithAFinger(
     type: "touchStart",
     touchPoints: [finger],
   });
+  await beforeFinish?.();
   await devtools.send("Input.dispatchTouchEvent", {
     type: finish,
     touchPoints: [],
@@ -63,7 +70,7 @@ async function touchWithAFinger(
 }
 
 function tapWithAFinger(page: Page, locator: Locator): Promise<void> {
-  return touchWithAFinger(page, locator, "touchEnd");
+  return touchWithAFinger(page, locator, { finish: "touchEnd" });
 }
 
 async function dragAFingerUp(page: Page, locator: Locator): Promise<void> {
@@ -216,9 +223,11 @@ test.describe("a press outside an open menu", { tag: "@native" }, () => {
           await sortBy.click();
           await expect(listbox).toBeVisible();
 
-          await tapWithAFinger(page, target);
+          await touchWithAFinger(page, target, {
+            finish: "touchEnd",
+            beforeFinish: () => expect(listbox).toHaveCount(0),
+          });
 
-          await expect(listbox).toHaveCount(0);
           await expect(sheet).toBeVisible();
           expect(await order.getAttribute("aria-label")).toBe(initialOrder);
           await expect(sortBy).toBeFocused();
@@ -282,7 +291,9 @@ test.describe("a press outside an open menu", { tag: "@native" }, () => {
         );
         await expect(page.getByRole("menu")).toBeVisible();
 
-        await touchWithAFinger(page, firstCover(page), "touchCancel");
+        await touchWithAFinger(page, firstCover(page), {
+          finish: "touchCancel",
+        });
 
         await expect(
           page.locator("[data-menu-shield][data-pressed]"),
