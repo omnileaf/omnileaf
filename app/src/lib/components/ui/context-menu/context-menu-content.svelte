@@ -9,6 +9,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
+  import MenuShield from "../MenuShield.svelte";
 
   const SCREEN_EDGE_GAP_PX = 8;
 
@@ -22,6 +23,7 @@
 </script>
 
 <ContextMenuPrimitive.Portal {to}>
+  <MenuShield />
   <ContextMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}

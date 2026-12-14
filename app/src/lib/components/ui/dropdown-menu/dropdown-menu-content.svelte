@@ -10,6 +10,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
+  import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
 
   const OPENER_GAP_PX = 8;
@@ -22,6 +23,8 @@
     class: className,
     "aria-label": ownLabel,
     "aria-labelledby": ownLabelledBy,
+    onInteractOutside,
+    onCloseAutoFocus,
     ...restProps
   }: DropdownMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
   let openerId = $derived(ref === null ? undefined : openerOf(ref)?.id);
@@ -39,6 +42,34 @@
     });
     return stopWatching;
   });
+  let openerBehindShield: HTMLElement | null = null;
+
+  function interactOutside(event: PointerEvent): void {
+    onInteractOutside?.(event);
+    if (
+      !event.defaultPrevented &&
+      event.target instanceof HTMLElement &&
+      event.target.hasAttribute("data-menu-shield") &&
+      ref !== null
+    ) {
+      openerBehindShield = openerOf(ref);
+    }
+  }
+
+  function closeAutoFocus(event: Event): void {
+    const opener = openerBehindShield;
+    openerBehindShield = null;
+    onCloseAutoFocus?.(event);
+    if (event.defaultPrevented || opener === null) {
+      return;
+    }
+    const { activeElement, body } = opener.ownerDocument;
+    if (activeElement === body || ref?.contains(activeElement)) {
+      event.preventDefault();
+      opener.focus({ preventScroll: true });
+    }
+  }
+
   const platform = currentPlatform();
   const look = menuLook(platform);
   const width = new WindowWidth();
@@ -50,11 +81,14 @@
 </script>
 
 <DropdownMenuPrimitive.Portal {to}>
+  <MenuShield />
   <DropdownMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={screenEdgeGap}
+    onInteractOutside={interactOutside}
+    onCloseAutoFocus={closeAutoFocus}
     aria-label={ownLabel}
     aria-labelledby={labelledBy}
     class={cn(

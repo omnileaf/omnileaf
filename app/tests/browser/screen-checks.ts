@@ -13,6 +13,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { iconsOffTheirLine } from "./icon-lines.ts";
+import { pressesBehindOpenMenu } from "./presses-behind-menu.ts";
 import { SCREENS, type Screen, visit } from "./screens.ts";
 import { SCREEN_SWEEP_TAG } from "../test-group.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
@@ -71,6 +72,10 @@ const CHECKS: readonly ScreenCheck[] = [
   {
     name: "names every open menu",
     problemsOn: unnamedMenus,
+  },
+  {
+    name: "takes no press behind an open menu",
+    problemsOn: pressesBehindOpenMenu,
   },
   {
     name: "has no accessibility violations",

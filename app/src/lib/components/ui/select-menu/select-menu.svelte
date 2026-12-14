@@ -8,6 +8,7 @@
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
+  import MenuShield from "../MenuShield.svelte";
   import type { SelectChoice, SelectName } from "./select-choice.ts";
 
   const CHECK_SIZE = 20;
@@ -27,9 +28,17 @@
 
   const look = menuLook(currentPlatform());
   const noteId = $props.id();
+  let portalOrigin = $state<HTMLElement>();
+  const portalTarget = $derived(
+    portalOrigin?.closest("[data-dialog-content]")?.parentElement ??
+      portalOrigin?.closest<HTMLElement>("[data-theme]:not(html)") ??
+      "body",
+  );
 </script>
 
-<SelectPrimitive.Portal disabled>
+<span hidden bind:this={portalOrigin}></span>
+<SelectPrimitive.Portal to={portalTarget}>
+  <MenuShield />
   <SelectPrimitive.Content
     {@attach closesOnBack}
     {...name}
