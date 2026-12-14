@@ -401,6 +401,14 @@ export class Session {
     await send(`${this.endpoint}/actions`, "POST", { actions: sources });
   }
 
+  async screenshot(): Promise<Buffer> {
+    const encoded = await send(`${this.endpoint}/screenshot`, "GET");
+    if (typeof encoded !== "string") {
+      throw new Error("WebDriver returned no screenshot");
+    }
+    return Buffer.from(encoded, "base64");
+  }
+
   async back(): Promise<void> {
     await send(`${this.endpoint}/back`, "POST", {});
   }
