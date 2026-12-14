@@ -61,7 +61,7 @@ test.describe("a folder that looks empty", { tag: "@native" }, () => {
       shown.getByRole("button", { name: `Show the folder, ${EMPTIED}` }),
     ).toBeVisible();
     await expect(shown).toContainText(
-      "Nothing in your library changed. It may have moved, or its drive isn’t connected.",
+      "Its series are hidden until its books are back. It may have moved, or its drive isn’t connected.",
     );
   });
 

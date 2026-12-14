@@ -142,7 +142,7 @@ test("offers only Show the folder on an Android phone's looks-empty card, with t
   await expect
     .element(
       page.getByText(
-        "Nothing in your library changed. It may have moved, or its drive isn’t connected.",
+        "Its series are hidden until its books are back. It may have moved, or its drive isn’t connected.",
       ),
     )
     .toBeVisible();

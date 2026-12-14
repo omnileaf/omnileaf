@@ -29,7 +29,7 @@ export const EMPTIED_FOLDER_LOOKS = {
     nativeIcon: TriangleAlert,
     title: m.library_found_empty_title,
     body: m.library_found_empty_body,
-    androidPhoneBody: m.library_found_empty_body_unchanged,
+    androidPhoneBody: m.library_found_empty_body_hidden,
     remove: m.library_remove_books,
     actions: ["remove", "rescan", "show"],
     androidPhoneActions: ["show"],
