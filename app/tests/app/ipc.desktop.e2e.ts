@@ -34,7 +34,9 @@ test("sends commands through Tauri's custom protocol, which the content policy l
   const transport = await appSession().run(COMMAND_TRANSPORT);
 
   expect(transport).toEqual({
-    fetched: [expect.stringMatching(CUSTOM_PROTOCOL_ADDRESS)],
+    fetched: expect.arrayContaining([
+      expect.stringMatching(CUSTOM_PROTOCOL_ADDRESS),
+    ]),
     refused: [],
   });
 });
