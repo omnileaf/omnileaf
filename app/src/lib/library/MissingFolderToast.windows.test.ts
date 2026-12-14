@@ -30,13 +30,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function toastOnWindows() {
+async function toastOnWindows(missing: MissingFolder = MISSING, width = 1280) {
   document.documentElement.dataset.theme = "light";
   followCorePlatform("windows");
-  await page.viewport(1280, 800);
+  await page.viewport(width, 800);
   await render(MissingFolderToastHarness, {
     props: {
-      missing: MISSING,
+      missing,
       isStillFailing: false,
       toast: {
         dismiss: () => undefined,
@@ -45,10 +45,12 @@ async function toastOnWindows() {
       },
       handlers: {
         showAnyway: () => undefined,
+        hide: () => undefined,
         find: () => undefined,
         unlink: () => undefined,
         signIn: () => undefined,
         tryAgain: () => undefined,
+        showFolder: () => undefined,
       },
     },
   });
@@ -66,5 +68,20 @@ test("draws both of the warning's actions as standard buttons on Windows", async
       "32px",
       resolvedColour("--native-color-button-secondary", "backgroundColor"),
     ]);
+  }
+});
+
+test("wraps a folder that looks empty's three actions inside a narrow window's bar", async () => {
+  await toastOnWindows({ ...MISSING, problem: { kind: "looksEmpty" } }, 360);
+  const bar = document.querySelector("[data-severity]") ?? document.body;
+  const edge = bar.getBoundingClientRect().right;
+
+  const rights = [...bar.querySelectorAll("button")].map(
+    (button) => button.getBoundingClientRect().right,
+  );
+
+  expect(rights.length).toBeGreaterThanOrEqual(3);
+  for (const right of rights) {
+    expect(right).toBeLessThanOrEqual(edge + 0.5);
   }
 });

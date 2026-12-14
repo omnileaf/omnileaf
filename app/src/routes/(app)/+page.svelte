@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -148,6 +148,7 @@
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+  import { showLibraryFolder } from "#lib/page/show-file.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -377,6 +378,20 @@
         })
         .then(loadMissingFolders);
     },
+    hide: ({ folder }) => {
+      void commands
+        .showMissingLibraryFolder(folder.id, false)
+        .then((hidden) => {
+          noticeIfFailed(
+            notices,
+            hidden,
+            m.missing_hide_failed({
+              name: shownFolderName(folder, screenshotMode.isOn),
+            }),
+          );
+        })
+        .then(loadMissingFolders);
+    },
     find: (missing, opener) => {
       folderFinder.find(missing);
       sharePickerOpener =
@@ -395,7 +410,26 @@
       void signInTo(missing);
     },
     tryAgain: readAgain,
+    showFolder: ({ folder }) => {
+      void showOnce(folder);
+    },
   };
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
+  async function showOnce(folder: LibraryFolder): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: shownFolderName(folder, screenshotMode.isOn) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
+  }
   const folderNotices = new MissingFolderNotices(
     notices,
     folderHandlers,
@@ -473,12 +507,25 @@
       .then(loadMissingFolders);
   }
 
+  function focusedFolderNoticeId(): string | undefined {
+    return document.activeElement?.closest<HTMLElement>(
+      "[data-folder-notice-id]",
+    )?.dataset.folderNoticeId;
+  }
+
   async function loadMissingFolders(): Promise<void> {
     const [missing, hidden] = await Promise.all([
       commands.missingLibraryFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
     if (missing.status === "ok") {
+      const focusedId = focusedFolderNoticeId();
+      if (
+        focusedId !== undefined &&
+        !missing.data.some(({ folder }) => folder.id === focusedId)
+      ) {
+        focusPageHeading({ preventScroll: true });
+      }
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
@@ -1841,6 +1888,7 @@
       {#each cardedFolders as card (card.folder.id)}
         <div
           class="mbs-sm ios:mbs-none"
+          data-folder-notice-id={card.folder.id}
           hidden={androidPhone.isOn &&
             folderFinder.isChoosingFolder(card.folder.id)}
         >
@@ -1848,21 +1896,10 @@
             missing={card}
             isStillFailing={stillFailing.includes(card.folder.id)}
             handlers={folderHandlers}
-            onHide={({ folder }: MissingFolder) => {
-              void commands
-                .showMissingLibraryFolder(folder.id, false)
-                .then((hidden) => {
-                  noticeIfFailed(
-                    notices,
-                    hidden,
-                    m.missing_hide_failed({
-                      name: shownFolderName(folder, screenshotMode.isOn),
-                    }),
-                  );
-                })
-                .then(loadMissingFolders);
-            }}
             onDismiss={({ folder }: MissingFolder) => {
+              if (focusedFolderNoticeId() === folder.id) {
+                focusPageHeading({ preventScroll: true });
+              }
               dismissForThisVisit(folder.id);
               missingFolders = [...missingFolders];
             }}

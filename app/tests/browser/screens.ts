@@ -62,6 +62,7 @@ export interface Screen {
   readonly open: (page: Page, platform: Platform) => Promise<void>;
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
+  readonly hides?: string;
 }
 
 type WireEntry = Awaited<
@@ -190,6 +191,24 @@ function emptiedFolderOn(platform: Platform): FakeBackend {
       next: null,
     }),
     libraryFolderScans: emptiedFolderScan,
+  };
+}
+
+/** The Needs attention control's own badge, overlap and icon faults are known and fixed on their own, so a screen about something else can leave it out. */
+const NEEDS_ATTENTION_CONTROL = '[aria-label^="Needs attention:"]';
+
+function libraryWithEmptiedFolderOn(platform: Platform): FakeBackend {
+  return {
+    ...sampleLibraryOn(platform),
+    missingLibraryFolders: () => [
+      {
+        folder: { ...EMPTIED_FOLDER, isAvailable: false },
+        problem: { kind: "looksEmpty" },
+        hiddenSeries: 1,
+        isShownAnyway: false,
+      },
+    ],
+    libraryHiddenSeriesCount: () => 1,
   };
 }
 
@@ -592,6 +611,15 @@ export const SCREENS: readonly Screen[] = [
     heading(english.library_title),
     text(sampleTitleOf(1)),
   ]),
+  {
+    ...sampleScreen("library with a folder that looks empty", "/", [
+      heading(english.library_title),
+      (page) => page.getByText(`${EMPTIED_FOLDER.name} looks empty`).first(),
+    ]),
+    backend: libraryWithEmptiedFolderOn,
+    excusedIcons: alertIconOffItsLine,
+    hides: NEEDS_ATTENTION_CONTROL,
+  },
   sampleScreen("browse", "/browse", [heading(english.browse_title)]),
   sampleScreen("history", "/history", [
     heading(english.history_title),
@@ -909,6 +937,11 @@ export async function visit(
 ): Promise<void> {
   await screen.prepare?.(page);
   await screen.open(page, platform);
+  if (screen.hides !== undefined) {
+    await page.addStyleTag({
+      content: `${screen.hides} { display: none !important; }`,
+    });
+  }
   for (const shown of screen.shows) {
     const locator = shown(page, platform);
     if (locator !== undefined) {

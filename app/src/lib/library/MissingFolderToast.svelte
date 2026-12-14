@@ -11,6 +11,8 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { missingFolderCardOf } from "./missing-folder-card.ts";
   import type { MissingFolderActions } from "./missing-folder-notices.ts";
   import { remedyOf, wordingOf } from "./missing-folder-wording.ts";
 
@@ -30,6 +32,7 @@
   } = $props();
 
   const platform = currentPlatform();
+  const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
   const look = toastLook(platform);
   const mainAction =
@@ -42,15 +45,28 @@
       : ({ look: "tinted", class: [SECONDARY, look.action] } as const);
 
   const remedy = $derived(remedyOf(missing));
+  const shown = $derived(
+    screenshotMode.isOn ? standInMissingFolder(missing) : missing,
+  );
+  const looksEmpty = $derived(
+    remedy === "showFolder"
+      ? missingFolderCardOf({
+          missing,
+          shown,
+          isStillFailing,
+          handlers,
+          platform,
+          isAndroidPhone: android.isOn,
+        })
+      : undefined,
+  );
   const wording = $derived(
-    wordingOf(
-      screenshotMode.isOn ? standInMissingFolder(missing) : missing,
-      isStillFailing,
-    ),
+    looksEmpty ?? wordingOf(shown, isStillFailing, android.isOn),
   );
 </script>
 
 <ToastCard
+  folderNoticeId={missing.folder.id}
   tone="warning"
   title={wording.title}
   body={wording.body}
@@ -89,6 +105,17 @@
       >
         {isStillFailing ? m.missing_sign_in_again() : m.missing_sign_in()}
       </Button>
+    {:else if looksEmpty !== undefined}
+      {#each looksEmpty.actions as action, index (index)}
+        <Button
+          type="button"
+          {...index === 0 ? mainAction : otherAction}
+          aria-label={action.name}
+          onclick={action.run}
+        >
+          {action.label}
+        </Button>
+      {/each}
     {:else if remedy === "tryAgain"}
       <Button
         type="button"

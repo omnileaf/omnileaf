@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import type { DeviceWord } from "#lib/storage/device.ts";
 
@@ -125,3 +126,19 @@ test("says how much is left on a tablet", () => {
 test("says only how much is left on a computer", () => {
   expect(wordsOf(LOW_SPACE, false, "computer").detail).toBe("1.1 GB left");
 });
+
+test.each([
+  ["android", "Show the folder"],
+  ["linux", "Show the folder"],
+  ["ios", "Find it"],
+] as const)(
+  "says a folder that looks empty looks empty on %s, and offers %s",
+  (platform, fix) => {
+    followCorePlatform(platform);
+
+    const words = wordsOf(missingFolder("looksEmpty"));
+
+    delete document.documentElement.dataset.platform;
+    expect(words).toMatchObject({ title: "Comics looks empty", fix });
+  },
+);

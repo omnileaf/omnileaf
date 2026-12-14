@@ -16,10 +16,10 @@ use std::{
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderShown, Library, LibraryError,
-    LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY, RescanConditions,
-    RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing, SeriesShown,
-    ShownInTree, TreeUri,
+    AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderProblem, FolderShown,
+    Library, LibraryError, LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY,
+    RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
+    SeriesShown, ShareLookup, ShownInTree, TreeUri, UnreachableShare,
 };
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
@@ -633,4 +633,97 @@ async fn counts_the_series_of_an_android_folder_that_looks_empty_as_hidden() {
     let hidden = library.hidden_series_count().await.unwrap();
 
     assert_eq!(usize::try_from(hidden).unwrap(), listed);
+}
+
+struct NoShares;
+
+impl ShareLookup for NoShares {
+    fn unreachable_share(
+        &self,
+        _folder: &Path,
+    ) -> impl Future<Output = Option<UnreachableShare>> + Send {
+        ready(None)
+    }
+}
+
+async fn problems_of(library: &Library) -> Vec<FolderProblem> {
+    library
+        .missing_folders(&NoShares)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|missing| missing.problem)
+        .collect()
+}
+
+#[tokio::test]
+async fn reports_an_android_folder_that_looks_empty_as_looking_empty_not_as_lost_access() {
+    let home = ScratchFolder::new("tree-looks-empty-problem-home");
+    let tree = TreeOfFolder::new("tree-looks-empty-problem-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    for entry in fs::read_dir(tree.scratch.path().join(SAMPLE_LIBRARY_NAME)).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::FoundEmpty);
+
+    let problems = problems_of(&library).await;
+
+    assert_eq!(problems, [FolderProblem::LooksEmpty]);
+}
+
+#[tokio::test]
+async fn still_reports_lost_access_when_the_grant_is_gone() {
+    let home = ScratchFolder::new("tree-grant-gone-home");
+    let tree = TreeOfFolder::new("tree-grant-gone-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    tree.lose_access();
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    let problems = problems_of(&library).await;
+
+    assert_eq!(problems, [FolderProblem::LostAccess]);
+}
+
+async fn emptied_phone_tree(name: &str) -> (ScratchFolder, Arc<TreeOfFolder>, Library) {
+    let home = ScratchFolder::new(&format!("{name}-home"));
+    let tree = TreeOfFolder::new(&format!("{name}-comics"));
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    for entry in fs::read_dir(tree.scratch.path().join(SAMPLE_LIBRARY_NAME)).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        } else {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::FoundEmpty);
+    (home, tree, library)
+}
+
+#[tokio::test]
+async fn reads_no_folder_when_the_library_asks_which_folders_look_empty() {
+    let (_home, tree, library) = emptied_phone_tree("tree-verdict-unread").await;
+    tree.lose_access();
+
+    let problems = problems_of(&library).await;
+
+    assert_eq!(problems, [FolderProblem::LooksEmpty]);
+}
+
+#[tokio::test]
+async fn calls_a_folder_that_looked_empty_lost_once_a_rescan_finds_its_grant_gone() {
+    let (_home, tree, library) = emptied_phone_tree("tree-verdict-lost").await;
+    tree.lose_access();
+
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    assert_eq!(problems_of(&library).await, [FolderProblem::LostAccess]);
 }
