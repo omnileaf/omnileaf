@@ -113,6 +113,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0077_read_the_translators_of_each_book"),
     migration!("0078_remember_the_folders_that_look_empty"),
     migration!("0079_scope_series_rename_evidence_to_its_root"),
+    migration!("0080_isolate_replaced_library_roots"),
 ];
 
 pub(crate) fn pending(
