@@ -49,8 +49,22 @@ export interface Notice {
   readonly runsIntoTitle?: boolean;
   readonly detail?: string;
   readonly action?: NoticeAction;
+  /** Whether a warning may go away by itself where notices wait one at a time, as it only answers a tap the person can repeat; a warning stays until closed otherwise. */
+  readonly mayLapse?: boolean;
   readonly undoRetryExpired?: () => void;
 }
+
+export interface PageVisibility {
+  readonly isHidden: () => boolean;
+  readonly onChange: (listener: () => void) => void;
+}
+
+const DOCUMENT_VISIBILITY: PageVisibility = {
+  isHidden: () => document.visibilityState === "hidden",
+  onChange: (listener) => {
+    document.addEventListener("visibilitychange", listener);
+  },
+};
 
 export interface UndoOffer {
   readonly title: string;
@@ -92,6 +106,8 @@ export class Notices {
   readonly #isScreenReaderOn: () => Promise<boolean>;
   readonly #shown = new SvelteMap<string, ShownNotice>();
   readonly #lapses = new Map<string, Lapse>();
+  readonly #heldWhileHidden = new Set<string>();
+  readonly #page: PageVisibility;
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
@@ -105,7 +121,12 @@ export class Notices {
     surface: NoticeSurface = noticeSurfaceOn(currentPlatform()),
     queuesOneAtATime: boolean = currentPlatform() === "android",
     isScreenReaderOn: () => Promise<boolean> = () => Promise.resolve(false),
+    page: PageVisibility = DOCUMENT_VISIBILITY,
   ) {
+    this.#page = page;
+    page.onChange(() => {
+      this.#followPageVisibility();
+    });
     this.#isScreenReaderOn = isScreenReaderOn;
     this.#queuesOneAtATime = queuesOneAtATime;
     this.#undoRules = undoRules;
@@ -131,10 +152,38 @@ export class Notices {
       notice.tone === "warning" ? "assertive" : "polite",
     );
     this.#noticesShown.set(notice, shown);
-    if (notice.undoRetryExpired !== undefined) {
+    if (this.#lapsesToFreeTheQueue(notice)) {
+      this.#heldWhileHidden.add(shown.id);
+      this.#setUndoWindow(shown);
+    } else if (notice.undoRetryExpired !== undefined) {
       this.#setUndoWindow(shown);
     } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
+    }
+  }
+
+  /** A warning left on screen keeps every later notice waiting where they show one at a time, Undo offers included. */
+  #lapsesToFreeTheQueue(notice: Notice): boolean {
+    return (
+      this.#queuesOneAtATime &&
+      notice.tone === "warning" &&
+      notice.action === undefined &&
+      notice.mayLapse === true
+    );
+  }
+
+  #followPageVisibility(): void {
+    for (const id of this.#heldWhileHidden) {
+      const lapse = this.#lapses.get(id);
+      if (lapse === undefined) {
+        continue;
+      }
+      if (this.#page.isHidden()) {
+        clearTimeout(lapse.timer);
+        lapse.timer = undefined;
+      } else if (!this.#isHeld) {
+        this.#startLapse(id, lapse);
+      }
     }
   }
 
@@ -342,6 +391,10 @@ export class Notices {
 
   #startLapse(id: string, lapse: Lapse): void {
     clearTimeout(lapse.timer);
+    if (this.#heldWhileHidden.has(id) && this.#page.isHidden()) {
+      lapse.timer = undefined;
+      return;
+    }
     lapse.timer = setTimeout(() => {
       this.#forget(id);
       this.#takeAway(id);
@@ -364,6 +417,7 @@ export class Notices {
     }
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);
+    this.#heldWhileHidden.delete(id);
     for (const [notice, shown] of this.#noticesShown) {
       if (shown.id === id) {
         this.#noticesShown.delete(notice);
