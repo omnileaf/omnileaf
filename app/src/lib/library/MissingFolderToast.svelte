@@ -52,6 +52,7 @@
 </script>
 
 <ToastCard
+  folderNoticeId={missing.folder.id}
   tone="warning"
   title={wording.title}
   body={wording.body}

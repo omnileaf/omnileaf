@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import { expect, test as base } from "./fixtures.ts";
+import { openSortAndFilter } from "./library-controls.ts";
 import { sampleLibraryOn } from "./screens.ts";
 
 type WireMissing = Awaited<
@@ -61,6 +62,25 @@ const test = base.extend({
 async function openLibrary(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.getByText("Old comics looks empty").first()).toBeVisible();
+}
+
+async function bringBooksBack(page: Page): Promise<void> {
+  state.isEmpty = false;
+  await emitFakeEvent(page, "library-changed", null);
+  await expect(page.getByText("Old comics looks empty")).toHaveCount(0);
+}
+
+async function recoverWithFocusInCard(page: Page): Promise<void> {
+  await openLibrary(page);
+  const find = page.getByRole("button", { name: "Find the folder" });
+  await find.focus();
+  await expect(find).toBeFocused();
+
+  await bringBooksBack(page);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeFocused();
 }
 
 test.describe(
@@ -141,18 +161,67 @@ test.describe(
       await expect.poll(() => state.shown).toEqual([OLD_COMICS.folder.id]);
     });
 
-    test("lets the card go and lists its series again once its books are back", async ({
+    test("returns focus to the Library and lists its series again once its books are back", async ({
       page,
     }) => {
-      await openLibrary(page);
+      await recoverWithFocusInCard(page);
 
-      state.isEmpty = false;
-      await emitFakeEvent(page, "library-changed", null);
-
-      await expect(page.getByText("Old comics looks empty")).toHaveCount(0);
       await expect(
         page.locator("main [data-slot=series-count]"),
       ).not.toContainText("hidden");
+    });
+
+    test("returns focus to the Library when its tablet notice clears", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android" && platform !== "ios", "tablet looks");
+      await page.setViewportSize({ width: 820, height: 1180 });
+      await recoverWithFocusInCard(page);
+    });
+
+    test.describe("on Windows", () => {
+      test.use({ platform: "windows" });
+      test.skip(
+        ({ browserName, isMobile }) => browserName !== "chromium" || isMobile,
+      );
+
+      test("returns focus to the Library when its info bar clears", async ({
+        page,
+      }) => {
+        await recoverWithFocusInCard(page);
+      });
+    });
+
+    test("leaves focus on a Library control outside the card", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const history = page.getByRole("link", { name: "History", exact: true });
+      await history.focus();
+      await expect(history).toBeFocused();
+
+      await bringBooksBack(page);
+
+      await expect(history).toBeFocused();
+    });
+
+    test("leaves focus in the open Sort and filter dialog", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android" && platform !== "ios", "phone dialog");
+      await openLibrary(page);
+      await openSortAndFilter(page);
+      const sort = page
+        .getByRole("dialog", { name: "Sort and filter" })
+        .getByRole("combobox", { name: "Sort by" });
+      await sort.focus();
+      await expect(sort).toBeFocused();
+
+      await bringBooksBack(page);
+
+      await expect(sort).toBeFocused();
     });
   },
 );

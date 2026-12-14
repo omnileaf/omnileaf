@@ -493,12 +493,25 @@
       .then(loadMissingFolders);
   }
 
+  function focusedFolderNoticeId(): string | undefined {
+    return document.activeElement?.closest<HTMLElement>(
+      "[data-folder-notice-id]",
+    )?.dataset.folderNoticeId;
+  }
+
   async function loadMissingFolders(): Promise<void> {
     const [missing, hidden] = await Promise.all([
       commands.missingLibraryFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
     if (missing.status === "ok") {
+      const focusedId = focusedFolderNoticeId();
+      if (
+        focusedId !== undefined &&
+        !missing.data.some(({ folder }) => folder.id === focusedId)
+      ) {
+        focusPageHeading({ preventScroll: true });
+      }
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
@@ -1861,6 +1874,7 @@
       {#each cardedFolders as card (card.folder.id)}
         <div
           class="mbs-sm ios:mbs-none"
+          data-folder-notice-id={card.folder.id}
           hidden={androidPhone.isOn &&
             folderFinder.isChoosingFolder(card.folder.id)}
         >
@@ -1883,6 +1897,9 @@
                 .then(loadMissingFolders);
             }}
             onDismiss={({ folder }: MissingFolder) => {
+              if (focusedFolderNoticeId() === folder.id) {
+                focusPageHeading({ preventScroll: true });
+              }
               dismissForThisVisit(folder.id);
               missingFolders = [...missingFolders];
             }}
