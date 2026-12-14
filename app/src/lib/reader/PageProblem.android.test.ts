@@ -10,7 +10,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 import { contrastOverLayers } from "../../../tests/components/composited-contrast";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
-import { READER_GROUNDS } from "./page-surface.ts";
+import { PAGE_CELLS, READER_GROUNDS } from "./page-surface.ts";
 import PageLoading from "./PageLoading.svelte";
 import PageProblem from "./PageProblem.svelte";
 import {
@@ -298,8 +298,10 @@ for (const [look, background] of LOOKS.flatMap((look) =>
   });
 }
 
-for (const look of LOOKS) {
-  test(`keeps a slow page readable on its grey page cell with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
+for (const [look, background] of LOOKS.flatMap((look) =>
+  READER_BACKGROUNDS.map((background) => [look, background] as const),
+)) {
+  test(`keeps a slow page readable on its page cell on the ${background} reader background with the app ${look.appTheme} and the controls ${look.controls}`, async () => {
     document.body.replaceChildren();
     followCorePlatform("android");
     document.documentElement.dataset.theme = look.appTheme;
@@ -308,11 +310,12 @@ for (const look of LOOKS) {
     if (look.controls === "dark") {
       reader.dataset.theme = "dark";
     }
-    reader.className = "text-on-reader bg-reader-page";
+    const cell = PAGE_CELLS[background];
+    reader.className = `text-on-reader ${cell.ground}`;
     document.body.append(reader);
     const screen = await render(PageLoading, {
       target: reader,
-      props: { label: "Loading page 15", surface: "pageCell" },
+      props: { label: "Loading page 15", surface: cell.surface },
     });
 
     const label = screen.getByText("Loading page 15").element();

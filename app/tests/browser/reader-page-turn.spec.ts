@@ -2392,6 +2392,34 @@ function hasPageCell(page: Page, number: number): Promise<boolean> {
   );
 }
 
+const LIGHT_CELL_LUMINANCE = 0.8;
+
+function cellLuminance(page: Page, number: number): Promise<number> {
+  return pageBox(page, number).evaluate((box) => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) {
+      throw new Error("the page has no 2D canvas");
+    }
+    context.fillStyle = getComputedStyle(box).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const [red = 0, green = 0, blue = 0] = context.getImageData(
+      0,
+      0,
+      1,
+      1,
+    ).data;
+    const linear = (channel: number): number => {
+      const share = channel / 255;
+      return share <= 0.04045
+        ? share / 12.92
+        : ((share + 0.055) / 1.055) ** 2.4;
+    };
+    return (
+      0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    );
+  });
+}
+
 function pagesWithoutCell(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLImageElement>('main img[alt^="Page "]')]
@@ -2499,6 +2527,39 @@ test.describe(
         }
       });
     }
+
+    test("draws a held page's cell light on the white background, in the light surface's ink", async ({
+      page,
+    }) => {
+      await openBookWith(
+        page,
+        { background: "white" },
+        { pageArrives: neverFrom(15) },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      expect(await hasPageCell(page, 15)).toBe(true);
+      const words = loadingSaid(page);
+
+      const drawn = {
+        cellLuminance: await cellLuminance(page, 15),
+        theme: await words.evaluate(
+          (element) =>
+            element.closest("[data-theme]")?.getAttribute("data-theme") ?? null,
+        ),
+        words: await contrastUnder(words),
+        indicator: await contrastUnder(loadingIndicator(page)),
+      };
+      test.info().annotations.push({
+        type: "contrast",
+        description: `words ${drawn.words.toFixed(2)}, indicator ${drawn.indicator.toFixed(2)}`,
+      });
+
+      expect(drawn.cellLuminance).toBeGreaterThan(LIGHT_CELL_LUMINANCE);
+      expect(drawn.theme).toBe("light");
+      expect(drawn.words).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(drawn.indicator).toBeGreaterThanOrEqual(INDICATOR_CONTRAST);
+    });
 
     test("draws a slow page's loading indicator 48px square with its words 16px under it", async ({
       page,

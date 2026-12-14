@@ -12,7 +12,11 @@
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
-  import { BLANK_PAGE_LOOK, READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import {
+    BLANK_PAGE_LOOK,
+    pageCellOf,
+    READER_GROUNDS,
+  } from "#lib/reader/page-surface.ts";
   import type {
     PageFit,
     ReaderBackground,
@@ -264,6 +268,7 @@
   const saysProblemsOnGround = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );
+  const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
   const pagesSaidSlow = $derived(
     saysProblemsOnGround && isSlowSaid
       ? spread.filter((index) => !isReady(index))
@@ -838,7 +843,7 @@
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
-                !isLeftOnGround(index) && "bg-reader-page",
+                !isLeftOnGround(index) && pageCell.ground,
               ]}
               data-on-ground={isLeftOnGround(index) ? "" : undefined}
               style:--page-inline="{size.width}px"
@@ -865,7 +870,7 @@
                     aria-hidden="true"
                     class={[
                       "absolute inset-none",
-                      !isLeftOnGround(index) && "bg-reader-page",
+                      !isLeftOnGround(index) && pageCell.ground,
                     ]}
                   >
                     {#if !isLoadingSaidAtRest(index)}
@@ -877,7 +882,7 @@
                           label={m.reader_page_loading({ page: index + 1 })}
                           surface={isLeftOnGround(index)
                             ? background
-                            : "pageCell"}
+                            : pageCell.surface}
                         />
                       </div>
                     {/if}
@@ -930,7 +935,7 @@
         slowPage={isSlowSaid ? loadingInSpread : undefined}
         surface={problemPage !== undefined && isLeftOnGround(problemPage)
           ? background
-          : "pageCell"}
+          : pageCell.surface}
         {bookTitle}
         onTryAgain={tryAgain}
         {onNextPage}
