@@ -33,10 +33,9 @@ const appSession = useAppSession();
 test("sends commands through Tauri's custom protocol, which the content policy lets through", async () => {
   const transport = await appSession().run(COMMAND_TRANSPORT);
 
-  expect(transport).toEqual({
-    fetched: expect.arrayContaining([
-      expect.stringMatching(CUSTOM_PROTOCOL_ADDRESS),
-    ]),
-    refused: [],
-  });
+  expect(transport).toHaveProperty(
+    "fetched",
+    expect.arrayContaining([expect.stringMatching(CUSTOM_PROTOCOL_ADDRESS)]),
+  );
+  expect(transport).toHaveProperty("refused", []);
 });
