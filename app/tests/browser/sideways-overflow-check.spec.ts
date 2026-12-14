@@ -206,6 +206,38 @@ test("names a box that hides the end of its own text", async ({ page }) => {
   ]);
 });
 
+test("keeps a scaled row's fitted contents inside its clipping box", async ({
+  page,
+}) => {
+  await show(
+    page,
+    `<main style="padding-inline: 16px">
+      <div id="row" style="width: 300px; border: 2px solid; overflow-x: clip; scale: 1.02">
+        <div style="width: 100%">Fitted contents</div>
+      </div>
+    </main>`,
+  );
+
+  expect(await sidewaysOverflow(page)).toEqual([]);
+});
+
+test("names what a scaled row clips past its edge", async ({ page }) => {
+  await show(
+    page,
+    `<main style="padding-inline: 16px">
+      <div id="row" style="width: 300px; border: 2px solid; overflow-x: clip; scale: 0.98">
+        <div id="wide" style="width: 304px">Clipped contents</div>
+      </div>
+    </main>`,
+  );
+
+  expect(await sidewaysOverflow(page)).toEqual([
+    expect.stringMatching(
+      /^<div id="row"[^>]*> clips 4px past its right edge, reached past by <div id="wide"[^>]*> “Clipped contents”$/,
+    ),
+  ]);
+});
+
 test("leaves out what people can't see or reach past the window's edges", async ({
   page,
 }) => {
