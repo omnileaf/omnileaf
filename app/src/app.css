@@ -1603,6 +1603,7 @@
   --color-pressed: var(--pressed-fill);
   --color-sheet: var(--background);
   --color-scrim: var(--overlay);
+  --color-android-status-bar-handoff: #757575;
   --color-backdrop: var(--muted);
   --color-step-off: var(--border);
   --color-cover-edge: color-mix(in oklab, var(--foreground) 10%, transparent);

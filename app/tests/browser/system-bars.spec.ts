@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { Theme, ThemePreference } from "../../src/lib/ipc/bindings.ts";
 import {
@@ -9,6 +9,7 @@ import {
   screenshotPixels,
   test,
 } from "./fixtures.ts";
+import { commandsAsked } from "./fake-backend.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 
 const reports: {
@@ -16,6 +17,7 @@ const reports: {
   readonly preference: ThemePreference;
   readonly statusTheme: Theme;
 }[] = [];
+let delaySystemBars: (() => Promise<null>) | undefined;
 
 test.use({
   backend: {
@@ -23,13 +25,14 @@ test.use({
     openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
     matchSystemBars: (theme, preference, statusTheme) => {
       reports.push({ theme, preference, statusTheme: statusTheme ?? theme });
-      return null;
+      return delaySystemBars?.() ?? null;
     },
   },
 });
 
 test.beforeEach(() => {
   reports.length = 0;
+  delaySystemBars = undefined;
 });
 
 function lastReportedTheme(): Theme | undefined {
@@ -119,6 +122,10 @@ const STATUS_STRIP_SAMPLE = {
 };
 const HEADER_FRAMES = [0.25, 0.75];
 const TABLET_STATUS_GUTTER_X = 64;
+
+function androidStatusHandoff(page: Page): Locator {
+  return page.locator("[data-android-status-bar-handoff]");
+}
 
 async function statusStrip(
   page: Page,
@@ -248,6 +255,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     await expect(guide).toBeVisible();
     await expect.poll(lastReportedStatusTheme).toBe("dark");
     const protection = page.locator("[data-reader-status-protection]");
+    await expect(androidStatusHandoff(page)).toHaveCount(0);
     const guideFill = await protection.evaluate(
       (element) => getComputedStyle(element).backgroundColor,
     );
@@ -259,6 +267,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     await expect(guide).toBeHidden();
     await expect.poll(lastReportedStatusTheme).toBe("light");
     await expect(protection).toHaveCSS("opacity", "0.75");
+    await expect(androidStatusHandoff(page)).toHaveCount(0);
     const pageFill = await page
       .locator("main")
       .evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -334,15 +343,18 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .getByRole("button", { name: "Hide the controls", exact: true })
         .click();
       await expect(header).toHaveCSS("opacity", "0");
+      await expect(androidStatusHandoff(page)).toHaveCount(0);
       const pageBackdrop = await statusStrip(page);
 
       await pauseHeaderTransition(page, "Show the controls");
       await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await expect(androidStatusHandoff(page)).toHaveCount(0);
       const showing = await statusDuringHeaderTransition(page);
       const controlsBackdrop = await statusStrip(page);
 
       await pauseHeaderTransition(page, "Hide the controls");
       await expect.poll(lastReportedStatusTheme).toBe("light");
+      await expect(androidStatusHandoff(page)).toHaveCount(0);
       const hiding = await statusDuringHeaderTransition(page);
       expect({ showing, hiding }).toEqual({
         showing: [controlsBackdrop, controlsBackdrop],
@@ -377,6 +389,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       const header = page.locator("main > header");
       await expect(header).toHaveCSS("opacity", "1");
       await expect.poll(lastReportedStatusTheme).toBe("light");
+      await expect(androidStatusHandoff(page)).toHaveCount(0);
       const white = await pixelOf(page, "white");
       const headerBox = await header.boundingBox();
       if (headerBox === null) {
@@ -409,6 +422,87 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       await expect.poll(lastReportedStatusTheme).toBe("light");
     });
   }
+
+  test("protects the status row while Android takes a new icon style", async ({
+    page,
+  }) => {
+    await page.emulateMedia({
+      colorScheme: "light",
+      reducedMotion: "reduce",
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ controls: "matchApp" }),
+      );
+    });
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect.poll(lastReportedStatusTheme).toBe("light");
+    await page
+      .getByRole("button", { name: "Hide the controls", exact: true })
+      .click();
+    await expect.poll(lastReportedStatusTheme).toBe("dark");
+
+    const handoff = androidStatusHandoff(page);
+    await expect(handoff).toHaveCount(0);
+    const pageBackdrop = await statusStrip(page);
+    const neutral = await pixelOf(page, "#757575");
+    const replies: (() => void)[] = [];
+    delaySystemBars = () =>
+      new Promise<null>((resolve) => {
+        replies.push(() => {
+          resolve(null);
+        });
+      });
+
+    try {
+      await page
+        .getByRole("button", { name: "Show the controls", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      expect(await statusStrip(page)).toEqual([neutral, neutral]);
+
+      replies.shift()?.();
+      await expect
+        .poll(async () => (await commandsAsked(page)).unanswered)
+        .toBe(0);
+      await expect(handoff).toBeVisible();
+      await expect(handoff).toHaveCount(0);
+      const controlsBackdrop = await statusStrip(page);
+      expect(controlsBackdrop).not.toEqual(pageBackdrop);
+
+      await page
+        .getByRole("button", { name: "Hide the controls", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      expect(await statusStrip(page)).toEqual([neutral, neutral]);
+
+      await page
+        .getByRole("button", { name: "Show the controls", exact: true })
+        .click();
+      expect(await statusStrip(page)).toEqual([neutral, neutral]);
+      expect(lastReportedStatusTheme()).toBe("dark");
+
+      replies.shift()?.();
+      await expect.poll(lastReportedStatusTheme).toBe("light");
+      expect(await statusStrip(page)).toEqual([neutral, neutral]);
+      replies.shift()?.();
+      await expect(handoff).toHaveCount(0);
+      expect(await statusStrip(page)).toEqual(controlsBackdrop);
+
+      delaySystemBars = undefined;
+      await page
+        .getByRole("button", { name: "Hide the controls", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await expect(handoff).toHaveCount(0);
+      expect(await statusStrip(page)).toEqual(pageBackdrop);
+    } finally {
+      for (const reply of replies) {
+        reply();
+      }
+    }
+  });
 
   test("follows the page backdrop when controls hide and restores the shell on exit", async ({
     page,

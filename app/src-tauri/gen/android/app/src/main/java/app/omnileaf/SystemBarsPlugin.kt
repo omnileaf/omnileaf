@@ -53,8 +53,8 @@ class SystemBarsPlugin(
         shownActivity.runOnUiThread {
             val statusAreDark = shownActivity.statusBarAppearance.forPage(icons.statusAreDark ?: icons.areDark)
             shownActivity.showBarIcons(icons, statusAreDark)
+            invoke.resolve()
         }
-        invoke.resolve()
     }
 
     @Command

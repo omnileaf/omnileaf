@@ -10,7 +10,7 @@
     coloursSettingForDocument,
     setColoursSetting,
   } from "#lib/appearance/colours.svelte.ts";
-  import { systemBarsTheme } from "#lib/appearance/theme.ts";
+  import { systemBarsTheme, type Theme } from "#lib/appearance/theme.ts";
   import {
     setThemeSetting,
     themeSettingForDocument,
@@ -61,6 +61,7 @@
     setUndoSetting,
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
@@ -126,6 +127,8 @@
   import "../app.css";
 
   const APP_ROUTES = "/(app)";
+  /** Android acknowledges the window's appearance request before SystemUI finishes applying the glyph tint. */
+  const ANDROID_STATUS_BAR_HANDOFF_MS = 300;
 
   let { data, children }: LayoutProps = $props();
 
@@ -254,30 +257,63 @@
   }
 
   let matchingSystemBars = Promise.resolve();
+  let lastRequestedAndroidStatus:
+    { readonly theme: Theme; readonly isReader: boolean } | undefined;
+  let isAndroidStatusBarSettling = $state(false);
   $effect(() => {
     if (!isThemeKept) {
       return;
     }
     const backdrop = data.appInfo.windowBackdrop;
-    const theme = systemBarsTheme(themeSetting.resolved, bookPresence.isOpen);
+    const isReader = bookPresence.isOpen;
+    const theme = systemBarsTheme(themeSetting.resolved, isReader);
     const preference = themeSetting.preference;
-    const statusTheme = bookPresence.isOpen
-      ? bookPresence.androidStatusBarTheme
-      : null;
+    const statusTheme = isReader ? bookPresence.androidStatusBarTheme : null;
+    const androidStatusTheme = statusTheme ?? theme;
+    const protectsStatusBar =
+      keepsThemeNatively &&
+      (untrack(() => isAndroidStatusBarSettling) ||
+        ((isReader || lastRequestedAndroidStatus?.isReader === true) &&
+          androidStatusTheme !==
+            (lastRequestedAndroidStatus?.theme ?? themeSetting.resolved)));
+    if (protectsStatusBar) {
+      isAndroidStatusBarSettling = true;
+    }
+
     let superseded = false;
+    const isSuperseded = (): boolean => superseded;
+    let handoffEnd: ReturnType<typeof setTimeout> | undefined;
     matchingSystemBars = matchingSystemBars
-      .then(() => {
-        if (!superseded) {
-          return followWindowBackdropOnceThemed(
-            backdrop,
-            commands.matchSystemBars(theme, preference, statusTheme),
-          );
+      .then(async () => {
+        if (isSuperseded()) {
+          return;
         }
-        return undefined;
+        if (protectsStatusBar) {
+          await new Promise<void>(afterNextPaint);
+        }
+        if (isSuperseded()) {
+          return;
+        }
+        if (keepsThemeNatively) {
+          lastRequestedAndroidStatus = { theme: androidStatusTheme, isReader };
+        }
+        const matching = commands.matchSystemBars(
+          theme,
+          preference,
+          statusTheme,
+        );
+        await followWindowBackdropOnceThemed(backdrop, matching);
+        const { status } = await matching;
+        if (protectsStatusBar && !isSuperseded() && status === "ok") {
+          handoffEnd = setTimeout(() => {
+            isAndroidStatusBarSettling = false;
+          }, ANDROID_STATUS_BAR_HANDOFF_MS);
+        }
       })
       .catch(reportFailure);
     return () => {
       superseded = true;
+      clearTimeout(handoffEnd);
     };
   });
 
@@ -378,6 +414,13 @@
   {/await}
 {:else}
   {@render children()}
+{/if}
+{#if isAndroidStatusBarSettling}
+  <div
+    aria-hidden="true"
+    data-android-status-bar-handoff
+    class="pointer-events-none fixed inset-x-none inset-bs-none z-tooltip bg-android-status-bar-handoff block-safe-top"
+  ></div>
 {/if}
 <ScreenshotModeNotice
   platform={data.appInfo.platform}
