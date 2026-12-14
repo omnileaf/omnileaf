@@ -2148,6 +2148,22 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
     let matching = shelf.first_book(matching_series).await;
     let old_cover = series_cover(&shelf, old_series).await;
     let matching_cover = series_cover(&shelf, matching_series).await;
+    let cache = ScratchFolder::new("legacy-unverified-reader");
+    let warm = ResourceRouter::open(cache.path()).unwrap();
+    let old_open = warm
+        .open_book(&shelf.library, matching, Vec::new())
+        .await
+        .unwrap();
+    let old_page = format!("/{}", old_open.pages.first().unwrap().path);
+    assert!(matches!(
+        warm.respond(&shelf.library, &old_page).await,
+        Resource::Immutable { .. }
+    ));
+    assert!(matches!(
+        warm.respond(&shelf.library, &matching_cover).await,
+        Resource::Immutable { .. }
+    ));
+    drop(warm);
     let other = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
     let new = other.join(SERIES_02).join("v01.cbz");
     write_book_at_old_stamp(&shelf.comics().join(SERIES_02).join("v01.cbz"), &new);
@@ -2159,6 +2175,55 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
         )
         .unwrap();
     }
+    stage_partial_v79_replacement(&shelf, &other, matching);
+    let shelf = shelf.reopen().await;
+    let router = ResourceRouter::open(cache.path()).unwrap();
+
+    assert_eq!(
+        shelf.library.book_in_folder(matching).await.unwrap(),
+        Some(other.join(SERIES_01).join("v01.cbz"))
+    );
+    assert!(
+        router
+            .open_book(&shelf.library, matching, Vec::new())
+            .await
+            .is_ok()
+    );
+    assert!(
+        matches!(router.open_book(&shelf.library, book, Vec::new()).await, Err(OpenBookError::BookNotFound { id }) if id == book)
+    );
+    assert!(matches!(
+        router.respond(&shelf.library, &old_cover).await,
+        Resource::NotFound
+    ));
+    assert_eq!(
+        router.respond(&shelf.library, &matching_cover).await,
+        Resource::NotFound
+    );
+    assert_eq!(
+        router.respond(&shelf.library, &old_page).await,
+        Resource::NotFound
+    );
+    let current_cover = series_cover(&shelf, matching_series).await;
+    assert!(matches!(
+        router.respond(&shelf.library, &current_cover).await,
+        Resource::Immutable { .. }
+    ));
+    shelf
+        .library
+        .remove_from_library(
+            &[RemovalTarget::Book { id: book }],
+            FileFate::Dispose(&DeleteFile),
+        )
+        .await
+        .unwrap();
+    assert!(new.is_file());
+    shelf.rescan(shelf.linked).await;
+    assert_ne!(shelf.series_id(SERIES_01).await, matching_series);
+    assert_ne!(shelf.series_id(SERIES_02).await, old_series);
+}
+
+fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) {
     let connection = rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
     let root: i64 = shelf.linked.to_string().parse().unwrap();
     let original_locator: Vec<u8> = connection
@@ -2192,6 +2257,12 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
         )
         .unwrap();
     connection
+        .execute(
+            "UPDATE book_file SET rename_eligible = 1 WHERE root_id = ?1 AND book_id = ?2",
+            (root, stored(matching).as_bytes()),
+        )
+        .unwrap();
+    connection
         .execute_batch(
             "DROP TABLE root_replacement_file;
          DROP TABLE root_replacement_series;
@@ -2200,40 +2271,6 @@ async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
          PRAGMA user_version = 79;",
         )
         .unwrap();
-    drop(connection);
-    let shelf = shelf.reopen().await;
-    let cache = ScratchFolder::new("legacy-unverified-reader");
-    let router = ResourceRouter::open(cache.path()).unwrap();
-
-    assert!(
-        router
-            .open_book(&shelf.library, matching, Vec::new())
-            .await
-            .is_ok()
-    );
-    assert!(
-        matches!(router.open_book(&shelf.library, book, Vec::new()).await, Err(OpenBookError::BookNotFound { id }) if id == book)
-    );
-    assert!(matches!(
-        router.respond(&shelf.library, &old_cover).await,
-        Resource::NotFound
-    ));
-    assert!(matches!(
-        router.respond(&shelf.library, &matching_cover).await,
-        Resource::Immutable { .. }
-    ));
-    shelf
-        .library
-        .remove_from_library(
-            &[RemovalTarget::Book { id: book }],
-            FileFate::Dispose(&DeleteFile),
-        )
-        .await
-        .unwrap();
-    assert!(new.is_file());
-    shelf.rescan(shelf.linked).await;
-    assert_eq!(shelf.series_id(SERIES_01).await, matching_series);
-    assert_ne!(shelf.series_id(SERIES_02).await, old_series);
 }
 
 #[tokio::test]
@@ -2441,4 +2478,77 @@ async fn an_unreadable_comicinfo_sibling_does_not_bind_an_incomplete_group() {
     assert_ne!(named.id, original);
     assert_eq!(named.books.len(), 3);
     assert_is_unlabelled(&named);
+}
+
+#[tokio::test]
+async fn a_cover_finds_earlier_matching_legacy_copy_after_a_missing_verified_copy() {
+    let shelf = Shelf::new("cover-with-earlier-legacy-copy", Kind::Disk).await;
+    let series = shelf.series_id(SERIES_02).await;
+    let book = shelf.first_book(series).await;
+    let original = shelf.comics().join(SERIES_02).join("v01.cbz");
+    let cover = series_cover(&shelf, series).await;
+    let cache = ScratchFolder::new("cover-before-copy-loss");
+    let expected = ResourceRouter::open(cache.path())
+        .unwrap()
+        .respond(&shelf.library, &cover)
+        .await;
+    assert!(matches!(expected, Resource::Immutable { .. }));
+    for folder in ["Legacy", "Verified"] {
+        let copy = shelf
+            .documents
+            .path()
+            .join(folder)
+            .join(SERIES_02)
+            .join("v01.cbz");
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::copy(&original, &copy).unwrap();
+        shelf.add(folder).await;
+    }
+    let missing = shelf
+        .documents
+        .path()
+        .join("Verified")
+        .join(SERIES_02)
+        .join("v01.cbz");
+    fs::remove_file(missing).unwrap();
+    let legacy = shelf
+        .documents
+        .path()
+        .join("Legacy")
+        .join(SERIES_02)
+        .join("v01.cbz");
+    let connection = rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
+    connection.execute(
+        "UPDATE book_file SET rename_eligible = 0 WHERE book_id = ?1 AND id < (SELECT max(id) FROM book_file WHERE book_id = ?1)",
+        [shelf.first_book(series).await.to_string().parse::<omnileaf_sync_proto::BookId>().unwrap().as_bytes()],
+    ).unwrap();
+    drop(connection);
+    let other = original.with_file_name("wrong-content.cbz");
+    write_book_at_old_stamp(&original, &other);
+    fs::rename(other, original).unwrap();
+    assert!(legacy.is_file());
+    let shelf = shelf.reopen().await;
+    let cache = ScratchFolder::new("cover-after-copy-loss");
+
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    assert_eq!(router.respond(&shelf.library, &cover).await, expected);
+    assert!(
+        router
+            .open_book(&shelf.library, book, Vec::new())
+            .await
+            .unwrap()
+            .is_in_library
+    );
+
+    let external = shelf.documents.path().join("Explicit copy.cbz");
+    fs::rename(legacy, &external).unwrap();
+    let supplied = shelf.library.open_file(external).await.unwrap();
+    assert_eq!(supplied.book, book);
+    assert!(
+        !router
+            .open_book(&shelf.library, supplied.book, Vec::new())
+            .await
+            .unwrap()
+            .is_in_library
+    );
 }

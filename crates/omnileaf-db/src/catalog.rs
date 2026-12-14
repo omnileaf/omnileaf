@@ -73,7 +73,7 @@ pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
 };
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
-pub use book_to_read::{BookToRead, book_copy_after, book_to_read};
+pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};
 pub use chapter_search::{
@@ -83,7 +83,7 @@ pub use chapter_search::{
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
-pub use cover::{BookFileId, Cover, cover_file};
+pub use cover::{BookFileId, Cover, CoverLocation, cover_file, cover_location};
 pub use cursor::Cursor;
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};

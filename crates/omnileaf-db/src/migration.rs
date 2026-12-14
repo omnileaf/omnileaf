@@ -115,6 +115,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0079_scope_series_rename_evidence_to_its_root"),
     migration!("0080_isolate_replaced_library_roots"),
     migration!("0081_keep_pre_replacement_membership"),
+    migration!("0082_invalidate_ambiguous_legacy_files"),
 ];
 
 pub(crate) fn pending(

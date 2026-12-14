@@ -13,13 +13,14 @@ use omnileaf_db::{
     Config, Database,
     adult_content::set_adult_content,
     catalog::{
-        AndroidTree, AppleBookmark, BookFileId, BookFileToRemove, BookListing, BookToRead, Cover,
-        LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
-        RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator, SeriesFilter,
-        SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_copy_after,
-        book_to_read, bookmarked_roots, category_series_count, category_series_page,
-        categoryless_series_count, categoryless_series_page, choose_root_again, cover_file,
-        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
+        AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
+        BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
+        PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
+        SeriesFilter, SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks,
+        book_copy_after, book_to_read, bookmarked_roots, category_series_count,
+        category_series_page, categoryless_series_count, categoryless_series_page,
+        choose_root_again, cover_location, emptied_series_place,
+        filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, library_root, library_roots, mark_root_available,
         mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
@@ -70,7 +71,7 @@ use crate::{
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
     file_disposal::{DisposalFailure, FileDisposal, FileFate},
-    file_in_storage::FileInStorage,
+    file_in_storage::{CoverAccess, FileInStorage},
     file_type::HiddenFileTypes,
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
@@ -1770,26 +1771,28 @@ impl Library {
         Ok(())
     }
 
-    pub(crate) async fn cover_file(
-        &self,
-        cover: Cover,
-    ) -> Result<Option<FileInStorage>, LibraryError> {
-        let file = self
+    pub(crate) async fn cover_access(&self, cover: Cover) -> Result<CoverAccess, LibraryError> {
+        let location = self
             .store
             .database()
-            .read(move |connection| cover_file(connection, &cover))
+            .read(move |connection| cover_location(connection, &cover))
             .await?;
-        if let Some(file) = file.and_then(|(locator, location)| self.file_in(&locator, &location)) {
-            return Ok(Some(file));
-        }
-        self.available_cover_copy(cover).await
+        Ok(match location {
+            Some(location) => CoverAccess::Current(
+                location
+                    .verified
+                    .then(|| self.file_in(&location.root, &location.path))
+                    .flatten(),
+            ),
+            None => CoverAccess::Stale,
+        })
     }
 
-    pub(crate) async fn available_cover_copy(
+    pub(crate) async fn next_cover_copy(
         &self,
         cover: Cover,
-    ) -> Result<Option<FileInStorage>, LibraryError> {
-        let mut after = BookFileId::UNSTORED;
+        mut after: Option<BookCopyCursor>,
+    ) -> Result<Option<(BookCopyCursor, FileInStorage)>, LibraryError> {
         loop {
             let Some(copy) = self
                 .store
@@ -1799,24 +1802,13 @@ impl Library {
             else {
                 return Ok(None);
             };
-            after = copy.file;
+            let cursor = copy.copy_cursor();
+            after = Some(cursor);
             if copy.file == cover.file && !copy.needs_verification {
                 continue;
             }
-            let Some(file) = self.book_file(&copy) else {
-                continue;
-            };
-            let available = spawn_blocking(move || {
-                let available = if copy.needs_verification {
-                    file.holds(copy.id)
-                } else {
-                    file.storage.details(&file.path).is_ok()
-                };
-                available.then_some(file)
-            })
-            .await?;
-            if available.is_some() {
-                return Ok(available);
+            if let Some(file) = self.book_file(&copy) {
+                return Ok(Some((cursor, file)));
             }
         }
     }
@@ -1864,7 +1856,7 @@ impl Library {
             {
                 return Ok(Some(copy));
             }
-            let after = copy.file;
+            let after = Some(copy.copy_cursor());
             found = self
                 .store
                 .database()
@@ -1999,17 +1991,11 @@ impl Library {
                     found,
                     place: to_open.place,
                 }),
-            None => self
-                .opened_file_to_read(book.0)
-                .await
-                .map(|found| BookToOpen {
-                    found,
-                    place: PlaceInSeries {
-                        position: 1,
-                        previous: None,
-                        next: None,
-                    },
-                }),
+            None => None,
+        };
+        let to_open = match to_open {
+            Some(found) => Some(found),
+            None => self.external_book_to_open(book.0).await,
         };
         Ok(to_open.map(|mut to_open| {
             if let Some(unsaved) = unsaved {
@@ -2017,6 +2003,45 @@ impl Library {
             }
             to_open
         }))
+    }
+
+    pub(crate) async fn next_book_to_open(
+        &self,
+        previous: &BookToOpen,
+    ) -> Result<Option<BookToOpen>, LibraryError> {
+        if previous.found.file == BookFileId::UNSTORED {
+            return Ok(None);
+        }
+        let book = previous.found.id;
+        let after = Some(previous.found.copy_cursor());
+        let copy = self
+            .store
+            .database()
+            .read(move |connection| book_copy_after(connection, book, after))
+            .await?;
+        if let Some(found) = self.verify_book_copy(copy).await? {
+            return Ok(Some(BookToOpen {
+                found,
+                place: previous.place.clone(),
+            }));
+        }
+        Ok(self.external_book_to_open(book).await)
+    }
+
+    pub(crate) async fn external_book_to_open(
+        &self,
+        book: omnileaf_sync_proto::BookId,
+    ) -> Option<BookToOpen> {
+        self.opened_file_to_read(book)
+            .await
+            .map(|found| BookToOpen {
+                found,
+                place: PlaceInSeries {
+                    position: 1,
+                    previous: None,
+                    next: None,
+                },
+            })
     }
 
     pub(crate) async fn page_dimensions(

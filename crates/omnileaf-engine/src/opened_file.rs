@@ -104,7 +104,12 @@ impl Library {
                 source: Box::new(source),
             },
         })?;
-        if self.stored_book_to_read(book).await?.is_some() {
+        if let Some(found) = self.stored_book_to_read(book).await?
+            && let Some(copy) = self.book_file(&found)
+            && spawn_blocking(move || copy.holds(book))
+                .await
+                .map_err(LibraryError::from)?
+        {
             return Ok(FileToRead {
                 book: BookId(book),
                 is_in_library: true,

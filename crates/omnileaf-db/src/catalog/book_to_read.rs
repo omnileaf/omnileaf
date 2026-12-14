@@ -29,7 +29,9 @@ const BOOK_TO_READ: &str =
             min(candidate.id) FILTER (WHERE root.was_replaced = 0))
         FROM book_file AS candidate
         JOIN library_root AS root ON root.id = candidate.root_id
-        WHERE candidate.book_id = ?1 AND candidate.id > ?2
+        WHERE candidate.book_id = ?1
+            AND (candidate.rename_eligible < ?3
+                OR (candidate.rename_eligible = ?3 AND candidate.id > ?2))
             AND (candidate.rename_eligible = 1 OR root.was_replaced = 0)
     )
     JOIN library_root ON library_root.id = book_file.root_id
@@ -37,6 +39,12 @@ const BOOK_TO_READ: &str =
     WHERE book.id = ?1";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 const FILE_LOCATION_COLUMN: usize = 5;
+
+#[derive(Clone, Copy)]
+pub struct BookCopyCursor {
+    file: BookFileId,
+    verified: bool,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookToRead {
@@ -59,20 +67,36 @@ pub struct BookToRead {
     pub numbering: Option<Numbering>,
 }
 
+impl BookToRead {
+    #[must_use]
+    pub fn copy_cursor(&self) -> BookCopyCursor {
+        BookCopyCursor {
+            file: self.file,
+            verified: !self.needs_verification,
+        }
+    }
+}
+
 /// None for a book missing from the catalog or left with no file to read.
 #[tracing::instrument(skip_all, fields(%book))]
 pub fn book_to_read(connection: &Connection, book: BookId) -> Result<Option<BookToRead>, Error> {
-    book_copy_after(connection, book, BookFileId::UNSTORED)
+    book_copy_after(connection, book, None)
 }
 
 pub fn book_copy_after(
     connection: &Connection,
     book: BookId,
-    after: BookFileId,
+    after: Option<BookCopyCursor>,
 ) -> Result<Option<BookToRead>, Error> {
+    let after = after.unwrap_or(BookCopyCursor {
+        file: BookFileId::UNSTORED,
+        verified: true,
+    });
     Ok(connection
         .prepare(BOOK_TO_READ)?
-        .query_row((book.as_bytes(), after.0), |row| stored_book(book, row))
+        .query_row((book.as_bytes(), after.file.0, after.verified), |row| {
+            stored_book(book, row)
+        })
         .optional()?)
 }
 
@@ -113,7 +137,7 @@ mod tests {
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_file USING INTEGER PRIMARY KEY (rowid=?)",
                 "SCALAR SUBQUERY 1",
-                "SEARCH candidate USING INDEX book_file_by_book (book_id=? AND rowid>?)",
+                "SEARCH candidate USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
