@@ -534,11 +534,14 @@ function libraryMoreButton(
   page: Page,
   platform: Platform,
 ): Locator | undefined {
+  const showsCategoryMore =
+    platform !== "macos" &&
+    (page.viewportSize()?.width ?? 0) >= MEDIUM_MIN_WIDTH;
   const name = PHONE_LIBRARY_MORE.has(platform)
     ? english.library_more
-    : platform === "macos"
-      ? undefined
-      : english.library_more_categories;
+    : showsCategoryMore
+      ? english.library_more_categories
+      : undefined;
   return name === undefined
     ? undefined
     : page.getByRole("button", { name, exact: true });
