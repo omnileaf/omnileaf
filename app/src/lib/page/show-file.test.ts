@@ -1,7 +1,8 @@
 import { expect, test, vi } from "vitest";
 
 import { commands, type LibraryFolder } from "#lib/ipc/bindings.ts";
-import type { Notices } from "#lib/notices/notices.ts";
+import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import { Notices, UNDO_WINDOW_MS } from "#lib/notices/notices.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 
 import {
@@ -176,4 +177,39 @@ test("lets the warning that a folder couldn't be opened lapse, as the tap can be
   expect(notices.show).toHaveBeenCalledWith(
     expect.objectContaining({ tone: "warning", mayLapse: true }),
   );
+});
+
+test("on Android lets the library folder warning lapse and keeps the next warning", async ({
+  onTestFinished,
+}) => {
+  const root = document.documentElement;
+  root.dataset.platform = "android";
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const failed = vi
+    .spyOn(commands, "showLibraryFolderInFileManager")
+    .mockResolvedValue({
+      status: "error",
+      error: { code: "fileManagerUnavailable", message: "no such folder" },
+    });
+  const notices = new Notices();
+  onTestFinished(() => {
+    notices.clearForScreenshotMode();
+    failed.mockRestore();
+    vi.useRealTimers();
+    delete root.dataset.platform;
+  });
+
+  await showLibraryFolder(OLD_COMICS, notices);
+  const folderWarning = notices.onScreen[0];
+  expect(folderWarning?.politeness).toBe("assertive");
+  noticeFailure(notices, "Couldn’t move the folder.");
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+  expect(notices.onScreen).toEqual([folderWarning]);
+  vi.advanceTimersByTime(1);
+  expect(notices.onScreen).toHaveLength(1);
+  expect(notices.onScreen[0]).not.toBe(folderWarning);
+  const moveWarning = notices.onScreen[0];
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  expect(notices.onScreen).toEqual([moveWarning]);
 });

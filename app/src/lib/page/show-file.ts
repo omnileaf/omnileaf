@@ -65,6 +65,7 @@ export async function showLibraryFolder(
     notices,
     shown,
     m.library_show_folder_failed({ name: folder.name }),
+    MAY_LAPSE,
   );
 }
 
