@@ -124,9 +124,20 @@ test.each(["--text-scale", "--system-font-scale"])(
 );
 
 test("lets a tracking class beside the size win on an Android phone", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+  document.documentElement.style.setProperty("--system-font-scale", "1.3");
+
   expect(
     await trackingOf("android", PHONE, "text-body tracking-native-tab-label"),
-  ).toBe("0.1px");
+  ).toBe("0.26px");
+});
+
+test("keeps iOS's negative native tracking at large text sizes", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+
+  expect(await trackingOf("ios", PHONE, "tracking-native-row-subtitle")).toBe(
+    "-0.23px",
+  );
 });
 
 test.each(SIZES_WITHOUT_A_ROLE)(
