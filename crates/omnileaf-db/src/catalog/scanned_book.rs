@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use omnileaf_sync_proto::{Fingerprint, SeriesId};
+use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
 use rusqlite::{Statement, Transaction};
 
 use crate::{
@@ -107,12 +107,11 @@ impl<'t> Recorder<'t> {
     }
 
     fn record(&mut self, scanned: &ScannedBook) -> Result<SeriesId, Error> {
-        self.series
-            .add_or_rename(&scanned.series, &self.collation)?;
         let found_in = FoundIn {
             root: scanned.file.root,
             series: &scanned.series,
             named_series: scanned.named_series.as_ref(),
+            book: BookId::local(&scanned.fingerprint),
         };
         let series =
             self.folders

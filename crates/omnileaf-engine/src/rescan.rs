@@ -1,8 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use omnileaf_db::{
     Database,
     catalog::{
-        RootId, RootKind, StoredFile, record_moved_books, record_scanned_books, remove_book_files,
-        remove_books_without_files, root_files,
+        RootId, RootKind, SeriesFolderScan, StoredFile, follow_renamed_series, record_moved_books,
+        record_scanned_books, remove_book_files, remove_books_without_files, root_files,
     },
     store::Store,
 };
@@ -16,7 +18,7 @@ use crate::{
     book_reader::{BOOKS_PER_BATCH, BookReader},
     library_layout::Layout,
     library_removal::{RemovedBooks, marked_to_leave_out},
-    rescan_plan::{Forgetting, Plan, ReadBook, Replacement, ToRead},
+    rescan_plan::{Forgetting, Plan, ReadBook, Recording, Replacement, ToRead},
     saturating_u32::saturating_u32,
     scan_target::Target,
 };
@@ -56,6 +58,12 @@ pub(crate) struct Rescan {
     pub(crate) skipped_types: Vec<SkippedType>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum SeriesRenames {
+    Detect,
+    Skip,
+}
+
 impl From<RescanOutcome> for Rescan {
     fn from(outcome: RescanOutcome) -> Self {
         Self {
@@ -70,6 +78,7 @@ pub(crate) async fn rescan(
     target: Target,
     layout: Layout,
     removed_books: &RemovedBooks,
+    series_renames: SeriesRenames,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<Rescan, LibraryError> {
     let database = store.database();
@@ -81,12 +90,21 @@ pub(crate) async fn rescan(
         return Ok(RescanOutcome::FoundEmpty.into());
     }
     let planning = target.clone();
-    let (mut plan, to_read) = spawn_blocking(move || Plan::new(&planning, layout, stored)).await?;
+    let (mut plan, to_read, possible_rename) = spawn_blocking(move || {
+        let possible_rename = match series_renames {
+            SeriesRenames::Detect => rename_evidence(&planning, &layout, &stored),
+            SeriesRenames::Skip => None,
+        };
+        let (plan, to_read) = Plan::new(&planning, layout, stored);
+        (plan, to_read, possible_rename)
+    })
+    .await?;
     record_changed(
         store,
         &target,
         &mut plan,
         to_read,
+        possible_rename,
         removed_books,
         on_progress,
     )
@@ -103,6 +121,37 @@ pub(crate) async fn rescan(
     })
 }
 
+fn rename_evidence(
+    target: &Target,
+    layout: &Layout,
+    stored: &[StoredFile],
+) -> Option<SeriesFolderScan> {
+    let saw_a_folder_go = stored.iter().any(|file| {
+        file.location
+            .parent()
+            .is_some_and(|parent| !layout.folders.contains(parent))
+    });
+    let relative = |path: &Path| {
+        path.strip_prefix(&target.folder)
+            .ok()
+            .map(Path::to_path_buf)
+    };
+    saw_a_folder_go.then(|| SeriesFolderScan {
+        root: target.root,
+        books: layout
+            .books
+            .iter()
+            .filter_map(|book| relative(&book.path))
+            .collect(),
+        folders: layout.folders.clone(),
+        unreadable_folders: layout
+            .unreadable_folders
+            .iter()
+            .filter_map(|folder| relative(folder))
+            .collect(),
+    })
+}
+
 /// An unmounted drive or share leaves an empty mount point, which the home folder holding the open library can never be.
 fn looks_unplugged(kind: RootKind, layout: &Layout, stored: &[StoredFile]) -> bool {
     match kind {
@@ -116,10 +165,20 @@ async fn record_changed(
     target: &Target,
     plan: &mut Plan,
     to_read: Vec<ToRead>,
+    possible_rename: Option<SeriesFolderScan>,
     removed_books: &RemovedBooks,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<(), LibraryError> {
-    let recorded = record_batches(store, target, plan, to_read, removed_books, on_progress).await;
+    let recorded = record_batches(
+        store,
+        target,
+        plan,
+        to_read,
+        possible_rename,
+        removed_books,
+        on_progress,
+    )
+    .await;
     let settled = store.database().settle_volume_counts().await;
     recorded?;
     Ok(settled?)
@@ -130,6 +189,7 @@ async fn record_batches(
     target: &Target,
     plan: &mut Plan,
     to_read: Vec<ToRead>,
+    possible_rename: Option<SeriesFolderScan>,
     removed_books: &RemovedBooks,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<(), LibraryError> {
@@ -138,10 +198,12 @@ async fn record_batches(
     on_progress(ScanProgress::Reading { scanned, total });
     let reader = BookReader::new(target.clone());
     let mut to_read = to_read.into_iter();
+    let possible_rename = possible_rename.filter(|_| !plan.gone().is_empty());
+    let mut deferred = Vec::new();
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
         if batch.is_empty() {
-            return Ok(());
+            break;
         }
         let read = read_batch(&reader, batch).await?;
         scanned = scanned.saturating_add(saturating_u32(read.len()));
@@ -152,15 +214,48 @@ async fn record_batches(
         )
         .await?;
         let recording = plan.sort(read, &removed);
-        store
-            .database()
-            .write_deferring_volume_counts(move |transaction| {
-                record_scanned_books(transaction, &recording.unmoved)?;
-                record_moved_books(transaction, &recording.moved)
-            })
-            .await?;
+        if possible_rename.is_some() {
+            deferred.push(recording);
+        } else {
+            store
+                .database()
+                .write_deferring_volume_counts(move |transaction| {
+                    record_scanned_books(transaction, &recording.unmoved)?;
+                    record_moved_books(transaction, &recording.moved)
+                })
+                .await?;
+        }
         on_progress(ScanProgress::Reading { scanned, total });
     }
+    if let Some(evidence) = possible_rename
+        && !deferred.is_empty()
+    {
+        record_possible_rename(store.database(), evidence, deferred, plan.gone().to_vec()).await?;
+        on_progress(ScanProgress::Reading { scanned, total });
+    }
+    Ok(())
+}
+
+async fn record_possible_rename(
+    database: &Database,
+    evidence: SeriesFolderScan,
+    batches: Vec<Recording>,
+    gone: Vec<PathBuf>,
+) -> Result<(), LibraryError> {
+    Ok(database
+        .write_deferring_volume_counts(move |transaction| {
+            let read = batches
+                .iter()
+                .flat_map(|batch| batch.unmoved.iter().chain(&batch.moved));
+            let former_files = follow_renamed_series(transaction, &evidence, read, &gone)?;
+            for batch in batches {
+                record_scanned_books(transaction, &batch.unmoved)?;
+                record_moved_books(transaction, &batch.moved)?;
+            }
+            remove_book_files(transaction, evidence.root, &former_files)?;
+            Ok(())
+        })
+        .await?)
 }
 
 async fn read_batch(

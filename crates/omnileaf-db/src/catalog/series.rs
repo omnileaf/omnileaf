@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_sync_proto::{KeyError, SeriesId, SourceId, norm};
+use omnileaf_sync_proto::{BookId, KeyError, SeriesId, SourceId, norm};
 use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
@@ -62,6 +62,14 @@ const ADD_OR_RENAME_SERIES: &str = insert_series!(concat!(
 const FOLDER_KEY_SEPARATOR: &str = "/";
 const NAMED_KEY_SEPARATOR: &str = "\n";
 const SEPARATOR_WITHIN_A_FOLDER_NAME: &str = "\u{ff0f}";
+const FOLDER_KEY_HOLDER: &str = "SELECT id FROM series WHERE source_id = ?1 AND natural_key = ?2";
+const FOLDER_ID_HOLDER: &str = "SELECT natural_key, EXISTS (
+    SELECT 1 FROM series_folder WHERE series_local_id = series.local_id
+    ) FROM series WHERE id = ?1";
+const RETITLE_MOVED_FOLDER: &str = "UPDATE series
+    SET natural_key = ?2, file_title = ?3, file_title_key = ?4, title_source = ?5,
+        title = ?6, title_key = ?7
+    WHERE id = ?1";
 
 pub(crate) struct SeriesAdder<'t> {
     transaction: &'t Transaction<'t>,
@@ -72,7 +80,7 @@ pub(crate) struct SeriesAdder<'t> {
 pub struct NewSeries {
     id: SeriesId,
     source: SourceId,
-    natural_key: String,
+    pub(crate) natural_key: String,
     title: String,
     added_at_ms: i64,
     pub(crate) key: SeriesKey,
@@ -149,7 +157,7 @@ impl NewSeries {
         }
     }
 
-    const fn year(&self) -> Option<Sourced<u16>> {
+    pub(crate) const fn year(&self) -> Option<Sourced<u16>> {
         match self.key {
             SeriesKey::Folder { year, .. } => year,
             SeriesKey::Local | SeriesKey::Named => None,
@@ -209,6 +217,89 @@ impl<'t> SeriesAdder<'t> {
     ) -> Result<(), Error> {
         insert(self.transaction, &mut self.add, series, collation)
     }
+
+    pub(crate) fn add_folder(
+        &mut self,
+        series: &NewSeries,
+        first_book: BookId,
+        collation: &TitleCollation,
+    ) -> Result<SeriesId, Error> {
+        let id_holder = self.folder_id_holder(series.id)?;
+        let key_holder = self.folder_key_holder(series)?;
+        let can_use_default = match (id_holder, key_holder) {
+            (None, None) => true,
+            (Some((key, false)), Some(holder)) => holder == series.id && key == series.natural_key,
+            _ => false,
+        };
+        if can_use_default {
+            self.add_or_rename(series, collation)?;
+            return Ok(series.id);
+        }
+        let mut distinct = series.clone();
+        let mut attempt = 0_u64;
+        loop {
+            let discriminator = format!("\0{first_book}/{attempt}");
+            distinct.id = SeriesId::folder(&series.id.to_string(), &[&discriminator])?;
+            distinct.natural_key = format!("{}{discriminator}", series.natural_key);
+            if self.folder_id_holder(distinct.id)?.is_none()
+                && self.folder_key_holder(&distinct)?.is_none()
+            {
+                self.add_or_rename(&distinct, collation)?;
+                return Ok(distinct.id);
+            }
+            attempt = attempt.saturating_add(1);
+        }
+    }
+
+    pub(crate) fn retitle_moved_folder(
+        &self,
+        kept: SeriesId,
+        destination: &NewSeries,
+        collation: &TitleCollation,
+    ) -> Result<(), Error> {
+        let has_other_key_holder = self
+            .folder_key_holder(destination)?
+            .is_some_and(|id| id != kept);
+        let key = if has_other_key_holder {
+            format!("{}\0series {kept}", destination.natural_key)
+        } else {
+            destination.natural_key.clone()
+        };
+        let shown_title = edited_title(self.transaction, kept)?;
+        let shown_title = shown_title.as_deref().unwrap_or(&destination.title);
+        self.transaction
+            .prepare_cached(RETITLE_MOVED_FOLDER)?
+            .execute((
+                kept.as_bytes(),
+                key,
+                &destination.title,
+                collation.key(&destination.title),
+                destination.title_source().map(ValueSource::as_stored),
+                shown_title,
+                collation.key(shown_title),
+            ))?;
+        Ok(())
+    }
+
+    fn folder_id_holder(&self, id: SeriesId) -> Result<Option<(String, bool)>, Error> {
+        Ok(self
+            .transaction
+            .prepare_cached(FOLDER_ID_HOLDER)?
+            .query_row([id.as_bytes()], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?)
+    }
+
+    fn folder_key_holder(&self, series: &NewSeries) -> Result<Option<SeriesId>, Error> {
+        use crate::catalog::stored_id::stored_id;
+
+        Ok(self
+            .transaction
+            .prepare_cached(FOLDER_KEY_HOLDER)?
+            .query_row((series.source.as_bytes(), &series.natural_key), |row| {
+                stored_id(row, "id")
+            })
+            .optional()?)
+    }
 }
 
 fn insert(
@@ -217,7 +308,7 @@ fn insert(
     series: &NewSeries,
     collation: &TitleCollation,
 ) -> Result<(), Error> {
-    let edited_title = edited_title(connection, series)?;
+    let edited_title = edited_title(connection, series.id)?;
     let shown_title = edited_title.as_deref().unwrap_or(&series.title);
     statement.execute((
         series.id.as_bytes(),
@@ -235,10 +326,10 @@ fn insert(
     Ok(())
 }
 
-fn edited_title(connection: &Connection, series: &NewSeries) -> Result<Option<String>, Error> {
+fn edited_title(connection: &Connection, series: SeriesId) -> Result<Option<String>, Error> {
     Ok(connection
         .prepare("SELECT title FROM series_edit WHERE series_id = ?1")?
-        .query_row([series.id.as_bytes()], |row| row.get(0))
+        .query_row([series.as_bytes()], |row| row.get(0))
         .optional()?
         .flatten())
 }

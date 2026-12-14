@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     io,
     num::NonZeroU64,
@@ -33,6 +34,7 @@ impl BookForm {
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     pub(crate) books: Vec<FoundBook>,
+    pub(crate) folders: BTreeSet<PathBuf>,
     pub(crate) unreadable_folders: Vec<PathBuf>,
 }
 
@@ -59,6 +61,9 @@ pub(crate) fn find_books(
     let mut layout = Layout::default();
     let mut pending = vec![(root.to_path_buf(), Place::Root)];
     while let Some((folder, place)) = pending.pop() {
+        if let Ok(location) = folder.strip_prefix(root) {
+            layout.folders.insert(location.to_path_buf());
+        }
         match storage.entries(&folder) {
             Ok(entries) => {
                 let found_before = layout.books.len();

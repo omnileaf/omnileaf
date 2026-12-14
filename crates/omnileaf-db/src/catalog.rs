@@ -35,6 +35,7 @@ mod place_in_series;
 mod related_series;
 mod relocated_roots;
 mod removed_books;
+mod renamed_series;
 mod root;
 mod root_availability;
 mod root_files;
@@ -111,6 +112,7 @@ pub use related_series::{RelatedReason, RelatedSeries, RelatedSeriesWanted, rela
 pub use relocated_roots::relocate_roots;
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
+pub use renamed_series::{SeriesFolderScan, follow_renamed_series};
 pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
     add_root, relocate_root, remove_root,

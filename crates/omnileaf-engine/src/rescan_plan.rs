@@ -163,6 +163,10 @@ impl Plan {
         }
     }
 
+    pub(crate) fn gone(&self) -> &[PathBuf] {
+        &self.gone
+    }
+
     fn compare(
         &mut self,
         target: &Target,

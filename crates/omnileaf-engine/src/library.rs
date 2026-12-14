@@ -90,7 +90,7 @@ use crate::{
     opened_file::OpenedFiles,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
-    rescan::{Rescan, rescan},
+    rescan::{Rescan, SeriesRenames, rescan},
     rescan_conditions::{RescanConditions, Storage},
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
@@ -159,12 +159,18 @@ pub struct Library {
 struct RescanRequest {
     removed_books: RemovedBooks,
     kept: ResultKept,
+    series_renames: SeriesRenames,
 }
 
 impl RescanRequest {
     const UNASKED: Self = Self {
         removed_books: RemovedBooks::LeftOut,
         kept: ResultKept::Never,
+        series_renames: SeriesRenames::Detect,
+    };
+    const CHOSEN_AGAIN: Self = Self {
+        series_renames: SeriesRenames::Skip,
+        ..Self::UNASKED
     };
 }
 
@@ -2114,7 +2120,7 @@ impl Library {
             return Err(LibraryError::FolderAlreadyInLibrary { id });
         }
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
+        self.rescan_while_scanning(id, scanning, RescanRequest::CHOSEN_AGAIN)
             .await
             .1
     }
@@ -2184,8 +2190,8 @@ impl Library {
     pub async fn rescan_folder_followed(&self, id: FolderId, kept: ResultKept) -> ScanEnded {
         let scanning = self.catalog_change_lock.lock().await;
         let how = RescanRequest {
-            removed_books: RemovedBooks::LeftOut,
             kept,
+            ..RescanRequest::UNASKED
         };
         let (scan, rescanned) = self.rescan_while_scanning(id, scanning, how).await;
         ScanEnded::of(scan, &rescanned)
@@ -2199,7 +2205,7 @@ impl Library {
         let scanning = self.catalog_change_lock.lock().await;
         let how = RescanRequest {
             removed_books: RemovedBooks::BringingBackUnder(copied),
-            kept: ResultKept::Never,
+            ..RescanRequest::UNASKED
         };
         self.rescan_while_scanning(id, scanning, how).await.1
     }
@@ -2312,7 +2318,7 @@ impl Library {
             .start(folder_scans::rescanning(id), how.kept);
         let scan_id = scan.id();
         let rescanned = self
-            .rescan_root(id, &how.removed_books, |progress| scan.step(&progress))
+            .rescan_root(id, &how, |progress| scan.step(&progress))
             .await;
         scan.rescanned(&rescanned);
         (scan_id, rescanned)
@@ -2321,7 +2327,7 @@ impl Library {
     async fn rescan_root(
         &self,
         id: FolderId,
-        removed_books: &RemovedBooks,
+        how: &RescanRequest,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderRescan, LibraryError> {
         let root = self
@@ -2332,14 +2338,8 @@ impl Library {
         let name = folder_name(&root_folder(&root.locator));
         on_progress(ScanProgress::Finding { found: 0 });
         let rescan = if let Some(files) = self.files_of(&root.locator) {
-            self.rescan_files(
-                root.id,
-                unplugging_kind(&root),
-                files,
-                removed_books,
-                on_progress,
-            )
-            .await?
+            self.rescan_files(root.id, unplugging_kind(&root), files, how, on_progress)
+                .await?
         } else {
             tracing::warn!("keep the books of a folder this device can't open");
             RescanOutcome::Unreachable.into()
@@ -2359,7 +2359,7 @@ impl Library {
         root: RootId,
         kind: RootKind,
         files: RootFiles,
-        removed_books: &RemovedBooks,
+        how: &RescanRequest,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<Rescan, LibraryError> {
         match walk(
@@ -2375,7 +2375,8 @@ impl Library {
                     &self.store,
                     target,
                     layout,
-                    removed_books,
+                    &how.removed_books,
+                    how.series_renames,
                     self.noting_writes(on_progress),
                 )
                 .await?;
