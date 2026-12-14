@@ -16,7 +16,8 @@ use crate::{
 };
 
 const FILES_IN_ROOT: &str = "SELECT book_file.book_id, location, size_bytes, modified_at_ms,
-        book_details.book_id IS NOT NULL AND book_details.reader_version >= ?2 AS has_details
+        book_details.book_id IS NOT NULL AND book_details.reader_version >= ?2 AS has_details,
+        book_file.rename_eligible
     FROM book_file
     LEFT JOIN book_details ON book_details.book_id = book_file.book_id
     WHERE root_id = ?1";
@@ -40,6 +41,7 @@ pub struct StoredFile {
     pub size_bytes: u64,
     pub modified_at_ms: i64,
     pub has_details: bool,
+    pub rename_eligible: bool,
 }
 
 #[tracing::instrument(skip_all, fields(%root))]
@@ -112,6 +114,7 @@ fn stored_file(row: &Row<'_>) -> rusqlite::Result<StoredFile> {
         size_bytes: row.get("size_bytes")?,
         modified_at_ms: row.get("modified_at_ms")?,
         has_details: row.get("has_details")?,
+        rename_eligible: row.get("rename_eligible")?,
     })
 }
 

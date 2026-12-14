@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{ScannedBook, StoredFile};
+use omnileaf_db::catalog::{RescanBatch, ScannedBook, StoredFile};
 use omnileaf_sync_proto::BookId;
 
 use crate::{
@@ -37,13 +37,6 @@ pub(crate) struct Plan {
     unread: UnreadBooks,
     gone: Vec<PathBuf>,
     gone_books: BTreeMap<BookId, u32>,
-    replaced: Vec<Replacement>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Replacement {
-    pub(crate) old: BookId,
-    pub(crate) new: BookId,
 }
 
 pub(crate) struct ReadBook {
@@ -51,21 +44,10 @@ pub(crate) struct ReadBook {
     pub(crate) known: Known,
 }
 
-#[derive(Default)]
-pub(crate) struct Recording {
-    pub(crate) unmoved: Vec<ScannedBook>,
-    pub(crate) moved: Vec<ScannedBook>,
-}
-
-pub(crate) struct Forgetting {
-    pub(crate) gone: Vec<PathBuf>,
-    pub(crate) replaced: Vec<Replacement>,
-}
-
 pub(crate) struct Finished {
     pub(crate) changes: FileChanges,
     pub(crate) skipped_types: Vec<SkippedType>,
-    pub(crate) forgetting: Forgetting,
+    pub(crate) gone: Vec<PathBuf>,
 }
 
 impl Plan {
@@ -87,7 +69,6 @@ impl Plan {
             unread: UnreadBooks::default(),
             gone: Vec::new(),
             gone_books: BTreeMap::new(),
-            replaced: Vec::new(),
         };
         for found in layout.books {
             to_read.extend(plan.compare(target, found, &mut stored));
@@ -104,8 +85,8 @@ impl Plan {
         (plan, to_read)
     }
 
-    pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> Recording {
-        let mut recording = Recording::default();
+    pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> RescanBatch {
+        let mut recording = RescanBatch::default();
         for ReadBook { book, known } in read {
             let book = match book {
                 Ok(book) => book,
@@ -124,16 +105,13 @@ impl Plan {
                 continue;
             }
             match known {
-                Known::DetailsUnread(kept) if kept.book == id => recording.unmoved.push(book),
+                Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     self.changes.updated = self.changes.updated.saturating_add(1);
                     if previous.book != id {
-                        self.replaced.push(Replacement {
-                            old: previous.book,
-                            new: id,
-                        });
+                        recording.replaced.push((previous.book, id));
                     }
-                    recording.unmoved.push(book);
+                    recording.scanned.push(book);
                 }
                 Known::NotYet if self.take_gone(id) => {
                     self.changes.moved = self.changes.moved.saturating_add(1);
@@ -141,7 +119,7 @@ impl Plan {
                 }
                 Known::NotYet => {
                     self.changes.added = self.changes.added.saturating_add(1);
-                    recording.unmoved.push(book);
+                    recording.scanned.push(book);
                 }
             }
         }
@@ -156,11 +134,12 @@ impl Plan {
                 ..self.changes
             },
             skipped_types: self.unread.skipped.into(),
-            forgetting: Forgetting {
-                gone: self.gone,
-                replaced: self.replaced,
-            },
+            gone: self.gone,
         }
+    }
+
+    pub(crate) fn gone(&self) -> &[PathBuf] {
+        &self.gone
     }
 
     fn compare(
@@ -225,13 +204,7 @@ impl Known {
         if FileStamp::from(&file) != stamp {
             return Some(Self::Changed(known));
         }
-        (!file.has_details).then_some(Self::DetailsUnread(known))
-    }
-}
-
-impl Forgetting {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.gone.is_empty() && self.replaced.is_empty()
+        (!file.has_details || !file.rename_eligible).then_some(Self::DetailsUnread(known))
     }
 }
 

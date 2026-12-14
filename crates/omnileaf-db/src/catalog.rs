@@ -35,6 +35,7 @@ mod place_in_series;
 mod related_series;
 mod relocated_roots;
 mod removed_books;
+mod renamed_series;
 mod root;
 mod root_availability;
 mod root_files;
@@ -108,9 +109,10 @@ pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions
 pub use person_series::{PersonSeries, person_series};
 pub use place_in_series::{PlaceInSeries, SeriesNeighbour, place_in_series};
 pub use related_series::{RelatedReason, RelatedSeries, RelatedSeriesWanted, related_series};
-pub use relocated_roots::relocate_roots;
+pub use relocated_roots::{RootChoice, choose_root_again, relocate_roots};
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
+pub use renamed_series::{FolderRenameProof, SeriesFolderScan, record_renamed_folder};
 pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
     add_root, relocate_root, remove_root,
@@ -123,7 +125,11 @@ pub use root_files::{
     StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
 };
 pub use root_share::{remember_root_share, root_share};
-pub use scanned_book::{BookFile, ScannedBook, record_moved_books, record_scanned_books};
+pub(crate) use scanned_book::record_rescanned_books;
+pub use scanned_book::{
+    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_moved_books, record_scanned_books,
+    record_verified_move_details, record_verified_placements,
+};
 pub use search_text::SearchText;
 pub use sections_read::{SectionRead, series_sections_read};
 pub use series::{NamedSeries, NewSeries, SeriesFolder, SeriesNaming, add_series};

@@ -4,7 +4,7 @@ use std::{
 };
 
 use omnileaf_sync_proto::SeriesId;
-use rusqlite::{Connection, Statement, Transaction};
+use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -51,6 +51,7 @@ pub(crate) struct FoundIn<'a> {
     pub(crate) root: RootId,
     pub(crate) series: &'a NewSeries,
     pub(crate) named_series: Option<&'a NamedSeries>,
+    pub(crate) observed: Option<&'a BTreeSet<PathBuf>>,
 }
 
 impl<'t> FolderJoins<'t> {
@@ -72,31 +73,68 @@ impl<'t> FolderJoins<'t> {
         let own = found.series.id();
         let (location, year) = match &found.series.key {
             SeriesKey::Folder { location, year, .. } => (location, year.map(|year| year.value)),
-            SeriesKey::Local | SeriesKey::Named => return Ok(own),
+            SeriesKey::Local | SeriesKey::Named => {
+                series.add_or_rename(found.series, collation)?;
+                return Ok(own);
+            }
         };
-        let group = location.parent().unwrap_or_else(|| Path::new(""));
-        let location = native_path::to_bytes(location);
-        self.add.execute((
-            found.root.0,
-            &location,
-            own.as_bytes(),
-            native_path::to_bytes(group),
-            year,
-            group_key(collation, group),
-        ))?;
-        let filed_in = self
-            .series_of_folder
-            .query_row((found.root.0, &location), |row| stored_id(row, "id"))?;
+        let (filed_in, can_join) = if let Some(id) = self.series_at(found.root, location)? {
+            if id == own {
+                series.add_or_rename(found.series, collation)?;
+            }
+            (
+                id,
+                found.named_series.is_some() && series.can_join_named(id, found.series)?,
+            )
+        } else {
+            let id = series.add_folder(found, collation)?;
+            self.add_at(found.root, location, id, year, collation)?;
+            (id, true)
+        };
         Ok(match found.named_series {
-            Some(named) if filed_in == own => {
+            Some(named) if can_join => {
                 series.add_or_rename(named.as_series(), collation)?;
-                self.join.execute((named.id().as_bytes(), own.as_bytes()))?;
+                self.join
+                    .execute((named.id().as_bytes(), filed_in.as_bytes()))?;
                 self.move_books
-                    .execute((named.id().as_bytes(), own.as_bytes()))?;
+                    .execute((named.id().as_bytes(), filed_in.as_bytes()))?;
                 named.id()
             }
             Some(_) | None => filed_in,
         })
+    }
+
+    pub(crate) fn series_at(
+        &mut self,
+        root: RootId,
+        location: &Path,
+    ) -> Result<Option<SeriesId>, Error> {
+        Ok(self
+            .series_of_folder
+            .query_row((root.0, native_path::to_bytes(location)), |row| {
+                stored_id(row, "id")
+            })
+            .optional()?)
+    }
+
+    pub(crate) fn add_at(
+        &mut self,
+        root: RootId,
+        location: &Path,
+        series: SeriesId,
+        year: Option<u16>,
+        collation: &TitleCollation,
+    ) -> Result<(), Error> {
+        let group = location.parent().unwrap_or_else(|| Path::new(""));
+        self.add.execute((
+            root.0,
+            native_path::to_bytes(location),
+            series.as_bytes(),
+            native_path::to_bytes(group),
+            year,
+            group_key(collation, group),
+        ))?;
+        Ok(())
     }
 }
 
