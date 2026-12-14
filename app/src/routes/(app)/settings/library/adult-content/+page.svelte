@@ -71,7 +71,7 @@
           }}
         />
       </div>
-      <div data-settings-group class={android.isOn && FLUSH_LIST}>
+      <div data-settings-group class={android.isOn ? FLUSH_LIST : undefined}>
         <SettingSwitch
           label={m.adult_content_age_ratings()}
           description={m.adult_content_age_ratings_help()}
