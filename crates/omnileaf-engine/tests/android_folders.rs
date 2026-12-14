@@ -19,7 +19,7 @@ use omnileaf_engine::{
     AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderShown, Library, LibraryError,
     LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY, RescanConditions,
     RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing, SeriesShown,
-    ShareLookup, ShownInTree, TreeUri, UnreachableShare,
+    ShownInTree, TreeUri,
 };
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
