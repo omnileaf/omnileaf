@@ -38,11 +38,11 @@ export function sampleBookTitle(position: number): string {
 }
 
 export function sampleBookLink(position: number): Locator {
-  const titled = `[starts-with(normalize-space(), '${sampleBookTitle(position)}')]`;
+  const title = sampleBookTitle(position);
   return xpath(
     SHOWS_VOLUMES_AS_COVERS
-      ? `${sampleBookEntry(position)}${titled}`
-      : `${sampleBookEntry(position)}//a${titled}`,
+      ? `${sampleBookEntry(position)}[.//span[normalize-space()='${title}']]`
+      : `${sampleBookEntry(position)}//a[starts-with(normalize-space(), '${title}')]`,
   );
 }
 
