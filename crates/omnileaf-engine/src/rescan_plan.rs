@@ -101,6 +101,7 @@ impl Plan {
     pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> RescanBatch {
         let mut recording = RescanBatch {
             replacing_root: self.replacing_root,
+            scope_named_joins: self.observe_unchanged,
             ..RescanBatch::default()
         };
         for ReadBook { book, known } in read {

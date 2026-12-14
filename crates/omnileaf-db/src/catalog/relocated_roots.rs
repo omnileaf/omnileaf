@@ -97,7 +97,6 @@ pub fn root_was_replaced(connection: &Connection, root: RootId) -> Result<bool, 
 }
 
 pub struct PriorReplacementFile {
-    pub series: SeriesId,
     pub location: PathBuf,
     pub book: BookId,
 }
@@ -108,12 +107,11 @@ pub fn prior_replacement_files(
 ) -> Result<Vec<PriorReplacementFile>, Error> {
     Ok(connection
         .prepare_cached(
-            "SELECT series_id, location, book_id FROM root_replacement_file WHERE root_id = ?1",
+            "SELECT DISTINCT location, book_id FROM root_replacement_file WHERE root_id = ?1",
         )?
         .query_map([root.0], |row| {
             Ok(PriorReplacementFile {
-                series: stored_id(row, "series_id")?,
-                location: native_path::stored_native_path(row, 1)?,
+                location: native_path::stored_native_path(row, 0)?,
                 book: stored_id(row, "book_id")?,
             })
         })?

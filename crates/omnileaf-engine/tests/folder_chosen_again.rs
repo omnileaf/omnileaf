@@ -103,6 +103,11 @@ impl GrantedTree {
 
 impl Storage for GrantedTree {
     fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        if folder.ends_with("Ｓample Series 02")
+            && self.documents.join(".unreadable-alias").exists()
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         LocalStorage.entries(&self.on_device(folder)?)
     }
 
@@ -115,6 +120,10 @@ impl Storage for GrantedTree {
     }
 
     fn open(&self, file: &Path) -> io::Result<fs::File> {
+        if file.ends_with("Other copy/v01.cbz") && self.documents.join(".transient-error").exists()
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if let Some(pause) = &self.pause
             && file.ends_with(pause.file)
             && pause
@@ -2481,6 +2490,205 @@ async fn an_unreadable_comicinfo_sibling_does_not_bind_an_incomplete_group() {
 }
 
 #[tokio::test]
+async fn cancelling_replacement_does_not_retire_an_alias_early() {
+    let mut shelf = Shelf::new("round2-cancel-normalized-alias", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    write_book(&shelf.comics().join("Ｓample Series 02/v02.cbz"), 89);
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(
+        shelf
+            .kept()
+            .await
+            .series
+            .iter()
+            .find(|s| s.id == original)
+            .unwrap()
+            .books
+            .len(),
+        2
+    );
+    let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&dest.join(SERIES_02).join("v01.cbz"), 3);
+    let (pause, release) = PausedRead::on_open("Sample Series 02/v01.cbz", 2);
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+    tokio::select! {
+        paused=tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT,pause.opened.notified())=>paused.unwrap(),
+        x=shelf.library.relocate_folder(shelf.linked,replacement_tree())=>panic!("unexpected completion {x:?}")
+    }
+    drop(release);
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+    let seen = shelf.kept().await;
+    let v = seen.series.iter().find(|s| s.title == SERIES_02).unwrap();
+    assert_ne!(v.id, original, "{v:?}");
+    assert_is_unlabelled(v);
+}
+
+#[tokio::test]
+async fn a_repopulated_alias_cannot_revive_the_original_series() {
+    let shelf = Shelf::new("round2-empty-normalized-alias", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    write_book(&shelf.comics().join("Ｓample Series 02/v02.cbz"), 89);
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(
+        shelf
+            .kept()
+            .await
+            .series
+            .iter()
+            .find(|s| s.id == original)
+            .unwrap()
+            .books
+            .len(),
+        2
+    );
+    let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(dest.join(SERIES_02)).unwrap();
+    write_book(&dest.join("Ｓample Series 02/v02.cbz"), 90);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    write_book(&dest.join(SERIES_02).join("v01.cbz"), 3);
+    shelf.rescan(shelf.linked).await;
+    let seen = shelf.kept().await;
+    assert!(!seen.series.iter().any(|s| s.id == original), "{seen:?}");
+}
+
+#[tokio::test]
+async fn physical_duplicate_counts_even_when_filed_in_another_series() {
+    let shelf = Shelf::new("round2-shared-book-folder", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    write_book(&shelf.comics().join(SERIES_02).join("v02.cbz"), 1);
+    shelf.rescan(shelf.linked).await;
+    let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&dest.join(SERIES_02).join("v01.cbz"), 3);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let seen = shelf.kept().await;
+    let v = seen.series.iter().find(|s| s.title == SERIES_02).unwrap();
+    assert_ne!(v.id, original, "{v:?}");
+    assert_is_unlabelled(v);
+}
+
+#[tokio::test]
+async fn unreadable_copy_prevents_a_premature_continuity_decision() {
+    for temporarily_unreadable in [false, true] {
+        let shelf = Shelf::new("round2-duplicate-unreadable", Kind::AndroidTree).await;
+        let original = shelf.series_id(SERIES_02).await;
+        let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+        write_book(&dest.join(SERIES_02).join("v01.cbz"), 3);
+        write_book(&dest.join("Other copy/v01.cbz"), 3);
+        let marker = dest.parent().unwrap().join(".transient-error");
+        if temporarily_unreadable {
+            fs::write(&marker, b"").unwrap();
+        }
+        shelf
+            .library
+            .relocate_folder(shelf.linked, replacement_tree())
+            .await
+            .unwrap();
+        let shelf = shelf.reopen().await;
+        if temporarily_unreadable {
+            fs::remove_file(&marker).unwrap();
+        }
+        shelf.rescan(shelf.linked).await;
+        let seen = shelf.kept().await;
+        assert!(
+            !seen.series.iter().any(|s| s.id == original),
+            "transient={temporarily_unreadable} {seen:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_deliberately_removed_book_does_not_block_a_readable_sibling() {
+    let shelf = Shelf::new("round2-dont-restore-removed", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_01).await;
+    let removed = shelf.first_book(original).await;
+    shelf
+        .library
+        .remove_from_library(&[RemovalTarget::Book { id: removed }], FileFate::keep())
+        .await
+        .unwrap();
+    let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&dest.join(SERIES_01).join("v01.cbz"), 1);
+    write_book(&dest.join(SERIES_01).join("v02.cbz"), 180);
+    let result = shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    let rescan = shelf.rescan(shelf.linked).await;
+    let seen = shelf.kept().await;
+    let v = seen.series.iter().find(|s| s.title == SERIES_01).unwrap();
+    assert_ne!(v.id, original, "{v:?} {result:?} {rescan:?}");
+    assert_eq!(v.books.len(), 1);
+    assert_ne!(v.books[0].id, removed);
+    assert_is_unlabelled(v);
+}
+
+#[tokio::test]
+async fn regranting_the_identical_tree_preserves_series_with_duplicate_files() {
+    let shelf = Shelf::new("identical-tree-with-duplicate", Kind::Disk).await;
+    fs::copy(
+        shelf.comics().join(SERIES_01).join("v01.cbz"),
+        shelf.comics().join(SERIES_02).join("v02.cbz"),
+    )
+    .unwrap();
+    shelf.rescan(shelf.linked).await;
+    let before = shelf.kept().await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(replacement.parent().unwrap()).unwrap();
+    fs::rename(shelf.comics(), &replacement).unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(replacement))
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn a_corrupt_ordinary_sibling_does_not_hold_back_readable_books_after_replacement() {
+    let shelf = Shelf::new("replacement-ordinary-corrupt-sibling", Kind::Disk).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Named/v01.cbz"), 210, metadata);
+    shelf.rescan(shelf.linked).await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book_with(&replacement.join("New Named/v01.cbz"), 211, metadata);
+    let ordinary = replacement.join("Sample Ordinary Series");
+    write_book(&ordinary.join("v01.cbz"), 212);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(replacement))
+        .await
+        .unwrap();
+    let id = shelf.series_id("Sample Ordinary Series").await;
+    write_book(&ordinary.join("v02.cbz"), 213);
+    fs::write(ordinary.join("v03.cbz"), b"invalid CBZ").unwrap();
+
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let series = current
+        .series
+        .iter()
+        .find(|series| series.id == id)
+        .unwrap();
+    assert_eq!(series.books.len(), 2);
+}
+
+#[tokio::test]
 async fn a_cover_finds_earlier_matching_legacy_copy_after_a_missing_verified_copy() {
     let shelf = Shelf::new("cover-with-earlier-legacy-copy", Kind::Disk).await;
     let series = shelf.series_id(SERIES_02).await;
@@ -2551,4 +2759,179 @@ async fn a_cover_finds_earlier_matching_legacy_copy_after_a_missing_verified_cop
             .unwrap()
             .is_in_library
     );
+}
+
+#[tokio::test]
+async fn an_unseen_comicinfo_name_in_a_replacement_stays_with_its_own_root() {
+    let shelf = Shelf::new("replacement-unseen-name", Kind::Disk).await;
+    let other = shelf.documents.path().join("Unchanged").join(FOLDER);
+    write_book(&other.join("Sample Shared/v01.cbz"), 330);
+    shelf
+        .library
+        .add_folder(RootLocator::Path(other))
+        .await
+        .unwrap();
+    let unchanged = shelf.series_id("Sample Shared").await;
+    let before = shelf
+        .kept()
+        .await
+        .series
+        .into_iter()
+        .find(|series| series.id == unchanged)
+        .unwrap();
+    let destination = shelf.documents.path().join("Replacement").join(FOLDER);
+    write_book_with(
+        &destination.join("Ｓample Shared/v01.cbz"),
+        331,
+        Some("<ComicInfo><Series>A New Embedded Name</Series></ComicInfo>"),
+    );
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(destination))
+        .await
+        .unwrap();
+
+    let seen = shelf.kept().await;
+    assert_eq!(
+        seen.series.iter().find(|series| series.id == unchanged),
+        Some(&before)
+    );
+    assert_eq!(
+        seen.series
+            .iter()
+            .find(|series| series.title == "A New Embedded Name")
+            .unwrap()
+            .books
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_ordinary_series_keeps_its_id_when_renamed_after_a_named_replacement() {
+    let shelf = Shelf::new("ordinary-rename-after-named-replacement", Kind::Disk).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Named/v01.cbz"), 350, metadata);
+    shelf.rescan(shelf.linked).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book_with(&destination.join("New Named/v01.cbz"), 351, metadata);
+    write_book(&destination.join("Sample Ordinary/v01.cbz"), 352);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(destination.clone()))
+        .await
+        .unwrap();
+    let ordinary = shelf.series_id("Sample Ordinary").await;
+
+    fs::rename(
+        destination.join("Sample Ordinary"),
+        destination.join("Renamed Ordinary"),
+    )
+    .unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    assert_eq!(shelf.series_id("Renamed Ordinary").await, ordinary);
+}
+
+#[tokio::test]
+async fn a_cancelled_recheck_does_not_bind_a_prospective_book_set() {
+    let recovered = replacement_after_paused_recheck(true).await;
+    let direct = replacement_after_paused_recheck(false).await;
+    assert_eq!(recovered, direct);
+}
+
+async fn replacement_after_paused_recheck(pause_recheck: bool) -> SeriesId {
+    let mut shelf = Shelf::new("cancel-prospective-replacement", Kind::AndroidTree).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    let folder = destination.join(SERIES_02);
+    for volume in 1..=35 {
+        write_book(&folder.join(format!("v{volume:02}.cbz")), 400 + volume);
+    }
+    let last = folder.join("v35.cbz");
+    if pause_recheck {
+        let (pause, release) = PausedRead::on_open("Sample Series 02/v35.cbz", 2);
+        shelf.library =
+            Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+        let finished = tokio::select! {
+            paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => {
+                paused.unwrap();
+                None
+            },
+            finished = shelf.library.relocate_folder(shelf.linked, replacement_tree()) => Some(finished),
+        };
+        assert!(finished.is_none(), "{finished:?}");
+        write_book(&last, 444);
+        drop(release);
+        shelf = shelf.reopen().await;
+        shelf.rescan(shelf.linked).await;
+    } else {
+        write_book(&last, 444);
+        shelf
+            .library
+            .relocate_folder(shelf.linked, replacement_tree())
+            .await
+            .unwrap();
+    }
+    shelf.series_id(SERIES_02).await
+}
+
+#[tokio::test]
+async fn an_unreadable_normalized_sibling_does_not_bind_a_partial_replacement() {
+    let recovered = replacement_with_unreadable_alias(true).await;
+    let directly_read = replacement_with_unreadable_alias(false).await;
+    assert_eq!(recovered, directly_read);
+}
+
+async fn replacement_with_unreadable_alias(initially_unreadable: bool) -> SeriesId {
+    let shelf = Shelf::new("unreadable-replacement-alias", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&destination.join(SERIES_02).join("v01.cbz"), 451);
+    write_book(&destination.join("Ｓample Series 02/v02.cbz"), 452);
+    let marker = destination.parent().unwrap().join(".unreadable-alias");
+    if initially_unreadable {
+        fs::write(&marker, b"").unwrap();
+    }
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    if initially_unreadable {
+        fs::remove_file(marker).unwrap();
+        shelf.rescan(shelf.linked).await;
+    }
+    let current = shelf.kept().await;
+    assert_eq!(current.series.len(), 1);
+    let replacement = current.series.first().unwrap();
+    assert_eq!(replacement.books.len(), 2);
+    assert_ne!(replacement.id, original);
+    assert_is_unlabelled(replacement);
+    replacement.id
+}
+
+#[tokio::test]
+async fn an_unreadable_original_copy_does_not_disprove_an_identical_regrant() {
+    let shelf = Shelf::new("unreadable-known-original-copy", Kind::AndroidTree).await;
+    write_book(&shelf.comics().join("Other copy/v01.cbz"), 1);
+    shelf.rescan(shelf.linked).await;
+    let before = shelf.kept().await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(destination.parent().unwrap()).unwrap();
+    fs::rename(shelf.comics(), &destination).unwrap();
+    let marker = destination.parent().unwrap().join(".transient-error");
+    fs::write(&marker, b"").unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    fs::remove_file(marker).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    assert_eq!(shelf.kept().await, before);
 }

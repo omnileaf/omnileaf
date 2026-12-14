@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
-use rusqlite::{Statement, Transaction};
+use rusqlite::{OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -57,6 +57,7 @@ pub struct RescanBatch {
     pub replaced: Vec<(BookId, BookId)>,
     pub displaced: Vec<BookId>,
     pub replacing_root: bool,
+    pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
 }
 
@@ -94,6 +95,22 @@ struct PlaceBook<'a> {
 }
 
 impl ScannedBook {
+    #[must_use]
+    pub fn into_parts(self) -> (ScannedPlacement, BookDetails) {
+        let placement = ScannedPlacement {
+            series: self.series,
+            named_series: self.named_series,
+            fingerprint: self.fingerprint,
+            file: self.file,
+            title: self.title,
+            added_at_ms: self.added_at_ms,
+            page_count: self.page_count,
+            numbering: self.numbering,
+            name_language: self.name_language,
+        };
+        (placement, self.details)
+    }
+
     fn placement(&self) -> PlaceBook<'_> {
         PlaceBook {
             series: &self.series,
@@ -110,6 +127,22 @@ impl ScannedBook {
 }
 
 impl ScannedPlacement {
+    #[must_use]
+    pub fn with_details(self, details: BookDetails) -> ScannedBook {
+        ScannedBook {
+            series: self.series,
+            named_series: self.named_series,
+            fingerprint: self.fingerprint,
+            file: self.file,
+            title: self.title,
+            added_at_ms: self.added_at_ms,
+            page_count: self.page_count,
+            details,
+            numbering: self.numbering,
+            name_language: self.name_language,
+        }
+    }
+
     fn placement(&self) -> PlaceBook<'_> {
         PlaceBook {
             series: &self.series,
@@ -136,17 +169,7 @@ pub fn record_verified_move_details(
         .into_iter()
         .map(|book| {
             details.record(BookId::local(&book.fingerprint), &book.details, &collation)?;
-            Ok(ScannedPlacement {
-                series: book.series,
-                named_series: book.named_series,
-                fingerprint: book.fingerprint,
-                file: book.file,
-                title: book.title,
-                added_at_ms: book.added_at_ms,
-                page_count: book.page_count,
-                numbering: book.numbering,
-                name_language: book.name_language,
-            })
+            Ok(book.into_parts().0)
         })
         .collect()
 }
@@ -191,9 +214,11 @@ pub(crate) fn record_rescanned_books(
     };
     let mut scanned = Recorder::new(transaction, filing, Some(observed))?;
     scanned.verifying_folders = Some(&batch.verifying_folders);
+    scanned.scope_named_joins = batch.scope_named_joins;
     scanned.record_books(&batch.scanned)?;
     let mut moved = Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?;
     moved.verifying_folders = Some(&batch.verifying_folders);
+    moved.scope_named_joins = batch.scope_named_joins;
     moved.record_books(&batch.moved)?;
     Ok(())
 }
@@ -201,6 +226,7 @@ pub(crate) fn record_rescanned_books(
 struct Recorder<'t> {
     observed: Option<&'t BTreeSet<PathBuf>>,
     verifying_folders: Option<&'t BTreeSet<PathBuf>>,
+    scope_named_joins: bool,
     collation: TitleCollation,
     series: SeriesAdder<'t>,
     folders: FolderJoins<'t>,
@@ -220,6 +246,7 @@ impl<'t> Recorder<'t> {
         Ok(Self {
             observed,
             verifying_folders: None,
+            scope_named_joins: false,
             collation: TitleCollation::stored(transaction)?,
             series: SeriesAdder::new(transaction)?,
             folders: FolderJoins::new(transaction)?,
@@ -257,6 +284,7 @@ impl<'t> Recorder<'t> {
             named_series: scanned.named_series,
             observed: self.observed,
             restoring,
+            scope_named_joins: self.scope_named_joins,
         };
         let series =
             self.folders
@@ -271,11 +299,22 @@ impl<'t> Recorder<'t> {
             name_language: scanned.name_language.map(str::to_owned),
         };
         let held_before = self.places.held_before_filing(book.id(), scanned.file)?;
-        self.books.file(&book, scanned.file)?;
-        self.books
-            .record_page_count(book.id(), scanned.page_count)?;
-        if let Some(details) = details {
-            self.details.record(book.id(), details, &self.collation)?;
+        let restored_owner = if restoring {
+            self.series_of_book
+                .query_row([book.id().as_bytes()], |row| {
+                    stored_id::<SeriesId>(row, "id")
+                })
+                .optional()?
+        } else {
+            None
+        };
+        if restored_owner.is_none_or(|owner| owner == series) {
+            self.books.file(&book, scanned.file)?;
+            self.books
+                .record_page_count(book.id(), scanned.page_count)?;
+            if let Some(details) = details {
+                self.details.record(book.id(), details, &self.collation)?;
+            }
         }
         let file = scanned.file;
         self.file.execute((

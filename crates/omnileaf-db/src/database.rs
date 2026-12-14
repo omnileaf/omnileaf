@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::{
@@ -23,6 +25,7 @@ pub struct Database {
     writer: ConnectionWorkers,
     checkpointer: Checkpointer,
     settle: Settle,
+    directory: PathBuf,
 }
 
 impl Database {
@@ -58,7 +61,17 @@ impl Database {
             readers: ConnectionWorkers::spawn("omnileaf-db-reader", readers)?,
             checkpointer,
             settle,
+            directory: config
+                .path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_owned(),
         })
+    }
+
+    #[must_use]
+    pub fn directory(&self) -> &Path {
+        &self.directory
     }
 
     pub fn write<T, F>(&self, job: F) -> impl Future<Output = Result<T, Error>> + use<T, F>

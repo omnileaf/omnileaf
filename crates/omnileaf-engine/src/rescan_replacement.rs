@@ -9,7 +9,7 @@ use omnileaf_db::catalog::{
 use omnileaf_sync_proto::{BookId, Fingerprint, KeyError, SeriesId};
 
 use crate::{
-    library_layout::Layout,
+    library_layout::{Layout, folder_name},
     placement::series_location,
     rescan_plan::{Known, ReadBook},
 };
@@ -25,6 +25,8 @@ pub(crate) struct ReplacementScan {
     state: ReplacementState,
     folders: BTreeMap<PathBuf, FolderEvidence>,
     frequency: BTreeMap<BookId, usize>,
+    original_frequency: BTreeMap<BookId, usize>,
+    names: BTreeMap<SeriesId, NamedSeries>,
 }
 
 #[derive(Default)]
@@ -32,10 +34,11 @@ struct FolderEvidence {
     original: Vec<BookId>,
     observed: Vec<BookId>,
     listed: usize,
+    excluded: usize,
     unreadable: bool,
     found_on_disk: bool,
     folder_id: Option<SeriesId>,
-    name: Option<NamedSeries>,
+    name: Option<SeriesId>,
     deferred: Vec<DeferredBook>,
 }
 
@@ -54,15 +57,20 @@ pub(crate) struct ReplacementFiles {
     pub(crate) bindings: Vec<(SeriesId, SeriesId)>,
     pub(crate) read: Vec<DeferredBook>,
     filing: BTreeMap<PathBuf, ReplacementFiling>,
+    names: BTreeMap<SeriesId, NamedSeries>,
 }
 
 struct ReplacementFiling {
     folder_id: Option<SeriesId>,
-    named: Option<NamedSeries>,
+    named: Option<SeriesId>,
 }
 
 impl ReplacementScan {
-    pub(crate) fn new(state: ReplacementState, layout: &Layout, root: &Path) -> Self {
+    pub(crate) fn new(
+        state: ReplacementState,
+        layout: &Layout,
+        root: &Path,
+    ) -> Result<Self, KeyError> {
         let mut folders: BTreeMap<_, FolderEvidence> = state
             .aliases
             .pending
@@ -78,11 +86,12 @@ impl ReplacementScan {
                 )
             })
             .collect();
+        let mut original_frequency = BTreeMap::<_, usize>::new();
         for file in &state.original {
             let path = series_location(&file.location);
-            if state.aliases.pending.get(path) == Some(&file.series)
-                && let Some(folder) = folders.get_mut(path)
-            {
+            let copies = original_frequency.entry(file.book).or_default();
+            *copies = copies.saturating_add(1);
+            if let Some(folder) = folders.get_mut(path) {
                 folder.original.push(file.book);
             }
         }
@@ -110,11 +119,18 @@ impl ReplacementScan {
                     .any(|unreadable| path.starts_with(unreadable) || unreadable.starts_with(path));
             }
         }
-        Self {
+        let linked_folder = folder_name(root);
+        for (path, folder) in &mut folders {
+            let parts: Vec<_> = path.iter().map(std::ffi::OsStr::to_string_lossy).collect();
+            folder.folder_id = Some(SeriesId::folder(&linked_folder, &parts)?);
+        }
+        Ok(Self {
             state,
             folders,
             frequency: BTreeMap::new(),
-        }
+            original_frequency,
+            names: BTreeMap::new(),
+        })
     }
 
     pub(crate) fn observe_unchanged(&mut self, files: Vec<(PathBuf, BookId)>) {
@@ -135,11 +151,14 @@ impl ReplacementScan {
                 continue;
             };
             let id = BookId::local(&book.fingerprint);
+            let path = series_location(&book.file.location);
             if removed.contains(&id) {
+                if let Some(folder) = self.folders.get_mut(path) {
+                    folder.excluded = folder.excluded.saturating_add(1);
+                }
                 ordinary.push(entry);
                 continue;
             }
-            let path = series_location(&book.file.location);
             self.observe(path, id);
             let guarded_folder = !self.state.aliases.verified.contains(path)
                 && self.state.protected.contains_key(&book.series.id());
@@ -149,8 +168,11 @@ impl ReplacementScan {
                 && let Some(folder) = self.folders.get_mut(path)
             {
                 folder.folder_id = Some(book.series.id());
-                if folder.name.is_none() {
-                    folder.name.clone_from(&book.named_series);
+                if folder.name.is_none()
+                    && let Some(name) = &book.named_series
+                {
+                    self.names.entry(name.id()).or_insert_with(|| name.clone());
+                    folder.name = Some(name.id());
                 }
                 let ReadBook { book, known } = entry;
                 if let Ok(book) = book {
@@ -175,22 +197,35 @@ impl ReplacementScan {
 
     pub(crate) fn finish(mut self) -> Result<ReplacementFiles, KeyError> {
         let (verified, mut kept) = self.resolve_originals();
+        self.hold_incomplete_groups(&mut kept, &verified);
+        let kept_series: BTreeSet<_> = kept
+            .iter()
+            .filter_map(|path| self.state.aliases.pending.get(path).copied())
+            .collect();
+        kept.extend(
+            self.state
+                .aliases
+                .pending
+                .iter()
+                .filter(|(_, id)| kept_series.contains(id))
+                .map(|(path, _)| path.clone()),
+        );
         let retired = self
             .state
             .aliases
             .pending
             .keys()
             .filter(|path| !kept.contains(*path) && !verified.contains(*path))
-            .filter(|path| {
-                self.folders
-                    .get(*path)
-                    .is_some_and(|folder| !folder.found_on_disk)
-            })
             .cloned()
             .collect();
-        self.hold_incomplete_groups(&mut kept, &verified);
         self.state.aliases.verified.extend(verified.iter().cloned());
         let bindings = self.bindings(&kept, &verified)?;
+        let mut names = std::mem::take(&mut self.names);
+        for (key, name) in &mut names {
+            if let Some(Some(id)) = self.state.protected.get(key) {
+                name.use_replacement_id(*id);
+            }
+        }
         let (filing, read) = self.filing(&kept, &verified);
         Ok(ReplacementFiles {
             verified: verified.into_iter().collect(),
@@ -199,6 +234,7 @@ impl ReplacementScan {
             bindings,
             read,
             filing,
+            names,
         })
     }
 
@@ -206,18 +242,23 @@ impl ReplacementScan {
         kept.extend(
             self.folders
                 .iter()
-                .filter(|(_, folder)| !folder.complete() && !folder.deferred.is_empty())
+                .filter(|(path, folder)| {
+                    !folder.complete()
+                        && (self.pending_folder_key(path, folder).is_some()
+                            || self.pending_name(folder).is_some())
+                })
                 .map(|(path, _)| path.clone()),
         );
-        if !self.state.has_protected_names {
-            return;
-        }
         let mut unknown_name = false;
         let mut incomplete_names = BTreeSet::new();
+        let mut incomplete_keys = BTreeSet::new();
         for (path, folder) in &self.folders {
             if kept.contains(path) || !folder.complete() {
-                if let Some(name) = &folder.name {
-                    incomplete_names.insert(name.id());
+                if let Some(key) = self.pending_folder_key(path, folder) {
+                    incomplete_keys.insert(key);
+                }
+                if let Some(name) = folder.name {
+                    incomplete_names.insert(name);
                 } else {
                     unknown_name = true;
                 }
@@ -225,13 +266,29 @@ impl ReplacementScan {
         }
         for (path, folder) in &self.folders {
             if !verified.contains(path)
-                && let Some(name) = &folder.name
-                && self.state.protected.get(&name.id()) == Some(&None)
-                && (unknown_name || incomplete_names.contains(&name.id()))
+                && (self
+                    .pending_name(folder)
+                    .is_some_and(|id| unknown_name || incomplete_names.contains(&id))
+                    || self
+                        .pending_folder_key(path, folder)
+                        .is_some_and(|id| incomplete_keys.contains(&id)))
             {
                 kept.insert(path.clone());
             }
         }
+    }
+
+    fn pending_folder_key(&self, path: &Path, folder: &FolderEvidence) -> Option<SeriesId> {
+        (!self.state.aliases.verified.contains(path))
+            .then_some(folder.folder_id)
+            .flatten()
+            .filter(|id| self.state.protected.get(id) == Some(&None))
+    }
+
+    fn pending_name(&self, folder: &FolderEvidence) -> Option<SeriesId> {
+        folder
+            .name
+            .filter(|id| self.state.protected.get(id) == Some(&None))
     }
 
     fn resolve_originals(&mut self) -> (BTreeSet<PathBuf>, BTreeSet<PathBuf>) {
@@ -241,6 +298,7 @@ impl ReplacementScan {
         }
         let mut verified = BTreeSet::new();
         let mut kept = BTreeSet::new();
+        let fully_observed = self.folders.values().all(FolderEvidence::complete);
         for paths in by_series.into_values() {
             if paths.iter().any(|path| {
                 !self
@@ -251,26 +309,30 @@ impl ReplacementScan {
                 kept.extend(paths.into_iter().cloned());
                 continue;
             }
-            let mut copies = BTreeMap::<_, usize>::new();
+            let mut books = BTreeSet::new();
             let mut matching = true;
             for path in &paths {
                 if let Some(folder) = self.folders.get_mut(*path) {
                     folder.original.sort_unstable();
                     folder.observed.sort_unstable();
                     matching &= folder.found_on_disk && folder.original == folder.observed;
-                    for id in &folder.original {
-                        let copies = copies.entry(*id).or_default();
-                        *copies = copies.saturating_add(1);
-                    }
+                    books.extend(folder.original.iter().copied());
                 }
             }
-            if matching
-                && !copies.is_empty()
-                && copies
-                    .iter()
-                    .all(|(id, count)| self.frequency.get(id) == Some(count))
-            {
-                verified.extend(paths.into_iter().cloned());
+            if matching && !books.is_empty() {
+                if fully_observed
+                    && books
+                        .iter()
+                        .all(|id| self.frequency.get(id) == self.original_frequency.get(id))
+                {
+                    verified.extend(paths.into_iter().cloned());
+                } else if !fully_observed
+                    && books
+                        .iter()
+                        .all(|id| self.frequency.get(id) <= self.original_frequency.get(id))
+                {
+                    kept.extend(paths.into_iter().cloned());
+                }
             }
         }
         (verified, kept)
@@ -289,9 +351,7 @@ impl ReplacementScan {
             let folder_key = folder
                 .folder_id
                 .filter(|_| !self.state.aliases.verified.contains(path));
-            let keys = folder_key
-                .into_iter()
-                .chain(folder.name.as_ref().map(NamedSeries::id));
+            let keys = folder_key.into_iter().chain(folder.name);
             for key in keys.filter(|id| self.state.protected.get(id) == Some(&None)) {
                 membership
                     .entry(key)
@@ -326,12 +386,7 @@ impl ReplacementScan {
             let named = if verified.contains(&path) {
                 None
             } else {
-                folder.name.map(|mut name| {
-                    if let Some(Some(id)) = self.state.protected.get(&name.id()) {
-                        name.use_replacement_id(*id);
-                    }
-                    name
-                })
+                folder.name
             };
             filing.insert(path, ReplacementFiling { folder_id, named });
             read.extend(folder.deferred);
@@ -342,7 +397,7 @@ impl ReplacementScan {
 
 impl FolderEvidence {
     fn complete(&self) -> bool {
-        !self.unreadable && self.observed.len() == self.listed
+        !self.unreadable && self.observed.len().saturating_add(self.excluded) == self.listed
     }
 }
 
@@ -370,7 +425,7 @@ impl ReplacementFiles {
             if let Some(id) = filing.folder_id {
                 book.series.use_replacement_id(id);
             }
-            book.named_series.clone_from(&filing.named);
+            book.named_series = filing.named.and_then(|id| self.names.get(&id).cloned());
         }
     }
 }

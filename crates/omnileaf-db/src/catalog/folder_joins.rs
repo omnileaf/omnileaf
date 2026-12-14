@@ -73,6 +73,7 @@ pub(crate) struct FoundIn<'a> {
     pub(crate) named_series: Option<&'a NamedSeries>,
     pub(crate) observed: Option<&'a BTreeSet<PathBuf>>,
     pub(crate) restoring: bool,
+    pub(crate) scope_named_joins: bool,
 }
 
 impl<'t> FolderJoins<'t> {
@@ -111,7 +112,10 @@ impl<'t> FolderJoins<'t> {
                 found.named_series.is_some() && series.can_join_named(id, found.series)?,
             )
         } else {
-            if let Some(named) = found.named_series.filter(|named| named.is_replacement()) {
+            if let Some(named) = found
+                .named_series
+                .filter(|named| found.scope_named_joins || named.is_replacement())
+            {
                 series.add_or_rename(named.as_series(), collation)?;
                 self.add_at(found.root, location, named.id(), year, collation)?;
                 return Ok(named.id());
@@ -123,7 +127,7 @@ impl<'t> FolderJoins<'t> {
         Ok(match found.named_series {
             Some(named) if can_join => {
                 series.add_or_rename(named.as_series(), collation)?;
-                if named.is_replacement() {
+                if found.scope_named_joins || named.is_replacement() {
                     self.join_replacement_folder(found.root, location, filed_in, named.id())?;
                 } else {
                     self.join

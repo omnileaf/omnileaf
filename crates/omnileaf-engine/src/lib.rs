@@ -80,6 +80,7 @@ mod rescan_conditions;
 mod rescan_plan;
 mod rescan_replacement;
 mod rescan_schedule;
+mod rescan_staging;
 mod resource;
 mod resource_router;
 mod saturating_u32;
