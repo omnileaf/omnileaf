@@ -248,7 +248,9 @@ export const commands = {
 	problemReportStatuses: (reports: SentReportKey[]) => typedError<ProblemReportStatus[], IpcError>(__TAURI_INVOKE("problem_report_statuses", { reports })),
 	copyProblemReportCode: (code: ReportCode) => typedError<null, IpcError>(__TAURI_INVOKE("copy_problem_report_code", { code })),
 	openProblemReportIssue: () => typedError<null, IpcError>(__TAURI_INVOKE("open_problem_report_issue")),
-	saveProblemReport: (today: number) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { today })),
+	captureProblemReportScreenshot: (id: string) => typedError<string, IpcError>(__TAURI_INVOKE("capture_problem_report_screenshot", { id })),
+	discardProblemReportScreenshot: (id: string) => typedError<null, IpcError>(__TAURI_INVOKE("discard_problem_report_screenshot", { id })),
+	saveProblemReport: (today: number, screenshotId: string | null) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { today, screenshotId })),
 	showSavedProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("show_saved_problem_report")),
 	offerSavedCrashReport: () => typedError<{
 	details: string,

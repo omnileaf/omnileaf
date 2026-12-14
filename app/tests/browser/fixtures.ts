@@ -343,6 +343,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
     reports.map(({ code }) => ({ code, review: { kind: "received" } })),
   copyProblemReportCode: () => null,
   openProblemReportIssue: () => null,
+  captureProblemReportScreenshot: () => {
+    throw new CommandFailure({
+      code: "internal",
+      message: "no screenshot fixture was installed",
+    });
+  },
+  discardProblemReportScreenshot: () => null,
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",

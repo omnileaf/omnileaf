@@ -3589,6 +3589,13 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
+    captureProblemReportScreenshot: () => {
+      throw new CommandFailure({
+        code: "internal",
+        message: "report screenshots need the Android app",
+      });
+    },
+    discardProblemReportScreenshot: () => null,
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"

@@ -251,6 +251,8 @@ macro_rules! app_commands {
             problem_report_statuses,
             copy_problem_report_code,
             open_problem_report_issue,
+            capture_problem_report_screenshot,
+            discard_problem_report_screenshot,
             save_problem_report,
             show_saved_problem_report,
             offer_saved_crash_report,
@@ -1977,12 +1979,50 @@ async fn copy_problem_report_code(app: AppHandle, code: ReportCode) -> Result<()
 
 #[tauri::command]
 #[specta::specta]
+async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result<String, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        if !app.state::<Library>().screenshot_mode() {
+            return Err(problem_reporting::screenshot_unavailable());
+        }
+        let report = problem_reporting::shown_or_gathered(&app).await?;
+        crate::report_downloads::capture(&app, &id, &report.code().to_string())
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Err(problem_reporting::screenshot_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn discard_problem_report_screenshot(app: AppHandle, id: String) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::report_downloads::discard(&app, &id)
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn save_problem_report(
     app: AppHandle,
     today: LocalDay,
+    screenshot_id: Option<String>,
 ) -> Result<SavedProblemReport, IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
-    off_the_runtime(move || problem_reporting::save(&app, &report, today)).await
+    off_the_runtime(move || problem_reporting::save(&app, &report, today, screenshot_id.as_deref()))
+        .await
 }
 
 #[tauri::command]

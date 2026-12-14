@@ -102,7 +102,11 @@ pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
     today: LocalDay,
+    screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
+    if screenshot_id.is_some() {
+        return Err(screenshot_unavailable());
+    }
     let (folder, place) = report_folder(app).map_err(|error| IpcError::report_not_saved(&error))?;
     let path = report
         .save_in(&folder, today)
@@ -117,10 +121,17 @@ pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
     today: LocalDay,
+    screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
     const DOWNLOADS: &str = "Downloads";
-    let file = crate::report_downloads::save(app, &report.file_name_on(today), &report.to_string())
-        .map_err(|error| IpcError::report_not_saved(&error))?;
+    let file = crate::report_downloads::save(
+        app,
+        &report.file_name_on(today),
+        &report.to_string(),
+        &report.code().to_string(),
+        screenshot_id,
+    )
+    .map_err(|error| IpcError::report_not_saved(&error))?;
     Ok(SavedProblemReport {
         place: SavedPlace::Folder {
             folder: DOWNLOADS.to_owned(),
@@ -172,6 +183,10 @@ fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
         .join(REPORTS_FOLDER);
     std::fs::create_dir_all(&folder)?;
     Ok((folder, SavedPlace::AppFiles))
+}
+
+pub(crate) fn screenshot_unavailable() -> IpcError {
+    IpcError::internal(&std::io::Error::other("report screenshot is unavailable"))
 }
 
 fn random_code() -> Result<ReportCode, IpcError> {

@@ -31,6 +31,7 @@ export interface ShareFailure {
 interface ShareRequest {
   readonly today: LocalDay;
   readonly replyTo: string | null;
+  readonly screenshotId: string | null;
 }
 
 type Outcome =
@@ -65,8 +66,8 @@ const WAYS = {
     })),
   copy: async (backend) =>
     sharedAs(await backend.copyProblemReport(), () => ({ way: "copy" })),
-  save: async (backend, { today }) =>
-    sharedAs(await backend.saveProblemReport(today), (saved) => ({
+  save: async (backend, { today, screenshotId }) =>
+    sharedAs(await backend.saveProblemReport(today, screenshotId), (saved) => ({
       way: "save",
       saved,
     })),
@@ -83,6 +84,7 @@ export class ReportSharing {
     private readonly backend: ShareBackend,
     private readonly today: () => LocalDay,
     private readonly onShared: (shared: Shared) => void,
+    private readonly screenshotId: () => string | null = () => null,
   ) {}
 
   async share(way: ShareWay): Promise<void> {
@@ -90,6 +92,7 @@ export class ReportSharing {
     const outcome = await WAYS[way](this.backend, {
       today: this.today(),
       replyTo: replyAddress(this.replyTo),
+      screenshotId: this.screenshotId(),
     });
     if (outcome.status === "error") {
       this.failure = { way, code: outcome.error.code };
