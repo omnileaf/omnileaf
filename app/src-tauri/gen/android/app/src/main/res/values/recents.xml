@@ -1,0 +1,17 @@
+<resources>
+    <style name="Recents.Omnileaf.Light" parent="">
+        <item name="android:colorBackground">@color/page_background_light</item>
+    </style>
+
+    <style name="Recents.Omnileaf.Dark" parent="">
+        <item name="android:colorBackground">@color/page_background_dark</item>
+    </style>
+
+    <style name="Recents.Wallpaper.Light" parent="">
+        <item name="android:colorBackground">@android:color/system_neutral1_10</item>
+    </style>
+
+    <style name="Recents.Wallpaper.Dark" parent="">
+        <item name="android:colorBackground">@android:color/system_neutral1_900</item>
+    </style>
+</resources>

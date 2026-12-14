@@ -41,8 +41,24 @@ class ShellAppearance {
     var theme: String = "light"
     var usesWallpaper: Boolean = false
     var isReader: Boolean = false
+    var appliedWallpaper: AppliedWallpaper? = null
 
-    fun pageTheme(): StartingTheme = if (theme == "dark") StartingTheme.DARK else StartingTheme.LIGHT
+    internal fun theme(): SurfaceTheme = if (theme == "dark") SurfaceTheme.DARK else SurfaceTheme.LIGHT
+
+    internal fun colours(): ShellColours = if (usesWallpaper) ShellColours.WALLPAPER else ShellColours.OMNILEAF
+
+    internal fun page(): WindowPage = if (isReader) WindowPage.READER else WindowPage.SHELL
+
+    internal fun colour(): ShellColour {
+        if (colours() == ShellColours.OMNILEAF) return ShellColour.Omnileaf
+        val applied = appliedWallpaper ?: return ShellColour.DeviceWallpaper
+        return applied.rgb?.let { ShellColour.AppliedWallpaper(it) } ?: ShellColour.Omnileaf
+    }
+}
+
+@InvokeArg
+class AppliedWallpaper {
+    var rgb: Int? = null
 }
 
 @TauriPlugin
@@ -72,14 +88,16 @@ class SystemBarsPlugin(
         val background = invoke.parseArgs(WindowBackground::class.java)
         val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
         val appearance = background.shell
-        val usesWallpaper = appearance?.usesWallpaper ?: remembered.usesWallpaper()
-        val saved = remembered.keep(background.remembered, usesWallpaper)
+        val colours = appearance?.colours() ?: remembered.colours()
+        val saved = remembered.keep(background.remembered, colours)
         shownActivity.runOnUiThread {
             shownActivity.keepStartingTheme(background.remembered)
             val shown = background.shown.color()
-            val shell = appearance?.let { shownActivity.shellSurface(it.pageTheme(), usesWallpaper) } ?: shown
-            val page = if (appearance?.isReader == true) shown else shell
-            shownActivity.showPageBackground(page, shell)
+            val shownTheme =
+                if (shown == shownActivity.getColor(R.color.page_background_dark)) SurfaceTheme.DARK else SurfaceTheme.LIGHT
+            val shownSurface = PageSurface(shown, shownTheme.fixedRecents)
+            val surface = appearance?.page()?.choose(shownSurface) { shownActivity.shellSurface(appearance.theme(), appearance.colour()) }
+            shownActivity.showPageBackground(surface ?: shownSurface)
             if (saved) invoke.resolve() else invoke.reject("could not keep the starting appearance")
         }
     }

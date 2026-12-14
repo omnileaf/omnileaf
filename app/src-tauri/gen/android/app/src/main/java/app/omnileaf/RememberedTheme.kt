@@ -22,17 +22,18 @@ class RememberedTheme(
 
     fun theme(): StartingTheme = stored() ?: StartingTheme.DEVICE
 
-    fun usesWallpaper(): Boolean = preferences.getBoolean(WALLPAPER_KEY, false)
+    internal fun colours(): ShellColours =
+        if (preferences.getBoolean(WALLPAPER_KEY, false)) ShellColours.WALLPAPER else ShellColours.OMNILEAF
 
     // SharedPreferences.edit from KTX discards the result of the synchronous commit.
     @SuppressLint("UseKtx")
-    fun keep(
+    internal fun keep(
         theme: StartingTheme,
-        usesWallpaper: Boolean,
+        colours: ShellColours,
     ): Boolean =
         preferences
             .edit()
             .putString(THEME_KEY, theme.name)
-            .putBoolean(WALLPAPER_KEY, usesWallpaper)
+            .putBoolean(WALLPAPER_KEY, colours == ShellColours.WALLPAPER)
             .commit()
 }

@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.annotation.ColorInt
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 
@@ -42,12 +41,12 @@ class MainActivity : TauriActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val remembered = RememberedTheme(this)
         val startingTheme = remembered.theme()
-        val startingBackground = shellSurface(startingTheme, remembered.usesWallpaper())
+        val startingBackground = shellSurface(surfaceTheme(startingTheme), remembered.colours().unresolved())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
         showStartingBarIcons(startingTheme)
         showTheAppBehindTheNavigationButtons()
         turnScreen(resources.configuration)
-        showPageBackground(startingBackground, startingBackground)
+        showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
     }
@@ -99,14 +98,14 @@ class MainActivity : TauriActivity() {
         pageBackground?.let(webView::setBackgroundColor)
     }
 
-    fun showPageBackground(
-        @ColorInt page: Int,
-        @ColorInt shell: Int,
-    ) {
-        pageBackground = page
-        window.setBackgroundDrawable(page.toDrawable())
-        webView?.setBackgroundColor(page)
-        colourRecentsCard(shell)
+    internal fun showPageBackground(surface: PageSurface) {
+        pageBackground = surface.colour
+        window.setBackgroundDrawable(surface.colour.toDrawable())
+        webView?.setBackgroundColor(surface.colour)
+        colourRecentsCard(surface) { style ->
+            val recentsTheme = resources.newTheme().apply { setTo(theme) }
+            onApplyThemeResource(recentsTheme, style, false)
+        }
     }
 
     fun orient(orientation: ScreenOrientation) {
