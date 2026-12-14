@@ -6,9 +6,21 @@ import "../../../app.css";
 
 import MenuOverIslandHarness from "./MenuOverIslandHarness.svelte";
 
+const SLOW_FADE = '[role="menu"] { transition-duration: 5s !important; }';
+
 afterEach(() => {
   document.body.replaceChildren();
+  document.querySelector("style[data-slow-fade]")?.remove();
+  delete document.documentElement.dataset.systemMotion;
 });
+
+function slowTheMenusFade(): void {
+  document.documentElement.dataset.systemMotion = "kept";
+  const style = document.createElement("style");
+  style.dataset.slowFade = "";
+  style.textContent = SLOW_FADE;
+  document.head.append(style);
+}
 
 function behindTakesPresses(): boolean {
   const behind = page.getByRole("button", { name: "Behind" }).element();
@@ -41,5 +53,38 @@ test("keeps a press outside an open context menu off a control that takes pointe
   await page.getByText("Cover", { exact: true }).click({ button: "right" });
   await expect.element(page.getByRole("menu")).toBeVisible();
 
+  expect(behindTakesPresses()).toBe(false);
+});
+
+test("stands the shield down as soon as an item closes the menu, while it still fades", async () => {
+  slowTheMenusFade();
+  await render(MenuOverIslandHarness);
+  await page.getByRole("button", { name: "Tag actions" }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+
+  await page.getByRole("menuitem", { name: "Edit tags" }).click();
+
+  await expect
+    .element(page.getByRole("menu", { includeHidden: true }))
+    .toHaveAttribute("data-state", "closed");
+  expect(behindTakesPresses()).toBe(true);
+});
+
+test("keeps the shield through the fade once a press outside closed the menu, so the release lands on it", async () => {
+  slowTheMenusFade();
+  await render(MenuOverIslandHarness);
+  await page.getByRole("button", { name: "Tag actions" }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  const behind = page.getByRole("button", { name: "Behind" }).element();
+  const box = behind.getBoundingClientRect();
+
+  await userEvent.click(document.body, {
+    position: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+    force: true,
+  });
+
+  await expect
+    .element(page.getByRole("menu", { includeHidden: true }))
+    .toHaveAttribute("data-state", "closed");
   expect(behindTakesPresses()).toBe(false);
 });

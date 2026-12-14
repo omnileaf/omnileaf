@@ -2672,6 +2672,12 @@
   pointer-events: none !important;
 }
 
+[data-menu-shield]:not([data-pressed]):has(
+    + [data-bits-floating-content-wrapper] > [data-state="closed"]
+  ) {
+  display: none;
+}
+
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
 }

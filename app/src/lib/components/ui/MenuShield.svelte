@@ -3,11 +3,17 @@
   function onlyClosesTheMenu(event: MouseEvent): void {
     event.preventDefault();
   }
+
+  let isPressed = $state(false);
 </script>
 
 <div
   data-menu-shield
+  data-pressed={isPressed ? "" : undefined}
   aria-hidden="true"
   class="pointer-events-auto fixed inset-none z-menu touch-none"
+  onpointerdown={() => {
+    isPressed = true;
+  }}
   oncontextmenu={onlyClosesTheMenu}
 ></div>
