@@ -10,6 +10,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
+  import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
 
   const OPENER_GAP_PX = 8;
@@ -50,6 +51,9 @@
 </script>
 
 <DropdownMenuPrimitive.Portal {to}>
+  {#if ref !== null}
+    <MenuShield />
+  {/if}
   <DropdownMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
