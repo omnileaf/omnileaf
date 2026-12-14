@@ -647,6 +647,7 @@
   --text-native-cover-count: var(--native-text-cover-count);
   --leading-native-count-badge: var(--native-leading-count-badge);
   --tracking-native-count-badge: var(--native-tracking-count-badge);
+  --tracking-native-cover-count: var(--native-tracking-cover-count);
   --text-native-bar-subtitle: var(--native-text-bar-subtitle);
   --leading-native-bar-subtitle: var(--native-leading-bar-subtitle);
   --font-weight-native-bar-subtitle: var(--native-weight-bar-subtitle);
