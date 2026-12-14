@@ -1,8 +1,3 @@
-#![expect(
-    clippy::unwrap_used,
-    reason = "the benchmark uses generated files in scratch folders"
-)]
-
 mod support;
 
 use std::{
