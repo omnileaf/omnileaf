@@ -1082,6 +1082,7 @@ export const TOKEN_THEME = {
     "native-collection-count",
     "native-continue-title",
     "native-count-badge",
+    "native-cover-count",
     "native-empty",
     "native-end-book",
     "native-end-card-title",
