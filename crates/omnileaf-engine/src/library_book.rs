@@ -9,6 +9,8 @@ use crate::{
     ipc_brand::branded_string,
 };
 
+const NEW_BADGE_DURATION_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesBook {
@@ -26,7 +28,7 @@ pub struct SeriesBook {
     pub page_count: Option<u32>,
     pub is_bookmarked: bool,
     pub is_first_page_bookmarked: bool,
-    /// Whether the library found the book since its series was last looked at.
+    /// The New badge expires a fixed time after the library first found the book.
     pub is_new: bool,
     pub file: BookFileState,
     /// Absent, like the numbers, volume and section, for a book found before the library read numbers from names, until it is scanned again.
@@ -137,10 +139,11 @@ pub struct BookId(pub(crate) omnileaf_sync_proto::BookId);
 #[serde(into = "String", try_from = "String")]
 pub struct BookCursor(pub(crate) Cursor);
 
-impl From<BookSummary> for SeriesBook {
-    fn from(book: BookSummary) -> Self {
+impl SeriesBook {
+    pub(crate) fn at(book: BookSummary, now_ms: i64) -> Self {
         let numbering = book.numbering;
         let (kind, numbers) = kind_and_numbers(numbering);
+        let age_ms = now_ms.saturating_sub(book.added_at_ms);
         Self {
             id: BookId(book.id),
             position: book.position,
@@ -151,7 +154,7 @@ impl From<BookSummary> for SeriesBook {
             page_count: book.page_count,
             is_bookmarked: book.is_bookmarked,
             is_first_page_bookmarked: book.is_first_page_bookmarked,
-            is_new: false,
+            is_new: (0..NEW_BADGE_DURATION_MS).contains(&age_ms),
             file: BookFileState::of_connection(book.is_connected),
             kind,
             numbers,
@@ -187,10 +190,14 @@ impl From<catalog::BookReading> for BookReading {
     }
 }
 
-impl From<Page<BookSummary>> for SeriesBookPage {
-    fn from(page: Page<BookSummary>) -> Self {
+impl SeriesBookPage {
+    pub(crate) fn at(page: Page<BookSummary>, now_ms: i64) -> Self {
         Self {
-            books: page.items.into_iter().map(SeriesBook::from).collect(),
+            books: page
+                .items
+                .into_iter()
+                .map(|book| SeriesBook::at(book, now_ms))
+                .collect(),
             next: page.next.map(BookCursor),
         }
     }
@@ -259,6 +266,7 @@ mod tests {
     use super::*;
 
     const PAGE_COUNT: u32 = 176;
+    const NOW_MS: i64 = 1_790_000_000_000;
 
     fn sample_summary() -> BookSummary {
         BookSummary {
@@ -278,35 +286,40 @@ mod tests {
 
     #[test]
     fn crosses_with_the_page_count_the_library_keeps() {
-        let book = SeriesBook::from(sample_summary());
+        let book = SeriesBook::at(sample_summary(), NOW_MS);
 
         assert_eq!(book.page_count, Some(PAGE_COUNT));
     }
 
     #[test]
-    fn crosses_whether_a_book_is_bookmarked_and_leaves_its_newness_unknown_until_the_library_reads_it()
-     {
-        let book = SeriesBook::from(BookSummary {
-            is_bookmarked: true,
-            ..sample_summary()
-        });
+    fn crosses_whether_a_book_is_bookmarked() {
+        let book = SeriesBook::at(
+            BookSummary {
+                is_bookmarked: true,
+                ..sample_summary()
+            },
+            NOW_MS,
+        );
 
-        assert_eq!((book.is_bookmarked, book.is_new), (true, false));
+        assert!(book.is_bookmarked);
     }
 
     #[test]
     fn crosses_a_book_whose_every_file_is_in_a_missing_folder_as_not_connected() {
-        let book = SeriesBook::from(BookSummary {
-            is_connected: false,
-            ..sample_summary()
-        });
+        let book = SeriesBook::at(
+            BookSummary {
+                is_connected: false,
+                ..sample_summary()
+            },
+            NOW_MS,
+        );
 
         assert_eq!(book.file, BookFileState::NotConnected);
     }
 
     #[test]
     fn crosses_a_connected_book_s_file_as_present_while_the_library_keeps_none_missing() {
-        let book = SeriesBook::from(sample_summary());
+        let book = SeriesBook::at(sample_summary(), NOW_MS);
 
         assert_eq!(book.file, BookFileState::Present);
     }

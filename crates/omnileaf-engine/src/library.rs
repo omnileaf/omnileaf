@@ -62,9 +62,9 @@ use crate::{
     LibraryFolderGroup, LibraryListing, LibrarySearch, LibraryTab, LibraryView, LibraryWriter,
     LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary, ReadingWeek,
     RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress,
-    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesOverview,
-    SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare, UtcOffset, WriterCursor,
-    WriterPage,
+    SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
+    SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare,
+    UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
@@ -1068,14 +1068,14 @@ impl Library {
             .await?;
         let (overview, up_next, details, sources, placed, read, sections_read, related) =
             found.ok_or(LibraryError::SeriesNotFound { id })?;
-        Ok(
-            SeriesOverview::new(overview, up_next, self.seconds_per_page().await?)
-                .described_by(details, sources)
-                .numbered_by(&placed)
-                .with_volumes_read(read)
-                .with_sections_read(&sections_read)
-                .related_to(related, adult.setting()),
-        )
+        let seconds_per_page = self.seconds_per_page().await?;
+        let up_next = up_next.map(|book| SeriesBook::at(book, self.now_ms()));
+        Ok(SeriesOverview::new(overview, up_next, seconds_per_page)
+            .described_by(details, sources)
+            .numbered_by(&placed)
+            .with_volumes_read(read)
+            .with_sections_read(&sections_read)
+            .related_to(related, adult.setting()))
     }
 
     /// The chapters filed in one volume of a series, absent for a series or volume the library doesn't show.
@@ -1090,7 +1090,7 @@ impl Library {
             .database()
             .read(move |connection| series_volume(connection, series, volume.in_catalog()))
             .await?;
-        Ok(found.map(|found| SeriesVolume::new(volume, found)))
+        Ok(found.map(|found| SeriesVolume::new(volume, found, self.now_ms())))
     }
 
     pub async fn series_chapter_volumes(
@@ -1186,7 +1186,7 @@ impl Library {
             .database()
             .read(move |connection| series_books(connection, id.0, listing, &request))
             .await?;
-        Ok(SeriesBookPage::from(page))
+        Ok(SeriesBookPage::at(page, self.now_ms()))
     }
 
     /// Lists the reading sessions `of` asks for whose books are still in the library, the latest started first, each with the time read on its day.

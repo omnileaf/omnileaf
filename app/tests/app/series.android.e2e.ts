@@ -8,7 +8,7 @@ const FIRST_SERIES_COVER = xpath(
   "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
 );
 const SERIES_PAGE_HEADING = xpath("//main[.//a[@data-back-link]]//h1");
-const FIRST_BOOK = xpath("//ul[@aria-label='Volumes']/li[1]");
+const VOLUME_COVERS = "//ul[@aria-label='Volumes']/li";
 const SCROLL_TO_THE_BOOKS = `const books = document.querySelector("ul[aria-label='Volumes']");
 if (books === null) { return false; }
 books.scrollIntoView({ block: "start" });
@@ -22,7 +22,7 @@ describeOnEmulator("series", (appSession) => {
 
   useSampleLibraryFromFiles(appSession);
 
-  test("opens a series of a folder picked in Files on its own page, with its books in order", async () => {
+  test("shows the newly imported volumes in order after picking a folder in Files", async () => {
     const heading = await openFirstSeries();
 
     expect(heading).toBe("Sample Series 01");
@@ -30,7 +30,16 @@ describeOnEmulator("series", (appSession) => {
       SCROLL_TO_THE_BOOKS,
       "the volumes list scrolled into view",
     );
-    const first = await appSession().waitFor(FIRST_BOOK);
-    expect(await first.text()).toMatch(/^Volume 1/);
+    for (const position of [1, 2, 3]) {
+      const cover = `${VOLUME_COVERS}[${String(position)}]//a[@data-book-link]`;
+      const title = `Volume ${String(position)}`;
+      await appSession().waitFor(
+        xpath(`${cover}//span[normalize-space()='${title}']`),
+      );
+      const badge = await appSession().waitFor(
+        xpath(`${cover}//*[@data-slot='badge' and @aria-hidden='true']`),
+      );
+      expect(await badge.text()).toBe("New");
+    }
   });
 });

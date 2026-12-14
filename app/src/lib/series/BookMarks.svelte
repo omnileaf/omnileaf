@@ -1,13 +1,12 @@
 <script lang="ts">
   import { Bookmark } from "@lucide/svelte";
 
-  import { Badge } from "#lib/components/ui/badge/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import NewBookBadge from "./NewBookBadge.svelte";
+
   const ICON_SIZE = 14;
-  const PHONE_NEW =
-    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
 
   let {
     book,
@@ -31,5 +30,5 @@
   />
 {/if}
 {#if book.isNew}
-  <Badge look="secondary" class={PHONE_NEW}>{m.series_book_new()}</Badge>
+  <NewBookBadge />
 {/if}
