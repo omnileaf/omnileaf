@@ -16,10 +16,14 @@ export async function onEachPlatformOf(
   check: (page: Page, platform: Platform) => Promise<void>,
   contextOptions: BrowserContextOptions = {},
 ): Promise<void> {
-  for (const platform of platformsShownBy({ browserName, hasTouch })) {
-    if (!platforms.includes(platform)) {
-      continue;
-    }
+  const matching = platformsShownBy({ browserName, hasTouch }).filter(
+    (platform) => platforms.includes(platform),
+  );
+  test.skip(
+    matching.length === 0,
+    `requires a WebView for ${platforms.join(", ")}`,
+  );
+  for (const platform of matching) {
     await test.step(`on ${platform}`, async () => {
       const context = await browser.newContext(contextOptions);
       try {
