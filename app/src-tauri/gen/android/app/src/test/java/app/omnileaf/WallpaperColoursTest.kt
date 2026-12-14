@@ -20,15 +20,15 @@ class WallpaperColoursTest {
 
         assertEquals(
             shown(system.system_primary_light, system.system_primary_dark),
-            scheme.roles[SchemeRole.PRIMARY],
+            scheme?.roles?.get(SchemeRole.PRIMARY),
         )
         assertEquals(
             shown(system.system_surface_container_low_light, system.system_surface_container_low_dark),
-            scheme.roles[SchemeRole.SURFACE_CONTAINER_LOW],
+            scheme?.roles?.get(SchemeRole.SURFACE_CONTAINER_LOW),
         )
         assertEquals(
             shown(system.system_secondary_light, system.system_secondary_dark),
-            scheme.roles[SchemeRole.SECONDARY],
+            scheme?.roles?.get(SchemeRole.SECONDARY),
         )
     }
 
@@ -38,15 +38,15 @@ class WallpaperColoursTest {
 
         assertEquals(
             shown(system.system_accent1_600, system.system_accent1_200),
-            scheme.roles[SchemeRole.PRIMARY],
+            scheme?.roles?.get(SchemeRole.PRIMARY),
         )
         assertEquals(
             shown(system.system_neutral2_500, system.system_neutral2_400),
-            scheme.roles[SchemeRole.OUTLINE],
+            scheme?.roles?.get(SchemeRole.OUTLINE),
         )
         assertEquals(
             shown(system.system_accent2_600, system.system_accent2_200),
-            scheme.roles[SchemeRole.SECONDARY],
+            scheme?.roles?.get(SchemeRole.SECONDARY),
         )
     }
 
@@ -61,6 +61,6 @@ class WallpaperColoursTest {
     fun `keeps only the red, green and blue of each colour`() {
         val scheme = wallpaperScheme(paletteTones()) { 0x80123456.toInt() }
 
-        assertEquals(ThemedColour(0x123456, 0x123456), scheme.roles[SchemeRole.ON_SURFACE])
+        assertEquals(ThemedColour(0x123456, 0x123456), scheme?.roles?.get(SchemeRole.ON_SURFACE))
     }
 }

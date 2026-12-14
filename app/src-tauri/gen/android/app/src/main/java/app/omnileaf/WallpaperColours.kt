@@ -1,5 +1,7 @@
 package app.omnileaf
 
+import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import androidx.annotation.RequiresApi
 import android.R.color as system
@@ -37,7 +39,7 @@ internal data class WallpaperScheme(
 )
 
 internal fun interface ColourResources {
-    fun rgb(resource: Int): Int
+    fun rgb(resource: Int): Int?
 }
 
 private const val RGB = 0xFFFFFF
@@ -117,9 +119,22 @@ internal fun paletteTones(): SchemeResources =
 internal fun wallpaperScheme(
     resources: SchemeResources,
     colours: ColourResources,
-): WallpaperScheme =
-    WallpaperScheme(
+): WallpaperScheme? {
+    val roles =
         resources.mapValues { (_, colour) ->
-            ThemedColour(colours.rgb(colour.light) and RGB, colours.rgb(colour.dark) and RGB)
-        },
-    )
+            val light = colours.rgb(colour.light) ?: return null
+            val dark = colours.rgb(colour.dark) ?: return null
+            ThemedColour(light and RGB, dark and RGB)
+        }
+    return WallpaperScheme(roles)
+}
+
+internal fun Context.readWallpaperScheme(): WallpaperScheme? =
+    wallpaperScheme(wallpaperResources()) { resource ->
+        try {
+            getColor(resource)
+        } catch (_: Resources.NotFoundException) {
+            APP_LOG.warn(LogEvent.WALLPAPER_COLOURS_UNAVAILABLE, LogReason.RESOURCE_NOT_FOUND)
+            null
+        }
+    }
