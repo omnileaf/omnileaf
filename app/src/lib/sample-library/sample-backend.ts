@@ -2814,40 +2814,58 @@ export function sampleBackend(
       const page = pageOf(found, after);
       return { series: page.items.map(wireSeries), next: page.next };
     },
-    librarySpellingSuggestion: async (text, listedTitles) => {
+    librarySpellingSuggestion: async (search, listedTitles) => {
       await libraryReady();
-      const typed = text.trim().toLocaleLowerCase().split(/\s+/u).join(" ");
+      const typed = search.text
+        .trim()
+        .toLocaleLowerCase()
+        .split(/\s+/u)
+        .join(" ");
       if (isTooShortToSuggest(typed)) {
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
-      const phrases = phrasesOf(typed) ?? [];
+      const filtered = listed.filter((series) =>
+        passesTextSearch(series, search.filter),
+      );
+      const holdsChapter = (series: SampleSeries, words: string) =>
+        booksOf(series).some((book) =>
+          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        );
       if (
         listed.some(
           (series) =>
-            namesMatching(series, typed) ||
-            booksOf(series).some((book) => holdsPhrases(book.title, phrases)),
+            namesMatching(series, typed) || holdsChapter(series, typed),
         )
       ) {
         return null;
       }
-      return (
-        closestTitle(
-          typed,
-          listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
-        ) ??
-        (listedTitles === "series"
-          ? null
-          : closestTitle(
-              typed,
-              listed.flatMap((series) =>
-                booksOf(series).map((book) => ({
-                  title: book.title,
-                  chapterOf: screenshotMode ? null : titleOf(series),
-                })),
-              ),
-            ))
+      const seriesWords = closestTitle(
+        typed,
+        listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
       );
+      if (
+        seriesWords !== null &&
+        filtered.some((series) => namesMatching(series, seriesWords.text))
+      ) {
+        return seriesWords;
+      }
+      if (listedTitles === "series") {
+        return null;
+      }
+      const chapterWords = closestTitle(
+        typed,
+        listed.flatMap((series) =>
+          booksOf(series).map((book) => ({
+            title: book.title,
+            chapterOf: screenshotMode ? null : titleOf(series),
+          })),
+        ),
+      );
+      return chapterWords !== null &&
+        filtered.some((series) => holdsChapter(series, chapterWords.text))
+        ? chapterWords
+        : null;
     },
     librarySearchChapters: async (search, after) => {
       await libraryReady();

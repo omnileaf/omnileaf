@@ -148,7 +148,7 @@ async fn suggests_the_closest_words_of_a_title_for_a_search_with_a_few_slips() {
 
     let suggestion = library
         .spelling_suggestion(
-            "smaple sereis 02".to_owned(),
+            search("smaple sereis 02", every_series()),
             ListedTitles::SeriesAndChapters,
         )
         .await
@@ -170,7 +170,10 @@ async fn suggests_nothing_for_text_longer_than_a_search_holds() {
 
     assert_eq!(
         library
-            .spelling_suggestion(text, ListedTitles::SeriesAndChapters)
+            .spelling_suggestion(
+                search(&text, every_series()),
+                ListedTitles::SeriesAndChapters
+            )
             .await
             .unwrap(),
         None

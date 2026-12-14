@@ -74,8 +74,8 @@ const CHAPTERS_ALONE_BACKEND: FakeBackend = {
     const hits = search.text.includes(CHAPTER_WORD) ? CHAPTER_HITS : [];
     return { hits, next: null, count: hits.length };
   },
-  librarySpellingSuggestion: (text, listed) => {
-    suggestionsAsked.push([text, listed]);
+  librarySpellingSuggestion: (search, listed) => {
+    suggestionsAsked.push([search.text, listed]);
     return { text: "arrival chapter", chapterOf: FIRST?.title ?? "" };
   },
 };

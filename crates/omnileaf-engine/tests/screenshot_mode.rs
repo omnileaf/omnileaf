@@ -382,7 +382,13 @@ impl Scanned {
                 .map(|series| series.title)
                 .collect(),
             suggestion: library
-                .spelling_suggestion("Forbiden".to_owned(), ListedTitles::SeriesAndChapters)
+                .spelling_suggestion(
+                    LibrarySearch {
+                        text: "Forbiden".to_owned(),
+                        filter: LibraryListing::default().filter,
+                    },
+                    ListedTitles::SeriesAndChapters,
+                )
                 .await
                 .unwrap()
                 .map(|suggestion| suggestion.text),

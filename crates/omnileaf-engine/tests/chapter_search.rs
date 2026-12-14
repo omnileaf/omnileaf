@@ -141,6 +141,27 @@ impl Shelf {
             .unwrap();
     }
 
+    async fn read_every_numbered_chapter(&self) {
+        let mut books = Vec::new();
+        let mut after = None;
+        loop {
+            let page = self
+                .library
+                .search_chapters(search(NUMBERED, every_series()), after)
+                .await
+                .unwrap();
+            books.extend(page.hits.into_iter().map(|hit| hit.book));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        self.library
+            .mark_books(books, ReadMark::Read)
+            .await
+            .unwrap();
+    }
+
     async fn lost_the_lantern_books(&self) {
         for title in [
             "Chapter 01 Dawn",
@@ -502,7 +523,7 @@ async fn suggested_where(
 ) -> Option<SpellingSuggestion> {
     shelf
         .library
-        .spelling_suggestion(text.to_owned(), listed)
+        .spelling_suggestion(search(text, every_series()), listed)
         .await
         .unwrap()
 }
@@ -573,6 +594,41 @@ async fn still_suggests_the_nearest_chapter_title_for_a_slip() {
     let found = found_and_suggested(&shelf, "c036x", ListedTitles::SeriesAndChapters).await;
 
     assert_eq!(found, (0, 0, Some(suggestion("c036", Some(NUMBERED)))));
+}
+
+async fn suggested_through(shelf: &Shelf, text: &str, filter: LibraryFilter) -> Option<String> {
+    shelf
+        .library
+        .spelling_suggestion(search(text, filter), ListedTitles::SeriesAndChapters)
+        .await
+        .unwrap()
+        .map(|suggestion| suggestion.text)
+}
+
+#[tokio::test]
+async fn suggests_no_title_the_search_filter_leaves_out() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-filtered").await;
+    shelf.read_every_numbered_chapter().await;
+    let unread = LibraryFilter {
+        unread: Inclusion::Only,
+        ..every_series()
+    };
+    let mut seen = Vec::new();
+
+    for text in ["c036x", "sampel"] {
+        seen.push((
+            suggested_through(&shelf, text, every_series()).await,
+            suggested_through(&shelf, text, unread.clone()).await,
+        ));
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (Some("c036".to_owned()), None),
+            (Some("sample".to_owned()), None)
+        ]
+    );
 }
 
 #[tokio::test]

@@ -1299,7 +1299,7 @@ test.describe("with a likely spelling for a search that finds nothing", () => {
   test.use({
     backend: {
       ...SEARCHING_BACKEND,
-      librarySpellingSuggestion: (text) =>
+      librarySpellingSuggestion: ({ text }) =>
         text === "harbor gat"
           ? { text: "harbour gate", chapterOf: "Sample Series 04" }
           : text === "harbuor"

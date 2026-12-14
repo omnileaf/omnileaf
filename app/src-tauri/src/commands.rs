@@ -1578,10 +1578,10 @@ async fn set_library_adult_content(
 #[specta::specta]
 async fn library_spelling_suggestion(
     library: State<'_, Library>,
-    text: String,
+    search: LibrarySearch,
     listed: ListedTitles,
 ) -> Result<Option<SpellingSuggestion>, IpcError> {
-    Ok(library.spelling_suggestion(text, listed).await?)
+    Ok(library.spelling_suggestion(search, listed).await?)
 }
 
 #[tauri::command]

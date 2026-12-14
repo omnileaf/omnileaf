@@ -181,11 +181,11 @@ export const commands = {
 	setLibraryAdultContent: (content: AdultContent) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_adult_content", { content })),
 	libraryTabs: () => typedError<LibraryTab[], IpcError>(__TAURI_INVOKE("library_tabs")),
 	setLibraryTabs: (tabs: LibraryTab[]) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_tabs", { tabs })),
-	librarySpellingSuggestion: (text: string, listed: ListedTitles) => typedError<{
+	librarySpellingSuggestion: (search: LibrarySearch, listed: ListedTitles) => typedError<{
 	text: string,
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
-} | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { text, listed })),
+} | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { search, listed })),
 	missingLibraryFolders: () => typedError<MissingFolder[], IpcError>(__TAURI_INVOKE("missing_library_folders")),
 	seriesMissingFolder: (id: string & { readonly __brand: "SeriesId" }) => typedError<{
 	folder: LibraryFolder,

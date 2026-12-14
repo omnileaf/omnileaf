@@ -2255,7 +2255,10 @@ test("suggests the words of a chapter title close to a search, naming its series
   const { backend } = backendFor();
 
   expect(
-    await backend.librarySpellingSuggestion("harbor gat", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
   ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
@@ -2268,7 +2271,10 @@ test("suggests nothing for a chapter title typed exactly", async () => {
   const suggested = [];
   for (const text of ["volume 2", "arrival", "harbour gate"]) {
     suggested.push(
-      await backend.librarySpellingSuggestion(text, "seriesAndChapters"),
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text),
+        "seriesAndChapters",
+      ),
     );
   }
 
@@ -2280,7 +2286,25 @@ test("suggests no chapter title where the search lists series alone", async () =
 
   const suggested = [];
   for (const text of ["harbor gat", "volume 2"]) {
-    suggested.push(await backend.librarySpellingSuggestion(text, "series"));
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch(text), "series"),
+    );
+  }
+
+  expect(suggested).toEqual([null, null]);
+});
+
+test("suggests no title the search's filter leaves out", async () => {
+  const { backend } = backendFor();
+  const suggested = [];
+
+  for (const text of ["smaple", "harbor gat"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text, { tags: ["No such tag"] }),
+        "seriesAndChapters",
+      ),
+    );
   }
 
   expect(suggested).toEqual([null, null]);
@@ -2291,7 +2315,9 @@ test("suggests the words of a series title close to a search", async () => {
 
   const suggested = [];
   for (const listed of ["seriesAndChapters", "series"] as const) {
-    suggested.push(await backend.librarySpellingSuggestion("smaple", listed));
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch("smaple"), listed),
+    );
   }
 
   expect(suggested).toEqual([
@@ -2304,7 +2330,10 @@ test("suggests nothing for a search close to no title", async () => {
   const { backend } = backendFor();
 
   expect(
-    await backend.librarySpellingSuggestion("quixotic", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("quixotic"),
+      "seriesAndChapters",
+    ),
   ).toBeNull();
 });
 
@@ -3801,7 +3830,10 @@ test("suggests the words of a series title before those of a chapter title neare
   const { backend } = backendFor();
 
   expect(
-    await backend.librarySpellingSuggestion("lettr", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("lettr"),
+      "seriesAndChapters",
+    ),
   ).toEqual({
     text: "letters",
     chapterOf: null,
@@ -3813,7 +3845,10 @@ test("suggests the words of a chapter title without naming its series while scre
   await backend.setScreenshotMode(true);
 
   expect(
-    await backend.librarySpellingSuggestion("harbor gat", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
   ).toEqual({
     text: "harbour gate",
     chapterOf: null,
@@ -3824,7 +3859,10 @@ test("suggests no chapter title for a series whose books are none", async () => 
   const { backend } = backendFor("series=empty");
 
   expect(
-    await backend.librarySpellingSuggestion("harbor gat", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
   ).toBeNull();
 });
 
@@ -3851,7 +3889,10 @@ test("suggests no chapter title of an adult series the library hides", async () 
   });
 
   expect(
-    await backend.librarySpellingSuggestion("harbor gat", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
   ).toBeNull();
 });
 
@@ -3860,7 +3901,10 @@ test("suggests a chapter title of an adult series the library shows", async () =
   await markHarbourSeriesAdult(backend);
 
   expect(
-    await backend.librarySpellingSuggestion("harbor gat", "seriesAndChapters"),
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
   ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
@@ -3871,13 +3915,13 @@ test("suggests no chapter title of an adult series while screenshot mode is on, 
   const { backend } = backendFor();
   await backend.editSeriesDetails(sampleSeriesId(19), MARKED_ADULT);
   const shown = await backend.librarySpellingSuggestion(
-    "arrivl at",
+    chapterSearch("arrivl at"),
     "seriesAndChapters",
   );
   await backend.setScreenshotMode(true);
 
   const hidden = await backend.librarySpellingSuggestion(
-    "arrivl at",
+    chapterSearch("arrivl at"),
     "seriesAndChapters",
   );
 

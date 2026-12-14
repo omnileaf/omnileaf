@@ -235,8 +235,8 @@
       : null,
   );
   $effect(() => {
-    const text = query.search.text;
-    if (screenshotMode.isOn || !findsNothing || text === "") {
+    const search = query.search;
+    if (screenshotMode.isOn || !findsNothing || search.text === "") {
       return;
     }
     const key = searchKey;
@@ -244,7 +244,7 @@
       ? "seriesAndChapters"
       : "series";
     let isCurrent = true;
-    void commands.librarySpellingSuggestion(text, listed).then((likely) => {
+    void commands.librarySpellingSuggestion(search, listed).then((likely) => {
       if (isCurrent) {
         suggestion = {
           key,
