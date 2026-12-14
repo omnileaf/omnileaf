@@ -7,12 +7,16 @@ const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const TARGET = 48;
 
 test.use({
-  platform: "android",
   backend: {
     ...new SectionShelf(volumes(1, 2)).backend(),
     wallpaperColours: () => MUTED_WALLPAPER_BY_CONTRAST.standard,
   },
 });
+
+test.skip(
+  ({ platform }) => platform !== "android",
+  "Android phone wallpaper colours",
+);
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(
@@ -45,11 +49,11 @@ for (const colorScheme of ["light", "dark"] as const) {
       await settle(find);
       await expect(find).toHaveCSS(
         "background-color",
-        await tokenColour(page, "--native-color-button-secondary"),
+        await tokenColour(page, "--native-color-button-primary"),
       );
       await expect(find).toHaveCSS(
         "color",
-        await tokenColour(page, "--native-color-on-button-secondary"),
+        await tokenColour(page, "--native-color-on-button-primary"),
       );
       await expect(sort).toHaveCSS("background-color", TRANSPARENT);
       expect(await targetOf(find)).toMatchObject({

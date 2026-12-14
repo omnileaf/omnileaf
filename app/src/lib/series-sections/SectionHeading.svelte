@@ -55,7 +55,7 @@
     class={[
       ICON_BUTTON,
       "android:max-medium:aria-expanded:text-native-on-button-plain",
-      "android-wallpaper:max-medium:aria-expanded:bg-native-button-secondary android-wallpaper:max-medium:aria-expanded:text-native-on-button-secondary",
+      "android-wallpaper:max-medium:aria-expanded:bg-native-button-primary android-wallpaper:max-medium:aria-expanded:text-native-on-button-primary",
     ]}
     onclick={onFind}
   >
