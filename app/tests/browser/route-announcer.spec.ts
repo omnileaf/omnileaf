@@ -1,6 +1,6 @@
 import { boxOf, expect, test } from "./fixtures.ts";
 
-/** Tauri allows the shell's own style elements by hash but never a style attribute, so the app's webview refuses every style attribute. */
+/** The app's webview allows the shell's style elements by hash and no style attribute, yet the announcer's cloned style still applies and only its refusal is logged. */
 const APP_STYLE_ATTRIBUTE_POLICY = "style-src-attr 'none'";
 
 test.beforeEach(async ({ page }) => {
