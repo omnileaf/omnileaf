@@ -50,7 +50,7 @@ function volume(
   first: number,
   reading: SeriesBook["reading"],
   cover: CoverPath | null = null,
-): SectionTile {
+): Extract<SectionTile, { kind: "book" }> {
   return {
     kind: "book",
     book: {
@@ -515,9 +515,6 @@ function chapterVolume(
   counts: ChapterVolume | undefined,
 ): SectionTile {
   const chapter = volume(volumeNumber, { state: "notStarted" });
-  if (chapter.kind !== "book") {
-    throw new Error("the chapter is not a book");
-  }
   return {
     kind: "volume",
     volume: volumeNumber,
@@ -525,6 +522,118 @@ function chapterVolume(
     counts,
   };
 }
+
+const RECENT_VOLUME = volume(1, { state: "read" });
+const NEW_VOLUME: SectionTile = {
+  ...RECENT_VOLUME,
+  book: { ...RECENT_VOLUME.book, isNew: true, isBookmarked: true },
+};
+const RECENT_SPECIAL = volume(3, { state: "notStarted" });
+const NEW_SPECIAL: SectionTile = {
+  ...RECENT_SPECIAL,
+  book: {
+    ...RECENT_SPECIAL.book,
+    title: "A winter special",
+    kind: "special",
+    section: "specials",
+    numbers: null,
+    isNew: true,
+  },
+};
+
+test.each([1, 2])(
+  "shows New on individual Android phone covers at %sx text and names the covered books",
+  async (scale) => {
+    await page.viewport(
+      ANDROID_PHONE_WINDOW.width,
+      ANDROID_PHONE_WINDOW.height,
+    );
+    followCorePlatform("android");
+    zoomText(scale);
+    const chapter = volume(4, { state: "notStarted" }).book;
+    await render(SectionCoversHarness, {
+      tiles: [
+        NEW_VOLUME,
+        volume(2, { state: "notStarted" }),
+        NEW_SPECIAL,
+        {
+          kind: "volume",
+          volume: 4,
+          chapters: [{ ...chapter, kind: "chapter", volume: 4, isNew: true }],
+          counts: undefined,
+        },
+      ],
+      width: PHONE_BOOKS_COLUMN,
+    });
+
+    for (const name of ["Volume 1 New Read", "A winter special New Unread"]) {
+      const link = page.getByRole("link", { name, exact: true });
+      const badge = link.getByText("New", { exact: true });
+      await expect.element(badge).toBeVisible();
+      const chip = badge.element().getBoundingClientRect();
+      const tile = link.element().getBoundingClientRect();
+      expect(chip.left).toBeGreaterThanOrEqual(tile.left);
+      expect(chip.right).toBeLessThanOrEqual(tile.right);
+      expect(badge.element().scrollHeight).toBeLessThanOrEqual(
+        badge.element().clientHeight,
+      );
+    }
+    const read = page.getByRole("link", {
+      name: "Volume 1 New Read",
+      exact: true,
+    });
+    expect(read.element().querySelector("[data-read-mark]")).not.toBeNull();
+    await expect
+      .element(page.getByRole("link", { name: "Volume 2 Unread", exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("link", { name: "Volume 4", exact: true }))
+      .toBeVisible();
+  },
+);
+
+test("keeps New and Just read visible together on an Android phone cover", async () => {
+  await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);
+  followCorePlatform("android");
+  await render(SectionCoversHarness, {
+    tiles: [NEW_VOLUME],
+    width: PHONE_BOOKS_COLUMN,
+    justRead: RECENT_VOLUME.book.id,
+  });
+
+  const link = page.getByRole("link", {
+    name: "Volume 1 New Read just now · 190 pages",
+    exact: true,
+  });
+  await expect.element(link.getByText("New", { exact: true })).toBeVisible();
+  await expect
+    .element(link.getByText("Just read", { exact: true }))
+    .toBeVisible();
+});
+
+test.each([
+  ["ios", "phone", SCREENS.android],
+  ["android", "desktop", DESKTOP_SCREEN],
+  ["linux", "desktop", DESKTOP_SCREEN],
+] as const)(
+  "keeps the %s %s cover caption of a newly discovered book",
+  async (platform, _size, screen) => {
+    await page.viewport(screen.window.width, screen.window.height);
+    followCorePlatform(platform);
+    await render(SectionCoversHarness, {
+      tiles: [NEW_VOLUME, NEW_SPECIAL],
+      width: screen.booksColumn,
+    });
+
+    for (const name of ["Volume 1 Read", "A winter special Unread"]) {
+      const link = page.getByRole("link", { name, exact: true });
+      await expect.element(link).toBeVisible();
+      await expect
+        .element(link.getByText("New", { exact: true }))
+        .not.toBeInTheDocument();
+    }
+  },
+);
 
 async function drawPicking(tiles: readonly SectionTile[]): Promise<{
   readonly list: HTMLElement;
@@ -666,9 +775,7 @@ test("ends chosen Android volumes' frames on one line when only some have a coun
 
 function awayVolume(first: number): SectionTile {
   const tile = volume(first, { state: "read" });
-  return tile.kind === "book"
-    ? { ...tile, book: { ...tile.book, file: { kind: "notConnected" } } }
-    : tile;
+  return { ...tile, book: { ...tile.book, file: { kind: "notConnected" } } };
 }
 
 async function drawAwayTiles(

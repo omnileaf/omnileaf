@@ -11,6 +11,7 @@
   import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
+  import NewBookBadge from "#lib/series/NewBookBadge.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { standInBook } from "#lib/series/series-stand-ins.ts";
 
@@ -24,6 +25,7 @@
     look,
     selection,
     marksPicks,
+    showsNew,
     isJustRead = false,
     isStandIn = false,
     onNotConnected,
@@ -34,6 +36,7 @@
     look: SectionTileLook;
     selection: Selection<PickKey> | undefined;
     marksPicks: boolean;
+    showsNew: boolean;
     isJustRead?: boolean;
     isStandIn?: boolean;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
@@ -98,6 +101,9 @@
       >
         {name}
       </span>
+      {#if showsNew}
+        <NewBookBadge placement="cover" />
+      {/if}
       {#if showsFinish}
         <JustReadBadge />
         <span class="text-native-tile-meta/native-tile-meta wrap-anywhere">
