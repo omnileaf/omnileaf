@@ -24,8 +24,8 @@ use omnileaf_db::{
 };
 use omnileaf_engine::{
     AndroidTree, BookId, BookReading, DetailEdits, FolderId, FolderKind, LabelChanges, Library,
-    LibraryListing, OpenBookError, RescanOutcome, ResourceRouter, RootLocator, SeriesBookListing,
-    SeriesId, TreeUri,
+    LibraryListing, OpenBookError, RescanOutcome, Resource, ResourceRouter, RootLocator,
+    SeriesBookListing, SeriesId, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
 use support::{FixedClock, ScratchFolder};
@@ -1891,4 +1891,75 @@ async fn split_a_default_series_with_aliases(name: &str, leave_original: bool) {
     let shelf = shelf.reopen().await;
     shelf.rescan(shelf.linked).await;
     assert_eq!(shelf.kept().await, current);
+}
+
+fn write_book_at_old_stamp(old: &Path, replacement: &Path) {
+    let old = fs::metadata(old).unwrap();
+    for seed in 240..260 {
+        write_book(replacement, seed);
+        if fs::metadata(replacement).unwrap().len() <= old.len() {
+            break;
+        }
+    }
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(replacement)
+        .unwrap();
+    let exact_size = old.len();
+    assert!(file.metadata().unwrap().len() <= exact_size);
+    file.set_len(exact_size).unwrap();
+    file.set_modified(old.modified().unwrap()).unwrap();
+}
+
+async fn series_cover(shelf: &Shelf, series: SeriesId) -> String {
+    let page = shelf
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap();
+    let listed = page
+        .series
+        .into_iter()
+        .find(|listed| listed.id == series)
+        .unwrap();
+    format!("/{}", listed.cover.unwrap())
+}
+
+#[tokio::test]
+async fn a_cover_uses_its_verified_copy_when_the_first_file_is_unverified() {
+    let shelf = Shelf::new("replacement-cover-copy", Kind::Disk).await;
+    let series = shelf.series_id(SERIES_02).await;
+    let original = shelf.comics().join(SERIES_02).join("v01.cbz");
+    let copy = shelf
+        .documents
+        .path()
+        .join("Copies")
+        .join(SERIES_02)
+        .join("v01.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    fs::copy(&original, &copy).unwrap();
+    shelf.add("Copies").await;
+    let cover = series_cover(&shelf, series).await;
+    let first_cache = ScratchFolder::new("first-cover-copy");
+    let original_cover = ResourceRouter::open(first_cache.path())
+        .unwrap()
+        .respond(&shelf.library, &cover)
+        .await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(&replacement).unwrap();
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(replacement.clone()))
+        .await
+        .unwrap();
+    write_book_at_old_stamp(&original, &replacement.join(SERIES_02).join("v01.cbz"));
+
+    let cache = ScratchFolder::new("verified-cover-copy");
+    let verified = ResourceRouter::open(cache.path())
+        .unwrap()
+        .respond(&shelf.library, &cover)
+        .await;
+
+    assert!(matches!(original_cover, Resource::Immutable { .. }));
+    assert_eq!(verified, original_cover);
 }

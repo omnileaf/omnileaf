@@ -16,10 +16,10 @@ use omnileaf_db::{
         AndroidTree, AppleBookmark, BookFileId, BookFileToRemove, BookListing, BookToRead, Cover,
         LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
         RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator, SeriesFilter,
-        SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_to_read,
-        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
-        categoryless_series_page, choose_root_again, cover_file, emptied_series_place,
-        filter_choices as stored_filter_choices, folder_group_series_count,
+        SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_copy_after,
+        book_to_read, bookmarked_roots, category_series_count, category_series_page,
+        categoryless_series_count, categoryless_series_page, choose_root_again, cover_file,
+        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, library_root, library_roots, mark_root_available,
         mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
@@ -1779,7 +1779,46 @@ impl Library {
             .database()
             .read(move |connection| cover_file(connection, &cover))
             .await?;
-        Ok(file.and_then(|(locator, location)| self.file_in(&locator, &location)))
+        if let Some(file) = file.and_then(|(locator, location)| self.file_in(&locator, &location)) {
+            return Ok(Some(file));
+        }
+        self.available_cover_copy(cover).await
+    }
+
+    pub(crate) async fn available_cover_copy(
+        &self,
+        cover: Cover,
+    ) -> Result<Option<FileInStorage>, LibraryError> {
+        let mut after = BookFileId::UNSTORED;
+        loop {
+            let Some(copy) = self
+                .store
+                .database()
+                .read(move |connection| book_copy_after(connection, cover.book, after))
+                .await?
+            else {
+                return Ok(None);
+            };
+            after = copy.file;
+            if copy.file == cover.file && !copy.needs_verification {
+                continue;
+            }
+            let Some(file) = self.book_file(&copy) else {
+                continue;
+            };
+            let available = spawn_blocking(move || {
+                let available = if copy.needs_verification {
+                    file.holds(copy.id)
+                } else {
+                    file.storage.details(&file.path).is_ok()
+                };
+                available.then_some(file)
+            })
+            .await?;
+            if available.is_some() {
+                return Ok(available);
+            }
+        }
     }
 
     pub(crate) fn book_file(&self, book: &BookToRead) -> Option<FileInStorage> {
@@ -1803,11 +1842,36 @@ impl Library {
         &self,
         book: omnileaf_sync_proto::BookId,
     ) -> Result<Option<BookToRead>, LibraryError> {
-        Ok(self
+        let found = self
             .store
             .database()
             .read(move |connection| book_to_read(connection, book))
-            .await?)
+            .await?;
+        self.verify_book_copy(found).await
+    }
+
+    async fn verify_book_copy(
+        &self,
+        mut found: Option<BookToRead>,
+    ) -> Result<Option<BookToRead>, LibraryError> {
+        while let Some(copy) = found {
+            if !copy.needs_verification {
+                return Ok(Some(copy));
+            }
+            let book = copy.id;
+            if let Some(file) = self.book_file(&copy)
+                && spawn_blocking(move || file.holds(book)).await?
+            {
+                return Ok(Some(copy));
+            }
+            let after = copy.file;
+            found = self
+                .store
+                .database()
+                .read(move |connection| book_copy_after(connection, book, after))
+                .await?;
+        }
+        Ok(None)
     }
 
     pub async fn folder_shown(&self, id: FolderId) -> Result<FolderShown, LibraryError> {
@@ -1835,10 +1899,14 @@ impl Library {
             })
             .await?;
         Ok(match stored {
+            Some(SeriesPlace::Book(book)) => self
+                .verify_book_copy(Some(book))
+                .await?
+                .map(SeriesPlace::Book),
             Some(SeriesPlace::Emptied(emptied)) => Some(SeriesPlace::Emptied(
                 self.nearest_folder_left(emptied).await?,
             )),
-            other => other,
+            None => None,
         })
     }
 
@@ -1924,7 +1992,13 @@ impl Library {
             })
             .await?;
         let to_open = match to_open {
-            Some(to_open) => Some(to_open),
+            Some(to_open) => self
+                .verify_book_copy(Some(to_open.found))
+                .await?
+                .map(|found| BookToOpen {
+                    found,
+                    place: to_open.place,
+                }),
             None => self
                 .opened_file_to_read(book.0)
                 .await

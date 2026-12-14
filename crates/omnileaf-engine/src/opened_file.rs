@@ -165,6 +165,7 @@ impl Library {
             file: BookFileId::UNSTORED,
             rev: 0,
             file_stamp: None,
+            needs_verification: false,
             root: RootLocator::Path(opened.folder.unwrap_or_default()),
             location: opened.file_name,
             reading,

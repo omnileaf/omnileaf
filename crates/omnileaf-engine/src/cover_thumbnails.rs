@@ -95,7 +95,17 @@ impl CoverThumbnails {
             let file = library.cover_file(cover).await?;
             Ok(file.map(|file| (file, Pictured::Cover)))
         };
-        self.thumbnail_of(cache_key(cover)?, found).await
+        let key = cache_key(cover)?;
+        match self.thumbnail_of(key.clone(), found).await {
+            Err(ThumbnailError::Format(error)) => {
+                let Some(file) = library.available_cover_copy(cover).await? else {
+                    return Err(error.into());
+                };
+                self.thumbnail_of(key, async { Ok(Some((file, Pictured::Cover))) })
+                    .await
+            }
+            other => other,
+        }
     }
 
     /// The page's thumbnail as a JPEG, or nothing once its book's file has changed or gone since the page was listed.
