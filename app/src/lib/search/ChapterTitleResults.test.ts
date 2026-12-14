@@ -48,8 +48,9 @@ async function renderHits(
   followCorePlatform(platform);
   return render(ChapterTitleResults, {
     hits: handlers.hits ?? [THERE, AWAY],
-    count: (handlers.hits ?? [THERE, AWAY]).length,
+    count: { value: (handlers.hits ?? [THERE, AWAY]).length, isAtLeast: false },
     isComplete: true,
+    hasFailed: false,
     onShowAll: () => undefined,
     onNotConnected: handlers.onNotConnected ?? (() => undefined),
     onFind: handlers.onFind ?? (() => undefined),

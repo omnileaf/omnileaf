@@ -26,6 +26,7 @@ const MAC_WINDOW = { width: 1280, height: 800 };
 const MOST_TABS = 12;
 const FAILING_WORD = "broken";
 const LONG_RUN_WORD = "stage";
+const UNCOUNTED_WORD = "endless";
 const LONG_RUN = 36;
 const CHAPTERS_PER_PAGE = 20;
 const SEARCH_FAILED = "Couldn’t search your library. Try again.";
@@ -96,6 +97,13 @@ const CHAPTERS_ALONE_BACKEND: FakeBackend = {
     await chaptersHeld;
     if (search.text.includes(FAILING_WORD)) {
       throw searchFailed();
+    }
+    if (search.text.includes(UNCOUNTED_WORD)) {
+      return {
+        hits: LONG_RUN_FIRST_PAGE,
+        next: String(CHAPTERS_PER_PAGE),
+        count: null,
+      };
     }
     if (search.text.includes(LONG_RUN_WORD)) {
       if (after === null) {
@@ -260,6 +268,51 @@ function chapterTitlesAloneTests(): void {
     );
     await expect(nothingMatches(page)).toHaveCount(0);
     expect(suggestionsAsked).toEqual([]);
+  });
+
+  test("says at least as many chapter titles as are loaded when the library stopped counting", async ({
+    page,
+  }) => {
+    await searchFor(page, UNCOUNTED_WORD);
+
+    await expect(chapterHeading(page)).toHaveText(
+      `Chapter titles · ${String(CHAPTERS_PER_PAGE)}+`,
+    );
+    await expect(page.getByRole("status")).toHaveText(
+      `At least ${String(CHAPTERS_PER_PAGE)} chapter titles found`,
+    );
+  });
+
+  test("says the failure with the chapter titles beside series and offers Show all again, which then shows every title", async ({
+    page,
+  }) => {
+    failsLongRunRest = true;
+    await searchFor(page, `${SERIES_WORD} ${LONG_RUN_WORD}`);
+    const chapters = page.getByRole("region", { name: /^Chapter titles/ });
+    await expect(chapters).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^Series and books/ }),
+    ).toBeVisible();
+
+    await chapters.getByRole("button", { name: "Show all" }).click();
+
+    await expect(chapters.getByText(SEARCH_FAILED)).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(SEARCH_FAILED);
+    await expect(
+      chapters.getByRole("link", { name: /Stage chapter 20\b/ }),
+    ).toBeVisible();
+    await expect(chapterHeading(page)).toHaveText(
+      `Chapter titles · ${String(LONG_RUN)}`,
+    );
+
+    failsLongRunRest = false;
+    await chapters.getByRole("button", { name: "Show all" }).click();
+
+    await expect(
+      chapters.getByRole("link", { name: /Stage chapter 36\b/ }),
+    ).toBeVisible();
+    await expect(chapters.getByText(SEARCH_FAILED)).toHaveCount(0);
+    await expect(page.getByRole("status")).not.toHaveText(SEARCH_FAILED);
   });
 
   test("draws no Nothing matches while the chapter titles are still loading", async ({

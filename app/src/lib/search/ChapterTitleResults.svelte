@@ -13,6 +13,7 @@
   import RowActionButton from "#lib/library/RowActionButton.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
 
+  import type { ChapterCount } from "./chapter-count";
   import { matchedWords } from "./matched-words";
   import { ANDROID_SEARCH_LOOK, searchLook } from "./search-look";
 
@@ -24,6 +25,7 @@
     hits,
     count,
     isComplete,
+    hasFailed,
     onShowAll,
     onNotConnected,
     onFind,
@@ -33,8 +35,9 @@
     adultTreatment,
   }: {
     hits: readonly ChapterHit[];
-    count: number;
+    count: ChapterCount;
     isComplete: boolean;
+    hasFailed: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
     onFind: (hit: ChapterHit) => void;
@@ -58,7 +61,7 @@
   let isExpanded = $state(false);
   const shown = $derived(isExpanded ? hits : hits.slice(0, PREVIEW));
   const hasMore = $derived(
-    !isExpanded && (hits.length > PREVIEW || !isComplete),
+    hasFailed || (!isExpanded && (hits.length > PREVIEW || !isComplete)),
   );
 </script>
 
@@ -98,7 +101,11 @@
 <section aria-labelledby={headingId} class={look.section}>
   <div class="flex items-baseline justify-between">
     <h2 id={headingId} class={look.heading}>
-      {m.search_chapters_heading({ count: numbers.format(count) })}
+      {count.isAtLeast
+        ? m.search_chapters_heading_at_least({
+            count: numbers.format(count.value),
+          })
+        : m.search_chapters_heading({ count: numbers.format(count.value) })}
     </h2>
     {#if hasMore}
       <Button
@@ -114,6 +121,9 @@
       </Button>
     {/if}
   </div>
+  {#if hasFailed}
+    <p class="text-body text-muted">{m.search_failed()}</p>
+  {/if}
   <ul class={["flex flex-col", android.isOn && BLEED]}>
     {#each shown as hit (hit.book)}
       {@const away =

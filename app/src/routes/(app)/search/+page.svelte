@@ -80,6 +80,7 @@
   } from "#lib/search/search-query.svelte.ts";
   import { RecentSearches } from "#lib/search/recent-searches.svelte.ts";
   import ChapterTitleResults from "#lib/search/ChapterTitleResults.svelte";
+  import type { ChapterCount } from "#lib/search/chapter-count.ts";
   import { PagedList } from "#lib/paging/paged-list.svelte.ts";
   import SearchResults from "#lib/search/SearchResults.svelte";
   import SearchStart from "#lib/search/SearchStart.svelte";
@@ -99,8 +100,9 @@
 
   interface ShownChapters {
     readonly hits: readonly ChapterHit[];
-    readonly count: number;
+    readonly count: ChapterCount;
     readonly isComplete: boolean;
+    readonly hasFailed: boolean;
   }
 
   let { data }: PageProps = $props();
@@ -223,19 +225,29 @@
   }>();
   const shownChapters: ShownChapters = $derived.by(() => {
     const total = chapterTotal?.key === searchKey ? chapterTotal.count : null;
+    const countOf = (listed: number, isComplete: boolean): ChapterCount =>
+      total === null
+        ? { value: listed, isAtLeast: !isComplete }
+        : { value: total, isAtLeast: false };
     if (chapters.list.kind === "loaded") {
       return {
         hits: chapters.list.items,
-        count: total ?? chapters.list.items.length,
+        count: countOf(chapters.list.items.length, chapters.list.isComplete),
         isComplete: chapters.list.isComplete,
+        hasFailed: false,
       };
     }
+    const hasFailed = chapters.list.kind === "failed";
     const kept =
-      chapters.list.kind === "failed" &&
-      chaptersKeptOnFailure?.key === searchKey
+      hasFailed && chaptersKeptOnFailure?.key === searchKey
         ? chaptersKeptOnFailure.hits
         : [];
-    return { hits: kept, count: total ?? kept.length, isComplete: true };
+    return {
+      hits: kept,
+      count: countOf(kept.length, false),
+      isComplete: false,
+      hasFailed,
+    };
   });
   const chapterAnswer = $derived.by((): ChapterAnswer => {
     if (!listsChapterTitles) {
@@ -306,11 +318,17 @@
     if (results.list.kind === "failed") {
       return m.search_failed();
     }
-    if (chaptersFailAlone) {
+    if (
+      chaptersFailAlone ||
+      (isAnswered && chapterAnswer === "failed" && !findsNoSeries)
+    ) {
       return m.search_failed();
     }
     if (findsChaptersAlone) {
-      return m.search_chapters_found({ count: shownChapters.count });
+      const { value, isAtLeast } = shownChapters.count;
+      return isAtLeast
+        ? m.search_chapters_found_at_least({ count: value })
+        : m.search_chapters_found({ count: value });
     }
     if (findsNothing) {
       return nothingFoundTitle(query.search.text);
@@ -473,7 +491,14 @@
     if (chapters.list.kind === "loaded") {
       chaptersKeptOnFailure = { key: searchKey, hits: chapters.list.items };
       void chapters.loadAll();
+    } else if (chapters.list.kind === "failed") {
+      void readAllChaptersAgain();
     }
+  }
+
+  async function readAllChaptersAgain(): Promise<void> {
+    await chapters.start();
+    await chapters.loadAll();
   }
 
   async function lookForChapters(key: string): Promise<void> {
@@ -565,11 +590,12 @@
   />
 {/snippet}
 
-{#snippet chapterTitles({ hits, count, isComplete }: ShownChapters)}
+{#snippet chapterTitles({ hits, count, isComplete, hasFailed }: ShownChapters)}
   <ChapterTitleResults
     hits={screenshotMode.isOn ? hits.map(standInChapterHit) : hits}
     {count}
     {isComplete}
+    {hasFailed}
     onShowAll={() => {
       showAllChapters();
     }}
@@ -717,11 +743,10 @@
     {#if results.list.kind === "failed"}
       <p class="text-body text-muted">{m.search_failed()}</p>
     {:else if findsChaptersAlone || chaptersFailAlone}
-      {#if chaptersFailAlone}
-        <p class="text-body text-muted">{m.search_failed()}</p>
-      {/if}
       {#if shownChapters.hits.length > 0}
         {@render chapterTitles(shownChapters)}
+      {:else}
+        <p class="text-body text-muted">{m.search_failed()}</p>
       {/if}
     {:else if results.list.kind === "loaded" && results.list.items.length === 0}
       {#if findsNothing}
@@ -759,6 +784,8 @@
       />
       {#if listsChapterTitles && shownChapters.hits.length > 0}
         {@render chapterTitles(shownChapters)}
+      {:else if isAnswered && chapterAnswer === "failed"}
+        <p class="text-body text-muted">{m.search_failed()}</p>
       {/if}
     {/if}
   {/if}

@@ -1728,6 +1728,20 @@
       }
     }
   ],
+  "search_chapters_heading_at_least": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Chapter titles · {formattedCount}+",
+        "countPlural=other": "Chapter titles · {formattedCount}+"
+      }
+    }
+  ],
   "search_show_all": "Show all",
   "search_series_heading": "Series and books · {count}",
   "search_scope": "Search in",
@@ -1760,6 +1774,20 @@
       "match": {
         "countPlural=one": "{formattedCount} chapter title found",
         "countPlural=other": "{formattedCount} chapter titles found"
+      }
+    }
+  ],
+  "search_chapters_found_at_least": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "At least {formattedCount} chapter title found",
+        "countPlural=other": "At least {formattedCount} chapter titles found"
       }
     }
   ],
