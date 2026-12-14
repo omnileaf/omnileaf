@@ -731,6 +731,7 @@ export const TOKEN_THEME = {
     "reader-bar-inline",
     "reader-bar-inline-wide",
     "reader-bar-top",
+    "reader-bar-top-wide",
     "reader-book-step",
     "reader-control",
     "reader-control-wide",
