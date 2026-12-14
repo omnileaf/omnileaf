@@ -1138,6 +1138,125 @@ test("shows a page that never decodes as one that couldn't be shown, covering it
   expect(bare).toEqual([]);
 });
 
+function pageFailingFirst(failures: number): (index: number) => boolean {
+  let asks = 0;
+  return (index) => {
+    if (index + 1 !== 15) {
+      return false;
+    }
+    asks += 1;
+    return asks <= failures;
+  };
+}
+
+async function watchFocusOnTheBody(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.omnileafFocusOnBodyFrames = 0;
+    const watch = (): void => {
+      if (document.activeElement === document.body) {
+        window.omnileafFocusOnBodyFrames =
+          (window.omnileafFocusOnBodyFrames ?? 0) + 1;
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+}
+
+async function pressOnFailedPage(page: Page, name: string): Promise<Locator> {
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+  const button = page
+    .getByRole("main")
+    .locator("section")
+    .getByRole("button", { name });
+  await button.focus();
+  await watchFocusOnTheBody(page);
+  await page.keyboard.press("Enter");
+  return button;
+}
+
+async function tryAgainFromTheKeyboard(page: Page): Promise<Locator> {
+  return pressOnFailedPage(page, "Try again");
+}
+
+function framesWithFocusOnTheBody(page: Page): Promise<number> {
+  return page.evaluate(() => window.omnileafFocusOnBodyFrames ?? 0);
+}
+
+test(
+  "keeps focus on Try again from the keyboard while it asks again, and says so",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageArrives: neverFrom(15), pageFails: pageFailingFirst(2) },
+    );
+
+    const tryAgain = await tryAgainFromTheKeyboard(page);
+
+    await expect(
+      page.getByRole("status").filter({ hasText: "Loading page 15" }),
+    ).toBeVisible();
+    await expect(tryAgain).toBeFocused();
+    await expect(tryAgain).toHaveAttribute("aria-disabled", "true");
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "keeps focus on Try again from the keyboard when the page fails again",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageFails: pageFailingFirst(Number.POSITIVE_INFINITY) },
+    );
+
+    const tryAgain = await tryAgainFromTheKeyboard(page);
+    await framesPassed(page);
+
+    await expect(page.getByText("This page couldn’t be shown.")).toBeVisible();
+    await expect(tryAgain).toBeFocused();
+    await expect(tryAgain).not.toHaveAttribute("aria-disabled");
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "moves focus to the reader's heading from the keyboard once the page asked for again arrives",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(page, {}, { pageFails: pageFailingFirst(2) });
+
+    await tryAgainFromTheKeyboard(page);
+    await expectDecoded(page, 15);
+
+    await expect(page.locator("main h1")).toBeFocused();
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
+test(
+  "moves focus to the reader's heading from the keyboard once Next page turns on",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBookWith(
+      page,
+      {},
+      { pageFails: pageFailingFirst(Number.POSITIVE_INFINITY) },
+    );
+
+    await pressOnFailedPage(page, "Next page");
+    await expectOnPage(page, 16);
+
+    await expect(page.locator("main h1")).toBeFocused();
+    expect(await framesWithFocusOnTheBody(page)).toBe(0);
+  },
+);
+
 test.describe("two pages at a time", () => {
   test("says which page of the pair couldn't be shown and asks for that page again", async ({
     page,
@@ -2320,6 +2439,7 @@ const THEMES_ON = { black: "dark", grey: "dark", white: "light" } as const;
 
 declare global {
   interface Window {
+    omnileafFocusOnBodyFrames?: number;
     omnileafGroundBatches?: string[][];
   }
 }
@@ -2390,6 +2510,34 @@ function hasPageCell(page: Page, number: number): Promise<boolean> {
         getComputedStyle(box).backgroundColor,
       ),
   );
+}
+
+const LIGHT_CELL_LUMINANCE = 0.8;
+
+function cellLuminance(page: Page, number: number): Promise<number> {
+  return pageBox(page, number).evaluate((box) => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) {
+      throw new Error("the page has no 2D canvas");
+    }
+    context.fillStyle = getComputedStyle(box).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const [red = 0, green = 0, blue = 0] = context.getImageData(
+      0,
+      0,
+      1,
+      1,
+    ).data;
+    const linear = (channel: number): number => {
+      const share = channel / 255;
+      return share <= 0.04045
+        ? share / 12.92
+        : ((share + 0.055) / 1.055) ** 2.4;
+    };
+    return (
+      0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    );
+  });
 }
 
 function pagesWithoutCell(page: Page): Promise<string[]> {
@@ -2499,6 +2647,39 @@ test.describe(
         }
       });
     }
+
+    test("draws a held page's cell light on the white background, in the light surface's ink", async ({
+      page,
+    }) => {
+      await openBookWith(
+        page,
+        { background: "white" },
+        { pageArrives: neverFrom(15) },
+      );
+      await pauseTheClock(page);
+      await turnOntoSaidSlowPage(page, "ArrowRight");
+      expect(await hasPageCell(page, 15)).toBe(true);
+      const words = loadingSaid(page);
+
+      const drawn = {
+        cellLuminance: await cellLuminance(page, 15),
+        theme: await words.evaluate(
+          (element) =>
+            element.closest("[data-theme]")?.getAttribute("data-theme") ?? null,
+        ),
+        words: await contrastUnder(words),
+        indicator: await contrastUnder(loadingIndicator(page)),
+      };
+      test.info().annotations.push({
+        type: "contrast",
+        description: `words ${drawn.words.toFixed(2)}, indicator ${drawn.indicator.toFixed(2)}`,
+      });
+
+      expect(drawn.cellLuminance).toBeGreaterThan(LIGHT_CELL_LUMINANCE);
+      expect(drawn.theme).toBe("light");
+      expect(drawn.words).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(drawn.indicator).toBeGreaterThanOrEqual(INDICATOR_CONTRAST);
+    });
 
     test("draws a slow page's loading indicator 48px square with its words 16px under it", async ({
       page,

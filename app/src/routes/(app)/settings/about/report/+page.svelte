@@ -45,6 +45,7 @@
         tone: "warning",
         icon: CircleAlert,
         title: m.report_folder_unavailable(),
+        mayLapse: true,
       });
     }
   }
@@ -56,6 +57,7 @@
         tone: "warning",
         icon: CircleAlert,
         title: m.report_code_copy_failed(),
+        mayLapse: true,
       });
     }
   }

@@ -1646,6 +1646,7 @@
   --color-reader: var(--reader-ground);
   --color-reader-wide: var(--reader-ground);
   --color-reader-page: var(--reader-page);
+  --color-reader-page-light: var(--reader-page-light);
   --color-reader-black: var(--reader-black);
   --color-reader-grey: var(--reader-grey);
   --color-reader-white: var(--reader-white);

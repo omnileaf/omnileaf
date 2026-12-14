@@ -27,7 +27,7 @@ const TODAYS_LOOK: PageProblemLook = {
   media: "",
   iconSize: 20,
   title: "text-group-title font-semibold expanded:text-body",
-  tryAgain: `${TODAYS_BUTTON} border border-border bg-card hover:bg-hover active:bg-pressed`,
+  tryAgain: `${TODAYS_BUTTON} border border-border bg-card not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-pressed aria-disabled:text-native-on-button-disabled`,
   nextPage: `${TODAYS_BUTTON} bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-pressed`,
   buttonIconSize: 16,
   hasKitIcons: false,
@@ -43,7 +43,7 @@ const ANDROID_PHONE_LOOK: PageProblemLook = {
     "mbs-none text-native-empty/native-empty font-normal tracking-native-empty text-foreground",
   tryAgain: cn(
     variantClasses("outline", "regular", false, "android"),
-    "text-muted",
+    "text-muted aria-disabled:text-native-on-control-disabled aria-disabled:inset-ring-native-control-disabled",
   ),
   nextPage: variantClasses("primary", "regular", false, "android"),
   buttonIconSize: KIT_BUTTON_ICON_SIZE,

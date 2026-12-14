@@ -25,6 +25,7 @@
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
   import {
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -186,7 +187,7 @@
   }
 
   function failToOpen(error: unknown): void {
-    noticeFailureOf(notices, error, m.edit_details_open_failed());
+    noticeFailureOf(notices, error, m.edit_details_open_failed(), MAY_LAPSE);
     void backToSeries();
   }
 

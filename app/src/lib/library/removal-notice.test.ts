@@ -70,3 +70,16 @@ test("names the files left on disk by their stand-ins while names are hidden", (
   expect(body).toMatch(/^Still on disk: File \d+\.cbz, File \d+\.cbz$/);
   expect(body).not.toContain("Sample Book");
 });
+
+test("keeps the files-left-on-disk warning until it's closed", () => {
+  const notices = new Notices();
+  const show = vi.spyOn(notices, "show");
+
+  noteRemoval(
+    notices,
+    { removedSeries: 0, removedBooks: 0, files: [stuckFile("a.cbz")] },
+    false,
+  );
+
+  expect(show.mock.calls[0]?.[0].mayLapse).toBeUndefined();
+});
