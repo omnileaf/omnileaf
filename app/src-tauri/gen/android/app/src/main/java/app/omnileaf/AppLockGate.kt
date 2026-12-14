@@ -9,14 +9,18 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 
+internal class AppLockCoverCallbacks(
+    val onStatusBarChanged: (Boolean?) -> Unit,
+    val onCovered: (Boolean) -> Unit,
+)
+
 internal class AppLockGate(
     private val activity: FragmentActivity,
+    private val coverCallbacks: AppLockCoverCallbacks,
     private val state: LockState = AppLocks.state,
-    onStatusBarChanged: (Boolean?) -> Unit,
-    private val onCovered: (Boolean) -> Unit,
 ) : DefaultLifecycleObserver {
     private val choices = AppLockChoices(activity.applicationContext)
-    private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = onStatusBarChanged)
+    private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = coverCallbacks.onStatusBarChanged)
     private val prompt = LockPrompt()
     private var keepsBackOut: OnBackPressedCallback? = null
     private var recentsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -80,7 +84,7 @@ internal class AppLockGate(
                     activity.moveTaskToBack(true)
                 }
             }.also { activity.onBackPressedDispatcher.addCallback(activity, it) }
-        onCovered(true)
+        coverCallbacks.onCovered(true)
     }
 
     private fun hideCover() {
@@ -88,7 +92,7 @@ internal class AppLockGate(
         cover.hide()
         keepsBackOut?.remove()
         keepsBackOut = null
-        onCovered(false)
+        coverCallbacks.onCovered(false)
     }
 
     private fun ask() {

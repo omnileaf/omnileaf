@@ -23,6 +23,31 @@ pub(crate) enum ThemePreference {
     Dark,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SystemBarsAppearance {
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android uses the reader's window theme")
+    )]
+    pub(crate) theme: Theme,
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", windows, test)),
+        expect(
+            dead_code,
+            reason = "only Android, iOS, and Windows restyle native surfaces"
+        )
+    )]
+    pub(crate) preference: ThemePreference,
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(
+            dead_code,
+            reason = "only Android overrides its status icons for the reader"
+        )
+    )]
+    pub(crate) status_theme: Option<Theme>,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -209,15 +234,13 @@ fn window_theme(preference: ThemePreference) -> Option<tauri::Theme> {
 )]
 pub(crate) async fn match_theme(
     app: &tauri::AppHandle,
-    _theme: Theme,
-    preference: ThemePreference,
-    _status_theme: Option<Theme>,
+    appearance: SystemBarsAppearance,
 ) -> Result<(), crate::ipc_error::IpcError> {
     use tauri::Manager;
 
     for window in app.webview_windows().values() {
         window
-            .set_theme(window_theme(preference))
+            .set_theme(window_theme(appearance.preference))
             .map_err(|error| crate::ipc_error::IpcError::internal(&error))?;
     }
     Ok(())
@@ -230,9 +253,7 @@ pub(crate) async fn match_theme(
 )]
 pub(crate) async fn match_theme(
     _app: &tauri::AppHandle,
-    _theme: Theme,
-    _preference: ThemePreference,
-    _status_theme: Option<Theme>,
+    _appearance: SystemBarsAppearance,
 ) -> Result<(), crate::ipc_error::IpcError> {
     Ok(())
 }
@@ -244,7 +265,9 @@ mod android {
         plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
     };
 
-    use super::{BarIcons, RememberedTheme, Theme, ThemePreference, WindowBackground};
+    use super::{
+        BarIcons, RememberedTheme, SystemBarsAppearance, ThemePreference, WindowBackground,
+    };
     use crate::ipc_error::IpcError;
 
     const PLUGIN_NAME: &str = "system-bars";
@@ -289,21 +312,22 @@ mod android {
 
     pub(crate) async fn match_theme(
         app: &AppHandle,
-        theme: Theme,
-        preference: ThemePreference,
-        status_theme: Option<Theme>,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), IpcError> {
-        restyle(app, theme, preference, status_theme)
+        restyle(app, appearance)
             .await
             .map_err(|error| IpcError::internal(&error))
     }
 
     async fn restyle(
         app: &AppHandle,
-        theme: Theme,
-        preference: ThemePreference,
-        status_theme: Option<Theme>,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), SystemBarsError> {
+        let SystemBarsAppearance {
+            theme,
+            preference,
+            status_theme,
+        } = appearance;
         let bars = app
             .try_state::<SystemBars>()
             .ok_or(SystemBarsError::NotRegistered)?;
@@ -325,7 +349,7 @@ mod ios {
     use omnileaf_system_bars::SystemBars;
     use tauri::{AppHandle, Manager, Wry, plugin::mobile::PluginInvokeError};
 
-    use super::{Theme, ThemePreference, interface_style};
+    use super::{SystemBarsAppearance, ThemePreference, interface_style};
     use crate::ipc_error::IpcError;
 
     #[derive(Debug, thiserror::Error)]
@@ -338,11 +362,9 @@ mod ios {
 
     pub(crate) async fn match_theme(
         app: &AppHandle,
-        _theme: Theme,
-        preference: ThemePreference,
-        _status_theme: Option<Theme>,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), IpcError> {
-        restyle(app, preference)
+        restyle(app, appearance.preference)
             .await
             .map_err(|error| IpcError::internal(&error))
     }
@@ -361,8 +383,8 @@ mod tests {
     use omnileaf_system_bars::InterfaceStyle;
 
     use super::{
-        BarIcons, PageBackground, RememberedTheme, StartingTheme, Theme, ThemePreference,
-        WindowBackground, interface_style, window_theme,
+        BarIcons, PageBackground, RememberedTheme, StartingTheme, SystemBarsAppearance, Theme,
+        ThemePreference, WindowBackground, interface_style, window_theme,
     };
 
     const THEME_CSS: &str = include_str!("../../src/theme.css");
@@ -458,8 +480,16 @@ mod tests {
 
     #[test]
     fn light_reader_controls_change_only_the_status_icons() {
-        let icons = BarIcons::for_theme(Theme::Dark, Some(Theme::Light));
+        let appearance = SystemBarsAppearance {
+            theme: Theme::Dark,
+            preference: ThemePreference::Light,
+            status_theme: Some(Theme::Light),
+        };
+        let icons = BarIcons::for_theme(appearance.theme, appearance.status_theme);
+        let background = WindowBackground::for_appearance(appearance.preference, appearance.theme);
 
+        assert_eq!(background.shown, PageBackground::DARK);
+        assert_eq!(background.remembered, StartingTheme::Light);
         assert_eq!(
             serde_json::to_value(icons).unwrap(),
             serde_json::json!({ "areDark": false, "statusAreDark": true })

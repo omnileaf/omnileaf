@@ -26,10 +26,15 @@ class MainActivity : TauriActivity() {
             draw = { insetsController.isAppearanceLightStatusBars = it },
         )
     private val appLock by lazy {
-        AppLockGate(this, onStatusBarChanged = statusBarAppearance::showCover) { isCovered ->
-            backNavigation?.followCover(isCovered)
-            if (isCovered) webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
-        }
+        val coverCallbacks =
+            AppLockCoverCallbacks(
+                onStatusBarChanged = statusBarAppearance::showCover,
+                onCovered = { isCovered ->
+                    backNavigation?.followCover(isCovered)
+                    if (isCovered) webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
+                },
+            )
+        AppLockGate(this, coverCallbacks)
     }
 
     internal var backNavigation: BackNavigation? = null
