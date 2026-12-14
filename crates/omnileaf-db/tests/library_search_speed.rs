@@ -15,8 +15,8 @@ use omnileaf_db::{
     adult_content::AdultHiding,
     catalog::{
         Cursor, Inclusion, PageRequest, PageSize, SearchText, SeriesFilter, SeriesSearch,
-        closest_chapter_title, closest_title_words, search_chapters, search_chapters_count,
-        search_count, search_page,
+        SpellingAsked, closest_chapter_title, closest_title_words, findable_spelling,
+        search_chapters, search_chapters_count, search_count, search_page,
     },
 };
 use omnileaf_sync_proto::norm;
@@ -41,6 +41,8 @@ const EVERY_HUNDREDTH_FINISHED: u32 = 100;
 const PAGE_SIZE: u16 = 50;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(10);
+const WHOLE_SPELLING_BUDGET: Duration = Duration::from_millis(20);
+const NO_SERIES_TAG: &str = "No Series Tag";
 
 const GENRES: u32 = 50;
 const EVERY_TWENTIETH_CREDITED: u32 = 20;
@@ -301,6 +303,7 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
         )
         .await,
     );
+    over_budget.extend(time_whole_spellings(&database).await);
     over_budget.extend(time_spellings_among_hidden_series().await);
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
 
@@ -393,6 +396,66 @@ async fn time_spellings(
         }
     }
     over_budget
+}
+
+/// Filters a suggestion is checked through: none, a hundredth of the library, and one no series passes, so every candidate is read and searched for.
+fn whole_spelling_filters() -> [SeriesFilter; 3] {
+    [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_finished(Inclusion::Only),
+        SeriesFilter::NONE.with_tags(vec![NO_SERIES_TAG.to_owned()]),
+    ]
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_whole_spellings(database: &Database) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "a whole spelling suggestion over 100,000 books",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(WHOLE_SPELLING_BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for filter in whole_spelling_filters() {
+        for spelling in &SPELLINGS {
+            let text = spelling.text;
+            let outcome = trial
+                .run(
+                    async |_| (),
+                    async |()| {
+                        suggest_whole(database, text, filter.clone()).await;
+                    },
+                )
+                .await;
+            let case = format!("whole spelling {text:?} through {filter:?}");
+            eprintln!("{case}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{case}: {outcome}"));
+            }
+        }
+    }
+    over_budget
+}
+
+async fn suggest_whole(database: &Database, text: &'static str, filter: SeriesFilter) -> bool {
+    database
+        .read(move |connection| {
+            let asked = SpellingAsked {
+                text,
+                filter: &filter,
+                every_series: &SeriesFilter::NONE,
+                lists_chapters: true,
+                hiding: AdultHiding::default(),
+            };
+            Ok(findable_spelling(connection, &asked)?.is_some())
+        })
+        .await
+        .unwrap()
 }
 
 async fn assert_spellings(database: &Database, spellings: &[Spelling], hiding: AdultHiding) {

@@ -428,6 +428,13 @@ const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
 
+function holdsPhrases(title: string, phrases: readonly string[]): boolean {
+  const folded = title.toLocaleLowerCase();
+  return (
+    phrases.length > 0 && phrases.every((phrase) => folded.includes(phrase))
+  );
+}
+
 function shelfFor(
   scenario: SampleScenario,
   content: SampleContent,
@@ -2807,28 +2814,58 @@ export function sampleBackend(
       const page = pageOf(found, after);
       return { series: page.items.map(wireSeries), next: page.next };
     },
-    librarySpellingSuggestion: async (text) => {
+    librarySpellingSuggestion: async (search, listedTitles) => {
       await libraryReady();
-      const typed = text.trim().toLocaleLowerCase().split(/\s+/u).join(" ");
+      const typed = search.text
+        .trim()
+        .toLocaleLowerCase()
+        .split(/\s+/u)
+        .join(" ");
       if (isTooShortToSuggest(typed)) {
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
-      return (
-        closestTitle(
-          typed,
-          listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
-        ) ??
-        closestTitle(
-          typed,
-          listed.flatMap((series) =>
-            booksOf(series).map((book) => ({
-              title: book.title,
-              chapterOf: screenshotMode ? null : titleOf(series),
-            })),
-          ),
-        )
+      const filtered = listed.filter((series) =>
+        passesTextSearch(series, search.filter),
       );
+      const holdsChapter = (series: SampleSeries, words: string) =>
+        booksOf(series).some((book) =>
+          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        );
+      if (
+        listed.some(
+          (series) =>
+            namesMatching(series, typed) || holdsChapter(series, typed),
+        )
+      ) {
+        return null;
+      }
+      const seriesWords = closestTitle(
+        typed,
+        listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
+      );
+      if (
+        seriesWords !== null &&
+        filtered.some((series) => namesMatching(series, seriesWords.text))
+      ) {
+        return seriesWords;
+      }
+      if (listedTitles === "series") {
+        return null;
+      }
+      const chapterWords = closestTitle(
+        typed,
+        listed.flatMap((series) =>
+          booksOf(series).map((book) => ({
+            title: book.title,
+            chapterOf: screenshotMode ? null : titleOf(series),
+          })),
+        ),
+      );
+      return chapterWords !== null &&
+        filtered.some((series) => holdsChapter(series, chapterWords.text))
+        ? chapterWords
+        : null;
     },
     librarySearchChapters: async (search, after) => {
       await libraryReady();
@@ -2840,9 +2877,7 @@ export function sampleBackend(
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
           booksOf(series).flatMap((book, index) =>
-            phrases.every((phrase) =>
-              book.title.toLocaleLowerCase().includes(phrase),
-            )
+            holdsPhrases(book.title, phrases)
               ? [chapterHit(series, book, index)]
               : [],
           ),

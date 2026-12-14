@@ -79,7 +79,9 @@ use crate::{
     library_removal::{
         Expanded, RemovalRoot, RemovedBooks, expand, preview as removal_preview, removal_of,
     },
-    library_search::{SpellingSuggestion, StoredSearch, spelling_suggestion},
+    library_search::{
+        ListedTitles, SearchedAt, SpellingSuggestion, StoredSearch, spelling_suggestion,
+    },
     library_tabs::arranged,
     macos_share::share_address_in_mount_table,
     missing_folder::MissingRoot,
@@ -981,14 +983,27 @@ impl Library {
 
     pub async fn spelling_suggestion(
         &self,
-        text: String,
+        search: LibrarySearch,
+        listed: ListedTitles,
     ) -> Result<Option<SpellingSuggestion>, LibraryError> {
         let adult_seen = self.adult_seen();
+        let pace_seen = self.pace_seen();
+        let now_ms = self.now_ms();
         Ok(self
             .store
             .database()
             .read(move |connection| {
-                spelling_suggestion(connection, &text, adult_seen.view(connection)?)
+                let seconds_per_page = pace_seen.needed_by(connection, &search.filter.smart)?;
+                spelling_suggestion(
+                    connection,
+                    &search,
+                    listed,
+                    adult_seen.view(connection)?,
+                    SearchedAt {
+                        now_ms,
+                        seconds_per_page,
+                    },
+                )
             })
             .await?)
     }

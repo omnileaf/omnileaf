@@ -13,10 +13,10 @@ use omnileaf_engine::{
     HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges,
     LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices,
     LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome,
-    LibraryView, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath, ProbedFormat,
-    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
-    ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
+    LibraryView, ListedTitles, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath,
+    ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary,
+    ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
+    ReportCode, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
     SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
     SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
     StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor,
@@ -1578,9 +1578,10 @@ async fn set_library_adult_content(
 #[specta::specta]
 async fn library_spelling_suggestion(
     library: State<'_, Library>,
-    text: String,
+    search: LibrarySearch,
+    listed: ListedTitles,
 ) -> Result<Option<SpellingSuggestion>, IpcError> {
-    Ok(library.spelling_suggestion(text).await?)
+    Ok(library.spelling_suggestion(search, listed).await?)
 }
 
 #[tauri::command]

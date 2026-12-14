@@ -18,8 +18,9 @@ use std::sync::{
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf, Inclusion,
-    LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy, ProbedFormat,
-    ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing, SortDirection, UtcOffset,
+    LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy, ListedTitles,
+    ProbedFormat, ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing, SortDirection,
+    UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -381,7 +382,13 @@ impl Scanned {
                 .map(|series| series.title)
                 .collect(),
             suggestion: library
-                .spelling_suggestion("Forbiden".to_owned())
+                .spelling_suggestion(
+                    LibrarySearch {
+                        text: "Forbiden".to_owned(),
+                        filter: LibraryListing::default().filter,
+                    },
+                    ListedTitles::SeriesAndChapters,
+                )
                 .await
                 .unwrap()
                 .map(|suggestion| suggestion.text),

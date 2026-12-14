@@ -2,7 +2,7 @@ use omnileaf_db::{
     Connection,
     catalog::{
         ChapterSuggestion, Page, PageRequest, SearchText, SeriesFilter, SeriesListing, SeriesOrder,
-        SeriesSearch, SeriesSort, SeriesSummary, closest_chapter_title, closest_title_words,
+        SeriesSearch, SeriesSort, SeriesSummary, Spelling, SpellingAsked, findable_spelling,
         search_chapters, search_chapters_count, search_count, search_page, series_count,
         series_page,
     },
@@ -10,7 +10,9 @@ use omnileaf_db::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{AdultContent, ChapterHitPage, LibraryFilter, adult_content::AdultView};
+use crate::{
+    AdultContent, ChapterHitPage, LibraryFilter, LibraryListing, adult_content::AdultView,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -49,19 +51,46 @@ impl SpellingSuggestion {
     }
 }
 
+/// The titles a search lists on a platform: every platform lists series, and some list chapter titles under them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ListedTitles {
+    Series,
+    SeriesAndChapters,
+}
+
+/// When a search runs, for the filters that read the clock or the reading speed.
+#[derive(Clone, Copy)]
+pub(crate) struct SearchedAt {
+    pub(crate) now_ms: i64,
+    pub(crate) seconds_per_page: Option<u32>,
+}
+
 pub(crate) fn spelling_suggestion(
     connection: &Connection,
-    text: &str,
+    search: &LibrarySearch,
+    listed: ListedTitles,
     adult: AdultView,
+    at: SearchedAt,
 ) -> Result<Option<SpellingSuggestion>, omnileaf_db::Error> {
-    if text.chars().count() > usize::from(LibrarySearch::MAX_CHARS) {
+    if search.text.chars().count() > usize::from(LibrarySearch::MAX_CHARS) {
         return Ok(None);
     }
-    if let Some(series_words) = closest_title_words(connection, text, adult.hiding())? {
-        return Ok(Some(SpellingSuggestion::of_series(series_words)));
-    }
-    Ok(closest_chapter_title(connection, text, adult.hiding())?
-        .map(|chapter| SpellingSuggestion::of_chapter(chapter, adult)))
+    let filter = search.filter.at(at.now_ms, adult, at.seconds_per_page);
+    let every_series = LibraryListing::default().filter.at(at.now_ms, adult, None);
+    let asked = SpellingAsked {
+        text: &search.text,
+        filter: &filter,
+        every_series: &every_series,
+        lists_chapters: listed == ListedTitles::SeriesAndChapters,
+        hiding: adult.hiding(),
+    };
+    Ok(
+        findable_spelling(connection, &asked)?.map(|spelling| match spelling {
+            Spelling::Series(words) => SpellingSuggestion::of_series(words),
+            Spelling::Chapter(chapter) => SpellingSuggestion::of_chapter(chapter, adult),
+        }),
+    )
 }
 
 pub(crate) enum StoredSearch {
