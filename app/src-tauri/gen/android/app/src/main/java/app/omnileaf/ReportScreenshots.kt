@@ -19,6 +19,9 @@ internal class ReportScreenshots : DefaultLifecycleObserver {
     }
 
     @Synchronized
+    fun isWaitingFor(frame: ReportFrame): Boolean = pending == frame
+
+    @Synchronized
     fun keep(
         frame: ReportFrame,
         png: ByteArray,

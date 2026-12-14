@@ -3,7 +3,6 @@ package app.omnileaf
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.util.Base64
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -38,18 +37,29 @@ class ReportDownloadsPlugin(
     @Command
     fun saveToDownloads(invoke: Invoke) {
         val args = invoke.parseArgs(SaveDownloadArgs::class.java)
-        try {
-            val screenshot =
-                args.screenshotId?.let { id ->
-                    val frame = ReportFrame(id, args.report ?: throw IOException("no report for this screenshot"))
-                    val activity = PluginManager.activity as? MainActivity
-                    activity?.reportScreenshots?.read(frame) ?: throw IOException("the report screenshot is no longer available")
-                }
-            val kept = saveToDownloads(writer, args.name, args.text, screenshot)
-            invoke.resolve(JSObject().put("name", kept))
-        } catch (failure: IOException) {
-            invoke.reject(failure.message ?: "save to Downloads")
+        if (!runReportWork { saveReport(invoke, args) }) {
+            invoke.reject("another report is being prepared")
         }
+    }
+
+    private fun saveReport(
+        invoke: Invoke,
+        args: SaveDownloadArgs,
+    ) {
+        val result =
+            runCatching {
+                val screenshot =
+                    args.screenshotId?.let { id ->
+                        val frame = ReportFrame(id, args.report ?: throw IOException("no report for this screenshot"))
+                        val activity = PluginManager.activity as? MainActivity
+                        activity?.reportScreenshots?.read(frame) ?: throw IOException("the report screenshot is no longer available")
+                    }
+                saveToDownloads(writer, args.name, args.text, screenshot)
+            }
+        result.fold(
+            onSuccess = { invoke.resolve(JSObject().put("name", it)) },
+            onFailure = { invoke.reject(it.message ?: "save to Downloads") },
+        )
     }
 
     @Command
@@ -62,12 +72,12 @@ class ReportDownloadsPlugin(
         activity.runOnUiThread {
             val screenshots = activity.reportScreenshots
             screenshots.begin(frame)
-            activity.captureReportFrame(frame.id) { png ->
-                if (png == null || !screenshots.keep(frame, png)) {
+            activity.captureReportFrame(frame) { encoded ->
+                if (encoded == null || !screenshots.keep(frame, encoded.png)) {
                     screenshots.discard(frame.id)
                     invoke.reject("the masked report could not be captured")
                 } else {
-                    invoke.resolve(JSObject().put("png", Base64.encodeToString(png, Base64.NO_WRAP)))
+                    invoke.resolve(JSObject().put("png", encoded.preview))
                 }
             }
         }

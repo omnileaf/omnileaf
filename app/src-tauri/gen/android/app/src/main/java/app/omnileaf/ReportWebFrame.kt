@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.webkit.WebView
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
@@ -17,17 +18,23 @@ private const val MAX_PNG_BYTES = 1_048_576
 private const val FRAME_EDGE_LIMIT = 64
 private const val RGB_HEX_DIGITS = 6
 private const val PNG_QUALITY = 100
+private const val ANTIALIASED_EDGE = 1
+
+internal data class EncodedReportFrame(
+    val png: ByteArray,
+    val preview: String,
+)
 
 /** Chromium's visual-state callback means the next WebView draw includes the DOM committed before the request. */
 internal fun MainActivity.captureReportFrame(
-    id: String,
-    complete: (ByteArray?) -> Unit,
+    frame: ReportFrame,
+    complete: (EncodedReportFrame?) -> Unit,
 ) {
     val view = reportWebView ?: return complete(null)
     val handler = Handler(Looper.getMainLooper())
     var finished = false
 
-    fun finish(png: ByteArray?) {
+    fun finish(png: EncodedReportFrame?) {
         if (finished) return
         finished = true
         complete(png)
@@ -35,22 +42,50 @@ internal fun MainActivity.captureReportFrame(
 
     val timeout = Runnable { finish(null) }
     handler.postDelayed(timeout, DRAW_TIMEOUT_MS)
+
+    fun stillWaiting(): Boolean = !finished && reportWebView === view && reportScreenshots.isWaitingFor(frame)
+
+    fun draw() {
+        if (!stillWaiting()) return finish(null)
+        val bitmap = runCatching { view.maskedReportBitmap(frame.id) }.getOrNull() ?: return finish(null)
+        val scheduled =
+            encodeReportFrame(bitmap) { encoded ->
+                handler.post {
+                    handler.removeCallbacks(timeout)
+                    finish(encoded.takeIf { stillWaiting() })
+                }
+            }
+        if (!scheduled) finish(null)
+    }
+
     view.postVisualStateCallback(
         0,
         object : WebView.VisualStateCallback() {
             override fun onComplete(requestId: Long) {
-                handler.post {
-                    handler.removeCallbacks(timeout)
-                    if (!finished) {
-                        finish(if (reportWebView === view) view.maskedReportPng(id) else null)
-                    }
-                }
+                handler.post { draw() }
             }
         },
     )
 }
 
-private fun WebView.maskedReportPng(id: String): ByteArray? {
+private fun encodeReportFrame(
+    bitmap: Bitmap,
+    complete: (EncodedReportFrame?) -> Unit,
+): Boolean {
+    val scheduled =
+        runReportWork {
+            val result =
+                runCatching {
+                    bitmap.reportPng()?.let { png -> EncodedReportFrame(png, Base64.encodeToString(png, Base64.NO_WRAP)) }
+                }
+            bitmap.recycle()
+            complete(result.getOrNull())
+        }
+    if (!scheduled) bitmap.recycle()
+    return scheduled
+}
+
+private fun WebView.maskedReportBitmap(id: String): Bitmap? {
     if (width <= 0 || height <= 0) return null
     val scale = minOf(1f, MAX_EDGE.toFloat() / maxOf(width, height))
     val bitmap = createBitmap((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
@@ -61,18 +96,24 @@ private fun WebView.maskedReportPng(id: String): ByteArray? {
 
         val top = bitmap.reportFrameEdge("#${id.take(RGB_HEX_DIGITS)}".toColorInt(), fromTop = true)
         val bottom = bitmap.reportFrameEdge("#${id.takeLast(RGB_HEX_DIGITS)}".toColorInt(), fromTop = false)
-        return if (top > 0 && bottom > 0 && top + bottom < bitmap.height) {
-            val cropped = Bitmap.createBitmap(bitmap, 0, top, bitmap.width, bitmap.height - top - bottom)
-            try {
-                cropped.reportPng()
-            } finally {
-                cropped.recycle()
-            }
-        } else {
-            null
-        }
+        return cropReportFrame(bitmap, top, bottom)
     } finally {
         bitmap.recycle()
+    }
+}
+
+/** Fractional WebView scaling blends the first non-matching row at each edge with the marker band. */
+private fun cropReportFrame(
+    bitmap: Bitmap,
+    top: Int,
+    bottom: Int,
+): Bitmap? {
+    val from = top + ANTIALIASED_EDGE
+    val height = bitmap.height - from - bottom - ANTIALIASED_EDGE
+    return if (top > 0 && bottom > 0 && height > 0) {
+        Bitmap.createBitmap(bitmap, 0, from, bitmap.width, height)
+    } else {
+        null
     }
 }
 
