@@ -282,7 +282,6 @@ impl<'t> SeriesAdder<'t> {
         let mut statement = self.transaction.prepare_cached(FOLDER_ALIASES_IN_ROOT)?;
         let mut aliases = statement.query((id.as_bytes(), found.root.0))?;
         let mut presence = FolderAliases::Absent;
-        // Missing folders can still have rows until the rescan forgets their old files.
         while let Some(alias) = aliases.next()? {
             let listed = match found.observed {
                 Some(observed) => observed.contains(&native_path::stored_native_path(alias, 0)?),
