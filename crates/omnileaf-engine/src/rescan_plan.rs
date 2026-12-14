@@ -37,7 +37,6 @@ pub(crate) struct Plan {
     unread: UnreadBooks,
     gone: Vec<PathBuf>,
     gone_books: BTreeMap<BookId, u32>,
-    replaced: Vec<BookId>,
 }
 
 pub(crate) struct ReadBook {
@@ -45,15 +44,10 @@ pub(crate) struct ReadBook {
     pub(crate) known: Known,
 }
 
-pub(crate) struct Forgetting {
-    pub(crate) gone: Vec<PathBuf>,
-    pub(crate) replaced: Vec<BookId>,
-}
-
 pub(crate) struct Finished {
     pub(crate) changes: FileChanges,
     pub(crate) skipped_types: Vec<SkippedType>,
-    pub(crate) forgetting: Forgetting,
+    pub(crate) gone: Vec<PathBuf>,
 }
 
 impl Plan {
@@ -75,7 +69,6 @@ impl Plan {
             unread: UnreadBooks::default(),
             gone: Vec::new(),
             gone_books: BTreeMap::new(),
-            replaced: Vec::new(),
         };
         for found in layout.books {
             to_read.extend(plan.compare(target, found, &mut stored));
@@ -116,7 +109,6 @@ impl Plan {
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     self.changes.updated = self.changes.updated.saturating_add(1);
                     if previous.book != id {
-                        self.replaced.push(previous.book);
                         recording.replaced.push((previous.book, id));
                     }
                     recording.scanned.push(book);
@@ -142,10 +134,7 @@ impl Plan {
                 ..self.changes
             },
             skipped_types: self.unread.skipped.into(),
-            forgetting: Forgetting {
-                gone: self.gone,
-                replaced: self.replaced,
-            },
+            gone: self.gone,
         }
     }
 

@@ -1424,7 +1424,16 @@ fn assert_is_unlabelled(series: &KeptSeries) {
 
 #[tokio::test]
 async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
-    let mut shelf = Shelf::new("series-rename-replacement-progress", Kind::AndroidTree).await;
+    retry_replacement_after_failed_rename("series-rename-replacement-progress", false).await;
+}
+
+#[tokio::test]
+async fn a_replaced_book_with_another_copy_survives_failed_rename_and_retry() {
+    retry_replacement_after_failed_rename("series-rename-replacement-with-copy", true).await;
+}
+
+async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
+    let mut shelf = Shelf::new(name, Kind::AndroidTree).await;
     let series = shelf.series_id(SERIES_01).await;
     let old = shelf.first_book(series).await;
     let before = shelf.kept().await;
@@ -1438,6 +1447,10 @@ async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_a
     assert!(matches!(saved, BookReading::Started { page: Some(_) }));
     let comics = shelf.comics();
     let replaced = comics.join(SERIES_01).join("v01.cbz");
+    if another_copy {
+        fs::copy(&replaced, comics.join(SERIES_01).join("Extra.cbz")).unwrap();
+        shelf.rescan(shelf.linked).await;
+    }
     let destination = comics.join(SERIES_02_RENAMED);
     write_book(&replaced, 80);
     shelf.change_every_book(FOLDER);
@@ -1454,7 +1467,11 @@ async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_a
             paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
             finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
         }
-        assert!(shelf.library.book_file_name(old).await.unwrap().is_none());
+        let old_file = shelf.library.book_file_name(old).await.unwrap();
+        assert_eq!(
+            old_file.as_ref().map(|file| file.name.as_str()),
+            another_copy.then_some("Extra.cbz")
+        );
         let books = shelf
             .library
             .series_books(series, SeriesBookListing::default(), None)
@@ -1473,14 +1490,21 @@ async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_a
     let shelf = shelf.reopen().await;
     shelf.rescan(shelf.linked).await;
 
-    let current = shelf.kept().await;
-    let updated = current
-        .series
-        .iter()
-        .flat_map(|series| &series.books)
-        .find(|book| book.id == replacement)
-        .unwrap();
+    let books = shelf
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap()
+        .books;
+    let updated = books.iter().find(|book| book.id == replacement).unwrap();
     assert_eq!(updated.reading, saved);
+    assert_eq!(
+        books
+            .iter()
+            .find(|book| book.id == old)
+            .map(|book| book.reading),
+        another_copy.then_some(saved),
+    );
 }
 
 #[tokio::test]
@@ -1546,4 +1570,81 @@ async fn a_split_cannot_inherit_a_recreated_folders_labels_through_a_normalized_
     }
     assert_eq!(recipients.len(), 2);
     assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
+}
+
+#[tokio::test]
+async fn a_split_cannot_inherit_labels_when_all_original_normalized_aliases_are_gone() {
+    split_a_default_series_with_aliases("series-default-alias-split", false).await;
+}
+
+#[tokio::test]
+async fn a_new_normalized_alias_joins_when_an_original_alias_is_still_present() {
+    split_a_default_series_with_aliases("series-default-alias-visible", true).await;
+}
+
+async fn split_a_default_series_with_aliases(name: &str, leave_original: bool) {
+    let shelf = Shelf::new(name, Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    let first = comics.join(SERIES_02);
+    let second = comics.join("Ｓample Series 02");
+    let alias = comics.join("Ｓａｍｐｌｅ Series 02");
+    let unrelated = comics.join("Split Sample Series");
+    write_book(&second.join("v02.cbz"), 20);
+    if leave_original {
+        write_book(&first.join("v03.cbz"), 21);
+    }
+    shelf.rescan(shelf.linked).await;
+    let before = shelf.kept().await;
+    let original_books = &before
+        .series
+        .iter()
+        .find(|series| series.id == original)
+        .unwrap()
+        .books;
+    assert_eq!(original_books.len(), if leave_original { 3 } else { 2 });
+    let first_book = original_books.first().unwrap().id;
+    let second_book = original_books.get(1).unwrap().id;
+
+    for (from, into, file) in [
+        (&first, &alias, "v01.cbz"),
+        (&second, &unrelated, "v02.cbz"),
+    ] {
+        fs::create_dir(into).unwrap();
+        fs::rename(from.join(file), into.join(file)).unwrap();
+    }
+    if !leave_original {
+        fs::remove_dir(&first).unwrap();
+    }
+    fs::remove_dir(&second).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let recipient = |id| {
+        current
+            .series
+            .iter()
+            .find(|series| series.books.iter().any(|book| book.id == id))
+            .unwrap()
+    };
+    let moved_to_alias = recipient(first_book);
+    let moved_elsewhere = recipient(second_book);
+    assert_ne!(moved_elsewhere.id, original);
+    assert_ne!(moved_elsewhere.id, moved_to_alias.id);
+    assert_is_unlabelled(moved_elsewhere);
+    if leave_original {
+        assert_eq!(moved_to_alias.id, original);
+        assert_eq!(moved_to_alias.tags, [TAG]);
+    } else {
+        assert_ne!(
+            moved_to_alias.id, original,
+            "inherited {:?}",
+            moved_to_alias.tags
+        );
+        assert_is_unlabelled(moved_to_alias);
+    }
+
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.kept().await, current);
 }

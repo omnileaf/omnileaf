@@ -28,7 +28,7 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 
 use crate::{
     Database, Error, Language,
-    catalog::{RescanBatch, record_rescanned_books},
+    catalog::{RescanBatch, record_rescanned_books, remove_books_without_files},
     title_key::{Resorted, sort_titles_for},
 };
 
@@ -126,7 +126,7 @@ impl Store {
         async move { Ok(written.await?.0) }
     }
 
-    /// Commits replacement files and their inherited progress together so a retry can see both.
+    /// Finishes each replacement in its own batch so a retry can safely skip the unchanged file.
     pub async fn record_rescan_batch(
         &self,
         mut batch: RescanBatch,
@@ -146,11 +146,14 @@ impl Store {
             .write_deferring_volume_counts_then(
                 move |transaction| {
                     record(transaction)?;
-                    with_writer(transaction, clock.as_ref(), |writer| {
+                    let written = with_writer(transaction, clock.as_ref(), |writer| {
                         replaced
-                            .into_iter()
-                            .try_for_each(|(old, new)| writer.carry_reading_state(old, new))
-                    })
+                            .iter()
+                            .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
+                    })?;
+                    let previous: Vec<_> = replaced.into_iter().map(|(old, _)| old).collect();
+                    remove_books_without_files(transaction, &previous)?;
+                    Ok(written)
                 },
                 move |((), changed)| announce(&subscribers, changed),
             )

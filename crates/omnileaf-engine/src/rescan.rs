@@ -25,7 +25,7 @@ use crate::{
     library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
-    rescan_plan::{Forgetting, Plan, ReadBook, ToRead},
+    rescan_plan::{Plan, ReadBook, ToRead},
     saturating_u32::saturating_u32,
     scan_target::Target,
 };
@@ -128,7 +128,7 @@ pub(crate) async fn rescan(
     )
     .await?;
     let finished = plan.finish();
-    let removed = forget(database, root, finished.forgetting).await?;
+    let removed = forget(database, root, finished.gone).await?;
     Ok(Rescan {
         outcome: RescanOutcome::Rescanned(FileChanges {
             removed,
@@ -437,14 +437,14 @@ async fn read_batch(
 async fn forget(
     database: &Database,
     root: RootId,
-    forgetting: Forgetting,
+    gone: Vec<PathBuf>,
 ) -> Result<u32, LibraryError> {
     let mut removed = 0_u32;
-    let mut gone = forgetting.gone.into_iter();
+    let mut gone = gone.into_iter();
     loop {
         let batch: Vec<_> = gone.by_ref().take(BOOKS_PER_BATCH).collect();
         if batch.is_empty() {
-            break;
+            return Ok(removed);
         }
         let count = database
             .write(move |transaction| {
@@ -453,15 +453,5 @@ async fn forget(
             })
             .await?;
         removed = removed.saturating_add(saturating_u32(count));
-    }
-    let mut replaced = forgetting.replaced.into_iter();
-    loop {
-        let batch: Vec<_> = replaced.by_ref().take(BOOKS_PER_BATCH).collect();
-        if batch.is_empty() {
-            return Ok(removed);
-        }
-        database
-            .write(move |transaction| remove_books_without_files(transaction, &batch))
-            .await?;
     }
 }

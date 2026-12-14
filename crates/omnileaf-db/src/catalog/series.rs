@@ -1,5 +1,4 @@
 use std::{
-    collections::BTreeSet,
     ffi::OsStr,
     path::{Path, PathBuf},
 };
@@ -9,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
-    catalog::{RootId, Sourced, ValueSource, folder_joins::FoundIn, native_path},
+    catalog::{Sourced, ValueSource, folder_joins::FoundIn, native_path},
     title_key::TitleCollation,
 };
 
@@ -79,6 +78,13 @@ const RETITLE_MOVED_FOLDER: &str = "UPDATE series
     SET natural_key = ?2, file_title = ?3, file_title_key = ?4, title_source = ?5,
         title = ?6, title_key = ?7
     WHERE id = ?1";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FolderAliases {
+    Absent,
+    Missing,
+    Observed,
+}
 
 pub(crate) struct SeriesAdder<'t> {
     transaction: &'t Transaction<'t>,
@@ -236,7 +242,15 @@ impl<'t> SeriesAdder<'t> {
         let key_holder = self.folder_key_holder(series)?;
         let can_use_default = match key_holder {
             None => !self.folder_id_taken(series.id)?,
-            Some(id) => id == series.id,
+            Some(id) if id == series.id => {
+                if self.folder_aliases(id, found)? == FolderAliases::Missing {
+                    self.detach_missing_folder_key(id)?;
+                    false
+                } else {
+                    true
+                }
+            }
+            Some(_) => false,
         };
         if can_use_default {
             self.add_or_rename(series, collation)?;
@@ -252,7 +266,7 @@ impl<'t> SeriesAdder<'t> {
             let can_use = match self.folder_key_holder(&distinct)? {
                 None => !self.folder_id_taken(distinct.id)?,
                 Some(id) if id == distinct.id => {
-                    self.has_observed_alias(id, found.root, found.observed)?
+                    self.folder_aliases(id, found)? == FolderAliases::Observed
                 }
                 Some(_) => false,
             };
@@ -264,24 +278,22 @@ impl<'t> SeriesAdder<'t> {
         }
     }
 
-    fn has_observed_alias(
-        &self,
-        id: SeriesId,
-        root: RootId,
-        observed: Option<&BTreeSet<PathBuf>>,
-    ) -> Result<bool, Error> {
+    fn folder_aliases(&self, id: SeriesId, found: &FoundIn<'_>) -> Result<FolderAliases, Error> {
         let mut statement = self.transaction.prepare_cached(FOLDER_ALIASES_IN_ROOT)?;
-        let mut aliases = statement.query((id.as_bytes(), root.0))?;
-        let Some(observed) = observed else {
-            return Ok(aliases.next()?.is_some());
-        };
+        let mut aliases = statement.query((id.as_bytes(), found.root.0))?;
+        let mut presence = FolderAliases::Absent;
         // Missing folders can still have rows until the rescan forgets their old files.
         while let Some(alias) = aliases.next()? {
-            if observed.contains(&native_path::stored_native_path(alias, 0)?) {
-                return Ok(true);
+            let listed = match found.observed {
+                Some(observed) => observed.contains(&native_path::stored_native_path(alias, 0)?),
+                None => true,
+            };
+            if listed {
+                return Ok(FolderAliases::Observed);
             }
+            presence = FolderAliases::Missing;
         }
-        Ok(false)
+        Ok(presence)
     }
 
     pub(crate) fn retitle_moved_folder(
