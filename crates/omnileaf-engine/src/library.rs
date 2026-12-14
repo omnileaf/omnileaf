@@ -17,19 +17,20 @@ use omnileaf_db::{
         LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
         RelatedSeriesWanted, RootId, RootKind, RootLocator, SeriesOverview as StoredOverview,
         TreeUri, add_root, book_bookmarks, book_to_read, bookmarked_roots, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page, cover_file,
-        emptied_series_place, filter_choices as stored_filter_choices, folder_group_series_count,
+        category_series_page, categoryless_series_count, categoryless_series_page,
+        choose_root_again, cover_file, emptied_series_place,
+        filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, library_root, library_roots, mark_root_available,
         mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
         note_root_looks_empty, page_dimensions, person_series, place_in_series, record_page_count,
-        related_series, relocate_roots, remember_root_share, remove_book_files,
-        remove_books_without_files, remove_root, root_book_count, root_files, root_share,
-        series_books, series_chapter_volumes, series_count, series_file_details, series_numberings,
-        series_overview, series_page, series_people, series_sections_read, series_titles,
-        series_volume, series_volumes_read, show_root_while_missing, store_page_dimensions,
-        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page, writers,
+        related_series, remember_root_share, remove_book_files, remove_books_without_files,
+        remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
+        series_count, series_file_details, series_numberings, series_overview, series_page,
+        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
+        show_root_while_missing, store_page_dimensions, unread_books, up_next,
+        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
+        writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -2111,12 +2112,12 @@ impl Library {
     ) -> Result<FolderRescan, LibraryError> {
         let locator = self.folder_to_read(folder.into()).await?;
         let scanning = self.catalog_change_lock.lock().await;
-        let staying = self
+        let chosen = self
             .store
             .database()
-            .write(move |transaction| relocate_roots(transaction, &[(id.0, locator)]))
+            .write(move |transaction| choose_root_again(transaction, id.0, locator))
             .await?;
-        if !staying.is_empty() {
+        if !chosen {
             return Err(LibraryError::FolderAlreadyInLibrary { id });
         }
         self.note_catalog_written();

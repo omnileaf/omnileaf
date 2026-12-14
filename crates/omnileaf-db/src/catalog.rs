@@ -109,7 +109,7 @@ pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions
 pub use person_series::{PersonSeries, person_series};
 pub use place_in_series::{PlaceInSeries, SeriesNeighbour, place_in_series};
 pub use related_series::{RelatedReason, RelatedSeries, RelatedSeriesWanted, related_series};
-pub use relocated_roots::relocate_roots;
+pub use relocated_roots::{choose_root_again, relocate_roots};
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
 pub use renamed_series::{SeriesFolderScan, follow_renamed_series};

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     path::{Path, PathBuf},
 };
 
@@ -9,11 +9,12 @@ use rusqlite::{OptionalExtension, Transaction};
 use crate::{
     Error,
     catalog::{
-        RootId, ScannedBook, books_of_series, files_of_books,
+        RootId, ScannedBook,
         folder_joins::FolderJoins,
         native_path,
         series::{SeriesAdder, SeriesKey},
         series_of_book,
+        stored_id::stored_id,
     },
     title_key::TitleCollation,
 };
@@ -28,17 +29,30 @@ const SOLE_FOLDER: &str = "SELECT folder.location FROM series_folder AS folder
                 AND (other.root_id, other.location) IS NOT (folder.root_id, folder.location)
         )";
 const FORGET_FOLDER: &str = "DELETE FROM series_folder WHERE root_id = ?1 AND location = ?2";
+const SOURCE_MEMBERSHIP: &str = "SELECT book.id, book_file.root_id, book_file.location,
+        book_file.rename_eligible
+    FROM book LEFT JOIN book_file ON book_file.book_id = book.id
+    WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)";
+const SOURCE_LOCATION_COLUMN: usize = 2;
 
 pub struct SeriesFolderScan {
     pub root: RootId,
-    pub books: BTreeSet<PathBuf>,
+    pub book_counts: BTreeMap<PathBuf, usize>,
     pub folders: BTreeSet<PathBuf>,
     pub unreadable_folders: Vec<PathBuf>,
+    pub archive_paths: BTreeSet<PathBuf>,
+    pub folder_ids: BTreeSet<SeriesId>,
 }
 
 #[derive(Default)]
 struct Destination<'a> {
     books: Vec<(&'a ScannedBook, BookId)>,
+}
+
+struct PriorFolder {
+    location: PathBuf,
+    books: BTreeSet<BookId>,
+    files: Vec<PathBuf>,
 }
 
 #[tracing::instrument(skip_all, fields(root = %scan.root))]
@@ -75,6 +89,7 @@ pub fn follow_renamed_series<'a>(
     let series = SeriesAdder::new(transaction)?;
     let mut folders = FolderJoins::new(transaction)?;
     let mut moved_files = Vec::new();
+    let mut prior_folders = BTreeMap::new();
     for (location, destination) in &destinations {
         let Some((sample, first)) = destination.books.first() else {
             continue;
@@ -88,26 +103,39 @@ pub fn follow_renamed_series<'a>(
         let Some(id) = series_of_book(transaction, *first)? else {
             continue;
         };
-        let Some(previous) = scan.previous_folder(transaction, id)? else {
-            continue;
+        let prior = match prior_folders.entry(id) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => new.insert(scan.source_membership(transaction, id, &gone)?),
         };
-        let Some(paths) =
-            destination.previous_files(transaction, id, scan.root, &previous, &gone)?
+        let Some(previous) = prior
+            .as_ref()
+            .filter(|previous| destination.matches(previous))
         else {
             continue;
         };
         series.retitle_moved_folder(id, &sample.series, &collation)?;
         transaction
             .prepare_cached(FORGET_FOLDER)?
-            .execute((scan.root.0, native_path::to_bytes(&previous)))?;
+            .execute((scan.root.0, native_path::to_bytes(&previous.location)))?;
         let year = sample.series.year().map(|sourced| sourced.value);
         folders.add_at(scan.root, location, id, year, &collation)?;
-        moved_files.extend(paths);
+        moved_files.extend(previous.files.iter().cloned());
     }
     Ok(moved_files)
 }
 
 impl SeriesFolderScan {
+    #[tracing::instrument(skip_all, fields(root = %self.root))]
+    pub fn protect_missing_folder_ids(&self, transaction: &Transaction<'_>) -> Result<(), Error> {
+        let series = SeriesAdder::new(transaction)?;
+        for &id in &self.folder_ids {
+            if self.previous_folder(transaction, id)?.is_some() {
+                series.detach_missing_folder_key(id)?;
+            }
+        }
+        Ok(())
+    }
+
     fn previous_folder(
         &self,
         transaction: &Transaction<'_>,
@@ -119,8 +147,42 @@ impl SeriesFolderScan {
                 native_path::stored_native_path(row, 0)
             })
             .optional()?;
-        Ok(previous.filter(|path| {
-            !self.folders.contains(path) && !self.books.contains(path) && self.can_read(path)
+        Ok(previous.filter(|path| !self.folders.contains(path) && self.can_read(path)))
+    }
+
+    fn source_membership(
+        &self,
+        transaction: &Transaction<'_>,
+        id: SeriesId,
+        gone: &BTreeSet<&Path>,
+    ) -> Result<Option<PriorFolder>, Error> {
+        let Some(location) = self.previous_folder(transaction, id)? else {
+            return Ok(None);
+        };
+        let mut statement = transaction.prepare_cached(SOURCE_MEMBERSHIP)?;
+        let mut rows = statement.query([id.as_bytes()])?;
+        let mut books = BTreeSet::new();
+        let mut files = Vec::new();
+        while let Some(row) = rows.next()? {
+            let root: Option<i64> = row.get("root_id")?;
+            let eligible: Option<bool> = row.get("rename_eligible")?;
+            if root != Some(self.root.0) || eligible != Some(true) {
+                return Ok(None);
+            }
+            let file = native_path::stored_native_path(row, SOURCE_LOCATION_COLUMN)?;
+            if !file.starts_with(&location)
+                || !gone.contains(file.as_path())
+                || (file == location && self.archive_paths.contains(&file))
+            {
+                return Ok(None);
+            }
+            books.insert(stored_id(row, "id")?);
+            files.push(file);
+        }
+        Ok(Some(PriorFolder {
+            location,
+            books,
+            files,
         }))
     }
 
@@ -145,39 +207,32 @@ impl Destination<'_> {
                 .books
                 .iter()
                 .all(|(book, id)| book.named_series.is_none() && copies.get(id) == Some(&1))
-            && scan
-                .books
-                .range(location.to_path_buf()..)
-                .take_while(|path| path.starts_with(location))
-                .count()
-                == self.books.len()
+            && scan.book_counts.get(location) == Some(&self.books.len())
     }
 
-    fn previous_files(
-        &self,
-        transaction: &Transaction<'_>,
-        series: SeriesId,
-        root: RootId,
-        previous: &Path,
-        gone: &BTreeSet<&Path>,
-    ) -> Result<Option<Vec<PathBuf>>, Error> {
-        let books = books_of_series(transaction, series)?;
-        let incoming: BTreeSet<BookId> = self.books.iter().map(|(_, id)| *id).collect();
-        if books.len() != incoming.len() || !books.iter().all(|id| incoming.contains(id)) {
-            return Ok(None);
-        }
-        let files = files_of_books(transaction, &books)?;
-        let found: BTreeSet<BookId> = files.iter().map(|file| file.book).collect();
-        if found != incoming
-            || !files.iter().all(|file| {
-                file.root_id == root
-                    && file.location != previous
-                    && file.location.starts_with(previous)
-                    && gone.contains(file.location.as_path())
-            })
-        {
-            return Ok(None);
-        }
-        Ok(Some(files.into_iter().map(|file| file.location).collect()))
+    fn matches(&self, previous: &PriorFolder) -> bool {
+        previous.books.len() == self.books.len()
+            && self.books.iter().all(|(_, id)| previous.books.contains(id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scratch::ScratchLibrary;
+
+    #[test]
+    fn reads_a_move_candidate_through_the_series_book_and_file_indexes() {
+        let scratch = ScratchLibrary::new("rename-source-plan");
+        let plan = scratch.query_plan(SOURCE_MEMBERSHIP);
+
+        assert!(
+            plan.iter()
+                .any(|step| step.starts_with("SEARCH book ") && step.contains("series_local_id"))
+        );
+        assert!(
+            plan.iter()
+                .any(|step| step.starts_with("SEARCH book_file ") && step.contains("book_id"))
+        );
     }
 }

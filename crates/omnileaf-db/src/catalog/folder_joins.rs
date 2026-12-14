@@ -3,7 +3,7 @@ use std::{
     path::{MAIN_SEPARATOR_STR, Path, PathBuf},
 };
 
-use omnileaf_sync_proto::{BookId, SeriesId};
+use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
@@ -51,7 +51,6 @@ pub(crate) struct FoundIn<'a> {
     pub(crate) root: RootId,
     pub(crate) series: &'a NewSeries,
     pub(crate) named_series: Option<&'a NamedSeries>,
-    pub(crate) book: BookId,
 }
 
 impl<'t> FolderJoins<'t> {
@@ -82,9 +81,12 @@ impl<'t> FolderJoins<'t> {
             if id == own {
                 series.add_or_rename(found.series, collation)?;
             }
-            (id, id == own)
+            (
+                id,
+                found.named_series.is_some() && series.can_join_named(id, found.series)?,
+            )
         } else {
-            let id = series.add_folder(found.series, found.book, collation)?;
+            let id = series.add_folder(found.series, collation)?;
             self.add_at(found.root, location, id, year, collation)?;
             (id, true)
         };

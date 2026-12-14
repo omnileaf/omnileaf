@@ -112,6 +112,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0076_find_series_by_file_and_personal_tags"),
     migration!("0077_read_the_translators_of_each_book"),
     migration!("0078_remember_the_folders_that_look_empty"),
+    migration!("0079_scope_series_rename_evidence_to_its_root"),
 ];
 
 pub(crate) fn pending(
@@ -329,6 +330,70 @@ mod tests {
                 "from version {version}"
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
+        }
+    }
+
+    #[test]
+    fn migrates_existing_file_evidence_and_can_upgrade_again_from_the_v78_backup() {
+        const BEFORE_RENAME_EVIDENCE: u32 = 78;
+        let scratch = ScratchLibrary::new("rename-evidence-upgrade");
+        let v78 = &MIGRATIONS[..usize::try_from(BEFORE_RENAME_EVIDENCE).unwrap()];
+        drop(Database::open_with(&scratch.config, v78).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection.execute_batch(
+            "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms, looks_empty)
+                VALUES (7, 'linked', 'path', x'2f6d65646961', 0, 1);
+             INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                VALUES (8, 'linked', 'path', x'2f7368656c66', 0);
+             INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                VALUES (zeroblob(16), zeroblob(16), 'sample series', 'Sample Series', x'', 0);
+             INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                VALUES (zeroblob(16), 1, 'Volume 01', x'', 0);
+             INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                VALUES (zeroblob(16), 7, x'763031', 128, 0),
+                    (zeroblob(16), 8, x'763032', 128, 0);",
+        ).unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+        let recovery = ScratchLibrary::new("rename-evidence-recovery");
+        std::fs::copy(
+            scratch.backup_path(BEFORE_RENAME_EVIDENCE),
+            &recovery.config.path,
+        )
+        .unwrap();
+        assert_eq!(
+            schema_of(&recovery.config.path).0,
+            i64::from(BEFORE_RENAME_EVIDENCE)
+        );
+        drop(Database::open(&recovery.config).unwrap());
+
+        for path in [&scratch.config.path, &recovery.config.path] {
+            let connection = Connection::open(path).unwrap();
+            let evidence = connection
+                .prepare(
+                    "SELECT book_file.location, rename_eligible, looks_empty FROM book_file
+                 JOIN library_root ON library_root.id = book_file.root_id
+                 ORDER BY library_root.id",
+                )
+                .unwrap()
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                evidence,
+                [
+                    (b"v01".to_vec(), false, true),
+                    (b"v02".to_vec(), true, false),
+                ]
+            );
         }
     }
 

@@ -229,7 +229,7 @@ impl Known {
         if FileStamp::from(&file) != stamp {
             return Some(Self::Changed(known));
         }
-        (!file.has_details).then_some(Self::DetailsUnread(known))
+        (!file.has_details || !file.rename_eligible).then_some(Self::DetailsUnread(known))
     }
 }
 

@@ -1,14 +1,18 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use omnileaf_db::{
     Database,
     catalog::{
-        RootId, RootKind, SeriesFolderScan, StoredFile, follow_renamed_series, record_moved_books,
-        record_scanned_books, remove_book_files, remove_books_without_files, root_files,
+        RootId, RootKind, ScannedBook, SeriesFolderScan, StoredFile, follow_renamed_series,
+        record_moved_books, record_scanned_books, remove_book_files, remove_books_without_files,
+        root_files,
     },
     store::Store,
 };
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use serde::Serialize;
 use specta::Type;
 use tokio::task::spawn_blocking;
@@ -16,9 +20,10 @@ use tokio::task::spawn_blocking;
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
     book_reader::{BOOKS_PER_BATCH, BookReader},
-    library_layout::Layout,
+    library_layout::{Layout, folder_name, is_comic},
     library_removal::{RemovedBooks, marked_to_leave_out},
-    rescan_plan::{Forgetting, Plan, ReadBook, Recording, Replacement, ToRead},
+    placement::series_location,
+    rescan_plan::{Forgetting, Plan, ReadBook, Replacement, ToRead},
     saturating_u32::saturating_u32,
     scan_target::Target,
 };
@@ -92,13 +97,13 @@ pub(crate) async fn rescan(
     let planning = target.clone();
     let (mut plan, to_read, possible_rename) = spawn_blocking(move || {
         let possible_rename = match series_renames {
-            SeriesRenames::Detect => rename_evidence(&planning, &layout, &stored),
+            SeriesRenames::Detect => rename_evidence(&planning, &layout, &stored)?,
             SeriesRenames::Skip => None,
         };
         let (plan, to_read) = Plan::new(&planning, layout, stored);
-        (plan, to_read, possible_rename)
+        Ok::<_, omnileaf_db::Error>((plan, to_read, possible_rename))
     })
-    .await?;
+    .await??;
     record_changed(
         store,
         &target,
@@ -125,31 +130,58 @@ fn rename_evidence(
     target: &Target,
     layout: &Layout,
     stored: &[StoredFile],
-) -> Option<SeriesFolderScan> {
+) -> Result<Option<SeriesFolderScan>, omnileaf_db::Error> {
     let saw_a_folder_go = stored.iter().any(|file| {
-        file.location
-            .parent()
-            .is_some_and(|parent| !layout.folders.contains(parent))
+        let folder = if file.location.file_name().is_some_and(is_comic) {
+            file.location.parent()
+        } else {
+            Some(file.location.as_path())
+        };
+        folder.is_some_and(|folder| !layout.folders.contains(folder))
     });
     let relative = |path: &Path| {
         path.strip_prefix(&target.folder)
             .ok()
             .map(Path::to_path_buf)
     };
-    saw_a_folder_go.then(|| SeriesFolderScan {
+    if !saw_a_folder_go {
+        return Ok(None);
+    }
+    let mut book_counts = BTreeMap::<PathBuf, usize>::new();
+    for path in layout.books.iter().filter_map(|book| relative(&book.path)) {
+        let count = book_counts
+            .entry(series_location(&path).to_owned())
+            .or_default();
+        *count = count.saturating_add(1);
+    }
+    let linked_name = folder_name(&target.folder);
+    let folder_ids = book_counts
+        .keys()
+        .filter(|location| layout.folders.contains(*location))
+        .map(|location| {
+            let parts: Vec<_> = location
+                .iter()
+                .map(std::ffi::OsStr::to_string_lossy)
+                .collect();
+            SeriesId::folder(&linked_name, &parts)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Some(SeriesFolderScan {
         root: target.root,
-        books: layout
-            .books
-            .iter()
-            .filter_map(|book| relative(&book.path))
-            .collect(),
+        book_counts,
         folders: layout.folders.clone(),
         unreadable_folders: layout
             .unreadable_folders
             .iter()
             .filter_map(|folder| relative(folder))
             .collect(),
-    })
+        archive_paths: stored
+            .iter()
+            .filter(|file| file.location.file_name().is_some_and(is_comic))
+            .map(|file| file.location.clone())
+            .collect(),
+        folder_ids,
+    }))
 }
 
 /// An unmounted drive or share leaves an empty mount point, which the home folder holding the open library can never be.
@@ -199,6 +231,19 @@ async fn record_batches(
     let reader = BookReader::new(target.clone());
     let mut to_read = to_read.into_iter();
     let possible_rename = possible_rename.filter(|_| !plan.gone().is_empty());
+    let possible_rename = if let Some(evidence) = possible_rename {
+        Some(
+            store
+                .database()
+                .write_deferring_volume_counts(move |transaction| {
+                    evidence.protect_missing_folder_ids(transaction)?;
+                    Ok(evidence)
+                })
+                .await?,
+        )
+    } else {
+        None
+    };
     let mut deferred = Vec::new();
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
@@ -213,18 +258,17 @@ async fn record_batches(
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         )
         .await?;
-        let recording = plan.sort(read, &removed);
+        let mut recording = plan.sort(read, &removed);
         if possible_rename.is_some() {
-            deferred.push(recording);
-        } else {
-            store
-                .database()
-                .write_deferring_volume_counts(move |transaction| {
-                    record_scanned_books(transaction, &recording.unmoved)?;
-                    record_moved_books(transaction, &recording.moved)
-                })
-                .await?;
+            deferred.append(&mut recording.moved);
         }
+        store
+            .database()
+            .write_deferring_volume_counts(move |transaction| {
+                record_scanned_books(transaction, &recording.unmoved)?;
+                record_moved_books(transaction, &recording.moved)
+            })
+            .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
     if let Some(evidence) = possible_rename
@@ -239,19 +283,13 @@ async fn record_batches(
 async fn record_possible_rename(
     database: &Database,
     evidence: SeriesFolderScan,
-    batches: Vec<Recording>,
+    moved: Vec<ScannedBook>,
     gone: Vec<PathBuf>,
 ) -> Result<(), LibraryError> {
     Ok(database
         .write_deferring_volume_counts(move |transaction| {
-            let read = batches
-                .iter()
-                .flat_map(|batch| batch.unmoved.iter().chain(&batch.moved));
-            let former_files = follow_renamed_series(transaction, &evidence, read, &gone)?;
-            for batch in batches {
-                record_scanned_books(transaction, &batch.unmoved)?;
-                record_moved_books(transaction, &batch.moved)?;
-            }
+            let former_files = follow_renamed_series(transaction, &evidence, moved.iter(), &gone)?;
+            record_moved_books(transaction, &moved)?;
             remove_book_files(transaction, evidence.root, &former_files)?;
             Ok(())
         })

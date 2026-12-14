@@ -35,12 +35,26 @@ pub(crate) fn place_book(location: &Path, linked_folder: &str, files: FileNumber
         return Placement::one_shot(linked_folder, location, files);
     };
     let name = book_name(name);
-    let Some((book_folder, folder)) = location
-        .parent()
-        .and_then(|book_folder| Some((book_folder, book_folder.file_name()?)))
-    else {
+    let Some((series_folder, series, shelf)) = series_shelf(location) else {
         return Placement::one_shot(&name, location, files);
     };
+    let book = read_book_name(&name, Some(&series.title));
+    Placement {
+        numbering: number_book(&book, shelf, files),
+        language: tagged_language(&book),
+        title: book.title,
+        series: PlacedSeries::folder(series_folder, series),
+    }
+}
+
+pub(crate) fn series_location(location: &Path) -> &Path {
+    series_shelf(location).map_or(location, |(folder, _, _)| folder)
+}
+
+fn series_shelf(location: &Path) -> Option<(&Path, SeriesName, Shelf)> {
+    let (book_folder, folder) = location
+        .parent()
+        .and_then(|book_folder| Some((book_folder, book_folder.file_name()?)))?;
     let above = book_folder
         .parent()
         .and_then(Path::file_name)
@@ -50,13 +64,7 @@ pub(crate) fn place_book(location: &Path, linked_folder: &str, files: FileNumber
         Shelf::Volume(_) | Shelf::Specials => book_folder.parent().unwrap_or(book_folder),
         Shelf::Series | Shelf::OneShot => book_folder,
     };
-    let book = read_book_name(&name, Some(&series.title));
-    Placement {
-        numbering: number_book(&book, shelf, files),
-        language: tagged_language(&book),
-        title: book.title,
-        series: PlacedSeries::folder(series_folder, series),
-    }
+    Some((series_folder, series, shelf))
 }
 
 impl Placement {

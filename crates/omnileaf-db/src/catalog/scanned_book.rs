@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use omnileaf_sync_proto::{BookId, Fingerprint, SeriesId};
+use omnileaf_sync_proto::{Fingerprint, SeriesId};
 use rusqlite::{Statement, Transaction};
 
 use crate::{
@@ -25,10 +25,12 @@ const RECORD_FILE: &str =
          book_id = excluded.book_id,
          size_bytes = excluded.size_bytes,
          modified_at_ms = excluded.modified_at_ms,
+         rename_eligible = 1,
          rev = rev + 1
      WHERE book_id != excluded.book_id
          OR size_bytes != excluded.size_bytes
-         OR modified_at_ms != excluded.modified_at_ms";
+         OR modified_at_ms != excluded.modified_at_ms
+         OR rename_eligible = 0";
 
 const SERIES_OF_BOOK: &str = "SELECT series.id
      FROM book JOIN series ON series.local_id = book.series_local_id
@@ -111,7 +113,6 @@ impl<'t> Recorder<'t> {
             root: scanned.file.root,
             series: &scanned.series,
             named_series: scanned.named_series.as_ref(),
-            book: BookId::local(&scanned.fingerprint),
         };
         let series =
             self.folders

@@ -3,7 +3,6 @@
     reason = "each test renames its own generated folder in a scratch library, so a failed set-up should stop the test"
 )]
 
-#[expect(dead_code, reason = "these tests write whole books, never loose pages")]
 mod books;
 mod support;
 
@@ -14,7 +13,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use books::write_book;
+use books::{write_book, write_book_with, write_page};
 use omnileaf_db::{
     Config, Database,
     store::{Store, Writer},
@@ -648,6 +647,39 @@ async fn retries_a_rename_after_an_interruption_in_the_second_batch() {
 }
 
 #[tokio::test]
+async fn records_unrelated_books_while_a_possible_series_rename_waits_for_its_last_batch() {
+    let mut shelf = Shelf::new("series-rename-with-unrelated-batch", Kind::AndroidTree).await;
+    add_volumes_to_second_series(&shelf).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    let unrelated = "A New Sample Series";
+    write_book(&comics.join(unrelated).join("v01.cbz"), 60);
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    let (release, waiting) = mpsc::channel();
+    let pause = Arc::new(PausedRead {
+        file: "v35.cbz",
+        opened: Notify::new(),
+        release: Mutex::new(waiting),
+    });
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+    tokio::select! {
+        paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
+        finished = shelf.rescan(shelf.linked) => panic!("rescan finished before the pause: {finished:?}"),
+    }
+
+    let current = shelf.kept().await;
+    assert!(
+        current
+            .series
+            .iter()
+            .any(|series| series.title == unrelated && series.books.len() == 1)
+    );
+    assert_eq!(shelf.series_id(SERIES_02).await, original);
+    drop(release);
+}
+
+#[tokio::test]
 async fn a_recreated_old_folder_gets_its_own_unlabelled_series_on_each_reuse() {
     let shelf = Shelf::new("series-recreated", Kind::Disk).await;
     let comics = shelf.comics();
@@ -690,6 +722,63 @@ async fn a_recreated_old_folder_gets_its_own_unlabelled_series_on_each_reuse() {
     shelf.change_every_book(FOLDER);
     shelf.rescan(shelf.linked).await;
     assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn reusing_the_old_name_after_a_rename_with_the_same_normalized_key_keeps_labels_separate() {
+    let shelf = Shelf::new("series-rename-same-key", Kind::Disk).await;
+    let comics = shelf.comics();
+    let neighbour = shelf.series_id(SERIES_01).await;
+    let original = shelf.series_id(SERIES_02).await;
+    fs::rename(comics.join(SERIES_02), comics.join("Ｓample Series 02")).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book(&comics.join(SERIES_02).join("v01.cbz"), 10);
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    assert_eq!(current.series.len(), 3);
+    let recreated = current
+        .series
+        .iter()
+        .find(|series| series.id != original && series.id != neighbour)
+        .unwrap();
+    assert_ne!(recreated.id, original);
+    assert_is_unlabelled(recreated);
+    let retained = current
+        .series
+        .iter()
+        .find(|series| series.id == original)
+        .unwrap();
+    assert_eq!(retained.tags, [TAG]);
+    assert_eq!(retained.categories, [CATEGORY]);
+    assert_eq!(retained.edited_summary.as_deref(), Some(SUMMARY));
+}
+
+async fn recreate_with_first_volume(volume: u64) -> SeriesId {
+    let shelf = Shelf::new("series-recreated-in-different-order", Kind::Disk).await;
+    let comics = shelf.comics();
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book(
+        &comics.join(SERIES_02).join(format!("v{volume:02}.cbz")),
+        volume + 20,
+    );
+    shelf.rescan(shelf.linked).await;
+    let other = 3 - volume;
+    write_book(
+        &comics.join(SERIES_02).join(format!("v{other:02}.cbz")),
+        other + 20,
+    );
+    shelf.rescan(shelf.linked).await;
+    shelf.series_id(SERIES_02).await
+}
+
+#[tokio::test]
+async fn replacing_a_renamed_folder_derives_the_same_id_regardless_of_which_volume_arrives_first() {
+    assert_eq!(
+        recreate_with_first_volume(1).await,
+        recreate_with_first_volume(2).await
+    );
 }
 
 #[tokio::test]
@@ -837,6 +926,156 @@ async fn choosing_another_root_does_not_infer_a_rename_for_its_changed_relative_
     assert_eq!(moved.books, previous.books);
     assert_ne!(moved.id, previous.id);
     assert_is_unlabelled(moved);
+}
+
+#[tokio::test]
+async fn an_empty_replacement_root_cannot_inherit_old_folder_labels_after_reopening() {
+    let shelf = Shelf::new("series-chosen-empty", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let replacement = shelf.documents.path().join(FOLDER_RENAMED);
+    fs::create_dir(&replacement).unwrap();
+    let substituted = shelf
+        .library
+        .relocate_folder(shelf.linked, shelf.locator(FOLDER_RENAMED))
+        .await
+        .unwrap();
+    assert_eq!(substituted.outcome, RescanOutcome::FoundEmpty);
+    let shelf = shelf.reopen().await;
+
+    write_book(&replacement.join(SERIES_02_RENAMED).join("v01.cbz"), 3);
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let changed = current
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02_RENAMED)
+        .unwrap();
+    assert_ne!(changed.id, original);
+    assert_is_unlabelled(changed);
+}
+
+#[tokio::test]
+async fn rereading_an_unchanged_relative_path_in_a_replacement_root_allows_a_later_rename() {
+    let shelf = Shelf::new("series-chosen-then-observed", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let original_file = shelf.comics().join(SERIES_02).join("v01.cbz");
+    let modified = fs::metadata(&original_file).unwrap().modified().unwrap();
+    let replacement = shelf.documents.path().join(FOLDER_RENAMED);
+    fs::create_dir(&replacement).unwrap();
+    let chosen = shelf
+        .library
+        .relocate_folder(shelf.linked, shelf.locator(FOLDER_RENAMED))
+        .await
+        .unwrap();
+    assert_eq!(chosen.outcome, RescanOutcome::FoundEmpty);
+    let shelf = shelf.reopen().await;
+
+    let folder = replacement.join(SERIES_02);
+    fs::create_dir(&folder).unwrap();
+    let copied = folder.join("v01.cbz");
+    fs::copy(original_file, &copied).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(copied)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id(SERIES_02).await, original);
+
+    fs::rename(folder, replacement.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
+}
+
+#[tokio::test]
+async fn an_unrelated_book_cannot_revive_the_retired_identity_of_a_former_destination() {
+    let shelf = Shelf::new("series-rename-through-retired", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_01).await;
+    let retired = shelf.series_id(SERIES_02).await;
+    fs::remove_dir_all(comics.join(SERIES_02)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    fs::rename(comics.join(SERIES_01), comics.join(SERIES_02)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    write_book(&comics.join(SERIES_02).join("v01.cbz"), 20);
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let new = current
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02)
+        .unwrap();
+    assert_ne!(new.id, original);
+    assert_ne!(new.id, retired);
+    assert_is_unlabelled(new);
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
+}
+
+#[tokio::test]
+async fn keeps_the_identity_of_a_renamed_top_level_folder_of_images() {
+    let shelf = Shelf::new("series-rename-loose-pages", Kind::Disk).await;
+    let comics = shelf.comics();
+    let pages = "Sample Loose Pages";
+    let renamed = "Sample Renamed Loose Pages";
+    fs::create_dir(comics.join(pages)).unwrap();
+    write_page(&comics.join(pages), 40);
+    shelf.rescan(shelf.linked).await;
+    let original = shelf.series_id(pages).await;
+
+    fs::rename(comics.join(pages), comics.join(renamed)).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    assert_eq!(shelf.series_id(renamed).await, original);
+}
+
+#[tokio::test]
+async fn renaming_a_folder_keeps_the_series_and_its_separately_grouped_side_story() {
+    let shelf = Shelf::new("series-rename-side-story", Kind::Disk).await;
+    let comics = shelf.comics();
+    let side_story = "Sample Side Story";
+    write_book(&comics.join(SERIES_02).join(side_story).join("v01.cbz"), 20);
+    shelf.rescan(shelf.linked).await;
+    let main = shelf.series_id(SERIES_02).await;
+    let side = shelf.series_id(side_story).await;
+
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, main);
+    assert_eq!(shelf.series_id(side_story).await, side);
+}
+
+#[tokio::test]
+async fn later_comic_info_joins_the_books_of_a_recreated_folder() {
+    let shelf = Shelf::new("series-rename-recreated-comic-info", Kind::Disk).await;
+    let comics = shelf.comics();
+    let named = "Sample Named Series";
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book(&comics.join(SERIES_02).join("v01.cbz"), 20);
+    shelf.rescan(shelf.linked).await;
+
+    write_book_with(
+        &comics.join(SERIES_02).join("v02.cbz"),
+        21,
+        Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>"),
+    );
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let joined = current
+        .series
+        .iter()
+        .find(|series| series.title == named)
+        .unwrap();
+    assert_eq!(joined.books.len(), 2);
+    assert_is_unlabelled(joined);
 }
 
 fn assert_is_unlabelled(series: &KeptSeries) {

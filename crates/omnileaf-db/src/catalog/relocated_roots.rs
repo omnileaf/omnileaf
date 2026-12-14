@@ -1,11 +1,31 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Transaction};
 
 use crate::{
     Error,
     catalog::root::{RootId, RootLocator, relocate_root, stored_location},
 };
+
+#[tracing::instrument(skip_all, fields(%id))]
+pub fn choose_root_again(
+    transaction: &Transaction<'_>,
+    id: RootId,
+    locator: RootLocator,
+) -> Result<bool, Error> {
+    let location = stored_location(&locator).location;
+    let substituted: Option<bool> = transaction
+        .prepare("SELECT location IS NOT ?2 FROM library_root WHERE id = ?1")?
+        .query_row((id.0, location), |row| row.get(0))
+        .optional()?;
+    let stayed = !relocate_roots(transaction, &[(id, locator)])?.is_empty();
+    if !stayed && substituted == Some(true) {
+        transaction
+            .prepare("UPDATE book_file SET rename_eligible = 0 WHERE root_id = ?1 AND rename_eligible = 1")?
+            .execute([id.0])?;
+    }
+    Ok(!stayed)
+}
 
 #[tracing::instrument(skip_all, fields(roots = moves.len()))]
 pub fn relocate_roots(
