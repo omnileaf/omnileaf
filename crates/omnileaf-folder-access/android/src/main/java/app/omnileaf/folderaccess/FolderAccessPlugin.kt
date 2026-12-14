@@ -212,16 +212,17 @@ private fun rejectPicker(
 
 /** A picker grants a tree only the access its intent asks for, so it is asked for write access beside read. */
 private fun folderPickerIntent(near: Uri?): Intent {
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(READ_WRITE_GRANT)
-    val start = near?.let(::pickerStartOf) ?: return intent
-    return intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, start)
+    val start = pickerStart(near?.let(::treeAddressOf))
+    return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        .addFlags(READ_WRITE_GRANT)
+        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(start.authority, start.documentId))
 }
 
 /** The picker opens inside the folder it is given, so a lost folder is offered by opening the folder that held it. */
-private fun pickerStartOf(lost: Uri): Uri? {
+private fun treeAddressOf(lost: Uri): DocumentAddress? {
     val authority = lost.authority ?: return null
     val id = runCatching { DocumentsContract.getTreeDocumentId(lost) }.getOrNull() ?: return null
-    return DocumentsContract.buildDocumentUri(authority, parentDocumentId(id))
+    return DocumentAddress(authority, id)
 }
 
 /** The Files app opens a folder when it is handed the folder's document address with the directory type. */
