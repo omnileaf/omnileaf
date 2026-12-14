@@ -131,11 +131,26 @@ export type WallpaperSwatch = Record<
   Record<"primary" | "secondaryContainer" | "surfaceContainerLow", string>
 >;
 
+/** The Android command times out after two seconds, with extra time here for its reply to reach the WebView. */
+const WALLPAPER_REPLY_WINDOW_MS = 2_500;
+
 async function loadWallpaper(
   readers: Pick<ColourReaders, "wallpaperColours">,
 ): Promise<WallpaperColours | null> {
-  const result = await readers.wallpaperColours().catch(() => null);
-  return result?.status === "ok" ? result.data : null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const missing = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+    }, WALLPAPER_REPLY_WINDOW_MS);
+  });
+  try {
+    const result = await Promise.race([readers.wallpaperColours(), missing]);
+    return result?.status === "ok" ? result.data : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function readWallpaperSwatch(

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type { Platform, WallpaperColours } from "../../src/lib/ipc/bindings.ts";
 import { BLUE_WALLPAPER } from "../sample-wallpaper.ts";
-import { CommandFailure } from "./fake-backend.ts";
+import { CommandFailure, commandsAsked } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -273,6 +273,56 @@ test.describe("the Colours choice on Android", { tag: "@native" }, () => {
         isReader: false,
         appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
       });
+  });
+
+  test("opens Library when a palette reply never arrives and ignores it if it arrives after recovery", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.colours", "wallpaper");
+    });
+    const old = Promise.withResolvers<WallpaperColours>();
+    readWallpaper = () => old.promise;
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    try {
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Library" }),
+      ).toBeVisible();
+      await expect(page.locator(ROOT)).not.toHaveAttribute("data-colours");
+      await expect
+        .poll(() => nativeShell)
+        .toMatchObject({
+          usesWallpaper: true,
+          appliedWallpaper: { rgb: null },
+        });
+
+      readWallpaper = undefined;
+      await leaveAndComeBack(page);
+      await expect.poll(() => wallpaperPrimary(page)).toBe(BLUE_PRIMARY);
+      await expect
+        .poll(() => nativeShell)
+        .toMatchObject({
+          appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
+        });
+      old.resolve({
+        ...BLUE_WALLPAPER,
+        light: {
+          ...BLUE_WALLPAPER.light,
+          primary: 0x884433,
+          surface: 0xffddcc,
+        },
+      });
+      await expect
+        .poll(async () => (await commandsAsked(page)).unanswered)
+        .toBe(0);
+      expect(await wallpaperPrimary(page)).toBe(BLUE_PRIMARY);
+      expect(nativeShell).toMatchObject({
+        appliedWallpaper: { rgb: BLUE_WALLPAPER.light.surface },
+      });
+    } finally {
+      old.resolve(BLUE_WALLPAPER);
+    }
   });
 
   test("retries the wallpaper appearance when Android returns to the app", async ({
