@@ -19,14 +19,24 @@ const reports: {
 }[] = [];
 let delaySystemBars: (() => Promise<null>) | undefined;
 
+function recordBars(
+  theme: Theme,
+  preference: ThemePreference,
+  statusTheme: Theme | null,
+): Promise<null> | null {
+  reports.push({ theme, preference, statusTheme: statusTheme ?? theme });
+  return delaySystemBars?.() ?? null;
+}
+
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     openBook: (id) => ({ ...readerBook(NOT_STARTED), id }),
-    matchSystemBars: (theme, preference, statusTheme) => {
-      reports.push({ theme, preference, statusTheme: statusTheme ?? theme });
-      return delaySystemBars?.() ?? null;
-    },
+    matchSystemBars: recordBars,
+    matchAndroidAppearance: ({ theme, preference, page }) =>
+      page.kind === "reader"
+        ? recordBars("dark", preference, page.statusTheme)
+        : recordBars(theme, preference, null),
   },
 });
 

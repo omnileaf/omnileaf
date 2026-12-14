@@ -45,6 +45,10 @@ const ROLES = Object.keys(ROLE_NAMES).filter(
 
 type ColourProperties = ReadonlyMap<string, string>;
 export type WallpaperSurfaces = Readonly<Record<Theme, number>>;
+export interface WallpaperResolution {
+  readonly request: number;
+  readonly surfaces: WallpaperSurfaces | null;
+}
 interface SystemColours {
   readonly properties: ColourProperties;
   readonly wallpaperSurfaces?: WallpaperSurfaces;
@@ -217,14 +221,14 @@ export async function followWallpaperColours(
   platform: Platform,
   choice: ColoursChoice,
   readers: ColourReaders = commands,
-): Promise<WallpaperSurfaces | null | undefined> {
+): Promise<WallpaperResolution | undefined> {
   const root = document.documentElement;
   latestRequest += 1;
   const request = latestRequest;
   const read = SYSTEM_COLOURS[platform];
   if (choice === "omnileaf" || read === null) {
     showOmnileafColours(root);
-    return null;
+    return { request, surfaces: null };
   }
   const colours = await read(readers);
   if (request !== latestRequest) {
@@ -232,8 +236,8 @@ export async function followWallpaperColours(
   }
   if (colours === null) {
     showOmnileafColours(root);
-    return null;
+    return { request, surfaces: null };
   }
   showSystemColours(root, colours.properties);
-  return colours.wallpaperSurfaces ?? null;
+  return { request, surfaces: colours.wallpaperSurfaces ?? null };
 }

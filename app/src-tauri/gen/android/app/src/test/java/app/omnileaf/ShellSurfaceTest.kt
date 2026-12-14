@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -53,19 +54,28 @@ class ShellSurfaceTest {
     }
 
     @Test
-    fun `uses the palette the page applied and restores it on leaving the reader`() {
-        val wallpaper = ShellSurface(SurfaceTheme.LIGHT, ShellColour.AppliedWallpaper(0xf9f9fe))
+    fun `decodes the wallpaper shell and its protected reader surface through entry and exit`() {
+        val shown = PageSurface(0xfff7faf5.toInt(), R.style.Recents_Omnileaf_Light)
         val reader = PageSurface(0xff0b0f0c.toInt(), R.style.Recents_Omnileaf_Dark)
+        val wallpaper = PageSurface(0xfff9f9fe.toInt(), R.style.Recents_Wallpaper_Light)
+        val resolve = { appearance: ShellSurface ->
+            appearance.resolve({ it }) { error("the WebView already resolved the wallpaper") }
+        }
 
-        val inReader = WindowPage.READER.choose(reader) { error("the reader keeps its own surface") }
-        val afterExit =
-            WindowPage.SHELL.choose(reader) {
-                wallpaper.resolve({ it }) { error("the WebView already resolved the wallpaper") }
-            }
+        val beforeEntry = decodedPage("shell").surface(shown, resolve)
+        val inReader = decodedPage("reader").surface(reader, resolve)
+        val afterExit = decodedPage("shell").surface(shown, resolve)
 
+        assertEquals(wallpaper, beforeEntry)
         assertEquals(reader, inReader)
-        assertEquals(PageSurface(0xfff9f9fe.toInt(), R.style.Recents_Wallpaper_Light), afterExit)
+        assertEquals(wallpaper, afterExit)
+        assertEquals(RecentsProtection.SECURE_WINDOW, RecentsProtection.of(true, 31))
     }
 }
+
+private fun decodedPage(page: String): ShellAppearance =
+    decodeShellAppearance(
+        JSONObject("""{"theme":"light","colours":{"kind":"wallpaper","rgb":16382462},"page":{"kind":"$page"}}"""),
+    )
 
 private fun opaque(resource: Int): Int = 0xff000000.toInt() or (resource and 0xffffff)

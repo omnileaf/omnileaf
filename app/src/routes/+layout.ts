@@ -12,7 +12,7 @@ import {
 } from "#lib/appearance/colours.svelte.ts";
 import {
   followWallpaperColours,
-  type WallpaperSurfaces,
+  type WallpaperResolution,
 } from "#lib/appearance/wallpaper-colours.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import {
@@ -41,7 +41,7 @@ export const ssr = false;
 interface StartingColours {
   readonly androidColours?: {
     readonly choice: ColoursChoice;
-    readonly wallpaper: WallpaperSurfaces | null;
+    readonly resolution: WallpaperResolution | undefined;
   };
 }
 
@@ -55,7 +55,7 @@ async function startingAndroidColours(
   return {
     androidColours: {
       choice,
-      wallpaper: (await followWallpaperColours(platform, choice)) ?? null,
+      resolution: await followWallpaperColours(platform, choice),
     },
   };
 }

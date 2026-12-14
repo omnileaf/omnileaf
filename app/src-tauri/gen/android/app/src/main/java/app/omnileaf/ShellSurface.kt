@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.annotation.ColorInt
 import androidx.annotation.ColorRes
 import androidx.annotation.StyleRes
+import org.json.JSONObject
 
 internal enum class WindowPage {
     SHELL,
@@ -38,9 +39,17 @@ internal sealed interface ShellColour {
 
     data object DeviceWallpaper : ShellColour
 
+    data object WallpaperFallback : ShellColour
+
     data class AppliedWallpaper(
         val rgb: Int,
     ) : ShellColour
+
+    fun preference(): ShellColours =
+        when (this) {
+            Omnileaf -> ShellColours.OMNILEAF
+            DeviceWallpaper, WallpaperFallback, is AppliedWallpaper -> ShellColours.WALLPAPER
+        }
 }
 
 internal enum class SurfaceTheme(
@@ -64,6 +73,42 @@ internal data class PageSurface(
     @param:StyleRes val recentsStyle: Int,
 )
 
+internal data class ShellAppearance(
+    val theme: SurfaceTheme,
+    val colour: ShellColour,
+    val page: WindowPage,
+) {
+    fun surface(
+        shown: PageSurface,
+        resolve: (ShellSurface) -> PageSurface,
+    ): PageSurface = page.choose(shown) { resolve(ShellSurface(theme, colour)) }
+}
+
+internal fun decodeShellAppearance(value: JSONObject): ShellAppearance {
+    val theme =
+        when (value.getString("theme")) {
+            "light" -> SurfaceTheme.LIGHT
+            "dark" -> SurfaceTheme.DARK
+            else -> throw IllegalArgumentException("invalid Android shell theme")
+        }
+    val colour = decodeShellColour(value.getJSONObject("colours"))
+    val page =
+        when (value.getJSONObject("page").getString("kind")) {
+            "shell" -> WindowPage.SHELL
+            "reader" -> WindowPage.READER
+            else -> throw IllegalArgumentException("invalid Android page appearance")
+        }
+    return ShellAppearance(theme, colour, page)
+}
+
+private fun decodeShellColour(value: JSONObject): ShellColour =
+    when (value.getString("kind")) {
+        "omnileaf" -> ShellColour.Omnileaf
+        "wallpaperFallback" -> ShellColour.WallpaperFallback
+        "wallpaper" -> ShellColour.AppliedWallpaper(value.getInt("rgb"))
+        else -> throw IllegalArgumentException("invalid Android shell colours")
+    }
+
 internal data class ShellSurface(
     val theme: SurfaceTheme,
     val colours: ShellColour,
@@ -74,7 +119,7 @@ internal data class ShellSurface(
     ): PageSurface {
         val wallpaperRgb =
             when (colours) {
-                ShellColour.Omnileaf -> null
+                ShellColour.Omnileaf, ShellColour.WallpaperFallback -> null
                 ShellColour.DeviceWallpaper -> wallpaper()?.roles?.get(SchemeRole.SURFACE)?.let(theme::shade)
                 is ShellColour.AppliedWallpaper -> colours.rgb
             }

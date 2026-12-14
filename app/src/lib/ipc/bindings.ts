@@ -16,12 +16,8 @@ export const commands = {
 } | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
-	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null, androidShell: {
-	theme: Theme,
-	usesWallpaper: boolean,
-	isReader: boolean,
-	appliedWallpaper: AppliedWallpaper | null,
-} | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme, androidShell })),
+	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme })),
+	matchAndroidAppearance: (appearance: AndroidAppearance) => typedError<null, IpcError>(__TAURI_INVOKE("match_android_appearance", { appearance })),
 	rememberedTheme: () => typedError<"system" | "light" | "dark" | null, IpcError>(__TAURI_INVOKE("remembered_theme")),
 	followBackHistory: (canGoBack: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("follow_back_history", { canGoBack })),
 	watchBackSwipes: (onSwipe: Channel<BackSwipe>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_back_swipes", { onSwipe })),
@@ -320,12 +316,16 @@ export type AdultTreatment = "show" |
 /**  Leaves them out of the library, its counts and search. */
 "hide";
 
-export type AndroidShellAppearance = {
+export type AndroidAppearance = {
 	theme: Theme,
-	usesWallpaper: boolean,
-	isReader: boolean,
-	appliedWallpaper: AppliedWallpaper | null,
+	preference: ThemePreference,
+	colours: AndroidColours,
+	page: AndroidPage,
 };
+
+export type AndroidColours = { kind: "omnileaf" } | { kind: "wallpaperFallback" } | { kind: "wallpaper"; rgb: number };
+
+export type AndroidPage = { kind: "shell" } | { kind: "reader"; statusTheme: Theme | null };
 
 export type AppInfo = {
 	version: string,
@@ -342,10 +342,6 @@ export type AppLock = {
 };
 
 export type AppLockTurning = "turnedOn" | "notConfirmed" | "noScreenLock";
-
-export type AppliedWallpaper = {
-	rgb: number | null,
-};
 
 export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
 

@@ -17,7 +17,7 @@
   } from "#lib/appearance/theme.svelte.ts";
   import {
     followWallpaperColours,
-    type WallpaperSurfaces,
+    type WallpaperResolution,
   } from "#lib/appearance/wallpaper-colours.ts";
   import {
     crashReportSettingForDocument,
@@ -32,7 +32,11 @@
   import type { PromptLook } from "#lib/crash-report/look.ts";
   import IconActionsSync from "#lib/icon-actions/IconActionsSync.svelte";
   import { androidArtwork } from "#lib/icons/android-artwork.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import {
+    type AndroidAppearance,
+    type AndroidColours,
+    commands,
+  } from "#lib/ipc/bindings.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
     followHistoryEntries,
@@ -150,8 +154,12 @@
   }
   const colours = setColoursSetting(coloursSettingForDocument());
   const startingColours = untrack(() => data.androidColours);
-  let wallpaperSurfaces = $state<WallpaperSurfaces | null>(
-    startingColours?.wallpaper ?? null,
+  let followedWallpaper = $state<WallpaperResolution>();
+  const loadedWallpaper = $derived(data.androidColours?.resolution);
+  const wallpaperSurfaces = $derived(
+    (loadedWallpaper?.request ?? 0) > (followedWallpaper?.request ?? 0)
+      ? loadedWallpaper?.surfaces
+      : followedWallpaper?.surfaces,
   );
   const language = setLanguageSetting(languageSettingForDocument());
   const screenshotMode = setScreenshotMode(
@@ -232,9 +240,9 @@
 
   function followColours(): void {
     void followWallpaperColours(data.appInfo.platform, colours.choice).then(
-      (wallpaper) => {
-        if (wallpaper !== undefined) {
-          wallpaperSurfaces = wallpaper;
+      (resolution) => {
+        if (resolution !== undefined) {
+          followedWallpaper = resolution;
         }
       },
     );
@@ -288,17 +296,17 @@
     const isReader = bookPresence.isOpen;
     const shellTheme = themeSetting.resolved;
     const theme = systemBarsTheme(shellTheme, isReader);
-    const androidShell = keepsThemeNatively
-      ? {
-          theme: shellTheme,
-          usesWallpaper: colours.choice === "wallpaper",
-          isReader,
-          appliedWallpaper: { rgb: wallpaperSurfaces?.[shellTheme] ?? null },
-        }
-      : null;
     const appearanceRefresh = androidAppearanceRefresh;
     const preference = themeSetting.preference;
     const statusTheme = isReader ? bookPresence.androidStatusBarTheme : null;
+    const androidAppearance: AndroidAppearance | null = keepsThemeNatively
+      ? {
+          theme: shellTheme,
+          preference,
+          colours: androidColours(wallpaperSurfaces?.[shellTheme]),
+          page: isReader ? { kind: "reader", statusTheme } : { kind: "shell" },
+        }
+      : null;
     const androidStatusTheme = statusTheme ?? theme;
     const priorAndroidStatusTheme =
       lastAndroidStatus === undefined
@@ -332,12 +340,10 @@
           lastAndroidStatus = { theme: null, isReader };
         }
         try {
-          const matching = commands.matchSystemBars(
-            theme,
-            preference,
-            statusTheme,
-            androidShell,
-          );
+          const matching =
+            androidAppearance === null
+              ? commands.matchSystemBars(theme, preference, statusTheme)
+              : commands.matchAndroidAppearance(androidAppearance);
           await followWindowBackdropOnceThemed(backdrop, matching);
           const { status } = await matching;
           if (keepsThemeNatively && status === "ok") {
@@ -357,6 +363,15 @@
       clearTimeout(handoffEnd);
     };
   });
+
+  function androidColours(rgb: number | undefined): AndroidColours {
+    if (colours.choice === "omnileaf") {
+      return { kind: "omnileaf" };
+    }
+    return rgb === undefined
+      ? { kind: "wallpaperFallback" }
+      : { kind: "wallpaper", rgb };
+  }
 
   $effect(() => {
     void commands.setAppLanguage(language.resolved);

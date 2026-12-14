@@ -24,17 +24,57 @@ pub(crate) enum ThemePreference {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AndroidShellAppearance {
-    theme: Theme,
-    uses_wallpaper: bool,
-    is_reader: bool,
-    applied_wallpaper: Option<AppliedWallpaper>,
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum AndroidColours {
+    Omnileaf,
+    WallpaperFallback,
+    Wallpaper { rgb: u32 },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
-struct AppliedWallpaper {
-    rgb: Option<u32>,
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum AndroidPage {
+    Shell,
+    Reader { status_theme: Option<Theme> },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AndroidAppearance {
+    theme: Theme,
+    preference: ThemePreference,
+    colours: AndroidColours,
+    page: AndroidPage,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+struct AndroidShellAppearance {
+    theme: Theme,
+    colours: AndroidColours,
+    page: AndroidPage,
+}
+
+impl From<AndroidAppearance> for SystemBarsAppearance {
+    fn from(appearance: AndroidAppearance) -> Self {
+        let (theme, status_theme) = match appearance.page {
+            AndroidPage::Shell => (appearance.theme, None),
+            AndroidPage::Reader { status_theme } => (Theme::Dark, status_theme),
+        };
+        Self {
+            theme,
+            preference: appearance.preference,
+            status_theme,
+            android_shell: Some(AndroidShellAppearance {
+                theme: appearance.theme,
+                colours: appearance.colours,
+                page: appearance.page,
+            }),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -64,7 +104,22 @@ pub(crate) struct SystemBarsAppearance {
         not(any(target_os = "android", test)),
         expect(dead_code, reason = "only Android repaints its shell surfaces")
     )]
-    pub(crate) android_shell: Option<AndroidShellAppearance>,
+    android_shell: Option<AndroidShellAppearance>,
+}
+
+impl SystemBarsAppearance {
+    pub(crate) fn legacy(
+        theme: Theme,
+        preference: ThemePreference,
+        status_theme: Option<Theme>,
+    ) -> Self {
+        Self {
+            theme,
+            preference,
+            status_theme,
+            android_shell: None,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -409,15 +464,16 @@ mod tests {
     use omnileaf_system_bars::InterfaceStyle;
 
     use super::{
-        AndroidShellAppearance, BarIcons, PageBackground, RememberedTheme, StartingTheme,
-        SystemBarsAppearance, Theme, ThemePreference, WindowBackground, interface_style,
-        window_theme,
+        AndroidAppearance, AndroidColours, AndroidPage, BarIcons, PageBackground, RememberedTheme,
+        StartingTheme, SystemBarsAppearance, Theme, ThemePreference, WindowBackground,
+        interface_style, window_theme,
     };
 
     const THEME_CSS: &str = include_str!("../../src/theme.css");
     const DARK_THEME_RULE: &str = "[data-theme=\"dark\"] {";
     const ANDROID_WINDOW_TOKEN: &str = "--android-palette-window:";
     const ANDROID_COLORS: &str = include_str!("../gen/android/app/src/main/res/values/colors.xml");
+    const LEGACY_RECENTS: &str = include_str!("../gen/android/app/src/main/res/values/recents.xml");
 
     #[test]
     fn reads_the_theme_android_remembered_as_the_page_s_preference() {
@@ -480,6 +536,28 @@ mod tests {
     }
 
     #[test]
+    fn legacy_recents_bar_strips_match_each_page_surface() {
+        let backgrounds = [
+            ("Omnileaf.Light", "@color/page_background_light"),
+            ("Omnileaf.Dark", "@color/page_background_dark"),
+            ("Wallpaper.Light", "@android:color/system_neutral1_10"),
+            ("Wallpaper.Dark", "@android:color/system_neutral1_900"),
+        ];
+
+        for (style, colour) in backgrounds {
+            let (_, resource) = LEGACY_RECENTS
+                .split_once(&format!("name=\"Recents.{style}\""))
+                .unwrap();
+            let (contents, _) = resource.split_once("</style>").unwrap();
+            for attr in ["colorBackground", "statusBarColor", "navigationBarColor"] {
+                assert!(
+                    contents.contains(&format!("<item name=\"android:{attr}\">{colour}</item>"))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_light_theme_asks_for_dark_icons() {
         let icons = BarIcons::for_theme(Theme::Light, None);
 
@@ -507,19 +585,14 @@ mod tests {
 
     #[test]
     fn light_reader_controls_change_only_the_status_icons() {
-        let appearance = SystemBarsAppearance {
-            theme: Theme::Dark,
+        let appearance = SystemBarsAppearance::from(AndroidAppearance {
+            theme: Theme::Light,
             preference: ThemePreference::Light,
-            status_theme: Some(Theme::Light),
-            android_shell: Some(AndroidShellAppearance {
-                theme: Theme::Light,
-                uses_wallpaper: true,
-                is_reader: true,
-                applied_wallpaper: Some(super::AppliedWallpaper {
-                    rgb: Some(0xf9_f9_fe),
-                }),
-            }),
-        };
+            colours: AndroidColours::Wallpaper { rgb: 0xf9_f9_fe },
+            page: AndroidPage::Reader {
+                status_theme: Some(Theme::Light),
+            },
+        });
         let icons = BarIcons::for_theme(appearance.theme, appearance.status_theme);
         let background = WindowBackground::for_appearance(
             appearance.preference,
@@ -533,9 +606,8 @@ mod tests {
             serde_json::to_value(background.shell).unwrap(),
             serde_json::json!({
                 "theme": "light",
-                "usesWallpaper": true,
-                "isReader": true,
-                "appliedWallpaper": { "rgb": 0xf9_f9_fe },
+                "colours": { "kind": "wallpaper", "rgb": 0xf9_f9_fe },
+                "page": { "kind": "reader", "statusTheme": "light" },
             }),
         );
         assert_eq!(

@@ -25,6 +25,10 @@ function backendOn(platform: "android" | "linux"): FakeBackend {
       shownPreferences.push(preference);
       return null;
     },
+    matchAndroidAppearance: ({ preference }) => {
+      shownPreferences.push(preference);
+      return null;
+    },
   };
 }
 

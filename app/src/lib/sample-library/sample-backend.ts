@@ -2025,6 +2025,7 @@ export function sampleBackend(
       );
     },
     matchSystemBars: () => null,
+    matchAndroidAppearance: () => null,
     rememberedTheme: () => null,
     followBackHistory: () => null,
     watchBackSwipes: () => null,
