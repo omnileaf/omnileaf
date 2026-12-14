@@ -507,10 +507,14 @@ export interface Pixels {
   readonly rgba: readonly number[];
 }
 
-export async function screenshotPixels(page: Page, clip: Box): Promise<Pixels> {
+export async function screenshotPixels(
+  page: Page,
+  clip: Box,
+  animations: "allow" | "disabled" = "disabled",
+): Promise<Pixels> {
   const png = await page.screenshot({
     clip,
-    animations: "disabled",
+    animations,
     caret: "hide",
   });
   return page.evaluate(async (base64) => {

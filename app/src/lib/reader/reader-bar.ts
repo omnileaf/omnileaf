@@ -25,13 +25,18 @@ const FLOATS_READER_BARS = {
 export const READER_GLASS =
   "rounded-reader-glass border border-border bg-background/88 text-foreground shadow-reader-glass backdrop-blur-reader android:border-transparent android:bg-android-container android:backdrop-blur-none";
 
-const SOLID_EDGE_TO_EDGE_BARS = "bg-native-top-bar-scrolled text-foreground";
-
-const SEE_THROUGH_EDGE_TO_EDGE_BARS =
-  "bg-native-reader-bar-fill text-foreground reader-bar-main-ink";
+export function edgeToEdgeBarFill(material: "solid" | "seeThrough"): string {
+  return material === "solid"
+    ? "bg-native-top-bar-scrolled"
+    : "bg-native-reader-bar-fill";
+}
 
 export function edgeToEdgeBars(areSolid: boolean): string {
-  return areSolid ? SOLID_EDGE_TO_EDGE_BARS : SEE_THROUGH_EDGE_TO_EDGE_BARS;
+  return cn(
+    edgeToEdgeBarFill(areSolid ? "solid" : "seeThrough"),
+    "text-foreground",
+    !areSolid && "reader-bar-main-ink",
+  );
 }
 
 export const READER_BUTTON =

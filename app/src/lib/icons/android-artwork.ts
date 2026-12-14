@@ -1,5 +1,6 @@
 import { announceInterfaceError } from "#lib/crash-report/interface-errors.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { afterNextPaint } from "#lib/page/after-next-paint.ts";
 
 /** What fetching and attaching Android's glyph artwork needs from the page, so a test can stand in for it. */
 export interface ArtworkWays {
@@ -23,12 +24,6 @@ function attachArtwork(css: string): void {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-}
-
-function afterNextPaint(then: () => void): void {
-  requestAnimationFrame(() => {
-    requestAnimationFrame(then);
-  });
 }
 
 const PAGE_WAYS: ArtworkWays = {

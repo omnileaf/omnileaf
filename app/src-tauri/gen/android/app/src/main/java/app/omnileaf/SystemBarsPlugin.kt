@@ -16,6 +16,7 @@ import app.tauri.plugin.PluginManager
 @InvokeArg
 class BarIcons(
     var areDark: Boolean = false,
+    var statusAreDark: Boolean? = null,
 )
 
 @InvokeArg
@@ -48,9 +49,12 @@ class SystemBarsPlugin(
     @Command
     fun showIcons(invoke: Invoke) {
         val icons = invoke.parseArgs(BarIcons::class.java)
-        val shownActivity = PluginManager.activity ?: return invoke.reject("no activity is showing the app")
-        shownActivity.runOnUiThread { shownActivity.showBarIcons(icons) }
-        invoke.resolve()
+        val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
+        shownActivity.runOnUiThread {
+            val statusAreDark = shownActivity.statusBarAppearance.forPage(icons.statusAreDark ?: icons.areDark)
+            shownActivity.showBarIcons(icons, statusAreDark)
+            invoke.resolve()
+        }
     }
 
     @Command
@@ -65,12 +69,15 @@ class SystemBarsPlugin(
     }
 }
 
-fun ComponentActivity.showBarIcons(icons: BarIcons) {
+fun ComponentActivity.showBarIcons(
+    icons: BarIcons,
+    statusAreDark: Boolean = icons.statusAreDark ?: icons.areDark,
+) {
     enableEdgeToEdge(
-        statusBarStyle = barStyle(icons),
-        navigationBarStyle = barStyle(icons),
+        statusBarStyle = barStyle(statusAreDark),
+        navigationBarStyle = barStyle(icons.areDark),
     )
 }
 
-private fun barStyle(icons: BarIcons): SystemBarStyle =
-    if (icons.areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+private fun barStyle(areDark: Boolean): SystemBarStyle =
+    if (areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)

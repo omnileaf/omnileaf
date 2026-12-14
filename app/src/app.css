@@ -764,6 +764,9 @@
   --spacing-selection-action: 3.375rem;
   --spacing-reader-bar-inline: 0.625rem;
   --spacing-reader-bar-top: calc(var(--spacing-safe-top) + 0.375rem);
+  --spacing-reader-bar-top-wide: calc(
+    var(--spacing-safe-top) + var(--spacing-md)
+  );
   --spacing-reader-bar-bottom: max(var(--spacing-safe-bottom), 1.5rem);
   --spacing-reader-count-bottom: calc(
     var(--spacing-reader-bar-bottom) + var(--spacing-lg)
@@ -1600,6 +1603,7 @@
   --color-pressed: var(--pressed-fill);
   --color-sheet: var(--background);
   --color-scrim: var(--overlay);
+  --color-android-status-bar-handoff: #757575;
   --color-backdrop: var(--muted);
   --color-step-off: var(--border);
   --color-cover-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
@@ -2156,6 +2160,30 @@
     rgb(0 0 0 / 0.25) 50%,
     transparent
   );
+}
+
+@utility reader-header-status-clip {
+  clip-path: inset(
+    calc(var(--spacing-safe-top) + var(--reader-header-lift, 0px)) 0 0
+  );
+}
+
+@utility reader-floating-header-status-clip {
+  --reader-header-top: var(--spacing-reader-bar-top);
+  @variant expanded {
+    --reader-header-top: var(--spacing-reader-bar-top-wide);
+  }
+  clip-path: inset(
+    calc(
+        var(--spacing-safe-top) - var(--reader-header-top) +
+          var(--reader-header-lift, 0px)
+      ) -100vw -100vh
+  );
+}
+
+@utility reader-header-raised {
+  --reader-header-lift: var(--spacing-md);
+  translate: 0 calc(-1 * var(--reader-header-lift));
 }
 
 @utility reader-top-scrim {

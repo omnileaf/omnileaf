@@ -60,7 +60,7 @@ use crate::{
     share_sign_in::{self, SignInOutcome},
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
-    system_bars::{self, Theme, ThemePreference},
+    system_bars::{self, SystemBarsAppearance, Theme, ThemePreference},
     system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
@@ -541,8 +541,14 @@ async fn match_system_bars(
     app: AppHandle,
     theme: Theme,
     preference: ThemePreference,
+    status_theme: Option<Theme>,
 ) -> Result<(), IpcError> {
-    system_bars::match_theme(&app, theme, preference).await
+    let appearance = SystemBarsAppearance {
+        theme,
+        preference,
+        status_theme,
+    };
+    system_bars::match_theme(&app, appearance).await
 }
 
 #[tauri::command]
