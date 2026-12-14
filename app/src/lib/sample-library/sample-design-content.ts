@@ -23,6 +23,12 @@ const PAGES_OF_AN_ISSUE = 24;
 const PAGES_OF_A_SERIES_07_VOLUME = 180;
 const PAGES_OF_A_ONE_SHOT = 96;
 const SIXTH_BOOK_OF_SERIES_04 = 5;
+const FIFTH_BOOK_OF_SERIES_04 = 4;
+/** The designs read Series 04's fifth volume as unread and still count 2 h 36 min left, so its last two volumes are 31 pages shorter to keep the sample's reading speed at that time. */
+const SHORTENED_BOOKS_OF_SERIES_04: ReadonlyMap<number, number> = new Map([
+  [6, 184],
+  [7, 181],
+]);
 const UNSUPPORTED_BOOK_TITLE = "Extras";
 
 const LANGUAGES: ReadonlyMap<number, string | null> = new Map([
@@ -88,6 +94,20 @@ const withBooks = (
 const REWRITTEN: ReadonlyMap<number, (series: SampleSeries) => SampleSeries> =
   new Map([
     [1, (series) => withBooks(series, volumes(3, 0))],
+    [
+      4,
+      (series) =>
+        withBooks(
+          series,
+          series.books.map((one, index) => ({
+            ...one,
+            pageCount: SHORTENED_BOOKS_OF_SERIES_04.get(index) ?? one.pageCount,
+            ...(index === FIFTH_BOOK_OF_SERIES_04
+              ? { reading: NOT_STARTED }
+              : {}),
+          })),
+        ),
+    ],
     [
       3,
       (series) =>
@@ -170,6 +190,9 @@ function named(series: SampleSeries, sixthVolume: SampleFile): SampleSeries {
   };
 }
 
+export const DESIGN_FILE_SUMMARY =
+  "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.";
+
 const TROUBLED: TroubledFolders = {
   empty: {
     id: TROUBLED_FOLDERS.empty.id,
@@ -214,9 +237,10 @@ export const DESIGN_CONTENT: SampleContent = {
   recentSearches: ["harbour gate", "unread manga", "Author A"],
   linkedFolders: LINKED_FOLDERS,
   missingFolderSeries: MISSING_FOLDER_SERIES,
-  file: SAMPLE_FILE_CONTENT,
+  file: { ...SAMPLE_FILE_CONTENT, summary: DESIGN_FILE_SUMMARY },
   reportLog: null,
   downloadedSeries: null,
   pickedHome: "Internal storage › Documents › Omnileaf",
   searchChapters: null,
+  libraryTabs: null,
 };

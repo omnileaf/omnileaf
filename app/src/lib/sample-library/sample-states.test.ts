@@ -502,13 +502,14 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     homeRead: "done",
     folders: "healthy",
     hidden: "none",
+    build: "development",
   };
 
   expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x",
       ),
     ),
   ).toMatchObject(off);
@@ -548,5 +549,33 @@ test("allows notices once a person turns them on", async () => {
     isOn: true,
     canShow: true,
     access: "allowed",
+  });
+});
+
+test("reports a development build unless asked for a shipped one", async () => {
+  expect((await backendFor().appInfo()).isDevelopmentBuild).toBe(true);
+  expect(
+    (await backendFor("?build=sideways").appInfo()).isDevelopmentBuild,
+  ).toBe(true);
+  expect(
+    (await backendFor("?platform=android&build=release").appInfo())
+      .isDevelopmentBuild,
+  ).toBe(false);
+});
+
+test("is a build its store updated to 0.2.0, with the notes and no update check of its own, when asked for it", async () => {
+  const backend = backendFor("?platform=android&updates=store-updated");
+  const { installed, earlier } = await backend.whatsNew();
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.2.0",
+    checksForUpdates: false,
+  });
+  expect(installed?.version).toBe("0.2.0");
+  expect(earlier.map(({ version }) => version)).toEqual(["0.1.1", "0.1.0"]);
+  expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toMatchObject({
+    kind: "show",
+    notes: { version: "0.2.0" },
   });
 });

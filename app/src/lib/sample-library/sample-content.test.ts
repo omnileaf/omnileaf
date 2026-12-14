@@ -147,7 +147,7 @@ test("marks Series 07 and 08 as the 18+ series, shown until 18+ content is set t
   expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(10);
 });
 
-test("opens Sample Series 04 with the eight books the designs draw", async () => {
+test("opens Sample Series 04 with the eight books the designs draw, Volume 5 unread", async () => {
   const books = await booksOf(designs(), 4);
 
   expect(books.map(({ title }) => title)).toEqual(
@@ -158,7 +158,7 @@ test("opens Sample Series 04 with the eight books the designs draw", async () =>
     "read",
     "started",
     "notStarted",
-    "started",
+    "notStarted",
     "notStarted",
     "notStarted",
     "notStarted",
