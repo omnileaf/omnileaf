@@ -1,9 +1,4 @@
-import type {
-  Browser,
-  BrowserContextOptions,
-  Locator,
-  Page,
-} from "@playwright/test";
+import type { BrowserContextOptions, Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import {
@@ -16,13 +11,12 @@ import {
   IPAD_USER_AGENT,
   LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
-  openFakeApp,
   platformsShownBy,
   test,
 } from "./fixtures.ts";
+import { onEachPlatformOf } from "./menu-platforms.ts";
 import { appleUserAgentAt } from "./screen-checks.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
-import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const SERIES_PAGE = `/series/${sampleSeriesId(4)}`;
 const SERIES_TITLE = "Sample Series 04";
@@ -47,35 +41,6 @@ test.use({
     await use(showsIos ? appleUserAgentAt(viewport) : userAgent);
   },
 });
-
-interface Shown {
-  readonly browser: Browser;
-  readonly browserName: "chromium" | "firefox" | "webkit";
-  readonly hasTouch: boolean;
-}
-
-async function onEachPlatformOf(
-  { browser, browserName, hasTouch }: Shown,
-  platforms: readonly Platform[],
-  check: (page: Page, platform: Platform) => Promise<void>,
-  contextOptions: BrowserContextOptions = {},
-): Promise<void> {
-  for (const platform of platformsShownBy({ browserName, hasTouch })) {
-    if (!platforms.includes(platform)) {
-      continue;
-    }
-    await test.step(`on ${platform}`, async () => {
-      const context = await browser.newContext(contextOptions);
-      try {
-        const page = await openFakeApp(context, sampleLibraryOn(platform));
-        await serveSampleArt(page);
-        await check(page, platform);
-      } finally {
-        await context.close();
-      }
-    });
-  }
-}
 
 function menuNamed(page: Page, name: string | RegExp): Locator {
   return page.getByRole("menu", {
