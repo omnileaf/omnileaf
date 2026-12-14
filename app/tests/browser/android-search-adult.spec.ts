@@ -51,7 +51,7 @@ async function search(page: Page): Promise<void> {
   await page.goto("/search");
   await page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .fill("sample");
   await expect(
     page.getByRole("link", { name: new RegExp(ADULT_CHAPTER) }),
@@ -60,8 +60,9 @@ async function search(page: Page): Promise<void> {
 
 function seriesCover(page: Page): Locator {
   return page
-    .getByRole("listbox", { name: "Series found" })
-    .getByRole("option", { name: new RegExp(ADULT_TITLE) })
+    .getByRole("list", { name: "Series found" })
+    .getByRole("listitem")
+    .filter({ hasText: ADULT_TITLE })
     .locator('[data-slot="list-cover"] img');
 }
 

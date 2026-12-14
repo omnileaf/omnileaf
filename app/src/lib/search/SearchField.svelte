@@ -45,7 +45,7 @@
     onRemove: (condition: FilterCondition) => void;
     onClear: () => void;
     onEscape: () => void;
-    listId: string;
+    listId: string | undefined;
     activeId: string | undefined;
     hasChoices: boolean;
     onKey: (event: KeyboardEvent) => boolean;
@@ -155,11 +155,11 @@
   <Input
     bind:ref={input}
     type="search"
-    role="combobox"
+    role={listId === undefined ? undefined : "combobox"}
     aria-controls={listId}
-    aria-expanded={hasChoices}
-    aria-autocomplete="list"
-    aria-activedescendant={activeId}
+    aria-expanded={listId === undefined ? undefined : hasChoices}
+    aria-autocomplete={listId === undefined ? undefined : "list"}
+    aria-activedescendant={listId === undefined ? undefined : activeId}
     data-arrival-focus
     aria-label={m.search_field()}
     placeholder={m.search_field()}

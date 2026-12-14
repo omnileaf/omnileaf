@@ -77,7 +77,9 @@
   <span class="flex flex-1 flex-col min-inline-none">
     <span class={[look.title, away?.title]}>
       {#each matchedWords(hit.title, words) as part, index (index)}
-        <span class={[part.isMatch && android.isOn && MATCH_WEIGHT]}>
+        <span
+          class={[part.isMatch && android.isOn && [MATCH_WEIGHT, away?.mark]]}
+        >
           {part.text}
         </span>
       {/each}

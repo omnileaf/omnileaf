@@ -170,12 +170,13 @@
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
-  const marksNotConnected = $derived(
+  const shownLook = $derived(
     searchLook(
       data.appInfo.platform,
       phoneOf(data.appInfo.platform, width.current),
-    ).notConnected !== undefined,
+    ),
   );
+  const marksNotConnected = $derived(shownLook.notConnected !== undefined);
   const notices = getNotices();
   const folderFinder = noticingFolderFinder(
     notices,
@@ -348,7 +349,13 @@
   }
 
   function navigate(event: KeyboardEvent): boolean {
-    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+    if (
+      !shownLook.isListbox ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey
+    ) {
       return false;
     }
     const { key } = event;
@@ -451,7 +458,7 @@
       }
     }}
     onEscape={close}
-    {listId}
+    listId={shownLook.isListbox ? listId : undefined}
     activeId={activeSeries === undefined || drawnKey !== activeSeries.id
       ? undefined
       : optionId(listId, activeSeries.id)}

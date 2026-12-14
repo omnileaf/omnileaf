@@ -26,6 +26,7 @@ const CATALOG = sampleSeries(2).map((series, index) =>
 const AWAY_SERIES = CATALOG[AWAY_AT];
 const THERE = CATALOG[0];
 const AWAY_TITLE = AWAY_SERIES?.title ?? "";
+const SERIES_FIND = `Find the folder for ${AWAY_TITLE}`;
 
 const FOLDER: MissingFolder = {
   folder: {
@@ -96,17 +97,40 @@ test.use({
   },
 });
 
+/** The phone's field is a plain search field over a list, the tablet's a combobox over a listbox. */
+function searchField(page: Page): Locator {
+  const main = page.getByRole("main");
+  const name = "Search your library";
+  return main
+    .getByRole("searchbox", { name })
+    .or(main.getByRole("combobox", { name }));
+}
+
+function seriesResults(page: Page): Locator {
+  return page.locator('[aria-label="Series found"] > li');
+}
+
 async function search(page: Page): Promise<void> {
   await page.goto("/search");
-  await page
-    .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" })
-    .fill("harbour");
-  await expect(page.getByRole("option")).toHaveCount(CATALOG.length);
+  await searchField(page).fill("harbour");
+  await expect(seriesResults(page)).toHaveCount(CATALOG.length);
 }
 
 function awaySeries(page: Page): Locator {
-  return page.getByRole("option", { name: new RegExp(AWAY_TITLE) });
+  return seriesResults(page).filter({ hasText: AWAY_TITLE });
+}
+
+function seriesFind(page: Page): Locator {
+  return awaySeries(page).locator(
+    `[title='Find the folder'], button[aria-label="${SERIES_FIND}"]`,
+  );
+}
+
+function chapterFind(page: Page): Locator {
+  return page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: /^Chapter titles/ }) })
+    .getByRole("button", { name: SERIES_FIND });
 }
 
 function notice(page: Page, title: string): Locator {
@@ -209,9 +233,7 @@ test.describe(
     }) => {
       await search(page);
 
-      await page
-        .getByRole("button", { name: `Find the folder for ${AWAY_TITLE}` })
-        .click();
+      await chapterFind(page).click();
 
       await expect
         .poll(() => asked)
@@ -225,12 +247,7 @@ test.describe(
       page,
     }) => {
       await search(page);
-      const chapterFind = page.getByRole("button", {
-        name: `Find the folder for ${AWAY_TITLE}`,
-      });
-      const seriesFind = awaySeries(page).locator("[title='Find the folder']");
-
-      for (const find of [chapterFind, seriesFind]) {
+      for (const find of [chapterFind(page), seriesFind(page)]) {
         const box = await boxOf(find);
         expect([box.width, box.height]).toEqual([FIND_BUTTON, FIND_BUTTON]);
         expect(box.x + box.width).toBe(PHONE_WIDTH);
@@ -247,7 +264,7 @@ test.describe(
       await search(page);
       const away = awaySeries(page);
       const row = await boxOf(away);
-      const find = await boxOf(away.locator("[title='Find the folder']"));
+      const find = await boxOf(seriesFind(page));
       const tag = await boxOf(away.getByText("Not connected"));
 
       expect(find.y).toBe(row.y);
@@ -261,32 +278,30 @@ test.describe(
       const away = awaySeries(page);
       const row = await boxOf(away);
 
-      const target = await away
-        .locator("[title='Find the folder']")
-        .evaluate((find) => {
-          const drawn = find.getBoundingClientRect();
-          const before = getComputedStyle(find, "::before");
-          const top = drawn.top + Number.parseFloat(before.top);
-          return { top, bottom: top + Number.parseFloat(before.height) };
-        });
+      const target = await seriesFind(page).evaluate((find) => {
+        const drawn = find.getBoundingClientRect();
+        const before = getComputedStyle(find, "::before");
+        const top = drawn.top + Number.parseFloat(before.top);
+        return { top, bottom: top + Number.parseFloat(before.height) };
+      });
 
       expect(target.bottom - target.top).toBe(TOUCH_TARGET);
       expect(target.top).toBeGreaterThanOrEqual(row.y);
       expect(target.bottom).toBeLessThanOrEqual(row.y + row.height);
     });
 
-    test("stops a touched away series' highlight before its find button", async ({
+    test("stops a held away series' highlight before its find button", async ({
       page,
     }) => {
       await search(page);
       const away = awaySeries(page);
-      await away.click();
-      await expect(away).toHaveAttribute("aria-selected", "true");
       const row = await boxOf(away);
-      const find = await boxOf(away.locator("[title='Find the folder']"));
+      const find = await boxOf(seriesFind(page));
+      await page.mouse.move(row.x + row.width / 4, row.y + row.height / 2);
+      await page.mouse.down();
 
-      const filled = await away.evaluate((option) =>
-        [option, ...option.querySelectorAll("*")]
+      const filled = await away.evaluate((item) =>
+        [item, ...item.querySelectorAll("*")]
           .filter(
             (each) =>
               getComputedStyle(each).backgroundColor !== "rgba(0, 0, 0, 0)" &&
@@ -298,6 +313,8 @@ test.describe(
           }),
       );
 
+      await page.mouse.up();
+
       expect(filled).toEqual([
         [row.x, row.y, find.x - HIGHLIGHT_TO_FIND, row.y + row.height],
       ]);
@@ -308,8 +325,8 @@ test.describe(
     }) => {
       await search(page);
       const finds = [
-        `button[aria-label="Find the folder for ${AWAY_TITLE}"]`,
-        `[role="option"] [title="Find the folder"]`,
+        `section:not(:has([aria-label="Series found"])) button[aria-label="${SERIES_FIND}"]`,
+        `[aria-label="Series found"] button[aria-label="${SERIES_FIND}"]`,
       ];
 
       for (const find of finds) {
@@ -326,10 +343,7 @@ test.describe(
       page,
     }) => {
       await page.goto("/search");
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
-        .fill("sample");
+      await searchField(page).fill("sample");
       const match = awaySeries(page).locator("mark");
 
       await expect(match).toHaveCSS(
@@ -374,8 +388,8 @@ test.describe(
         page,
       }) => {
         await search(page);
-        const there = page.getByRole("option", {
-          name: new RegExp(THERE?.title ?? ""),
+        const there = seriesResults(page).filter({
+          hasText: THERE?.title ?? "",
         });
         const away = awaySeries(page);
         const placeIn = async (option: typeof away) => {
@@ -385,7 +399,7 @@ test.describe(
           return [cover.x - row.x, cover.width, title.x - row.x];
         };
         const row = await boxOf(away);
-        const find = await boxOf(away.locator("[title='Find the folder']"));
+        const find = await boxOf(seriesFind(page));
 
         expect(await placeIn(away)).toEqual(await placeIn(there));
         expect(find.y + find.height / 2).toBe(row.y + row.height / 2);

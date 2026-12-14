@@ -279,7 +279,10 @@ test.describe(
             name: /Chapter 4 · Salt and Harbour Lights.*Not connected/u,
           }),
         ).toBeVisible();
-        const results = await page.getByRole("option").allInnerTexts();
+        const results = await page
+          .getByRole("list", { name: "Series found" })
+          .getByRole("listitem")
+          .allInnerTexts();
 
         expect(
           results.map(

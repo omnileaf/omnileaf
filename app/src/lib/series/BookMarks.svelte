@@ -6,6 +6,8 @@
   import { m } from "#lib/paraglide/messages.js";
 
   const ICON_SIZE = 14;
+  const PHONE_NEW =
+    "android:max-medium:bg-native-button-secondary android:max-medium:py-none android:max-medium:text-native-on-button-secondary android:max-medium:block-xl";
 
   let {
     book,
@@ -29,5 +31,5 @@
   />
 {/if}
 {#if book.isNew}
-  <Badge look="secondary">{m.series_book_new()}</Badge>
+  <Badge look="secondary" class={PHONE_NEW}>{m.series_book_new()}</Badge>
 {/if}

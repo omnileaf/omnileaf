@@ -25,6 +25,7 @@ export interface NotConnectedResultLook {
   readonly line: string;
   readonly tag: string;
   readonly find: string;
+  readonly findButton: string;
   readonly chapterItem: string;
   readonly chapterOpens: string;
   readonly chapterFind: string;
@@ -36,6 +37,8 @@ export interface SearchLook {
   readonly line: string;
   readonly mark: string;
   readonly selectsOnClick: boolean;
+  readonly isListbox: boolean;
+  readonly opens: string;
   readonly section: string;
   readonly grid: string;
   readonly coversFit: string;
@@ -58,6 +61,8 @@ export const TODAYS_SEARCH_LOOK: SearchLook = {
   line: "text-caption text-muted",
   mark: TODAYS_MARK,
   selectsOnClick: false,
+  isListbox: true,
+  opens: "",
   section: "flex flex-col gap-sm large:gap-label",
   grid: "grid-cols-1 gap-sm large:covers-gap-xl large:covers-row-gap-cover-row-wide",
   coversFit: "large:grid-cols-covers-fit",
@@ -90,6 +95,7 @@ const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto",
   find: "flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
+  findButton: "",
   chapterItem: "",
   chapterOpens: "",
   chapterFind: "",
@@ -106,9 +112,9 @@ const ANDROID_PHONE_FIND = `${ANDROID_PHONE_FIND_BUTTON} -me-lg`;
 const ANDROID_PHONE_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
   ...ANDROID_NOT_CONNECTED_RESULT,
   opens:
-    "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none in-aria-selected:bg-accent-soft",
+    "flex flex-1 items-center gap-lg self-stretch -ms-lg -my-md ps-lg py-md pe-xl min-inline-none",
   mark: "text-foreground",
-  find: `flex shrink-0 items-center justify-center self-start rounded-full -mbs-md transition-control before:inset-bs-none hover:tint-hover active:tint-pressed ${ANDROID_PHONE_FIND}`,
+  findButton: `self-start -mbs-md before:inset-bs-none ${ANDROID_PHONE_FIND} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
   chapterItem: "gap-lg",
   chapterOpens: "pe-xl",
   chapterFind: `${ANDROID_PHONE_FIND_BUTTON} ${ANDROID_PHONE_ICON_BUTTON_STATES}`,
@@ -119,12 +125,13 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
   title:
     "line-clamp-2 text-native-row-title/native-row-title font-native-row-title tracking-native-row-title",
   mark: ANDROID_MARK,
+  isListbox: false,
+  opens: `flex flex-1 items-center gap-lg self-stretch -mx-lg -my-md px-lg py-md text-start min-inline-none active:bg-accent-soft ${ROW_FOCUS_RING}`,
   heading: `pbs-lg pbe-sm ${ANDROID_SUBHEADING}`,
   section: "flex flex-col pbe-md",
   grid: "-ms-page-start -me-page-end grid-cols-1",
   cover: ANDROID_LIST_COVER,
-  result:
-    "flex cursor-default items-center gap-lg px-lg py-md min-inline-none aria-selected:bg-accent-soft aria-selected:has-data-away:bg-transparent",
+  result: "flex cursor-default items-center gap-lg px-lg py-md min-inline-none",
   words: "gap-none",
   notConnected: ANDROID_PHONE_NOT_CONNECTED_RESULT,
 };

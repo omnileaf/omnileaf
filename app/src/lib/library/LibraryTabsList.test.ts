@@ -412,3 +412,48 @@ test("says what the page hands it in the same status as a move", async () => {
     .element(screen.getByRole("status"))
     .toHaveTextContent("Manga deleted");
 });
+
+async function newCategoryHeight(
+  platform: "android" | "ios" | "linux",
+): Promise<number> {
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(LibraryTabsList, {
+    ...PROPS,
+    onNewCategory: () => undefined,
+  });
+  return screen
+    .getByRole("button", { name: "New category" })
+    .element()
+    .getBoundingClientRect().height;
+}
+
+test("draws an Android phone's New category as a one-line 56px row", async () => {
+  expect(await newCategoryHeight("android")).toBe(56);
+});
+
+test("draws New category 56px tall in an Android tablet's Settings too", async () => {
+  followCorePlatform("android");
+  await page.viewport(TABLET.width, TABLET.height);
+  try {
+    const screen = await render(LibraryTabsListInSettingsHarness, {
+      ...PROPS,
+      onNewCategory: () => undefined,
+    });
+    const add = screen.getByRole("button", { name: "New category" }).element();
+
+    expect(add.getBoundingClientRect().height).toBe(56);
+  } finally {
+    await page.viewport(PHONE.width, PHONE.height);
+  }
+});
+
+test.each([
+  ["ios", 52],
+  ["linux", 64],
+] as const)(
+  "keeps the New category row's height on %s",
+  async (platform, height) => {
+    expect(await newCategoryHeight(platform)).toBe(height);
+  },
+);

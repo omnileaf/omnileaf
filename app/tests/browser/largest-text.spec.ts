@@ -314,9 +314,11 @@ for (const platform of PLATFORMS) {
     }) => {
       await page.goto("/search");
 
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+      const main = page.getByRole("main");
+      const name = "Search your library";
+      await main
+        .getByRole("combobox", { name })
+        .or(main.getByRole("searchbox", { name }))
         .pressSequentially("unread started finished harbour");
       await expect(
         page.getByRole("button", { name: /^Remove the/ }),
@@ -364,7 +366,7 @@ for (const platform of PLATFORMS) {
           await page.setViewportSize({ width, height: PHONE_HEIGHT });
           await page.goto("/search?q=sample");
           await expect(
-            page.getByRole("listbox", { name: "Series found" }),
+            page.locator('[aria-label="Series found"] > li').first(),
           ).toBeVisible();
 
           await expectNothingSpills(page);

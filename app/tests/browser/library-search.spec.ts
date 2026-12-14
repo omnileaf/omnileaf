@@ -117,14 +117,20 @@ function isDesktop(page: Page): boolean {
   return viewportOf(page).width >= LARGE_MIN_WIDTH;
 }
 
+/** An Android phone's field is a plain search field over a list; elsewhere a combobox over a listbox. */
 function searchField(page: Page): Locator {
-  return page
-    .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" });
+  const main = page.getByRole("main");
+  const name = "Search your library";
+  return main
+    .getByRole("combobox", { name })
+    .or(main.getByRole("searchbox", { name }));
 }
 
 function results(page: Page): Locator {
-  return page.getByRole("listbox", { name: "Series found" });
+  const name = "Series found";
+  return page
+    .getByRole("listbox", { name })
+    .or(page.getByRole("list", { name }));
 }
 
 async function openSearch(page: Page): Promise<void> {

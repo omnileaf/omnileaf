@@ -52,12 +52,16 @@
 
 <div
   data-slot="outlined-select"
-  class={cn("relative min-inline-none", className)}
+  class={cn("group/outlined-select relative min-inline-none", className)}
 >
   <label
     id={labelId}
     for={id}
-    class={cn(OUTLINED_FIELD_LABEL, "pointer-events-none", labelClass)}
+    class={cn(
+      OUTLINED_FIELD_LABEL,
+      "pointer-events-none android:max-medium:group-has-aria-expanded/outlined-select:text-accent",
+      labelClass,
+    )}
   >
     {label}
   </label>
@@ -69,7 +73,7 @@
   >
     <SelectPrimitive.Trigger
       {id}
-      class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent ps-lg pe-select-end text-start text-body outline-none block-native-outlined-field inline-full focus-visible:border-accent aria-expanded:border-accent android:max-medium:tracking-native-row-title"
+      class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent ps-lg pe-select-end text-start text-body outline-none block-native-outlined-field inline-full focus-visible:border-accent aria-expanded:border-accent android:max-medium:tracking-native-row-title android:max-medium:aria-expanded:inset-ring android:max-medium:aria-expanded:inset-ring-accent"
       {...triggerProps}
     >
       {#if chosenLabel === "" && placeholder !== undefined}
