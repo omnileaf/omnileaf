@@ -21,10 +21,17 @@ use crate::{
 const ADD_FOLDER: &str = "INSERT INTO series_folder
          (root_id, location, series_local_id, group_location, year, group_key)
      SELECT ?1, ?2, local_id, ?4, ?5, ?6 FROM series WHERE id = ?3
-     ON CONFLICT DO NOTHING";
+     ON CONFLICT (root_id, location) DO UPDATE SET
+         series_local_id = excluded.series_local_id,
+         group_location = excluded.group_location,
+         year = excluded.year,
+         group_key = excluded.group_key,
+         replacement_pending = 0
+     WHERE series_folder.replacement_pending = 1";
 const SERIES_OF_FOLDER: &str = "SELECT series.id
      FROM series_folder JOIN series ON series.local_id = series_folder.series_local_id
-     WHERE series_folder.root_id = ?1 AND series_folder.location = ?2";
+     WHERE series_folder.root_id = ?1 AND series_folder.location = ?2
+         AND series_folder.replacement_pending = 0";
 const JOIN_FOLDERS: &str = "UPDATE series_folder SET series_local_id = joined.local_id
      FROM series AS joined, series AS left_behind
      WHERE joined.id = ?1 AND left_behind.id = ?2
@@ -153,6 +160,49 @@ pub(crate) fn forget_emptied_folders(
             first_inside,
             past_inside,
         ))?;
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct ReplacementFolderAliases {
+    pub pending: BTreeSet<PathBuf>,
+    pub verified: BTreeSet<PathBuf>,
+}
+
+pub fn replacement_folder_aliases(
+    connection: &Connection,
+    root: RootId,
+) -> Result<ReplacementFolderAliases, Error> {
+    let mut statement = connection.prepare_cached(
+        "SELECT location, replacement_pending FROM series_folder WHERE root_id = ?1",
+    )?;
+    let mut rows = statement.query([root.0])?;
+    let mut aliases = ReplacementFolderAliases::default();
+    while let Some(row) = rows.next()? {
+        let location = native_path::stored_native_path(row, 0)?;
+        if row.get::<_, bool>(1)? {
+            aliases.pending.insert(location);
+        } else {
+            aliases.verified.insert(location);
+        }
+    }
+    Ok(aliases)
+}
+
+pub(crate) fn verify_replacement_folders(
+    transaction: &Transaction<'_>,
+    folders: &[(RootId, PathBuf)],
+) -> Result<(), Error> {
+    if folders.is_empty() {
+        return Ok(());
+    }
+    let mut statement = transaction.prepare_cached(
+        "UPDATE series_folder SET replacement_pending = 0
+         WHERE root_id = ?1 AND location = ?2 AND replacement_pending = 1",
+    )?;
+    for (root, location) in folders {
+        statement.execute((root.0, native_path::to_bytes(location)))?;
     }
     Ok(())
 }

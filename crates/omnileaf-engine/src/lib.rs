@@ -78,6 +78,7 @@ mod report_code;
 mod rescan;
 mod rescan_conditions;
 mod rescan_plan;
+mod rescan_replacement;
 mod rescan_schedule;
 mod resource;
 mod resource_router;

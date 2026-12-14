@@ -24,8 +24,8 @@ use omnileaf_db::{
 };
 use omnileaf_engine::{
     AndroidTree, BookId, BookReading, DetailEdits, FolderId, FolderKind, LabelChanges, Library,
-    LibraryListing, RescanOutcome, ResourceRouter, RootLocator, SeriesBookListing, SeriesId,
-    TreeUri,
+    LibraryListing, OpenBookError, RescanOutcome, ResourceRouter, RootLocator, SeriesBookListing,
+    SeriesId, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
 use support::{FixedClock, ScratchFolder};
@@ -46,6 +46,7 @@ const PAGE_BOOKMARKED: u32 = 1;
 const DATABASE_FILE: &str = "library.sqlite";
 const DOCUMENTS_TREES: &str = "content://documents.test/tree/primary%3ADocuments%2F";
 const INTERNAL_DOCUMENTS: &str = "Internal storage › Documents";
+const OTHER_DOCUMENTS: &str = "Other Documents";
 
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -193,7 +194,11 @@ impl Shelf {
             .unwrap()
             .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
                 Arc::new(GrantedTree {
-                    documents: opened.clone(),
+                    documents: if tree.place() == OTHER_DOCUMENTS {
+                        opened.join(OTHER_DOCUMENTS)
+                    } else {
+                        opened.clone()
+                    },
                     name: tree.name().to_owned(),
                     pause: pause.clone(),
                 }) as Arc<dyn Storage>
@@ -387,6 +392,17 @@ fn locator(kind: Kind, documents: &Path, name: &str) -> RootLocator {
             .unwrap(),
         ),
     }
+}
+
+fn replacement_tree() -> RootLocator {
+    RootLocator::AndroidTree(
+        AndroidTree::new(
+            TreeUri::parse(format!("{DOCUMENTS_TREES}Other%20Documents%2F{FOLDER}")).unwrap(),
+            FOLDER.to_owned(),
+            OTHER_DOCUMENTS.to_owned(),
+        )
+        .unwrap(),
+    )
 }
 
 async fn add_folder(library: &Library, folder: RootLocator) -> FolderId {
@@ -933,6 +949,203 @@ async fn a_rename_into_a_former_series_folder_keeps_the_moving_series_identity()
 }
 
 #[tokio::test]
+async fn another_tree_with_the_same_series_path_does_not_inherit_its_state() {
+    assert_replacement_has_its_own_series(SERIES_02, false).await;
+}
+
+#[tokio::test]
+async fn another_tree_with_a_normalized_equivalent_series_path_does_not_inherit_its_state() {
+    assert_replacement_has_its_own_series("Ｓample Series 02", false).await;
+}
+
+#[tokio::test]
+async fn another_tree_cannot_revive_an_emptied_series_by_its_normalized_folder_name() {
+    let shelf = Shelf::new("another-tree-after-an-emptied-series", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    fs::remove_dir_all(shelf.comics().join(SERIES_02)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&destination.join("Ｓample Series 02/v01.cbz"), 81);
+    let shelf = shelf.reopen().await;
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+
+    let current = shelf.kept().await;
+    assert_eq!(current.series.len(), 1, "{current:?}");
+    let series = current.series.first().unwrap();
+    assert_is_unlabelled(series);
+    assert_ne!(series.id, original);
+}
+
+#[tokio::test]
+async fn another_tree_with_an_overlapping_book_does_not_inherit_its_state() {
+    assert_replacement_has_its_own_series(SERIES_02, true).await;
+}
+
+async fn assert_replacement_has_its_own_series(relative: &str, overlaps: bool) {
+    let (shelf, before) = personalised("another-tree-with-the-same-name", Kind::AndroidTree).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&destination.join(relative).join("v01.cbz"), 80);
+    write_book(
+        &destination.join(relative).join("v02.cbz"),
+        if overlaps { 3 } else { 81 },
+    );
+    write_book(
+        &destination.join(relative).join("v03.cbz"),
+        if overlaps { 1 } else { 82 },
+    );
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    assert_eq!(current.series.len(), 1, "{current:?}");
+    let series = current.series.first().unwrap();
+    assert_is_unlabelled(series);
+    assert_eq!(series.books.len(), 3);
+    let cache = ScratchFolder::new("replacement-tree-reader");
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    for book in &series.books {
+        let opened = router
+            .open_book(&shelf.library, book.id, Vec::new())
+            .await
+            .unwrap();
+        assert!(opened.is_in_library);
+        assert_eq!(opened.series, series.id);
+        assert!(before.series.iter().all(|old| old.id != opened.series));
+    }
+}
+
+#[tokio::test]
+async fn choosing_another_grant_for_the_same_series_content_keeps_its_identity() {
+    let (shelf, before) = personalised("same-content-with-another-grant", Kind::AndroidTree).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(destination.parent().unwrap()).unwrap();
+    fs::rename(shelf.comics(), destination).unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn replacement_identity_converges_for_the_same_content_and_keeps_unambiguous_ids() {
+    let first = replacement_ids([80, 81]).await;
+    let reordered = replacement_ids([81, 80]).await;
+    let different = replacement_ids([80, 82]).await;
+
+    assert_eq!(first, reordered);
+    assert_ne!(first.0, different.0);
+    assert_ne!(first.1, different.1);
+    let canonical = omnileaf_sync_proto::SeriesId::folder(FOLDER, &["Sample New Series"]).unwrap();
+    assert_eq!(first.2.to_string(), canonical.to_string());
+    assert_eq!(first.2, different.2);
+}
+
+async fn replacement_ids(volumes: [u64; 2]) -> (SeriesId, SeriesId, SeriesId) {
+    let shelf = Shelf::new("replacement-id-convergence", Kind::AndroidTree).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Shelf/v01.cbz"), 98, metadata);
+    shelf.rescan(shelf.linked).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    for (index, volume) in volumes.into_iter().enumerate() {
+        write_book(
+            &destination.join(SERIES_02).join(format!("v{index}.cbz")),
+            volume,
+        );
+        write_book_with(
+            &destination.join(format!("New Shelf {index}/v01.cbz")),
+            volume + 10,
+            metadata,
+        );
+    }
+    write_book(&destination.join("Sample New Series/v01.cbz"), 240);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let replaced = shelf.series_id(SERIES_02).await;
+    let named = shelf.series_id("Sample Named Series").await;
+    let canonical = shelf.series_id("Sample New Series").await;
+    let shelf = shelf.reopen().await;
+    write_book(&destination.join(SERIES_02).join("v03.cbz"), 83);
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id(SERIES_02).await, replaced);
+    assert_eq!(shelf.series_id("Sample Named Series").await, named);
+    (replaced, named, canonical)
+}
+
+#[tokio::test]
+async fn another_tree_cannot_inherit_state_through_the_same_embedded_series_name() {
+    let shelf = Shelf::new(
+        "another-tree-with-the-same-embedded-name",
+        Kind::AndroidTree,
+    )
+    .await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Shelf/v01.cbz"), 81, metadata);
+    shelf.rescan(shelf.linked).await;
+    let original = shelf.series_id("Sample Named Series").await;
+    shelf
+        .library
+        .label_series(
+            vec![original],
+            LabelChanges {
+                tags_added: vec![TAG.to_owned()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(&destination).unwrap();
+    let chosen = shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    assert_eq!(chosen.outcome, RescanOutcome::FoundEmpty);
+    let shelf = shelf.reopen().await;
+    let witness = destination.join("Temporary Shelf/v01.cbz");
+    write_book(&witness, 86);
+    shelf.rescan(shelf.linked).await;
+    fs::remove_file(witness).unwrap();
+    let shelf = shelf.reopen().await;
+    write_book_with(&destination.join("New Shelf/v01.cbz"), 82, metadata);
+    write_book_with(&destination.join("Another Shelf/v02.cbz"), 83, metadata);
+
+    shelf.library.add_folder(replacement_tree()).await.unwrap();
+
+    let current = shelf.kept().await;
+    let [series] = current.series.as_slice() else {
+        panic!("expected one replacement series, got {current:?}");
+    };
+    assert_is_unlabelled(series);
+    assert_ne!(series.id, original);
+    assert_eq!(series.books.len(), 2);
+}
+
+#[tokio::test]
 async fn choosing_another_root_does_not_infer_a_rename_for_its_changed_relative_path() {
     let (shelf, before) = personalised("series-chosen-in-another-root", Kind::AndroidTree).await;
     let replacement = shelf.documents.path().join(FOLDER_RENAMED);
@@ -1259,6 +1472,15 @@ async fn changing_the_book_during_rename_revalidation_does_not_bind_the_destinat
 
 #[tokio::test]
 async fn an_interrupted_root_replacement_trusts_only_the_relative_paths_it_observed() {
+    resume_interrupted_replacement(true).await;
+}
+
+#[tokio::test]
+async fn an_interrupted_root_replacement_cannot_reuse_the_unread_series_path() {
+    resume_interrupted_replacement(false).await;
+}
+
+async fn resume_interrupted_replacement(rename: bool) {
     let mut shelf = Shelf::new("series-choose-paused", Kind::AndroidTree).await;
     let old = shelf.comics();
     for volume in 3..=32 {
@@ -1269,7 +1491,8 @@ async fn an_interrupted_root_replacement_trusts_only_the_relative_paths_it_obser
     }
     shelf.rescan(shelf.linked).await;
     let original = shelf.series_id(SERIES_02).await;
-    let replacement = shelf.documents.path().join(FOLDER_RENAMED);
+    let original_book = shelf.first_book(original).await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
     fs::create_dir_all(replacement.join(SERIES_01)).unwrap();
     fs::create_dir(replacement.join(SERIES_02)).unwrap();
     for file in fs::read_dir(old.join(SERIES_01)).unwrap() {
@@ -1280,23 +1503,31 @@ async fn an_interrupted_root_replacement_trusts_only_the_relative_paths_it_obser
         )
         .unwrap();
     }
-    fs::copy(
-        old.join(SERIES_02).join("v01.cbz"),
-        replacement.join(SERIES_02).join("v01.cbz"),
-    )
-    .unwrap();
+    let candidate = replacement.join(SERIES_02).join("v01.cbz");
+    if rename {
+        fs::copy(old.join(SERIES_02).join("v01.cbz"), &candidate).unwrap();
+    } else {
+        write_book(&candidate, 250);
+    }
     let witness = "A Newly Observed Series";
     write_book(&replacement.join(witness).join("v01.cbz"), 200);
     let (pause, release) = PausedRead::on_open("Sample Series 02/v01.cbz", 1);
     shelf.library =
         Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
 
-    tokio::select! {
-        paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
-        finished = shelf.library.relocate_folder(shelf.linked, shelf.locator(FOLDER_RENAMED)) => {
-            panic!("the replacement scan finished before its second batch: {finished:?}");
+    let finished = tokio::select! {
+        paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => {
+            paused.unwrap();
+            None
+        },
+        finished = shelf.library.relocate_folder(shelf.linked, replacement_tree()) => {
+            Some(finished)
         }
-    }
+    };
+    assert!(
+        finished.is_none(),
+        "the replacement scan finished before its second batch: {finished:?}"
+    );
     assert!(
         shelf
             .kept()
@@ -1305,20 +1536,33 @@ async fn an_interrupted_root_replacement_trusts_only_the_relative_paths_it_obser
             .iter()
             .any(|series| series.title == witness)
     );
+    if !rename {
+        let cache = ScratchFolder::new("unverified-replacement-reader");
+        let open = ResourceRouter::open(cache.path())
+            .unwrap()
+            .open_book(&shelf.library, original_book, Vec::new())
+            .await;
+        assert!(matches!(open, Err(OpenBookError::BookNotFound { id }) if id == original_book));
+    }
     drop(release);
 
     let shelf = shelf.reopen().await;
-    fs::rename(
-        replacement.join(SERIES_02),
-        replacement.join(SERIES_02_RENAMED),
-    )
-    .unwrap();
+    let title = if rename {
+        fs::rename(
+            replacement.join(SERIES_02),
+            replacement.join(SERIES_02_RENAMED),
+        )
+        .unwrap();
+        SERIES_02_RENAMED
+    } else {
+        SERIES_02
+    };
     shelf.rescan(shelf.linked).await;
     let current = shelf.kept().await;
     let later = current
         .series
         .iter()
-        .find(|series| series.title == SERIES_02_RENAMED)
+        .find(|series| series.title == title)
         .unwrap();
     assert_ne!(later.id, original);
     assert_is_unlabelled(later);

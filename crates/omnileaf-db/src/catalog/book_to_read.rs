@@ -23,7 +23,12 @@ const BOOK_TO_READ: &str =
         book.volume_number, book.volume_source
     FROM book
     JOIN series ON series.local_id = book.series_local_id
-    JOIN book_file ON book_file.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = ?1)
+    JOIN book_file ON book_file.id = (
+        SELECT min(candidate.id) FROM book_file AS candidate
+        JOIN library_root AS root ON root.id = candidate.root_id
+        WHERE candidate.book_id = ?1
+            AND (candidate.rename_eligible = 1 OR root.was_replaced = 0)
+    )
     JOIN library_root ON library_root.id = book_file.root_id
     LEFT JOIN book_state ON book_state.book_id = book.id
     WHERE book.id = ?1";
@@ -95,7 +100,8 @@ mod tests {
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_file USING INTEGER PRIMARY KEY (rowid=?)",
                 "SCALAR SUBQUERY 1",
-                "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
+                "SEARCH candidate USING INDEX book_file_by_book (book_id=?)",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
             ]

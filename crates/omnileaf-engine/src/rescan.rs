@@ -9,8 +9,9 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, FolderRenameProof, RootId, RootKind, SeriesFolderScan, StoredFile,
-        record_renamed_folder, record_verified_move_details, record_verified_placements,
-        remove_book_files, remove_books_without_files, root_files,
+        protected_series, record_renamed_folder, record_verified_move_details,
+        record_verified_placements, remove_book_files, remove_books_without_files,
+        replacement_folder_aliases, root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -26,6 +27,7 @@ use crate::{
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
     rescan_plan::{Plan, ReadBook, ToRead},
+    rescan_replacement::ReplacementScan,
     saturating_u32::saturating_u32,
     scan_target::Target,
 };
@@ -95,25 +97,44 @@ pub(crate) async fn rescan(
 ) -> Result<Rescan, LibraryError> {
     let database = store.database();
     let root = target.root;
-    let stored = database
-        .read(move |connection| root_files(connection, root))
+    let (stored, replacement_state) = database
+        .read(move |connection| {
+            let stored = root_files(connection, root)?;
+            let replacement_state = if root_was_replaced(connection, root)? {
+                Some((
+                    replacement_folder_aliases(connection, root)?,
+                    protected_series(connection, root)?,
+                ))
+            } else {
+                None
+            };
+            Ok((stored, replacement_state))
+        })
         .await?;
     if looks_unplugged(target.kind, &layout, &stored) {
         return Ok(RescanOutcome::FoundEmpty.into());
     }
     let planning = target.clone();
     let (mut plan, to_read, evidence) = spawn_blocking(move || {
+        let replaced = replacement_state.is_some();
+        let has_old_files = replaced && stored.iter().any(|file| !file.rename_eligible);
+        let replacement = replacement_state.map(|(aliases, protected)| {
+            ReplacementScan::new(aliases, protected, &planning, &layout, &stored)
+        });
         let possible_rename = match series_renames {
-            SeriesRenames::Detect => rename_evidence(&planning, &layout, &stored)?,
-            SeriesRenames::Skip => None,
+            SeriesRenames::Detect if !has_old_files => {
+                rename_evidence(&planning, &layout, &stored)?
+            }
+            SeriesRenames::Detect | SeriesRenames::Skip => None,
         };
         let mut observed = std::mem::take(&mut layout.folders);
         observed.extend(std::mem::take(&mut layout.loose_books));
         let evidence = ScanEvidence {
             observed: Arc::new(observed),
             possible_rename,
+            replacement,
         };
-        let (plan, to_read) = Plan::new(&planning, layout, stored);
+        let (plan, to_read) = Plan::new(&planning, layout, stored, replaced);
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
@@ -216,6 +237,7 @@ struct PendingRenames {
 struct ScanEvidence {
     observed: Arc<BTreeSet<PathBuf>>,
     possible_rename: Option<SeriesFolderScan>,
+    replacement: Option<ReplacementScan>,
 }
 
 async fn record_changed(
@@ -259,6 +281,7 @@ async fn record_batches(
     let ScanEvidence {
         observed,
         possible_rename,
+        mut replacement,
     } = evidence;
     let possible_rename = possible_rename.filter(|_| !plan.gone().is_empty());
     let possible_rename = if let Some(evidence) = possible_rename {
@@ -289,6 +312,10 @@ async fn record_batches(
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         )
         .await?;
+        let read = match &mut replacement {
+            Some(replacement) => replacement.defer(read, &removed),
+            None => read,
+        };
         let mut recording = plan.sort(read, &removed);
         if let Some(proof) = &possible_rename {
             for book in &recording.scanned {
@@ -317,6 +344,9 @@ async fn record_batches(
             .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
+    if let Some(replacement) = replacement {
+        record_replacement_folders(store, target.root, plan, replacement, &observed).await?;
+    }
     if let Some(proof) = possible_rename
         && !deferred.is_empty()
     {
@@ -333,6 +363,34 @@ async fn record_batches(
         .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
+    Ok(())
+}
+
+async fn record_replacement_folders(
+    store: &Store,
+    root: RootId,
+    plan: &mut Plan,
+    replacement: ReplacementScan,
+    observed: &Arc<BTreeSet<PathBuf>>,
+) -> Result<(), LibraryError> {
+    let files = replacement.finish().map_err(omnileaf_db::Error::from)?;
+    if files.read.is_empty() {
+        return Ok(());
+    }
+    let mut recording = plan.sort(files.read, &BTreeSet::new());
+    recording.verified_folders = files
+        .verified
+        .into_iter()
+        .map(|path| (root, path))
+        .collect();
+    recording.replacement_series = files
+        .bindings
+        .into_iter()
+        .map(|(old, new)| (root, old, new))
+        .collect();
+    store
+        .record_rescan_batch(recording, Arc::clone(observed))
+        .await?;
     Ok(())
 }
 

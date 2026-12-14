@@ -10,8 +10,9 @@ use crate::{
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         emptied_series_place::FilingPlaces,
-        folder_joins::{FolderJoins, FoundIn},
+        folder_joins::{FolderJoins, FoundIn, verify_replacement_folders},
         native_path,
+        relocated_roots::remember_replacement_series,
         series::SeriesAdder,
         stored_id::stored_id,
     },
@@ -55,6 +56,10 @@ pub struct RescanBatch {
     pub scanned: Vec<ScannedBook>,
     pub moved: Vec<ScannedBook>,
     pub replaced: Vec<(BookId, BookId)>,
+    pub displaced: Vec<BookId>,
+    pub verified_folders: Vec<(RootId, PathBuf)>,
+    pub replacing_root: bool,
+    pub replacement_series: Vec<(RootId, SeriesId, SeriesId)>,
 }
 
 #[derive(Clone, Debug)]
@@ -181,8 +186,14 @@ pub(crate) fn record_rescanned_books(
     batch: &RescanBatch,
     observed: &BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
-    Recorder::new(transaction, Filing::FollowingItsOnlyFile, Some(observed))?
-        .record_books(&batch.scanned)?;
+    verify_replacement_folders(transaction, &batch.verified_folders)?;
+    remember_replacement_series(transaction, &batch.replacement_series)?;
+    let filing = if batch.replacing_root {
+        Filing::IgnoringUnverifiedFilesInRoot
+    } else {
+        Filing::FollowingItsOnlyFile
+    };
+    Recorder::new(transaction, filing, Some(observed))?.record_books(&batch.scanned)?;
     Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?
         .record_books(&batch.moved)?;
     Ok(())

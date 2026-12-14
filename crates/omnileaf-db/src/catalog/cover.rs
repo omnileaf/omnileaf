@@ -16,7 +16,8 @@ const FILE_OF_COVER: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
         library_root.tree_name, library_root.tree_place, book_file.location
     FROM book_file JOIN library_root ON library_root.id = book_file.root_id
-    WHERE book_file.id = ?1 AND book_file.book_id = ?2 AND book_file.rev = ?3";
+    WHERE book_file.id = ?1 AND book_file.book_id = ?2 AND book_file.rev = ?3
+        AND (book_file.rename_eligible = 1 OR library_root.was_replaced = 0)";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 const FILE_LOCATION_COLUMN: usize = 5;
 

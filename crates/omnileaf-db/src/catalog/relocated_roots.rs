@@ -1,10 +1,14 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use rusqlite::{OptionalExtension, Transaction};
+use omnileaf_sync_proto::SeriesId;
+use rusqlite::{Connection, OptionalExtension, Transaction, types::ValueRef};
 
 use crate::{
     Error,
-    catalog::root::{RootId, RootLocator, relocate_root, stored_location},
+    catalog::{
+        root::{RootId, RootLocator, relocate_root, stored_location},
+        stored_id::stored_id,
+    },
 };
 
 pub enum RootChoice {
@@ -32,9 +36,72 @@ pub fn choose_root_again(
         transaction
             .prepare("UPDATE book_file SET rename_eligible = 0 WHERE root_id = ?1 AND rename_eligible = 1")?
             .execute([id.0])?;
+        transaction
+            .prepare("UPDATE library_root SET was_replaced = 1 WHERE id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare("UPDATE series_folder SET replacement_pending = 1 WHERE root_id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare("UPDATE root_replacement_series SET replacement_id = NULL WHERE root_id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare(
+                "INSERT OR IGNORE INTO root_replacement_series (root_id, former_id)
+                 SELECT ?1, series.id FROM series_folder
+                 JOIN series ON series.local_id = series_folder.series_local_id
+                 WHERE series_folder.root_id = ?1
+                 UNION
+                 SELECT ?1, series.id FROM series_emptied_place
+                 JOIN series ON series.local_id = series_emptied_place.series_local_id
+                 WHERE series_emptied_place.root_id = ?1",
+            )?
+            .execute([id.0])?;
         return Ok(RootChoice::Substituted);
     }
     Ok(RootChoice::Same)
+}
+
+pub fn root_was_replaced(connection: &Connection, root: RootId) -> Result<bool, Error> {
+    Ok(connection
+        .prepare_cached("SELECT was_replaced FROM library_root WHERE id = ?1")?
+        .query_row([root.0], |row| row.get(0))?)
+}
+
+pub fn protected_series(
+    connection: &Connection,
+    root: RootId,
+) -> Result<BTreeMap<SeriesId, Option<SeriesId>>, Error> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT former_id, replacement_id FROM root_replacement_series WHERE root_id = ?1",
+        )?
+        .query_map([root.0], |row| {
+            let former = stored_id(row, "former_id")?;
+            let replacement = match row.get_ref("replacement_id")? {
+                ValueRef::Null => None,
+                _ => Some(stored_id(row, "replacement_id")?),
+            };
+            Ok((former, replacement))
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn remember_replacement_series(
+    transaction: &Transaction<'_>,
+    bindings: &[(RootId, SeriesId, SeriesId)],
+) -> Result<(), Error> {
+    if bindings.is_empty() {
+        return Ok(());
+    }
+    let mut statement = transaction.prepare_cached(
+        "UPDATE root_replacement_series SET replacement_id = ?3
+         WHERE root_id = ?1 AND former_id = ?2 AND replacement_id IS NULL",
+    )?;
+    for (root, former, replacement) in bindings {
+        statement.execute((root.0, former.as_bytes(), replacement.as_bytes()))?;
+    }
+    Ok(())
 }
 
 #[tracing::instrument(skip_all, fields(roots = moves.len()))]

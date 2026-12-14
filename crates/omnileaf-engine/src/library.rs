@@ -15,7 +15,7 @@ use omnileaf_db::{
     catalog::{
         AndroidTree, AppleBookmark, BookFileId, BookFileToRemove, BookListing, BookToRead, Cover,
         LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
-        RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
+        RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator, SeriesFilter,
         SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_to_read,
         bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
         categoryless_series_page, choose_root_again, cover_file, emptied_series_place,
@@ -25,12 +25,12 @@ use omnileaf_db::{
         mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
         note_root_looks_empty, page_dimensions, person_series, place_in_series, record_page_count,
         related_series, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
-        series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, store_page_dimensions, unread_books, up_next,
-        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
-        writerless_series_page, writers,
+        remove_root, root_book_count, root_files, root_share, root_was_replaced, series_books,
+        series_chapter_volumes, series_count, series_file_details, series_numberings,
+        series_overview, series_page, series_people, series_sections_read, series_titles,
+        series_volume, series_volumes_read, show_root_while_missing, store_page_dimensions,
+        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
+        writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -427,8 +427,46 @@ impl Library {
             &mut on_progress,
         )
         .await?;
-        let root = self.link(locator).await?;
+        let (root, replaced) = self.link(locator).await?;
         let target = self.target(root, RootKind::Linked, files).await?;
+        if replaced {
+            let result = rescan(
+                &self.store,
+                target,
+                layout,
+                &RemovedBooks::BringingBackUnder(vec![PathBuf::new()]),
+                SeriesRenames::Detect,
+                self.noting_writes(on_progress),
+            )
+            .await?;
+            self.note_availability(root, None, &result.outcome).await?;
+            self.note_catalog_written();
+            let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
+            {
+                let (series, books) = self
+                    .store
+                    .database()
+                    .read(move |connection| {
+                        Ok((
+                            folder_series_count(connection, root, &SeriesFilter::NONE)?,
+                            root_book_count(connection, root)?,
+                        ))
+                    })
+                    .await?;
+                (changes, series, books)
+            } else {
+                (crate::FileChanges::default(), 0, 0)
+            };
+            return Ok(FolderScan {
+                name: folder_name(&folder),
+                series,
+                books,
+                unreadable_books: changes.unreadable_books,
+                unsupported_books: changes.unsupported_books,
+                unreadable_folders: changes.unreadable_folders,
+                skipped_types: result.skipped_types,
+            });
+        }
         scan(&self.store, target, layout, self.noting_writes(on_progress)).await
     }
 
@@ -2640,7 +2678,7 @@ impl Library {
         Ok(home.locator)
     }
 
-    async fn link(&self, locator: RootLocator) -> Result<RootId, LibraryError> {
+    async fn link(&self, locator: RootLocator) -> Result<(RootId, bool), LibraryError> {
         let root = NewRoot {
             kind: RootKind::Linked,
             locator,
@@ -2652,7 +2690,7 @@ impl Library {
             .write(move |transaction| {
                 let id = add_root(transaction, &root)?;
                 mark_root_available(transaction, id)?;
-                Ok(id)
+                Ok((id, root_was_replaced(transaction, id)?))
             })
             .await?)
     }
