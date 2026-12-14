@@ -1,11 +1,15 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::PathBuf,
+};
 
-use omnileaf_sync_proto::SeriesId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use rusqlite::{Connection, OptionalExtension, Transaction, types::ValueRef};
 
 use crate::{
     Error,
     catalog::{
+        native_path,
         root::{RootId, RootLocator, relocate_root, stored_location},
         stored_id::stored_id,
     },
@@ -33,6 +37,7 @@ pub fn choose_root_again(
         return Ok(RootChoice::AlreadyLinked);
     }
     if substituted == Some(true) {
+        snapshot_replacement_files(transaction, id)?;
         transaction
             .prepare("UPDATE book_file SET rename_eligible = 0 WHERE root_id = ?1 AND rename_eligible = 1")?
             .execute([id.0])?;
@@ -62,10 +67,66 @@ pub fn choose_root_again(
     Ok(RootChoice::Same)
 }
 
+fn snapshot_replacement_files(transaction: &Transaction<'_>, root: RootId) -> Result<(), Error> {
+    transaction.prepare(
+        "DELETE FROM root_replacement_file AS old WHERE root_id = ?1
+         AND NOT EXISTS (
+             SELECT 1 FROM series_folder AS folder JOIN series ON series.local_id = folder.series_local_id
+             WHERE folder.root_id = ?1 AND folder.replacement_pending = 1 AND series.id = old.series_id
+         )",
+    )?.execute([root.0])?;
+    transaction
+        .prepare(
+            "INSERT OR IGNORE INTO root_replacement_file (root_id, series_id, location, book_id)
+         SELECT file.root_id, series.id, file.location, file.book_id
+         FROM book_file AS file JOIN book ON book.id = file.book_id
+         JOIN series ON series.local_id = book.series_local_id
+         WHERE file.root_id = ?1 AND file.rename_eligible = 1",
+        )?
+        .execute([root.0])?;
+    Ok(())
+}
+
 pub fn root_was_replaced(connection: &Connection, root: RootId) -> Result<bool, Error> {
     Ok(connection
-        .prepare_cached("SELECT was_replaced FROM library_root WHERE id = ?1")?
+        .prepare_cached(
+            "SELECT was_replaced OR EXISTS (SELECT 1 FROM root_replacement_series WHERE root_id = ?1)
+             FROM library_root WHERE id = ?1",
+        )?
         .query_row([root.0], |row| row.get(0))?)
+}
+
+pub struct PriorReplacementFile {
+    pub series: SeriesId,
+    pub location: PathBuf,
+    pub book: BookId,
+}
+
+pub fn prior_replacement_files(
+    connection: &Connection,
+    root: RootId,
+) -> Result<Vec<PriorReplacementFile>, Error> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT series_id, location, book_id FROM root_replacement_file WHERE root_id = ?1",
+        )?
+        .query_map([root.0], |row| {
+            Ok(PriorReplacementFile {
+                series: stored_id(row, "series_id")?,
+                location: native_path::stored_native_path(row, 1)?,
+                book: stored_id(row, "book_id")?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub fn has_protected_named_series(connection: &Connection, root: RootId) -> Result<bool, Error> {
+    Ok(connection.prepare_cached(
+        "SELECT EXISTS (
+            SELECT 1 FROM root_replacement_series AS guarded JOIN series ON series.id = guarded.former_id
+            WHERE guarded.root_id = ?1 AND instr(series.natural_key, char(10)) > 0
+        )",
+    )?.query_row([root.0], |row| row.get(0))?)
 }
 
 pub fn protected_series(
@@ -87,9 +148,10 @@ pub fn protected_series(
         .collect::<Result<_, _>>()?)
 }
 
-pub(crate) fn remember_replacement_series(
+pub fn remember_replacement_series(
     transaction: &Transaction<'_>,
-    bindings: &[(RootId, SeriesId, SeriesId)],
+    root: RootId,
+    bindings: &[(SeriesId, SeriesId)],
 ) -> Result<(), Error> {
     if bindings.is_empty() {
         return Ok(());
@@ -98,7 +160,7 @@ pub(crate) fn remember_replacement_series(
         "UPDATE root_replacement_series SET replacement_id = ?3
          WHERE root_id = ?1 AND former_id = ?2 AND replacement_id IS NULL",
     )?;
-    for (root, former, replacement) in bindings {
+    for (former, replacement) in bindings {
         statement.execute((root.0, former.as_bytes(), replacement.as_bytes()))?;
     }
     Ok(())

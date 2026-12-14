@@ -9,9 +9,10 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, FolderRenameProof, RootId, RootKind, SeriesFolderScan, StoredFile,
-        protected_series, record_renamed_folder, record_verified_move_details,
-        record_verified_placements, remove_book_files, remove_books_without_files,
-        replacement_folder_aliases, root_files, root_was_replaced,
+        has_protected_named_series, prior_replacement_files, protected_series,
+        record_renamed_folder, record_verified_move_details, record_verified_placements,
+        remember_replacement_series, remove_book_files, remove_books_without_files,
+        replacement_folder_aliases, resolve_replacement_folders, root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -27,7 +28,7 @@ use crate::{
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
     rescan_plan::{Plan, ReadBook, ToRead},
-    rescan_replacement::ReplacementScan,
+    rescan_replacement::{ReplacementScan, ReplacementState},
     saturating_u32::saturating_u32,
     scan_target::Target,
 };
@@ -101,10 +102,12 @@ pub(crate) async fn rescan(
         .read(move |connection| {
             let stored = root_files(connection, root)?;
             let replacement_state = if root_was_replaced(connection, root)? {
-                Some((
-                    replacement_folder_aliases(connection, root)?,
-                    protected_series(connection, root)?,
-                ))
+                Some(ReplacementState {
+                    aliases: replacement_folder_aliases(connection, root)?,
+                    protected: protected_series(connection, root)?,
+                    original: prior_replacement_files(connection, root)?,
+                    has_protected_names: has_protected_named_series(connection, root)?,
+                })
             } else {
                 None
             };
@@ -118,9 +121,8 @@ pub(crate) async fn rescan(
     let (mut plan, to_read, evidence) = spawn_blocking(move || {
         let replaced = replacement_state.is_some();
         let has_old_files = replaced && stored.iter().any(|file| !file.rename_eligible);
-        let replacement = replacement_state.map(|(aliases, protected)| {
-            ReplacementScan::new(aliases, protected, &planning, &layout, &stored)
-        });
+        let mut replacement =
+            replacement_state.map(|state| ReplacementScan::new(state, &layout, &planning.folder));
         let possible_rename = match series_renames {
             SeriesRenames::Detect if !has_old_files => {
                 rename_evidence(&planning, &layout, &stored)?
@@ -129,12 +131,15 @@ pub(crate) async fn rescan(
         };
         let mut observed = std::mem::take(&mut layout.folders);
         observed.extend(std::mem::take(&mut layout.loose_books));
+        let (mut plan, to_read) = Plan::new(&planning, layout, stored, replaced);
+        if let Some(replacement) = &mut replacement {
+            replacement.observe_unchanged(std::mem::take(&mut plan.unchanged));
+        }
         let evidence = ScanEvidence {
             observed: Arc::new(observed),
             possible_rename,
             replacement,
         };
-        let (plan, to_read) = Plan::new(&planning, layout, stored, replaced);
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
@@ -345,7 +350,7 @@ async fn record_batches(
         on_progress(ScanProgress::Reading { scanned, total });
     }
     if let Some(replacement) = replacement {
-        record_replacement_folders(store, target.root, plan, replacement, &observed).await?;
+        record_replacement_folders(store, &reader, target, plan, replacement, &observed).await?;
     }
     if let Some(proof) = possible_rename
         && !deferred.is_empty()
@@ -368,29 +373,81 @@ async fn record_batches(
 
 async fn record_replacement_folders(
     store: &Store,
-    root: RootId,
+    reader: &BookReader,
+    target: &Target,
     plan: &mut Plan,
     replacement: ReplacementScan,
     observed: &Arc<BTreeSet<PathBuf>>,
 ) -> Result<(), LibraryError> {
-    let files = replacement.finish().map_err(omnileaf_db::Error::from)?;
-    if files.read.is_empty() {
-        return Ok(());
+    let mut files = replacement.finish().map_err(omnileaf_db::Error::from)?;
+    plan.keep_pending(&files.kept);
+    let verified = std::mem::take(&mut files.verified);
+    let retired = std::mem::take(&mut files.retired);
+    let bindings = std::mem::take(&mut files.bindings);
+    let root = target.root;
+    if !retired.is_empty() || !bindings.is_empty() {
+        store
+            .database()
+            .write(move |transaction| {
+                resolve_replacement_folders(transaction, root, &[], &retired, &[])?;
+                remember_replacement_series(transaction, root, &bindings)
+            })
+            .await?;
     }
-    let mut recording = plan.sort(files.read, &BTreeSet::new());
-    recording.verified_folders = files
-        .verified
-        .into_iter()
-        .map(|path| (root, path))
-        .collect();
-    recording.replacement_series = files
-        .bindings
-        .into_iter()
-        .map(|(old, new)| (root, old, new))
-        .collect();
-    store
-        .record_rescan_batch(recording, Arc::clone(observed))
-        .await?;
+    let verifying: BTreeSet<_> = verified.into_iter().collect();
+    let mut verified_files = Vec::new();
+    let mut deferred = std::mem::take(&mut files.read).into_iter();
+    loop {
+        let batch: Vec<_> = deferred.by_ref().take(BOOKS_PER_BATCH).collect();
+        if batch.is_empty() {
+            break;
+        }
+        let found = batch
+            .iter()
+            .map(|book| found_again(&book.file, book.fingerprint, &target.folder))
+            .collect();
+        let read = reader.read(found).await?;
+        let mut checked = Vec::with_capacity(read.len());
+        let mut verifying_folders = BTreeSet::new();
+        for (expected, returned) in batch.into_iter().zip(read) {
+            let mut book = returned.map_err(|error| LibraryError::FolderUnreadable {
+                path: target.folder.clone(),
+                source: io::Error::other(error),
+            })?;
+            if !expected.matches(&book) {
+                return Err(LibraryError::FolderUnreadable {
+                    path: target.folder.clone(),
+                    source: io::Error::other(
+                        "a book changed while checking the replacement folder",
+                    ),
+                });
+            }
+            let location = series_location(&book.file.location);
+            if verifying.contains(location) {
+                verifying_folders.insert(location.to_path_buf());
+                verified_files.push(book.file.location.clone());
+            }
+            files.file(&mut book);
+            checked.push(ReadBook {
+                book: Ok(book),
+                known: expected.known,
+            });
+        }
+        let mut recording = plan.sort(checked, &BTreeSet::new());
+        recording.verifying_folders = verifying_folders;
+        store
+            .record_rescan_batch(recording, Arc::clone(observed))
+            .await?;
+    }
+    if !verifying.is_empty() {
+        let verified: Vec<_> = verifying.into_iter().collect();
+        store
+            .database()
+            .write(move |transaction| {
+                resolve_replacement_folders(transaction, root, &verified, &[], &verified_files)
+            })
+            .await?;
+    }
     Ok(())
 }
 
@@ -410,7 +467,7 @@ async fn record_possible_rename(
     for batch in deferred.chunks(BOOKS_PER_BATCH) {
         let found = batch
             .iter()
-            .map(|expected| expected.found_at(root_folder))
+            .map(|expected| found_again(&expected.file, expected.fingerprint, root_folder))
             .collect();
         let read = reader.read(found).await?;
         let mut verified = Vec::with_capacity(read.len());
@@ -461,18 +518,16 @@ async fn record_possible_rename(
     }
 }
 
-impl MoveRead {
-    fn found_at(&self, root: &Path) -> FoundBook {
-        let form = match self.fingerprint.kind() {
-            FingerprintKind::Dir1 => BookForm::FolderOfImages,
-            FingerprintKind::Pmf1 | FingerprintKind::Raw1 => {
-                BookForm::of_file_listed_as(self.file.size_bytes)
-            }
-        };
-        FoundBook {
-            path: root.join(&self.file.location),
-            form,
+fn found_again(file: &BookFile, fingerprint: Fingerprint, root: &Path) -> FoundBook {
+    let form = match fingerprint.kind() {
+        FingerprintKind::Dir1 => BookForm::FolderOfImages,
+        FingerprintKind::Pmf1 | FingerprintKind::Raw1 => {
+            BookForm::of_file_listed_as(file.size_bytes)
         }
+    };
+    FoundBook {
+        path: root.join(&file.location),
+        form,
     }
 }
 

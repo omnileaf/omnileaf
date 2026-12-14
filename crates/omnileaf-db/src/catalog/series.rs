@@ -192,6 +192,10 @@ impl NamedSeries {
         self.0.use_replacement_id(id);
     }
 
+    pub(crate) fn is_replacement(&self) -> bool {
+        self.0.natural_key.contains(REPLACEMENT_FOLDER_SUFFIX)
+    }
+
     pub fn new(format_family: &str, title: &str, added_at_ms: i64) -> Result<Self, KeyError> {
         Ok(Self(NewSeries {
             id: SeriesId::named(format_family, title)?,
@@ -341,9 +345,10 @@ impl<'t> SeriesAdder<'t> {
             .prepare_cached(FOLDER_NATURAL_KEY)?
             .query_row([id.as_bytes()], |row| row.get(0))?;
         Ok(key == series.natural_key
-            || key
-                .strip_prefix(&series.natural_key)
-                .is_some_and(|suffix| suffix.starts_with(DISTINCT_FOLDER_SUFFIX)))
+            || key.strip_prefix(&series.natural_key).is_some_and(|suffix| {
+                suffix.starts_with(DISTINCT_FOLDER_SUFFIX)
+                    || suffix.starts_with(REPLACEMENT_FOLDER_SUFFIX)
+            }))
     }
 
     pub(crate) fn detach_missing_folder_key(&self, id: SeriesId) -> Result<(), Error> {

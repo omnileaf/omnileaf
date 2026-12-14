@@ -10,9 +10,8 @@ use crate::{
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         emptied_series_place::FilingPlaces,
-        folder_joins::{FolderJoins, FoundIn, verify_replacement_folders},
+        folder_joins::{FolderJoins, FoundIn},
         native_path,
-        relocated_roots::remember_replacement_series,
         series::SeriesAdder,
         stored_id::stored_id,
     },
@@ -20,18 +19,18 @@ use crate::{
 };
 
 const RECORD_FILE: &str =
-    "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
-     VALUES (?1, ?2, ?3, ?4, ?5)
+    "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms, rename_eligible)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT (root_id, location) DO UPDATE SET
          book_id = excluded.book_id,
          size_bytes = excluded.size_bytes,
          modified_at_ms = excluded.modified_at_ms,
-         rename_eligible = 1,
+         rename_eligible = excluded.rename_eligible,
          rev = rev + 1
      WHERE book_id != excluded.book_id
          OR size_bytes != excluded.size_bytes
          OR modified_at_ms != excluded.modified_at_ms
-         OR rename_eligible = 0";
+         OR rename_eligible != excluded.rename_eligible";
 
 const SERIES_OF_BOOK: &str = "SELECT series.id
      FROM book JOIN series ON series.local_id = book.series_local_id
@@ -57,9 +56,8 @@ pub struct RescanBatch {
     pub moved: Vec<ScannedBook>,
     pub replaced: Vec<(BookId, BookId)>,
     pub displaced: Vec<BookId>,
-    pub verified_folders: Vec<(RootId, PathBuf)>,
     pub replacing_root: bool,
-    pub replacement_series: Vec<(RootId, SeriesId, SeriesId)>,
+    pub verifying_folders: BTreeSet<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -186,21 +184,23 @@ pub(crate) fn record_rescanned_books(
     batch: &RescanBatch,
     observed: &BTreeSet<PathBuf>,
 ) -> Result<(), Error> {
-    verify_replacement_folders(transaction, &batch.verified_folders)?;
-    remember_replacement_series(transaction, &batch.replacement_series)?;
     let filing = if batch.replacing_root {
         Filing::IgnoringUnverifiedFilesInRoot
     } else {
         Filing::FollowingItsOnlyFile
     };
-    Recorder::new(transaction, filing, Some(observed))?.record_books(&batch.scanned)?;
-    Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?
-        .record_books(&batch.moved)?;
+    let mut scanned = Recorder::new(transaction, filing, Some(observed))?;
+    scanned.verifying_folders = Some(&batch.verifying_folders);
+    scanned.record_books(&batch.scanned)?;
+    let mut moved = Recorder::new(transaction, Filing::WhereFoundNow, Some(observed))?;
+    moved.verifying_folders = Some(&batch.verifying_folders);
+    moved.record_books(&batch.moved)?;
     Ok(())
 }
 
 struct Recorder<'t> {
     observed: Option<&'t BTreeSet<PathBuf>>,
+    verifying_folders: Option<&'t BTreeSet<PathBuf>>,
     collation: TitleCollation,
     series: SeriesAdder<'t>,
     folders: FolderJoins<'t>,
@@ -219,6 +219,7 @@ impl<'t> Recorder<'t> {
     ) -> Result<Self, Error> {
         Ok(Self {
             observed,
+            verifying_folders: None,
             collation: TitleCollation::stored(transaction)?,
             series: SeriesAdder::new(transaction)?,
             folders: FolderJoins::new(transaction)?,
@@ -242,11 +243,20 @@ impl<'t> Recorder<'t> {
         scanned: PlaceBook<'_>,
         details: Option<&BookDetails>,
     ) -> Result<SeriesId, Error> {
+        let restoring = self
+            .verifying_folders
+            .is_some_and(|folders| match &scanned.series.key {
+                crate::catalog::series::SeriesKey::Folder { location, .. } => {
+                    folders.contains(location)
+                }
+                _ => false,
+            });
         let found_in = FoundIn {
             root: scanned.file.root,
             series: scanned.series,
             named_series: scanned.named_series,
             observed: self.observed,
+            restoring,
         };
         let series =
             self.folders
@@ -274,6 +284,7 @@ impl<'t> Recorder<'t> {
             native_path::to_bytes(&file.location),
             i64::try_from(file.size_bytes).unwrap_or(i64::MAX),
             file.modified_at_ms,
+            !restoring,
         ))?;
         self.places.remember_emptied(&held_before)?;
         Ok(self

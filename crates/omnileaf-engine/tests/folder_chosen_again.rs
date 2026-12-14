@@ -2010,3 +2010,435 @@ async fn disposal_cannot_delete_an_unverified_replacement_at_the_old_stamp() {
 
     assert!(new.is_file());
 }
+
+#[tokio::test]
+async fn an_unreadable_replacement_does_not_shrink_the_original_membership() {
+    let shelf = Shelf::new("probe-failed-shrink", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_01).await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    let remaining = replacement.join(SERIES_01).join("v01.cbz");
+    fs::create_dir_all(remaining.parent().unwrap()).unwrap();
+    fs::write(&remaining, b"invalid CBZ").unwrap();
+    write_book(&replacement.join("Unrelated/v01.cbz"), 140);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    write_book(&remaining, 1);
+    shelf.rescan(shelf.linked).await;
+    let after = shelf.kept().await;
+    let new = after
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_01)
+        .unwrap();
+    assert_ne!(new.id, original, "{new:?}");
+    assert_is_unlabelled(new);
+}
+
+#[tokio::test]
+async fn another_replacement_cannot_reuse_a_guarded_named_id() {
+    let shelf = Shelf::new("probe-second-subst", Kind::AndroidTree).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Shelf/v01.cbz"), 88, metadata);
+    shelf.rescan(shelf.linked).await;
+    let second = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book_with(&second.join("Second Shelf/v01.cbz"), 90, metadata);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let pre = shelf.series_id("Sample Named Series").await;
+    shelf
+        .library
+        .label_series(
+            vec![pre],
+            LabelChanges {
+                tags_added: vec![TAG.to_owned()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let third = shelf.documents.path().join(FOLDER_RENAMED);
+    write_book_with(&third.join("Third Shelf/v01.cbz"), 90, metadata);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, shelf.locator(FOLDER_RENAMED))
+        .await
+        .unwrap();
+    let after = shelf.kept().await;
+    let new = after
+        .series
+        .iter()
+        .find(|s| s.title == "Sample Named Series")
+        .unwrap();
+    assert_ne!(new.id, pre, "{new:?}");
+    assert_is_unlabelled(new);
+}
+
+#[tokio::test]
+async fn an_isolated_series_can_be_named_by_a_later_volume() {
+    let shelf = Shelf::new("probe-stable-comicinfo", Kind::AndroidTree).await;
+    let other = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&other.join(SERIES_02).join("v01.cbz"), 70);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let shelf = shelf.reopen().await;
+    write_book_with(
+        &other.join(SERIES_02).join("v02.cbz"),
+        71,
+        Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>"),
+    );
+    shelf.rescan(shelf.linked).await;
+    let after = shelf.kept().await;
+    let joined = after
+        .series
+        .iter()
+        .find(|series| series.title == "Sample Named Series");
+    assert!(
+        joined.is_some_and(|series| series.books.len() == 2),
+        "{after:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_normalized_alias_prevents_reusing_the_original_series() {
+    let shelf = Shelf::new("probe-missing-alias", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    write_book(&shelf.comics().join("Ｓample Series 02/v02.cbz"), 89);
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(
+        shelf
+            .kept()
+            .await
+            .series
+            .iter()
+            .find(|s| s.id == original)
+            .unwrap()
+            .books
+            .len(),
+        2
+    );
+    let dest = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book(&dest.join(SERIES_02).join("v01.cbz"), 3);
+    shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    let after = shelf.kept().await;
+    let new = after.series.iter().find(|s| s.title == SERIES_02).unwrap();
+    assert_ne!(new.id, original, "{new:?}");
+    assert_is_unlabelled(new);
+}
+
+#[tokio::test]
+async fn legacy_unverified_file_must_match_before_reading_or_disposing() {
+    let shelf = Shelf::new("legacy-paused-replacement", Kind::Disk).await;
+    let old_series = shelf.series_id(SERIES_02).await;
+    let matching_series = shelf.series_id(SERIES_01).await;
+    let book = shelf.first_book(old_series).await;
+    let matching = shelf.first_book(matching_series).await;
+    let old_cover = series_cover(&shelf, old_series).await;
+    let matching_cover = series_cover(&shelf, matching_series).await;
+    let other = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    let new = other.join(SERIES_02).join("v01.cbz");
+    write_book_at_old_stamp(&shelf.comics().join(SERIES_02).join("v01.cbz"), &new);
+    fs::create_dir_all(other.join(SERIES_01)).unwrap();
+    for volume in ["v01.cbz", "v02.cbz"] {
+        fs::copy(
+            shelf.comics().join(SERIES_01).join(volume),
+            other.join(SERIES_01).join(volume),
+        )
+        .unwrap();
+    }
+    let connection = rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE)).unwrap();
+    let root: i64 = shelf.linked.to_string().parse().unwrap();
+    let original_locator: Vec<u8> = connection
+        .query_row(
+            "SELECT location FROM library_root WHERE id = ?1",
+            [root],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let original = shelf.comics();
+    let original = original.to_str().unwrap();
+    let replacement = other.to_str().unwrap();
+    let encoded = if original_locator == original.as_bytes() {
+        replacement.as_bytes().to_vec()
+    } else {
+        replacement
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
+    connection
+        .execute(
+            "UPDATE library_root SET location = ?2 WHERE id = ?1",
+            (root, encoded),
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE book_file SET rename_eligible = 0 WHERE root_id = ?1",
+            [root],
+        )
+        .unwrap();
+    connection
+        .execute_batch(
+            "DROP TABLE root_replacement_file;
+         DROP TABLE root_replacement_series;
+         ALTER TABLE series_folder DROP COLUMN replacement_pending;
+         ALTER TABLE library_root DROP COLUMN was_replaced;
+         PRAGMA user_version = 79;",
+        )
+        .unwrap();
+    drop(connection);
+    let shelf = shelf.reopen().await;
+    let cache = ScratchFolder::new("legacy-unverified-reader");
+    let router = ResourceRouter::open(cache.path()).unwrap();
+
+    assert!(
+        router
+            .open_book(&shelf.library, matching, Vec::new())
+            .await
+            .is_ok()
+    );
+    assert!(
+        matches!(router.open_book(&shelf.library, book, Vec::new()).await, Err(OpenBookError::BookNotFound { id }) if id == book)
+    );
+    assert!(matches!(
+        router.respond(&shelf.library, &old_cover).await,
+        Resource::NotFound
+    ));
+    assert!(matches!(
+        router.respond(&shelf.library, &matching_cover).await,
+        Resource::Immutable { .. }
+    ));
+    shelf
+        .library
+        .remove_from_library(
+            &[RemovalTarget::Book { id: book }],
+            FileFate::Dispose(&DeleteFile),
+        )
+        .await
+        .unwrap();
+    assert!(new.is_file());
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id(SERIES_01).await, matching_series);
+    assert_ne!(shelf.series_id(SERIES_02).await, old_series);
+}
+
+#[tokio::test]
+async fn a_protected_comicinfo_join_leaves_another_root_alone_and_uses_all_volumes() {
+    let first = replace_named_group_with_shared_folder(143).await;
+    let different_sibling = replace_named_group_with_shared_folder(144).await;
+    assert_ne!(first, different_sibling);
+}
+
+async fn replace_named_group_with_shared_folder(sibling: u64) -> SeriesId {
+    let shelf = Shelf::new("replacement-named-shared-folder", Kind::Disk).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(
+        &shelf.comics().join("Original Named/v01.cbz"),
+        141,
+        metadata,
+    );
+    shelf.rescan(shelf.linked).await;
+    let old_name = shelf.series_id("Sample Named Series").await;
+    let other = shelf.documents.path().join("Unchanged").join(FOLDER);
+    write_book(&other.join("New Shared/v01.cbz"), 149);
+    shelf
+        .library
+        .add_folder(RootLocator::Path(other))
+        .await
+        .unwrap();
+    let unchanged_id = shelf.series_id("New Shared").await;
+    let unchanged_book = shelf.first_book(unchanged_id).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book_with(&destination.join("Ｎew Shared/v01.cbz"), 142, metadata);
+    write_book(&destination.join("Ｎew Shared/v02.cbz"), sibling);
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(destination))
+        .await
+        .unwrap();
+
+    let seen = shelf.kept().await;
+    let unchanged = seen
+        .series
+        .iter()
+        .find(|series| series.id == unchanged_id)
+        .unwrap();
+    assert_eq!(unchanged.books.len(), 1);
+    assert_eq!(unchanged.books.first().unwrap().id, unchanged_book);
+    let named = seen
+        .series
+        .iter()
+        .find(|series| series.title == "Sample Named Series")
+        .unwrap();
+    assert_ne!(named.id, old_name);
+    assert_eq!(named.books.len(), 2, "{seen:?}");
+    named.id
+}
+
+#[tokio::test]
+async fn an_unreadable_root_can_later_prove_all_its_original_books_after_reopening() {
+    let (shelf, before) = personalised("unreadable-root-replacement", Kind::AndroidTree).await;
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    let chosen = shelf
+        .library
+        .relocate_folder(shelf.linked, replacement_tree())
+        .await
+        .unwrap();
+    assert_eq!(chosen.outcome, RescanOutcome::Unreachable);
+    let shelf = shelf.reopen().await;
+    fs::create_dir_all(replacement.parent().unwrap()).unwrap();
+    fs::rename(shelf.comics(), &replacement).unwrap();
+
+    shelf.rescan(shelf.linked).await;
+
+    assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn a_book_changed_between_replacement_batches_cannot_gain_the_old_series() {
+    let mut shelf = Shelf::new("paused-replacement-replay", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    for volume in 2..=40 {
+        write_book(
+            &shelf
+                .comics()
+                .join(SERIES_02)
+                .join(format!("v{volume:02}.cbz")),
+            150 + volume,
+        );
+    }
+    shelf.rescan(shelf.linked).await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(destination.parent().unwrap()).unwrap();
+    fs::rename(shelf.comics(), &destination).unwrap();
+    let (pause, release) = PausedRead::on_open("Sample Series 02/v40.cbz", 2);
+    shelf.library =
+        Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
+
+    {
+        let relocation = shelf
+            .library
+            .relocate_folder(shelf.linked, replacement_tree());
+        tokio::pin!(relocation);
+        tokio::select! {
+            paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
+            finished = &mut relocation => panic!("replacement finished before replaying its second batch: {finished:?}"),
+        }
+        write_book(&destination.join(SERIES_02).join("v40.cbz"), 230);
+        drop(release);
+        assert!(relocation.await.is_err());
+    }
+    let shelf = shelf.reopen().await;
+    shelf.rescan(shelf.linked).await;
+    let current = shelf.kept().await;
+    let replacement = current
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02)
+        .unwrap();
+    assert_eq!(replacement.books.len(), 40);
+    assert_ne!(replacement.id, original);
+    assert_is_unlabelled(replacement);
+}
+
+#[tokio::test]
+async fn reusing_an_earlier_book_set_does_not_revive_a_guarded_folder_id() {
+    let shelf = Shelf::new("guarded-replacement-series-history", Kind::Disk).await;
+    let roots = shelf.documents.path();
+    let second = roots.join("Second").join(FOLDER);
+    let third = roots.join("Third").join(FOLDER);
+    for root in [&second, &third] {
+        write_book(&root.join(SERIES_01).join("v01.cbz"), 140);
+        write_book(&root.join(SERIES_01).join("v02.cbz"), 141);
+    }
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(second.clone()))
+        .await
+        .unwrap();
+    let prior = shelf.series_id(SERIES_01).await;
+    write_book(&second.join(SERIES_01).join("v02.cbz"), 142);
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id(SERIES_01).await, prior);
+    shelf
+        .library
+        .label_series(
+            vec![prior],
+            LabelChanges {
+                tags_added: vec![TAG.to_owned()],
+                ..LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(third))
+        .await
+        .unwrap();
+
+    let seen = shelf.kept().await;
+    let latest = seen.series.first().unwrap();
+    assert_eq!(latest.books.len(), 2);
+    assert_ne!(latest.id, prior);
+    assert_is_unlabelled(latest);
+}
+
+#[tokio::test]
+async fn an_unreadable_comicinfo_sibling_does_not_bind_an_incomplete_group() {
+    let shelf = Shelf::new("incomplete-named-replacement", Kind::Disk).await;
+    let metadata = Some("<ComicInfo><Series>Sample Named Series</Series></ComicInfo>");
+    write_book_with(&shelf.comics().join("Old Named/v01.cbz"), 165, metadata);
+    shelf.rescan(shelf.linked).await;
+    let original = shelf.series_id("Sample Named Series").await;
+    let destination = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    write_book_with(&destination.join("First Group/v01.cbz"), 166, metadata);
+    write_book_with(&destination.join("Other Group/v01.cbz"), 167, metadata);
+    let unreadable = destination.join("Other Group/v02.cbz");
+    fs::write(&unreadable, b"invalid CBZ").unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(destination))
+        .await
+        .unwrap();
+    assert!(
+        !shelf
+            .kept()
+            .await
+            .series
+            .iter()
+            .any(|series| series.title == "Sample Named Series" && series.id != original)
+    );
+    let shelf = shelf.reopen().await;
+    write_book(&unreadable, 168);
+    shelf.rescan(shelf.linked).await;
+
+    let named_id = shelf.series_id("Sample Named Series").await;
+    let named = shelf
+        .kept()
+        .await
+        .series
+        .into_iter()
+        .find(|series| series.id == named_id)
+        .unwrap();
+    assert_ne!(named.id, original);
+    assert_eq!(named.books.len(), 3);
+    assert_is_unlabelled(&named);
+}

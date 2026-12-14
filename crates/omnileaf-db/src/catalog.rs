@@ -90,7 +90,9 @@ pub use filter_choices::{FilterChoices, filter_choices};
 pub use findable_spelling::{Spelling, SpellingAsked, findable_spelling};
 pub use folder_group_series::{folder_group_series_count, folder_group_series_page};
 pub use folder_groups::{FolderGroup, FolderGroupSummary, folder_groups};
-pub use folder_joins::{ReplacementFolderAliases, replacement_folder_aliases};
+pub use folder_joins::{
+    ReplacementFolderAliases, replacement_folder_aliases, resolve_replacement_folders,
+};
 pub use folder_series::{folder_series_count, folder_series_page};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
@@ -111,7 +113,9 @@ pub use person_series::{PersonSeries, person_series};
 pub use place_in_series::{PlaceInSeries, SeriesNeighbour, place_in_series};
 pub use related_series::{RelatedReason, RelatedSeries, RelatedSeriesWanted, related_series};
 pub use relocated_roots::{
-    RootChoice, choose_root_again, protected_series, relocate_roots, root_was_replaced,
+    PriorReplacementFile, RootChoice, choose_root_again, has_protected_named_series,
+    prior_replacement_files, protected_series, relocate_roots, remember_replacement_series,
+    root_was_replaced,
 };
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};

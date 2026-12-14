@@ -39,6 +39,8 @@ pub(crate) struct Plan {
     gone: Vec<PathBuf>,
     gone_books: BTreeMap<BookId, u32>,
     replacing_root: bool,
+    observe_unchanged: bool,
+    pub(crate) unchanged: Vec<(PathBuf, BookId)>,
 }
 
 pub(crate) struct ReadBook {
@@ -74,6 +76,8 @@ impl Plan {
             gone: Vec::new(),
             gone_books: BTreeMap::new(),
             replacing_root,
+            observe_unchanged: root_was_replaced,
+            unchanged: Vec::new(),
         };
         for found in layout.books {
             to_read.extend(plan.compare(target, found, &mut stored));
@@ -161,6 +165,11 @@ impl Plan {
         &self.gone
     }
 
+    pub(crate) fn keep_pending(&mut self, folders: &BTreeSet<PathBuf>) {
+        self.gone
+            .retain(|file| !folders.contains(crate::placement::series_location(file)));
+    }
+
     fn compare(
         &mut self,
         target: &Target,
@@ -176,8 +185,23 @@ impl Plan {
         };
         let known = stored.remove(&location);
         match FileStamp::read(&target.storage, &found.path) {
-            Ok(stamp) => Known::of(known, location, stamp, self.replacing_root)
-                .map(|known| ToRead { found, known }),
+            Ok(stamp) => {
+                let unchanged = if self.observe_unchanged {
+                    known
+                        .as_ref()
+                        .map(|file| (file.location.clone(), file.book))
+                } else {
+                    None
+                };
+                if let Some(known) = Known::of(known, location, stamp, self.replacing_root) {
+                    Some(ToRead { found, known })
+                } else {
+                    if let Some(file) = unchanged {
+                        self.unchanged.push(file);
+                    }
+                    None
+                }
+            }
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);

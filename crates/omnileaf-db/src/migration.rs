@@ -114,6 +114,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0078_remember_the_folders_that_look_empty"),
     migration!("0079_scope_series_rename_evidence_to_its_root"),
     migration!("0080_isolate_replaced_library_roots"),
+    migration!("0081_keep_pre_replacement_membership"),
 ];
 
 pub(crate) fn pending(
@@ -467,7 +468,7 @@ mod tests {
                 .unwrap()
         };
         let mut connection = Connection::open(&scratch.config.path).unwrap();
-        assert_eq!(state(&connection), (false, false, 12));
+        assert_eq!(state(&connection), (false, true, 12));
         assert_eq!(
             book_to_read(&connection, book).unwrap().unwrap().series,
             series
