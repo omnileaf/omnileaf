@@ -7,7 +7,9 @@ mod books;
 mod support;
 
 use std::{
-    fs, io,
+    fs,
+    future::ready,
+    io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -23,9 +25,10 @@ use omnileaf_db::{
     store::{Store, Writer},
 };
 use omnileaf_engine::{
-    AndroidTree, BookId, BookReading, DetailEdits, FolderId, FolderKind, LabelChanges, Library,
-    LibraryListing, OpenBookError, RescanOutcome, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, SeriesId, TreeUri,
+    AndroidTree, BookId, BookReading, DetailEdits, Disposal, DisposalFailure, FileDisposal,
+    FileFate, FolderId, FolderKind, LabelChanges, Library, LibraryListing, OpenBookError,
+    RemovalTarget, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
+    SeriesId, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, FileVersion, LocalStorage, Storage};
 use support::{FixedClock, ScratchFolder};
@@ -1962,4 +1965,48 @@ async fn a_cover_uses_its_verified_copy_when_the_first_file_is_unverified() {
 
     assert!(matches!(original_cover, Resource::Immutable { .. }));
     assert_eq!(verified, original_cover);
+}
+
+struct DeleteFile;
+
+impl FileDisposal for DeleteFile {
+    fn dispose(
+        &self,
+        file: &Path,
+    ) -> impl Future<Output = Result<Disposal, DisposalFailure>> + Send {
+        ready(
+            fs::remove_file(file)
+                .map(|()| Disposal::Deleted)
+                .map_err(|error| error.kind().into()),
+        )
+    }
+}
+
+#[tokio::test]
+async fn disposal_cannot_delete_an_unverified_replacement_at_the_old_stamp() {
+    let shelf = Shelf::new("unsafe-disposal-of-replacement", Kind::Disk).await;
+    let book = shelf.first_book(shelf.series_id(SERIES_02).await).await;
+    let old = shelf.comics().join(SERIES_02).join("v01.cbz");
+    let replacement = shelf.documents.path().join(OTHER_DOCUMENTS).join(FOLDER);
+    fs::create_dir_all(&replacement).unwrap();
+    let chosen = shelf
+        .library
+        .relocate_folder(shelf.linked, RootLocator::Path(replacement.clone()))
+        .await
+        .unwrap();
+    assert_eq!(chosen.outcome, RescanOutcome::FoundEmpty);
+    let new = replacement.join(SERIES_02).join("v01.cbz");
+    write_book_at_old_stamp(&old, &new);
+    let shelf = shelf.reopen().await;
+
+    shelf
+        .library
+        .remove_from_library(
+            &[RemovalTarget::Book { id: book }],
+            FileFate::Dispose(&DeleteFile),
+        )
+        .await
+        .unwrap();
+
+    assert!(new.is_file());
 }

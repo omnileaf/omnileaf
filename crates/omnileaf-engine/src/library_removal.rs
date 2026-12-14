@@ -12,8 +12,8 @@ use std::{
 use omnileaf_db::{
     Database, Error,
     catalog::{
-        BookFileToRemove, RootId, RootLocator, ScannedBook, books_of_series, files_of_books,
-        removed_among,
+        BookFileToRemove, DisposalAccess, RootId, RootLocator, ScannedBook, books_of_series,
+        files_of_books, removed_among,
     },
     rusqlite::Connection,
     store::Store,
@@ -27,6 +27,7 @@ use tokio::{task::spawn_blocking, time::timeout};
 use crate::{
     BookId, LibraryError, SeriesId,
     file_disposal::{Disposal, DisposalFailure, FileDisposal},
+    file_in_storage::FileInStorage,
     file_stamp::FileStamp,
     saturating_u32::saturating_u32,
     unreadable_book::UnreadableBook,
@@ -121,7 +122,8 @@ pub(crate) fn preview(
     targets: &[RemovalTarget],
 ) -> Result<RemovalPreview, Error> {
     let Expanded { books, .. } = expand(connection, targets)?;
-    let files = files_of_books(connection, &books)?;
+    let mut files = files_of_books(connection, &books)?;
+    files.retain(|file| file.access != DisposalAccess::ReplacementPending);
     let held: BTreeSet<StoredBookId> = files.iter().map(|file| file.book).collect();
     let folders: BTreeSet<RootId> = files.iter().map(|file| file.root_id).collect();
     Ok(RemovalPreview {
@@ -248,11 +250,30 @@ async fn dispose_file(
     file: &BookFileToRemove,
     disposal: &impl FileDisposal,
 ) -> Result<Disposal, Fault> {
+    if file.access == DisposalAccess::ReplacementPending {
+        return Err(DisposalFailure::Other.into());
+    }
     let Some(path) = inside(folder, &file.location) else {
         tracing::warn!(book = %file.book, "skip a file stored outside its folder");
         return Err(DisposalFailure::Other.into());
     };
     still_the_scanned_file(storage, &path, file).await?;
+    if file.access == DisposalAccess::VerifyFingerprint {
+        let copy = FileInStorage {
+            storage: Arc::clone(storage),
+            path: path.clone(),
+        };
+        let id = file.book;
+        if !blocking_within(
+            FILE_STAMP_TIMEOUT,
+            DisposalFailure::Unsupported,
+            move || copy.holds(id),
+        )
+        .await?
+        {
+            return Err(DisposalFailure::Other.into());
+        }
+    }
     let disposed = match file.root {
         RootLocator::AndroidTree(_) => remove_through(storage, &path).await,
         RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {

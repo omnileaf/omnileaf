@@ -72,7 +72,7 @@ pub use book_bookmarks::book_bookmarks;
 pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
 };
-pub use book_files_to_remove::{BookFileToRemove, files_of_books};
+pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
 pub use book_to_read::{BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};
