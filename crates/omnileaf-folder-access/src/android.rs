@@ -1,6 +1,6 @@
 use std::{fmt, fs::File, io, path::PathBuf};
 
-use omnileaf_engine::{RootLocator, TreeUri};
+use omnileaf_engine::{AndroidTree, RootLocator, TreeUri};
 use tauri::{
     Manager, Runtime,
     plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
@@ -70,6 +70,18 @@ impl<R: Runtime> FolderAccess<R> {
             .0
             .run_mobile_plugin(PICK_FOLDER, PickRequest::near(lost))?;
         Ok(picked.map(RootLocator::from))
+    }
+
+    pub fn pick_tree_for_import(&self) -> Result<Option<(AndroidTree, u32)>, PluginInvokeError> {
+        let picked: Option<PickedTree> = self
+            .0
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(None))?;
+        Ok(picked.map(|PickedTree(tree, flags)| (tree, flags)))
+    }
+
+    pub fn release_added_grant(&self, tree: &TreeUri, flags: u32) -> Result<(), PluginInvokeError> {
+        self.0
+            .run_mobile_plugin(RELEASE_GRANT, GrantRequest::added(tree, flags))
     }
 
     /// Waits for the provider and for the copy of the document into `copies`, so it must not run on the main thread.

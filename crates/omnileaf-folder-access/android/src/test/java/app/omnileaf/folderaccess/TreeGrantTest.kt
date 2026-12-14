@@ -9,21 +9,24 @@ class TreeGrantTest {
     fun `takes read and write together when the provider allows both`() {
         val attempts = mutableListOf<Int>()
 
-        takeTreeGrant { flags -> attempts += flags }
+        val taken = takeTreeGrant { flags -> attempts += flags }
 
         assertEquals(listOf(READ_WRITE_GRANT), attempts)
+        assertEquals(READ_WRITE_GRANT, taken)
     }
 
     @Test
     fun `falls back to a read grant when the provider refuses to persist writing`() {
         val attempts = mutableListOf<Int>()
 
-        takeTreeGrant { flags ->
-            attempts += flags
-            if (flags == READ_WRITE_GRANT) throw SecurityException("write not granted")
-        }
+        val taken =
+            takeTreeGrant { flags ->
+                attempts += flags
+                if (flags == READ_WRITE_GRANT) throw SecurityException("write not granted")
+            }
 
         assertEquals(listOf(READ_WRITE_GRANT, READ_GRANT), attempts)
+        assertEquals(READ_GRANT, taken)
     }
 
     @Test

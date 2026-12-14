@@ -23,26 +23,10 @@ internal class ListingFailed(
 
 internal class DocumentTrees(
     context: Context,
+    private val grants: TreeGrants,
 ) {
     private val resolver = context.contentResolver
     private val storageNames = StorageNames(context)
-
-    fun keep(
-        tree: Uri,
-        signal: CancellationSignal,
-    ): JSObject {
-        takeTreeGrant { flags -> resolver.takePersistableUriPermission(tree, flags) }
-        var isDescribed = false
-        try {
-            val described = describe(tree, signal)
-            isDescribed = true
-            return described
-        } finally {
-            if (!isDescribed) {
-                release(tree)
-            }
-        }
-    }
 
     suspend fun children(
         tree: Uri,
@@ -75,25 +59,13 @@ internal class DocumentTrees(
         tree: Uri,
         document: String,
     ) {
-        val isWritable = resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+        val isWritable = grants.canWrite(tree)
         deleteIfGranted(tree.toString(), document, isWritable) {
             DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, document))
         }
     }
 
-    fun persistedGrants(): JSObject {
-        val grants =
-            resolver.persistedUriPermissions
-                .filter { (it.isReadPermission || it.isWritePermission) && DocumentsContract.isTreeUri(it.uri) }
-                .map { JSObject().put("uri", it.uri.toString()).put("persistedAtMs", it.persistedTime) }
-        return JSObject().put("grants", JSArray(grants))
-    }
-
-    fun release(tree: Uri) {
-        resolver.releasePersistableUriPermission(tree, READ_WRITE_GRANT)
-    }
-
-    private fun describe(
+    fun describe(
         tree: Uri,
         signal: CancellationSignal,
     ): JSObject {
