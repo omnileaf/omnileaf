@@ -22,6 +22,7 @@
 
   let {
     hits,
+    count,
     isComplete,
     onShowAll,
     onNotConnected,
@@ -32,6 +33,7 @@
     adultTreatment,
   }: {
     hits: readonly ChapterHit[];
+    count: number;
     isComplete: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
@@ -96,7 +98,7 @@
 <section aria-labelledby={headingId} class={look.section}>
   <div class="flex items-baseline justify-between">
     <h2 id={headingId} class={look.heading}>
-      {m.search_chapters_heading({ count: numbers.format(hits.length) })}
+      {m.search_chapters_heading({ count: numbers.format(count) })}
     </h2>
     {#if hasMore}
       <Button

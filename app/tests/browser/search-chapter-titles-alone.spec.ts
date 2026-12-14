@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { ListedTitles } from "../../src/lib/ipc/bindings.ts";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -24,18 +24,33 @@ const HEADING_UNDER_SCOPE = 12;
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const MAC_WINDOW = { width: 1280, height: 800 };
 const MOST_TABS = 12;
-const CHAPTER_HITS = [1, 2].map((position) => ({
-  series: FIRST?.id ?? "",
-  seriesNumber: FIRST?.localNumber ?? 1,
-  seriesTitle: FIRST?.title ?? "",
-  book: `0190a3e4-0000-8000-8000-00000000020${String(position)}`,
-  position,
-  title: `Arrival chapter ${String(position)}`,
-  matchedIn: "fileName" as const,
-  file: { kind: "present" as const },
-  cover: null,
-  isAdult: false,
-}));
+const FAILING_WORD = "broken";
+const LONG_RUN_WORD = "stage";
+const LONG_RUN = 36;
+const CHAPTERS_PER_PAGE = 20;
+const SEARCH_FAILED = "Couldn’t search your library. Try again.";
+
+function chapterHit(word: string, position: number) {
+  return {
+    series: FIRST?.id ?? "",
+    seriesNumber: FIRST?.localNumber ?? 1,
+    seriesTitle: FIRST?.title ?? "",
+    book: `0190a3e4-0000-8000-8000-${String(position).padStart(12, "0")}`,
+    position,
+    title: `${word} chapter ${String(position)}`,
+    matchedIn: "fileName" as const,
+    file: { kind: "present" as const },
+    cover: null,
+    isAdult: false,
+  };
+}
+
+const CHAPTER_HITS = [1, 2].map((position) => chapterHit("Arrival", position));
+const LONG_RUN_FIRST_PAGE = Array.from(
+  { length: CHAPTERS_PER_PAGE },
+  (_, index) => chapterHit("Stage", index + 1),
+);
+let failsLongRunRest = false;
 
 let suggestionsAsked: [string, ListedTitles][] = [];
 let chaptersAsked: string[] = [];
@@ -48,7 +63,15 @@ test.beforeEach(() => {
   chaptersAsked = [];
   seriesAnswered = [];
   chaptersHeld = Promise.resolve();
+  failsLongRunRest = false;
 });
+
+function searchFailed(): CommandFailure {
+  return new CommandFailure({
+    code: "internal",
+    message: "the chapter search failed",
+  });
+}
 
 function holdChapters(): void {
   chaptersHeld = new Promise((resolve) => {
@@ -68,9 +91,31 @@ const CHAPTERS_ALONE_BACKEND: FakeBackend = {
   },
   librarySearchCount: (search) =>
     search.text.includes(SERIES_WORD) ? CATALOG.length : 0,
-  librarySearchChapters: async (search) => {
+  librarySearchChapters: async (search, after) => {
     chaptersAsked.push(search.text);
     await chaptersHeld;
+    if (search.text.includes(FAILING_WORD)) {
+      throw searchFailed();
+    }
+    if (search.text.includes(LONG_RUN_WORD)) {
+      if (after === null) {
+        return {
+          hits: LONG_RUN_FIRST_PAGE,
+          next: String(CHAPTERS_PER_PAGE),
+          count: LONG_RUN,
+        };
+      }
+      if (failsLongRunRest) {
+        throw searchFailed();
+      }
+      return {
+        hits: Array.from({ length: LONG_RUN - CHAPTERS_PER_PAGE }, (_, index) =>
+          chapterHit("Stage", CHAPTERS_PER_PAGE + index + 1),
+        ),
+        next: null,
+        count: LONG_RUN,
+      };
+    }
     const hits = search.text.includes(CHAPTER_WORD) ? CHAPTER_HITS : [];
     return { hits, next: null, count: hits.length };
   },
@@ -167,6 +212,54 @@ function chapterTitlesAloneTests(): void {
     await expect(page.getByText("Did you mean")).toBeVisible();
     await expect(chapterHeading(page)).toHaveCount(0);
     expect(suggestionsAsked).toEqual([[NOTHING, "seriesAndChapters"]]);
+  });
+
+  test("says the search failed when the chapter titles fail with no series", async ({
+    page,
+  }) => {
+    await searchFor(page, FAILING_WORD);
+
+    await expect(
+      page.getByRole("main").getByText(SEARCH_FAILED).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(SEARCH_FAILED);
+    await expect(nothingMatches(page)).toHaveCount(0);
+    expect(suggestionsAsked).toEqual([]);
+  });
+
+  test("counts every chapter title found, not only those loaded", async ({
+    page,
+  }) => {
+    await searchFor(page, LONG_RUN_WORD);
+
+    await expect(chapterHeading(page)).toHaveText(
+      `Chapter titles · ${String(LONG_RUN)}`,
+    );
+    await expect(page.getByRole("status")).toHaveText(
+      `${String(LONG_RUN)} chapter titles found`,
+    );
+  });
+
+  test("keeps the titles shown and says the search failed when Show all fails", async ({
+    page,
+  }) => {
+    failsLongRunRest = true;
+    await searchFor(page, LONG_RUN_WORD);
+    await expect(chapterHeading(page)).toBeVisible();
+
+    await page.getByRole("button", { name: "Show all" }).click();
+
+    await expect(
+      page.getByRole("main").getByText(SEARCH_FAILED).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Stage chapter 20\b/ }),
+    ).toBeVisible();
+    await expect(chapterHeading(page)).toHaveText(
+      `Chapter titles · ${String(LONG_RUN)}`,
+    );
+    await expect(nothingMatches(page)).toHaveCount(0);
+    expect(suggestionsAsked).toEqual([]);
   });
 
   test("draws no Nothing matches while the chapter titles are still loading", async ({
