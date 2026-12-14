@@ -1749,6 +1749,20 @@
       }
     }
   ],
+  "search_chapters_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} çĥáþţéŕ ţíţļé ƒöûñð···············⟧",
+        "countPlural=other": "⟦{formattedCount} çĥáþţéŕ ţíţļéš ƒöûñð···············⟧"
+      }
+    }
+  ],
   "search_nothing_called": "⟦Ñöţĥíñĝ çáļļéð “{text}”··········⟧",
   "search_nothing_hint": "⟦Çĥéçķ ţĥé šþéļļíñĝ, öŕ šéáŕçĥ ƒöŕ þáŕţ öƒ á ţíţļé.····················⟧",
   "search_nothing_matches": "⟦Ñöţĥíñĝ ɱáţçĥéš “{text}”··········⟧",

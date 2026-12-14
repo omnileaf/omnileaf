@@ -198,6 +198,33 @@
   let answeredKey: string | undefined = $state();
   let latestLook = 0;
   const isAnswered = $derived(answeredKey === searchKey);
+  let chaptersAnsweredKey: string | undefined = $state();
+  let chaptersAskedKey: string | undefined;
+  let latestChapterLook = 0;
+  const answeredChapters: readonly ChapterHit[] | undefined = $derived.by(
+    () => {
+      if (!listsChapterTitles) {
+        return [];
+      }
+      if (chaptersAnsweredKey !== searchKey) {
+        return undefined;
+      }
+      return chapters.list.kind === "loaded" ? chapters.list.items : [];
+    },
+  );
+  const findsChaptersAlone = $derived(
+    isAnswered &&
+      results.list.kind === "loaded" &&
+      results.list.items.length === 0 &&
+      answeredChapters !== undefined &&
+      answeredChapters.length > 0,
+  );
+  const findsNothing = $derived(
+    isAnswered &&
+      results.list.kind === "loaded" &&
+      results.list.items.length === 0 &&
+      answeredChapters?.length === 0,
+  );
   let suggestion = $state<{
     readonly key: string;
     readonly found: SpellingSuggestion | null;
@@ -209,13 +236,7 @@
   );
   $effect(() => {
     const text = query.search.text;
-    if (
-      screenshotMode.isOn ||
-      !isAnswered ||
-      text === "" ||
-      results.list.kind !== "loaded" ||
-      results.list.items.length > 0
-    ) {
+    if (screenshotMode.isOn || !findsNothing || text === "") {
       return;
     }
     const key = searchKey;
@@ -249,11 +270,18 @@
     if (results.list.kind === "failed") {
       return m.search_failed();
     }
-    if (!isAnswered || results.list.kind !== "loaded") {
-      return "";
+    if (findsChaptersAlone) {
+      return m.search_chapters_found({ count: answeredChapters?.length ?? 0 });
     }
-    if (results.list.items.length === 0) {
+    if (findsNothing) {
       return nothingFoundTitle(query.search.text);
+    }
+    if (
+      !isAnswered ||
+      results.list.kind !== "loaded" ||
+      results.list.items.length === 0
+    ) {
+      return "";
     }
     return found.count === undefined
       ? ""
@@ -394,11 +422,20 @@
     const look = ++latestLook;
     void found.load();
     if (listsChapterTitles) {
-      void chapters.start();
+      void lookForChapters(key);
     }
     await results.start();
     if (look === latestLook) {
       answeredKey = key;
+    }
+  }
+
+  async function lookForChapters(key: string): Promise<void> {
+    chaptersAskedKey = key;
+    const look = ++latestChapterLook;
+    await chapters.start();
+    if (look === latestChapterLook) {
+      chaptersAnsweredKey = key;
     }
   }
 
@@ -417,6 +454,17 @@
     if (untrack(() => isLookingFor)) {
       untrack(() => {
         void lookAgain(key);
+      });
+    }
+  });
+
+  /** Asks for the chapter titles a search left unasked while its window listed none, once the window comes to list them. */
+  $effect(() => {
+    if (listsChapterTitles) {
+      untrack(() => {
+        if (isLookingFor && chaptersAskedKey !== searchKey) {
+          void lookForChapters(searchKey);
+        }
       });
     }
   });
@@ -468,6 +516,26 @@
       : optionId(listId, activeSeries.id)}
     hasChoices={shown.length > 0}
     onKey={navigate}
+  />
+{/snippet}
+
+{#snippet chapterTitles(hits: readonly ChapterHit[])}
+  <ChapterTitleResults
+    hits={screenshotMode.isOn ? hits.map(standInChapterHit) : hits}
+    isComplete={chapters.list.kind === "loaded" && chapters.list.isComplete}
+    onShowAll={() => {
+      void chapters.loadAll();
+    }}
+    onNotConnected={(hit: ChapterHit) => {
+      noticeNotConnected(notices, hit.title, () => {
+        findChapterFolder(hit);
+      });
+    }}
+    onFind={findChapterFolder}
+    words={query.search.text}
+    {coverUrl}
+    usesStandIns={screenshotMode.isOn}
+    {adultTreatment}
   />
 {/snippet}
 
@@ -601,8 +669,10 @@
     {/if}
     {#if results.list.kind === "failed"}
       <p class="text-body text-muted">{m.search_failed()}</p>
+    {:else if findsChaptersAlone}
+      {@render chapterTitles(answeredChapters ?? [])}
     {:else if results.list.kind === "loaded" && results.list.items.length === 0}
-      {#if isAnswered}
+      {#if findsNothing}
         <NothingFound
           text={query.search.text}
           suggestion={shownSuggestion}
@@ -636,25 +706,7 @@
           : undefined}
       />
       {#if listsChapterTitles && chapters.list.kind === "loaded" && chapters.list.items.length > 0}
-        <ChapterTitleResults
-          hits={screenshotMode.isOn
-            ? chapters.list.items.map(standInChapterHit)
-            : chapters.list.items}
-          isComplete={chapters.list.isComplete}
-          onShowAll={() => {
-            void chapters.loadAll();
-          }}
-          onNotConnected={(hit: ChapterHit) => {
-            noticeNotConnected(notices, hit.title, () => {
-              findChapterFolder(hit);
-            });
-          }}
-          onFind={findChapterFolder}
-          words={query.search.text}
-          {coverUrl}
-          usesStandIns={screenshotMode.isOn}
-          {adultTreatment}
-        />
+        {@render chapterTitles(chapters.list.items)}
       {/if}
     {/if}
   {/if}

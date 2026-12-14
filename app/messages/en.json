@@ -1749,6 +1749,20 @@
       }
     }
   ],
+  "search_chapters_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} chapter title found",
+        "countPlural=other": "{formattedCount} chapter titles found"
+      }
+    }
+  ],
   "search_nothing_called": "Nothing called “{text}”",
   "search_nothing_hint": "Check the spelling, or search for part of a title.",
   "search_nothing_matches": "Nothing matches “{text}”",

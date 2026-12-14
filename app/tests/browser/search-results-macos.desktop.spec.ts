@@ -36,11 +36,10 @@ test.use({
         ? { series: [], next: null }
         : { series: FOUND, next: null },
     librarySearchCount: () => FOUND.length,
-    librarySearchChapters: () => ({
-      hits: CHAPTER_HITS,
-      next: null,
-      count: CHAPTER_HITS.length,
-    }),
+    librarySearchChapters: (search) =>
+      search.text === SPELLING_ONLY
+        ? { hits: [], next: null, count: 0 }
+        : { hits: CHAPTER_HITS, next: null, count: CHAPTER_HITS.length },
     librarySpellingSuggestion: () => ({
       text: "harbour gate",
       chapterOf: null,

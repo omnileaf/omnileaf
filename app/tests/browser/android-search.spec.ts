@@ -47,11 +47,10 @@ test.use({
     }),
     librarySearchCount: (search) =>
       search.text.includes(NOTHING) ? 0 : CATALOG.length,
-    librarySearchChapters: () => ({
-      hits: CHAPTER_HITS,
-      next: null,
-      count: CHAPTER_HITS.length,
-    }),
+    librarySearchChapters: (search) =>
+      search.text.includes(NOTHING)
+        ? { hits: [], next: null, count: 0 }
+        : { hits: CHAPTER_HITS, next: null, count: CHAPTER_HITS.length },
   },
 });
 
