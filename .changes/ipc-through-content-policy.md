@@ -4,4 +4,4 @@ area: platform
 credit: [kaiserbh]
 ---
 
-The app reaches its core the fast way again instead of falling back to a slower route.
+The app reaches its core the fast way instead of falling back to a slower route.
