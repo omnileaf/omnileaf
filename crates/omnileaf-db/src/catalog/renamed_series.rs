@@ -157,10 +157,12 @@ impl SeriesFolderScan {
 }
 
 impl FolderRenameProof {
+    #[must_use]
     pub fn may_move(&self, book: BookId) -> bool {
         self.series_of_book.contains_key(&book)
     }
 
+    #[must_use]
     pub fn could_move_to(&self, book: BookId, destination: &NewSeries) -> bool {
         let SeriesKey::Folder { location, .. } = &destination.key else {
             return false;
@@ -180,6 +182,7 @@ impl FolderRenameProof {
         self.scan.root
     }
 
+    #[must_use]
     pub fn resolve_placements(
         &self,
         placements: Vec<ScannedPlacement>,
@@ -261,7 +264,7 @@ impl FolderRenameProof {
 pub fn record_renamed_folder(
     transaction: &Transaction<'_>,
     root: RootId,
-    moved: RenamedFolder,
+    moved: &RenamedFolder,
 ) -> Result<(), Error> {
     let collation = TitleCollation::stored(transaction)?;
     let series = SeriesAdder::new(transaction)?;

@@ -70,6 +70,7 @@ pub struct ScannedPlacement {
     name_language: Option<String>,
 }
 
+#[derive(Clone, Copy)]
 struct PlaceBook<'a> {
     series: &'a NewSeries,
     named_series: Option<&'a NamedSeries>,

@@ -359,7 +359,7 @@ async fn record_possible_rename(
     for moved in moves {
         database
             .write_deferring_volume_counts(move |transaction| {
-                record_renamed_folder(transaction, root, moved)
+                record_renamed_folder(transaction, root, &moved)
             })
             .await?;
     }
@@ -429,20 +429,32 @@ async fn forget(
     root: RootId,
     forgetting: Forgetting,
 ) -> Result<u32, LibraryError> {
-    if forgetting.is_empty() {
-        return Ok(0);
+    let mut removed = 0_u32;
+    let mut gone = forgetting.gone.into_iter();
+    loop {
+        let batch: Vec<_> = gone.by_ref().take(BOOKS_PER_BATCH).collect();
+        if batch.is_empty() {
+            break;
+        }
+        let count = database
+            .write(move |transaction| {
+                let left = remove_book_files(transaction, root, &batch)?;
+                remove_books_without_files(transaction, &left)
+            })
+            .await?;
+        removed = removed.saturating_add(saturating_u32(count));
     }
-    Ok(database
-        .write(move |transaction| {
-            let left = remove_book_files(transaction, root, &forgetting.gone)?;
-            let removed = remove_books_without_files(transaction, &left)?;
-            let replaced: Vec<BookId> = forgetting
-                .replaced
-                .iter()
-                .map(|replacement| replacement.old)
-                .collect();
-            remove_books_without_files(transaction, &replaced)?;
-            Ok(saturating_u32(removed))
-        })
-        .await?)
+    let mut replaced = forgetting
+        .replaced
+        .into_iter()
+        .map(|replacement| replacement.old);
+    loop {
+        let batch: Vec<_> = replaced.by_ref().take(BOOKS_PER_BATCH).collect();
+        if batch.is_empty() {
+            return Ok(removed);
+        }
+        database
+            .write(move |transaction| remove_books_without_files(transaction, &batch))
+            .await?;
+    }
 }

@@ -233,12 +233,6 @@ impl Known {
     }
 }
 
-impl Forgetting {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.gone.is_empty() && self.replaced.is_empty()
-    }
-}
-
 impl From<&StoredFile> for FileStamp {
     fn from(file: &StoredFile) -> Self {
         Self {
