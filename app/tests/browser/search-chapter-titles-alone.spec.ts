@@ -10,7 +10,7 @@ import {
   MEDIUM_MIN_WIDTH,
   test,
 } from "./fixtures.ts";
-import { sampleLibraryOn } from "./screens.ts";
+import { sampleLibraryOn, settleOnceAnswered } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const CATALOG = sampleSeries(3);
@@ -58,12 +58,14 @@ let chaptersAsked: string[] = [];
 let seriesAnswered: string[] = [];
 let releaseChapters: () => void = () => undefined;
 let chaptersHeld: Promise<void> = Promise.resolve();
+let heldChapterWord: string | undefined;
 
 test.beforeEach(() => {
   suggestionsAsked = [];
   chaptersAsked = [];
   seriesAnswered = [];
   chaptersHeld = Promise.resolve();
+  heldChapterWord = undefined;
   failsLongRunRest = false;
 });
 
@@ -74,7 +76,8 @@ function searchFailed(): CommandFailure {
   });
 }
 
-function holdChapters(): void {
+function holdChapters(word: string): void {
+  heldChapterWord = word;
   chaptersHeld = new Promise((resolve) => {
     releaseChapters = resolve;
   });
@@ -94,7 +97,9 @@ const CHAPTERS_ALONE_BACKEND: FakeBackend = {
     search.text.includes(SERIES_WORD) ? CATALOG.length : 0,
   librarySearchChapters: async (search, after) => {
     chaptersAsked.push(search.text);
-    await chaptersHeld;
+    if (search.text === heldChapterWord) {
+      await chaptersHeld;
+    }
     if (search.text.includes(FAILING_WORD)) {
       throw searchFailed();
     }
@@ -248,6 +253,25 @@ function chapterTitlesAloneTests(): void {
     );
   });
 
+  test("keeps the chapter total when an earlier search answers last", async ({
+    page,
+  }) => {
+    holdChapters(CHAPTER_WORD);
+    await searchFor(page, CHAPTER_WORD);
+    await expect.poll(() => chaptersAsked).toContain(CHAPTER_WORD);
+    await field(page).fill(LONG_RUN_WORD);
+    const count = `Chapter titles · ${String(LONG_RUN)}`;
+    await expect(chapterHeading(page)).toHaveText(count);
+
+    releaseChapters();
+    await settleOnceAnswered(page);
+
+    await expect(chapterHeading(page)).toHaveText(count);
+    await expect(page.getByRole("status")).toHaveText(
+      `${String(LONG_RUN)} chapter titles found`,
+    );
+  });
+
   test("keeps the titles shown and says the search failed when Show all fails", async ({
     page,
   }) => {
@@ -320,7 +344,7 @@ function chapterTitlesAloneTests(): void {
   }) => {
     await page.goto("/search");
     const sawNothing = await watchForNothingMatches(page);
-    holdChapters();
+    holdChapters(CHAPTER_WORD);
 
     await field(page).fill(CHAPTER_WORD);
     await expect.poll(() => chaptersAsked).toContain(CHAPTER_WORD);

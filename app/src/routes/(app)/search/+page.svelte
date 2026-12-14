@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft } from "@lucide/svelte";
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { onDestroy, onMount, type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto } from "$app/navigation";
@@ -145,6 +145,7 @@
   const results = librarySeriesList((after) =>
     commands.librarySearch(after, query.search),
   );
+  let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
     readonly key: string;
     readonly count: number | null;
@@ -154,9 +155,15 @@
     NonNullable<ChapterHitPage["next"]>
   >(async (after) => {
     const search = query.search;
+    const key = searchKey;
+    const firstPage = after === null ? ++latestChapterFirstPage : null;
     const page = await commands.librarySearchChapters(search, after);
-    if (page.status === "ok" && after === null) {
-      chapterTotal = { key: JSON.stringify(search), count: page.data.count };
+    if (
+      page.status === "ok" &&
+      firstPage === latestChapterFirstPage &&
+      key === searchKey
+    ) {
+      chapterTotal = { key, count: page.data.count };
     }
     return page.status === "ok"
       ? {
@@ -538,6 +545,10 @@
         }
       });
     }
+  });
+
+  onDestroy(() => {
+    latestChapterFirstPage += 1;
   });
 
   onMount(() => {
