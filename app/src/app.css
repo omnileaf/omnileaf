@@ -2672,6 +2672,11 @@
   pointer-events: none !important;
 }
 
+[data-menu-shield]
+  + [data-bits-floating-content-wrapper]:has(> [data-state="open"]) {
+  z-index: var(--z-index-menu) !important;
+}
+
 [data-menu-shield]:not([data-pressed]):not(
     :has(+ [data-bits-floating-content-wrapper] > [data-state="open"])
   ) {
