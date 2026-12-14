@@ -6,7 +6,10 @@ import "../../../app.css";
 
 import MenuOverIslandHarness from "./MenuOverIslandHarness.svelte";
 
-const SLOW_FADE = '[role="menu"] { transition-duration: 5s !important; }';
+const SLOW_FADE = `
+  [role="menu"][data-state="open"] { transition-duration: 0s !important; }
+  [role="menu"][data-state="closed"] { transition-duration: 5s !important; }
+`;
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -60,7 +63,7 @@ test("stands the shield down as soon as an item closes the menu, while it still 
   slowTheMenusFade();
   await render(MenuOverIslandHarness);
   await page.getByRole("button", { name: "Tag actions" }).click();
-  await expect.element(page.getByRole("menu")).toBeVisible();
+  await expect.element(page.getByRole("menu")).toHaveStyle({ opacity: "1" });
 
   await page.getByRole("menuitem", { name: "Edit tags" }).click();
 
@@ -74,7 +77,7 @@ test("stands the shield down after the outside press ends, while the menu still 
   slowTheMenusFade();
   await render(MenuOverIslandHarness);
   await page.getByRole("button", { name: "Tag actions" }).click();
-  await expect.element(page.getByRole("menu")).toBeVisible();
+  await expect.element(page.getByRole("menu")).toHaveStyle({ opacity: "1" });
   const behind = page.getByRole("button", { name: "Behind" }).element();
   const box = behind.getBoundingClientRect();
 
