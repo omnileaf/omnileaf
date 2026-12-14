@@ -428,6 +428,13 @@ const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
 
+function holdsPhrases(title: string, phrases: readonly string[]): boolean {
+  const folded = title.toLocaleLowerCase();
+  return (
+    phrases.length > 0 && phrases.every((phrase) => folded.includes(phrase))
+  );
+}
+
 function shelfFor(
   scenario: SampleScenario,
   content: SampleContent,
@@ -2807,27 +2814,39 @@ export function sampleBackend(
       const page = pageOf(found, after);
       return { series: page.items.map(wireSeries), next: page.next };
     },
-    librarySpellingSuggestion: async (text) => {
+    librarySpellingSuggestion: async (text, listedTitles) => {
       await libraryReady();
       const typed = text.trim().toLocaleLowerCase().split(/\s+/u).join(" ");
       if (isTooShortToSuggest(typed)) {
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
+      const phrases = phrasesOf(typed) ?? [];
+      if (
+        listed.some(
+          (series) =>
+            namesMatching(series, typed) ||
+            booksOf(series).some((book) => holdsPhrases(book.title, phrases)),
+        )
+      ) {
+        return null;
+      }
       return (
         closestTitle(
           typed,
           listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
         ) ??
-        closestTitle(
-          typed,
-          listed.flatMap((series) =>
-            booksOf(series).map((book) => ({
-              title: book.title,
-              chapterOf: screenshotMode ? null : titleOf(series),
-            })),
-          ),
-        )
+        (listedTitles === "series"
+          ? null
+          : closestTitle(
+              typed,
+              listed.flatMap((series) =>
+                booksOf(series).map((book) => ({
+                  title: book.title,
+                  chapterOf: screenshotMode ? null : titleOf(series),
+                })),
+              ),
+            ))
       );
     },
     librarySearchChapters: async (search, after) => {
@@ -2840,9 +2859,7 @@ export function sampleBackend(
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
           booksOf(series).flatMap((book, index) =>
-            phrases.every((phrase) =>
-              book.title.toLocaleLowerCase().includes(phrase),
-            )
+            holdsPhrases(book.title, phrases)
               ? [chapterHit(series, book, index)]
               : [],
           ),

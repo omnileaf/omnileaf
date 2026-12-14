@@ -166,7 +166,7 @@ pub use library_listing::{
 pub use library_removal::{
     FileOutcome, FileRemoval, RemovalFailure, RemovalPreview, RemovalReport, RemovalTarget,
 };
-pub use library_search::{LibrarySearch, SpellingSuggestion};
+pub use library_search::{LibrarySearch, ListedTitles, SpellingSuggestion};
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
 pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};

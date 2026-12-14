@@ -22,6 +22,7 @@
     type LibrarySearch,
     type LibrarySeries,
     type LibraryView,
+    type ListedTitles,
     type Platform,
     type SpellingSuggestion,
   } from "#lib/ipc/bindings.ts";
@@ -218,8 +219,11 @@
       return;
     }
     const key = searchKey;
+    const listed: ListedTitles = listsChapterTitles
+      ? "seriesAndChapters"
+      : "series";
     let isCurrent = true;
-    void commands.librarySpellingSuggestion(text).then((likely) => {
+    void commands.librarySpellingSuggestion(text, listed).then((likely) => {
       if (isCurrent) {
         suggestion = {
           key,
