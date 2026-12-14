@@ -30,7 +30,7 @@ const SOLE_FOLDER: &str = "SELECT folder.location FROM series_folder AS folder
         )";
 const FORGET_FOLDER: &str = "DELETE FROM series_folder WHERE root_id = ?1 AND location = ?2";
 const SOURCE_MEMBERSHIP: &str = "SELECT book.id, book_file.root_id, book_file.location,
-        book_file.rename_eligible
+        book_file.rename_eligible, book.fp_kind IS 'dir1' AS is_image_folder
     FROM book LEFT JOIN book_file ON book_file.book_id = book.id
     WHERE book.series_local_id = (SELECT local_id FROM series WHERE id = ?1)";
 const SOURCE_LOCATION_COLUMN: usize = 2;
@@ -40,7 +40,6 @@ pub struct SeriesFolderScan {
     pub book_counts: BTreeMap<PathBuf, usize>,
     pub folders: BTreeSet<PathBuf>,
     pub unreadable_folders: Vec<PathBuf>,
-    pub archive_paths: BTreeSet<PathBuf>,
     pub folder_ids: BTreeSet<SeriesId>,
 }
 
@@ -170,13 +169,16 @@ impl SeriesFolderScan {
                 return Ok(None);
             }
             let file = native_path::stored_native_path(row, SOURCE_LOCATION_COLUMN)?;
+            let is_image_folder: bool = row.get("is_image_folder")?;
             if !file.starts_with(&location)
                 || !gone.contains(file.as_path())
-                || (file == location && self.archive_paths.contains(&file))
+                || (file == location && !is_image_folder)
             {
                 return Ok(None);
             }
-            books.insert(stored_id(row, "id")?);
+            if !books.insert(stored_id(row, "id")?) {
+                return Ok(None);
+            }
             files.push(file);
         }
         Ok(Some(PriorFolder {

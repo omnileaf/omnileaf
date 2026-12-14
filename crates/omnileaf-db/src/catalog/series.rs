@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
-    catalog::{Sourced, ValueSource},
+    catalog::{RootId, Sourced, ValueSource},
     title_key::TitleCollation,
 };
 
@@ -65,6 +65,10 @@ const SEPARATOR_WITHIN_A_FOLDER_NAME: &str = "\u{ff0f}";
 const FOLDER_KEY_HOLDER: &str = "SELECT id FROM series WHERE source_id = ?1 AND natural_key = ?2";
 const FOLDER_ID_TAKEN: &str = "SELECT EXISTS (SELECT 1 FROM series WHERE id = ?1)";
 const FOLDER_NATURAL_KEY: &str = "SELECT natural_key FROM series WHERE id = ?1";
+const FOLDER_ID_IN_ROOT: &str = "SELECT EXISTS (
+    SELECT 1 FROM series_folder JOIN series ON series.local_id = series_folder.series_local_id
+    WHERE series.id = ?1 AND series_folder.root_id = ?2
+    )";
 const DISTINCT_FOLDER_SUFFIX: &str = "\0folder ";
 const RETIRE_FORMER_FOLDER_KEY: &str = "UPDATE series SET natural_key = ?2
     WHERE id = ?1 AND NOT EXISTS (
@@ -225,6 +229,7 @@ impl<'t> SeriesAdder<'t> {
 
     pub(crate) fn add_folder(
         &mut self,
+        root: RootId,
         series: &NewSeries,
         collation: &TitleCollation,
     ) -> Result<SeriesId, Error> {
@@ -244,7 +249,15 @@ impl<'t> SeriesAdder<'t> {
             let discriminator = format!("{DISTINCT_FOLDER_SUFFIX}{attempt}");
             distinct.id = SeriesId::folder(&base, &[&discriminator])?;
             distinct.natural_key = format!("{}{discriminator}", series.natural_key);
-            if !self.folder_id_taken(distinct.id)? && self.folder_key_holder(&distinct)?.is_none() {
+            let can_use = match self.folder_key_holder(&distinct)? {
+                None => !self.folder_id_taken(distinct.id)?,
+                Some(id) if id == distinct.id => self
+                    .transaction
+                    .prepare_cached(FOLDER_ID_IN_ROOT)?
+                    .query_row((id.as_bytes(), root.0), |row| row.get(0))?,
+                Some(_) => false,
+            };
+            if can_use {
                 self.add_or_rename(&distinct, collation)?;
                 return Ok(distinct.id);
             }

@@ -351,7 +351,8 @@ mod tests {
                 VALUES (zeroblob(16), 1, 'Volume 01', x'', 0);
              INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
                 VALUES (zeroblob(16), 7, x'763031', 128, 0),
-                    (zeroblob(16), 8, x'763032', 128, 0);",
+                    (zeroblob(16), 8, x'763032', 128, 0);
+             UPDATE library_root SET location = x'2f6f746865722d7368656c66' WHERE id = 8;",
         ).unwrap();
         drop(connection);
 
@@ -391,7 +392,7 @@ mod tests {
                 evidence,
                 [
                     (b"v01".to_vec(), false, true),
-                    (b"v02".to_vec(), true, false),
+                    (b"v02".to_vec(), false, false),
                 ]
             );
         }

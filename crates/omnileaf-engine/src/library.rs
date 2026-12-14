@@ -15,10 +15,10 @@ use omnileaf_db::{
     catalog::{
         AndroidTree, AppleBookmark, BookFileId, BookFileToRemove, BookListing, BookToRead, Cover,
         LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
-        RelatedSeriesWanted, RootId, RootKind, RootLocator, SeriesOverview as StoredOverview,
-        TreeUri, add_root, book_bookmarks, book_to_read, bookmarked_roots, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page,
-        choose_root_again, cover_file, emptied_series_place,
+        RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
+        SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_to_read,
+        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, choose_root_again, cover_file, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, library_root, library_roots, mark_root_available,
@@ -2117,13 +2117,13 @@ impl Library {
             .database()
             .write(move |transaction| choose_root_again(transaction, id.0, locator))
             .await?;
-        if !chosen {
-            return Err(LibraryError::FolderAlreadyInLibrary { id });
-        }
+        let rescan = match chosen {
+            RootChoice::Same => RescanRequest::UNASKED,
+            RootChoice::Substituted => RescanRequest::CHOSEN_AGAIN,
+            RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
+        };
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, RescanRequest::CHOSEN_AGAIN)
-            .await
-            .1
+        self.rescan_while_scanning(id, scanning, rescan).await.1
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]

@@ -86,7 +86,7 @@ impl<'t> FolderJoins<'t> {
                 found.named_series.is_some() && series.can_join_named(id, found.series)?,
             )
         } else {
-            let id = series.add_folder(found.series, collation)?;
+            let id = series.add_folder(found.root, found.series, collation)?;
             self.add_at(found.root, location, id, year, collation)?;
             (id, true)
         };

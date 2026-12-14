@@ -20,7 +20,7 @@ use tokio::task::spawn_blocking;
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
     book_reader::{BOOKS_PER_BATCH, BookReader},
-    library_layout::{Layout, folder_name, is_comic},
+    library_layout::{Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
     rescan_plan::{Forgetting, Plan, ReadBook, Replacement, ToRead},
@@ -132,12 +132,19 @@ fn rename_evidence(
     stored: &[StoredFile],
 ) -> Result<Option<SeriesFolderScan>, omnileaf_db::Error> {
     let saw_a_folder_go = stored.iter().any(|file| {
-        let folder = if file.location.file_name().is_some_and(is_comic) {
-            file.location.parent()
-        } else {
-            Some(file.location.as_path())
+        let Some(parent) = file.location.parent() else {
+            return false;
         };
-        folder.is_some_and(|folder| !layout.folders.contains(folder))
+        if !parent.as_os_str().is_empty() {
+            return !layout.folders.contains(parent);
+        }
+        !layout.folders.contains(&file.location) && {
+            let old = target.folder.join(&file.location);
+            layout
+                .books
+                .binary_search_by(|book| book.path.cmp(&old))
+                .is_err()
+        }
     });
     let relative = |path: &Path| {
         path.strip_prefix(&target.folder)
@@ -174,11 +181,6 @@ fn rename_evidence(
             .unreadable_folders
             .iter()
             .filter_map(|folder| relative(folder))
-            .collect(),
-        archive_paths: stored
-            .iter()
-            .filter(|file| file.location.file_name().is_some_and(is_comic))
-            .map(|file| file.location.clone())
             .collect(),
         folder_ids,
     }))

@@ -1035,6 +1035,114 @@ async fn keeps_the_identity_of_a_renamed_top_level_folder_of_images() {
 }
 
 #[tokio::test]
+async fn a_folder_with_an_archive_suffix_remains_a_folder_for_rename_evidence() {
+    let shelf = Shelf::new("series-rename-images-with-suffix", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = comics.join("Loose.cbz");
+    fs::create_dir(&original).unwrap();
+    write_page(&original, 40);
+    shelf.rescan(shelf.linked).await;
+    let identity = shelf.series_id("Loose").await;
+
+    fs::rename(original, comics.join("New Loose")).unwrap();
+    shelf.rescan(shelf.linked).await;
+    assert_eq!(shelf.series_id("New Loose").await, identity);
+}
+
+#[tokio::test]
+async fn moving_a_loose_archive_does_not_count_as_renaming_a_series_folder() {
+    let shelf = Shelf::new("series-rename-loose-archive", Kind::Disk).await;
+    let comics = shelf.comics();
+    let archive = comics.join("Loose.cbz");
+    write_book(&archive, 40);
+    shelf.rescan(shelf.linked).await;
+    let identity = shelf.series_id("Loose").await;
+    let original_book = shelf.first_book(identity).await;
+
+    let folder = comics.join("New Loose");
+    fs::create_dir(&folder).unwrap();
+    fs::rename(archive, folder.join("v01.cbz")).unwrap();
+    shelf.rescan(shelf.linked).await;
+    let replacement = shelf.series_id("New Loose").await;
+    assert_ne!(replacement, identity);
+    assert_eq!(shelf.first_book(replacement).await, original_book);
+}
+
+#[tokio::test]
+async fn regranting_the_same_tree_keeps_the_identity_of_a_series_renamed_inside_it() {
+    let shelf = Shelf::new("series-renamed-on-same-tree-regrant", Kind::AndroidTree).await;
+    let original = shelf.series_id(SERIES_02).await;
+    let comics = shelf.comics();
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+
+    shelf
+        .library
+        .relocate_folder(shelf.linked, shelf.locator(FOLDER))
+        .await
+        .unwrap();
+
+    assert_eq!(shelf.series_id(SERIES_02_RENAMED).await, original);
+}
+
+#[tokio::test]
+async fn a_destination_missing_one_of_two_original_copies_cannot_claim_the_series() {
+    let shelf = Shelf::new("series-rename-incomplete-copies", Kind::Disk).await;
+    let comics = shelf.comics();
+    let previous = comics.join(SERIES_02);
+    fs::copy(previous.join("v01.cbz"), previous.join("v02.cbz")).unwrap();
+    shelf.rescan(shelf.linked).await;
+    let identity = shelf.series_id(SERIES_02).await;
+
+    fs::remove_file(previous.join("v02.cbz")).unwrap();
+    fs::rename(previous, comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    let replacement = current
+        .series
+        .iter()
+        .find(|series| series.title == SERIES_02_RENAMED)
+        .unwrap();
+    assert_ne!(replacement.id, identity);
+    assert_is_unlabelled(replacement);
+}
+
+async fn discover_replacement_aliases(first_name: &str, second_name: &str) -> SeriesId {
+    let shelf = Shelf::new("series-recreated-aliases", Kind::Disk).await;
+    let comics = shelf.comics();
+    let original = shelf.series_id(SERIES_02).await;
+    fs::rename(comics.join(SERIES_02), comics.join(SERIES_02_RENAMED)).unwrap();
+    shelf.rescan(shelf.linked).await;
+    write_book(&comics.join(first_name).join("v01.cbz"), 20);
+    shelf.rescan(shelf.linked).await;
+    let replacement = shelf.series_id(first_name).await;
+    assert_ne!(replacement, original);
+
+    write_book(&comics.join(second_name).join("v02.cbz"), 21);
+    shelf.rescan(shelf.linked).await;
+
+    let current = shelf.kept().await;
+    assert_eq!(current.series.len(), 3);
+    let new = current
+        .series
+        .iter()
+        .find(|series| series.id == replacement)
+        .unwrap();
+    assert_eq!(new.books.len(), 2);
+    assert_is_unlabelled(new);
+    replacement
+}
+
+#[tokio::test]
+async fn recreated_normalized_aliases_share_one_identity_in_either_discovery_order() {
+    let alias = "Ｓample Series 02";
+    assert_eq!(
+        discover_replacement_aliases(SERIES_02, alias).await,
+        discover_replacement_aliases(alias, SERIES_02).await
+    );
+}
+
+#[tokio::test]
 async fn renaming_a_folder_keeps_the_series_and_its_separately_grouped_side_story() {
     let shelf = Shelf::new("series-rename-side-story", Kind::Disk).await;
     let comics = shelf.comics();
