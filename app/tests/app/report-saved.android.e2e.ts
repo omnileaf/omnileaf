@@ -22,11 +22,13 @@ import {
   openReport,
   SAVE_AS_A_FILE,
   saveReport,
+  saveReportNamed,
   USE_SCREENSHOT,
 } from "./report-export.ts";
 import { ELEMENT_TIMEOUT_MS, type Session, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
+const A_SECOND_AND_A_BIT_MS = 1100;
 const CAPTURE_TIMING = fileURLToPath(
   new URL("../../test-results/report-capture-timing.json", import.meta.url),
 );
@@ -136,6 +138,22 @@ describeOnEmulator("a saved problem report", (appSession) => {
     const withoutImage = (await saveReport(session, "txt")).toString("utf8");
     expectReportText(withoutImage);
     expect(withoutImage).toBe(archive.text);
+  });
+
+  test("saves two reports a second apart, each under a name of its own", async () => {
+    const session = appSession();
+    await openReport(session);
+
+    const first = await saveReportNamed(session, "txt");
+    await new Promise((resolve) => setTimeout(resolve, A_SECOND_AND_A_BIT_MS));
+    const second = await saveReportNamed(session, "txt");
+
+    const listed = await adbShell("ls", "/sdcard/Download");
+    expect([
+      second === first,
+      listed.includes(first),
+      listed.includes(second),
+    ]).toEqual([false, true, true]);
   });
 
   test("native Back while the picture is taken cancels it and keeps the report", async () => {

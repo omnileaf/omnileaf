@@ -3,8 +3,8 @@ use std::sync::{Mutex, PoisonError};
 use std::{io, path::PathBuf};
 
 use omnileaf_engine::{
-    Core, Library, LocalDay, LogStandIns, ProblemReport, ProblemReportPreview, RecentLog,
-    ReportCode, SavedPlace, SavedProblemReport,
+    Core, Library, LogStandIns, ProblemReport, ProblemReportPreview, RecentLog, ReportCode,
+    ReportTime, SavedPlace, SavedProblemReport,
 };
 use omnileaf_relay_proto::StatusKey;
 use tauri::{AppHandle, Manager};
@@ -106,7 +106,7 @@ pub(crate) async fn shown_or_gathered(app: &AppHandle) -> Result<ProblemReport, 
 pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
-    today: LocalDay,
+    at: ReportTime,
     screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
     if screenshot_id.is_some() {
@@ -114,7 +114,7 @@ pub(crate) fn save(
     }
     let (folder, place) = report_folder(app).map_err(|error| IpcError::report_not_saved(&error))?;
     let path = report
-        .save_in(&folder, today)
+        .save_in(&folder, at)
         .map_err(|error| IpcError::report_not_saved(&error))?;
     let file = file_name_of(&path);
     app.state::<ShownProblemReport>().remember_saved(path);
@@ -125,13 +125,13 @@ pub(crate) fn save(
 pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
-    today: LocalDay,
+    at: ReportTime,
     screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
     const DOWNLOADS: &str = "Downloads";
     let file = crate::report_downloads::save(
         app,
-        &report.file_name_on(today),
+        &report.file_name_at(at),
         &report.to_string(),
         &report.code().to_string(),
         screenshot_id,

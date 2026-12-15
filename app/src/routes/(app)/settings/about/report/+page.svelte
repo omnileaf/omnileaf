@@ -17,11 +17,11 @@
   import ReportScreenshotRow from "#lib/problem-report/ReportScreenshotRow.svelte";
   import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import { PROBLEM_REPORT } from "#lib/problem-report/problem-report.ts";
-  import { localDayOf } from "#lib/history/local-date.ts";
   import { appleDeviceOf } from "#lib/library/folder-location.ts";
   import { showFileLabel, showFolderLabel } from "#lib/page/show-file.ts";
   import {
     ReportSharing,
+    reportTimeOf,
     type Shared,
   } from "#lib/problem-report/report-sharing.svelte.ts";
   import SendToOmnileaf from "#lib/problem-report/SendToOmnileaf.svelte";
@@ -73,7 +73,7 @@
 
   const sharing = new ReportSharing(
     commands,
-    () => localDayOf(new Date()),
+    () => reportTimeOf(new Date()),
     (shared: Shared) => {
       if (data.report.status !== "ok") {
         return;

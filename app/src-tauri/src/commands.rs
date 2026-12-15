@@ -16,7 +16,7 @@ use omnileaf_engine::{
     LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
     OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
     ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ResourceRouter, ResultKept, RootLocator,
+    RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
     SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
     SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
     ShownOnDisk, SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
@@ -2032,28 +2032,28 @@ async fn discard_problem_report_screenshot(app: AppHandle, id: String) -> Result
 #[specta::specta]
 async fn save_problem_report(
     app: AppHandle,
-    today: LocalDay,
+    at: ReportTime,
 ) -> Result<SavedProblemReport, IpcError> {
-    save_report_to_file(app, today, None).await
+    save_report_to_file(app, at, None).await
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn save_problem_report_with_screenshot(
     app: AppHandle,
-    today: LocalDay,
+    at: ReportTime,
     screenshot_id: String,
 ) -> Result<SavedProblemReport, IpcError> {
-    save_report_to_file(app, today, Some(screenshot_id)).await
+    save_report_to_file(app, at, Some(screenshot_id)).await
 }
 
 async fn save_report_to_file(
     app: AppHandle,
-    today: LocalDay,
+    at: ReportTime,
     screenshot_id: Option<String>,
 ) -> Result<SavedProblemReport, IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
-    off_the_runtime(move || problem_reporting::save(&app, &report, today, screenshot_id.as_deref()))
+    off_the_runtime(move || problem_reporting::save(&app, &report, at, screenshot_id.as_deref()))
         .await
 }
 

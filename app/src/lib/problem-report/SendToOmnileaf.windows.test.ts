@@ -33,7 +33,7 @@ async function formOn(
   followCorePlatform(platform);
   const sharing = new ReportSharing(
     BACKEND,
-    () => 20_742,
+    () => ({ day: 20_742, secondOfDay: 0 }),
     () => undefined,
   );
   const screen = await render(SendToOmnileaf, { sharing });

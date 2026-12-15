@@ -11,20 +11,27 @@ import {
 import { type Session, xpath } from "./webdriver.ts";
 
 const DOWNLOAD_FILENAME =
-  /^In Downloads: (omnileaf-report-\d{4}-\d{2}-\d{2}(?: \(\d+\))?\.(txt|zip))$/;
+  /^In Downloads: (omnileaf-report-\d{4}-\d{2}-\d{2}-\d{6}(?: \(\d+\))?\.(txt|zip))$/;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 const REPLY_PROBE = "synthetic-private-report@example.invalid";
-export async function readSavedReport(
+export function savedFileName(
   notice: string,
   extension: "txt" | "zip",
-): Promise<Buffer> {
+): string {
   const match = DOWNLOAD_FILENAME.exec(notice);
   if (match?.[1] === undefined || match[2] !== extension) {
     throw new Error(
       `Expected a saved report in Downloads with extension ${extension}: ${notice}`,
     );
   }
-  return adbFile(`/sdcard/Download/${match[1]}`);
+  return match[1];
+}
+
+export async function readSavedReport(
+  notice: string,
+  extension: "txt" | "zip",
+): Promise<Buffer> {
+  return adbFile(`/sdcard/Download/${savedFileName(notice, extension)}`);
 }
 
 export function exportedReport(archive: Buffer): {
@@ -34,7 +41,7 @@ export function exportedReport(archive: Buffer): {
   const members = unzipSync(archive);
   const names = Object.keys(members);
   expect(names.toSorted()).toEqual([
-    expect.stringMatching(/^omnileaf-report-\d{4}-\d{2}-\d{2}\.txt$/),
+    expect.stringMatching(/^omnileaf-report-\d{4}-\d{2}-\d{2}-\d{6}\.txt$/),
     "screenshot.png",
   ]);
   const report = names.find((name) => name.endsWith(".txt"));
@@ -156,22 +163,32 @@ export async function dismissNotice(
   );
 }
 
-export async function saveReport(
+/** Saves the report as a file and answers with the name it was saved under, dismissing the notice that said so. */
+export async function saveReportNamed(
   session: Session,
   extension: "txt" | "zip",
-): Promise<Buffer> {
+): Promise<string> {
   await clickWhenShown(session, SAVE_AS_A_FILE);
   const notice = await session.waitFor(
     xpath(
       `//li[.//*[normalize-space()='Report saved']]//p[starts-with(normalize-space(), 'In Downloads:') and contains(normalize-space(), '.${extension}')]`,
     ),
   );
-  const saved = await readSavedReport(await notice.text(), extension);
+  const file = savedFileName(await notice.text(), extension);
   await clickWhenShown(
     session,
     xpath(
       "//li[.//*[normalize-space()='Report saved']]//button[@aria-label='Dismiss']",
     ),
   );
-  return saved;
+  return file;
+}
+
+export async function saveReport(
+  session: Session,
+  extension: "txt" | "zip",
+): Promise<Buffer> {
+  return adbFile(
+    `/sdcard/Download/${await saveReportNamed(session, extension)}`,
+  );
 }

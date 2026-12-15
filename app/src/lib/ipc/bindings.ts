@@ -256,8 +256,8 @@ export const commands = {
 	openProblemReportIssue: () => typedError<null, IpcError>(__TAURI_INVOKE("open_problem_report_issue")),
 	captureProblemReportScreenshot: (id: string) => typedError<string, IpcError>(__TAURI_INVOKE("capture_problem_report_screenshot", { id })),
 	discardProblemReportScreenshot: (id: string) => typedError<null, IpcError>(__TAURI_INVOKE("discard_problem_report_screenshot", { id })),
-	saveProblemReport: (today: number) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { today })),
-	saveProblemReportWithScreenshot: (today: number, screenshotId: string) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report_with_screenshot", { today, screenshotId })),
+	saveProblemReport: (at: ReportTime) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { at })),
+	saveProblemReportWithScreenshot: (at: ReportTime, screenshotId: string) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report_with_screenshot", { at, screenshotId })),
 	showSavedProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("show_saved_problem_report")),
 	offerSavedCrashReport: () => typedError<{
 	details: string,
@@ -1104,6 +1104,12 @@ export type RemovalTarget = { kind: "series"; id: string & { readonly __brand: "
 export type ReportCode = string;
 
 export type ReportReview = { kind: "received" } | { kind: "reviewing" } | { kind: "published"; issue: number } | { kind: "duplicate"; issue: number } | { kind: "closed" } | { kind: "unknown" };
+
+/**  When a report is saved, on the device's own clock, so each report of a day gets a name of its own. */
+export type ReportTime = {
+	day: number,
+	secondOfDay: number,
+};
 
 export type RescanOutcome = {
 	kind: "rescanned",
