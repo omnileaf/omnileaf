@@ -482,7 +482,7 @@
         {/if}
       </ul>
     {/if}
-    {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && imports.length === 0}
+    {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && !hasPending}
       <p
         class={[
           "px-lg pbe-xs",

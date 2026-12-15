@@ -359,3 +359,55 @@ test("moves focus to the Folders heading when the import whose Remove had focus 
     .poll(() => document.activeElement)
     .toBe(list.getByRole("heading", { name: "Folders" }).element());
 });
+
+for (const task of [
+  {
+    kind: "adding",
+    startedBy: "page",
+    beingAdded: { name: "Manga", location: "SD card › Manga" },
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  },
+  {
+    kind: "importing",
+    beingAdded: { name: "Manga", location: "SD card › Manga" },
+    folder: null,
+    step: { kind: "running", count: { stage: "finding", found: 38 } },
+  },
+] as const satisfies readonly FolderScanState["task"][]) {
+  test(`says no folder is linked only once nothing is being counted, in Android's settings (${task.kind})`, async () => {
+    await page.viewport(390, 844);
+    followCorePlatform("android");
+    const notices = new Notices();
+    const folders = new LibraryFolders(
+      () =>
+        Promise.resolve({ status: "ok", data: { folders: [], next: null } }),
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => Promise.resolve({ status: "ok", data: 0 }),
+    );
+    await folders.load();
+    const adding = new FolderAdding(
+      () => Promise.resolve({ status: "ok", data: null }),
+      () => notices,
+    );
+    adding.follow({
+      scan: 1 as FolderScanState["scan"],
+      revision: 1,
+      task,
+    });
+    const screen = await render(LinkedFoldersInSettingsHarness, {
+      platform: "android",
+      folders,
+      adding,
+      notices,
+      usesStandIns: false,
+      addPlacement: "card",
+    });
+
+    await expect.element(screen.getByText(/Counting… 38 so far/)).toBeVisible();
+    expect(
+      document.body.textContent.includes(
+        "No folders linked. Add one to fill your library.",
+      ),
+    ).toBe(false);
+  });
+}
