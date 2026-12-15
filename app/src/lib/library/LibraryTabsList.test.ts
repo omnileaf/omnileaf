@@ -9,6 +9,8 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { LibraryCategory } from "#lib/ipc/bindings.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import type { ArrangedTab } from "./library-tabs.ts";
 import LibraryTabsList from "./LibraryTabsList.svelte";
 import LibraryTabsListInSettingsHarness from "./LibraryTabsListInSettingsHarness.svelte";
@@ -365,6 +367,41 @@ test("ends a category's menu with Rename and then Delete in the danger colour", 
     document.querySelectorAll('[role="menu"] [role="separator"]'),
   ).toHaveLength(2);
 });
+
+test.each([
+  { name: "Reading", item: "Move up", at: "first" },
+  { name: "Plan to read", item: "Move down", at: "last" },
+])(
+  "turns off $item on the $at category of an Android phone's list, in the disabled ink, and says so",
+  async ({ name, item }) => {
+    await page.viewport(PHONE.width, PHONE.height);
+    followCorePlatform("android");
+    const tabs = [
+      categoryTab("reading", "Reading"),
+      categoryTab("manga", "Manga"),
+      categoryTab("plan", "Plan to read"),
+    ];
+    const screen = await render(LibraryTabsList, {
+      ...RENAMING_PROPS,
+      tabs,
+    });
+
+    await screen.getByRole("button", { name: `More for ${name}` }).click();
+    const off = screen.getByRole("menuitem", { name: item });
+    const on = screen.getByRole("menuitem", { name: "Rename" });
+    const disabledInk = resolvedColour(
+      "--color-native-on-control-disabled",
+      "color",
+    );
+
+    await expect.element(off).toHaveAttribute("aria-disabled", "true");
+    expect({
+      words: getComputedStyle(off.element()).color,
+      icon: getComputedStyle(element("[data-icon]", off.element())).color,
+    }).toEqual({ words: disabledInk, icon: disabledInk });
+    expect(getComputedStyle(on.element()).color).not.toBe(disabledInk);
+  },
+);
 
 test("offers neither Rename nor Delete for the built-in tabs", async () => {
   followCorePlatform("android");
