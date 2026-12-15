@@ -5,15 +5,11 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.annotation.ColorInt
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 
 class MainActivity : TauriActivity() {
-    private val startingTheme: StartingTheme by lazy { RememberedTheme(this).theme() }
-
-    @get:ColorInt
-    private val startingBackground: Int by lazy { getColor(startingTheme.pageBackground()) }
+    private var pageBackground: Int? = null
     private var webView: WebView? = null
     private var orientation: ScreenOrientation = ScreenOrientation.PortraitOnPhones
     internal val volumeKeys = VolumeKeyCapture()
@@ -43,6 +39,9 @@ class MainActivity : TauriActivity() {
     override val handleBackNavigation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val remembered = RememberedTheme(this)
+        val startingTheme = remembered.theme()
+        val startingBackground = shellSurface(surfaceTheme(startingTheme), remembered.colours().unresolved())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
         showStartingBarIcons(startingTheme)
         showTheAppBehindTheNavigationButtons()
@@ -96,15 +95,17 @@ class MainActivity : TauriActivity() {
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }
-        webView.setBackgroundColor(startingBackground)
+        pageBackground?.let(webView::setBackgroundColor)
     }
 
-    fun showPageBackground(
-        @ColorInt color: Int,
-    ) {
-        window.setBackgroundDrawable(color.toDrawable())
-        webView?.setBackgroundColor(color)
-        colourRecentsCard(color)
+    internal fun showPageBackground(surface: PageSurface) {
+        pageBackground = surface.colour
+        window.setBackgroundDrawable(surface.colour.toDrawable())
+        webView?.setBackgroundColor(surface.colour)
+        colourRecentsCard(surface) { style ->
+            val recentsTheme = resources.newTheme().apply { setTo(theme) }
+            onApplyThemeResource(recentsTheme, style, false)
+        }
     }
 
     fun orient(orientation: ScreenOrientation) {

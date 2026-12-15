@@ -6,6 +6,14 @@ import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
 import { textSizeChoice } from "#lib/accessibility/text-size-choice.svelte.ts";
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 import { rememberLockWords } from "#lib/app-lock/app-lock.ts";
+import {
+  type ColoursChoice,
+  coloursSettingForDocument,
+} from "#lib/appearance/colours.svelte.ts";
+import {
+  followWallpaperColours,
+  type WallpaperResolution,
+} from "#lib/appearance/wallpaper-colours.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import {
   FIRST_LAUNCH_ROUTE,
@@ -17,7 +25,7 @@ import {
   opensOnSettingForDocument,
 } from "#lib/general/opens-on.svelte.ts";
 import { androidArtwork } from "#lib/icons/android-artwork.ts";
-import { commands } from "#lib/ipc/bindings.ts";
+import { commands, type Platform } from "#lib/ipc/bindings.ts";
 import { savedRoute } from "#lib/navigation/restored-route.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { followSystemBoldText } from "#lib/page/system-bold-text.ts";
@@ -29,6 +37,28 @@ import { followSystemTextSize } from "#lib/page/system-text-size.ts";
 import type { LayoutLoad } from "./$types";
 
 export const ssr = false;
+
+interface StartingColours {
+  readonly androidColours?: {
+    readonly choice: ColoursChoice;
+    readonly resolution: WallpaperResolution | undefined;
+  };
+}
+
+async function startingAndroidColours(
+  platform: Platform,
+): Promise<StartingColours> {
+  if (platform !== "android") {
+    return {};
+  }
+  const { choice } = coloursSettingForDocument();
+  return {
+    androidColours: {
+      choice,
+      resolution: await followWallpaperColours(platform, choice),
+    },
+  };
+}
 
 type OpeningInPlace = Exclude<Opening, { kind: "opensOn" }>;
 
@@ -52,6 +82,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
     commands.homeArrival(),
   ]);
   followCorePlatform(appInfo.platform);
+  const startingColours = startingAndroidColours(appInfo.platform);
   androidArtwork.fetchFor(appInfo.platform);
   followSystemTextSize(appInfo.platform);
   followSystemContrast(appInfo.platform);
@@ -65,6 +96,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   if (libraryProblem !== null) {
     return {
       appInfo,
+      ...(await startingColours),
       libraryProblem,
       homeArrival,
       isFirstLaunch: false,
@@ -83,6 +115,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   if (!opensTheApp) {
     return {
       appInfo,
+      ...(await startingColours),
       libraryProblem,
       homeArrival,
       isFirstLaunch,
@@ -98,6 +131,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   }
   return {
     appInfo,
+    ...(await startingColours),
     libraryProblem,
     homeArrival,
     isFirstLaunch,

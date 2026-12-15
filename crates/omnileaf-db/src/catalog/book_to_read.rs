@@ -18,17 +18,33 @@ const BOOK_TO_READ: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
         library_root.tree_name, library_root.tree_place, book_file.location, book.title, series.id AS series_id, series.local_id AS series_number, series.title AS series_title,
         book_file.id AS file_id, book_file.rev, book_file.size_bytes, book_file.modified_at_ms,
+        NOT book_file.rename_eligible AS needs_verification,
         book_state.is_read, book_state.is_started, book_state.position_page, book.page_count,
         book.kind, book.first_number, book.last_number, book.number_source,
         book.volume_number, book.volume_source
     FROM book
     JOIN series ON series.local_id = book.series_local_id
-    JOIN book_file ON book_file.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = ?1)
+    JOIN book_file ON book_file.id = (
+        SELECT coalesce(min(candidate.id) FILTER (WHERE candidate.rename_eligible = 1),
+            min(candidate.id) FILTER (WHERE root.was_replaced = 0))
+        FROM book_file AS candidate
+        JOIN library_root AS root ON root.id = candidate.root_id
+        WHERE candidate.book_id = ?1
+            AND (candidate.rename_eligible < ?3
+                OR (candidate.rename_eligible = ?3 AND candidate.id > ?2))
+            AND (candidate.rename_eligible = 1 OR root.was_replaced = 0)
+    )
     JOIN library_root ON library_root.id = book_file.root_id
     LEFT JOIN book_state ON book_state.book_id = book.id
     WHERE book.id = ?1";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
 const FILE_LOCATION_COLUMN: usize = 5;
+
+#[derive(Clone, Copy)]
+pub struct BookCopyCursor {
+    file: BookFileId,
+    verified: bool,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookToRead {
@@ -42,6 +58,7 @@ pub struct BookToRead {
     pub file: BookFileId,
     pub rev: u32,
     pub file_stamp: Option<(u64, i64)>,
+    pub needs_verification: bool,
     pub root: RootLocator,
     pub location: PathBuf,
     pub reading: BookReading,
@@ -50,12 +67,36 @@ pub struct BookToRead {
     pub numbering: Option<Numbering>,
 }
 
+impl BookToRead {
+    #[must_use]
+    pub fn copy_cursor(&self) -> BookCopyCursor {
+        BookCopyCursor {
+            file: self.file,
+            verified: !self.needs_verification,
+        }
+    }
+}
+
 /// None for a book missing from the catalog or left with no file to read.
 #[tracing::instrument(skip_all, fields(%book))]
 pub fn book_to_read(connection: &Connection, book: BookId) -> Result<Option<BookToRead>, Error> {
+    book_copy_after(connection, book, None)
+}
+
+pub fn book_copy_after(
+    connection: &Connection,
+    book: BookId,
+    after: Option<BookCopyCursor>,
+) -> Result<Option<BookToRead>, Error> {
+    let after = after.unwrap_or(BookCopyCursor {
+        file: BookFileId::UNSTORED,
+        verified: true,
+    });
     Ok(connection
         .prepare(BOOK_TO_READ)?
-        .query_row([book.as_bytes()], |row| stored_book(book, row))
+        .query_row((book.as_bytes(), after.file.0, after.verified), |row| {
+            stored_book(book, row)
+        })
         .optional()?)
 }
 
@@ -69,6 +110,7 @@ fn stored_book(book: BookId, row: &Row<'_>) -> rusqlite::Result<BookToRead> {
         file: BookFileId(row.get("file_id")?),
         rev: row.get("rev")?,
         file_stamp: Some((row.get("size_bytes")?, row.get("modified_at_ms")?)),
+        needs_verification: row.get("needs_verification")?,
         root: stored_locator(row, ROOT_LOCATOR_KIND_COLUMN)?,
         location: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
         reading: stored_reading(row)?,
@@ -95,7 +137,8 @@ mod tests {
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_file USING INTEGER PRIMARY KEY (rowid=?)",
                 "SCALAR SUBQUERY 1",
-                "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
+                "SEARCH candidate USING INDEX book_file_by_book (book_id=?)",
+                "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
             ]

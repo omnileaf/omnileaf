@@ -69,6 +69,8 @@ const FOLDER_ALIASES_IN_ROOT: &str = "SELECT series_folder.location
     FROM series_folder JOIN series ON series.local_id = series_folder.series_local_id
     WHERE series.id = ?1 AND series_folder.root_id = ?2";
 const DISTINCT_FOLDER_SUFFIX: &str = "\0folder ";
+const RESERVED_FOLDER_SUFFIX: &str = "\0series ";
+const REPLACEMENT_FOLDER_SUFFIX: &str = "\0replacement ";
 const RETIRE_FORMER_FOLDER_KEY: &str = "UPDATE series SET natural_key = ?2
     WHERE id = ?1 AND NOT EXISTS (
         SELECT 1 FROM series_folder WHERE series_local_id = series.local_id
@@ -128,6 +130,11 @@ pub struct SeriesNaming {
 }
 
 impl NewSeries {
+    pub fn use_replacement_id(&mut self, id: SeriesId) {
+        self.id = id;
+        self.natural_key = format!("{}{REPLACEMENT_FOLDER_SUFFIX}{id}", self.natural_key);
+    }
+
     pub fn local(folder_name: &str, added_at_ms: i64) -> Result<Self, KeyError> {
         Ok(Self {
             id: SeriesId::local(folder_name)?,
@@ -181,6 +188,14 @@ impl NewSeries {
 }
 
 impl NamedSeries {
+    pub fn use_replacement_id(&mut self, id: SeriesId) {
+        self.0.use_replacement_id(id);
+    }
+
+    pub(crate) fn is_replacement(&self) -> bool {
+        self.0.natural_key.contains(REPLACEMENT_FOLDER_SUFFIX)
+    }
+
     pub fn new(format_family: &str, title: &str, added_at_ms: i64) -> Result<Self, KeyError> {
         Ok(Self(NewSeries {
             id: SeriesId::named(format_family, title)?,
@@ -330,9 +345,10 @@ impl<'t> SeriesAdder<'t> {
             .prepare_cached(FOLDER_NATURAL_KEY)?
             .query_row([id.as_bytes()], |row| row.get(0))?;
         Ok(key == series.natural_key
-            || key
-                .strip_prefix(&series.natural_key)
-                .is_some_and(|suffix| suffix.starts_with(DISTINCT_FOLDER_SUFFIX)))
+            || key.strip_prefix(&series.natural_key).is_some_and(|suffix| {
+                suffix.starts_with(DISTINCT_FOLDER_SUFFIX)
+                    || suffix.starts_with(REPLACEMENT_FOLDER_SUFFIX)
+            }))
     }
 
     pub(crate) fn detach_missing_folder_key(&self, id: SeriesId) -> Result<(), Error> {
@@ -340,7 +356,7 @@ impl<'t> SeriesAdder<'t> {
             .transaction
             .prepare_cached(FOLDER_NATURAL_KEY)?
             .query_row([id.as_bytes()], |row| row.get(0))?;
-        if !key.contains('\0') {
+        if !key.contains(RESERVED_FOLDER_SUFFIX) && !key.contains(DISTINCT_FOLDER_SUFFIX) {
             self.transaction
                 .prepare_cached(RESERVE_MISSING_FOLDER_KEY)?
                 .execute((id.as_bytes(), reserved_folder_key(&key, id)))?;
@@ -376,7 +392,7 @@ impl<'t> SeriesAdder<'t> {
 }
 
 fn reserved_folder_key(key: &str, id: SeriesId) -> String {
-    format!("{key}\0series {id}")
+    format!("{key}{RESERVED_FOLDER_SUFFIX}{id}")
 }
 
 fn insert(

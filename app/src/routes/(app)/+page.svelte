@@ -2003,11 +2003,10 @@
                   "flex flex-col gap-xl android:max-medium:gap-sm",
                 ]}
               >
-                {#each groups as group, index (group.key)}
+                {#each groups as group (group.key)}
                   <SeriesGroup
                     name={group.name}
-                    startsList={index === 0 &&
-                      !tabsWithContinue.includes(chosenTabKey)}
+                    followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
                     creator={group.creator}
                     pointer={group.pointer}
                     listSeries={group.listSeries}

@@ -38,7 +38,7 @@ use crate::{
 };
 
 /// Changes whenever pages are transcoded differently, so no transcode made the old way is served again.
-pub(crate) const PAGE_CACHE_VERSION: &str = "v1";
+pub(crate) const PAGE_CACHE_VERSION: &str = "v2";
 const MEMORY_BUDGET_BYTES: u64 = (if IS_MOBILE { 48 } else { 256 }) * MEBIBYTE as u64;
 const TRANSCODE_BUDGET_BYTES: u64 = (if IS_MOBILE { 128 } else { 512 }) * MEBIBYTE as u64;
 const PAGES_READ_AHEAD: usize = 4;
@@ -148,8 +148,11 @@ async fn connected_book_to_open(
         .book_to_open(id)
         .await?
         .ok_or(OpenBookError::BookNotFound { id })?;
-    if library.is_book_not_connected(id).await? {
-        return Err(OpenBookError::NotConnected { id });
+    if to_open.found.file != BookFileId::UNSTORED && library.is_book_not_connected(id).await? {
+        return library
+            .external_book_to_open(id.0)
+            .await
+            .ok_or(OpenBookError::NotConnected { id });
     }
     Ok(to_open)
 }
@@ -240,39 +243,15 @@ impl Pages {
             .undecodable
             .write()
             .unwrap_or_else(PoisonError::into_inner) = undecodable.into_iter().collect();
-        let prepared = self.shared.ready.take(id);
         let to_open = connected_book_to_open(library, id).await?;
+        let (to_open, opening, is_filled) = self.open_available_copy(library, to_open).await?;
         let found = &to_open.found;
-        let file = BookFileAt {
-            book: found.id,
-            rev: found.rev,
-        };
-        self.lane.supersede_other_books(file);
-        self.shared.last_opened.record(file);
-        let prepared = self
-            .try_prepared(found, library, prepared)
-            .await?
-            .map(|mut prepared| {
-                prepared.opened = self
-                    .shared
-                    .activate_book(prepared.opened, found.file_stamp)
-                    .0;
-                prepared
-            });
-        let filled = match self.shared.size_fills.take(file) {
-            Some(pending) => pending.sizes.await.ok(),
-            None => None,
-        };
-        let is_filled = filled.is_some();
         let Opening {
             opened,
             sizes,
             probed,
             direction,
-        } = match prepared {
-            Some(prepared) => Opening::from_prepared(prepared, filled, found.reading),
-            None => self.open_afresh(library, &to_open, filled).await?,
-        };
+        } = opening;
         let fill_window = probed
             .as_ref()
             .filter(|window| window.len() < opened.page_count);
@@ -321,6 +300,78 @@ impl Pages {
         })
     }
 
+    async fn open_available_copy(
+        &self,
+        library: &Library,
+        mut candidate: BookToOpen,
+    ) -> Result<(BookToOpen, Opening, bool), OpenBookError> {
+        let mut prepared = self.shared.ready.take(BookId(candidate.found.id));
+        let mut first_failure = None;
+        let has_explicit_copy = library.opened_file_in_storage(candidate.found.id).is_some();
+        loop {
+            let verify = has_explicit_copy || first_failure.is_some();
+            match self
+                .open_catalog_copy(library, &candidate, prepared.take(), verify)
+                .await
+            {
+                Ok((opened, filled)) => return Ok((candidate, opened, filled)),
+                Err(
+                    error @ (OpenBookError::FolderClosed { .. }
+                    | OpenBookError::NotConnected { .. }
+                    | OpenBookError::Unreadable { .. }
+                    | OpenBookError::UnsupportedType { .. }),
+                ) => {
+                    if first_failure.is_none() {
+                        first_failure = Some(error);
+                    }
+                    let Some(alternate) = library.next_book_to_open(&candidate).await? else {
+                        return Err(first_failure.unwrap_or(OpenBookError::BookNotFound {
+                            id: BookId(candidate.found.id),
+                        }));
+                    };
+                    candidate = alternate;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    async fn open_catalog_copy(
+        &self,
+        library: &Library,
+        to_open: &BookToOpen,
+        prepared: Option<PreparedBook>,
+        verify: bool,
+    ) -> Result<(Opening, bool), OpenBookError> {
+        let found = &to_open.found;
+        let file = BookFileAt {
+            book: found.id,
+            rev: found.rev,
+        };
+        self.lane.supersede_other_books(file);
+        self.shared.last_opened.record(file);
+        let prepared = self
+            .try_prepared(found, library, prepared.filter(|_| !verify))
+            .await?
+            .map(|mut prepared| {
+                prepared.opened = self
+                    .shared
+                    .activate_book(prepared.opened, found.file_stamp)
+                    .0;
+                prepared
+            });
+        let filled = match self.shared.size_fills.take(file) {
+            Some(pending) => pending.sizes.await.ok(),
+            None => None,
+        };
+        let is_filled = filled.is_some();
+        let opening = match prepared {
+            Some(prepared) => Opening::from_prepared(prepared, filled, found.reading),
+            None => self.open_afresh(library, to_open, filled, verify).await?,
+        };
+        Ok((opening, is_filled))
+    }
+
     async fn try_prepared(
         &self,
         found: &BookToRead,
@@ -328,7 +379,8 @@ impl Pages {
         prepared: Option<PreparedBook>,
     ) -> Result<Option<PreparedBook>, LaneStopped> {
         let Some(prepared) = prepared.filter(|prepared| {
-            prepared.file == found.file
+            !found.needs_verification
+                && prepared.file == found.file
                 && prepared.opened.file.rev == found.rev
                 && prepared.first_page.index
                     == start_page(found.reading, prepared.opened.page_count)
@@ -352,6 +404,7 @@ impl Pages {
         library: &Library,
         BookToOpen { found, .. }: &BookToOpen,
         filled: Option<PageSizes>,
+        verify: bool,
     ) -> Result<Opening, OpenBookError> {
         let id = BookId(found.id);
         let file = BookFileAt {
@@ -371,11 +424,13 @@ impl Pages {
         let folder = root_folder(&found.root);
         let reading = found.reading;
         let stamp = found.file_stamp;
+        let use_checked_open =
+            verify || found.needs_verification || found.file == BookFileId::UNSTORED;
         self.lane
             .run(move || {
                 let opened = shared
                     .books
-                    .current_file(file, &located)
+                    .catalog_file(file, &located, use_checked_open)
                     .map_err(|source| {
                         if is_folder_gone(&*located.storage, &folder) {
                             OpenBookError::NotConnected { id }
@@ -422,6 +477,9 @@ impl Pages {
         let found = library.book_to_read(id).await.inspect_err(|error| {
             tracing::debug!(error = %describe_error(error), "leave a book unready that can't be found");
         }).ok()??;
+        if found.needs_verification || found.file == BookFileId::UNSTORED {
+            return None;
+        }
         let file = BookFileAt {
             book: found.id,
             rev: found.rev,
@@ -507,7 +565,11 @@ impl Pages {
                         .run(move || {
                             shared
                                 .books
-                                .current_file(file, &stored)
+                                .catalog_file(
+                                    file,
+                                    &stored,
+                                    found.needs_verification || found.file == BookFileId::UNSTORED,
+                                )
                                 .map(|opened| shared.activate_book(opened, found.file_stamp).0)
                         })
                         .await??

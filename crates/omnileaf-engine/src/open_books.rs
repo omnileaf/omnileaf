@@ -41,6 +41,7 @@ struct OpenArchive {
     active: AtomicBool,
     displaced: AtomicBool,
     replacement: AtomicBool,
+    content_verified: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,11 +97,15 @@ impl LiveArchive {
 impl OpenBook {
     pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
         let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
+        Ok(Self::from_book(file, book, false))
+    }
+
+    fn from_book(file: BookFileAt, book: Book, content_verified: bool) -> Self {
         let version = match &book {
             Book::SevenZip(archive) => archive.file_version().cloned(),
             _ => None,
         };
-        Ok(Self {
+        Self {
             file,
             page_count: book.pages().len(),
             damage: book.damage(),
@@ -112,8 +117,9 @@ impl OpenBook {
                 active: AtomicBool::new(false),
                 displaced: AtomicBool::new(false),
                 replacement: AtomicBool::new(false),
+                content_verified,
             }),
-        })
+        }
     }
 
     pub(crate) fn size_scan(&self) -> Option<&SizeScanMode> {
@@ -362,7 +368,7 @@ impl OpenBooks {
         stored: &FileInStorage,
     ) -> Result<OpenBook, FormatError> {
         let current = self.get(file).or_else(|| self.state().current_solid(file));
-        if let Some(book) = current {
+        if let Some(book) = current.filter(|book| !book.archive.content_verified) {
             let same = book.version().is_none_or(|known| {
                 stored
                     .storage
@@ -374,6 +380,22 @@ impl OpenBooks {
             }
         }
         OpenBook::open(file, stored)
+    }
+
+    pub(crate) fn catalog_file(
+        &self,
+        file: BookFileAt,
+        stored: &FileInStorage,
+        use_checked_open: bool,
+    ) -> Result<OpenBook, FormatError> {
+        if use_checked_open {
+            return Ok(OpenBook::from_book(
+                file,
+                stored.open(Some(file.book))?,
+                true,
+            ));
+        }
+        self.current_file(file, stored)
     }
 
     pub(crate) fn prepare(
@@ -452,7 +474,7 @@ impl OpenBookCache {
     }
 
     fn share(&mut self, opened: OpenBook) -> OpenBook {
-        if opened.size_scan().is_none() {
+        if opened.archive.content_verified || opened.size_scan().is_none() {
             return opened;
         }
         self.live.retain(|live| live.archive.strong_count() > 0);
