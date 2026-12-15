@@ -3,6 +3,7 @@
   import { Dialog } from "bits-ui";
   import { tick } from "svelte";
 
+  import { afterNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
     DialogContent,
@@ -13,57 +14,50 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import IncludedRow from "./IncludedRow.svelte";
-  import type { ReportScreenshot } from "./report-screenshot.svelte.ts";
+  import type { CaptureStart, ReportCapture } from "./report-capture.svelte.ts";
 
-  let { screenshot }: { screenshot: ReportScreenshot } = $props();
+  let { capture }: { capture: ReportCapture } = $props();
 
+  const screenshot = $derived(capture.screenshot);
   let isPreviewShown = $state(false);
   const preview = $derived(
     screenshot.checking ?? (isPreviewShown ? screenshot.accepted : undefined),
   );
   const hasScreenshot = $derived(screenshot.accepted !== undefined);
   const hint = $derived(
-    screenshot.failed
-      ? m.report_screenshot_failed()
-      : hasScreenshot
-        ? m.report_screenshot_taken()
-        : m.report_screenshot_local(),
+    hasScreenshot ? m.report_screenshot_taken() : m.report_screenshot_go(),
   );
 
   let addButton = $state<HTMLElement | null>(null);
   let retakeButton = $state<HTMLElement | null>(null);
   let thumbnailButton = $state<HTMLButtonElement | null>(null);
-  let isPreviewFromThumbnail = false;
-  let wasCapturing = false;
+  let focusAfterClose: "thumbnail" | "start" = "start";
+
+  function start(startedBy: CaptureStart): void {
+    void capture.start(startedBy);
+  }
 
   function close(): void {
     isPreviewShown = false;
     screenshot.cancelCheck();
   }
 
-  function rowControl(): HTMLElement | null {
-    if (screenshot.accepted === undefined) {
-      return addButton;
-    }
-    return isPreviewFromThumbnail ? thumbnailButton : retakeButton;
-  }
-
-  async function focusRow(onlyIfLost = false): Promise<void> {
+  async function focusRow(target: "thumbnail" | "start"): Promise<void> {
     await tick();
-    const focused = document.activeElement;
-    if (!onlyIfLost || focused === null || focused === document.body) {
-      rowControl()?.focus();
+    if (screenshot.accepted === undefined) {
+      addButton?.focus();
+    } else if (target === "thumbnail") {
+      thumbnailButton?.focus();
+    } else {
+      retakeButton?.focus();
     }
-    isPreviewFromThumbnail = false;
   }
 
-  $effect(() => {
-    const isCapturing = screenshot.capturing !== undefined;
-    const isChecking = screenshot.checking !== undefined;
-    if (wasCapturing && !isCapturing && !isChecking) {
-      void focusRow(true);
+  afterNavigate(() => {
+    if (capture.focusOnReturn === "start") {
+      capture.focusOnReturn = undefined;
+      void focusRow("start");
     }
-    wasCapturing = isCapturing;
   });
 </script>
 
@@ -81,20 +75,30 @@
         variant="plain"
         iconOnly
         label={m.report_screenshot_retake()}
-        onclick={() => void screenshot.take()}
+        onclick={() => {
+          start("retake");
+        }}
       >
         <Icon name="camera" />
       </Button>
       <Switch
         class="native-target flex shrink-0 items-center justify-center min-block-native-target min-inline-native-target"
-        bind:checked={screenshot.included}
+        checked={screenshot.included}
+        onCheckedChange={(isIncluded) => {
+          if (!isIncluded) {
+            screenshot.leaveOut();
+            void focusRow("start");
+          }
+        }}
         aria-label={m.report_screenshot_include()}
       />
     {:else}
       <Button
         bind:ref={addButton}
         variant="plain"
-        onclick={() => void screenshot.take()}
+        onclick={() => {
+          start("add");
+        }}
       >
         {m.report_screenshot_add()}
       </Button>
@@ -110,7 +114,7 @@
       class="relative flex aspect-cover shrink-0 rounded-list-cover inline-native-icon focus-visible:focus-ring"
       aria-label={m.report_screenshot_preview()}
       onclick={() => {
-        isPreviewFromThumbnail = true;
+        focusAfterClose = "thumbnail";
         isPreviewShown = true;
       }}
     >
@@ -139,7 +143,8 @@
   <DialogContent
     onCloseAutoFocus={(event: Event) => {
       event.preventDefault();
-      void focusRow();
+      void focusRow(focusAfterClose);
+      focusAfterClose = "start";
     }}
     class="inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
   >
@@ -168,6 +173,7 @@
         <Button
           disabled={!screenshot.canAccept}
           onclick={() => {
+            focusAfterClose = "thumbnail";
             isPreviewShown = false;
             screenshot.accept();
           }}

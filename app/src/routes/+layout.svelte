@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ownExcursions } from "#lib/page/own-excursions.ts";
+  import ReportCaptureLayer from "#lib/problem-report/ReportCaptureLayer.svelte";
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
@@ -530,3 +531,4 @@
   {/if}
 {/key}
 <CrashReportPrompt reporting={crashReporting} look={promptLook} />
+<ReportCaptureLayer platform={data.appInfo.platform} />

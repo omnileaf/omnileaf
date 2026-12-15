@@ -39,11 +39,7 @@
   );
 </script>
 
-<section
-  data-report-capture-safe
-  data-settings-group
-  aria-label={m.report_included()}
->
+<section data-settings-group aria-label={m.report_included()}>
   <ul class={REPORT_LISTS[rowsLook.current]}>
     <IncludedRow
       icon={Info}

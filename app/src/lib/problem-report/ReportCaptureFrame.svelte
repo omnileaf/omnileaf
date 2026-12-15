@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { holdBack } from "#lib/navigation/overlay-back.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   let {
@@ -15,13 +14,11 @@
   let frame: HTMLDialogElement;
 
   onMount(() => {
-    frame.showModal();
     const captureId = id;
     const { dataset } = document.body;
     dataset.reportCaptureActive = captureId;
-    const releaseBack = holdBack(oncancel);
+    frame.showModal();
     return () => {
-      releaseBack();
       if (dataset.reportCaptureActive === captureId) {
         delete dataset.reportCaptureActive;
       }
@@ -60,53 +57,59 @@
     border: 0;
     overflow: hidden;
     background: transparent;
-    visibility: visible;
-  }
-
-  :global(body[data-report-capture-active] [data-report-capture-safe]) {
-    visibility: visible;
   }
 
   dialog::backdrop {
     background: transparent;
   }
 
-  :global(body[data-report-capture-active])
-    :global(
-      *:not(
-        [data-report-capture-safe],
-        [data-report-capture-safe] *,
-        [data-report-capture],
-        [data-report-capture] *
-      )
-    ),
+  :global(body[data-report-capture-active] *),
+  :global(body[data-report-capture-active] *::before),
+  :global(body[data-report-capture-active] *::after) {
+    transition: none !important;
+    animation: none !important;
+  }
+
   :global(body[data-report-capture-active])
     :global(
       :is(
         input,
         textarea,
         select,
-        [contenteditable],
-        pre,
+        [contenteditable]:not([contenteditable="false"])
+      )
+    ) {
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    text-shadow: none !important;
+  }
+
+  :global(body[data-report-capture-active])
+    :global(
+      :is(
         img,
-        canvas,
+        picture,
         video,
+        canvas,
         iframe,
+        embed,
+        object,
+        image,
+        [data-report-capture-hidden],
+        [data-report-capture-blanked],
+        [data-notice-region],
         [data-page-notice-slot],
-        [role="alert"],
-        [role="status"],
-        [role="tooltip"],
-        [popover]
+        [role="tooltip"]
       )
     ),
   :global(body[data-report-capture-active])
     :global(
       :is(
+          [data-report-capture-hidden],
+          [data-report-capture-blanked],
+          [data-notice-region],
           [data-page-notice-slot],
-          [role="alert"],
-          [role="status"],
-          [role="tooltip"],
-          [popover]
+          [role="tooltip"]
         )
         *
     ) {

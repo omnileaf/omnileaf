@@ -945,6 +945,7 @@ export const TOKEN_THEME = {
     "switch-length",
     "switch-row",
     "switch-thickness",
+    "system-bottom",
     "textarea",
     "tile",
     "title-count",

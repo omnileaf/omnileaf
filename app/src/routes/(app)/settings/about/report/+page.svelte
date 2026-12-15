@@ -14,10 +14,8 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import IncludedRows from "#lib/problem-report/IncludedRows.svelte";
-  import ReportCaptureFrame from "#lib/problem-report/ReportCaptureFrame.svelte";
   import ReportScreenshotRow from "#lib/problem-report/ReportScreenshotRow.svelte";
-  import { ReportScreenshot } from "#lib/problem-report/report-screenshot.svelte.ts";
-  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import { PROBLEM_REPORT } from "#lib/problem-report/problem-report.ts";
   import { localDayOf } from "#lib/history/local-date.ts";
   import { appleDeviceOf } from "#lib/library/folder-location.ts";
@@ -43,17 +41,11 @@
   const notices = getNotices();
   const yourReports = yourReportsForDocument();
   const platform = $derived(data.appInfo.platform);
-  const reportScreenshot = new ReportScreenshot(commands, getScreenshotMode());
+  const capture = reportCaptureForDocument();
 
   onDestroy(() => {
-    reportScreenshot.clear();
+    capture.reportLeft();
   });
-
-  function followVisibility(): void {
-    if (document.hidden) {
-      reportScreenshot.clear();
-    }
-  }
 
   async function showSaved(): Promise<void> {
     const shown = await leavingTheApp(commands.showSavedProblemReport)();
@@ -118,46 +110,36 @@
         notices.show(notice);
       }
     },
-    () => reportScreenshot.attachmentId,
+    () => capture.screenshot.attachmentId,
   );
+  sharing.replyTo = capture.replyTo;
+
+  $effect(() => {
+    capture.replyTo = sharing.replyTo;
+  });
 </script>
 
-<svelte:document onvisibilitychange={followVisibility} />
-
-<div class="contents" data-report-capture-safe>
-  <SectionHeading
-    title={m.about_report_problem()}
-    parent={{ route: "/(app)/settings/about", title: m.about_title() }}
-  />
-</div>
+<SectionHeading
+  title={m.about_report_problem()}
+  parent={{ route: "/(app)/settings/about", title: m.about_title() }}
+/>
 <div
   class={[
     "mbs-pane-gap flex flex-col android:mbs-none",
     phone.isOn ? "gap-none" : "gap-sm",
   ]}
 >
-  <p
-    data-report-capture-safe
-    class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}
-  >
+  <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
     {m.report_intro()}
   </p>
   {#if data.report.status === "ok"}
     <IncludedRows report={data.report.data}>
       {#snippet screenshot()}
         {#if platform === "android"}
-          <ReportScreenshotRow screenshot={reportScreenshot} />
+          <ReportScreenshotRow {capture} />
         {/if}
       {/snippet}
     </IncludedRows>
-    {#if reportScreenshot.capturing !== undefined}
-      <ReportCaptureFrame
-        id={reportScreenshot.capturing}
-        oncancel={() => {
-          reportScreenshot.clear();
-        }}
-      />
-    {/if}
     <SendToOmnileaf {sharing} />
     <WaysToSend {sharing} canSave />
   {:else}

@@ -839,9 +839,13 @@
     env(safe-area-inset-top),
     var(--system-inset-top, 0px)
   );
-  --spacing-safe-bottom: max(
+  --spacing-system-bottom: max(
     env(safe-area-inset-bottom),
     var(--system-inset-bottom, 0px)
+  );
+  /* While a report's screenshot is being chosen, its control takes a strip above the system bar, and everything kept clear of the system bar keeps clear of it too. */
+  --spacing-safe-bottom: calc(
+    var(--spacing-system-bottom) + var(--report-capture-bar, 0px)
   );
   --spacing-safe-start: var(--safe-area-left);
   --spacing-safe-end: var(--safe-area-right);
@@ -2628,6 +2632,11 @@
 }
 
 @layer base {
+  /* A tap scrolls its target into view clear of the report capture's bar, as a person scrolls a row out from under it. */
+  * {
+    scroll-padding-block-end: var(--report-capture-bar, 0px);
+  }
+
   :root {
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));

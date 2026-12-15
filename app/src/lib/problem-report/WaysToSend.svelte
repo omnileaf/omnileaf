@@ -74,7 +74,6 @@
 </script>
 
 <section
-  data-report-capture-safe
   data-settings-group
   aria-labelledby={headingId}
   class="mbs-lg flex flex-col"

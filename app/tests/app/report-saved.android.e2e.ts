@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import { adbShell } from "./android-settings.ts";
@@ -12,21 +15,21 @@ import { finger } from "./finger.ts";
 import { isRecord } from "./json.ts";
 import {
   ADD_SCREENSHOT,
-  expectMaskedReportPng,
-  expectReportProbesOnScreen,
+  CAPTURE,
   expectReportText,
   exportedReport,
   HELD_CAPTURE,
   openReport,
-  PAINT_REPORT_PROBES,
   SAVE_AS_A_FILE,
   saveReport,
-  TAKE_ANOTHER,
   USE_SCREENSHOT,
 } from "./report-export.ts";
 import { ELEMENT_TIMEOUT_MS, type Session, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
+const CAPTURE_TIMING = fileURLToPath(
+  new URL("../../test-results/report-capture-timing.json", import.meta.url),
+);
 const VIEW_DOWNLOADS = "android.intent.action.VIEW_DOWNLOADS";
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/;
 const HANDLER_COMPONENT = /^\s*([\w.]+)\/[\w.$]+\s*$/;
@@ -37,6 +40,20 @@ const SHOW_THE_FOLDER = xpath(
 const WEB_VIEW = xpath("//android.webkit.WebView");
 const INCLUDE = '[role="switch"][aria-label="Include the screenshot"]';
 const PREVIEW = 'button[aria-label="Preview screenshot"] img';
+const BACK_TO_ABOUT = xpath("//a[@aria-label='Back to About']");
+/** Times each stretch the capture frame is up, which is as long as Screenshot mode shows its stand-ins for the picture. */
+const TIME_THE_CAPTURE = `
+window.captureShownMs = [];
+let since;
+new MutationObserver(() => {
+  const isUp = document.body.hasAttribute("data-report-capture-active");
+  if (isUp && since === undefined) since = performance.now();
+  if (!isUp && since !== undefined) {
+    window.captureShownMs.push(Math.round(performance.now() - since));
+    since = undefined;
+  }
+}).observe(document.body, { attributes: true, attributeFilter: ["data-report-capture-active"] });
+return true;`;
 
 async function tapIncludeEdge(session: Session): Promise<void> {
   const point = await session.run(`
@@ -68,10 +85,7 @@ async function tapIncludeEdge(session: Session): Promise<void> {
       ]),
     ]);
   });
-  await session.waitUntil(
-    `return document.querySelector(${JSON.stringify(INCLUDE)})?.getAttribute("aria-checked") === "false";`,
-    "an edge tap turns the screenshot switch off",
-  );
+  await session.waitFor(ADD_SCREENSHOT);
 }
 
 describeOnEmulator("a saved problem report", (appSession) => {
@@ -96,16 +110,17 @@ describeOnEmulator("a saved problem report", (appSession) => {
     return FOCUSED_WINDOW.exec(windows)?.[0] ?? "";
   }
 
-  test("exports the reviewed masked scrolled viewport and omits it after an edge tap", async () => {
+  test("saves the reviewed picture byte for byte and leaves it out after an edge tap", async () => {
     const session = appSession();
     await openReport(session);
     await clickWhenShown(session, ADD_SCREENSHOT);
-    await clickWhenShown(session, USE_SCREENSHOT);
-
-    expect(await session.run(PAINT_REPORT_PROBES)).toBe(true);
-    await expectReportProbesOnScreen(session);
-    await clickWhenShown(session, TAKE_ANOTHER);
+    expect(await session.run(TIME_THE_CAPTURE)).toBe(true);
+    await clickWhenShown(session, CAPTURE);
     await session.waitFor(USE_SCREENSHOT);
+    await writeFile(
+      CAPTURE_TIMING,
+      JSON.stringify(await session.run("return window.captureShownMs;")),
+    );
     const reviewed = await session.run(
       'return document.querySelector("[data-dialog-content] img")?.src;',
     );
@@ -116,7 +131,6 @@ describeOnEmulator("a saved problem report", (appSession) => {
     expect(reviewed).toBe(
       `data:image/png;base64,${archive.screenshot.toString("base64")}`,
     );
-    await expectMaskedReportPng(session, archive.screenshot);
 
     await tapIncludeEdge(session);
     const withoutImage = (await saveReport(session, "txt")).toString("utf8");
@@ -124,26 +138,26 @@ describeOnEmulator("a saved problem report", (appSession) => {
     expect(withoutImage).toBe(archive.text);
   });
 
-  test("native Back cancels a delayed response and retains the report", async () => {
+  test("native Back while the picture is taken cancels it and keeps the report", async () => {
     const session = appSession();
     await openReport(session);
     expect(await session.run(HELD_CAPTURE)).toBe(true);
     await clickWhenShown(session, ADD_SCREENSHOT);
+    await clickWhenShown(session, CAPTURE);
     await session.waitUntil(
       'return typeof window.releaseReportCapture === "function";',
       "capture response waiting to be delivered",
     );
     await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
     await session.waitFor(ADD_SCREENSHOT);
-    expect(await session.run("return window.releaseReportCapture();")).toBe(
-      true,
-    );
+    await session.run("return window.releaseReportCapture();");
     expect(
       await session.run(`return document.querySelector(${JSON.stringify(PREVIEW)}) === null
       && !document.body.hasAttribute("data-report-capture-active")
       && document.querySelector("[data-dialog-content] img") === null;`),
     ).toBe(true);
-    await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
+    expect(await saveReport(session, "txt")).toBeInstanceOf(Buffer);
+    await clickWhenShown(session, BACK_TO_ABOUT);
     await shownPage(session, "About");
   });
 

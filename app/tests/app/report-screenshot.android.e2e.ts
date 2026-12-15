@@ -12,6 +12,9 @@ import { finger } from "./finger.ts";
 import { isRecord } from "./json.ts";
 import {
   ADD_SCREENSHOT,
+  CANCEL_CAPTURE,
+  CAPTURE,
+  dismissNotice,
   HELD_CAPTURE,
   openReport,
   SAVE_AS_A_FILE,
@@ -23,10 +26,10 @@ const BACK_KEY = 4;
 const HOME_KEY = 3;
 const DOWNLOADS = "/sdcard/Download";
 const FILL = "files/report-screenshot-fill";
-const KEEP_FREE_KB = 16;
-const CAPTURE_FAILED = xpath(
-  "//*[normalize-space()='Couldn’t take a screenshot. Try again.']",
-);
+const LEFT_FREE_KB = 8;
+const FILL_ATTEMPTS = 12;
+const FAILED_SENTENCE = "Couldn’t take a screenshot. Try again.";
+const CAPTURE_FAILED = xpath(`//*[normalize-space()='${FAILED_SENTENCE}']`);
 const SAVE_FAILED = xpath(
   "//*[normalize-space()='Couldn’t save the report. Try again.']",
 );
@@ -68,6 +71,7 @@ async function toggleScreenshotMode(session: Session): Promise<void> {
 async function holdNextCapture(session: Session): Promise<void> {
   expect(await session.run(HELD_CAPTURE)).toBe(true);
   await clickWhenShown(session, ADD_SCREENSHOT);
+  await clickWhenShown(session, CAPTURE);
   await session.waitUntil(
     'return typeof window.releaseReportCapture === "function";',
     "a capture answer held back",
@@ -78,10 +82,10 @@ async function capturesAsked(session: Session): Promise<unknown> {
   return session.run("return window.reportCapturesAsked;");
 }
 
-async function tapAdd(session: Session): Promise<void> {
+async function tapCapture(session: Session): Promise<void> {
   const point = await session.run(`
-    const add = [...document.querySelectorAll("main button")].find((button) => button.textContent.trim() === "Add a screenshot");
-    const { x, y, width, height } = add.getBoundingClientRect();
+    const capture = [...document.querySelectorAll("section[aria-label='Screenshot for the report'] button")].find((button) => button.textContent.trim() === "Capture");
+    const { x, y, width, height } = capture.getBoundingClientRect();
     return { x: (x + width / 2) * devicePixelRatio, y: (y + height / 2) * devicePixelRatio };
   `);
   if (
@@ -89,7 +93,7 @@ async function tapAdd(session: Session): Promise<void> {
     typeof point.x !== "number" ||
     typeof point.y !== "number"
   ) {
-    throw new Error("Could not locate Add a screenshot");
+    throw new Error("Could not locate Capture");
   }
   const { x, y } = point;
   await session.inNativeContext(async () => {
@@ -124,35 +128,70 @@ async function asTheApp(command: string): Promise<string> {
   return adbShell("run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`);
 }
 
+/** Android holds some space back, so the disk is filled in parts, each half of what is left, until under 8 KB is free. */
+async function fillTheDisk(): Promise<void> {
+  for (let part = 0; part < FILL_ATTEMPTS; part += 1) {
+    const free = await freeKilobytes();
+    if (free <= LEFT_FREE_KB) {
+      return;
+    }
+    const size = part === 0 ? free - LEFT_FREE_KB : Math.ceil(free / 2);
+    await asTheApp(
+      `fallocate -l ${String(size)}K ${FILL}-${String(part)}`,
+    ).catch(() => undefined);
+  }
+  expect(await freeKilobytes()).toBeLessThanOrEqual(LEFT_FREE_KB);
+}
+
+async function takeAndUse(session: Session): Promise<void> {
+  await openReport(session);
+  await clickWhenShown(session, ADD_SCREENSHOT);
+  await clickWhenShown(session, CAPTURE);
+  await clickWhenShown(session, USE_SCREENSHOT);
+}
+
 describeOnEmulator("a report screenshot", (appSession) => {
-  test("restores Screenshot mode after a used, a cancelled and a failed capture", async () => {
+  test("leaves Screenshot mode off after a picture is used", async () => {
     const session = appSession();
     expect(await screenshotModeIsOn(session)).toBe(false);
 
-    await openReport(session);
-    await clickWhenShown(session, ADD_SCREENSHOT);
-    await clickWhenShown(session, USE_SCREENSHOT);
-    expect(await screenshotModeIsOn(session)).toBe(false);
+    await takeAndUse(session);
 
+    expect(await screenshotModeIsOn(session)).toBe(false);
+  });
+
+  test("leaves Screenshot mode off after Back cancels a picture", async () => {
+    const session = appSession();
     await openReport(session);
     await holdNextCapture(session);
+
     await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
     await session.waitFor(ADD_SCREENSHOT);
     await session.run("return window.releaseReportCapture();");
-    expect(await screenshotModeIsOn(session)).toBe(false);
 
+    expect(await screenshotModeIsOn(session)).toBe(false);
+  });
+
+  test("leaves Screenshot mode off after a refused picture", async () => {
+    const session = appSession();
     await openReport(session);
     expect(await session.run(HIDE_CAPTURE_BANDS)).toBe(true);
     await clickWhenShown(session, ADD_SCREENSHOT);
+
+    await clickWhenShown(session, CAPTURE);
     await session.waitFor(CAPTURE_FAILED);
     await session.waitUntil(MASK_AND_DIALOGS_GONE, "the mask released");
-    expect(await screenshotModeIsOn(session)).toBe(false);
+    await dismissNotice(session, FAILED_SENTENCE);
 
+    expect(await screenshotModeIsOn(session)).toBe(false);
+  });
+
+  test("keeps Screenshot mode on after a picture when it was on", async () => {
+    const session = appSession();
+    await screenshotModeIsOn(session);
     await toggleScreenshotMode(session);
     try {
-      await openReport(session);
-      await clickWhenShown(session, ADD_SCREENSHOT);
-      await clickWhenShown(session, USE_SCREENSHOT);
+      await takeAndUse(session);
       expect(await screenshotModeIsOn(session)).toBe(true);
     } finally {
       if (await screenshotModeIsOn(session)) {
@@ -161,20 +200,34 @@ describeOnEmulator("a report screenshot", (appSession) => {
     }
   });
 
-  test("Back during a capture writes nothing to Downloads and leaves no mask", async () => {
+  test("Back on the screen capturing started on returns to the report", async () => {
     const session = appSession();
-    const before = await downloadsListing();
     await openReport(session);
-    await holdNextCapture(session);
+    await clickWhenShown(session, ADD_SCREENSHOT);
+    await session.waitFor(CAPTURE);
 
     await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
-    await session.waitFor(ADD_SCREENSHOT);
-    expect(await session.run("return window.releaseReportCapture();")).toBe(
-      true,
-    );
 
-    await session.waitUntil(MASK_AND_DIALOGS_GONE, "the mask released");
-    expect(await downloadsListing()).toBe(before);
+    await shownPage(session, "Report a problem");
+    await session.waitFor(ADD_SCREENSHOT);
+    expect(
+      await session.run(
+        `return document.querySelector("section[aria-label='Screenshot for the report']") === null;`,
+      ),
+    ).toBe(true);
+  });
+
+  test("Cancel returns to the report", async () => {
+    const session = appSession();
+    await openReport(session);
+    await clickWhenShown(session, ADD_SCREENSHOT);
+
+    await clickWhenShown(session, CANCEL_CAPTURE);
+
+    expect(await shownPage(session, "Report a problem")).toBe(
+      "Report a problem",
+    );
+    await session.waitFor(ADD_SCREENSHOT);
   });
 
   test("refuses a second capture while one runs", async () => {
@@ -182,7 +235,7 @@ describeOnEmulator("a report screenshot", (appSession) => {
     await openReport(session);
     await holdNextCapture(session);
 
-    await tapAdd(session);
+    await tapCapture(session);
     expect(await capturesAsked(session)).toBe(1);
 
     await session.run("return window.releaseReportCapture();");
@@ -190,7 +243,7 @@ describeOnEmulator("a report screenshot", (appSession) => {
     expect(await capturesAsked(session)).toBe(1);
   });
 
-  test("going to the background mid-capture cancels it", async () => {
+  test("going to the background mid-capture cancels it and returns to the report", async () => {
     const session = appSession();
     await openReport(session);
     await holdNextCapture(session);
@@ -208,18 +261,15 @@ describeOnEmulator("a report screenshot", (appSession) => {
 
   test("a full disk gives the save failure notice and leaves no file in Downloads", async () => {
     const session = appSession();
-    await openReport(session);
-    await clickWhenShown(session, ADD_SCREENSHOT);
-    await clickWhenShown(session, USE_SCREENSHOT);
+    await takeAndUse(session);
     const before = await downloadsListing();
 
-    const fill = Math.max(0, (await freeKilobytes()) - KEEP_FREE_KB);
     try {
-      await asTheApp(`fallocate -l ${String(fill)}K ${FILL}`);
+      await fillTheDisk();
       await clickWhenShown(session, SAVE_AS_A_FILE);
       await session.waitFor(SAVE_FAILED);
     } finally {
-      await asTheApp(`rm -f ${FILL}`);
+      await asTheApp(`rm -f ${FILL}-*`);
     }
 
     expect(await downloadsListing()).toBe(before);
