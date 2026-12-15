@@ -11,12 +11,18 @@ import {
 import { finger } from "./finger.ts";
 import { isRecord } from "./json.ts";
 import {
+  ADD_SCREENSHOT,
   expectMaskedReportPng,
   expectReportProbesOnScreen,
   expectReportText,
   exportedReport,
+  HELD_CAPTURE,
+  openReport,
   PAINT_REPORT_PROBES,
-  readSavedReport,
+  SAVE_AS_A_FILE,
+  saveReport,
+  TAKE_ANOTHER,
+  USE_SCREENSHOT,
 } from "./report-export.ts";
 import { ELEMENT_TIMEOUT_MS, type Session, xpath } from "./webdriver.ts";
 
@@ -24,70 +30,13 @@ const BACK_KEY = 4;
 const VIEW_DOWNLOADS = "android.intent.action.VIEW_DOWNLOADS";
 const FOCUSED_WINDOW = /mCurrentFocus=Window\{[^}]*\}/;
 const HANDLER_COMPONENT = /^\s*([\w.]+)\/[\w.$]+\s*$/;
-const SAVE_AS_A_FILE = xpath(
-  "//main//button[starts-with(normalize-space(), 'Save as a file')]",
-);
 const SHOW_THE_FOLDER = xpath(
   "//li[.//*[normalize-space()='Report saved']]//button[normalize-space()='Show the folder']",
 );
 
-const ADD_SCREENSHOT = xpath("//button[normalize-space()='Add a screenshot']");
-const TAKE_ANOTHER = xpath("//button[@aria-label='Take another']");
-const USE_SCREENSHOT = xpath(
-  "//button[normalize-space()='Use screenshot'][not(@disabled)]",
-);
 const WEB_VIEW = xpath("//android.webkit.WebView");
 const INCLUDE = '[role="switch"][aria-label="Include the screenshot"]';
 const PREVIEW = 'button[aria-label="Preview screenshot"] img';
-
-const HELD_CAPTURE = `
-const bridge = window.ipc;
-const callbacks = window.__TAURI_INTERNALS__.callbacks;
-window.ipc = {
-  postMessage(message) {
-    const { cmd, callback, error } = JSON.parse(message);
-    if (cmd === "capture_problem_report_screenshot") {
-      for (const id of [callback, error]) {
-        const deliver = callbacks.get(id);
-        callbacks.set(id, (value) => {
-          window.releaseReportCapture = () => {
-            delete window.releaseReportCapture;
-            deliver(value);
-            return id === callback;
-          };
-        });
-      }
-    }
-    bridge.postMessage(message);
-  },
-};
-return window.ipc !== bridge;`;
-
-async function openReport(session: Session): Promise<void> {
-  await openSettingsPage(session, "About");
-  await clickWhenShown(session, settingsRow("Report a problem"));
-  await shownPage(session, "Report a problem");
-}
-
-async function saveReport(
-  session: Session,
-  extension: "txt" | "zip",
-): Promise<Buffer> {
-  await clickWhenShown(session, SAVE_AS_A_FILE);
-  const notice = await session.waitFor(
-    xpath(
-      `//li[.//*[normalize-space()='Report saved']]//p[starts-with(normalize-space(), 'In Downloads:') and contains(normalize-space(), '.${extension}')]`,
-    ),
-  );
-  const saved = await readSavedReport(await notice.text(), extension);
-  await clickWhenShown(
-    session,
-    xpath(
-      "//li[.//*[normalize-space()='Report saved']]//button[@aria-label='Dismiss']",
-    ),
-  );
-  return saved;
-}
 
 async function tapIncludeEdge(session: Session): Promise<void> {
   const point = await session.run(`

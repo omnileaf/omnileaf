@@ -2,8 +2,14 @@ import { unzipSync } from "fflate";
 import { expect } from "vitest";
 
 import { adbFile } from "./android-settings.ts";
+import {
+  clickWhenShown,
+  openSettingsPage,
+  settingsRow,
+  shownPage,
+} from "./app-session.ts";
 import { isRecord } from "./json.ts";
-import type { Session } from "./webdriver.ts";
+import { type Session, xpath } from "./webdriver.ts";
 
 const DOWNLOAD_FILENAME =
   /^In Downloads: (omnileaf-report-\d{4}-\d{2}-\d{2}(?: \(\d+\))?\.(txt|zip))$/;
@@ -14,6 +20,7 @@ const DRAWN_COLOURS = {
   reply: [251, 4, 191],
   log: [251, 91, 4],
   thumbnail: [105, 8, 233],
+  outside: [13, 200, 77],
 } as const;
 const MIN_DRAWN_PIXELS = 12;
 
@@ -86,6 +93,10 @@ return new Promise((resolve) => requestAnimationFrame(() => {
   email.style.setProperty("background-color", colour("reply"), "important");
   thumbnail.style.outline = "6px solid " + colour("thumbnail");
   title.style.setProperty("color", colour("copy"), "important");
+  const outside = document.createElement("p");
+  outside.textContent = "Sample Series 01 · Author A · Private Folder";
+  outside.style.cssText = "position: fixed; inset-inline-start: 0; inset-block-start: 45%; inline-size: 40px; block-size: 40px; margin: 0; overflow: hidden; z-index: 2147483647; background: " + colour("outside");
+  document.body.append(outside);
   title.closest("section").style.paddingBlockEnd = "50vh";
   scrollContainer.scrollTop += 88;
   resolve(scrollContainer.scrollTop > 0);
@@ -117,7 +128,8 @@ return image.decode().then(() => {
     typeof pixels.copy !== "number" ||
     typeof pixels.log !== "number" ||
     typeof pixels.reply !== "number" ||
-    typeof pixels.thumbnail !== "number"
+    typeof pixels.thumbnail !== "number" ||
+    typeof pixels.outside !== "number"
   ) {
     throw new Error("Could not count the report probe pixels");
   }
@@ -126,6 +138,7 @@ return image.decode().then(() => {
     log: pixels.log,
     reply: pixels.reply,
     thumbnail: pixels.thumbnail,
+    outside: pixels.outside,
   };
 }
 
@@ -147,5 +160,78 @@ export async function expectMaskedReportPng(
 ): Promise<void> {
   const { copy, ...privateCounts } = await matchingPixels(session, png);
   expect(copy).toBeGreaterThan(MIN_DRAWN_PIXELS);
-  expect(privateCounts).toEqual({ log: 0, reply: 0, thumbnail: 0 });
+  expect(privateCounts).toEqual({
+    log: 0,
+    reply: 0,
+    thumbnail: 0,
+    outside: 0,
+  });
+}
+
+export const ADD_SCREENSHOT = xpath(
+  "//button[normalize-space()='Add a screenshot']",
+);
+export const TAKE_ANOTHER = xpath("//button[@aria-label='Take another']");
+export const USE_SCREENSHOT = xpath(
+  "//button[normalize-space()='Use screenshot'][not(@disabled)]",
+);
+export const SAVE_AS_A_FILE = xpath(
+  "//main//button[starts-with(normalize-space(), 'Save as a file')]",
+);
+
+/** Holds the answer to the next capture until the test calls `releaseReportCapture`, and counts the captures asked for from then on; the page keeps its IPC bridge across navigation, so one hold never reaches a later test. */
+export const HELD_CAPTURE = `
+const bridge = window.reportBridge ?? window.ipc;
+window.reportBridge = bridge;
+const callbacks = window.__TAURI_INTERNALS__.callbacks;
+let isHolding = true;
+window.reportCapturesAsked = 0;
+window.ipc = {
+  postMessage(message) {
+    const { cmd, callback, error } = JSON.parse(message);
+    if (cmd === "capture_problem_report_screenshot") {
+      window.reportCapturesAsked++;
+    }
+    if (cmd === "capture_problem_report_screenshot" && isHolding) {
+      isHolding = false;
+      for (const id of [callback, error]) {
+        const deliver = callbacks.get(id);
+        callbacks.set(id, (value) => {
+          window.releaseReportCapture = () => {
+            delete window.releaseReportCapture;
+            deliver(value);
+            return id === callback;
+          };
+        });
+      }
+    }
+    bridge.postMessage(message);
+  },
+};
+return window.ipc !== bridge;`;
+
+export async function openReport(session: Session): Promise<void> {
+  await openSettingsPage(session, "About");
+  await clickWhenShown(session, settingsRow("Report a problem"));
+  await shownPage(session, "Report a problem");
+}
+
+export async function saveReport(
+  session: Session,
+  extension: "txt" | "zip",
+): Promise<Buffer> {
+  await clickWhenShown(session, SAVE_AS_A_FILE);
+  const notice = await session.waitFor(
+    xpath(
+      `//li[.//*[normalize-space()='Report saved']]//p[starts-with(normalize-space(), 'In Downloads:') and contains(normalize-space(), '.${extension}')]`,
+    ),
+  );
+  const saved = await readSavedReport(await notice.text(), extension);
+  await clickWhenShown(
+    session,
+    xpath(
+      "//li[.//*[normalize-space()='Report saved']]//button[@aria-label='Dismiss']",
+    ),
+  );
+  return saved;
 }
