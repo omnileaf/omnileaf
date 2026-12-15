@@ -479,9 +479,17 @@ async fn relocate_library_folder(
     #[cfg(target_os = "android")]
     let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
     #[cfg(target_os = "android")]
-    let _picking = imports.pick()?;
+    let _picking = imports.pick().await?;
     let lost = library.folder_tree(id).await?;
+    #[cfg(not(target_os = "android"))]
     let picked = off_the_runtime(move || pick_folder_near(&window, lost.as_ref())).await?;
+    #[cfg(target_os = "android")]
+    let picked = crate::android_folder_import::picked(
+        &app,
+        move || pick_folder_near(&window, lost.as_ref()),
+        crate::android_folder_import::tree_of_locator,
+    )
+    .await?;
     let Some(folder) = picked else {
         return Ok(None);
     };
@@ -1661,8 +1669,23 @@ async fn set_library_tabs(
 
 #[tauri::command]
 #[specta::specta]
-async fn remove_library_folder(library: State<'_, Library>, id: FolderId) -> Result<(), IpcError> {
-    Ok(library.remove_folder(id).await?)
+async fn remove_library_folder(
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(unused_variables, reason = "only Android hands back a folder's access")
+    )]
+    app: AppHandle,
+    library: State<'_, Library>,
+    id: FolderId,
+) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    let tree = library.folder_tree(id).await?;
+    library.remove_folder(id).await?;
+    #[cfg(target_os = "android")]
+    if let Some(tree) = tree {
+        crate::android_folder_import::release_if_unused(&app, tree);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1740,12 +1763,20 @@ async fn choose_home_folder(
     #[cfg(target_os = "android")]
     let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
     #[cfg(target_os = "android")]
-    let _picking = imports.pick()?;
+    let _picking = imports.pick().await?;
     let setting = home_folder::setting(&app);
     if setting.is_none() && !cfg!(target_os = "android") {
         return Ok(None);
     }
+    #[cfg(not(target_os = "android"))]
     let picked = off_the_runtime(move || pick_folder(&window)).await?;
+    #[cfg(target_os = "android")]
+    let picked = crate::android_folder_import::picked(
+        &app,
+        move || pick_folder(&window),
+        crate::android_folder_import::tree_of_locator,
+    )
+    .await?;
     match (picked, setting) {
         (Some(RootLocator::Path(folder)), Some(setting)) => {
             let choice = setting.choose(&folder).await?;
@@ -1780,7 +1811,7 @@ async fn move_home_folder(
     #[cfg(target_os = "android")]
     let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
     #[cfg(target_os = "android")]
-    let _picking = imports.pick()?;
+    let _picking = imports.pick().await?;
     if app.state::<ChosenHome>().tree().is_some() {
         return home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await;
     }

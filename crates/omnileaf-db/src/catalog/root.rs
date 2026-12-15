@@ -54,7 +54,7 @@ pub enum RootLocator {
 }
 
 /// The `content://` address of a document tree, as the Android folder picker hands it over.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreeUri(String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,6 +168,21 @@ pub fn root_at_tree(connection: &Connection, tree: &TreeUri) -> Result<Option<Ro
         })
         .optional()?;
     Ok(id.map(RootId))
+}
+
+pub fn root_trees(connection: &Connection) -> Result<Vec<TreeUri>, Error> {
+    let mut statement =
+        connection.prepare("SELECT location FROM library_root WHERE locator_kind = ?1")?;
+    let trees = statement
+        .query_map([ANDROID_TREE_LOCATOR], |row| {
+            let malformed = |error: Box<dyn std::error::Error + Send + Sync>| {
+                rusqlite::Error::FromSqlConversionFailure(0, Type::Blob, error)
+            };
+            let uri = String::from_utf8(row.get(0)?).map_err(|error| malformed(error.into()))?;
+            TreeUri::parse(uri).map_err(|error| malformed(error.into()))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(trees)
 }
 
 #[tracing::instrument(skip_all, fields(kind = ?root.kind))]

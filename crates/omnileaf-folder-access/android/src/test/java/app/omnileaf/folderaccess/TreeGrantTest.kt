@@ -38,4 +38,19 @@ class TreeGrantTest {
 
         assertEquals("no grant", error.message)
     }
+
+    @Test
+    fun `releases only the read mode of a grant a picker persisted for reading`() {
+        assertEquals(READ_GRANT, modesToRelease(READ_GRANT))
+    }
+
+    @Test
+    fun `releases both modes of a grant persisted for reading and writing`() {
+        assertEquals(READ_WRITE_GRANT, modesToRelease(READ_WRITE_GRANT))
+    }
+
+    @Test
+    fun `releases nothing once no mode is held`() {
+        assertEquals(0, modesToRelease(0))
+    }
 }

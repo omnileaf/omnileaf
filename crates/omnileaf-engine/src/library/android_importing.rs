@@ -1,7 +1,8 @@
-use std::{io, sync::Arc};
+use std::{collections::BTreeSet, io, sync::Arc};
 
 use omnileaf_db::catalog::{
     AndroidTree, RootKind, RootLocator, TreeUri, library_root, remove_root, root_at_tree,
+    root_trees,
 };
 use tokio::sync::MutexGuard;
 
@@ -71,6 +72,12 @@ impl Library {
             imports: Arc::clone(&self.android_imports),
         };
         Ok(AndroidImport { scan, reservation })
+    }
+
+    pub async fn android_trees_in_use(&self) -> Result<BTreeSet<TreeUri>, LibraryError> {
+        let mut trees = self.android_imports.trees();
+        trees.extend(self.store.database().read(root_trees).await?);
+        Ok(trees)
     }
 
     pub async fn uses_android_tree(&self, tree: &TreeUri) -> Result<bool, LibraryError> {

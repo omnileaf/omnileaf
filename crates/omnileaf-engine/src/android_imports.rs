@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -78,6 +78,14 @@ impl AndroidImports {
                         | ImportStatus::Removing(_)
                 )
         })
+    }
+
+    pub(crate) fn trees(&self) -> BTreeSet<TreeUri> {
+        self.imports()
+            .values()
+            .filter(|import| *import.status.borrow() != ImportStatus::Ended)
+            .map(|import| import.tree.uri().clone())
+            .collect()
     }
 
     pub(crate) fn filings(&self) -> u64 {

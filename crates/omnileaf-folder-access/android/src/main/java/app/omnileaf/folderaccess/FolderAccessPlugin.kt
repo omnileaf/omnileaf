@@ -58,7 +58,6 @@ public class HandedArgs {
 @InvokeArg
 public class GrantArgs {
     public lateinit var uri: String
-    public var flags: Int = READ_WRITE_GRANT
 }
 
 @TauriPlugin
@@ -105,7 +104,8 @@ public class FolderAccessPlugin
             }
             answer(invoke) {
                 val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
-                described.put("addedFlags", grants.keep(tree))
+                grants.keep(tree)
+                described
             }
         }
 
@@ -172,7 +172,7 @@ public class FolderAccessPlugin
         public fun releaseGrant(invoke: Invoke) {
             val args = invoke.parseArgs(GrantArgs::class.java)
             answer(invoke) {
-                grants.release(args.uri.toUri(), args.flags)
+                grants.release(args.uri.toUri())
                 null
             }
         }

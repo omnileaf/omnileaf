@@ -1,135 +1,214 @@
-use std::{collections::BTreeMap, io};
+use std::{
+    collections::BTreeMap,
+    io,
+    sync::PoisonError,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
-use omnileaf_engine::{Library, ScanId, TreeUri, describe_error};
-use omnileaf_folder_access::FolderAccess;
+use crate::{
+    commands::off_the_runtime,
+    grant_gate::{GrantGate, Picking, answer_within},
+    home_folder::ChosenHome,
+    ipc_error::IpcError,
+};
+use omnileaf_engine::{Library, RootLocator, ScanId, TreeUri, describe_error};
+use omnileaf_folder_access::{FolderAccess, grants_to_release};
 use tauri::{AppHandle, Manager, Wry, async_runtime};
-use tokio::sync::{Mutex, MutexGuard};
 
-use crate::{commands::off_the_runtime, home_folder::ChosenHome, ipc_error::IpcError};
+/// Long enough for anyone browsing the picker; after it, a picker whose answer was lost with a rebuilt activity no longer blocks the next pick.
+const PICKER_BOUND: Duration = Duration::from_mins(10);
 
 #[derive(Default)]
 pub(crate) struct AndroidFolderImports {
-    picker: Mutex<()>,
-    grants: Mutex<AddedGrants>,
-}
-
-#[derive(Default)]
-struct AddedGrants(BTreeMap<ScanId, AddedGrant>);
-
-struct AddedGrant {
-    tree: TreeUri,
-    flags: u32,
-}
-
-impl AddedGrants {
-    fn keep(&mut self, scan: ScanId, mut grant: AddedGrant) {
-        let former = self
-            .0
-            .iter()
-            .find_map(|(id, kept)| (kept.tree == grant.tree).then_some(*id));
-        if let Some(former) = former.and_then(|id| self.0.remove(&id)) {
-            grant.flags |= former.flags;
-        }
-        if grant.flags != 0 {
-            self.0.insert(scan, grant);
-        }
-    }
-
-    async fn release_idle(&mut self, app: &AppHandle, scan: ScanId) -> Result<(), IpcError> {
-        let Some(grant) = self.0.get(&scan) else {
-            return Ok(());
-        };
-        if grant.is_used(app).await? {
-            return Ok(());
-        }
-        grant.release(app).await?;
-        self.0.remove(&scan);
-        Ok(())
-    }
-}
-
-impl AddedGrant {
-    async fn is_used(&self, app: &AppHandle) -> Result<bool, IpcError> {
-        let is_chosen_home = app
-            .state::<ChosenHome>()
-            .tree()
-            .is_some_and(|home| home.uri() == &self.tree);
-        Ok(is_chosen_home || app.state::<Library>().uses_android_tree(&self.tree).await?)
-    }
-
-    async fn release(&self, app: &AppHandle) -> Result<(), IpcError> {
-        if self.flags == 0 {
-            return Ok(());
-        }
-        let access = access(app);
-        let tree = self.tree.clone();
-        let flags = self.flags;
-        off_the_runtime(move || {
-            access
-                .release_added_grant(&tree, flags)
-                .map_err(|error| IpcError::internal(&error))
-        })
-        .await
-    }
+    gate: GrantGate,
+    trees: std::sync::Mutex<BTreeMap<ScanId, TreeUri>>,
 }
 
 impl AndroidFolderImports {
     /// Android shows one system folder picker at a time, so a second request while one is open is refused.
-    pub(crate) fn pick(&self) -> Result<MutexGuard<'_, ()>, IpcError> {
-        self.picker.try_lock().map_err(|_| {
+    pub(crate) async fn pick(&self) -> Result<Picking, IpcError> {
+        self.gate.pick().await.ok_or_else(|| {
             IpcError::internal(&io::Error::new(
                 io::ErrorKind::ResourceBusy,
                 "a folder selection is already in progress",
             ))
         })
     }
+
+    fn remember(&self, scan: ScanId, tree: TreeUri) {
+        self.trees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(scan, tree);
+    }
+
+    fn forget(&self, scan: ScanId) -> Option<TreeUri> {
+        self.trees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&scan)
+    }
+}
+
+/// Waits for the picker's answer within [`PICKER_BOUND`], and gives back the access of a tree that answers later.
+pub(crate) async fn picked<T: Send + 'static>(
+    app: &AppHandle,
+    pick: impl FnOnce() -> Result<Option<T>, IpcError> + Send + 'static,
+    tree_of: fn(&T) -> Option<&TreeUri>,
+) -> Result<Option<T>, IpcError> {
+    let late_app = app.clone();
+    let answered = answer_within(PICKER_BOUND, off_the_runtime(pick), move |late| {
+        if let Ok(Some(late)) = late
+            && let Some(tree) = tree_of(&late)
+        {
+            release_if_unused(&late_app, tree.clone());
+        }
+    })
+    .await;
+    answered.unwrap_or(Ok(None))
+}
+
+pub(crate) fn tree_of_locator(locator: &RootLocator) -> Option<&TreeUri> {
+    match locator {
+        RootLocator::AndroidTree(tree) => Some(tree.uri()),
+        RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => None,
+    }
 }
 
 pub(crate) async fn add(app: &AppHandle) -> Result<Option<ScanId>, IpcError> {
     let imports = app.state::<AndroidFolderImports>();
-    let _picking = imports.pick()?;
+    let _picking = imports.pick().await?;
     let access = access(app);
-    let picked = off_the_runtime(move || {
-        access
-            .pick_tree_for_import()
-            .map_err(|error| IpcError::internal(&error))
-    })
+    let picked = picked(
+        app,
+        move || {
+            access
+                .pick_tree()
+                .map_err(|error| IpcError::internal(&error))
+        },
+        |tree| Some(tree.uri()),
+    )
     .await?;
-    let Some((tree, flags)) = picked else {
+    let Some(tree) = picked else {
         return Ok(None);
     };
-    let grant = AddedGrant {
-        tree: tree.uri().clone(),
-        flags,
-    };
+    let uri = tree.uri().clone();
     let work = match app.state::<Library>().queue_android_import(tree).await {
         Ok(work) => work,
         Err(error) => {
-            if !grant.is_used(app).await? {
-                grant.release(app).await?;
-            }
+            release_while_held(app, &uri).await;
             return Err(error.into());
         }
     };
     let scan = work.id();
-    imports.grants.lock().await.keep(scan, grant);
+    imports.remember(scan, uri.clone());
     let app = app.clone();
     async_runtime::spawn(async move {
         if let Err(error) = app.state::<Library>().run_android_import(work).await {
             tracing::warn!(error = %describe_error(&error), "clean up an Android folder import");
         }
-        let imports = app.state::<AndroidFolderImports>();
-        if let Err(error) = imports.grants.lock().await.release_idle(&app, scan).await {
-            tracing::warn!(?error, "release an unused Android folder grant");
-        }
+        release_if_unused(&app, uri);
     });
     Ok(Some(scan))
 }
 
 pub(crate) async fn cancel(app: &AppHandle, scan: ScanId) -> Result<(), IpcError> {
     app.state::<Library>().cancel_android_import(scan).await?;
-    let imports = app.state::<AndroidFolderImports>();
-    imports.grants.lock().await.release_idle(app, scan).await
+    if let Some(tree) = app.state::<AndroidFolderImports>().forget(scan) {
+        release_if_unused(app, tree);
+    }
+    Ok(())
+}
+
+/// Gives back a tree's access in the background once no pick is open, so no command waits on a picker.
+pub(crate) fn release_if_unused(app: &AppHandle, tree: TreeUri) {
+    let releasing = app.clone();
+    async_runtime::spawn(
+        app.state::<AndroidFolderImports>()
+            .gate
+            .after_picks(async move { release_while_held(&releasing, &tree).await }),
+    );
+}
+
+async fn release_while_held(app: &AppHandle, tree: &TreeUri) {
+    let released = match is_used(app, tree).await {
+        Ok(true) => Ok(()),
+        Ok(false) => release(app, tree.clone()).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = released {
+        tracing::warn!(?error, "release an unused Android folder grant");
+    }
+}
+
+pub(crate) fn release_unused_at_launch(app: AppHandle) {
+    let gate = app.state::<AndroidFolderImports>().gate.clone();
+    async_runtime::spawn(gate.after_picks(async move {
+        if let Err(error) = sweep(&app).await {
+            tracing::warn!(?error, "release Android folder grants no folder uses");
+        }
+    }));
+}
+
+async fn sweep(app: &AppHandle) -> Result<(), IpcError> {
+    let listed_at_ms = now_ms();
+    let access = access(app);
+    let persisted = off_the_runtime(move || {
+        access
+            .persisted_grants()
+            .map_err(|error| IpcError::internal(&error))
+    })
+    .await?;
+    let kept: Option<Vec<TreeUri>> = match app.state::<Library>().android_trees_in_use().await {
+        Ok(mut kept) => {
+            kept.extend(chosen_home_tree(app));
+            Some(kept.into_iter().collect())
+        }
+        Err(error) => {
+            tracing::warn!(error = %describe_error(&error), "list the folders that use Android access");
+            None
+        }
+    };
+    let unused = grants_to_release(&persisted, kept.as_deref(), listed_at_ms);
+    let released = unused.len();
+    for tree in unused {
+        release(app, tree).await?;
+    }
+    tracing::info!(
+        persisted = persisted.len(),
+        released,
+        "give back Android folder access no folder uses"
+    );
+    Ok(())
+}
+
+async fn is_used(app: &AppHandle, tree: &TreeUri) -> Result<bool, IpcError> {
+    Ok(chosen_home_tree(app).as_ref() == Some(tree)
+        || app.state::<Library>().uses_android_tree(tree).await?)
+}
+
+fn chosen_home_tree(app: &AppHandle) -> Option<TreeUri> {
+    app.state::<ChosenHome>()
+        .tree()
+        .map(|home| home.uri().clone())
+}
+
+async fn release(app: &AppHandle, tree: TreeUri) -> Result<(), IpcError> {
+    let access = access(app);
+    off_the_runtime(move || {
+        access
+            .release_grant(&tree)
+            .map_err(|error| IpcError::internal(&error))
+    })
+    .await
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
 }
 
 fn access(app: &AppHandle) -> FolderAccess<Wry> {

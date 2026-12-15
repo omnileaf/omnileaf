@@ -20,13 +20,14 @@ internal fun takeTreeGrant(take: (flags: Int) -> Unit): Int =
         READ_GRANT
     }
 
+/** Releasing a mode Android never persisted throws a `SecurityException`, so only the modes still held are released. */
+internal fun modesToRelease(held: Int): Int = held and READ_WRITE_GRANT
+
 internal class TreeGrants(
     private val resolver: ContentResolver,
 ) {
-    fun keep(tree: Uri): Int {
-        val alreadyKept = persistedFlags(tree)
-        val taken = takeTreeGrant { flags -> resolver.takePersistableUriPermission(tree, flags) }
-        return taken and alreadyKept.inv()
+    fun keep(tree: Uri) {
+        takeTreeGrant { flags -> resolver.takePersistableUriPermission(tree, flags) }
     }
 
     fun all(): JSObject {
@@ -39,11 +40,8 @@ internal class TreeGrants(
 
     fun canWrite(tree: Uri): Boolean = (persistedFlags(tree) and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
 
-    fun release(
-        tree: Uri,
-        flags: Int,
-    ) {
-        val held = flags and persistedFlags(tree)
+    fun release(tree: Uri) {
+        val held = modesToRelease(persistedFlags(tree))
         if (held != 0) resolver.releasePersistableUriPermission(tree, held)
     }
 

@@ -613,6 +613,45 @@ async fn losing_access_while_books_are_filed_ends_the_import_counting_what_it_co
 }
 
 #[tokio::test]
+async fn names_every_tree_a_folder_or_an_import_still_reads_through_and_no_other() {
+    let storage = ScratchFolder::new("trees-in-use-storage");
+    let source = generated(33);
+    let (filing, mut pause) = PausedTree::new(source.clone(), PauseAt::Opening(LATER_BOOK));
+    let library = open(storage.path(), filing, generated(1)).await;
+    let (_, mut active) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut active).await;
+    let (_, waiting) = start(&library, SECOND_TREE).await;
+    let (cancelled, ended) = start(&library, THIRD_TREE).await;
+    library.cancel_android_import(cancelled).await.unwrap();
+    ended.await.unwrap().unwrap();
+
+    let while_importing = library.android_trees_in_use().await.unwrap();
+    pause.resume();
+    active.await.unwrap().unwrap();
+    waiting.await.unwrap().unwrap();
+    let first = library
+        .folders(None)
+        .await
+        .unwrap()
+        .folders
+        .into_iter()
+        .find(|folder| folder.kind == FolderKind::Linked)
+        .unwrap();
+    library.remove_folder(first.id).await.unwrap();
+    let after_removal = library.android_trees_in_use().await.unwrap();
+
+    assert_eq!(
+        while_importing,
+        [
+            tree(FIRST_TREE).uri().clone(),
+            tree(SECOND_TREE).uri().clone()
+        ]
+        .into()
+    );
+    assert_eq!(after_removal.len(), 1);
+}
+
+#[tokio::test]
 async fn a_whole_library_rescan_leaves_out_a_folder_whose_import_is_still_filing_it() {
     let storage = ScratchFolder::new("rescan-skips-import-storage");
     let source = generated(33);
@@ -643,4 +682,34 @@ async fn a_whole_library_rescan_leaves_out_a_folder_whose_import_is_still_filing
     assert!(rescanned.contains(&already_linked));
     assert!(!rescanned.contains(&importing));
     assert_eq!(source.take_opened().len(), 33);
+}
+
+#[tokio::test]
+async fn keeps_naming_a_folder_it_lost_access_to_among_the_trees_in_use() {
+    let storage = ScratchFolder::new("lost-tree-in-use-storage");
+    let files = generated(1);
+    let library = open(storage.path(), files.clone(), files.clone()).await;
+    let (scan, done) = start(&library, FIRST_TREE).await;
+    done.await.unwrap().unwrap();
+    let folder = imported_folder(&library, scan);
+
+    files.lose_access();
+    library.rescan_folders().await.unwrap();
+    let listed = library
+        .folders(None)
+        .await
+        .unwrap()
+        .folders
+        .into_iter()
+        .find(|listed| listed.id == folder)
+        .unwrap();
+
+    assert!(!listed.is_available);
+    assert!(
+        library
+            .android_trees_in_use()
+            .await
+            .unwrap()
+            .contains(tree(FIRST_TREE).uri())
+    );
 }

@@ -18,7 +18,7 @@ const SEPARATOR_STAND_IN: &str = "_";
 const UNREADABLE_NAME: &str = "";
 
 #[derive(Debug)]
-pub(crate) struct PickedTree(pub(crate) AndroidTree, pub(crate) u32);
+pub(crate) struct PickedTree(pub(crate) AndroidTree);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,8 +28,6 @@ struct Picked {
     document_id: String,
     name: String,
     storage_name: Option<String>,
-    #[serde(default)]
-    added_flags: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,8 +67,6 @@ pub(crate) struct DocumentRequest<'a> {
 #[derive(Debug, Serialize)]
 pub(crate) struct GrantRequest<'a> {
     uri: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    flags: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,7 +83,7 @@ impl<'de> Deserialize<'de> for PickedTree {
             picked.storage_name.as_deref(),
         );
         AndroidTree::new(picked.uri, one_name(&picked.name), place)
-            .map(|tree| Self(tree, picked.added_flags))
+            .map(Self)
             .map_err(D::Error::custom)
     }
 }
@@ -156,17 +152,7 @@ impl<'a> PickRequest<'a> {
 
 impl<'a> GrantRequest<'a> {
     pub(crate) fn of(uri: &'a TreeUri) -> Self {
-        Self {
-            uri: uri.as_str(),
-            flags: None,
-        }
-    }
-
-    pub(crate) fn added(tree: &'a TreeUri, flags: u32) -> Self {
-        Self {
-            uri: tree.as_str(),
-            flags: Some(flags),
-        }
+        Self { uri: uri.as_str() }
     }
 }
 
@@ -247,21 +233,6 @@ mod tests {
         let root = picked("null").unwrap();
 
         assert_eq!(root, None);
-    }
-
-    #[test]
-    fn a_picked_tree_reports_only_the_modes_added_by_its_pick() {
-        let reply = format!(
-            r#"{{"uri":"{COMICS_TREE}","documentId":"primary:Documents/Comics","name":"Comics","addedFlags":2}}"#
-        );
-
-        let PickedTree(tree, added) = serde_json::from_str(&reply).unwrap();
-        let release = serde_json::to_value(GrantRequest::added(tree.uri(), added)).unwrap();
-
-        assert_eq!(
-            release,
-            serde_json::json!({ "uri": COMICS_TREE, "flags": 2 })
-        );
     }
 
     #[test]

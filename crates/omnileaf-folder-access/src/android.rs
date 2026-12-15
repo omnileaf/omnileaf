@@ -72,16 +72,11 @@ impl<R: Runtime> FolderAccess<R> {
         Ok(picked.map(RootLocator::from))
     }
 
-    pub fn pick_tree_for_import(&self) -> Result<Option<(AndroidTree, u32)>, PluginInvokeError> {
+    pub fn pick_tree(&self) -> Result<Option<AndroidTree>, PluginInvokeError> {
         let picked: Option<PickedTree> = self
             .0
             .run_mobile_plugin(PICK_FOLDER, PickRequest::near(None))?;
-        Ok(picked.map(|PickedTree(tree, flags)| (tree, flags)))
-    }
-
-    pub fn release_added_grant(&self, tree: &TreeUri, flags: u32) -> Result<(), PluginInvokeError> {
-        self.0
-            .run_mobile_plugin(RELEASE_GRANT, GrantRequest::added(tree, flags))
+        Ok(picked.map(|PickedTree(tree)| tree))
     }
 
     /// Waits for the provider and for the copy of the document into `copies`, so it must not run on the main thread.
