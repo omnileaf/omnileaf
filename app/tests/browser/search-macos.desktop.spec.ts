@@ -7,6 +7,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const WINDOW = { width: 1280, height: 800 };
 const LIBRARY = sampleSeries(6);
@@ -19,7 +20,7 @@ test.use({
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: LIBRARY, next: null }),
     librarySeriesCount: () => LIBRARY.length,
-    librarySearch: () => ({ series: LIBRARY, next: null }),
+    librarySearch: () => ({ series: foundByTitle(LIBRARY), next: null }),
     librarySearchCount: () => LIBRARY.length,
   },
 });

@@ -283,10 +283,14 @@
       selectFirstChoice();
       return;
     }
-    const page = await commands.librarySearch(null, {
-      text: typed,
-      filter: NEW_LIBRARY_LISTING.filter,
-    });
+    const page = await commands.librarySearch(
+      null,
+      {
+        text: typed,
+        filter: NEW_LIBRARY_LISTING.filter,
+      },
+      "titlesOnly",
+    );
     if (!quickOpen.isOpen || search !== latestSearch) {
       return;
     }
@@ -295,7 +299,9 @@
       return;
     }
     clearFailedSearch();
-    series = page.data.series.slice(0, SERIES_SHOWN);
+    series = page.data.series
+      .slice(0, SERIES_SHOWN)
+      .map((found) => found.series);
     isAnswered = true;
     selectFirstChoice();
   }

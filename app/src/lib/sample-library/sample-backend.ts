@@ -21,6 +21,7 @@ import {
   type SeriesBook,
   type SeriesConnection,
   type SeriesFormat,
+  type SeriesMatch,
   type SignInOutcome,
   type SmartFilter,
   type SourcedLanguage,
@@ -38,6 +39,7 @@ import { labelKey } from "#lib/library/label-key.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
+import { matchedFields } from "./sample-search-match.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import { cleanDetailText } from "#lib/series/detail-text.ts";
 import {
@@ -1365,10 +1367,20 @@ export function sampleBackend(
     isOutOfReach,
     hasDownloads,
   };
+  const fieldsMatching = (
+    series: SampleSeries,
+    text: string,
+  ): SeriesMatch[] | null =>
+    matchedFields(
+      {
+        title: titleOf(series),
+        tags: tagsOf(series),
+        people: peopleOf(series),
+      },
+      text,
+    );
   const namesMatching = (series: SampleSeries, text: string): boolean =>
-    titleOf(series).toLocaleLowerCase().includes(text) ||
-    (scenario.search === "harbour" &&
-      tagsOf(series).some((tag) => tag.toLocaleLowerCase().includes(text)));
+    fieldsMatching(series, text) !== null;
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -1469,6 +1481,26 @@ export function sampleBackend(
     return index === -1 || !series.books.some(isStarted)
       ? null
       : bookIdIn(series, index);
+  }
+
+  /** The book the series continues from, by the engine's rule, where it was left on a page. */
+  function readingPlaceOf(series: SampleSeries) {
+    const isOpenUnread = (book: SampleBook) => isStarted(book) && !isRead(book);
+    const isLeftOpen = series.books.some(isOpenUnread);
+    const index = series.books.findIndex((book) =>
+      isLeftOpen ? isOpenUnread(book) : !isRead(book),
+    );
+    const book = series.books[index];
+    if (book?.reading.state !== "started") {
+      return null;
+    }
+    return {
+      book: bookIdIn(series, index),
+      position: index + 1,
+      title: book.title,
+      ...kindAndNumbersOf(book),
+      page: book.reading.page,
+    };
   }
 
   function wireSeries(series: SampleSeries) {
@@ -2798,7 +2830,7 @@ export function sampleBackend(
         passes(series, filter, facts),
       ).length;
     },
-    librarySearch: async (after, search) => {
+    librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
       const found = sorted({
@@ -2810,7 +2842,15 @@ export function sampleBackend(
           namesMatching(series, text),
       );
       const page = pageOf(found, after);
-      return { series: page.items.map(wireSeries), next: page.next };
+      return {
+        series: page.items.map((series) => ({
+          series: wireSeries(series),
+          matched:
+            detail === "reasons" ? (fieldsMatching(series, text) ?? []) : [],
+          place: detail === "reasons" ? readingPlaceOf(series) : null,
+        })),
+        next: page.next,
+      };
     },
     librarySpellingSuggestion: async (search, listedTitles) => {
       await libraryReady();

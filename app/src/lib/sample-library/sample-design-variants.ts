@@ -657,7 +657,7 @@ const SEARCH_CHAPTERS: HarbourChapters = new Map([
     ]),
   ],
 ]);
-const AUTHOR_HARBOE = "Author Harboe";
+const AUTHOR_HARBOUR = "Author Harbour";
 const BOOKS_OF_SERIES_01 = 12;
 
 /** Series 04 keeps its volumes and gains the searched chapter, filed in the volume folder its reading is in. */
@@ -690,7 +690,7 @@ const harbourShelf: ShelfRewrite = (shelf) => {
         case 1:
           return {
             ...one,
-            creators: [{ name: AUTHOR_HARBOE, roles: ["writer" as const] }],
+            creators: [{ name: AUTHOR_HARBOUR, roles: ["writer" as const] }],
             tags: ["Sea"],
             books: volumes(BOOKS_OF_SERIES_01, 9),
           };

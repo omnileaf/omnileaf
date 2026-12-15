@@ -12,6 +12,7 @@ import {
 } from "./fixtures.ts";
 import { sampleLibraryOn, settleOnceAnswered } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const CATALOG = sampleSeries(3);
 const FIRST = CATALOG[0];
@@ -90,7 +91,7 @@ const CHAPTERS_ALONE_BACKEND: FakeBackend = {
   librarySearch: (_after, search) => {
     seriesAnswered.push(search.text);
     return {
-      series: search.text.includes(SERIES_WORD) ? CATALOG : [],
+      series: foundByTitle(search.text.includes(SERIES_WORD) ? CATALOG : []),
       next: null,
     };
   },

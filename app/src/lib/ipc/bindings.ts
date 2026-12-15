@@ -93,7 +93,7 @@ export const commands = {
 	folderSeriesCounts: (folders: (string & { readonly __brand: "FolderId" })[], filter: LibraryFilter) => typedError<number[], IpcError>(__TAURI_INVOKE("folder_series_counts", { folders, filter })),
 	writerlessSeries: (after: string & { readonly __brand: "SeriesCursor" } | null, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("writerless_series", { after, listing })),
 	writerlessSeriesCount: (filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("writerless_series_count", { filter })),
-	librarySearch: (after: string & { readonly __brand: "SeriesCursor" } | null, search: LibrarySearch) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_search", { after, search })),
+	librarySearch: (after: string & { readonly __brand: "SeriesCursor" } | null, search: LibrarySearch, detail: FoundDetail) => typedError<FoundSeriesPage, IpcError>(__TAURI_INVOKE("library_search", { after, search, detail })),
 	librarySearchChapters: (search: LibrarySearch, after: string & { readonly __brand: "ChapterCursor" } | null) => typedError<ChapterHitPage, IpcError>(__TAURI_INVOKE("library_search_chapters", { search, after })),
 	librarySearchCount: (search: LibrarySearch) => typedError<number, IpcError>(__TAURI_INVOKE("library_search_count", { search })),
 	seriesOverview: (id: string & { readonly __brand: "SeriesId" }) => typedError<SeriesOverview, IpcError>(__TAURI_INVOKE("series_overview", { id })),
@@ -642,11 +642,26 @@ export type FolderScanState = {
 
 export type FolderScansReplaced = FolderScanState[];
 
+/**  Whether a search says what matched each series and where its reading stands, which a list of titles alone has no use for. */
+export type FoundDetail = "reasons" | "titlesOnly";
+
 export type FoundLibrary = {
 	series: number,
 	books: number,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
+};
+
+export type FoundSeries = {
+	series: LibrarySeries,
+	/**  The first fields the words matched, the title first, then tags, then people; empty for a search with no words. */
+	matched: SeriesMatch[],
+	place: ReadingPlace | null,
+};
+
+export type FoundSeriesPage = {
+	series: FoundSeries[],
+	next: string & { readonly __brand: "SeriesCursor" } | null,
 };
 
 export type FullScreenChange = "toggle" | "leave";
@@ -1004,6 +1019,19 @@ export type ReadingDay = {
 
 export type ReadingDirection = "leftToRight" | "rightToLeft";
 
+/**  The book a series is being read in and the page it was left on, as its Continue card names them. */
+export type ReadingPlace = {
+	book: string & { readonly __brand: "BookId" },
+	/**  Counting from 1 in the series' order. */
+	position: number,
+	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
+	/**  Counting from 1. */
+	page: number,
+};
+
 export type ReadingSaved = {
 	book: string & { readonly __brand: "BookId" },
 	series: string & { readonly __brand: "SeriesId" },
@@ -1186,6 +1214,11 @@ export type SeriesLabels = {
 	suggestedTags: string[],
 	tagSources?: LabelTagSources | null,
 };
+
+/**  A field of a series the searched words matched, named with the words it holds. */
+export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } | 
+/**  The role is absent for a person their books credit without one. */
+{ field: "person"; name: string; role: CreditRole | null };
 
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },

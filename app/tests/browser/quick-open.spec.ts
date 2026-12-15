@@ -25,6 +25,7 @@ import {
   watchTransitions,
 } from "./fixtures.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const FILTER_WORD_TITLE = "Finished Business";
 const LENGTHY_TITLE = `The Lengthy Tale ${"of Many Volumes ".repeat(14)}`;
@@ -84,7 +85,10 @@ function found(search: LibrarySearch): WireSeries[] {
 const SEARCHING_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: [...CATALOG], next: null }),
-  librarySearch: (_after, search) => ({ series: found(search), next: null }),
+  librarySearch: (_after, search) => ({
+    series: foundByTitle(found(search)),
+    next: null,
+  }),
   librarySearchCount: (search) => found(search).length,
   setLibraryListing: (listing) => {
     storedListing = listing;
@@ -565,7 +569,7 @@ test.describe("while a search is still out", () => {
         if (search.text === HELD_TEXT) {
           await held;
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -651,7 +655,7 @@ test.describe("when Quick open cannot search", () => {
         if (refusing) {
           return refused();
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });

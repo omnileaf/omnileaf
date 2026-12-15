@@ -15,6 +15,14 @@ import {
   sampleSeriesId,
 } from "./sample-library.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -767,7 +775,7 @@ test("turns up a not-connected series and chapter among the results of a search 
   const asked = "&missing=drive&search=harbour&shownmissing=anyway";
   const backend = backendFor("designs-not-connected-search", asked);
   const search = { text: "harbour", filter: NEWEST_FIRST.filter };
-  const found = await backend.librarySearch(null, search);
+  const found = await listedBy(backend, search);
   const chapters = await backend.librarySearchChapters(search, null);
 
   expect(
@@ -788,7 +796,7 @@ test("hides the missing folder's series from that search until they are shown, a
     "designs-not-connected-search",
     "&missing=drive&search=harbour",
   );
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "harbour",
     filter: NEWEST_FIRST.filter,
   });
@@ -979,7 +987,7 @@ test("finds Series 04, The Harbour Letters and Series 01 in that order, and two 
   const asked = "&missing=drive&search=harbour&shownmissing=anyway";
   const backend = backendFor("designs-not-connected-search", asked);
   const search = { text: "harbour", filter: NEWEST_FIRST.filter };
-  const found = await backend.librarySearch(null, search);
+  const found = await listedBy(backend, search);
   const chapters = await backend.librarySearchChapters(search, null);
 
   expect(found.series.map(({ title }) => title)).toEqual([
@@ -1021,7 +1029,7 @@ test("heads the not-connected search's shelf with Series 04 and leaves a search 
     "Volume 4 · Salt and Harbour Lights",
   ]);
   expect(
-    (await base.librarySearch(null, search)).series.map(({ title }) => title),
+    (await listedBy(base, search)).series.map(({ title }) => title),
   ).toEqual([NUMBERED(1), "The Harbour Letters"]);
 });
 
@@ -1110,7 +1118,7 @@ test("continues Series 04 on Volume 10 at page 42, with Volume 3's chapters and 
 test("finds the not-connected search's series and chapters, all connected, in the harbour-search variant", async () => {
   const backend = backendFor("designs-harbour-search", "&search=harbour");
   const search = { text: "harbour", filter: NEWEST_FIRST.filter };
-  const found = await backend.librarySearch(null, search);
+  const found = await listedBy(backend, search);
   const chapters = await backend.librarySearchChapters(search, null);
 
   expect(found.series.map(({ title }) => title)).toEqual([
@@ -1126,6 +1134,44 @@ test("finds the not-connected search's series and chapters, all connected, in th
     "present",
     "present",
   ]);
+});
+
+test("says where each series matched, where Series 04's reading stands and the volume of its chapter, as the engine would, in the harbour-search variant", async () => {
+  const backend = backendFor("designs-harbour-search", "&search=harbour");
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const found = await backend.librarySearch(null, search, "reasons");
+  const chapters = await backend.librarySearchChapters(search, null);
+
+  expect(
+    found.series.map(({ series, matched, place }) => ({
+      title: series.title,
+      matched,
+      place:
+        place === null
+          ? null
+          : { title: place.title, kind: place.kind, page: place.page },
+    })),
+  ).toEqual([
+    {
+      title: NUMBERED(4),
+      matched: [{ field: "tag", name: "Harbour gate" }],
+      place: { title: "Volume 3", kind: "volume", page: 14 },
+    },
+    {
+      title: "The Harbour Letters",
+      matched: [{ field: "title" }],
+      place: null,
+    },
+    {
+      title: NUMBERED(1),
+      matched: [
+        { field: "tag", name: "Harbour life" },
+        { field: "person", name: "Author Harbour", role: "writer" },
+      ],
+      place: null,
+    },
+  ]);
+  expect(chapters.hits.map(({ volume }) => volume)).toEqual([3, null]);
 });
 
 test("lists seven categories and shows New chapters as a tab in the more-categories variant, and leaves the 128-series variant's four", async () => {

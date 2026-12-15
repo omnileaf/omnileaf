@@ -13,8 +13,9 @@ mod support;
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreditRole, DetailEdits, DetailField, DetailSubmission,
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries,
-    LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson, SortDirection,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    LibrarySeries, LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson,
+    SortDirection,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -101,12 +102,12 @@ impl Scanned {
             filter: LibraryListing::default().filter,
         };
         self.library
-            .search(search, None)
+            .search(search, None, FoundDetail::Reasons)
             .await
             .unwrap()
             .series
             .into_iter()
-            .map(|series| series.title)
+            .map(|found| found.series.title)
             .collect()
     }
 }

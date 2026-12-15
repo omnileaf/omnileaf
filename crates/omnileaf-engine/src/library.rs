@@ -16,22 +16,22 @@ use omnileaf_db::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
-        SeriesFilter, SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks,
-        book_copy_after, book_to_read, bookmarked_roots, category_series_count,
+        SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, TreeUri, add_root,
+        book_bookmarks, book_copy_after, book_to_read, bookmarked_roots, category_series_count,
         category_series_page, categoryless_series_count, categoryless_series_page,
         choose_root_again, cover_location, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
-        hidden_series_count, home_root, library_root, library_roots, mark_root_available,
-        mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
-        note_root_looks_empty, page_dimensions, person_series, place_in_series, record_page_count,
-        related_series, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_book_count, root_files, root_share, root_was_replaced, series_books,
-        series_chapter_volumes, series_count, series_file_details, series_numberings,
-        series_overview, series_page, series_people, series_sections_read, series_titles,
-        series_volume, series_volumes_read, show_root_while_missing, store_page_dimensions,
-        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page, writers,
+        hidden_series_count, home_root, in_one_read, library_root, library_roots,
+        mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
+        missing_roots, note_root_looks_empty, page_dimensions, person_series, place_in_series,
+        record_page_count, related_series, remember_root_share, remove_book_files,
+        remove_books_without_files, remove_root, root_book_count, root_files, root_share,
+        root_was_replaced, series_books, series_chapter_volumes, series_count, series_file_details,
+        series_numberings, series_overview, series_page, series_people, series_sections_read,
+        series_titles, series_volume, series_volumes_read, show_root_while_missing,
+        store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -82,7 +82,8 @@ use crate::{
         Expanded, RemovalRoot, RemovedBooks, expand, preview as removal_preview, removal_of,
     },
     library_search::{
-        ListedTitles, SearchedAt, SpellingSuggestion, StoredSearch, spelling_suggestion,
+        FoundDetail, FoundSeriesPage, ListedTitles, SearchedAt, SpellingSuggestion, StoredSearch,
+        spelling_suggestion,
     },
     library_tabs::arranged,
     macos_share::share_address_in_mount_table,
@@ -979,7 +980,8 @@ impl Library {
         &self,
         search: LibrarySearch,
         after: Option<SeriesCursor>,
-    ) -> Result<SeriesPage, LibraryError> {
+        detail: FoundDetail,
+    ) -> Result<FoundSeriesPage, LibraryError> {
         let adult_seen = self.adult_seen();
         let pace_seen = self.pace_seen();
         let request = PageRequest {
@@ -987,17 +989,25 @@ impl Library {
             size: PageSize::try_from(SERIES_PER_PAGE)?,
         };
         let now_ms = self.now_ms();
-        let page = self
+        Ok(self
             .store
             .database()
             .read(move |connection| {
                 let adult = adult_seen.view(connection)?;
                 let seconds_per_page = pace_seen.needed_by(connection, &search.filter.smart)?;
                 let search = StoredSearch::parse(&search, now_ms, adult, seconds_per_page)?;
-                Ok((search.page(connection, &request)?, adult))
+                in_one_read(connection, |connection| {
+                    let page = search.page(connection, &request)?;
+                    let findings = match detail {
+                        FoundDetail::Reasons => search.findings(connection, &page.items)?,
+                        FoundDetail::TitlesOnly => {
+                            vec![SeriesFindings::default(); page.items.len()]
+                        }
+                    };
+                    Ok(FoundSeriesPage::new(page, findings, adult.setting()))
+                })
             })
-            .await?;
-        Ok(SeriesPage::new(page.0, page.1.setting()))
+            .await?)
     }
 
     pub async fn search_chapters(

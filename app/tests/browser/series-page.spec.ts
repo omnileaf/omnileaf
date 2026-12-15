@@ -34,6 +34,7 @@ import {
   SERIES_ID,
   SERIES_TITLE,
 } from "./series-shelf.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const LIBRARY_CHANGED = "library-changed";
 const LATER_PAGE = 11;
@@ -94,7 +95,7 @@ const RELATED_SERIES = {
 const SHELF_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: [LISTED_SERIES], next: null }),
-  librarySearch: () => ({ series: [LISTED_SERIES], next: null }),
+  librarySearch: () => ({ series: foundByTitle([LISTED_SERIES]), next: null }),
   librarySearchCount: () => 1,
   seriesOverview: (id) => shelf.backend().seriesOverview(id),
   seriesBooks: (id, listing, after) =>

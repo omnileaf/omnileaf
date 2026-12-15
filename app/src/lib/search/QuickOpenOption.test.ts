@@ -18,21 +18,30 @@ async function found(): Promise<LibrarySeries> {
   mockIPC(() => ({
     series: [
       {
-        id: "0190a3e4-0000-8000-8000-0000000000a1",
-        localNumber: 1,
-        title: REAL_TITLE,
-        bookCount: 3,
-        unreadCount: 3,
-        cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        matched: [{ field: "title" }],
+        place: null,
+        series: {
+          id: "0190a3e4-0000-8000-8000-0000000000a1",
+          localNumber: 1,
+          title: REAL_TITLE,
+          bookCount: 3,
+          unreadCount: 3,
+          cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        },
       },
     ],
     next: null,
   }));
-  const page = await commands.librarySearch(null, {
-    text: "hidden",
-    filter: NEW_LIBRARY_LISTING.filter,
-  });
-  const [series] = page.status === "ok" ? page.data.series : [];
+  const page = await commands.librarySearch(
+    null,
+    {
+      text: "hidden",
+      filter: NEW_LIBRARY_LISTING.filter,
+    },
+    "reasons",
+  );
+  const [series] =
+    page.status === "ok" ? page.data.series.map((one) => one.series) : [];
   if (series === undefined) {
     throw new Error("the backend found no series");
   }

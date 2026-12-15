@@ -12,6 +12,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const PHONE_WIDTH = 390;
 const FIND_BUTTON = 40;
@@ -77,7 +78,7 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
-    librarySearch: () => ({ series: CATALOG, next: null }),
+    librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
     librarySearchCount: () => CATALOG.length,
     librarySearchChapters: () => ({
       hits: CHAPTER_HITS,

@@ -52,6 +52,7 @@ import {
 } from "./reader-book.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import { SMALL_TARGETS_BY_DESIGN } from "./target-sizes.ts";
+import { foundByTitle } from "./found-series.ts";
 
 type Shown = (page: Page, platform: Platform) => Locator | undefined;
 
@@ -334,7 +335,10 @@ function longNamesOn(platform: Platform): FakeBackend {
     ...longFoldersOn(platform),
     librarySeries: () => ({ series: [...LONG_SERIES], next: null }),
     librarySeriesCount: () => LONG_SERIES.length,
-    librarySearch: () => ({ series: [...LONG_SERIES], next: null }),
+    librarySearch: () => ({
+      series: foundByTitle([...LONG_SERIES]),
+      next: null,
+    }),
     librarySearchCount: () => LONG_SERIES.length,
     readingHistory: () => ({ entries, next: null }),
     historySeries: () => LONG_SERIES.map(({ id, title }) => ({ id, title })),
