@@ -731,4 +731,34 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
       /./,
     );
   });
+
+  async function takeWithKeyboard(page: Page, name: string): Promise<void> {
+    const start = page.getByRole("button", { name, exact: true });
+    await start.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => captured.length).toBeGreaterThan(0);
+    finishCapture();
+  }
+
+  test("draws the taken screenshot as a 24px wide 2:3 thumbnail in the icon column, its title 56px in", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about/report");
+    await takeWithKeyboard(page, "Add a screenshot");
+    await page.getByRole("button", { name: "Use screenshot" }).click();
+
+    const row = page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Screenshot", { exact: true }) });
+    const rowStart = (await boxOf(row)).x;
+    const thumbnail = await boxOf(
+      row.getByRole("button", { name: "Preview screenshot" }).locator("img"),
+    );
+    const label = await boxOf(row.getByText("Screenshot", { exact: true }));
+
+    expect([thumbnail.x - rowStart, thumbnail.width, thumbnail.height]).toEqual(
+      [16, 24, 36],
+    );
+    expect(label.x - rowStart).toBe(56);
+  });
 });

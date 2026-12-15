@@ -69,7 +69,7 @@
   {#if screenshot.accepted !== undefined}
     <button
       type="button"
-      class="relative flex shrink-0 items-center justify-center rounded-control block-native-icon inline-native-icon focus-visible:focus-ring"
+      class="relative flex aspect-cover shrink-0 rounded-list-cover inline-native-icon focus-visible:focus-ring"
       aria-label={m.report_screenshot_preview()}
       onclick={() => {
         isPreviewShown = true;
@@ -79,8 +79,12 @@
       <img
         src={screenshot.accepted.source}
         alt=""
-        class="rounded-control object-cover object-top block-full inline-full"
+        class="rounded-list-cover object-cover object-top block-full inline-full"
       />
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-none rounded-list-cover border border-cover-edge"
+      ></span>
     </button>
   {/if}
 {/snippet}
