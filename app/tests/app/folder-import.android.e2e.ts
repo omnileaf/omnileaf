@@ -10,7 +10,7 @@ import {
   type SampleLibraryFixture,
   withSampleLibraryOnDevice,
 } from "./files-sample-library.ts";
-import { pollUntil, type Session, xpath } from "./webdriver.ts";
+import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 360_000;
 const ROW_TIMEOUT_MS = 60_000;
@@ -24,6 +24,45 @@ const ADD_A_FOLDER = xpath(
 
 function folderRow(sample: SampleLibraryFixture) {
   return xpath(`//main//li[.//*[normalize-space()='${sample.name}']]`);
+}
+
+const NOTICE_DISMISS = xpath(
+  "//*[@data-sonner-toast]//button[@aria-label='Dismiss']",
+);
+
+const NOTICE_SETTLE_MS = 1_500;
+const NOTICES_SHOWN =
+  "return document.querySelectorAll('[data-sonner-toast]:not([data-removed=true])').length;";
+
+/** A WebDriver click comes as a mouse, and a notice holds its lapse while a mouse is over it, so any notice is closed the way a person would close it before a tap that could land under it. */
+async function dismissNotices(session: Session): Promise<void> {
+  for (
+    let dismiss = await session.findWithin(NOTICE_DISMISS, NOTICE_SETTLE_MS);
+    dismiss !== undefined;
+    dismiss = await session.findWithin(NOTICE_DISMISS, NOTICE_SETTLE_MS)
+  ) {
+    const shown = Number(await session.run(NOTICES_SHOWN));
+    await dismiss.click();
+    await session.waitUntil(
+      `return document.querySelectorAll('[data-sonner-toast]:not([data-removed=true])').length < ${String(shown)};`,
+      "the dismissed notice to close",
+    );
+  }
+}
+
+async function tapClearOfNotices(
+  session: Session,
+  target: Locator,
+): Promise<void> {
+  await session.waitFor(target);
+  await dismissNotices(session);
+  await (await session.waitFor(target)).click();
+}
+
+function countedRow(sample: SampleLibraryFixture) {
+  return xpath(
+    `//main//li[.//*[normalize-space()='${sample.name}']][contains(., 'book')][not(contains(., ' of '))][not(contains(., 'Counting'))][not(contains(., 'Waiting'))]`,
+  );
 }
 
 function removeButton(sample: SampleLibraryFixture) {
@@ -49,7 +88,7 @@ async function removeFolder(
   session: Session,
   sample: SampleLibraryFixture,
 ): Promise<void> {
-  await (await session.waitFor(removeButton(sample))).click();
+  await tapClearOfNotices(session, removeButton(sample));
   await new Promise((waited) => setTimeout(waited, UNDO_WINDOW_MS));
   await pollUntil(
     async () =>
@@ -71,12 +110,13 @@ describeOnEmulator("folder imports", (appSession) => {
           const session = appSession();
           try {
             await openLibrarySettings(session);
-            await (await session.waitFor(ADD_A_FOLDER)).click();
+            await tapClearOfNotices(session, ADD_A_FOLDER);
             await pickSampleLibrary(session, first);
             await session.waitFor(folderRow(first), ROW_TIMEOUT_MS);
-            await (await session.waitFor(ADD_A_FOLDER)).click();
+            await tapClearOfNotices(session, ADD_A_FOLDER);
             await pickSampleLibrary(session, second);
             await session.waitFor(folderRow(second), ROW_TIMEOUT_MS);
+            await session.waitFor(countedRow(second), ROW_TIMEOUT_MS);
 
             await removeFolder(session, second);
             expect(await session.findWithin(folderRow(first), 0)).toBeDefined();
