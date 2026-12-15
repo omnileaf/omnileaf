@@ -418,6 +418,8 @@ export type ChapterHit = {
 	position: number,
 	title: string,
 	matchedIn: ChapterTitleSource,
+	/**  The volume a chapter is read inside. */
+	volume: number | null,
 	file: BookFileState,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	isAdult: boolean,

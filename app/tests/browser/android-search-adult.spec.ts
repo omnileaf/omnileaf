@@ -23,6 +23,7 @@ const CHAPTER_HITS = [
     position: 1,
     title: ADULT_CHAPTER,
     matchedIn: "fileName" as const,
+    volume: null,
     file: { kind: "present" as const },
     cover: ADULT?.cover ?? null,
     isAdult: true,

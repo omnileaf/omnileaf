@@ -1748,6 +1748,7 @@
   "search_scope_manga": "⟦Ṁáñĝá··⟧",
   "search_scope_books": "⟦Ɓööķš··⟧",
   "search_matched_title": "⟦Ţíţļé··⟧",
+  "search_chapter_in_book": "⟦{series} · {book}·······⟧",
   "search_results": "⟦Šéŕíéš ƒöûñð·····⟧",
   "search_found": [
     {

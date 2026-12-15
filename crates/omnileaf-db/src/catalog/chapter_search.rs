@@ -4,9 +4,11 @@ use rusqlite::{Connection, Row, ToSql, named_params};
 use crate::{
     Error,
     catalog::{
+        BookNumber,
         chapter_positions::{ReadingOrder, places},
         cover::{Cover, join_series_cover, stored_cover},
         cursor::{Cursor, Position},
+        numbering::stored_numbering,
         page::{Page, PageRequest},
         search_text::Lookup,
         series_connection::note_book_connections,
@@ -37,6 +39,8 @@ pub struct ChapterHit {
     pub position: u32,
     pub title: String,
     pub matched_in: ChapterTitleSource,
+    /// The volume a chapter is read inside.
+    pub volume: Option<BookNumber>,
     pub is_connected: bool,
     pub cover: Option<Cover>,
     pub is_rated_adult: bool,
@@ -90,7 +94,9 @@ const HITS_AMONG: &str = concat!(
                     SELECT 1 FROM book_title_fts
                     WHERE book_title_fts MATCH :phrases AND rowid = comic_info.id)
         ) AS is_found_by_comic_info_too,
-        book.series_local_id, book.reading_order_key
+        book.series_local_id, book.reading_order_key,
+        book.kind, book.first_number, book.last_number, book.number_source,
+        book.volume_number, book.volume_source
     FROM json_each(:ids)
     CROSS JOIN book_title_search ON book_title_search.id = json_each.value
     CROSS JOIN book ON book.id = book_title_search.book_id
@@ -216,6 +222,7 @@ struct HitAwaitingPosition {
     book: BookId,
     title: String,
     matched_in: ChapterTitleSource,
+    volume: Option<BookNumber>,
     cover: Option<Cover>,
     is_rated_adult: bool,
     is_marked_adult: bool,
@@ -231,6 +238,7 @@ impl HitAwaitingPosition {
             position,
             title: self.title,
             matched_in: self.matched_in,
+            volume: self.volume,
             is_connected: true,
             cover: self.cover,
             is_rated_adult: self.is_rated_adult,
@@ -396,6 +404,9 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
         } else {
             ChapterTitleSource::FileName
         },
+        volume: stored_numbering(row)?
+            .and_then(|numbering| numbering.volume())
+            .map(|volume| volume.value),
         cover: stored_cover(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,

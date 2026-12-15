@@ -646,12 +646,30 @@ const LAST_CHAPTER_OF_STRIP = 12;
 const CHAPTERS_OF_STRIP = 13;
 const FOURTH_BOOK = 3;
 const SALT_AND_LIGHTS = "Chapter 4 · Salt and Harbour Lights";
+const VOLUME_OF_THE_GATE = 3;
+const THE_GATE_AFTER_ITS_VOLUME = VOLUME_OF_THE_GATE;
 const SEARCH_CHAPTERS: HarbourChapters = new Map([
   [2, new Map([[FOURTH_BOOK, SALT_AND_LIGHTS]])],
-  [4, new Map([[2, "Chapter 12 · The Harbour Gate at Night"]])],
+  [
+    4,
+    new Map([
+      [THE_GATE_AFTER_ITS_VOLUME, "Chapter 12 · The Harbour Gate at Night"],
+    ]),
+  ],
 ]);
 const AUTHOR_HARBOE = "Author Harboe";
 const BOOKS_OF_SERIES_01 = 12;
+
+/** Series 04 keeps its volumes and gains the searched chapter, filed in the volume folder its reading is in. */
+const withTheGateInItsVolume = (books: readonly SampleBook[]): SampleBook[] => [
+  ...books.slice(0, THE_GATE_AFTER_ITS_VOLUME),
+  {
+    ...newBook("Chapter 12", books[VOLUME_OF_THE_GATE - 1]?.pageCount ?? 0),
+    isNew: false,
+    volume: VOLUME_OF_THE_GATE,
+  },
+  ...books.slice(THE_GATE_AFTER_ITS_VOLUME),
+];
 
 const harbourShelf: ShelfRewrite = (shelf) => {
   const four = shelf.find(({ number }) => number === SERIES_04);
@@ -659,7 +677,13 @@ const harbourShelf: ShelfRewrite = (shelf) => {
   return [
     ...(four === undefined
       ? []
-      : [{ ...four, tags: [...four.tags, "Harbour gate"] }]),
+      : [
+          {
+            ...four,
+            tags: [...four.tags, "Harbour gate"],
+            books: withTheGateInItsVolume(four.books),
+          },
+        ]),
     harbourLetters(),
     ...rest.map((one) => {
       switch (one.number) {

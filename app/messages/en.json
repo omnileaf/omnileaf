@@ -1748,6 +1748,7 @@
   "search_scope_manga": "Manga",
   "search_scope_books": "Books",
   "search_matched_title": "Title",
+  "search_chapter_in_book": "{series} · {book}",
   "search_results": "Series found",
   "search_found": [
     {

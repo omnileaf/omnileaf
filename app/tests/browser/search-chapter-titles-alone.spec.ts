@@ -40,6 +40,7 @@ function chapterHit(word: string, position: number) {
     position,
     title: `${word} chapter ${String(position)}`,
     matchedIn: "fileName" as const,
+    volume: null,
     file: { kind: "present" as const },
     cover: null,
     isAdult: false,

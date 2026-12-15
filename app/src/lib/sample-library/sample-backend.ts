@@ -41,12 +41,12 @@ import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import { cleanDetailText } from "#lib/series/detail-text.ts";
 import {
+  bookNumberingOf,
   chapterCountOf,
   isFiledInVolume,
   isListedIn,
   lastVolume,
   missingVolumes,
-  numberingOf,
   numberingSummary,
   sectionsOf,
   volumeCountOf,
@@ -1477,12 +1477,8 @@ export function sampleBackend(
       localNumber: series.number,
       title: titleOf(series),
       bookCount: series.books.length,
-      volumeCount: volumeCountOf(
-        series.books.map((book) => numberingOf(book.title)),
-      ),
-      chapterCount: chapterCountOf(
-        series.books.map((book) => numberingOf(book.title)),
-      ),
+      volumeCount: volumeCountOf(series.books.map(bookNumberingOf)),
+      chapterCount: chapterCountOf(series.books.map(bookNumberingOf)),
       unreadCount: unreadCountOf(series),
       cover: seriesCoverOf(series),
       language: languageOf(series),
@@ -1771,7 +1767,7 @@ export function sampleBackend(
       isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
       isNew: book.isNew,
       file: wireFileState(series, book),
-      ...numberingOf(book.title),
+      ...bookNumberingOf(book),
     };
   }
 
@@ -1784,6 +1780,7 @@ export function sampleBackend(
       position: index + 1,
       title: book.title,
       matchedIn: "fileName" as const,
+      volume: bookNumberingOf(book).volume,
       file: wireFileState(series, book),
       cover: coverOf(series),
       isAdult: isAdult(series),
@@ -1791,7 +1788,7 @@ export function sampleBackend(
   }
 
   function kindAndNumbersOf(book: SampleBook) {
-    const { kind, numbers } = numberingOf(book.title);
+    const { kind, numbers } = bookNumberingOf(book);
     return { kind, numbers };
   }
 
@@ -2900,7 +2897,7 @@ export function sampleBackend(
       const series = seriesWith(id);
       const edits = detailEdits.get(series.number);
       const readNumberings = booksOf(series).map((book) => ({
-        numbering: numberingOf(book.title),
+        numbering: bookNumberingOf(book),
         isRead: isRead(book),
       }));
       const numberings = readNumberings.map(({ numbering }) => numbering);
