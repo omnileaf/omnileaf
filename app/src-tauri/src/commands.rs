@@ -83,6 +83,7 @@ macro_rules! app_commands {
             library_problem,
             home_arrival,
             add_library_folder,
+            cancel_library_folder_import,
             link_library_folder,
             add_opened_book_folder,
             match_system_bars,
@@ -356,21 +357,58 @@ fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
     launch.home_arrival
 }
 
+#[derive(serde::Serialize, specta::Type)]
+#[serde(untagged)]
+enum AddedFolder {
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(
+            dead_code,
+            reason = "Android starts the import after the picker returns"
+        )
+    )]
+    ImportStarted { scan: ScanId },
+    #[cfg_attr(
+        target_os = "android",
+        expect(dead_code, reason = "other platforms reply once their scan ends")
+    )]
+    ScanEnded(ScanEnded),
+}
+
 #[tauri::command]
 #[specta::specta]
 async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
     kept: ResultKept,
-) -> Result<Option<ScanEnded>, IpcError> {
-    let picked = off_the_runtime(move || pick_folder(&window)).await?;
-    let Some(folder) = picked else {
-        return Ok(None);
-    };
-    let added = library.add_folder_followed(folder, kept).await;
-    #[cfg(target_os = "macos")]
-    crate::folder_share::remember_shares(&library).await;
-    Ok(Some(added))
+) -> Result<Option<AddedFolder>, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = (library, kept);
+        let picked = crate::android_folder_import::add(window.app_handle()).await?;
+        Ok(picked.map(|scan| AddedFolder::ImportStarted { scan }))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let picked = off_the_runtime(move || pick_folder(&window)).await?;
+        let Some(folder) = picked else {
+            return Ok(None);
+        };
+        let added = library.add_folder_followed(folder, kept).await;
+        #[cfg(target_os = "macos")]
+        crate::folder_share::remember_shares(&library).await;
+        Ok(Some(AddedFolder::ScanEnded(added)))
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn cancel_library_folder_import(app: AppHandle, scan: ScanId) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    crate::android_folder_import::cancel(&app, scan).await?;
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, scan);
+    Ok(())
 }
 
 #[tauri::command]
@@ -436,6 +474,12 @@ async fn relocate_library_folder(
     library: State<'_, Library>,
     id: FolderId,
 ) -> Result<Option<FolderRescan>, IpcError> {
+    #[cfg(target_os = "android")]
+    let app = window.app_handle().clone();
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick()?;
     let lost = library.folder_tree(id).await?;
     let picked = off_the_runtime(move || pick_folder_near(&window, lost.as_ref())).await?;
     let Some(folder) = picked else {
@@ -1693,6 +1737,10 @@ async fn choose_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
 ) -> Result<Option<ChosenHomeFolder>, IpcError> {
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick()?;
     let setting = home_folder::setting(&app);
     if setting.is_none() && !cfg!(target_os = "android") {
         return Ok(None);
@@ -1729,6 +1777,10 @@ async fn move_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
 ) -> Result<HomeMoved, IpcError> {
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick()?;
     if app.state::<ChosenHome>().tree().is_some() {
         return home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await;
     }
@@ -2265,7 +2317,7 @@ async fn clear_covers(resources: State<'_, ResourceRouter>) -> Result<(), IpcErr
     Ok(())
 }
 
-async fn off_the_runtime<T: Send + 'static>(
+pub(crate) async fn off_the_runtime<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, IpcError> + Send + 'static,
 ) -> Result<T, IpcError> {
     tauri::async_runtime::spawn_blocking(work)

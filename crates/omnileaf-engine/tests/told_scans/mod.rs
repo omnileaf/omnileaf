@@ -1,4 +1,6 @@
-use omnileaf_engine::{FolderId, FolderScanState, ScanCount, ScanFailure, ScanStep, ScanTask};
+use omnileaf_engine::{
+    FolderId, FolderScanState, ImportStep, ScanCount, ScanFailure, ScanStep, ScanTask,
+};
 use tokio::sync::broadcast::Receiver;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -49,8 +51,12 @@ fn running_count(task: &ScanTask) -> Option<ScanCount> {
         | ScanTask::Rescanning {
             step: ScanStep::Running { count },
             ..
+        }
+        | ScanTask::Importing {
+            step: ImportStep::Running { count },
+            ..
         } => Some(*count),
-        ScanTask::Adding { .. } | ScanTask::Rescanning { .. } => None,
+        ScanTask::Adding { .. } | ScanTask::Rescanning { .. } | ScanTask::Importing { .. } => None,
     }
 }
 
@@ -62,6 +68,10 @@ fn ending(task: &ScanTask) -> Ended {
     match task {
         ScanTask::Adding {
             step: ScanStep::Finished { .. },
+            ..
+        }
+        | ScanTask::Importing {
+            step: ImportStep::Finished { .. },
             ..
         } => Ended::Added,
         ScanTask::Rescanning {
@@ -75,6 +85,10 @@ fn ending(task: &ScanTask) -> Ended {
         | ScanTask::Rescanning {
             step: ScanStep::Failed { failure },
             ..
+        }
+        | ScanTask::Importing {
+            step: ImportStep::Failed { failure },
+            ..
         } => Ended::Failed(*failure),
         ScanTask::Adding {
             step: ScanStep::Running { .. },
@@ -83,6 +97,14 @@ fn ending(task: &ScanTask) -> Ended {
         | ScanTask::Rescanning {
             step: ScanStep::Running { .. },
             ..
+        }
+        | ScanTask::Importing {
+            step: ImportStep::Queued | ImportStep::Running { .. },
+            ..
         } => Ended::StillRunning,
+        ScanTask::Importing {
+            step: ImportStep::Cancelled,
+            ..
+        } => Ended::NeverRan,
     }
 }

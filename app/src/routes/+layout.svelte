@@ -37,6 +37,10 @@
     type AndroidColours,
     commands,
   } from "#lib/ipc/bindings.ts";
+  import {
+    FolderRemovals,
+    shareFolderRemovals,
+  } from "#lib/library/folder-removals.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
     followHistoryEntries,
@@ -189,6 +193,7 @@
   const animations = setAnimationsSetting(animationsSettingForDocument());
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
+  shareFolderRemovals(new FolderRemovals());
   const notices = setNotices(
     new Notices(
       () => undo.rules,

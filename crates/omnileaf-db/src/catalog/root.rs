@@ -5,7 +5,7 @@ use std::{
 };
 
 use rusqlite::{
-    OptionalExtension, Row, ToSql, Transaction,
+    Connection, OptionalExtension, Row, ToSql, Transaction,
     types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, Type, ValueRef},
 };
 
@@ -158,6 +158,16 @@ pub struct LibraryRoot {
     pub unavailable_since_ms: Option<i64>,
     /// Lists its series though it's missing, as asked, until it comes back.
     pub shows_while_missing: bool,
+}
+
+pub fn root_at_tree(connection: &Connection, tree: &TreeUri) -> Result<Option<RootId>, Error> {
+    let id = connection
+        .prepare("SELECT id FROM library_root WHERE location = ?1 AND locator_kind = ?2")?
+        .query_row((tree.as_str().as_bytes(), ANDROID_TREE_LOCATOR), |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(id.map(RootId))
 }
 
 #[tracing::instrument(skip_all, fields(kind = ?root.kind))]

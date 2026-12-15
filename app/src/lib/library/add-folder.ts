@@ -1,9 +1,6 @@
-import { commands, type IpcError, type ScanEnded } from "#lib/ipc/bindings.ts";
+import { commands } from "#lib/ipc/bindings.ts";
 
-export type AddFolder = () => Promise<
-  | { status: "ok"; data: ScanEnded | null }
-  | { status: "error"; error: IpcError }
->;
+export type AddFolder = () => ReturnType<typeof commands.addLibraryFolder>;
 
 export const addFolderKeepingResult: AddFolder = () =>
   commands.addLibraryFolder("untilForgotten");

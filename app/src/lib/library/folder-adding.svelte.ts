@@ -2,6 +2,7 @@ import type {
   FolderBeingAdded,
   FolderScanState,
   IpcErrorCode,
+  LibraryFolder,
 } from "#lib/ipc/bindings.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 
@@ -9,6 +10,11 @@ import type { AddFolder } from "./add-folder";
 import { addFailureNotice } from "./add-failure";
 import type { FolderScanFollower, ScanId } from "./folder-scans";
 import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
+import {
+  FollowedImports,
+  type ImportResult,
+  type PendingImport,
+} from "./followed-imports.svelte.ts";
 
 export type MayPick = () => Promise<boolean>;
 
@@ -16,6 +22,8 @@ const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
 
 export class FolderAdding implements FolderScanFollower {
   readonly #followed = new FollowedAdd();
+  readonly #imports = new FollowedImports();
+  #isAsking = false;
   #isPicking = $state(false);
   #awaited: ScanId | undefined = $state();
   #failure: Notice | undefined;
@@ -27,6 +35,23 @@ export class FolderAdding implements FolderScanFollower {
   ) {}
 
   get outcome(): FolderOutcome {
+    const legacy = this.legacyOutcome;
+    if (legacy.kind !== "idle") {
+      return legacy;
+    }
+    const active = this.pendingImports.find(
+      ({ progress }) => progress.kind !== "queued",
+    );
+    if (active !== undefined && active.progress.kind !== "queued") {
+      return active.progress;
+    }
+    const finished = this.importResults.at(-1);
+    return finished === undefined
+      ? legacy
+      : { kind: "scanned", scan: finished.result };
+  }
+
+  get legacyOutcome(): FolderOutcome {
     return this.#isPicking || this.#isAwaiting
       ? { kind: "adding" }
       : this.#followed.outcome;
@@ -36,13 +61,48 @@ export class FolderAdding implements FolderScanFollower {
     return this.#followed.beingAdded;
   }
 
+  get pendingImports(): readonly PendingImport[] {
+    return this.#imports.pending;
+  }
+
+  get importResults(): readonly ImportResult[] {
+    return this.#imports.results;
+  }
+
   get isAdding(): boolean {
-    const { kind } = this.outcome;
+    return this.#legacyIsAdding || this.pendingImports.length > 0;
+  }
+
+  get isPickDisabled(): boolean {
+    return this.#legacyIsAdding;
+  }
+
+  get #legacyIsAdding(): boolean {
+    const { kind } = this.legacyOutcome;
     return kind === "adding" || kind === "finding" || kind === "reading";
   }
 
   get finishedShown(): readonly ScanId[] {
-    return this.#followed.finishedShown;
+    return [...this.#followed.finishedShown, ...this.#imports.finishedShown];
+  }
+
+  hidesLinkedImport(
+    id: LibraryFolder["id"],
+    isHidden: (scan: ScanId) => boolean,
+  ): boolean {
+    return this.#imports.hiddenFolder(id, isHidden);
+  }
+
+  dismissImport(scan: ScanId): void {
+    this.#imports.dismiss(scan);
+  }
+
+  holdImport(scan: ScanId): void {
+    this.#imports.hold(scan);
+  }
+
+  releaseImport(scan: ScanId): void {
+    this.#imports.release(scan);
   }
 
   get #isAwaiting(): boolean {
@@ -54,6 +114,13 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
+    if (state.task.kind === "importing") {
+      const failure = this.#imports.follow(state);
+      if (failure !== undefined) {
+        this.#fail(failure);
+      }
+      return;
+    }
     const before = this.#followed.latest;
     this.#followed.follow(state);
     const { latest } = this.#followed;
@@ -70,9 +137,18 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   async add(): Promise<void> {
-    if (await this.mayPick()) {
-      await this.addWith(this.addFolder);
+    if (this.#isAsking || this.isPickDisabled) {
+      return;
     }
+    this.#isAsking = true;
+    try {
+      if (!(await this.mayPick())) {
+        return;
+      }
+    } finally {
+      this.#isAsking = false;
+    }
+    await this.addWith(this.addFolder);
   }
 
   async addWith(addFolder: AddFolder): Promise<void> {
@@ -83,7 +159,7 @@ export class FolderAdding implements FolderScanFollower {
       this.#fail(result.error.code);
       return;
     }
-    if (result.data !== null) {
+    if (result.data !== null && "failure" in result.data) {
       const { scan, failure } = result.data;
       if (failure !== null) {
         this.#fail(failure);
@@ -95,8 +171,16 @@ export class FolderAdding implements FolderScanFollower {
     }
   }
 
+  dismissLegacy(): void {
+    this.#followed.dismiss();
+  }
+
   dismiss(): void {
     this.#followed.dismiss();
+    const latest = this.importResults.at(-1);
+    if (latest !== undefined) {
+      this.dismissImport(latest.scan);
+    }
   }
 
   withdrawFailure(): void {

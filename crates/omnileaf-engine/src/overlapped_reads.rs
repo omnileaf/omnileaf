@@ -9,9 +9,10 @@ use std::{
 
 const READER_NAME: &str = "omnileaf-book-reader";
 
-pub(crate) struct Overlap<R> {
+pub(crate) struct Overlap<'scan, R> {
     pub(crate) at_once: NonZeroUsize,
     pub(crate) is_slow: fn(&R) -> bool,
+    pub(crate) should_stop: &'scan (dyn Fn() -> bool + Sync),
 }
 
 pub(crate) struct Overlapped<R> {
@@ -21,10 +22,10 @@ pub(crate) struct Overlapped<R> {
 
 pub(crate) fn read_at_most<T: Sync, R: Send>(
     books: &[T],
-    overlap: &Overlap<R>,
+    overlap: &Overlap<'_, R>,
     read: impl Fn(&T) -> R + Sync,
 ) -> Overlapped<R> {
-    let queue = &Queue::of(books);
+    let queue = &Queue::of(books, overlap.should_stop);
     let read = &read;
     let is_slow = overlap.is_slow;
     let (mut read_books, started_readers) = thread::scope(|scope| {
@@ -70,6 +71,7 @@ fn warn_reader_not_started(error: &io::Error) {
 
 struct Queue<'books, T> {
     books: &'books [T],
+    should_stop: &'books (dyn Fn() -> bool + Sync),
     next: AtomicUsize,
     is_stopping: AtomicBool,
     is_overlap_over: AtomicBool,
@@ -92,9 +94,10 @@ impl Drop for StopOnPanic<'_> {
 }
 
 impl<'books, T> Queue<'books, T> {
-    fn of(books: &'books [T]) -> Self {
+    fn of(books: &'books [T], should_stop: &'books (dyn Fn() -> bool + Sync)) -> Self {
         Self {
             books,
+            should_stop,
             next: AtomicUsize::new(0),
             is_stopping: AtomicBool::new(false),
             is_overlap_over: AtomicBool::new(false),
@@ -104,7 +107,7 @@ impl<'books, T> Queue<'books, T> {
     fn take(&self, overlapping: Overlapping) -> Option<(usize, &'books T)> {
         let is_over =
             overlapping == Overlapping::Yes && self.is_overlap_over.load(Ordering::Relaxed);
-        if is_over || self.is_stopping.load(Ordering::Relaxed) {
+        if is_over || self.is_stopping.load(Ordering::Relaxed) || (self.should_stop)() {
             return None;
         }
         let index = self.next.fetch_add(1, Ordering::Relaxed);
@@ -190,6 +193,7 @@ mod tests {
     ) -> Vec<R> {
         let overlap = Overlap {
             at_once,
+            should_stop: &|| false,
             is_slow: |_| false,
         };
         read_at_most(books, &overlap, read).read
@@ -258,6 +262,7 @@ mod tests {
         let deadline = Deadline::after(GENEROUS_WAIT);
         let overlap = Overlap {
             at_once,
+            should_stop: &|| false,
             is_slow: |seen: &Seen| seen.is_slow,
         };
 
@@ -330,6 +335,7 @@ mod tests {
         let books: Vec<usize> = (0..BOOKS).collect();
         let overlap = Overlap {
             at_once: SMALL_BOUND,
+            should_stop: &|| false,
             is_slow: |_: &usize| false,
         };
 
@@ -343,6 +349,7 @@ mod tests {
         let books: Vec<usize> = (0..BOOKS).collect();
         let overlap = Overlap {
             at_once: ONE_AT_A_TIME,
+            should_stop: &|| false,
             is_slow: |_: &usize| false,
         };
 

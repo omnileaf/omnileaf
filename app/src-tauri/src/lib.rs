@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_folder_import;
 mod android_setting;
 mod app_lock;
 mod app_updates;
@@ -254,6 +256,8 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
         &library,
     ));
     app.manage(library);
+    #[cfg(target_os = "android")]
+    app.manage(android_folder_import::AndroidFolderImports::default());
     app.manage(ScheduledRescans::start(app.handle().clone()));
     #[cfg(desktop)]
     app.manage(folder_watch::FolderWatching::start(

@@ -1,3 +1,7 @@
+mod android_importing;
+
+pub use android_importing::AndroidImport;
+
 use std::{
     collections::{BTreeMap, btree_map},
     fs, io, mem,
@@ -67,6 +71,7 @@ use crate::{
     SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare,
     UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
+    android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
@@ -154,6 +159,7 @@ pub struct Library {
     screenshot_mode: AtomicBool,
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
+    android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     pub(crate) opened_files: OpenedFiles,
@@ -241,6 +247,10 @@ pub enum LibraryError {
     ReadTypeKept { file_type: FileType },
     #[error("move library folder {id} to a folder the library already reads")]
     FolderAlreadyInLibrary { id: FolderId },
+    #[error("queue an Android folder already being imported")]
+    AndroidImportAlreadyQueued,
+    #[error("the Android folder import was cancelled")]
+    AndroidImportCancelled,
     #[error("remove library folder {id}, the home folder the library always keeps")]
     HomeFolderKept { id: FolderId },
     #[error("search for {chars} characters, more than the {max} a search reads")]
@@ -304,6 +314,7 @@ impl Library {
             screenshot_mode: AtomicBool::new(false),
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
+            android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
             opened_files: OpenedFiles::default(),
@@ -2280,6 +2291,7 @@ impl Library {
             .database()
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
+        self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
     }

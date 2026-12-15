@@ -3393,6 +3393,7 @@ export function sampleBackend(
       return null;
     },
     removeLibraryFolder: () => null,
+    cancelLibraryFolderImport: () => null,
     previewRemoval: (targets) => {
       const books = distinctBooksOf(targets).size;
       return {

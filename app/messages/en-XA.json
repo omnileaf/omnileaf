@@ -699,6 +699,8 @@
     }
   ],
   "library_folder_no_books": "⟦Ƒöûñð ñö ƀööķš íñ {name}.··········⟧",
+  "library_import_removed_files_stay": "⟦Ţĥé ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.············⟧",
+  "library_folder_waiting_to_count": "⟦Ŵáíţíñĝ ţö çöûñţ·······⟧",
   "library_folder_counting": "⟦Çöûñţíñĝ…····⟧",
   "library_folder_counting_so_far": [
     {
