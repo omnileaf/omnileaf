@@ -12,6 +12,12 @@ const TOOLTIP_HEIGHT = 24;
 const BELOW_THE_BAR = 24;
 const BAR_UNDER_THE_ARROW = 8;
 const FROM_THE_EDGE = 12;
+const STATUS_BAR_INSET = 24;
+const BACK_SIZE = 40;
+const RESTING_RADIUS = "20px";
+const HELD_RADIUS = "8px";
+const HELD_TINT = "rgba(164, 174, 165, 0.1)";
+const HELD_FILL = `linear-gradient(${HELD_TINT}, ${HELD_TINT})`;
 
 test.use({
   backend: {
@@ -28,7 +34,7 @@ test.use({
   },
 });
 
-async function pointAtTheBackArrow(page: Page): Promise<Locator> {
+async function openReader(page: Page): Promise<Locator> {
   await servePages(page);
   await page.goto(`/series/${SERIES_ID}`);
   await page
@@ -38,6 +44,11 @@ async function pointAtTheBackArrow(page: Page): Promise<Locator> {
     .click();
   const back = page.getByRole("link", { name: BACK_LABEL });
   await expect(back).toBeVisible();
+  return back;
+}
+
+async function pointAtTheBackArrow(page: Page): Promise<Locator> {
+  const back = await openReader(page);
   await back.hover();
   const tooltip = page.getByText(BACK_LABEL, { exact: true }).locator("..");
   await expect(tooltip).toBeVisible();
@@ -83,5 +94,70 @@ test.describe(
       );
       expect(box.x).toBeCloseTo(FROM_THE_EDGE, 0);
     });
+
+    for (const { ending, input } of [
+      { ending: "lift", input: "touchEnd" },
+      { ending: "cancel", input: "touchCancel" },
+    ] as const) {
+      test(`keeps Back tinted under the held finger until ${ending}, then lets the next tap go back`, async ({
+        page,
+      }) => {
+        await page.addInitScript((top) => {
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.setProperty(
+              "--system-inset-top",
+              `${String(top)}px`,
+            );
+          });
+        }, STATUS_BAR_INSET);
+        const back = await openReader(page);
+        const reader = page.url();
+        const box = await boxOf(back);
+        const tooltip = page
+          .getByText(BACK_LABEL, { exact: true })
+          .locator("..");
+        const session = await page.context().newCDPSession(page);
+
+        await expect(back).toHaveCSS("border-top-left-radius", RESTING_RADIUS);
+        await expect(back).toHaveCSS("background-image", "none");
+
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [
+            { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+          ],
+        });
+
+        await expect(tooltip).toHaveCSS("opacity", "1");
+        await expect(back).toHaveCSS("background-image", HELD_FILL);
+        await expect(back).toHaveCSS("border-top-left-radius", HELD_RADIUS);
+        expect(await boxOf(back)).toEqual({
+          ...box,
+          width: BACK_SIZE,
+          height: BACK_SIZE,
+        });
+        const tip = await boxOf(tooltip);
+        expect(tip.x).toBeCloseTo(FROM_THE_EDGE, 0);
+        expect(tip.y - box.y - box.height).toBeCloseTo(
+          BAR_UNDER_THE_ARROW + BELOW_THE_BAR,
+          0,
+        );
+        expect(tip.y).toBeGreaterThan(STATUS_BAR_INSET);
+
+        await session.send("Input.dispatchTouchEvent", {
+          type: input,
+          touchPoints: [],
+        });
+        await session.detach();
+
+        await expect(back).toHaveCSS("background-image", "none");
+        await expect(back).toHaveCSS("border-top-left-radius", RESTING_RADIUS);
+        await expect(page).toHaveURL(reader);
+
+        await back.tap();
+
+        await expect(page).toHaveURL(`/series/${SERIES_ID}`);
+      });
+    }
   },
 );
