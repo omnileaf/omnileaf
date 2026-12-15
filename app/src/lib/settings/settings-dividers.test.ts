@@ -46,8 +46,8 @@ function lineAbove(testId: string): string {
   return getComputedStyle(block(testId)).borderTopWidth;
 }
 
-function showBlueWallpaper(): Promise<void> {
-  return followWallpaperColours("android", "wallpaper", {
+async function showBlueWallpaper(): Promise<void> {
+  await followWallpaperColours("android", "wallpaper", {
     wallpaperColours: () =>
       Promise.resolve({ status: "ok", data: BLUE_WALLPAPER }),
     accentColours: () => Promise.resolve(null),

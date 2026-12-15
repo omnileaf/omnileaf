@@ -60,7 +60,7 @@ use crate::{
     share_sign_in::{self, SignInOutcome},
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
-    system_bars::{self, SystemBarsAppearance, Theme, ThemePreference},
+    system_bars::{self, AndroidAppearance, SystemBarsAppearance, Theme, ThemePreference},
     system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
@@ -86,6 +86,7 @@ macro_rules! app_commands {
             link_library_folder,
             add_opened_book_folder,
             match_system_bars,
+            match_android_appearance,
             remembered_theme,
             follow_back_history,
             watch_back_swipes,
@@ -543,12 +544,20 @@ async fn match_system_bars(
     preference: ThemePreference,
     status_theme: Option<Theme>,
 ) -> Result<(), IpcError> {
-    let appearance = SystemBarsAppearance {
-        theme,
-        preference,
-        status_theme,
-    };
-    system_bars::match_theme(&app, appearance).await
+    system_bars::match_theme(
+        &app,
+        SystemBarsAppearance::legacy(theme, preference, status_theme),
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn match_android_appearance(
+    app: AppHandle,
+    appearance: AndroidAppearance,
+) -> Result<(), IpcError> {
+    system_bars::match_theme(&app, appearance.into()).await
 }
 
 #[tauri::command]
