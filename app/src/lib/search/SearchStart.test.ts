@@ -263,7 +263,7 @@ test("centres the Coming with books note on its title's line on an Android phone
   );
 });
 
-test("keeps the Coming with books note in label small, its tracking unscaled, at the largest text on an Android phone", async () => {
+test("scales the Coming with books note in its label small role at the largest text on an Android phone", async () => {
   document.documentElement.style.setProperty("--text-scale", "2");
   await startOn("android", PHONE);
 
@@ -276,7 +276,7 @@ test("keeps the Coming with books note in label small, its tracking unscaled, at
     note.lineHeight,
     note.fontWeight,
     note.letterSpacing,
-  ]).toEqual(["22px", "32px", "500", "0.5px"]);
+  ]).toEqual(["22px", "32px", "500", "1px"]);
 });
 
 test("drops the Coming with books note under its title on an Android phone at the largest text", async () => {
