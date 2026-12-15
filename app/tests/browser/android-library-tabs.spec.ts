@@ -51,6 +51,7 @@ const TAP_TARGETS = [
   },
 ] as const;
 const FULL_TAP_TARGET = { left: true, right: true };
+const RESTING_INSETS = { handle: 4, name: 52, more: 12 };
 const TABS: readonly LibraryTab[] = [
   { id: { kind: "all" }, isHidden: false },
   { id: { kind: "newChapters" }, isHidden: true },
@@ -135,8 +136,32 @@ test.describe("Library tabs on an Android phone", { tag: "@native" }, () => {
     await expect(detail).toHaveCSS("line-height", "20px");
     expect(await boxOf(handle)).toMatchObject({ width: 40, height: 40 });
     expect(await boxOf(more)).toMatchObject({ width: 40, height: 40 });
-    expect((await boxOf(handle)).x - (await boxOf(row)).x).toBeCloseTo(9, 0);
+    expect((await boxOf(handle)).x - (await boxOf(row)).x).toBeCloseTo(4, 0);
   });
+
+  for (const viewport of DRAG_VIEWPORTS) {
+    test(`sets a resting row's handle, name and More where the designs draw them at ${String(viewport.width)}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/settings/library/tabs");
+      const row = rowOf(page, "Reading");
+      const rowBox = await boxOf(row);
+      const handle = await boxOf(
+        row.getByRole("button", { name: /^Move Reading/ }),
+      );
+      const name = await boxOf(row.getByText("Reading", { exact: true }));
+      const more = await boxOf(
+        row.getByRole("button", { name: "More for Reading" }),
+      );
+
+      expect({
+        handle: Math.round(handle.x - rowBox.x),
+        name: Math.round(name.x - rowBox.x),
+        more: Math.round(rowBox.x + rowBox.width - (more.x + more.width)),
+      }).toEqual(RESTING_INSETS);
+    });
+  }
 
   test("shows More as three dots one above the other", async ({ page }) => {
     await page.goto("/settings/library/tabs");

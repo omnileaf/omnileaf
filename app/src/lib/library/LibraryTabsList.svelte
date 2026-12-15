@@ -98,7 +98,7 @@
   const asksFirst = isPointer(currentPlatform());
   const rowLook = $derived(
     android.isOn
-      ? "gap-xs native-tab-lift-padding min-block-native-row-two"
+      ? "gap-xs min-block-native-row-two"
       : ios.isOn
         ? "gap-sm ps-lg pe-xs min-block-native-row"
         : "gap-sm py-sm ps-xs pe-sm min-block-row",
@@ -363,6 +363,8 @@
         class={[
           "flex items-center",
           rowLook,
+          android.isOn &&
+            (isLifted ? "native-tab-lift-padding" : "ps-xs pe-md"),
           !isRaised &&
             (drag !== undefined || settling?.easesNeighbours === true) &&
             "transition-transform duration-move ease-emphasized",
