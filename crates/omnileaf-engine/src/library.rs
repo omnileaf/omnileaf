@@ -2659,8 +2659,12 @@ impl Library {
 
     #[tracing::instrument(skip_all)]
     pub async fn rescan_folders(&self) -> Result<Vec<FolderRescan>, LibraryError> {
+        let filings = self.android_imports.filings();
         let mut rescans = Vec::new();
         for id in self.folder_ids().await? {
+            if self.android_imports.is_filing_or_filed_since(id, filings) {
+                continue;
+            }
             rescans.extend(unless_removed(self.rescan_folder(id).await)?);
         }
         Ok(rescans)

@@ -109,6 +109,7 @@ impl Library {
         if let (Ok(_), Some(folder)) = (&result, linked)
             && import.change(ImportStatus::Active, ImportStatus::Linked(folder))
         {
+            self.android_imports.note_filed(import);
             scan.imported(&result);
             return Ok(());
         }
@@ -169,6 +170,7 @@ impl Library {
         let (root, _) = self.link(locator).await?;
         let folder = FolderId(root);
         *linked = Some(folder);
+        let _ = import.folder.set(folder);
         scan.linked(folder);
         let target = self.target(root, RootKind::Linked, files).await?;
         let reading = Arc::clone(import);

@@ -1,6 +1,9 @@
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use tokio::sync::{Notify, watch};
@@ -20,6 +23,8 @@ pub(crate) enum ImportStatus {
 pub(crate) struct Import {
     pub(crate) tree: AndroidTree,
     pub(crate) status: watch::Sender<ImportStatus>,
+    pub(crate) folder: OnceLock<FolderId>,
+    filed_as: AtomicU64,
 }
 
 impl Import {
@@ -43,6 +48,7 @@ pub(crate) struct AndroidImports {
     pub(crate) admission: tokio::sync::Mutex<()>,
     imports: Mutex<BTreeMap<ScanId, Arc<Import>>>,
     changed: Notify,
+    filed: AtomicU64,
 }
 
 impl AndroidImports {
@@ -50,6 +56,8 @@ impl AndroidImports {
         let import = Arc::new(Import {
             tree,
             status: watch::Sender::new(ImportStatus::Queued),
+            folder: OnceLock::new(),
+            filed_as: AtomicU64::new(0),
         });
         self.imports().insert(scan, Arc::clone(&import));
         import
@@ -69,6 +77,26 @@ impl AndroidImports {
                         | ImportStatus::Stopping
                         | ImportStatus::Removing(_)
                 )
+        })
+    }
+
+    pub(crate) fn filings(&self) -> u64 {
+        self.filed.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn note_filed(&self, import: &Import) {
+        let filing = self.filed.fetch_add(1, Ordering::SeqCst) + 1;
+        import.filed_as.store(filing, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_filing_or_filed_since(&self, folder: FolderId, filings: u64) -> bool {
+        self.imports().values().any(|import| {
+            import.folder.get() == Some(&folder)
+                && match *import.status.borrow() {
+                    ImportStatus::Active | ImportStatus::Stopping => true,
+                    ImportStatus::Linked(_) => import.filed_as.load(Ordering::SeqCst) > filings,
+                    ImportStatus::Queued | ImportStatus::Removing(_) | ImportStatus::Ended => false,
+                }
         })
     }
 

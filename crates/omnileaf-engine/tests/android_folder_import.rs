@@ -611,3 +611,36 @@ async fn losing_access_while_books_are_filed_ends_the_import_counting_what_it_co
         ImportStep::Finished { result } if result.books == BOOKS_IN_FIRST_BATCH && result.unreadable_books == 1
     ));
 }
+
+#[tokio::test]
+async fn a_whole_library_rescan_leaves_out_a_folder_whose_import_is_still_filing_it() {
+    let storage = ScratchFolder::new("rescan-skips-import-storage");
+    let source = generated(33);
+    let (filing, mut pause) = PausedTree::new(source.clone(), PauseAt::Opening(LATER_BOOK));
+    let library = open(storage.path(), filing, generated(1)).await;
+    let (linked, done) = start(&library, SECOND_TREE).await;
+    done.await.unwrap().unwrap();
+    let already_linked = imported_folder(&library, linked);
+    let (scan, mut active) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut active).await;
+    let importing = imported_folder(&library, scan);
+
+    let rescan = {
+        let library = Arc::clone(&library);
+        tokio::spawn(async move { library.rescan_folders().await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    pause.resume();
+    active.await.unwrap().unwrap();
+    let rescanned: Vec<FolderId> = rescan
+        .await
+        .unwrap()
+        .unwrap()
+        .into_iter()
+        .map(|rescan| rescan.id)
+        .collect();
+
+    assert!(rescanned.contains(&already_linked));
+    assert!(!rescanned.contains(&importing));
+    assert_eq!(source.take_opened().len(), 33);
+}
