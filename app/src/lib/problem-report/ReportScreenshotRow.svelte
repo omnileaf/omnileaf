@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Camera } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
+  import { tick } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
@@ -29,10 +30,41 @@
         : m.report_screenshot_local(),
   );
 
+  let addButton = $state<HTMLElement | null>(null);
+  let retakeButton = $state<HTMLElement | null>(null);
+  let thumbnailButton = $state<HTMLButtonElement | null>(null);
+  let isPreviewFromThumbnail = false;
+  let wasCapturing = false;
+
   function close(): void {
     isPreviewShown = false;
     screenshot.cancelCheck();
   }
+
+  function rowControl(): HTMLElement | null {
+    if (screenshot.accepted === undefined) {
+      return addButton;
+    }
+    return isPreviewFromThumbnail ? thumbnailButton : retakeButton;
+  }
+
+  async function focusRow(onlyIfLost = false): Promise<void> {
+    await tick();
+    const focused = document.activeElement;
+    if (!onlyIfLost || focused === null || focused === document.body) {
+      rowControl()?.focus();
+    }
+    isPreviewFromThumbnail = false;
+  }
+
+  $effect(() => {
+    const isCapturing = screenshot.capturing !== undefined;
+    const isChecking = screenshot.checking !== undefined;
+    if (wasCapturing && !isCapturing && !isChecking) {
+      void focusRow(true);
+    }
+    wasCapturing = isCapturing;
+  });
 </script>
 
 <IncludedRow
@@ -45,6 +77,7 @@
   {#snippet action()}
     {#if hasScreenshot}
       <Button
+        bind:ref={retakeButton}
         variant="plain"
         iconOnly
         label={m.report_screenshot_retake()}
@@ -58,7 +91,11 @@
         aria-label={m.report_screenshot_include()}
       />
     {:else}
-      <Button variant="plain" onclick={() => void screenshot.take()}>
+      <Button
+        bind:ref={addButton}
+        variant="plain"
+        onclick={() => void screenshot.take()}
+      >
         {m.report_screenshot_add()}
       </Button>
     {/if}
@@ -68,10 +105,12 @@
 {#snippet thumbnail()}
   {#if screenshot.accepted !== undefined}
     <button
+      bind:this={thumbnailButton}
       type="button"
       class="relative flex aspect-cover shrink-0 rounded-list-cover inline-native-icon focus-visible:focus-ring"
       aria-label={m.report_screenshot_preview()}
       onclick={() => {
+        isPreviewFromThumbnail = true;
         isPreviewShown = true;
       }}
     >
@@ -98,6 +137,10 @@
   }}
 >
   <DialogContent
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      void focusRow();
+    }}
     class="inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
   >
     <DialogTitle>{m.report_screenshot_check()}</DialogTitle>

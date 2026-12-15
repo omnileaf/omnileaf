@@ -457,6 +457,7 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
   let discarded: string[];
   let refuseMask: boolean;
   let failRetake: boolean;
+  let failCapture: boolean;
   let saved: (string | null)[];
   let engineMode: boolean;
   let finishCapture: () => void;
@@ -482,7 +483,7 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
       captureProblemReportScreenshot: async (id) => {
         captured.push(id);
         expect(engineMode).toBe(true);
-        if (failRetake && captured.length === 2) {
+        if (failCapture || (failRetake && captured.length === 2)) {
           throw new CommandFailure({
             code: "internal",
             message: "capture failed",
@@ -520,6 +521,7 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     discarded = [];
     refuseMask = false;
     failRetake = false;
+    failCapture = false;
     saved = [];
     engineMode = false;
   });
@@ -760,5 +762,64 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
       [16, 24, 36],
     );
     expect(label.x - rowStart).toBe(56);
+  });
+
+  test("puts focus on Take another once the screenshot is used", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about/report");
+    await takeWithKeyboard(page, "Add a screenshot");
+    const use = page.getByRole("button", { name: "Use screenshot" });
+    await expect(use).toBeEnabled();
+    await use.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(
+      page.getByRole("button", { name: "Take another" }),
+    ).toBeFocused();
+  });
+
+  test("puts focus back on Add a screenshot when the check is cancelled", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about/report");
+    await takeWithKeyboard(page, "Add a screenshot");
+    await expect(
+      page.getByRole("dialog", { name: "Check screenshot" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await expect(
+      page.getByRole("button", { name: "Add a screenshot" }),
+    ).toBeFocused();
+  });
+
+  test("puts focus back on the thumbnail when its preview closes", async ({
+    page,
+  }) => {
+    await page.goto("/settings/about/report");
+    await takeWithKeyboard(page, "Add a screenshot");
+    await page.getByRole("button", { name: "Use screenshot" }).click();
+    const thumbnail = page.getByRole("button", { name: "Preview screenshot" });
+    await thumbnail.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await expect(thumbnail).toBeFocused();
+  });
+
+  test("puts focus on Add a screenshot when a capture fails", async ({
+    page,
+  }) => {
+    failCapture = true;
+    await page.goto("/settings/about/report");
+    const add = page.getByRole("button", { name: "Add a screenshot" });
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText("Couldn’t take a screenshot. Try again."),
+    ).toBeVisible();
+
+    await expect(add).toBeFocused();
   });
 });
