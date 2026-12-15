@@ -1997,6 +1997,19 @@
   );
 }
 
+@utility native-tab-lift-padding {
+  --tab-lift-clearance: calc(
+    50% * (1 - 1 / var(--native-scale-drag-lift)) +
+      max(
+        0px,
+        (var(--native-spacing-target) - var(--native-spacing-button)) / 2
+      ) +
+      1px
+  );
+  padding-inline-start: max(var(--spacing-xs), var(--tab-lift-clearance));
+  padding-inline-end: max(var(--spacing-md), var(--tab-lift-clearance));
+}
+
 @utility native-target {
   position: relative;
 

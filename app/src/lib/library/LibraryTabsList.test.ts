@@ -457,3 +457,79 @@ test.each([
     expect(await newCategoryHeight(platform)).toBe(height);
   },
 );
+
+async function liftReading(platform: "android" | "ios" | "linux") {
+  vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(
+    () => undefined,
+  );
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(LibraryTabsList, {
+    ...PROPS,
+    tabs: CATEGORY_TABS,
+  });
+  const row = rowNamed("Reading", screen.container);
+  const list = screen.getByRole("list").element();
+  const resting = {
+    width: row.offsetWidth,
+    height: row.offsetHeight,
+    listHeight: list.scrollHeight,
+    pageWidth: document.documentElement.scrollWidth,
+  };
+  liftBy(row, FIRST_POINTER, NUDGE);
+  await tick();
+  return { row, list, resting };
+}
+
+test("lifts an Android phone's dragged tab to 1.02 its size without moving its layout box or the list", async () => {
+  const { row, list, resting } = await liftReading("android");
+  const drawn = row.getBoundingClientRect();
+
+  expect(drawn.width / row.offsetWidth).toBeCloseTo(1.02, 3);
+  expect(drawn.height / row.offsetHeight).toBeCloseTo(1.02, 3);
+  expect({
+    width: row.offsetWidth,
+    height: row.offsetHeight,
+    listHeight: list.scrollHeight,
+    pageWidth: document.documentElement.scrollWidth,
+  }).toEqual(resting);
+});
+
+test.each(["ios", "linux"] as const)(
+  "keeps a dragged tab at its own size on %s",
+  async (platform) => {
+    const { row } = await liftReading(platform);
+
+    expect(row.getBoundingClientRect().width).toBe(row.offsetWidth);
+  },
+);
+
+test.each([
+  ["eases an Android phone's dropped tab back down to its size", "kept", 1],
+  [
+    "sets an Android phone's dropped tab back at once when motion is removed",
+    "removed",
+    0,
+  ],
+] as const)("%s", async (_, motion, animations) => {
+  document.documentElement.dataset.systemMotion = motion;
+  try {
+    const { row } = await liftReading("android");
+    press(row, FIRST_POINTER, "pointerup", NUDGE);
+    await tick();
+    await tick();
+
+    const settles = row
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect
+            .getKeyframes()
+            .some((frame) => frame.scale === "1.02"),
+      );
+    expect(settles).toHaveLength(animations);
+  } finally {
+    delete document.documentElement.dataset.systemMotion;
+  }
+});

@@ -35,6 +35,7 @@ const TEXT_SCALES = {
   "the largest text": LARGEST_TEXT_SCALE,
 };
 const DRAG_DISTANCE = 30;
+const ANDROID_LIFT_SCALE = 1.02;
 
 function withoutFolderChooser(): FakeBackend {
   return {
@@ -115,6 +116,7 @@ for (const platform of PLATFORMS) {
             const handle = page.locator(`[data-tab-handle="${ALL_SERIES}"]`);
             const row = page.locator("[data-tab-row]").filter({ has: handle });
             const box = await boxOf(handle);
+            const resting = await boxOf(row);
             const middle = {
               x: box.x + box.width / 2,
               y: box.y + box.height / 2,
@@ -124,7 +126,17 @@ for (const platform of PLATFORMS) {
             await page.mouse.down();
             await page.mouse.move(middle.x, middle.y + DRAG_DISTANCE);
             await expect(row).not.toHaveCSS("box-shadow", "none");
-            const overflowing = await sidewaysOverflow(page);
+            const overflowing = await sidewaysOverflow(
+              page,
+              "main",
+              platform === "android"
+                ? {
+                    parent: "ul",
+                    child: `[data-tab-row="${ALL_SERIES}"]`,
+                    pixels: (resting.width * (ANDROID_LIFT_SCALE - 1)) / 2,
+                  }
+                : undefined,
+            );
             await page.mouse.up();
 
             expect(overflowing).toEqual([]);

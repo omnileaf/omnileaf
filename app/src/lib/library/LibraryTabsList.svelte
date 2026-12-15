@@ -98,7 +98,7 @@
   const asksFirst = isPointer(currentPlatform());
   const rowLook = $derived(
     android.isOn
-      ? "gap-xs ps-xs pe-md min-block-native-row-two"
+      ? "gap-xs native-tab-lift-padding min-block-native-row-two"
       : ios.isOn
         ? "gap-sm ps-lg pe-xs min-block-native-row"
         : "gap-sm py-sm ps-xs pe-sm min-block-row",
@@ -341,6 +341,9 @@
     aria-label={isMac ? m.library_tabs_title_mac() : m.library_tabs_title()}
     class={[
       "flex flex-col",
+      android.isOn &&
+        (drag !== undefined || settling !== undefined) &&
+        "overflow-x-clip",
       ios.isOn && "divide-y divide-ios-separator",
       isDesktopLook && "divide-y divide-border",
     ]}
@@ -369,7 +372,7 @@
               : "relative z-drag-box rounded-card bg-card"),
           isLifted &&
             (android.isOn
-              ? "-translate-y-native-drag-lift shadow-native-dragged-row-lift"
+              ? "-translate-y-native-drag-lift scale-(--native-scale-drag-lift) shadow-native-dragged-row-lift"
               : "shadow-dialog"),
         ]}
       >
