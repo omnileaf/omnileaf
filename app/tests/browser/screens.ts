@@ -502,6 +502,25 @@ function goingTo(path: string): (page: Page) => Promise<void> {
   };
 }
 
+/** A 2 by 3 grey PNG, standing in for the masked report Android captures. */
+const REPORT_SCREENSHOT_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAADUlEQVR4nGPo6GAAIwAOYQMxJdLiPwAAAABJRU5ErkJggg==";
+
+async function openReportWithScreenshot(
+  page: Page,
+  platform: Platform,
+): Promise<void> {
+  await page.goto("/settings/about/report");
+  if (platform === "android") {
+    await page
+      .getByRole("button", { name: english.report_screenshot_add })
+      .click();
+    await page
+      .getByRole("button", { name: english.report_screenshot_use })
+      .click();
+  }
+}
+
 function sampleScreen(
   name: string,
   path: string,
@@ -853,6 +872,16 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("problem report", "/settings/about/report", [
     heading(english.about_report_problem),
   ]),
+  {
+    name: "problem report with a screenshot",
+    backend: (platform) => ({
+      ...sampleLibraryOn(platform),
+      captureProblemReportScreenshot: () => REPORT_SCREENSHOT_PNG,
+    }),
+    prepare: serveSampleArt,
+    open: openReportWithScreenshot,
+    shows: [heading(english.about_report_problem)],
+  },
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
   ]),
