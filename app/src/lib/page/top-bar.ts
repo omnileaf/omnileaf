@@ -27,9 +27,8 @@ export const NATIVE_TOP_BAR = {
 
 export const ANDROID_BAR_TITLE_INSET = "ps-xs pe-sm";
 
-const READER_BAR_UNDER_ARROW_PX = 8;
+const BAR_UNDER_ARROW_PX = 12;
 const GAP_UNDER_READER_BAR_PX = 24;
-const TOP_APP_BAR_UNDER_ARROW_PX = 12;
 const BACK_TOOLTIP_INSET_PX = 4;
 
 function tooltipUnderArrow(gapPx: number) {
@@ -42,12 +41,10 @@ function tooltipUnderArrow(gapPx: number) {
 }
 
 export const UNDER_ANDROID_READER_BAR = tooltipUnderArrow(
-  READER_BAR_UNDER_ARROW_PX + GAP_UNDER_READER_BAR_PX,
+  BAR_UNDER_ARROW_PX + GAP_UNDER_READER_BAR_PX,
 );
 
-export const UNDER_ANDROID_TOP_APP_BAR = tooltipUnderArrow(
-  TOP_APP_BAR_UNDER_ARROW_PX,
-);
+export const UNDER_ANDROID_TOP_APP_BAR = tooltipUnderArrow(BAR_UNDER_ARROW_PX);
 
 export const ANDROID_PHONE_BACK_PRESS =
   "transition-shape [&:is(:active,[data-pointer-down])]:rounded-android-sm data-pointer-down:bg-pressed";
