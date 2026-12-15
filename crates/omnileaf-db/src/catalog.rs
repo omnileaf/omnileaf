@@ -72,8 +72,8 @@ pub use book_bookmarks::book_bookmarks;
 pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
 };
-pub use book_files_to_remove::{BookFileToRemove, files_of_books};
-pub use book_to_read::{BookToRead, book_to_read};
+pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
+pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};
 pub use chapter_search::{
@@ -83,13 +83,16 @@ pub use chapter_search::{
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
-pub use cover::{BookFileId, Cover, cover_file};
+pub use cover::{BookFileId, Cover, CoverLocation, cover_file, cover_location};
 pub use cursor::Cursor;
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};
 pub use findable_spelling::{Spelling, SpellingAsked, findable_spelling};
 pub use folder_group_series::{folder_group_series_count, folder_group_series_page};
 pub use folder_groups::{FolderGroup, FolderGroupSummary, folder_groups};
+pub use folder_joins::{
+    ReplacementFolderAliases, replacement_folder_aliases, resolve_replacement_folders,
+};
 pub use folder_series::{folder_series_count, folder_series_page};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
@@ -109,7 +112,11 @@ pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions
 pub use person_series::{PersonSeries, person_series};
 pub use place_in_series::{PlaceInSeries, SeriesNeighbour, place_in_series};
 pub use related_series::{RelatedReason, RelatedSeries, RelatedSeriesWanted, related_series};
-pub use relocated_roots::{RootChoice, choose_root_again, relocate_roots};
+pub use relocated_roots::{
+    PriorReplacementFile, RootChoice, choose_root_again, has_protected_named_series,
+    prior_replacement_files, protected_series, relocate_roots, remember_replacement_series,
+    root_was_replaced,
+};
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
 pub use renamed_series::{FolderRenameProof, SeriesFolderScan, record_renamed_folder};

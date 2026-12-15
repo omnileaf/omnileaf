@@ -25,17 +25,20 @@ macro_rules! insert_book {
 }
 
 macro_rules! in_its_only_file {
-    () => {
-        "(
+    ($filter:literal) => {
+        concat!(
+            "(
             NOT EXISTS (
                 SELECT 1 FROM book_file
-                WHERE book_id = ?1 AND (root_id, location) IS NOT (:file_root, :file_location)
-            )
+                WHERE book_id = ?1 AND (root_id, location) IS NOT (:file_root, :file_location)",
+            $filter,
+            ")
             OR EXISTS (
                 SELECT 1 FROM series AS kept
                 WHERE kept.local_id = book.series_local_id AND kept.title_source IS NULL
             )
         )"
+        )
     };
 }
 
@@ -79,9 +82,15 @@ macro_rules! move_book {
 
 const ADD_BOOK: &str = insert_book!("");
 const ADD_OR_RELABEL_BOOK: &str = add_or_relabel_book!("TRUE");
-const ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE: &str = add_or_relabel_book!(in_its_only_file!());
+const ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE: &str = add_or_relabel_book!(in_its_only_file!(""));
+const ADD_OR_RELABEL_BOOK_IN_VERIFIED_FILE: &str = add_or_relabel_book!(in_its_only_file!(
+    " AND (root_id != :file_root OR rename_eligible = 1)"
+));
 const MOVE_BOOK: &str = move_book!("TRUE");
-const MOVE_BOOK_IN_ITS_ONLY_FILE: &str = move_book!(in_its_only_file!());
+const MOVE_BOOK_IN_ITS_ONLY_FILE: &str = move_book!(in_its_only_file!(""));
+const MOVE_BOOK_IN_VERIFIED_FILE: &str = move_book!(in_its_only_file!(
+    " AND (root_id != :file_root OR rename_eligible = 1)"
+));
 const FILE_ROOT: &str = ":file_root";
 const FILE_LOCATION: &str = ":file_location";
 const BOOKS_OF_SERIES: &str = "SELECT id FROM book
@@ -99,6 +108,7 @@ const REMOVE_BOOK_WITHOUT_FILES: &str = "DELETE FROM book
 #[derive(Clone, Copy)]
 pub(crate) enum Filing {
     FollowingItsOnlyFile,
+    IgnoringUnverifiedFilesInRoot,
     WhereFoundNow,
 }
 
@@ -144,6 +154,10 @@ impl<'t> BookFiler<'t> {
                 ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE,
                 MOVE_BOOK_IN_ITS_ONLY_FILE,
             ),
+            Filing::IgnoringUnverifiedFilesInRoot => (
+                ADD_OR_RELABEL_BOOK_IN_VERIFIED_FILE,
+                MOVE_BOOK_IN_VERIFIED_FILE,
+            ),
             Filing::WhereFoundNow => (ADD_OR_RELABEL_BOOK, MOVE_BOOK),
         };
         Ok(Self {
@@ -158,7 +172,7 @@ impl<'t> BookFiler<'t> {
 
     pub(crate) fn file(&mut self, book: &NewBook, file: &BookFile) -> Result<(), Error> {
         let file = match self.filing {
-            Filing::FollowingItsOnlyFile => Some(file),
+            Filing::FollowingItsOnlyFile | Filing::IgnoringUnverifiedFilesInRoot => Some(file),
             Filing::WhereFoundNow => None,
         };
         let is_added = run(&mut self.add, book_columns(book), file)? > 0;

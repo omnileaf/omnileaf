@@ -113,6 +113,9 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0077_read_the_translators_of_each_book"),
     migration!("0078_remember_the_folders_that_look_empty"),
     migration!("0079_scope_series_rename_evidence_to_its_root"),
+    migration!("0080_isolate_replaced_library_roots"),
+    migration!("0081_keep_pre_replacement_membership"),
+    migration!("0082_invalidate_ambiguous_legacy_files"),
 ];
 
 pub(crate) fn pending(
@@ -277,7 +280,10 @@ mod tests {
     use super::*;
     use crate::{
         Database, Language,
-        catalog::{PageRequest, PageSize, PersonRole, native_path, writers},
+        catalog::{
+            PageRequest, PageSize, PersonRole, RootChoice, RootId, RootLocator, book_to_read,
+            choose_root_again, native_path, protected_series, writers,
+        },
         connection,
         first_launch::first_launch_finished,
         library_view::{
@@ -396,6 +402,105 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn upgrading_keeps_existing_books_readable_and_reopening_keeps_replacement_guards() {
+        const BEFORE_ROOT_ISOLATION: usize = 79;
+        let scratch = ScratchLibrary::new("root-isolation-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_ROOT_ISOLATION]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let series = SeriesId::local("Sample Series").unwrap();
+        let root = native_path::to_bytes(Path::new("Original"));
+        let path = native_path::to_bytes(Path::new("Sample Series").join("v01.cbz").as_path());
+        let book = BookId::local(
+            &Fingerprint::pmf1([ImageEntry {
+                crc32: 42,
+                size: 128,
+            }])
+            .unwrap(),
+        );
+        connection
+            .execute(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+             VALUES (7, 'linked', 'path', ?1, 0)",
+                [&root],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+             VALUES (12, ?1, zeroblob(16), 'sample series', 'Sample Series', x'', 0)",
+            [series.as_bytes()],
+        ).unwrap();
+        connection.execute_batch(
+            "INSERT INTO series_folder (root_id, location, series_local_id, group_location, group_key)
+             VALUES (7, x'736572696573', 12, x'', x'');",
+        ).unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+             VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book.as_bytes()],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms, rename_eligible)
+             VALUES (?1, 7, ?2, 128, 0, 0)",
+            (book.as_bytes(), path),
+        ).unwrap();
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let state = |connection: &Connection| {
+            connection
+                .query_row(
+                    "SELECT was_replaced, replacement_pending, series_local_id
+                     FROM library_root JOIN series_folder ON series_folder.root_id = library_root.id
+                     WHERE library_root.id = 7",
+                    [],
+                    |row| {
+                        Ok((
+                            row.get::<_, bool>(0)?,
+                            row.get::<_, bool>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
+                    },
+                )
+                .unwrap()
+        };
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        assert_eq!(state(&connection), (false, true, 12));
+        assert_eq!(
+            book_to_read(&connection, book).unwrap().unwrap().series,
+            series
+        );
+        let picked = RootLocator::Path(PathBuf::from("Replacement"));
+        let transaction = connection.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked.clone()).unwrap(),
+            RootChoice::Substituted
+        ));
+        transaction.commit().unwrap();
+        let after_replacement = state(&connection);
+        assert!(after_replacement.0);
+        assert!(after_replacement.1);
+        assert_eq!(after_replacement.2, 12);
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let mut reopened = Connection::open(&scratch.config.path).unwrap();
+        let transaction = reopened.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked).unwrap(),
+            RootChoice::Same
+        ));
+        transaction.commit().unwrap();
+        assert_eq!(state(&reopened), after_replacement);
+        assert!(book_to_read(&reopened, book).unwrap().is_none());
+        assert_eq!(
+            protected_series(&reopened, RootId(7)).unwrap().get(&series),
+            Some(&None)
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::{
 
 use omnileaf_cache::{CacheError, CacheKey, DiskCache};
 use omnileaf_db::catalog::Cover;
-use omnileaf_formats::{Book, FormatError, Limits, open_book_in};
+use omnileaf_formats::{Book, FormatError};
 use omnileaf_imaging::{ImagingError, THUMBNAIL_WIDTH, is_whole_jpeg, thumbnail};
 use tokio::{sync::OnceCell, task::spawn_blocking};
 
@@ -19,7 +19,7 @@ use crate::{
     decode_permits::DecodePermits,
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
-    file_in_storage::FileInStorage,
+    file_in_storage::{CoverAccess, FileInStorage},
     lane::LaneStopped,
 };
 
@@ -62,15 +62,15 @@ pub(crate) enum ThumbnailError {
 
 #[derive(Clone, Copy)]
 enum Pictured {
-    Cover,
-    Page(u32),
+    Cover(Option<omnileaf_sync_proto::BookId>),
+    Page(u32, Option<omnileaf_sync_proto::BookId>),
 }
 
 impl Pictured {
     const fn width(self) -> u32 {
         match self {
-            Self::Cover => THUMBNAIL_WIDTH,
-            Self::Page(_) => PAGE_THUMBNAIL_WIDTH,
+            Self::Cover(_) => THUMBNAIL_WIDTH,
+            Self::Page(_, _) => PAGE_THUMBNAIL_WIDTH,
         }
     }
 }
@@ -91,11 +91,30 @@ impl CoverThumbnails {
         library: &Library,
         cover: Cover,
     ) -> Result<Option<Vec<u8>>, ThumbnailError> {
-        let found = async move {
-            let file = library.cover_file(cover).await?;
-            Ok(file.map(|file| (file, Pictured::Cover)))
+        let CoverAccess::Current(file) = library.cover_access(cover).await? else {
+            return Ok(None);
         };
-        self.thumbnail_of(cache_key(cover)?, found).await
+        let found = async move { Ok(file.map(|file| (file, Pictured::Cover(None)))) };
+        let key = cache_key(cover)?;
+        let original_error = match self.thumbnail_of(key.clone(), found).await {
+            Err(ThumbnailError::Format(error)) => Some(error),
+            Ok(None) => None,
+            other => return other,
+        };
+        let mut after = None;
+        while let Some((cursor, file)) = library.next_cover_copy(cover, after).await? {
+            after = Some(cursor);
+            let outcome = self
+                .thumbnail_of(key.clone(), async {
+                    Ok(Some((file, Pictured::Cover(Some(cover.book)))))
+                })
+                .await;
+            match outcome {
+                Err(ThumbnailError::Format(_)) => {}
+                other => return other,
+            }
+        }
+        original_error.map_or(Ok(None), |error| Err(error.into()))
     }
 
     /// The page's thumbnail as a JPEG, or nothing once its book's file has changed or gone since the page was listed.
@@ -104,13 +123,17 @@ impl CoverThumbnails {
         library: &Library,
         page: PagePath,
     ) -> Result<Option<Vec<u8>>, ThumbnailError> {
-        let key = format!("page-{}-{}-{}", page.book, page.rev, page.index).parse()?;
+        let key = format!("page-v2-{}-{}-{}", page.book, page.rev, page.index).parse()?;
         let found = async move {
             let book = library.book_to_read(BookId(page.book)).await?;
-            Ok(book
-                .filter(|book| book.rev == page.rev)
-                .and_then(|book| library.book_file(&book))
-                .map(|file| (file, Pictured::Page(page.index))))
+            Ok(book.filter(|book| book.rev == page.rev).and_then(|book| {
+                library.book_file(&book).map(|file| {
+                    (
+                        file,
+                        Pictured::Page(page.index, book.needs_verification.then_some(book.id)),
+                    )
+                })
+            }))
         };
         self.thumbnail_of(key, found).await
     }
@@ -235,10 +258,13 @@ fn make_thumbnail(
     if let Some(cached) = cache.and_then(|cache| cached_thumbnail(cache, key)) {
         return Ok(cached);
     }
-    let mut book = open_book_in(Arc::clone(&file.storage), &file.path, &Limits::default())?;
+    let expected = match pictured {
+        Pictured::Cover(expected) | Pictured::Page(_, expected) => expected,
+    };
+    let mut book = file.open(expected)?;
     let index = match pictured {
-        Pictured::Cover => cover_page(&mut book, &file.path),
-        Pictured::Page(index) => usize::try_from(index).unwrap_or(usize::MAX),
+        Pictured::Cover(_) => cover_page(&mut book, &file.path),
+        Pictured::Page(index, _) => usize::try_from(index).unwrap_or(usize::MAX),
     };
     let page = book.read_page(index)?;
     let made = {

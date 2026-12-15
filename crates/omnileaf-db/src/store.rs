@@ -133,11 +133,22 @@ impl Store {
         observed: Arc<BTreeSet<PathBuf>>,
     ) -> Result<(), Error> {
         let replaced = std::mem::take(&mut batch.replaced);
+        let mut previous = std::mem::take(&mut batch.displaced);
         let record = move |transaction: &Transaction<'_>| {
             record_rescanned_books(transaction, &batch, &observed)
         };
         if replaced.is_empty() {
-            return self.database.write_deferring_volume_counts(record).await;
+            if previous.is_empty() {
+                return self.database.write_deferring_volume_counts(record).await;
+            }
+            return self
+                .database
+                .write_deferring_volume_counts(move |transaction| {
+                    record(transaction)?;
+                    remove_books_without_files(transaction, &previous)?;
+                    Ok(())
+                })
+                .await;
         }
 
         let clock = Arc::clone(&self.clock);
@@ -151,7 +162,7 @@ impl Store {
                             .iter()
                             .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
                     })?;
-                    let previous: Vec<_> = replaced.into_iter().map(|(old, _)| old).collect();
+                    previous.extend(replaced.into_iter().map(|(old, _)| old));
                     remove_books_without_files(transaction, &previous)?;
                     Ok(written)
                 },

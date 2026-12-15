@@ -25,6 +25,7 @@ pub(crate) enum Known {
     NotYet,
     Changed(KnownFile),
     DetailsUnread(KnownFile),
+    Unverified(KnownFile),
 }
 
 pub(crate) struct KnownFile {
@@ -37,6 +38,9 @@ pub(crate) struct Plan {
     unread: UnreadBooks,
     gone: Vec<PathBuf>,
     gone_books: BTreeMap<BookId, u32>,
+    replacing_root: bool,
+    observe_unchanged: bool,
+    pub(crate) unchanged: Vec<(PathBuf, BookId)>,
 }
 
 pub(crate) struct ReadBook {
@@ -55,7 +59,9 @@ impl Plan {
         target: &Target,
         layout: Layout,
         stored: Vec<StoredFile>,
+        root_was_replaced: bool,
     ) -> (Self, Vec<ToRead>) {
+        let replacing_root = root_was_replaced && stored.iter().any(|file| !file.rename_eligible);
         let mut stored: BTreeMap<PathBuf, StoredFile> = stored
             .into_iter()
             .map(|file| (file.location.clone(), file))
@@ -69,6 +75,9 @@ impl Plan {
             unread: UnreadBooks::default(),
             gone: Vec::new(),
             gone_books: BTreeMap::new(),
+            replacing_root,
+            observe_unchanged: root_was_replaced,
+            unchanged: Vec::new(),
         };
         for found in layout.books {
             to_read.extend(plan.compare(target, found, &mut stored));
@@ -79,14 +88,22 @@ impl Plan {
                 .iter()
                 .any(|unreadable| location.starts_with(unreadable))
             {
-                plan.note_gone(location, file.book);
+                if plan.replacing_root && !file.rename_eligible {
+                    plan.gone.push(location);
+                } else {
+                    plan.note_gone(location, file.book);
+                }
             }
         }
         (plan, to_read)
     }
 
     pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> RescanBatch {
-        let mut recording = RescanBatch::default();
+        let mut recording = RescanBatch {
+            replacing_root: self.replacing_root,
+            scope_named_joins: self.observe_unchanged,
+            ..RescanBatch::default()
+        };
         for ReadBook { book, known } in read {
             let book = match book {
                 Ok(book) => book,
@@ -105,6 +122,13 @@ impl Plan {
                 continue;
             }
             match known {
+                Known::Unverified(previous) => {
+                    if previous.book != id {
+                        self.changes.updated = self.changes.updated.saturating_add(1);
+                        recording.displaced.push(previous.book);
+                    }
+                    recording.scanned.push(book);
+                }
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     self.changes.updated = self.changes.updated.saturating_add(1);
@@ -142,6 +166,11 @@ impl Plan {
         &self.gone
     }
 
+    pub(crate) fn keep_pending(&mut self, folders: &BTreeSet<PathBuf>) {
+        self.gone
+            .retain(|file| !folders.contains(crate::placement::series_location(file)));
+    }
+
     fn compare(
         &mut self,
         target: &Target,
@@ -157,7 +186,23 @@ impl Plan {
         };
         let known = stored.remove(&location);
         match FileStamp::read(&target.storage, &found.path) {
-            Ok(stamp) => Known::of(known, location, stamp).map(|known| ToRead { found, known }),
+            Ok(stamp) => {
+                let unchanged = if self.observe_unchanged {
+                    known
+                        .as_ref()
+                        .map(|file| (file.location.clone(), file.book))
+                } else {
+                    None
+                };
+                if let Some(known) = Known::of(known, location, stamp, self.replacing_root) {
+                    Some(ToRead { found, known })
+                } else {
+                    if let Some(file) = unchanged {
+                        self.unchanged.push(file);
+                    }
+                    None
+                }
+            }
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
@@ -167,8 +212,12 @@ impl Plan {
     }
 
     fn leave_out(&mut self, hidden: Known) {
-        if let Known::Changed(file) | Known::DetailsUnread(file) = hidden {
-            self.note_gone(file.location, file.book);
+        match hidden {
+            Known::Changed(file) | Known::DetailsUnread(file) => {
+                self.note_gone(file.location, file.book);
+            }
+            Known::Unverified(file) => self.gone.push(file.location),
+            Known::NotYet => {}
         }
     }
 
@@ -193,7 +242,12 @@ impl Plan {
 }
 
 impl Known {
-    fn of(stored: Option<StoredFile>, location: PathBuf, stamp: FileStamp) -> Option<Self> {
+    fn of(
+        stored: Option<StoredFile>,
+        location: PathBuf,
+        stamp: FileStamp,
+        substituted: bool,
+    ) -> Option<Self> {
         let Some(file) = stored else {
             return Some(Self::NotYet);
         };
@@ -201,6 +255,9 @@ impl Known {
             book: file.book,
             location,
         };
+        if substituted && !file.rename_eligible {
+            return Some(Self::Unverified(known));
+        }
         if FileStamp::from(&file) != stamp {
             return Some(Self::Changed(known));
         }

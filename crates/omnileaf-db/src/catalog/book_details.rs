@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use omnileaf_sync_proto::BookId;
 use rusqlite::{Statement, Transaction};
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, title_key::TitleCollation};
 
@@ -56,7 +57,7 @@ struct NamedRows {
 
 type Named = BTreeSet<(String, String)>;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct BookDetails {
     pub series: Option<String>,
     pub number: Option<String>,
@@ -75,13 +76,13 @@ pub struct BookDetails {
     pub is_manga: Option<bool>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct BookPerson {
     pub role: PersonRole,
     pub name: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum PersonRole {
     Writer,
     Penciller,
@@ -93,13 +94,13 @@ pub enum PersonRole {
     Translator,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum ReadingDirection {
     LeftToRight,
     RightToLeft,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub enum AgeRating {
     EarlyChildhood,
     Everyone,
