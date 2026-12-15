@@ -8,14 +8,16 @@ internal data class ReportFrame(
     val report: String,
 )
 
+private const val KEPT_IMAGES = 2
+
+/** Holds the picture in use and the one being checked, so a retake that is cancelled leaves the earlier picture to be saved. */
 internal class ReportScreenshots : DefaultLifecycleObserver {
     private var pending: ReportFrame? = null
-    private var image: Pair<ReportFrame, ByteArray>? = null
+    private val images = ArrayDeque<Pair<ReportFrame, ByteArray>>()
 
     @Synchronized
     fun begin(frame: ReportFrame) {
         pending = frame
-        image = null
     }
 
     @Synchronized
@@ -28,24 +30,30 @@ internal class ReportScreenshots : DefaultLifecycleObserver {
     ): Boolean {
         if (pending != frame) return false
         pending = null
-        image = frame to png
+        images.addLast(frame to png)
+        while (images.size > KEPT_IMAGES) images.removeFirst()
         return true
     }
 
     @Synchronized
-    fun read(frame: ReportFrame): ByteArray? = image?.takeIf { it.first == frame }?.second
+    fun read(frame: ReportFrame): ByteArray? = images.firstOrNull { it.first == frame }?.second
 
     @Synchronized
     fun discard(id: String) {
         if (pending?.id == id) pending = null
-        if (image?.first?.id == id) image = null
+        images.removeAll { it.first.id == id }
     }
 
-    override fun onStop(owner: LifecycleOwner) = clear()
+    override fun onStop(owner: LifecycleOwner) = cancelPending()
+
+    @Synchronized
+    fun cancelPending() {
+        pending = null
+    }
 
     @Synchronized
     fun clear() {
         pending = null
-        image = null
+        images.clear()
     }
 }

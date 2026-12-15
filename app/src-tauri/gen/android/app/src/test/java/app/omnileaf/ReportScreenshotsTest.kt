@@ -22,17 +22,42 @@ class ReportScreenshotsTest {
     }
 
     @Test
-    fun `a retake clears the image and rejects late results from a cancelled capture`() {
+    fun `a retake keeps the earlier image until it is discarded and rejects late results`() {
         val screenshots = ReportScreenshots()
         screenshots.begin(first)
         assertTrue(screenshots.keep(first, png))
         screenshots.begin(retake)
-        assertNull(screenshots.read(first))
+        assertArrayEquals(png, screenshots.read(first))
         assertFalse(screenshots.keep(first, png))
-        screenshots.discard(first.id)
         assertTrue(screenshots.keep(retake, png))
-        screenshots.discard(retake.id)
-        assertNull(screenshots.read(retake))
+        assertArrayEquals(png, screenshots.read(first))
+        screenshots.discard(first.id)
+        assertNull(screenshots.read(first))
+        assertArrayEquals(png, screenshots.read(retake))
+    }
+
+    @Test
+    fun `holds at most the picture in use and the one being checked`() {
+        val screenshots = ReportScreenshots()
+        val third = ReportFrame("third", "report")
+        for (frame in listOf(first, retake, third)) {
+            screenshots.begin(frame)
+            assertTrue(screenshots.keep(frame, png))
+        }
+        assertNull(screenshots.read(first))
+        assertArrayEquals(png, screenshots.read(retake))
+        assertArrayEquals(png, screenshots.read(third))
+    }
+
+    @Test
+    fun `stopping cancels a capture in flight and keeps the pictures`() {
+        val screenshots = ReportScreenshots()
+        screenshots.begin(first)
+        assertTrue(screenshots.keep(first, png))
+        screenshots.begin(retake)
+        screenshots.cancelPending()
+        assertFalse(screenshots.keep(retake, png))
+        assertArrayEquals(png, screenshots.read(first))
     }
 
     @Test
