@@ -41,6 +41,7 @@ mod root_availability;
 mod root_files;
 mod root_share;
 mod scanned_book;
+mod search_findings;
 mod search_text;
 mod sections_read;
 mod series;
@@ -136,6 +137,9 @@ pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
     BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_moved_books, record_scanned_books,
     record_verified_move_details, record_verified_placements,
+};
+pub use search_findings::{
+    MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,
 };
 pub use search_text::SearchText;
 pub use sections_read::{SectionRead, series_sections_read};

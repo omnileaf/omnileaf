@@ -37,6 +37,28 @@ impl SearchText {
     }
 }
 
+impl Lookup {
+    /// The phrases of a full-text query with their letter case folded, each of which a matching title, tag or name holds somewhere, as the trigram index finds them.
+    pub(crate) fn folded_phrases(query: &str) -> Vec<String> {
+        let mut phrases = Vec::new();
+        let mut phrase: Option<String> = None;
+        let mut letters = query.chars().peekable();
+        while let Some(letter) = letters.next() {
+            match (&mut phrase, letter) {
+                (None, '"') => phrase = Some(String::new()),
+                (Some(open), '"') if letters.peek() == Some(&'"') => {
+                    letters.next();
+                    open.push('"');
+                }
+                (Some(_), '"') => phrases.extend(phrase.take().map(|whole| fold_case(&whole))),
+                (Some(open), _) => open.push(letter),
+                (None, _) => {}
+            }
+        }
+        phrases
+    }
+}
+
 const TRIGRAM_CHARS: usize = 3;
 
 fn is_shorter_than_a_trigram(text: &str) -> bool {
@@ -149,6 +171,18 @@ mod tests {
         let found = lookup(r#"say "hi""#);
 
         assert_eq!(found, phrases(r#""say" """hi""""#));
+    }
+
+    #[test]
+    fn reads_back_each_phrase_of_a_query_folded_with_its_quotation_marks() {
+        let Lookup::Phrases(query) = lookup(r#"Harbour say "Hi" 4 Ü"#) else {
+            panic!("a query of long words is read as phrases");
+        };
+
+        assert_eq!(
+            Lookup::folded_phrases(&query),
+            ["harbour", "say", r#""hi" 4 ü"#]
+        );
     }
 
     #[test]
