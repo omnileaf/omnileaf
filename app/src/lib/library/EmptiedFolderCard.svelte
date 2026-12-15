@@ -26,6 +26,8 @@
   type ButtonClick = MouseEvent & { currentTarget: HTMLButtonElement };
 
   const WRAPS_IN_ITS_COLUMN = "max-w-full whitespace-normal";
+  const ANDROID_PHONE_ROWS =
+    "android:max-medium:gap-y-xs android:max-medium:[&>[data-icon]:first-child]:row-span-3";
 
   let {
     folder,
@@ -65,13 +67,16 @@
   iconName={android.isOn ? "triangle-alert" : look.iconName}
   role={look.role}
   aria-labelledby={titleId}
-  class="mx-sm mbe-sm android:max-medium:mx-none android:max-medium:mbs-sm"
+  class={[
+    "mx-sm mbe-sm android:max-medium:mx-none android:max-medium:mbs-sm",
+    ANDROID_PHONE_ROWS,
+  ]}
 >
   <AlertTitle id={titleId} level={3}>{look.title({ name })}</AlertTitle>
   <AlertDescription
     class={[
-      android.isOn ? ROW_SUBTITLE_TYPE : "text-body",
-      "text-foreground opacity-100",
+      android.isOn ? ROW_SUBTITLE_TYPE : "text-body text-foreground",
+      "opacity-100",
     ]}
   >
     {android.isOn ? look.androidPhoneBody({ name }) : look.body({ name })}
