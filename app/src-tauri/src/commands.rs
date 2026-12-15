@@ -246,6 +246,7 @@ macro_rules! app_commands {
             copy_version_details,
             open_project_link,
             problem_report,
+            shown_problem_report,
             copy_problem_report,
             send_problem_report,
             problem_report_statuses,
@@ -1935,6 +1936,16 @@ async fn open_project_link(app: AppHandle, link: ProjectLink) -> Result<(), IpcE
 async fn problem_report(app: AppHandle) -> Result<ProblemReportPreview, IpcError> {
     let report = problem_reporting::gather(&app).await?;
     Ok(app.state::<ShownProblemReport>().show(report))
+}
+
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn shown_problem_report(shown: State<'_, ShownProblemReport>) -> Option<ProblemReportPreview> {
+    shown.shown_preview()
 }
 
 #[tauri::command]

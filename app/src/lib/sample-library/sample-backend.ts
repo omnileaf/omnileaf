@@ -3580,6 +3580,7 @@ export function sampleBackend(
       system: SAMPLE_SYSTEMS[scenario.platform],
       log: [...(content.reportLog ?? SAMPLE_LOG)],
     }),
+    shownProblemReport: () => null,
     copyProblemReport: () => null,
     sendProblemReport: () => ({
       code: SAMPLE_REPORT_CODE,

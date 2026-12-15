@@ -32,6 +32,11 @@ impl ShownProblemReport {
         preview
     }
 
+    /// The report already on screen, so returning to it keeps its code and log instead of gathering a new one.
+    pub(crate) fn shown_preview(&self) -> Option<ProblemReportPreview> {
+        self.shown().map(|report| report.preview())
+    }
+
     fn shown(&self) -> Option<ProblemReport> {
         self.shown
             .lock()
@@ -198,6 +203,34 @@ fn random_code() -> Result<ReportCode, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn report(code: [u8; 5]) -> ProblemReport {
+        ProblemReport::new(
+            ReportCode::from_random(code),
+            crate::version_details::current(omnileaf_engine::AppInfo {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                platform: omnileaf_engine::Platform::Android,
+                source_code: "repo.example.org/omnileaf".to_owned(),
+                is_development_build: true,
+                window_backdrop: omnileaf_engine::WindowBackdrop::None,
+                checks_for_updates: false,
+            }),
+            LogStandIns::default().clean_log(&["INFO a line".to_owned()]),
+        )
+    }
+
+    #[test]
+    fn has_no_report_to_return_to_before_one_is_shown() {
+        assert_eq!(ShownProblemReport::default().shown_preview(), None);
+    }
+
+    #[test]
+    fn returns_to_the_report_last_shown_with_its_code() {
+        let shown = ShownProblemReport::default();
+        let first = shown.show(report([1, 2, 3, 4, 5]));
+
+        assert_eq!(shown.shown_preview(), Some(first));
+    }
 
     #[test]
     fn keeps_one_status_key_for_a_report_sent_again() {

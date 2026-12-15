@@ -334,6 +334,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     system: FAKE_SYSTEM,
     log: [],
   }),
+  shownProblemReport: () => null,
   copyProblemReport: () => null,
   sendProblemReport: () => ({
     code: FAKE_REPORT_CODE,
