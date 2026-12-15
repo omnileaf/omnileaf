@@ -10,15 +10,16 @@ use std::{
     fs::{self, File},
     future::{Future, poll_fn},
     io,
-    path::Path,
+    path::{Path, PathBuf},
     pin::pin,
     sync::{Arc, Mutex, mpsc},
     task::Poll,
+    time::Duration,
 };
 
 use omnileaf_engine::{
-    AndroidTree, BookReading, FolderKind, ImportStep, Library, LibraryError, LibraryListing,
-    ReadMark, ScanCount, ScanId, ScanTask, SeriesBookListing, TreeUri,
+    AndroidTree, BookReading, FolderId, FolderKind, ImportStep, Library, LibraryError,
+    LibraryListing, ReadMark, ScanCount, ScanFailure, ScanId, ScanTask, SeriesBookListing, TreeUri,
 };
 use omnileaf_formats::{Details, Entry, Storage};
 use omnileaf_testkit::{GENERATED_LIBRARY_NAME, GeneratedLibrary};
@@ -33,9 +34,13 @@ const BOOKS_IN_FIRST_BATCH: u32 = 32;
 const LATER_BOOK: &str = "Sample Series 001 v33.cbz";
 
 fn tree(uri: &str) -> AndroidTree {
+    named_tree(uri, GENERATED_LIBRARY_NAME)
+}
+
+fn named_tree(uri: &str, name: &str) -> AndroidTree {
     AndroidTree::new(
         TreeUri::parse(uri.to_owned()).unwrap(),
-        GENERATED_LIBRARY_NAME.to_owned(),
+        name.to_owned(),
         "Internal storage".to_owned(),
     )
     .unwrap()
@@ -57,6 +62,31 @@ fn generated(books_per_series: u16) -> Arc<TreeOfFolder> {
 enum PauseAt {
     Listing,
     Opening(&'static str),
+}
+
+#[derive(Debug)]
+struct InnerTree {
+    outer: Arc<TreeOfFolder>,
+    folder: &'static str,
+}
+
+fn on_outer(path: &Path) -> PathBuf {
+    Path::new(GENERATED_LIBRARY_NAME).join(path)
+}
+
+impl Storage for InnerTree {
+    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        self.outer.entries(&on_outer(folder))
+    }
+
+    fn details(&self, path: &Path) -> io::Result<Details> {
+        self.outer.details(&on_outer(path))
+    }
+
+    fn open(&self, path: &Path) -> io::Result<File> {
+        assert!(path.starts_with(self.folder));
+        self.outer.open(&on_outer(path))
+    }
 }
 
 #[derive(Debug)]
@@ -126,18 +156,39 @@ impl Storage for PausedTree {
 }
 
 async fn open(storage: &Path, first: Arc<dyn Storage>, other: Arc<dyn Storage>) -> Arc<Library> {
+    open_trees(storage, vec![(FIRST_TREE, first)], other).await
+}
+
+async fn open_trees(
+    storage: &Path,
+    trees: Vec<(&'static str, Arc<dyn Storage>)>,
+    other: Arc<dyn Storage>,
+) -> Arc<Library> {
     Arc::new(
         Library::open(storage.to_path_buf(), FixedClock)
             .await
             .unwrap()
             .reading_trees_with(Arc::new(move |tree| {
-                if tree.uri().as_str() == FIRST_TREE {
-                    Arc::clone(&first)
-                } else {
-                    Arc::clone(&other)
-                }
+                trees
+                    .iter()
+                    .find(|(uri, _)| tree.uri().as_str() == *uri)
+                    .map_or_else(|| Arc::clone(&other), |(_, files)| Arc::clone(files))
             })),
     )
+}
+
+async fn linked_book_counts(library: &Library) -> Vec<(String, u32)> {
+    let mut counts = Vec::new();
+    for folder in library.folders(None).await.unwrap().folders {
+        if folder.kind == FolderKind::Linked {
+            counts.push((
+                folder.name,
+                library.folder_book_count(folder.id).await.unwrap(),
+            ));
+        }
+    }
+    counts.sort();
+    counts
 }
 
 async fn start(
@@ -160,6 +211,18 @@ fn step(library: &Library, id: ScanId) -> ImportStep {
         .into_iter()
         .find_map(|state| match state.task {
             ScanTask::Importing { step, .. } if state.scan == id => Some(step),
+            _ => None,
+        })
+        .unwrap()
+}
+
+fn imported_folder(library: &Library, id: ScanId) -> FolderId {
+    library
+        .folder_scans()
+        .current()
+        .into_iter()
+        .find_map(|state| match state.task {
+            ScanTask::Importing { folder, .. } if state.scan == id => folder,
             _ => None,
         })
         .unwrap()
@@ -355,4 +418,196 @@ async fn removes_a_completed_import_from_its_original_row_without_removing_a_lat
             .await
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn a_folder_picked_inside_one_being_counted_waits_and_files_as_it_would_once_that_one_ended()
+{
+    const INNER: &str = "Sample Series 001";
+    let library = GeneratedLibrary {
+        series: 2,
+        books_per_series: 1,
+        pages_per_book: 2,
+    };
+    let files = TreeOfFolder::generated("nested-import", library, Opening::Immediately);
+    let inner: Arc<dyn Storage> = Arc::new(InnerTree {
+        outer: Arc::clone(&files),
+        folder: INNER,
+    });
+    let (outer, mut pause) = PausedTree::new(Arc::clone(&files), PauseAt::Listing);
+    let queued_storage = ScratchFolder::new("nested-import-queued");
+    let queued = open_trees(
+        queued_storage.path(),
+        vec![(FIRST_TREE, outer), (SECOND_TREE, Arc::clone(&inner))],
+        Arc::clone(&inner),
+    )
+    .await;
+    let (_, mut counting) = start(&queued, FIRST_TREE).await;
+    pause.reached(&mut counting).await;
+    let job = queued
+        .queue_android_import(named_tree(SECOND_TREE, INNER))
+        .await
+        .unwrap();
+    let waiting = job.id();
+    let waiter = {
+        let library = Arc::clone(&queued);
+        tokio::spawn(async move { library.run_android_import(job).await })
+    };
+    assert_eq!(step(&queued, waiting), ImportStep::Queued);
+    assert!(files.take_opened().is_empty());
+    pause.resume();
+    counting.await.unwrap().unwrap();
+    waiter.await.unwrap().unwrap();
+
+    let one_after_another_storage = ScratchFolder::new("nested-import-in-turn");
+    let in_turn = open_trees(
+        one_after_another_storage.path(),
+        vec![(FIRST_TREE, files.clone() as Arc<dyn Storage>)],
+        inner,
+    )
+    .await;
+    let (_, outer_done) = start(&in_turn, FIRST_TREE).await;
+    outer_done.await.unwrap().unwrap();
+    let job = in_turn
+        .queue_android_import(named_tree(SECOND_TREE, INNER))
+        .await
+        .unwrap();
+    in_turn.run_android_import(job).await.unwrap();
+
+    assert!(matches!(
+        step(&queued, waiting),
+        ImportStep::Finished { .. }
+    ));
+    assert_eq!(
+        linked_book_counts(&queued).await,
+        linked_book_counts(&in_turn).await
+    );
+    assert_eq!(linked_book_counts(&queued).await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_whole_library_rescan_asked_while_imports_wait_runs_after_the_one_counting_and_reads_no_unlinked_tree()
+ {
+    let storage = ScratchFolder::new("rescan-beside-imports-storage");
+    let linked_files = generated(1);
+    let counted_files = generated(2);
+    let waiting_files = generated(3);
+    let (counted, mut pause) = PausedTree::new(counted_files.clone(), PauseAt::Listing);
+    let library = open_trees(
+        storage.path(),
+        vec![
+            (FIRST_TREE, counted),
+            (SECOND_TREE, waiting_files.clone() as Arc<dyn Storage>),
+        ],
+        linked_files.clone(),
+    )
+    .await;
+    let (x, linked) = start(&library, THIRD_TREE).await;
+    linked.await.unwrap().unwrap();
+    let already_linked = imported_folder(&library, x);
+    linked_files.take_opened();
+    let (a, mut counting) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut counting).await;
+    let (b, waiting) = start(&library, SECOND_TREE).await;
+
+    let rescan = {
+        let library = Arc::clone(&library);
+        tokio::spawn(async move { library.rescan_folders().await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!rescan.is_finished());
+    assert!(linked_files.take_opened().is_empty());
+    assert_eq!(step(&library, b), ImportStep::Queued);
+    pause.resume();
+    let rescanned = rescan.await.unwrap().unwrap();
+    counting.await.unwrap().unwrap();
+    waiting.await.unwrap().unwrap();
+
+    assert!(rescanned.iter().any(|rescan| rescan.id == already_linked));
+    assert!(matches!(step(&library, a), ImportStep::Finished { result } if result.books == 2));
+    assert!(matches!(step(&library, b), ImportStep::Finished { result } if result.books == 3));
+    assert_eq!(waiting_files.take_opened().len(), 3);
+    assert_eq!(
+        linked_book_counts(&library).await,
+        vec![
+            (GENERATED_LIBRARY_NAME.to_owned(), 1),
+            (GENERATED_LIBRARY_NAME.to_owned(), 2),
+            (GENERATED_LIBRARY_NAME.to_owned(), 3),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_import_cut_off_by_the_app_closing_shows_no_count_after_reopening_and_its_next_rescan_files_the_rest()
+ {
+    let storage = ScratchFolder::new("closed-mid-import-storage");
+    let source = generated(33);
+    let (partial, mut pause) = PausedTree::new(source.clone(), PauseAt::Opening(LATER_BOOK));
+    let library = open(storage.path(), partial, source.clone()).await;
+    let (_, mut active) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut active).await;
+
+    active.abort();
+    pause.resume();
+    assert!(active.await.unwrap_err().is_cancelled());
+    drop(library);
+    let reopened = open(storage.path(), source.clone(), source).await;
+
+    assert!(reopened.folder_scans().current().is_empty());
+    assert_eq!(
+        linked_book_counts(&reopened).await,
+        vec![(GENERATED_LIBRARY_NAME.to_owned(), BOOKS_IN_FIRST_BATCH)]
+    );
+    reopened.rescan_folders().await.unwrap();
+    assert_eq!(
+        linked_book_counts(&reopened).await,
+        vec![(GENERATED_LIBRARY_NAME.to_owned(), 33)]
+    );
+}
+
+#[tokio::test]
+async fn losing_access_before_the_folder_is_listed_fails_the_import_and_links_nothing() {
+    let storage = ScratchFolder::new("import-access-lost-storage");
+    let files = generated(1);
+    let (lost, mut pause) = PausedTree::new(files.clone(), PauseAt::Listing);
+    let library = open(storage.path(), lost, files.clone()).await;
+    let (scan, mut active) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut active).await;
+
+    files.lose_access();
+    pause.resume();
+    active.await.unwrap().unwrap();
+
+    assert_eq!(
+        step(&library, scan),
+        ImportStep::Failed {
+            failure: ScanFailure::FolderUnreadable
+        }
+    );
+    assert!(linked_book_counts(&library).await.is_empty());
+    assert!(
+        !library
+            .uses_android_tree(tree(FIRST_TREE).uri())
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn losing_access_while_books_are_filed_ends_the_import_counting_what_it_could_not_read() {
+    let storage = ScratchFolder::new("import-access-lost-filing-storage");
+    let files = generated(33);
+    let (lost, mut pause) = PausedTree::new(files.clone(), PauseAt::Opening(LATER_BOOK));
+    let library = open(storage.path(), lost, files.clone()).await;
+    let (scan, mut active) = start(&library, FIRST_TREE).await;
+    pause.reached(&mut active).await;
+
+    files.lose_access();
+    pause.resume();
+    active.await.unwrap().unwrap();
+
+    assert!(matches!(
+        step(&library, scan),
+        ImportStep::Finished { result } if result.books == BOOKS_IN_FIRST_BATCH && result.unreadable_books == 1
+    ));
 }
