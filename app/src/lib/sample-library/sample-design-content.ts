@@ -204,6 +204,10 @@ const TROUBLED: TroubledFolders = {
     location: "SD card › Manga",
     found: TROUBLED_FOLDERS.counting.found,
   },
+  waiting: {
+    name: "Downloads",
+    location: "Internal storage › Download",
+  },
 };
 
 /** The content the Android phone designs draw: twelve series with the reads, languages, categories, tags and three folders the designs name, and Series 07 and 08 as the 18+ series. */

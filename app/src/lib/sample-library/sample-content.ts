@@ -53,6 +53,10 @@ export interface TroubledFolders {
     readonly location: string;
     readonly found: number;
   };
+  readonly waiting: {
+    readonly name: string;
+    readonly location: string;
+  };
 }
 
 export interface LinkedFolder {
