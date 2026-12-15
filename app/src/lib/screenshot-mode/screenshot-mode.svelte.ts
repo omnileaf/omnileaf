@@ -21,6 +21,10 @@ import {
 } from "./screenshot-mode";
 
 const PREFERENCE_KEY = "omnileaf.screenshotMode";
+/** Marks a report capture holding the engine on, so a start that finds it left by a reload or a killed app turns the engine back off. */
+const REPORT_HOLD_KEY = "omnileaf.screenshotModeReportHold";
+const HELD = "held";
+const ENDED = "ended";
 
 export interface Clock {
   now(): number;
@@ -48,6 +52,12 @@ export class ScreenshotMode {
       readPreference(store, PREFERENCE_KEY),
     );
     this.#apply(settle(stored, clock.now()));
+    if (readPreference(store, REPORT_HOLD_KEY) === HELD) {
+      rememberPreference(store, REPORT_HOLD_KEY, ENDED);
+      if (!this.isOn) {
+        this.#engineReady = this.#tellEngine(false);
+      }
+    }
   }
 
   get engineReady(): Promise<void> {
@@ -84,6 +94,7 @@ export class ScreenshotMode {
   holdForReport(): () => void {
     const wasOn = this.isOn;
     this.#reportHolds++;
+    rememberPreference(this.store, REPORT_HOLD_KEY, HELD);
     this.#syncEngine(wasOn);
     let held = true;
     return () => {
@@ -93,6 +104,9 @@ export class ScreenshotMode {
       held = false;
       const wasOn = this.isOn;
       this.#reportHolds--;
+      if (this.#reportHolds === 0) {
+        rememberPreference(this.store, REPORT_HOLD_KEY, ENDED);
+      }
       this.#syncEngine(wasOn);
     };
   }

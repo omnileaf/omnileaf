@@ -203,6 +203,31 @@ test("leaves the engine alone when the app starts with it off", () => {
   expect(engine.told).toEqual([]);
 });
 
+test("tells the engine it is off when the app restarts in the middle of a report capture", async () => {
+  const store = memoryStore();
+  const clock = manualClock();
+  new ScreenshotMode(store, clock, quietEngine()).holdForReport();
+  const engine = recordingEngine();
+
+  const restarted = new ScreenshotMode(store, clock, engine);
+  await restarted.engineReady;
+
+  expect([restarted.isOn, engine.told]).toEqual([false, [false]]);
+});
+
+test("leaves the engine alone after a report capture that ended", async () => {
+  const store = memoryStore();
+  const clock = manualClock();
+  const mode = new ScreenshotMode(store, clock, quietEngine());
+  mode.holdForReport()();
+  await mode.engineReady;
+  const engine = recordingEngine();
+
+  new ScreenshotMode(store, clock, engine);
+
+  expect(engine.told).toEqual([]);
+});
+
 test("is ready for library reads only once the engine has heard it is on", async () => {
   const store = memoryStore();
   const clock = manualClock();
