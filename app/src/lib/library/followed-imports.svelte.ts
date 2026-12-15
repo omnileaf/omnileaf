@@ -75,6 +75,10 @@ export class FollowedImports {
     );
   }
 
+  folderOf(scan: ScanId): LibraryFolder["id"] | undefined {
+    return this.#states.get(scan)?.task.folder ?? undefined;
+  }
+
   follow(state: FolderScanState): ScanFailure | undefined {
     if (state.task.kind !== "importing") {
       return undefined;

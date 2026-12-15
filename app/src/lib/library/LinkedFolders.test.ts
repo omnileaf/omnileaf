@@ -4,7 +4,7 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
-import type { LibraryFolder } from "#lib/ipc/bindings.ts";
+import type { FolderScanState, LibraryFolder } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
@@ -221,4 +221,141 @@ test("keeps the first launch's folder rule a border on an Android tablet", async
   const [first] = folders.getByRole("listitem").elements();
 
   expect(first && getComputedStyle(first).borderBottomWidth).toBe("1px");
+});
+
+type ImportStep = Extract<
+  FolderScanState["task"],
+  { kind: "importing" }
+>["step"];
+
+function importing(
+  scan: number,
+  name: string,
+  step: ImportStep,
+  revision = 1,
+  folder: LibraryFolder["id"] | null = null,
+): FolderScanState {
+  return {
+    scan: scan as FolderScanState["scan"],
+    revision,
+    task: {
+      kind: "importing",
+      beingAdded: { name, location: `Internal storage › ${name}` },
+      folder,
+      step,
+    },
+  };
+}
+
+const COUNTING: ImportStep = {
+  kind: "running",
+  count: { stage: "finding", found: 4 },
+};
+
+async function renderImports(linked: () => readonly LibraryFolder[]) {
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const notices = new Notices();
+  const folders = new LibraryFolders(
+    () =>
+      Promise.resolve({
+        status: "ok",
+        data: { folders: [...linked()], next: null },
+      }),
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => Promise.resolve({ status: "ok", data: 0 }),
+  );
+  await folders.load();
+  const adding = new FolderAdding(
+    () => Promise.resolve({ status: "ok", data: null }),
+    () => notices,
+  );
+  adding.follow(importing(1, "Sample Comics", COUNTING));
+  adding.follow(importing(2, "Sample Manga", { kind: "queued" }));
+  const screen = await render(LinkedFolders, {
+    platform: "android",
+    folders,
+    adding,
+    notices,
+    usesStandIns: false,
+    addPlacement: "below-list",
+  });
+  return {
+    adding,
+    folders,
+    list: screen.getByRole("region", { name: "Folders" }),
+  };
+}
+
+test("lists two folders being imported with their own counts, keeps Add a folder on, and keeps both counts out of live regions on an Android phone", async () => {
+  const { list } = await renderImports(() => []);
+  const [comics, manga] = list.getByRole("listitem").elements();
+  const live = [
+    ...document.querySelectorAll("[role=status], [role=alert], [aria-live]"),
+  ].map((region) => region.textContent);
+
+  await expect
+    .element(list.getByRole("button", { name: "Add a folder" }))
+    .toBeEnabled();
+  expect({
+    comics: comics?.textContent,
+    manga: manga?.textContent,
+    removes: list.getByRole("button", { name: /^Remove / }).elements().length,
+    liveCounts: live.filter((text) => /Counting|Waiting/.test(text)),
+  }).toEqual({
+    comics: expect.stringContaining("Counting… 4 so far") as string,
+    manga: expect.stringContaining("Waiting to count") as string,
+    removes: 2,
+    liveCounts: [],
+  });
+});
+
+test("moves focus to the folder's own row when the import whose Remove had focus is filed", async () => {
+  const IMPORTED: LibraryFolder = { ...COMICS, id: "7" as LibraryFolder["id"] };
+  let linked: readonly LibraryFolder[] = [];
+  const { adding, folders, list } = await renderImports(() => linked);
+  list.getByRole("button", { name: "Remove Sample Comics" }).element().focus();
+
+  linked = [IMPORTED];
+  await folders.load();
+  adding.follow(
+    importing(
+      1,
+      "Sample Comics",
+      {
+        kind: "finished",
+        result: {
+          name: "Sample Comics",
+          series: 1,
+          books: 3,
+          unreadableBooks: 0,
+          unsupportedBooks: 0,
+          unreadableFolders: 0,
+        },
+      },
+      2,
+      IMPORTED.id,
+    ),
+  );
+
+  await expect.poll(() => document.activeElement?.tagName).toBe("LI");
+  expect(document.activeElement?.textContent).toContain("Sample Comics");
+});
+
+test("moves focus to the Folders heading when the import whose Remove had focus fails", async () => {
+  const { adding, list } = await renderImports(() => []);
+  list.getByRole("button", { name: "Remove Sample Manga" }).element().focus();
+
+  adding.follow(
+    importing(
+      2,
+      "Sample Manga",
+      { kind: "failed", failure: "folderUnreadable" },
+      2,
+    ),
+  );
+
+  await expect
+    .poll(() => document.activeElement)
+    .toBe(list.getByRole("heading", { name: "Folders" }).element());
 });

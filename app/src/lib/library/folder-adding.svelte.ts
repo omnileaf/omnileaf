@@ -93,6 +93,10 @@ export class FolderAdding implements FolderScanFollower {
     return this.#imports.hiddenFolder(id, isHidden);
   }
 
+  importedFolder(scan: ScanId): LibraryFolder["id"] | undefined {
+    return this.#imports.folderOf(scan);
+  }
+
   dismissImport(scan: ScanId): void {
     this.#imports.dismiss(scan);
   }

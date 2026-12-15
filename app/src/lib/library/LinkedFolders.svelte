@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FolderMinus } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -30,6 +30,7 @@
   import type { CountingLook } from "./counting-look";
   import type { FolderAdding } from "./folder-adding.svelte";
   import FolderCounting from "./FolderCounting.svelte";
+  import type { ScanId } from "./folder-scans.ts";
   import type { FolderOutcome } from "./followed-add.svelte.ts";
   import type {
     ImportProgress,
@@ -154,6 +155,42 @@
 
   const isLastRowOpen = $derived(!hasPending && isOpen(shownFolders.at(-1)));
 
+  let awaitedRow: LibraryFolder["id"] | undefined = $state();
+
+  function focusAfterImport(scan: ScanId): void {
+    const folder = adding.importedFolder(scan);
+    const row = folder === undefined ? undefined : rows[folder];
+    if (row !== undefined) {
+      row.focus();
+      return;
+    }
+    foldersHeading?.focus();
+    awaitedRow = folder;
+  }
+
+  $effect.pre(() => {
+    const listed = new Set(imports.map(({ scan }) => scan));
+    const focused = untrack(() =>
+      document.activeElement?.closest<HTMLElement>("[data-import-scan]"),
+    );
+    const scan = Number(focused?.dataset.importScan) as ScanId;
+    if (focused !== undefined && focused !== null && !listed.has(scan)) {
+      void tick().then(() => {
+        focusAfterImport(scan);
+      });
+    }
+  });
+
+  $effect(() => {
+    if (
+      awaitedRow !== undefined &&
+      shownFolders.some(({ id }) => id === awaitedRow)
+    ) {
+      rows[awaitedRow]?.focus();
+      awaitedRow = undefined;
+    }
+  });
+
   export function focusRow(folder: LibraryFolder): void {
     rows[folder.id]?.focus();
   }
@@ -276,6 +313,7 @@
     {/if}
   {/snippet}
   <li
+    data-import-scan={pending?.scan}
     class={[
       !isInCard &&
         "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card",
