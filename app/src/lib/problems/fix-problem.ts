@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
+import { leavingToShow } from "#lib/page/own-excursions.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
 import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
 import { shownFolderName } from "#lib/library/shown-folder-name.ts";
@@ -66,7 +67,10 @@ async function fixFolder(
       return rescanFolderReportingFailure(missing.folder.id);
     case "looksEmpty":
       if (showsLibraryFolders(currentPlatform())) {
-        return commands.showLibraryFolderInFileManager(missing.folder.id);
+        return leavingToShow(
+          commands.showLibraryFolderInFileManager,
+          (_shown, id) => id,
+        )(missing.folder.id);
       }
       finder.find(missing);
       return { status: "ok" };

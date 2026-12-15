@@ -21,9 +21,9 @@ use omnileaf_db::{
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
         SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, TreeUri, add_root,
-        book_bookmarks, book_copy_after, book_to_read, bookmarked_roots, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page,
-        choose_root_again, cover_location, emptied_series_place,
+        book_bookmarks, book_copy_after, book_file_root, book_to_read, bookmarked_roots,
+        category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, in_one_read, library_root, library_roots,
@@ -1894,6 +1894,37 @@ impl Library {
             .read(move |connection| library_root(connection, id.0))
             .await?;
         Ok(FolderShown::from(root.locator))
+    }
+
+    /// The folder holding the copy of a series' first book that showing the series opens, or the folder it was emptied from.
+    pub async fn series_folder(&self, id: SeriesId) -> Result<Option<FolderId>, LibraryError> {
+        match self.series_place(id).await? {
+            Some(SeriesPlace::Book(book)) => self.folder_of_file(book.file).await,
+            Some(SeriesPlace::Emptied(_)) => Ok(self
+                .store
+                .database()
+                .read(move |connection| emptied_series_place(connection, id.0))
+                .await?
+                .map(|place| FolderId(place.root))),
+            None => Ok(None),
+        }
+    }
+
+    /// The folder holding the copy of a book that showing its file opens.
+    pub async fn book_folder(&self, id: BookId) -> Result<Option<FolderId>, LibraryError> {
+        match self.stored_book_to_read(id.0).await? {
+            Some(book) => self.folder_of_file(book.file).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn folder_of_file(&self, file: BookFileId) -> Result<Option<FolderId>, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| book_file_root(connection, file))
+            .await?
+            .map(FolderId))
     }
 
     pub async fn series_shown(&self, id: SeriesId) -> Result<Option<SeriesShown>, LibraryError> {

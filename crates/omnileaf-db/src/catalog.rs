@@ -84,7 +84,7 @@ pub use chapter_search::{
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
-pub use cover::{BookFileId, Cover, CoverLocation, cover_file, cover_location};
+pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, cover_location};
 pub use cursor::Cursor;
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};

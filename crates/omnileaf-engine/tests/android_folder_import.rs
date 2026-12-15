@@ -685,6 +685,35 @@ async fn a_whole_library_rescan_leaves_out_a_folder_whose_import_is_still_filing
 }
 
 #[tokio::test]
+async fn names_the_folder_a_series_and_its_book_are_filed_in() {
+    let storage = ScratchFolder::new("shown-folder-storage");
+    let library = open(storage.path(), generated(2), generated(1)).await;
+    let (scan, done) = start(&library, FIRST_TREE).await;
+    done.await.unwrap().unwrap();
+    let series = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series[0]
+        .id;
+    let book = library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap()
+        .books[1]
+        .id;
+    let folder = Some(imported_folder(&library, scan));
+
+    assert_eq!(
+        (
+            library.series_folder(series).await.unwrap(),
+            library.book_folder(book).await.unwrap(),
+        ),
+        (folder, folder)
+    );
+}
+
+#[tokio::test]
 async fn keeps_naming_a_folder_it_lost_access_to_among_the_trees_in_use() {
     let storage = ScratchFolder::new("lost-tree-in-use-storage");
     let files = generated(1);

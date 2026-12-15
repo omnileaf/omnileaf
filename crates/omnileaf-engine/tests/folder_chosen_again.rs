@@ -1976,6 +1976,47 @@ async fn a_cover_uses_its_verified_copy_when_the_first_file_is_unverified() {
     assert_eq!(verified, original_cover);
 }
 
+#[tokio::test]
+async fn names_the_folder_of_the_copy_it_shows_when_the_first_copy_no_longer_holds_the_book() {
+    let shelf = Shelf::new("shown-copy-folder", Kind::Disk).await;
+    let series = shelf.series_id(SERIES_02).await;
+    let book = shelf
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap()
+        .books[0]
+        .id;
+    let original = shelf.comics().join(SERIES_02).join("v01.cbz");
+    let copy = shelf
+        .documents
+        .path()
+        .join("Copies")
+        .join(SERIES_02)
+        .join("v01.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    fs::copy(&original, &copy).unwrap();
+    let copies = shelf.add("Copies").await;
+    write_book_at_old_stamp(&original, &original);
+    rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE))
+        .unwrap()
+        .execute("UPDATE book_file SET rename_eligible = 0", [])
+        .unwrap();
+    let shelf = shelf.reopen().await;
+
+    assert_eq!(
+        shelf.library.book_in_folder(book).await.unwrap(),
+        Some(copy)
+    );
+    assert_eq!(
+        (
+            shelf.library.series_folder(series).await.unwrap(),
+            shelf.library.book_folder(book).await.unwrap(),
+        ),
+        (Some(copies), Some(copies))
+    );
+}
+
 struct DeleteFile;
 
 impl FileDisposal for DeleteFile {

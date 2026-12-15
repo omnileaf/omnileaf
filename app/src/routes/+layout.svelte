@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ownExcursions } from "#lib/page/own-excursions.ts";
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
@@ -53,7 +54,10 @@
     LibraryReturn,
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
-  import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
+  import {
+    rescanEveryFolder,
+    rescanFolderOnce,
+  } from "#lib/library/rescan-folder.ts";
   import {
     CoalescedRescan,
     setEveryFolderRescan,
@@ -239,6 +243,7 @@
     screenshotMode.settle();
   }
 
+  const keepsOwnReturns = $derived(data.appInfo.platform === "android");
   const rescansOnReturn = $derived(
     !isPointer(data.appInfo.platform) && data.libraryProblem === null,
   );
@@ -284,9 +289,21 @@
       followSystemLanguage();
       followPhoneClock();
     }
-    if (rescansOnReturn && document.visibilityState === "visible") {
-      void everyFolderRescan.request("quiet");
+    if (document.visibilityState === "hidden") {
+      ownExcursions.hidden();
+      return;
     }
+    const ownReturn = ownExcursions.returned();
+    if (!rescansOnReturn) {
+      return;
+    }
+    if (keepsOwnReturns && ownReturn !== undefined) {
+      for (const folder of ownReturn.folders) {
+        void rescanFolderOnce(folder);
+      }
+      return;
+    }
+    void everyFolderRescan.request("quiet");
   }
 
   let matchingSystemBars = Promise.resolve();

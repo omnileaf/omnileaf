@@ -2104,7 +2104,7 @@ async fn show_series_in_folder(
     app: AppHandle,
     library: State<'_, Library>,
     series: SeriesId,
-) -> Result<(), IpcError> {
+) -> Result<Option<FolderId>, IpcError> {
     let Some(shown) = library.series_shown(series).await? else {
         return Err(LibraryError::SeriesNotFound { id: series }.into());
     };
@@ -2112,7 +2112,8 @@ async fn show_series_in_folder(
         SeriesShown::Tree(in_tree) => show_tree_folder(&app, &in_tree).await,
         SeriesShown::Disk(ShownOnDisk::File(file)) => show_in_file_manager(&app, &file),
         SeriesShown::Disk(ShownOnDisk::Folder(folder)) => open_in_file_manager(&app, &folder),
-    }
+    }?;
+    Ok(library.series_folder(series).await?)
 }
 
 #[tauri::command]
@@ -2121,14 +2122,16 @@ async fn show_book_in_folder(
     app: AppHandle,
     library: State<'_, Library>,
     book: BookId,
-) -> Result<(), IpcError> {
+) -> Result<Option<FolderId>, IpcError> {
     if let Some(shown) = library.book_in_android_tree(book).await? {
-        return show_tree_folder(&app, &shown).await;
+        show_tree_folder(&app, &shown).await?;
+    } else {
+        let Some(file) = library.book_in_folder(book).await? else {
+            return Err(LibraryError::BookNotFound { id: book }.into());
+        };
+        show_in_file_manager(&app, &file)?;
     }
-    let Some(file) = library.book_in_folder(book).await? else {
-        return Err(LibraryError::BookNotFound { id: book }.into());
-    };
-    show_in_file_manager(&app, &file)
+    Ok(library.book_folder(book).await?)
 }
 
 #[tauri::command]

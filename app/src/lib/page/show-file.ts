@@ -11,6 +11,7 @@ import {
   noticeIfFailed,
 } from "#lib/notices/notice-failure.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { leavingToShow } from "#lib/page/own-excursions.ts";
 
 const SHOW_FILE = {
   ios: m.show_in_files,
@@ -60,13 +61,22 @@ export async function showLibraryFolder(
   folder: Pick<LibraryFolder, "id" | "name">,
   notices: Pick<Notices, "show">,
 ): Promise<void> {
-  const shown = await commands.showLibraryFolderInFileManager(folder.id);
+  const shown = await leavingToShow(
+    commands.showLibraryFolderInFileManager,
+    (_shown, id) => id,
+  )(folder.id);
   noticeIfFailed(
     notices,
     shown,
     m.library_show_folder_failed({ name: folder.name }),
     MAY_LAPSE,
   );
+}
+
+export function folderShown(
+  shown: Awaited<ReturnType<typeof commands.showSeriesInFolder>>,
+): LibraryFolder["id"] | null {
+  return shown.status === "ok" ? shown.data : null;
 }
 
 export function openedFromLabel(platform: Platform): string {
@@ -88,7 +98,10 @@ export function showBookFile(
   book: BookPlace["id"],
   notices: Pick<Notices, "show">,
 ): void {
-  void commands.showBookInFolder(book).then((shown) => {
+  void leavingToShow(
+    commands.showBookInFolder,
+    folderShown,
+  )(book).then((shown) => {
     sayIfNotShown(shown, notices);
   });
 }
@@ -97,7 +110,10 @@ export function showSeriesFolder(
   series: BookPlace["series"],
   notices: Pick<Notices, "show">,
 ): void {
-  void commands.showSeriesInFolder(series).then((shown) => {
+  void leavingToShow(
+    commands.showSeriesInFolder,
+    folderShown,
+  )(series).then((shown) => {
     sayIfNotShown(shown, notices);
   });
 }
