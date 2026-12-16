@@ -70,6 +70,15 @@ export interface PointerSource {
   readonly actions: readonly PointerAction[];
 }
 
+export interface KeySource {
+  readonly type: "key";
+  readonly id: string;
+  readonly actions: readonly {
+    readonly type: "keyDown" | "keyUp";
+    readonly value: string;
+  }[];
+}
+
 export class WebDriverError extends Error {
   constructor(
     readonly code: string,
@@ -397,7 +406,9 @@ export class Session {
     );
   }
 
-  async perform(sources: readonly PointerSource[]): Promise<void> {
+  async perform(
+    sources: readonly (PointerSource | KeySource)[],
+  ): Promise<void> {
     await send(`${this.endpoint}/actions`, "POST", { actions: sources });
   }
 
