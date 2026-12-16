@@ -536,6 +536,41 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     expect(await accessibilityViolations(page)).toEqual([]);
   });
 
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`docks the capture bar on the navigation bar's surface with no shadow, ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await openReport(page);
+
+      await startCapturing(page);
+
+      const drawn = await controls(page).evaluate((bar) => {
+        const token = document.createElement("div");
+        token.style.backgroundColor = "var(--color-native-tab-bar)";
+        document.body.append(token);
+        const surface = getComputedStyle(token).backgroundColor;
+        token.remove();
+        const navigation = document.querySelector("nav[data-app-navigation]");
+        return {
+          shadow: getComputedStyle(bar).boxShadow,
+          surface: getComputedStyle(bar).backgroundColor,
+          token: surface,
+          navigationBar:
+            navigation === null
+              ? null
+              : getComputedStyle(navigation).backgroundColor,
+        };
+      });
+      expect(drawn).toEqual({
+        shadow: "none",
+        surface: drawn.token,
+        token: drawn.navigationBar,
+        navigationBar: drawn.token,
+      });
+    });
+  }
+
   test("draws the taken screenshot as a 24px wide 2:3 thumbnail in the icon column, its title 56px in", async ({
     page,
   }) => {

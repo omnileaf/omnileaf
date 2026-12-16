@@ -39,7 +39,7 @@
     data-keeps-overlays-open
     aria-label={m.report_capture_controls()}
     bind:offsetHeight={barHeight}
-    class="pointer-events-auto fixed inset-x-none inset-be-system-bottom z-notice flex flex-wrap items-center justify-end gap-sm bg-android-container-high px-page-end py-xs shadow-floating"
+    class="pointer-events-auto fixed inset-x-none inset-be-system-bottom z-notice flex flex-wrap items-center justify-end gap-sm bg-native-tab-bar px-page-end py-xs"
   >
     <p id={hintId} class="sr-only">{m.report_capture_started()}</p>
     <Button variant="plain" onclick={() => void capture.cancel()}>
