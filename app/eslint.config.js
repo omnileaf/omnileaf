@@ -21,6 +21,13 @@ export const GOTO_OPTIONS_THROUGH_NAVIGATE_TO = {
     "Pass goto's options through navigateTo, so a navigation held back by an overlay keeps them.",
 };
 
+export const NAVIGATIONS_REPLACE_WITH_REPLACE = {
+  selector:
+    "CallExpression[callee.name=/^(goto|navigateTo|navigateAcrossOverlays)$/] > ObjectExpression > Property[key.name='replaceState']",
+  message:
+    "Use replace: the app's history model reads only replace, so a replaceState navigation leaves it a step out from the browser.",
+};
+
 const TRACKED_TEXT_SIZES = [
   "native-row-subtitle",
   "reader-thumbnail",
@@ -103,6 +110,7 @@ export default defineConfig(
         "error",
         REPORT_ERROR_ONLY_CALLED,
         GOTO_OPTIONS_THROUGH_NAVIGATE_TO,
+        NAVIGATIONS_REPLACE_WITH_REPLACE,
       ],
     },
   },

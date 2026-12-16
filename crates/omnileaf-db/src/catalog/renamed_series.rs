@@ -19,10 +19,11 @@ use crate::{
 };
 
 const ROOT_FOLDERS: &str = "SELECT series.id, folder.location FROM series_folder AS folder
-    JOIN series ON series.local_id = folder.series_local_id WHERE folder.root_id = ?1";
+    JOIN series ON series.local_id = folder.series_local_id
+    WHERE folder.root_id = ?1 AND folder.replacement_pending = 0";
 const SOLE_FOLDER: &str = "SELECT folder.location FROM series_folder AS folder
     JOIN series ON series.local_id = folder.series_local_id
-    WHERE series.id = ?1 AND folder.root_id = ?2
+    WHERE series.id = ?1 AND folder.root_id = ?2 AND folder.replacement_pending = 0
         AND series.title_source IN ('folder_name', 'file_name')
         AND NOT EXISTS (
             SELECT 1 FROM series_folder AS other

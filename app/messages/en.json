@@ -699,6 +699,8 @@
     }
   ],
   "library_folder_no_books": "Found no books in {name}.",
+  "library_import_removed_files_stay": "The files stay where they are.",
+  "library_folder_waiting_to_count": "Waiting to count",
   "library_folder_counting": "Counting…",
   "library_folder_counting_so_far": [
     {
@@ -1015,6 +1017,27 @@
   "report_log_empty": "Nothing logged yet",
   "report_log_show": "Show",
   "report_log_hide": "Hide",
+  "report_screenshot": "Screenshot",
+  "report_screenshot_add": "Add a screenshot",
+  "report_screenshot_local": "Included in the saved file only",
+  "report_screenshot_taken": "Taken in Screenshot mode",
+  "report_screenshot_retake": "Take another",
+  "report_screenshot_taking": "Taking a screenshot",
+  "report_screenshot_include": "Include the screenshot",
+  "report_screenshot_check": "Check screenshot",
+  "report_screenshot_preview": "Preview screenshot",
+  "report_screenshot_use": "Use screenshot",
+  "report_screenshot_cancel": "Cancel",
+  "report_screenshot_done": "Done",
+  "report_screenshot_failed": "Couldn’t take a screenshot. Try again.",
+  "report_screenshot_go": "Go to the screen that shows the problem, then tap Capture.",
+  "report_capture": "Capture",
+  "report_capture_controls": "Screenshot for the report",
+  "report_capture_editing": "This screen can’t be captured while you’re editing.",
+  "report_capture_overlay": "Close what’s open, then tap Capture.",
+  "report_capture_changing": "The screen was still changing. Try again.",
+  "report_capture_unavailable": "A screenshot isn’t available right now. You can still save the report.",
+  "report_capture_started": "Go to the screen that shows the problem, then tap Capture. Cancel goes back to the report.",
   "report_failed": "Couldn’t put the report together.",
   "report_try_again": "Try again",
   "report_reply_email": "Email for a reply (optional)",
@@ -1748,6 +1771,34 @@
   "search_scope_manga": "Manga",
   "search_scope_books": "Books",
   "search_matched_title": "Title",
+  "search_matched_in": "{field}: {words}",
+  "search_matched_tag": "Tag",
+  "search_matched_writer": "Writer",
+  "search_matched_penciller": "Penciller",
+  "search_matched_inker": "Inker",
+  "search_matched_colourist": "Colourist",
+  "search_matched_letterer": "Letterer",
+  "search_matched_cover_artist": "Cover artist",
+  "search_matched_editor": "Editor",
+  "search_matched_translator": "Translator",
+  "search_matched_creator": "Creator",
+  "search_matched_fields": "{first} · {second}",
+  "search_count_and_place": "{count} · {place}",
+  "search_reading_place": [
+    {
+      "declarations": [
+        "input book",
+        "input page",
+        "local formattedPage = page: number"
+      ],
+      "match": {
+        "*": "{book}, page {formattedPage}"
+      }
+    }
+  ],
+  "search_chapter_in_book": "{series} · {book}",
+  "search_result_name": "{title}, {matched}, {count}",
+  "search_result_name_unmatched": "{title}, {count}",
   "search_results": "Series found",
   "search_found": [
     {
@@ -2643,11 +2694,6 @@
   "edit_details_save_failed": "Couldn’t save the details. Try again.",
   "edit_details_open_failed": "Couldn’t open the details. Try again.",
   "series_show_the_folder": "Show the folder",
-  "series_reading_state": "Reading state: {state}",
-  "series_reading_state_trackers": "Coming with Trackers",
-  "series_state_unread": "Unread",
-  "series_state_reading": "Reading",
-  "series_state_read": "Read",
   "series_tags_for": "Tags for {title}",
   "series_mark_series_read": "Mark {title} read",
   "series_mark_series_unread": "Mark {title} unread",

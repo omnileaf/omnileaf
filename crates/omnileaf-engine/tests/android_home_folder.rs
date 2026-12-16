@@ -274,3 +274,31 @@ async fn chooses_a_tree_already_linked_by_making_it_the_home_folder() {
         SAMPLE_BOOKS
     );
 }
+
+#[tokio::test]
+async fn queues_a_selected_tree_before_reading_it_and_rejects_the_same_tree() {
+    let app_storage = ScratchFolder::new("queue-picked-tree-storage");
+    let trees = TreeOfFolder::new("queue-picked-tree");
+    let library = open_reading(app_storage.path(), &trees).await;
+    let selected = tree(COMICS_TREE);
+
+    let scan = library
+        .queue_android_import(selected.clone())
+        .await
+        .unwrap();
+
+    assert_eq!(library.folder_scans().current()[0].scan, scan.id());
+    assert!(
+        library
+            .queue_android_import(selected.clone())
+            .await
+            .is_err()
+    );
+    assert!(folder_of(&library, FolderKind::Linked).await.is_none());
+
+    drop(scan);
+    let retry = library.queue_android_import(selected).await.unwrap();
+    library.run_android_import(retry).await.unwrap();
+
+    assert!(folder_of(&library, FolderKind::Linked).await.is_some());
+}

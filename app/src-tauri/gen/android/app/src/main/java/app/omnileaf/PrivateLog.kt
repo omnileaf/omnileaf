@@ -15,6 +15,7 @@ internal enum class LogEvent(
     SCREEN_LOCK_PROMPT_FAILED("screen_lock_prompt_failed"),
     UPDATE_CHECK_FAILED("update_check_failed"),
     UPDATE_CHECK_NOT_SCHEDULED("update_check_not_scheduled"),
+    WALLPAPER_COLOURS_UNAVAILABLE("wallpaper_colours_unavailable"),
 }
 
 internal enum class LogReason(
@@ -30,6 +31,7 @@ internal enum class LogReason(
     VENDOR("vendor"),
     NO_BIOMETRICS("no_biometrics"),
     HARDWARE_NOT_PRESENT("hardware_not_present"),
+    RESOURCE_NOT_FOUND("resource_not_found"),
     NO_DEVICE_CREDENTIAL("no_device_credential"),
     SECURITY_UPDATE_REQUIRED("security_update_required"),
     INTERRUPTED("interrupted"),

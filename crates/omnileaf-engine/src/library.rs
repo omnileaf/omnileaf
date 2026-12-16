@@ -1,3 +1,7 @@
+mod android_importing;
+
+pub use android_importing::AndroidImport;
+
 use std::{
     collections::{BTreeMap, btree_map},
     fs, io, mem,
@@ -13,24 +17,25 @@ use omnileaf_db::{
     Config, Database,
     adult_content::set_adult_content,
     catalog::{
-        AndroidTree, AppleBookmark, BookFileId, BookFileToRemove, BookListing, BookToRead, Cover,
-        LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize, PlaceInSeries,
-        RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
-        SeriesOverview as StoredOverview, TreeUri, add_root, book_bookmarks, book_to_read,
-        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
-        categoryless_series_page, choose_root_again, cover_file, emptied_series_place,
+        AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
+        BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
+        PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
+        SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, TreeUri, add_root,
+        book_bookmarks, book_copy_after, book_file_root, book_to_read, bookmarked_roots,
+        category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
-        hidden_series_count, home_root, library_root, library_roots, mark_root_available,
-        mark_root_unavailable, missing_root_of_book, missing_root_of_series, missing_roots,
-        note_root_looks_empty, page_dimensions, person_series, place_in_series, record_page_count,
-        related_series, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_book_count, root_files, root_share, series_books, series_chapter_volumes,
-        series_count, series_file_details, series_numberings, series_overview, series_page,
-        series_people, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, store_page_dimensions, unread_books, up_next,
-        visible_root_book_count, writer_series_count, writer_series_page, writerless_series_count,
-        writerless_series_page, writers,
+        hidden_series_count, home_root, in_one_read, library_root, library_roots,
+        mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
+        missing_roots, note_root_looks_empty, page_dimensions, person_series, place_in_series,
+        record_page_count, related_series, remember_root_share, remove_book_files,
+        remove_books_without_files, remove_root, root_book_count, root_files, root_share,
+        root_was_replaced, series_books, series_chapter_volumes, series_count, series_file_details,
+        series_numberings, series_overview, series_page, series_people, series_sections_read,
+        series_titles, series_volume, series_volumes_read, show_root_while_missing,
+        store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -66,11 +71,12 @@ use crate::{
     SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare,
     UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
+    android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
     file_disposal::{DisposalFailure, FileDisposal, FileFate},
-    file_in_storage::FileInStorage,
+    file_in_storage::{CoverAccess, FileInStorage},
     file_type::HiddenFileTypes,
     folder_scans::{self, FolderScans, ResultKept, ScanEnded, ScanId, ScanStarter},
     history::whole_seconds,
@@ -81,7 +87,8 @@ use crate::{
         Expanded, RemovalRoot, RemovedBooks, expand, preview as removal_preview, removal_of,
     },
     library_search::{
-        ListedTitles, SearchedAt, SpellingSuggestion, StoredSearch, spelling_suggestion,
+        FoundDetail, FoundSeriesPage, ListedTitles, SearchedAt, SpellingSuggestion, StoredSearch,
+        spelling_suggestion,
     },
     library_tabs::arranged,
     macos_share::share_address_in_mount_table,
@@ -152,6 +159,7 @@ pub struct Library {
     screenshot_mode: AtomicBool,
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
+    android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     pub(crate) opened_files: OpenedFiles,
@@ -239,6 +247,10 @@ pub enum LibraryError {
     ReadTypeKept { file_type: FileType },
     #[error("move library folder {id} to a folder the library already reads")]
     FolderAlreadyInLibrary { id: FolderId },
+    #[error("queue an Android folder already being imported")]
+    AndroidImportAlreadyQueued,
+    #[error("the Android folder import was cancelled")]
+    AndroidImportCancelled,
     #[error("remove library folder {id}, the home folder the library always keeps")]
     HomeFolderKept { id: FolderId },
     #[error("search for {chars} characters, more than the {max} a search reads")]
@@ -302,6 +314,7 @@ impl Library {
             screenshot_mode: AtomicBool::new(false),
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
+            android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
             opened_files: OpenedFiles::default(),
@@ -427,8 +440,46 @@ impl Library {
             &mut on_progress,
         )
         .await?;
-        let root = self.link(locator).await?;
+        let (root, replaced) = self.link(locator).await?;
         let target = self.target(root, RootKind::Linked, files).await?;
+        if replaced {
+            let result = rescan(
+                &self.store,
+                target,
+                layout,
+                &RemovedBooks::BringingBackUnder(vec![PathBuf::new()]),
+                SeriesRenames::Detect,
+                self.noting_writes(on_progress),
+            )
+            .await?;
+            self.note_availability(root, None, &result.outcome).await?;
+            self.note_catalog_written();
+            let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
+            {
+                let (series, books) = self
+                    .store
+                    .database()
+                    .read(move |connection| {
+                        Ok((
+                            folder_series_count(connection, root, &SeriesFilter::NONE)?,
+                            root_book_count(connection, root)?,
+                        ))
+                    })
+                    .await?;
+                (changes, series, books)
+            } else {
+                (crate::FileChanges::default(), 0, 0)
+            };
+            return Ok(FolderScan {
+                name: folder_name(&folder),
+                series,
+                books,
+                unreadable_books: changes.unreadable_books,
+                unsupported_books: changes.unsupported_books,
+                unreadable_folders: changes.unreadable_folders,
+                skipped_types: result.skipped_types,
+            });
+        }
         scan(&self.store, target, layout, self.noting_writes(on_progress)).await
     }
 
@@ -940,7 +991,8 @@ impl Library {
         &self,
         search: LibrarySearch,
         after: Option<SeriesCursor>,
-    ) -> Result<SeriesPage, LibraryError> {
+        detail: FoundDetail,
+    ) -> Result<FoundSeriesPage, LibraryError> {
         let adult_seen = self.adult_seen();
         let pace_seen = self.pace_seen();
         let request = PageRequest {
@@ -948,17 +1000,25 @@ impl Library {
             size: PageSize::try_from(SERIES_PER_PAGE)?,
         };
         let now_ms = self.now_ms();
-        let page = self
+        Ok(self
             .store
             .database()
             .read(move |connection| {
                 let adult = adult_seen.view(connection)?;
                 let seconds_per_page = pace_seen.needed_by(connection, &search.filter.smart)?;
                 let search = StoredSearch::parse(&search, now_ms, adult, seconds_per_page)?;
-                Ok((search.page(connection, &request)?, adult))
+                in_one_read(connection, |connection| {
+                    let page = search.page(connection, &request)?;
+                    let findings = match detail {
+                        FoundDetail::Reasons => search.findings(connection, &page.items)?,
+                        FoundDetail::TitlesOnly => {
+                            vec![SeriesFindings::default(); page.items.len()]
+                        }
+                    };
+                    Ok(FoundSeriesPage::new(page, findings, adult.setting()))
+                })
             })
-            .await?;
-        Ok(SeriesPage::new(page.0, page.1.setting()))
+            .await?)
     }
 
     pub async fn search_chapters(
@@ -1732,16 +1792,46 @@ impl Library {
         Ok(())
     }
 
-    pub(crate) async fn cover_file(
-        &self,
-        cover: Cover,
-    ) -> Result<Option<FileInStorage>, LibraryError> {
-        let file = self
+    pub(crate) async fn cover_access(&self, cover: Cover) -> Result<CoverAccess, LibraryError> {
+        let location = self
             .store
             .database()
-            .read(move |connection| cover_file(connection, &cover))
+            .read(move |connection| cover_location(connection, &cover))
             .await?;
-        Ok(file.and_then(|(locator, location)| self.file_in(&locator, &location)))
+        Ok(match location {
+            Some(location) => CoverAccess::Current(
+                location
+                    .verified
+                    .then(|| self.file_in(&location.root, &location.path))
+                    .flatten(),
+            ),
+            None => CoverAccess::Stale,
+        })
+    }
+
+    pub(crate) async fn next_cover_copy(
+        &self,
+        cover: Cover,
+        mut after: Option<BookCopyCursor>,
+    ) -> Result<Option<(BookCopyCursor, FileInStorage)>, LibraryError> {
+        loop {
+            let Some(copy) = self
+                .store
+                .database()
+                .read(move |connection| book_copy_after(connection, cover.book, after))
+                .await?
+            else {
+                return Ok(None);
+            };
+            let cursor = copy.copy_cursor();
+            after = Some(cursor);
+            if copy.file == cover.file && !copy.needs_verification {
+                continue;
+            }
+            if let Some(file) = self.book_file(&copy) {
+                return Ok(Some((cursor, file)));
+            }
+        }
     }
 
     pub(crate) fn book_file(&self, book: &BookToRead) -> Option<FileInStorage> {
@@ -1765,11 +1855,36 @@ impl Library {
         &self,
         book: omnileaf_sync_proto::BookId,
     ) -> Result<Option<BookToRead>, LibraryError> {
-        Ok(self
+        let found = self
             .store
             .database()
             .read(move |connection| book_to_read(connection, book))
-            .await?)
+            .await?;
+        self.verify_book_copy(found).await
+    }
+
+    async fn verify_book_copy(
+        &self,
+        mut found: Option<BookToRead>,
+    ) -> Result<Option<BookToRead>, LibraryError> {
+        while let Some(copy) = found {
+            if !copy.needs_verification {
+                return Ok(Some(copy));
+            }
+            let book = copy.id;
+            if let Some(file) = self.book_file(&copy)
+                && spawn_blocking(move || file.holds(book)).await?
+            {
+                return Ok(Some(copy));
+            }
+            let after = Some(copy.copy_cursor());
+            found = self
+                .store
+                .database()
+                .read(move |connection| book_copy_after(connection, book, after))
+                .await?;
+        }
+        Ok(None)
     }
 
     pub async fn folder_shown(&self, id: FolderId) -> Result<FolderShown, LibraryError> {
@@ -1779,6 +1894,37 @@ impl Library {
             .read(move |connection| library_root(connection, id.0))
             .await?;
         Ok(FolderShown::from(root.locator))
+    }
+
+    /// The folder holding the copy of a series' first book that showing the series opens, or the folder it was emptied from.
+    pub async fn series_folder(&self, id: SeriesId) -> Result<Option<FolderId>, LibraryError> {
+        match self.series_place(id).await? {
+            Some(SeriesPlace::Book(book)) => self.folder_of_file(book.file).await,
+            Some(SeriesPlace::Emptied(_)) => Ok(self
+                .store
+                .database()
+                .read(move |connection| emptied_series_place(connection, id.0))
+                .await?
+                .map(|place| FolderId(place.root))),
+            None => Ok(None),
+        }
+    }
+
+    /// The folder holding the copy of a book that showing its file opens.
+    pub async fn book_folder(&self, id: BookId) -> Result<Option<FolderId>, LibraryError> {
+        match self.stored_book_to_read(id.0).await? {
+            Some(book) => self.folder_of_file(book.file).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn folder_of_file(&self, file: BookFileId) -> Result<Option<FolderId>, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| book_file_root(connection, file))
+            .await?
+            .map(FolderId))
     }
 
     pub async fn series_shown(&self, id: SeriesId) -> Result<Option<SeriesShown>, LibraryError> {
@@ -1797,10 +1943,14 @@ impl Library {
             })
             .await?;
         Ok(match stored {
+            Some(SeriesPlace::Book(book)) => self
+                .verify_book_copy(Some(book))
+                .await?
+                .map(SeriesPlace::Book),
             Some(SeriesPlace::Emptied(emptied)) => Some(SeriesPlace::Emptied(
                 self.nearest_folder_left(emptied).await?,
             )),
-            other => other,
+            None => None,
         })
     }
 
@@ -1886,18 +2036,18 @@ impl Library {
             })
             .await?;
         let to_open = match to_open {
-            Some(to_open) => Some(to_open),
-            None => self
-                .opened_file_to_read(book.0)
-                .await
+            Some(to_open) => self
+                .verify_book_copy(Some(to_open.found))
+                .await?
                 .map(|found| BookToOpen {
                     found,
-                    place: PlaceInSeries {
-                        position: 1,
-                        previous: None,
-                        next: None,
-                    },
+                    place: to_open.place,
                 }),
+            None => None,
+        };
+        let to_open = match to_open {
+            Some(found) => Some(found),
+            None => self.external_book_to_open(book.0).await,
         };
         Ok(to_open.map(|mut to_open| {
             if let Some(unsaved) = unsaved {
@@ -1905,6 +2055,45 @@ impl Library {
             }
             to_open
         }))
+    }
+
+    pub(crate) async fn next_book_to_open(
+        &self,
+        previous: &BookToOpen,
+    ) -> Result<Option<BookToOpen>, LibraryError> {
+        if previous.found.file == BookFileId::UNSTORED {
+            return Ok(None);
+        }
+        let book = previous.found.id;
+        let after = Some(previous.found.copy_cursor());
+        let copy = self
+            .store
+            .database()
+            .read(move |connection| book_copy_after(connection, book, after))
+            .await?;
+        if let Some(found) = self.verify_book_copy(copy).await? {
+            return Ok(Some(BookToOpen {
+                found,
+                place: previous.place.clone(),
+            }));
+        }
+        Ok(self.external_book_to_open(book).await)
+    }
+
+    pub(crate) async fn external_book_to_open(
+        &self,
+        book: omnileaf_sync_proto::BookId,
+    ) -> Option<BookToOpen> {
+        self.opened_file_to_read(book)
+            .await
+            .map(|found| BookToOpen {
+                found,
+                place: PlaceInSeries {
+                    position: 1,
+                    previous: None,
+                    next: None,
+                },
+            })
     }
 
     pub(crate) async fn page_dimensions(
@@ -2133,6 +2322,7 @@ impl Library {
             .database()
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
+        self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
     }
@@ -2500,8 +2690,12 @@ impl Library {
 
     #[tracing::instrument(skip_all)]
     pub async fn rescan_folders(&self) -> Result<Vec<FolderRescan>, LibraryError> {
+        let filings = self.android_imports.filings();
         let mut rescans = Vec::new();
         for id in self.folder_ids().await? {
+            if self.android_imports.is_filing_or_filed_since(id, filings) {
+                continue;
+            }
             rescans.extend(unless_removed(self.rescan_folder(id).await)?);
         }
         Ok(rescans)
@@ -2640,7 +2834,7 @@ impl Library {
         Ok(home.locator)
     }
 
-    async fn link(&self, locator: RootLocator) -> Result<RootId, LibraryError> {
+    async fn link(&self, locator: RootLocator) -> Result<(RootId, bool), LibraryError> {
         let root = NewRoot {
             kind: RootKind::Linked,
             locator,
@@ -2652,7 +2846,7 @@ impl Library {
             .write(move |transaction| {
                 let id = add_root(transaction, &root)?;
                 mark_root_available(transaction, id)?;
-                Ok(id)
+                Ok((id, root_was_replaced(transaction, id)?))
             })
             .await?)
     }

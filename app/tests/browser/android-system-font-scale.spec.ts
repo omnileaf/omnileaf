@@ -262,11 +262,13 @@ test.describe(
             inkHeight:
               digits.actualBoundingBoxAscent + digits.actualBoundingBoxDescent,
             inkWidth: digits.width,
+            tracking: Number.parseFloat(style.letterSpacing),
             height: box.height,
             width: box.width,
           };
         });
 
+        expect(drawn.tracking).toBeCloseTo(0.5 * Math.min(shown, 1.3));
         expect(drawn.height).toBe(BADGE);
         expect(drawn.inkHeight).toBeLessThan(drawn.height);
         expect(drawn.inkWidth).toBeLessThan(drawn.width);

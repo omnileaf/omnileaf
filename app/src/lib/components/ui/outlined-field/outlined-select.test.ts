@@ -124,3 +124,71 @@ test.each([
     expect({ ring: open.ring, label: open.label }).toEqual(closed);
   },
 );
+
+function arrowTurn(): string {
+  const arrow = document.querySelector(
+    "[data-slot='outlined-select'] [data-icon='arrow-drop-down']",
+  );
+  if (arrow === null) {
+    throw new Error("the select has no arrow");
+  }
+  return getComputedStyle(arrow).rotate;
+}
+
+async function renderSelect(
+  platform: "android" | "ios" | "linux",
+  width: number,
+) {
+  followCorePlatform(platform);
+  await page.viewport(width, 800);
+  await render(OutlinedSelectHarness);
+  return page.getByRole("combobox");
+}
+
+test.each([
+  ["an Android phone", "android", 400],
+  ["an Android tablet", "android", 800],
+] as const)(
+  "turns the arrow up while %s's menu is open from a tap, and back down once it closes",
+  async (_, platform, width) => {
+    const select = await renderSelect(platform, width);
+    const closed = arrowTurn();
+
+    await select.click();
+    await expect.element(page.getByRole("listbox")).toBeVisible();
+    await expect.poll(arrowTurn).toBe("180deg");
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    await expect.poll(arrowTurn).toBe(closed);
+    expect(closed).toBe("none");
+  },
+);
+
+test("turns an Android phone's arrow up while a menu opened from the keyboard is open", async () => {
+  await renderSelect("android", 400);
+
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  await expect.poll(arrowTurn).toBe("180deg");
+
+  await page.getByRole("option", { name: "Long strip" }).click();
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  await expect.poll(arrowTurn).toBe("none");
+});
+
+test.each([
+  ["an iPhone", "ios", 400],
+  ["Linux", "linux", 1024],
+] as const)(
+  "keeps the arrow pointing down while the menu is open on %s",
+  async (_, platform, width) => {
+    const select = await renderSelect(platform, width);
+
+    await select.click();
+    await expect.element(page.getByRole("listbox")).toBeVisible();
+
+    expect(arrowTurn()).toBe("none");
+  },
+);

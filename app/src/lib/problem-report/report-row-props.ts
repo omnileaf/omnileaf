@@ -9,6 +9,7 @@ export interface IncludedSummaryProps {
   readonly label: string;
   readonly hint: string;
   readonly action?: Snippet | undefined;
+  readonly leading?: Snippet | undefined;
 }
 
 export interface WayRowProps {

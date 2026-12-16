@@ -15,6 +15,7 @@
 
   import type { ChapterCount } from "./chapter-count";
   import { matchedWords } from "./matched-words";
+  import { chapterBookLine } from "./chapter-book-line";
   import { ANDROID_SEARCH_LOOK, searchLook } from "./search-look";
 
   const PREVIEW = 5;
@@ -91,8 +92,8 @@
         </span>
       {/each}
     </span>
-    <span class={[look.line, away?.line]}>
-      {hit.seriesTitle}
+    <span data-chapter-book class={[look.line, away?.line]}>
+      {chapterBookLine(hit.seriesTitle, hit.volume)}
       {#if away !== undefined}
         <NotConnectedTag class={away.tag} />
       {/if}

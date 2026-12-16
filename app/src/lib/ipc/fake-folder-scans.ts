@@ -16,6 +16,7 @@ export type FakeScanEnded = Answered<"linkLibraryFolder">;
 type Task = FakeScanState["task"];
 type Adding = Extract<Task, { kind: "adding" }>;
 type Rescanning = Extract<Task, { kind: "rescanning" }>;
+type Importing = Extract<Task, { kind: "importing" }>;
 type Ended<Step> = Exclude<Step, { kind: "running" }>;
 export type FakeAdded = Extract<Adding["step"], { kind: "finished" }>["result"];
 export type FakeRescanned = Extract<
@@ -67,11 +68,52 @@ export class FakeFolderScans {
 
   readonly forget = (scans: readonly number[]): undefined => {
     this.#entries = this.#entries.filter(
-      ({ state }) =>
-        state.task.step.kind === "running" || !scans.includes(state.scan),
+      ({ state }) => isUnderway(state.task) || !scans.includes(state.scan),
     );
     return undefined;
   };
+
+  async startImport(
+    beingAdded: Importing["beingAdded"],
+    step: Importing["step"],
+  ): Promise<number> {
+    return this.#start(
+      { kind: "importing", beingAdded, folder: null, step },
+      "untilForgotten",
+    );
+  }
+
+  readonly cancelImport = async (scan: number): Promise<null> => {
+    const wasCounting = this.#entries.some(
+      ({ state }) =>
+        state.scan === scan &&
+        state.task.kind === "importing" &&
+        state.task.step.kind === "running",
+    );
+    await this.#change(scan, (task) =>
+      task.kind === "importing"
+        ? { ...task, step: { kind: "cancelled" } }
+        : task,
+    );
+    if (wasCounting) {
+      await this.#startNextImport();
+    }
+    return null;
+  };
+
+  /** The engine counts one import at a time, so the first one waiting starts once the one counting ends. */
+  async #startNextImport(): Promise<void> {
+    const next = this.#entries.find(
+      ({ state }) =>
+        state.task.kind === "importing" && state.task.step.kind === "queued",
+    );
+    if (next !== undefined) {
+      await this.#change(next.state.scan, (task) => ({
+        ...task,
+        step: NOTHING_FOUND_YET,
+      }));
+    }
+  }
 
   clear(): void {
     this.#entries = [];
@@ -126,8 +168,7 @@ export class FakeFolderScans {
 
   async #start(task: Task, kept: ResultKept): Promise<number> {
     this.#entries = this.#entries.filter(
-      ({ state }) =>
-        state.task.step.kind === "running" || !isSameWork(state.task, task),
+      ({ state }) => isUnderway(state.task) || !isSameWork(state.task, task),
     );
     this.#lastScan += 1;
     const entry: Entry = {
@@ -141,8 +182,7 @@ export class FakeFolderScans {
 
   async #change(scan: number, change: (task: Task) => Task): Promise<void> {
     const entry = this.#entries.find(
-      (kept) =>
-        kept.state.scan === scan && kept.state.task.step.kind === "running",
+      (kept) => kept.state.scan === scan && isUnderway(kept.state.task),
     );
     if (entry === undefined) {
       return;
@@ -154,11 +194,15 @@ export class FakeFolderScans {
       task: change(entry.state.task),
     };
     const told = entry.state;
-    if (told.task.step.kind !== "running" && entry.kept === "never") {
+    if (!isUnderway(told.task) && entry.kept === "never") {
       this.#entries = this.#entries.filter((kept) => kept !== entry);
     }
     await this.tell(told);
   }
+}
+
+function isUnderway({ step }: Task): boolean {
+  return step.kind === "running" || step.kind === "queued";
 }
 
 function addingWith(task: Adding, progress: ScanProgress): Adding {
@@ -171,6 +215,9 @@ function addingWith(task: Adding, progress: ScanProgress): Adding {
 }
 
 function isSameWork(kept: Task, started: Task): boolean {
+  if (kept.kind === "importing" || started.kind === "importing") {
+    return false;
+  }
   return kept.kind === "rescanning" && started.kind === "rescanning"
     ? kept.folder === started.folder
     : kept.kind === started.kind;

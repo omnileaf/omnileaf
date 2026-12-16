@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { afterNavigate, beforeNavigate } from "$app/navigation";
@@ -67,7 +67,8 @@
   let shownSection: Section | undefined = $state();
   const shown = $derived(shownSection ?? current);
   const waitsForThePagesFirstPaint = platform === "android";
-  let previous: Section | undefined;
+  let aimedAt: Section | undefined;
+  let showing: number | undefined;
   let settling: number | undefined;
   const press = new TabPress(
     {
@@ -84,15 +85,16 @@
     },
   );
 
-  $effect(() => {
-    const next = current;
-    const leaving = previous;
-    previous = next;
-    if (leaving === undefined) {
-      shownSection = next;
+  /** Moves the chosen tab to the page's section, skipping the screens the app only passes through on its way. */
+  function aimAt(next: Section): void {
+    if (historyMoves.isPassingThrough || aimedAt === next) {
       return;
     }
-    if (leaving === next || historyMoves.isPassingThrough) {
+    const isFirst = aimedAt === undefined;
+    aimedAt = next;
+    stopShowing();
+    if (isFirst) {
+      shownSection = next;
       return;
     }
     if (!waitsForThePagesFirstPaint) {
@@ -100,15 +102,27 @@
       arriving = next;
       return;
     }
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
+    showing = requestAnimationFrame(() => {
+      showing = requestAnimationFrame(() => {
+        showing = undefined;
         shownSection = next;
         arriving = next;
       });
     });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
+  }
+
+  function stopShowing(): void {
+    if (showing !== undefined) {
+      cancelAnimationFrame(showing);
+      showing = undefined;
+    }
+  }
+
+  $effect(() => {
+    const next = current;
+    untrack(() => {
+      aimAt(next);
+    });
   });
 
   $effect(() => {
@@ -123,6 +137,7 @@
 
   $effect(() => () => {
     press.stop();
+    stopShowing();
     if (settling !== undefined) {
       cancelAnimationFrame(settling);
     }
@@ -136,6 +151,7 @@
 
   afterNavigate(() => {
     if (!historyMoves.isPassingThrough) {
+      aimAt(current);
       press.settled(current);
     }
   });

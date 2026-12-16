@@ -12,7 +12,7 @@
   const ICON_SIZE = 18;
 
   const LOOKS = {
-    disc: "bg-accent text-on-accent shadow-card-rest hover:bg-accent-hover",
+    disc: "bg-accent text-on-accent shadow-card-rest hover:bg-accent-hover android:max-medium:transition-shape android:max-medium:[&:is(:active,[data-pointer-down])]:rounded-android-sm android:max-medium:[&:is(:active,[data-pointer-down])]:tint-native-button-primary-pressed",
     icon: "text-muted hover:bg-hover active:bg-native-row-pressed",
   } satisfies Record<ContinueLook, string>;
 

@@ -21,10 +21,6 @@
   } from "#lib/library/label-failures.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
-  import {
-    FolderRemovals,
-    shareFolderRemovals,
-  } from "#lib/library/folder-removals.ts";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     setTapOpenTabSetting,
@@ -56,6 +52,7 @@
   import { focusedTabHref, focusTab } from "#lib/navigation/tab-focus.ts";
   import TopTabBar from "#lib/navigation/TopTabBar.svelte";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
@@ -109,6 +106,7 @@
   setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
+  const reportCapture = reportCaptureForDocument();
   const backGoesUp = setBackGoesUp(
     makeBackGoUp(undefined, getHistoryEntries()),
   );
@@ -137,7 +135,6 @@
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
-  shareFolderRemovals(new FolderRemovals());
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
   const needsAttention = setNeedsAttention(
@@ -155,6 +152,8 @@
     () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);
+
+  reportCapture.useHistoryModel(backGoesUp);
 
   function goBack(): void {
     shownBackLink(document)?.click();

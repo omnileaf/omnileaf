@@ -22,6 +22,14 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { shownRole } from "#lib/series/creator-role.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -1548,7 +1556,7 @@ test("leaves adult series out of the list, its count and search once they're hid
   });
 
   const page = await backend.librarySeries(null, NEWEST_FIRST);
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "Sample Series 1",
     filter: NEWEST_FIRST.filter,
   });
@@ -1615,7 +1623,7 @@ test.each(HIDING_WAYS)(
       history: (await backend.readingHistory(null, everything)).entries,
       historySeries: await backend.historySeries(),
       found: (
-        await backend.librarySearch(null, {
+        await listedBy(backend, {
           text: "Sample Series 1",
           filter: NEWEST_FIRST.filter,
         })
@@ -3590,6 +3598,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 1,
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/19-4",
         isAdult: false,
@@ -3602,6 +3611,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 148,
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/11-1",
         isAdult: false,
@@ -3940,7 +3950,7 @@ async function searchedSeries(
   formats: LibraryFilter["formats"],
 ) {
   const search = { text, filter: { ...EVERY_SERIES, formats } };
-  const page = await backend.librarySearch(null, search);
+  const page = await listedBy(backend, search);
   return {
     titles: page.series.map((series) => series.title).toSorted(),
     count: await backend.librarySearchCount(search),
@@ -4018,4 +4028,63 @@ test("counts the volumes of each sample series as its series page does, and its 
   expect(series.every((one) => one.chapterCount <= one.bookCount)).toBe(true);
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
+});
+
+test("draws one folder counting and one waiting its turn, keeping the waiting one until Remove cancels it", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step.kind }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const waiting = before.find(({ step }) => step === "queued");
+  await backend.forgetFolderScans(before.map(({ scan }) => scan));
+  await backend.cancelLibraryFolderImport(
+    waiting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(before.map(({ name, step }) => [name, step])).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "queued"],
+  ]);
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "cancelled"],
+  ]);
+});
+
+test("starts the folder waiting its turn once Remove cancels the one counting, as the engine does", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const counting = before.find(({ step }) => step.kind === "running");
+
+  await backend.cancelLibraryFolderImport(
+    counting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", { kind: "cancelled" }],
+    [
+      "Sample Monthly",
+      { kind: "running", count: { stage: "finding", found: 0 } },
+    ],
+  ]);
 });

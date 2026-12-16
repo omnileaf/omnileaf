@@ -37,11 +37,34 @@ test("sets Android's loading page as the cover beside four lines, the actions, t
 
   const [cover, firstLine] = blocks;
   expect(blocks.map(({ height }) => Math.round(height))).toEqual([
-    168, 24, 16, 16, 12, 40, 64, 148, 18, 14, 18, 14,
+    168, 24, 16, 16, 12, 40, 40, 64, 148, 18, 14, 18, 14,
   ]);
   expect(cover?.width).toBe(112);
   expect(firstLine?.left).toBeGreaterThanOrEqual(cover?.right ?? Infinity);
   expect(firstLine?.top).toBeLessThan(cover?.bottom ?? 0);
+});
+
+test("stands in for Android's Tags and Mark read as two 40px circles at the page's start, 8px apart", async () => {
+  const blocks = await blocksOn("android");
+  const [cover, , , , , tags, mark] = blocks;
+  const circles = [
+    ...document.querySelectorAll<HTMLElement>('[data-slot="skeleton"]'),
+  ].slice(5, 7);
+
+  expect({
+    tags: [tags?.width, tags?.height, tags?.left],
+    mark: [mark?.width, mark?.height, mark?.top],
+    gap: (mark?.left ?? 0) - (tags?.right ?? 0),
+    round: circles.map(
+      (circle) =>
+        Number.parseFloat(getComputedStyle(circle).borderTopLeftRadius) >= 20,
+    ),
+  }).toEqual({
+    tags: [40, 40, cover?.left],
+    mark: [40, 40, tags?.top],
+    gap: 8,
+    round: [true, true],
+  });
 });
 
 test("keeps the centred cover on an iPhone's loading page", async () => {

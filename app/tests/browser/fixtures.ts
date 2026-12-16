@@ -29,6 +29,7 @@ import {
 } from "./fake-backend.ts";
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
+import { foundByTitle } from "./found-series.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -123,7 +124,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryFolders: () => ({ folders: [], next: null }),
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
-  librarySearch: () => ({ series: [], next: null }),
+  librarySearch: () => ({ series: foundByTitle([]), next: null }),
   librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
   folderSeries: () => ({ series: [], next: null }),
   folderSeriesCount: () => 0,
@@ -266,6 +267,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryView: () => DEFAULT_LIBRARY_VIEW,
   setLibraryView: () => null,
   removeLibraryFolder: () => null,
+  cancelLibraryFolderImport: () => null,
   previewRemoval: () => ({ books: 0, files: 0, folders: 0 }),
   removeFromLibrary: () => ({ removedSeries: 0, removedBooks: 0, files: [] }),
   libraryFolderBookCount: () => 0,
@@ -286,6 +288,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   setBookOpen: () => undefined,
   setLearnsReadingSpeed: () => undefined,
   matchSystemBars: () => null,
+  matchAndroidAppearance: () => null,
   rememberedTheme: () => null,
   followBackHistory: () => null,
   watchBackSwipes: () => null,
@@ -331,6 +334,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     system: FAKE_SYSTEM,
     log: [],
   }),
+  shownProblemReport: () => null,
   copyProblemReport: () => null,
   sendProblemReport: () => ({
     code: FAKE_REPORT_CODE,
@@ -340,6 +344,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     reports.map(({ code }) => ({ code, review: { kind: "received" } })),
   copyProblemReportCode: () => null,
   openProblemReportIssue: () => null,
+  captureProblemReportScreenshot: () => {
+    throw new CommandFailure({
+      code: "internal",
+      message: "no screenshot fixture was installed",
+    });
+  },
+  discardProblemReportScreenshot: () => null,
+  saveProblemReportWithScreenshot: () => {
+    throw new CommandFailure({
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    });
+  },
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",

@@ -25,6 +25,8 @@ export interface SampleBook {
   readonly art?: SampleArt;
   /** A book whose file sits in the missing folder while the rest of its series does not. */
   readonly inMissingFolder?: boolean;
+  /** The volume folder a chapter is filed in, where its title does not name the volume. */
+  readonly volume?: number;
 }
 
 export interface SampleCreator {

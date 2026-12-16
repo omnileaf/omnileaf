@@ -19,8 +19,10 @@
   import { folderNameShown, problemsIn } from "./scan-wording";
 
   interface Props {
-    readonly adding: FolderAdding;
+    readonly adding?: FolderAdding;
     readonly usesStandIns: boolean;
+    readonly outcome?: FolderOutcome;
+    readonly dismissOutcome?: () => void;
     readonly onDismissed: () => void;
     readonly class?: ClassValue;
   }
@@ -33,10 +35,17 @@
     readonly body?: string;
   }
 
-  let { adding, usesStandIns, onDismissed, class: className }: Props = $props();
+  let {
+    adding,
+    usesStandIns,
+    outcome,
+    dismissOutcome = () => adding?.dismiss(),
+    onDismissed,
+    class: className,
+  }: Props = $props();
 
   onDestroy(() => {
-    adding.withdrawFailure();
+    adding?.withdrawFailure();
   });
 
   function emptyFolderNotice(
@@ -67,10 +76,12 @@
     };
   }
 
-  const notice = $derived(emptyFolderNotice(adding.outcome));
+  const notice = $derived(
+    emptyFolderNotice(outcome ?? adding?.outcome ?? { kind: "idle" }),
+  );
 
   function dismiss(): void {
-    adding.dismiss();
+    dismissOutcome();
     onDismissed();
   }
 </script>

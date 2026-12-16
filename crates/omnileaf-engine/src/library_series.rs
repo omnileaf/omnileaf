@@ -43,7 +43,7 @@ pub struct SeriesId(pub(crate) omnileaf_sync_proto::SeriesId);
 pub struct SeriesCursor(pub(crate) Cursor);
 
 impl LibrarySeries {
-    fn new(series: SeriesSummary, adult: AdultContent) -> Self {
+    pub(crate) fn new(series: SeriesSummary, adult: AdultContent) -> Self {
         Self {
             id: SeriesId(series.id),
             local_number: series.local_number,

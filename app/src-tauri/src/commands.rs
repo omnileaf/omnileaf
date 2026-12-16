@@ -9,18 +9,18 @@ use omnileaf_engine::{
     ChapterVolume, ClearedBookmarks, Core, CoversPerRow, CreatorSeries, DetailEditId, DetailEdits,
     DetailSubmission, DropMode, DropOutcome, DropSummary, FileFate, FileToRead, FileType,
     FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage,
-    FolderRescan, FolderScan, FolderScanState, FolderShown, FoundLibrary, HistoryCursor,
-    HistoryMark, HistoryOf, HistoryPage, HistorySeries, HomeArrival, InterfaceError, LabelChanges,
-    LastSeen, Library, LibraryCategory, LibraryError, LibraryFilter, LibraryFilterChoices,
-    LibraryListing, LibrarySearch, LibraryTab, LibraryTag, LibraryUndoId, LibraryUndoOutcome,
-    LibraryView, ListedTitles, LocalDay, MissingFolder, OpenedBook, PageCrop, PagePath,
-    ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary,
-    ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
-    ReportCode, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
-    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
-    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
-    StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor,
-    WriterPage,
+    FolderRescan, FolderScan, FolderScanState, FolderShown, FoundDetail, FoundLibrary,
+    FoundSeriesPage, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
+    HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory, LibraryError,
+    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag,
+    LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
+    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
+    ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
+    RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
+    SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
+    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
+    ShownOnDisk, SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
+    WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -60,7 +60,7 @@ use crate::{
     share_sign_in::{self, SignInOutcome},
     storage::StoragePlaces,
     system_app_language::{self, SystemAppLanguage},
-    system_bars::{self, SystemBarsAppearance, Theme, ThemePreference},
+    system_bars::{self, AndroidAppearance, SystemBarsAppearance, Theme, ThemePreference},
     system_bold_text::SystemBoldText,
     system_clock::{self, SystemClock},
     system_contrast::{SystemContrast, SystemContrastSetting},
@@ -83,9 +83,11 @@ macro_rules! app_commands {
             library_problem,
             home_arrival,
             add_library_folder,
+            cancel_library_folder_import,
             link_library_folder,
             add_opened_book_folder,
             match_system_bars,
+            match_android_appearance,
             remembered_theme,
             follow_back_history,
             watch_back_swipes,
@@ -244,12 +246,16 @@ macro_rules! app_commands {
             copy_version_details,
             open_project_link,
             problem_report,
+            shown_problem_report,
             copy_problem_report,
             send_problem_report,
             problem_report_statuses,
             copy_problem_report_code,
             open_problem_report_issue,
+            capture_problem_report_screenshot,
+            discard_problem_report_screenshot,
             save_problem_report,
+            save_problem_report_with_screenshot,
             show_saved_problem_report,
             offer_saved_crash_report,
             offer_interface_error_report,
@@ -355,21 +361,58 @@ fn home_arrival(launch: State<'_, LibraryAtLaunch>) -> Option<HomeArrival> {
     launch.home_arrival
 }
 
+#[derive(serde::Serialize, specta::Type)]
+#[serde(untagged)]
+enum AddedFolder {
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(
+            dead_code,
+            reason = "Android starts the import after the picker returns"
+        )
+    )]
+    ImportStarted { scan: ScanId },
+    #[cfg_attr(
+        target_os = "android",
+        expect(dead_code, reason = "other platforms reply once their scan ends")
+    )]
+    ScanEnded(ScanEnded),
+}
+
 #[tauri::command]
 #[specta::specta]
 async fn add_library_folder(
     window: Window,
     library: State<'_, Library>,
     kept: ResultKept,
-) -> Result<Option<ScanEnded>, IpcError> {
-    let picked = off_the_runtime(move || pick_folder(&window)).await?;
-    let Some(folder) = picked else {
-        return Ok(None);
-    };
-    let added = library.add_folder_followed(folder, kept).await;
-    #[cfg(target_os = "macos")]
-    crate::folder_share::remember_shares(&library).await;
-    Ok(Some(added))
+) -> Result<Option<AddedFolder>, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = (library, kept);
+        let picked = crate::android_folder_import::add(window.app_handle()).await?;
+        Ok(picked.map(|scan| AddedFolder::ImportStarted { scan }))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let picked = off_the_runtime(move || pick_folder(&window)).await?;
+        let Some(folder) = picked else {
+            return Ok(None);
+        };
+        let added = library.add_folder_followed(folder, kept).await;
+        #[cfg(target_os = "macos")]
+        crate::folder_share::remember_shares(&library).await;
+        Ok(Some(AddedFolder::ScanEnded(added)))
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn cancel_library_folder_import(app: AppHandle, scan: ScanId) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    crate::android_folder_import::cancel(&app, scan).await?;
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, scan);
+    Ok(())
 }
 
 #[tauri::command]
@@ -435,8 +478,22 @@ async fn relocate_library_folder(
     library: State<'_, Library>,
     id: FolderId,
 ) -> Result<Option<FolderRescan>, IpcError> {
+    #[cfg(target_os = "android")]
+    let app = window.app_handle().clone();
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick().await?;
     let lost = library.folder_tree(id).await?;
+    #[cfg(not(target_os = "android"))]
     let picked = off_the_runtime(move || pick_folder_near(&window, lost.as_ref())).await?;
+    #[cfg(target_os = "android")]
+    let picked = crate::android_folder_import::picked(
+        &app,
+        move || pick_folder_near(&window, lost.as_ref()),
+        crate::android_folder_import::tree_of_locator,
+    )
+    .await?;
     let Some(folder) = picked else {
         return Ok(None);
     };
@@ -543,12 +600,20 @@ async fn match_system_bars(
     preference: ThemePreference,
     status_theme: Option<Theme>,
 ) -> Result<(), IpcError> {
-    let appearance = SystemBarsAppearance {
-        theme,
-        preference,
-        status_theme,
-    };
-    system_bars::match_theme(&app, appearance).await
+    system_bars::match_theme(
+        &app,
+        SystemBarsAppearance::legacy(theme, preference, status_theme),
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn match_android_appearance(
+    app: AppHandle,
+    appearance: AndroidAppearance,
+) -> Result<(), IpcError> {
+    system_bars::match_theme(&app, appearance.into()).await
 }
 
 #[tauri::command]
@@ -1104,8 +1169,9 @@ async fn library_search(
     library: State<'_, Library>,
     after: Option<SeriesCursor>,
     search: LibrarySearch,
-) -> Result<SeriesPage, IpcError> {
-    Ok(library.search(search, after).await?)
+    detail: FoundDetail,
+) -> Result<FoundSeriesPage, IpcError> {
+    Ok(library.search(search, after, detail).await?)
 }
 
 #[tauri::command]
@@ -1607,8 +1673,23 @@ async fn set_library_tabs(
 
 #[tauri::command]
 #[specta::specta]
-async fn remove_library_folder(library: State<'_, Library>, id: FolderId) -> Result<(), IpcError> {
-    Ok(library.remove_folder(id).await?)
+async fn remove_library_folder(
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(unused_variables, reason = "only Android hands back a folder's access")
+    )]
+    app: AppHandle,
+    library: State<'_, Library>,
+    id: FolderId,
+) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    let tree = library.folder_tree(id).await?;
+    library.remove_folder(id).await?;
+    #[cfg(target_os = "android")]
+    if let Some(tree) = tree {
+        crate::android_folder_import::release_if_unused(&app, tree);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1683,11 +1764,23 @@ async fn choose_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
 ) -> Result<Option<ChosenHomeFolder>, IpcError> {
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick().await?;
     let setting = home_folder::setting(&app);
     if setting.is_none() && !cfg!(target_os = "android") {
         return Ok(None);
     }
+    #[cfg(not(target_os = "android"))]
     let picked = off_the_runtime(move || pick_folder(&window)).await?;
+    #[cfg(target_os = "android")]
+    let picked = crate::android_folder_import::picked(
+        &app,
+        move || pick_folder(&window),
+        crate::android_folder_import::tree_of_locator,
+    )
+    .await?;
     match (picked, setting) {
         (Some(RootLocator::Path(folder)), Some(setting)) => {
             let choice = setting.choose(&folder).await?;
@@ -1719,6 +1812,10 @@ async fn move_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
 ) -> Result<HomeMoved, IpcError> {
+    #[cfg(target_os = "android")]
+    let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
+    #[cfg(target_os = "android")]
+    let _picking = imports.pick().await?;
     if app.state::<ChosenHome>().tree().is_some() {
         return home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await;
     }
@@ -1843,6 +1940,16 @@ async fn problem_report(app: AppHandle) -> Result<ProblemReportPreview, IpcError
 
 #[tauri::command]
 #[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn shown_problem_report(shown: State<'_, ShownProblemReport>) -> Option<ProblemReportPreview> {
+    shown.shown_preview()
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn copy_problem_report(app: AppHandle) -> Result<(), IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
     off_the_runtime(move || {
@@ -1884,12 +1991,70 @@ async fn copy_problem_report_code(app: AppHandle, code: ReportCode) -> Result<()
 
 #[tauri::command]
 #[specta::specta]
+async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result<String, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        if !app
+            .try_state::<Library>()
+            .is_some_and(|library| library.screenshot_mode())
+        {
+            return Err(problem_reporting::screenshot_unavailable());
+        }
+        let report = problem_reporting::shown_or_gathered(&app).await?;
+        crate::report_downloads::capture(&app, &id, &report.code().to_string())
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Err(problem_reporting::screenshot_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn discard_problem_report_screenshot(app: AppHandle, id: String) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::report_downloads::discard(&app, &id)
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn save_problem_report(
     app: AppHandle,
-    today: LocalDay,
+    at: ReportTime,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, at, None).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn save_problem_report_with_screenshot(
+    app: AppHandle,
+    at: ReportTime,
+    screenshot_id: String,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, at, Some(screenshot_id)).await
+}
+
+async fn save_report_to_file(
+    app: AppHandle,
+    at: ReportTime,
+    screenshot_id: Option<String>,
 ) -> Result<SavedProblemReport, IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
-    off_the_runtime(move || problem_reporting::save(&app, &report, today)).await
+    off_the_runtime(move || problem_reporting::save(&app, &report, at, screenshot_id.as_deref()))
+        .await
 }
 
 #[tauri::command]
@@ -2011,7 +2176,7 @@ async fn show_series_in_folder(
     app: AppHandle,
     library: State<'_, Library>,
     series: SeriesId,
-) -> Result<(), IpcError> {
+) -> Result<Option<FolderId>, IpcError> {
     let Some(shown) = library.series_shown(series).await? else {
         return Err(LibraryError::SeriesNotFound { id: series }.into());
     };
@@ -2019,7 +2184,8 @@ async fn show_series_in_folder(
         SeriesShown::Tree(in_tree) => show_tree_folder(&app, &in_tree).await,
         SeriesShown::Disk(ShownOnDisk::File(file)) => show_in_file_manager(&app, &file),
         SeriesShown::Disk(ShownOnDisk::Folder(folder)) => open_in_file_manager(&app, &folder),
-    }
+    }?;
+    Ok(library.series_folder(series).await?)
 }
 
 #[tauri::command]
@@ -2028,14 +2194,16 @@ async fn show_book_in_folder(
     app: AppHandle,
     library: State<'_, Library>,
     book: BookId,
-) -> Result<(), IpcError> {
+) -> Result<Option<FolderId>, IpcError> {
     if let Some(shown) = library.book_in_android_tree(book).await? {
-        return show_tree_folder(&app, &shown).await;
+        show_tree_folder(&app, &shown).await?;
+    } else {
+        let Some(file) = library.book_in_folder(book).await? else {
+            return Err(LibraryError::BookNotFound { id: book }.into());
+        };
+        show_in_file_manager(&app, &file)?;
     }
-    let Some(file) = library.book_in_folder(book).await? else {
-        return Err(LibraryError::BookNotFound { id: book }.into());
-    };
-    show_in_file_manager(&app, &file)
+    Ok(library.book_folder(book).await?)
 }
 
 #[tauri::command]
@@ -2255,7 +2423,7 @@ async fn clear_covers(resources: State<'_, ResourceRouter>) -> Result<(), IpcErr
     Ok(())
 }
 
-async fn off_the_runtime<T: Send + 'static>(
+pub(crate) async fn off_the_runtime<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, IpcError> + Send + 'static,
 ) -> Result<T, IpcError> {
     tauri::async_runtime::spawn_blocking(work)

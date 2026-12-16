@@ -71,12 +71,29 @@ pub(crate) async fn find_books_in(
 pub(crate) async fn walk(
     storage: Arc<dyn Storage>,
     folder: PathBuf,
+    on_progress: impl FnMut(ScanProgress) + Send,
+) -> Result<io::Result<Layout>, LibraryError> {
+    walk_until(storage, folder, || false, on_progress).await
+}
+
+pub(crate) async fn walk_until(
+    storage: Arc<dyn Storage>,
+    folder: PathBuf,
+    should_stop: impl Fn() -> bool + Send + 'static,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<io::Result<Layout>, LibraryError> {
     let (found, mut found_so_far) = watch::channel(0);
     let mut walking = spawn_blocking(move || {
         find_books(&*storage, &folder, |count| {
-            found.send_replace(count);
+            if should_stop() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            found.send_if_modified(|old| {
+                let changed = *old != count;
+                *old = count;
+                changed
+            });
+            Ok(())
         })
     });
     loop {
@@ -96,8 +113,26 @@ pub(crate) async fn scan(
     layout: Layout,
     on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<FolderScan, LibraryError> {
+    scan_until(store, target, layout, || false, on_progress).await
+}
+
+pub(crate) async fn scan_until(
+    store: &Store,
+    target: Target,
+    layout: Layout,
+    should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
+    on_progress: impl FnMut(ScanProgress) + Send,
+) -> Result<FolderScan, LibraryError> {
     let mut tally = Tally::default();
-    let recorded = record_batches(store, &target, &layout, &mut tally, on_progress).await;
+    let recorded = record_batches(
+        store,
+        &target,
+        &layout,
+        &mut tally,
+        should_stop,
+        on_progress,
+    )
+    .await;
     let settled = store.database().settle_volume_counts().await;
     recorded?;
     settled?;
@@ -117,13 +152,23 @@ async fn record_batches(
     target: &Target,
     layout: &Layout,
     tally: &mut Tally,
+    should_stop: impl Fn() -> bool + Clone + Sync + Send + 'static,
     mut on_progress: impl FnMut(ScanProgress) + Send,
 ) -> Result<(), LibraryError> {
     let total = saturating_u32(layout.books.len());
     on_progress(ScanProgress::Reading { scanned: 0, total });
     let reader = BookReader::new(target.clone());
     for batch in layout.books.chunks(BOOKS_PER_BATCH) {
-        let found = tally.count(reader.read(batch.to_vec()).await?);
+        if should_stop() {
+            return Err(LibraryError::AndroidImportCancelled);
+        }
+        let read = reader
+            .read_until(batch.to_vec(), should_stop.clone())
+            .await?;
+        if should_stop() {
+            return Err(LibraryError::AndroidImportCancelled);
+        }
+        let found = tally.count(read);
         bring_back_marked(store, &found).await?;
         let filed_in = store
             .database()

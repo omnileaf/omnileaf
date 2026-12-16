@@ -25,6 +25,14 @@ pub struct BookFileToRemove {
     pub location: PathBuf,
     pub size_bytes: u64,
     pub modified_at_ms: i64,
+    pub access: DisposalAccess,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisposalAccess {
+    Scanned,
+    VerifyFingerprint,
+    ReplacementPending,
 }
 
 fn files_in(count: usize) -> String {
@@ -32,7 +40,8 @@ fn files_in(count: usize) -> String {
     format!(
         "SELECT book_file.book_id, library_root.locator_kind, library_root.location,
             library_root.bookmark, library_root.tree_name, library_root.tree_place,
-            book_file.location, book_file.root_id, book_file.size_bytes, book_file.modified_at_ms
+            book_file.location, book_file.root_id, book_file.size_bytes, book_file.modified_at_ms,
+            book_file.rename_eligible, library_root.was_replaced
         FROM book_file
         JOIN library_root ON library_root.id = book_file.root_id
         WHERE book_file.book_id IN ({placeholders})"
@@ -72,6 +81,13 @@ fn stored_file(row: &Row<'_>) -> rusqlite::Result<BookFileToRemove> {
         location: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
         size_bytes: row.get("size_bytes")?,
         modified_at_ms: row.get("modified_at_ms")?,
+        access: if row.get::<_, bool>("rename_eligible")? {
+            DisposalAccess::Scanned
+        } else if row.get("was_replaced")? {
+            DisposalAccess::ReplacementPending
+        } else {
+            DisposalAccess::VerifyFingerprint
+        },
     })
 }
 

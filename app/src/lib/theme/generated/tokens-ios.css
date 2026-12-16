@@ -50,6 +50,7 @@
   --native-spacing-button-inline: 14px;
   --native-spacing-target: 44px;
   --native-scale-text: 1;
+  --native-scale-drag-lift: 1;
   --native-text-button: calc(0.9375rem * var(--text-scale));
   --native-text-button-small: calc(0.9375rem * var(--text-scale));
   --native-leading-button: calc(1.25 / 0.9375);
@@ -200,13 +201,9 @@
   --native-spacing-series-cover-wide: var(--spacing-series-cover-wide);
   --native-spacing-series-gap: var(--spacing-lg);
   --native-spacing-series-lines-gap: var(--spacing-icon-gap);
-  --native-spacing-series-actions-gap: var(--spacing-sm);
-  --native-spacing-series-select-gap: var(--spacing-sm);
   --native-spacing-series-icon: 16px;
   --native-spacing-phone-action-icon: 17px;
-  --native-spacing-phone-action-chevron: 13px;
   --native-spacing-series-band: var(--spacing-series-band);
-  --native-spacing-series-chevron: 16px;
   --native-spacing-top-bar: 0px;
   --native-spacing-top-bar-lift: 0px;
   --native-spacing-large-title-above: 10px;
@@ -551,6 +548,7 @@
   --native-text-cover-count: var(--text-caption);
   --native-leading-count-badge: var(--text-caption--line-height);
   --native-tracking-count-badge: 0;
+  --native-tracking-cover-count: 0;
   --native-text-bar-subtitle: var(--text-caption);
   --native-leading-bar-subtitle: var(--text-caption--line-height);
   --native-weight-bar-subtitle: var(--font-weight-medium);

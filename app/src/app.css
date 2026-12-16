@@ -3,6 +3,7 @@
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
 @custom-variant android (&:where([data-platform="android"], [data-platform="android"] *));
+@custom-variant android-wallpaper (&:where([data-platform="android"][data-colours="wallpaper"] *));
 @custom-variant macos (&:where([data-platform="macos"], [data-platform="macos"] *));
 @custom-variant windows (&:where([data-platform="windows"], [data-platform="windows"] *));
 @custom-variant linux (&:where([data-platform="linux"], [data-platform="linux"] *));
@@ -159,6 +160,7 @@
 @custom-variant closed (&[data-state="closed"]);
 @custom-variant status-empty (&:has(> [role="status"]:empty));
 @custom-variant status-worded (&:has(> [role="status"] > p));
+@custom-variant after-worded-status (:has(> [role="status"] > p) + &);
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
 @custom-variant motion-safe {
@@ -838,9 +840,13 @@
     env(safe-area-inset-top),
     var(--system-inset-top, 0px)
   );
-  --spacing-safe-bottom: max(
+  --spacing-system-bottom: max(
     env(safe-area-inset-bottom),
     var(--system-inset-bottom, 0px)
+  );
+  /* While a report's screenshot is being chosen, its control takes a strip above the system bar, and everything kept clear of the system bar keeps clear of it too. */
+  --spacing-safe-bottom: calc(
+    var(--spacing-system-bottom) + var(--report-capture-bar, 0px)
   );
   --spacing-safe-start: var(--safe-area-left);
   --spacing-safe-end: var(--safe-area-right);
@@ -888,6 +894,8 @@
   --container-segmented-touch: 30rem;
   --container-crash-report: 26.25rem;
   --container-preview-sides: 18em;
+  /* A row of Report a problem narrower than this, in its title's text size, puts its action under its words. */
+  --container-included-row: 16em;
   --container-cover-title: calc(2.125em + 0.6875rem);
   --container-cover-continue: 4.5rem;
   --container-cover-disc: 6rem;
@@ -1997,6 +2005,19 @@
   );
 }
 
+@utility native-tab-lift-padding {
+  --tab-lift-clearance: calc(
+    50% * (1 - 1 / var(--native-scale-drag-lift)) +
+      max(
+        0px,
+        (var(--native-spacing-target) - var(--native-spacing-button)) / 2
+      ) +
+      1px
+  );
+  padding-inline-start: max(var(--spacing-xs), var(--tab-lift-clearance));
+  padding-inline-end: max(var(--spacing-md), var(--tab-lift-clearance));
+}
+
 @utility native-target {
   position: relative;
 
@@ -2614,6 +2635,11 @@
 }
 
 @layer base {
+  /* A tap scrolls its target into view clear of the report capture's bar, as a person scrolls a row out from under it. */
+  * {
+    scroll-padding-block-end: var(--report-capture-bar, 0px);
+  }
+
   :root {
     --text-scale: 1;
     --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));

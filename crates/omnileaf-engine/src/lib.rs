@@ -1,4 +1,5 @@
 mod adult_content;
+mod android_imports;
 mod app_info;
 mod app_language;
 mod background_lane;
@@ -78,7 +79,9 @@ mod report_code;
 mod rescan;
 mod rescan_conditions;
 mod rescan_plan;
+mod rescan_replacement;
 mod rescan_schedule;
+mod rescan_staging;
 mod resource;
 mod resource_router;
 mod saturating_u32;
@@ -123,8 +126,8 @@ pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_w
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;
 pub use folder_scans::{
-    FolderBeingAdded, FolderScanState, FolderScans, ResultKept, ScanCount, ScanEnded, ScanFailure,
-    ScanId, ScanStep, ScanTask, StartedBy,
+    FolderBeingAdded, FolderScanState, FolderScans, ImportStep, ResultKept, ScanCount, ScanEnded,
+    ScanFailure, ScanId, ScanStep, ScanTask, StartedBy,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};
@@ -138,7 +141,8 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree, ShownOnDisk,
+    AndroidImport, Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree,
+    ShownOnDisk,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
@@ -166,7 +170,10 @@ pub use library_listing::{
 pub use library_removal::{
     FileOutcome, FileRemoval, RemovalFailure, RemovalPreview, RemovalReport, RemovalTarget,
 };
-pub use library_search::{LibrarySearch, ListedTitles, SpellingSuggestion};
+pub use library_search::{
+    FoundDetail, FoundSeries, FoundSeriesPage, LibrarySearch, ListedTitles, ReadingPlace,
+    SeriesMatch, SpellingSuggestion,
+};
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
 pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};
@@ -207,7 +214,7 @@ pub use rescan_conditions::{
 };
 pub use resource::Resource;
 pub use resource_router::{ResourceRouter, ResourceRouterError};
-pub use saved_report::{SavedPlace, SavedProblemReport, folder_shown};
+pub use saved_report::{ReportTime, SavedPlace, SavedProblemReport, SecondOfDay, folder_shown};
 pub use scan::FolderScan;
 pub(crate) use scan::ScanProgress;
 pub use series_details::{

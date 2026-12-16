@@ -23,7 +23,6 @@
   let {
     label,
     keys,
-    openOnClick = false,
     side = "top",
     sideOffset = TRIGGER_GAP_PX,
     align = "center",
@@ -38,7 +37,6 @@
   }: TooltipPrimitive.TriggerProps & {
     label: string | undefined;
     keys?: readonly string[];
-    openOnClick?: boolean;
     side?: "top" | "right" | "bottom" | "left";
     sideOffset?: number;
     align?: "start" | "center" | "end";
@@ -84,9 +82,6 @@
   function click(event: ClickEvent): void {
     longPress.clicked(event);
     if (!event.defaultPrevented) {
-      if (openOnClick && label !== undefined) {
-        open = true;
-      }
       onclick?.(event);
     }
   }
@@ -95,11 +90,7 @@
 </script>
 
 <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
-  <TooltipPrimitive.Root
-    bind:open
-    disabled={label === undefined}
-    disableCloseOnTriggerClick={openOnClick}
-  >
+  <TooltipPrimitive.Root bind:open disabled={label === undefined}>
     <TooltipPrimitive.Trigger
       bind:ref
       {...restProps}
@@ -126,9 +117,7 @@
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         aria-hidden="true"
-        escapeKeydownBehavior={openOnClick
-          ? "defer-otherwise-close"
-          : "defer-otherwise-ignore"}
+        escapeKeydownBehavior="defer-otherwise-ignore"
         data-theme={triggerTheme}
         {side}
         {sideOffset}

@@ -10,8 +10,8 @@
 mod support;
 
 use omnileaf_engine::{
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, ListedTitles,
-    SpellingSuggestion,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    ListedTitles, SpellingSuggestion,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -49,8 +49,14 @@ fn search(text: &str, filter: LibraryFilter) -> LibrarySearch {
 }
 
 async fn found(library: &Library, text: &str, filter: LibraryFilter) -> Vec<String> {
-    let page = library.search(search(text, filter), None).await.unwrap();
-    page.series.into_iter().map(|series| series.title).collect()
+    let page = library
+        .search(search(text, filter), None, FoundDetail::Reasons)
+        .await
+        .unwrap();
+    page.series
+        .into_iter()
+        .map(|found| found.series.title)
+        .collect()
 }
 
 #[tokio::test]
@@ -125,7 +131,11 @@ async fn refuses_text_longer_than_a_search_reads_as_a_search_too_long() {
 
     let refusals = [
         library
-            .search(search(&too_long, every_series()), None)
+            .search(
+                search(&too_long, every_series()),
+                None,
+                FoundDetail::Reasons,
+            )
             .await
             .err(),
         library

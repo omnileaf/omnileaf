@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { EyeOff, FileX, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
 
@@ -160,7 +161,7 @@
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}
     folderScans={CORE_FOLDER_SCANS}
     homeCommands={{
-      choose: commands.chooseHomeFolder,
+      choose: leavingTheApp(commands.chooseHomeFolder),
       use: libraryReturn.forgettingOnFoundLibraryUse(commands.useFoundLibrary),
       move: libraryReturn.forgettingOnHomeFolderMove(commands.moveHomeFolder),
     }}

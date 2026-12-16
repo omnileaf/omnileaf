@@ -12,8 +12,8 @@ use std::{
 use omnileaf_db::{
     Database, Error,
     catalog::{
-        BookFileToRemove, RootId, RootLocator, ScannedBook, books_of_series, files_of_books,
-        removed_among,
+        BookFileToRemove, DisposalAccess, RootId, RootLocator, ScannedBook, books_of_series,
+        files_of_books, removed_among,
     },
     rusqlite::Connection,
     store::Store,
@@ -121,7 +121,8 @@ pub(crate) fn preview(
     targets: &[RemovalTarget],
 ) -> Result<RemovalPreview, Error> {
     let Expanded { books, .. } = expand(connection, targets)?;
-    let files = files_of_books(connection, &books)?;
+    let mut files = files_of_books(connection, &books)?;
+    files.retain(|file| file.access == DisposalAccess::Scanned);
     let held: BTreeSet<StoredBookId> = files.iter().map(|file| file.book).collect();
     let folders: BTreeSet<RootId> = files.iter().map(|file| file.root_id).collect();
     Ok(RemovalPreview {
@@ -248,6 +249,9 @@ async fn dispose_file(
     file: &BookFileToRemove,
     disposal: &impl FileDisposal,
 ) -> Result<Disposal, Fault> {
+    if file.access != DisposalAccess::Scanned {
+        return Err(DisposalFailure::Other.into());
+    }
     let Some(path) = inside(folder, &file.location) else {
         tracing::warn!(book = %file.book, "skip a file stored outside its folder");
         return Err(DisposalFailure::Other.into());

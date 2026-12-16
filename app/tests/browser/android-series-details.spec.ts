@@ -18,6 +18,18 @@ const YEAR = 2019;
 const UNREAD = { state: "notStarted" } as const;
 const ROLES: CreditRole[] = ["writer", "penciller"];
 const CREATOR = { name: AUTHOR, roles: ROLES, seriesCount: 2 };
+const SUMMARY =
+  "A lighthouse keeper spends a winter at the harbour gate, writing letters to a sister across the northern sea.";
+const RELATED = {
+  id: "0190a3e4-0000-8000-8000-0000000000a9",
+  localNumber: 9,
+  title: "Ledger",
+  cover: null,
+  bookCount: 1,
+  readCount: 0,
+  reason: { kind: "sameWriter" },
+  isAdult: false,
+} as const;
 const DETAILS = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
   people: { fromFile: [{ name: AUTHOR, roles: ROLES }], edited: null },
@@ -90,6 +102,104 @@ test.describe("Details on an Android Series page", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's Series details");
   });
+
+  for (const [appScale, systemZoom] of [
+    [1, 100],
+    [1, 130],
+    [LARGEST_TEXT_SCALE, 100],
+  ] as const) {
+    const shownScale = (appScale * systemZoom) / 100;
+
+    test.describe(`at ${String(shownScale)}x text`, () => {
+      test.use({
+        backend: {
+          ...withDetails,
+          seriesOverview: async (id) => ({
+            ...(await withDetails.seriesOverview(id)),
+            related: [RELATED],
+            summary: SUMMARY,
+          }),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(systemZoom);
+            return null;
+          },
+        },
+      });
+
+      test("scales Series tracking and keeps expanded text within its rows", async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 740 });
+        await setTextScale(page, appScale);
+        await openDetails(page);
+        await page.addStyleTag({
+          content: `html { text-size-adjust: ${String(systemZoom)}%; }`,
+        });
+        await expect(page.locator("html")).toHaveCSS(
+          "--shown-text-scale",
+          String(shownScale),
+        );
+        await about(page)
+          .getByRole("button", { name: "More", exact: true })
+          .click();
+
+        const year = detailFor(page, "Year");
+        const story = detailFor(page, "Story");
+        const source = story.getByText("From the files (ComicInfo.xml)");
+        const summary = about(page).getByText(SUMMARY, { exact: true });
+        const related = page.getByRole("region", {
+          name: "Also in your library",
+        });
+
+        await expect(year.getByRole("definition")).toHaveCSS(
+          "letter-spacing",
+          `${String(0.25 * shownScale)}px`,
+        );
+        for (const [text, tracking] of [
+          [year.getByRole("term"), 0.5],
+          [source, 0.4],
+          [summary, 0.5],
+          [related.getByText(RELATED.title, { exact: true }), 0.25],
+          [related.getByText("Not started", { exact: true }), 0.4],
+          [about(page).getByRole("button", { name: "Edit details" }), 0.1],
+        ] as const) {
+          await expect(text).toHaveCSS(
+            "letter-spacing",
+            `${String(tracking * shownScale)}px`,
+          );
+        }
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCSS(
+          "letter-spacing",
+          "normal",
+        );
+        if (appScale === LARGEST_TEXT_SCALE) {
+          for (const text of [source, summary]) {
+            const { content, lines, overflow } = await text.evaluate(
+              (element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element.lastChild ?? element);
+                const bounds = element.getBoundingClientRect();
+                const rects = [...range.getClientRects()];
+                return {
+                  content: element.textContent,
+                  lines: new Set(rects.map((rect) => rect.top)).size,
+                  overflow: Math.max(
+                    element.scrollHeight - element.clientHeight,
+                    ...rects.flatMap((rect) => [
+                      bounds.left - rect.left,
+                      rect.right - bounds.right,
+                    ]),
+                  ),
+                };
+              },
+            );
+            expect(lines, content).toBeGreaterThan(1);
+            expect(overflow, content).toBeLessThanOrEqual(0);
+          }
+        }
+      });
+    });
+  }
 
   test("orders Details with Year before the credits and explains known sources", async ({
     page,

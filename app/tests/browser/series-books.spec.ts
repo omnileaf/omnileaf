@@ -198,6 +198,82 @@ function isOnPhone(platform: Platform | undefined): platform is PhonePlatform {
   return platform === "ios" || platform === "android";
 }
 
+test.describe("Find a book on an Android tablet", { tag: "@native" }, () => {
+  test.skip(({ platform }) => platform !== "android", "Android Back");
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await page.goto("/");
+    await openSeries(page);
+    await expect(page.getByRole("group", { name: "Show" })).toBeVisible();
+    await expect(searchField(page)).toBeHidden();
+    await findBook(page).click();
+    await expect(searchField(page)).toBeFocused();
+  });
+
+  for (const search of ["empty", "filtered"] as const) {
+    test(`closes ${search} search before leaving the series`, async ({
+      page,
+    }) => {
+      if (search === "filtered") {
+        await searchField(page).fill("zzz");
+        await expect(bookRows(page)).toHaveCount(0);
+      }
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      await expect(searchField(page)).toBeHidden();
+      await expect(findBook(page)).toBeFocused();
+      await expect(bookRows(page)).toHaveCount(4);
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(/\/$/);
+    });
+  }
+
+  test("closes a book's sheet before closing search", async ({ page }) => {
+    const title = shelf.titleOf(1);
+    await searchField(page).fill(title);
+    await expect(bookRows(page)).toHaveCount(1);
+    await bookMore(page, 1).click();
+    const sheet = page.getByRole("dialog", { name: title });
+    await expect(sheet).toBeVisible();
+
+    await page.goBack();
+
+    await expect(sheet).toBeHidden();
+    await expect(searchField(page)).toHaveValue(title);
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await page.goBack();
+
+    await expect(searchField(page)).toBeHidden();
+    await expect(findBook(page)).toBeFocused();
+    await expect(bookRows(page)).toHaveCount(4);
+  });
+
+  test("returns from the reader without an extra search entry", async ({
+    page,
+  }) => {
+    await searchField(page).fill(shelf.titleOf(2));
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await bookRows(page).getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(2)}$`));
+    await page.goBack();
+
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    await expect(searchField(page)).toBeHidden();
+    await expect(bookRows(page)).toHaveCount(4);
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
+
 test.describe("the series' books on a phone", { tag: "@native" }, () => {
   test("sets the books in an inset plate on an iPhone and edge to edge on Android", async ({
     page,

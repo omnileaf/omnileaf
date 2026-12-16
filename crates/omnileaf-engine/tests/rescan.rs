@@ -82,7 +82,9 @@ impl Rescanned {
                     step: ScanStep::Running { count },
                     ..
                 } => Some(count),
-                ScanTask::Rescanning { .. } | ScanTask::Adding { .. } => None,
+                ScanTask::Rescanning { .. }
+                | ScanTask::Adding { .. }
+                | ScanTask::Importing { .. } => None,
             })
             .collect();
         (rescan, counted)

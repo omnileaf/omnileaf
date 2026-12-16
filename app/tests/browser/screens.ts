@@ -23,6 +23,7 @@ import {
   sampleLibrary,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { TROUBLED_FOLDERS } from "../../src/lib/sample-library/sample-states.ts";
 import { searchQuery } from "../../src/lib/search/search-route.ts";
 import {
   CommandFailure,
@@ -52,6 +53,7 @@ import {
 } from "./reader-book.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import { SMALL_TARGETS_BY_DESIGN } from "./target-sizes.ts";
+import { foundByTitle } from "./found-series.ts";
 
 type Shown = (page: Page, platform: Platform) => Locator | undefined;
 
@@ -334,7 +336,10 @@ function longNamesOn(platform: Platform): FakeBackend {
     ...longFoldersOn(platform),
     librarySeries: () => ({ series: [...LONG_SERIES], next: null }),
     librarySeriesCount: () => LONG_SERIES.length,
-    librarySearch: () => ({ series: [...LONG_SERIES], next: null }),
+    librarySearch: () => ({
+      series: foundByTitle([...LONG_SERIES]),
+      next: null,
+    }),
     librarySearchCount: () => LONG_SERIES.length,
     readingHistory: () => ({ entries, next: null }),
     historySeries: () => LONG_SERIES.map(({ id, title }) => ({ id, title })),
@@ -343,6 +348,16 @@ function longNamesOn(platform: Platform): FakeBackend {
 
 function firstLaunchOn(platform: Platform): FakeBackend {
   return { ...longFoldersOn(platform), firstLaunchFinished: () => false };
+}
+
+/** A spinner turns for as long as its folder counts, which no settle step can wait out, so these screens hold it still as reduced motion does. */
+async function stillSpinners(page: Page): Promise<void> {
+  await serveSampleArt(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
+
+function twoFoldersCountingOn(platform: Platform): FakeBackend {
+  return sampleLibraryOn(platform, { folders: "importing" });
 }
 
 function libraryFoundOn(platform: Platform): FakeBackend {
@@ -484,6 +499,74 @@ function crashPrompt(page: Page): Locator {
 function goingTo(path: string): (page: Page) => Promise<void> {
   return async (page) => {
     await page.goto(path);
+  };
+}
+
+/** A 2 by 3 grey PNG, standing in for the screen Android captures. */
+const REPORT_SCREENSHOT_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAADUlEQVR4nGPo6GAAIwAOYQMxJdLiPwAAAABJRU5ErkJggg==";
+
+async function openReportWithScreenshot(
+  page: Page,
+  platform: Platform,
+): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "omnileaf.screenshotMode",
+      JSON.stringify({ activity: { kind: "on" } }),
+    );
+  });
+  await page.goto("/settings/about/report");
+  if (platform === "android") {
+    await page
+      .getByRole("button", { name: english.report_screenshot_add })
+      .click();
+    await expect(
+      page.getByRole("button", { name: english.report_capture }),
+    ).toBeVisible();
+    await settleOnceAnswered(page);
+    await page.getByRole("button", { name: english.report_capture }).click();
+    const use = page.getByRole("button", {
+      name: english.report_screenshot_use,
+    });
+    await expect(use, "the picture is taken, not refused").toBeVisible();
+    await use.click();
+  }
+}
+
+/** Starts capturing a picture for a report, then walks to the screen the control is checked on; other platforms, which take no such picture, show the Library. */
+async function capturingOn(
+  page: Page,
+  platform: Platform,
+  steps: readonly string[],
+): Promise<void> {
+  if (platform !== "android") {
+    await page.goto("/");
+    return;
+  }
+  await page.goto("/settings/about/report");
+  await page
+    .getByRole("button", { name: english.report_screenshot_add })
+    .click();
+  await expect(
+    page.getByRole("button", { name: english.report_capture }),
+  ).toBeFocused();
+  for (const step of steps) {
+    await page.locator(step).first().click();
+  }
+}
+
+function capturingScreen(
+  name: string,
+  steps: readonly string[],
+  shown: Shown,
+): Screen {
+  return {
+    name,
+    backend: sampleLibraryOn,
+    prepare: serveSampleArt,
+    open: (page, platform) => capturingOn(page, platform, steps),
+    shows: [shown],
   };
 }
 
@@ -754,6 +837,15 @@ export const SCREENS: readonly Screen[] = [
     ],
     excusedIcons: alertIconOffItsLine,
   },
+  {
+    ...sampleScreen(
+      "library settings with two folders counting",
+      "/settings/library",
+      [heading(english.library_title), text(TROUBLED_FOLDERS.waiting.name)],
+    ),
+    backend: twoFoldersCountingOn,
+    prepare: stillSpinners,
+  },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
   ]),
@@ -829,6 +921,31 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("problem report", "/settings/about/report", [
     heading(english.about_report_problem),
   ]),
+  {
+    name: "problem report with a screenshot",
+    backend: (platform) => ({
+      ...sampleLibraryOn(platform),
+      captureProblemReportScreenshot: () => REPORT_SCREENSHOT_PNG,
+    }),
+    prepare: serveSampleArt,
+    open: openReportWithScreenshot,
+    shows: [heading(english.about_report_problem)],
+  },
+  capturingScreen(
+    "the Library while capturing a report's picture",
+    [],
+    (page) => page.getByRole("main"),
+  ),
+  capturingScreen(
+    "a series while capturing a report's picture",
+    ['main a[href^="/series/"]'],
+    (page) => page.getByRole("main"),
+  ),
+  capturingScreen(
+    "the reader while capturing a report's picture",
+    ['main a[href^="/series/"]', 'main a[href^="/read/"]'],
+    (page) => page.locator("[data-reader], main").first(),
+  ),
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
   ]),
@@ -944,6 +1061,22 @@ export const SCREENS: readonly Screen[] = [
     4,
     filledIn(english.first_launch_ready_found_title),
   ),
+  {
+    ...firstLaunchStep(
+      "first launch folder linking with two folders counting",
+      2,
+      english.first_launch_link_title,
+    ),
+    backend: (platform) => ({
+      ...twoFoldersCountingOn(platform),
+      firstLaunchFinished: () => false,
+    }),
+    prepare: stillSpinners,
+    shows: [
+      heading(english.first_launch_link_title),
+      text(TROUBLED_FOLDERS.waiting.name),
+    ],
+  },
   {
     ...firstLaunchStep(
       "first launch with a library already there",

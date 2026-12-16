@@ -61,11 +61,11 @@ const MENU_LOOKS = {
   },
   android: {
     ...NATIVE_LOOK,
-    item: `${NATIVE_LOOK.item} max-medium:gap-md`,
+    item: `${NATIVE_LOOK.item} max-medium:gap-md max-medium:data-disabled:text-native-on-control-disabled`,
     leadingIcon:
       "max-medium:[&>:is(svg,[data-icon]):first-child]:block-native-menu-icon max-medium:[&>:is(svg,[data-icon]):first-child]:inline-native-menu-icon max-medium:[[role=menu]:has([role=menuitem]>:is(svg,[data-icon]):first-child)_&:not(:has(>:is(svg,[data-icon]):first-child))]:ps-[calc(var(--spacing-native-menu-item-inline)+var(--spacing-native-menu-icon)+var(--spacing-md))]",
     leadingIconInk:
-      "max-medium:[&>:is(svg,[data-icon]):first-child]:text-muted",
+      "max-medium:[&>:is(svg,[data-icon]):first-child]:text-muted max-medium:data-disabled:[&>:is(svg,[data-icon]):first-child]:text-native-on-control-disabled",
     check: `${NATIVE_LOOK.check} max-medium:block-native-menu-icon max-medium:inline-native-menu-icon`,
     uncheckedCheck: "max-medium:hidden",
   },

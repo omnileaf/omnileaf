@@ -8,6 +8,14 @@ import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { isHeldSampleArt, sampleArt } from "./sample-art.ts";
 import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
 const WHOLE_LIBRARY = 21;
 
@@ -104,7 +112,7 @@ test("holds the library as it is while searching for harbour finds nothing of it
 test("finds three series and two chapter titles for harbour when asked", async () => {
   const backend = backendFor("?search=harbour");
 
-  const series = await backend.librarySearch(null, harbourSearch());
+  const series = await listedBy(backend, harbourSearch());
 
   expect(series.series.map(({ title }) => title)).toEqual([
     "Sample Series 01",
@@ -126,7 +134,7 @@ test("still finds three series for harbour with Series 04's details from its fil
 
 test("gives The Harbour Letters three books", async () => {
   const backend = backendFor("?search=harbour");
-  const found = await backend.librarySearch(null, harbourSearch());
+  const found = await listedBy(backend, harbourSearch());
   const letters = found.series.find(
     ({ title }) => title === "The Harbour Letters",
   );

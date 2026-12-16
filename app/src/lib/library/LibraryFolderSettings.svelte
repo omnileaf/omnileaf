@@ -168,21 +168,25 @@
       return;
     }
     const linked = folders.list.kind === "loaded" ? folders.list.linked : [];
-    const addingWithoutLocation = ended.some(
-      ({ task }) => task.kind === "adding" && task.beingAdded === null,
+    const needsAllCounts = ended.some(
+      ({ task }) =>
+        task.kind === "importing" ||
+        (task.kind === "adding" && task.beingAdded === null),
     );
-    if (addingWithoutLocation || countSource?.scanImpact() === "library") {
+    if (needsAllCounts || countSource?.scanImpact() === "library") {
       counts.refreshAll();
     } else {
       counts.refresh(
         ended.flatMap(({ task }) =>
           task.kind === "rescanning"
             ? [task.folder]
-            : linked
-                .filter(
-                  (folder) => folder.location === task.beingAdded?.location,
-                )
-                .map((folder) => folder.id),
+            : task.kind === "adding"
+              ? linked
+                  .filter(
+                    (folder) => folder.location === task.beingAdded?.location,
+                  )
+                  .map((folder) => folder.id)
+              : [],
         ),
       );
     }
@@ -392,7 +396,7 @@
       class={[
         "mbs-sm text-muted",
         android.isOn
-          ? FLUSH_NOTE
+          ? `${FLUSH_NOTE} max-medium:mbs-none max-medium:after-worded-status:mbs-sm`
           : isNative
             ? "px-lg text-native-notice-body/native-notice-body"
             : "px-xs text-caption",

@@ -15,6 +15,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { commandsAsked, emitFakeEvent } from "./fake-backend.ts";
+import { foundByTitle } from "./found-series.ts";
 import {
   pagedSeries,
   sampleSeries,
@@ -66,6 +67,7 @@ const CHAPTER_HITS = [
     position: 1,
     title: "The Harbour Gate at Night",
     matchedIn: "fileName" as const,
+    volume: null,
     cover: null,
     isAdult: false,
     file: { kind: "present" as const },
@@ -78,6 +80,7 @@ const CHAPTER_HITS = [
     position: 4,
     title: AWAY_CHAPTER,
     matchedIn: "fileName" as const,
+    volume: null,
     cover: null,
     isAdult: false,
     file: { kind: "notConnected" as const },
@@ -91,7 +94,7 @@ let chapterFolder = FOLDER;
 const backend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: CATALOG, next: null }),
-  librarySearch: () => ({ series: CATALOG, next: null }),
+  librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
   librarySearchCount: () => CATALOG.length,
   librarySearchChapters: () => ({
     hits: CHAPTER_HITS,
@@ -406,10 +409,12 @@ test.describe(
                 await refresh.promise;
               }
               return {
-                series: CATALOG.map((one) =>
-                  one.id === AWAY_SERIES?.id
-                    ? { ...one, isConnected: connected }
-                    : one,
+                series: foundByTitle(
+                  CATALOG.map((one) =>
+                    one.id === AWAY_SERIES?.id
+                      ? { ...one, isConnected: connected }
+                      : one,
+                  ),
                 ),
                 next: null,
               };
@@ -474,14 +479,17 @@ test.describe(
             ...backend,
             librarySearch: async (_after, query) => {
               if (query.text !== nextWord) {
-                return { series: CATALOG, next: null };
+                return { series: foundByTitle(CATALOG), next: null };
               }
               reads += 1;
               if (reads === 1) {
-                return { series: await first.promise, next: null };
+                return {
+                  series: foundByTitle(await first.promise),
+                  next: null,
+                };
               }
               await refreshed.promise;
-              return { series: nextCatalog, next: null };
+              return { series: foundByTitle(nextCatalog), next: null };
             },
             relocateLibraryFolder: async (id) => {
               asked.push(`relocate ${id}`);
@@ -582,9 +590,11 @@ test.describe(
           backend: {
             ...backend,
             librarySearch: () => ({
-              series: reconnected
-                ? CATALOG.map((one) => ({ ...one, isConnected: true }))
-                : CATALOG,
+              series: foundByTitle(
+                reconnected
+                  ? CATALOG.map((one) => ({ ...one, isConnected: true }))
+                  : CATALOG,
+              ),
               next: null,
             }),
             relocateLibraryFolder: async (id) => {
@@ -768,12 +778,25 @@ test.describe(
         test.use({
           backend: {
             ...backend,
-            librarySearch: (after) => readPage(after, NEW_LIBRARY_LISTING),
+            librarySearch: async (after, _query, detail) => {
+              const page = await readPage(after, NEW_LIBRARY_LISTING);
+              const series = foundByTitle(page.series).map((one) =>
+                detail === "reasons" && one.series.id === last?.id
+                  ? {
+                      ...one,
+                      matched: [
+                        { field: "tag" as const, name: "Harbour life" },
+                      ],
+                    }
+                  : one,
+              );
+              return { ...page, series };
+            },
             librarySearchCount: () => catalog.length,
           },
         });
 
-        test("reveals virtual rows by keyboard and activates a result on the next page", async ({
+        test("reveals the match explanation when navigating to the next page by keyboard", async ({
           page,
         }) => {
           await page.goto("/search");
@@ -802,6 +825,12 @@ test.describe(
           );
           await page.keyboard.press("End");
           await expect(end).toBeFocused();
+          await expect(end).toHaveAccessibleName(
+            `${last?.title ?? ""}, Tag: Harbour life, One-shot`,
+          );
+          await expect(end.locator("[data-matched-in] mark")).toHaveText(
+            "Harbour",
+          );
           await page.keyboard.press("Home");
           await expect(first).toBeFocused();
           await page.keyboard.press("End");

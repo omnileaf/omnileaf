@@ -19,6 +19,7 @@
     type ChapterHit,
     type ChapterHitPage,
     commands,
+    type FoundSeries,
     type LibrarySearch,
     type LibrarySeries,
     type LibraryView,
@@ -37,7 +38,7 @@
     type FilterCondition,
     filtersOn,
   } from "#lib/library/library-listing.ts";
-  import { librarySeriesList } from "#lib/library/library-series.svelte.ts";
+  import type { SeriesCursor } from "#lib/library/library-series.svelte.ts";
   import { LibrarySeriesCount } from "#lib/library/library-series-count.svelte.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -144,9 +145,15 @@
   const query = new SearchQuery(filterWords(), getLocale());
 
   let listedSearch = query.search;
-  const results = librarySeriesList((after) =>
-    commands.librarySearch(after, listedSearch),
-  );
+  const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
+    const page = await commands.librarySearch(after, listedSearch, "reasons");
+    return page.status === "ok"
+      ? {
+          status: "ok",
+          data: { items: page.data.series, next: page.data.next },
+        }
+      : page;
+  });
   let listedChapterSearch = query.search;
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
@@ -366,7 +373,9 @@
   let searchInput = $state<HTMLInputElement | null>(null);
   let folderOpener: HTMLButtonElement | undefined;
   const shown: readonly LibrarySeries[] = $derived(
-    results.list.kind === "loaded" ? results.list.items : [],
+    results.list.kind === "loaded"
+      ? results.list.items.map((one) => one.series)
+      : [],
   );
   const activeIndex = $derived.by(() => {
     const index = shown.findIndex((series) => series.id === activeKey);
@@ -861,7 +870,7 @@
   {/if}
   {#if !isLookingFor}
     <SearchStart
-      recent={recent.entries}
+      recent={screenshotMode.isOn ? [] : recent.entries}
       nowMs={Date.now()}
       isGrouped={isIPhone}
       onRun={type}
@@ -909,7 +918,7 @@
         onRevealReady={(reveal: Reveal) => {
           revealResult = reveal;
         }}
-        series={results.list.items}
+        found={results.list.items}
         count={found.count}
         isComplete={results.list.isComplete}
         onNearEnd={() => {

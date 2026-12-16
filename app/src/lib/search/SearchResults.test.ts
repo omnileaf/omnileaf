@@ -9,6 +9,7 @@ import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import {
   commands,
+  type FoundSeries,
   type LibrarySeries,
   type Platform,
 } from "#lib/ipc/bindings.ts";
@@ -28,24 +29,32 @@ afterEach(() => {
   delete document.documentElement.dataset.theme;
 });
 
-async function foundSeries(): Promise<readonly LibrarySeries[]> {
+async function foundSeries(): Promise<readonly FoundSeries[]> {
   mockIPC(() => ({
     series: [
       {
-        id: "0190a3e4-0000-8000-8000-0000000000a1",
-        localNumber: 1,
-        title: REAL_TITLE,
-        bookCount: 3,
-        unreadCount: 3,
-        cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        matched: [{ field: "title" }],
+        place: null,
+        series: {
+          id: "0190a3e4-0000-8000-8000-0000000000a1",
+          localNumber: 1,
+          title: REAL_TITLE,
+          bookCount: 3,
+          unreadCount: 3,
+          cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        },
       },
     ],
     next: null,
   }));
-  const page = await commands.librarySearch(null, {
-    text: "hidden",
-    filter: NEW_LIBRARY_LISTING.filter,
-  });
+  const page = await commands.librarySearch(
+    null,
+    {
+      text: "hidden",
+      filter: NEW_LIBRARY_LISTING.filter,
+    },
+    "reasons",
+  );
   if (page.status === "error") {
     throw new Error("the backend found no series");
   }
@@ -56,7 +65,7 @@ const fakeCoverUrl = (path: CoverPath): string => `omni://localhost/${path}`;
 
 test("shows a stand-in for each title and no cover while Screenshot mode is on", async () => {
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -80,7 +89,7 @@ test("shows a stand-in for each title and no cover while Screenshot mode is on",
 
 test("shows each real title and cover while Screenshot mode is off", async () => {
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -106,7 +115,7 @@ test("marks the matched word on the accent-soft fill on an iPhone", async () => 
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -134,7 +143,7 @@ test("sets a result in 17 point regular type over two 15 point muted lines, unde
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -199,9 +208,9 @@ async function renderOn(
   await page.viewport(WIDE_WINDOW, 800);
   document.documentElement.dataset.theme = options.theme ?? "light";
   followCorePlatform(platform);
-  const series = await foundSeries();
+  const found = await foundSeries();
   return render(SearchResults, {
-    series,
+    found,
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -283,7 +292,9 @@ test("keeps the chip fill behind the matched word on Windows", async () => {
 
 test("puts the title of the selected result on the accent, with no fill behind the result, on a Mac", async () => {
   const series = await foundSeries();
-  const screen = await renderOn("macos", { activeKey: series[0]?.id ?? "" });
+  const screen = await renderOn("macos", {
+    activeKey: series[0]?.series.id ?? "",
+  });
   const option = screen.getByRole("option").nth(0);
 
   const title = getComputedStyle(
@@ -368,6 +379,14 @@ const AWAY: LibrarySeries = {
   isConnected: false,
 };
 
+function byTitle(series: readonly LibrarySeries[]): FoundSeries[] {
+  return series.map((one) => ({
+    series: one,
+    matched: [{ field: "title" }],
+    place: null,
+  }));
+}
+
 async function renderAway(
   platform: Platform,
   handlers: {
@@ -380,10 +399,10 @@ async function renderAway(
   document.documentElement.dataset.theme = "light";
   followCorePlatform(platform);
   return render(SearchResults, {
-    series: [
+    found: byTitle([
       AWAY,
       { ...AWAY, id: REAL_ID, title: REAL_TITLE, isConnected: true },
-    ],
+    ]),
     count: 2,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -478,7 +497,7 @@ test.each(["ltr", "rtl"] as const)(
     document.documentElement.dataset.theme = "light";
     followCorePlatform("android");
     const screen = await render(SearchResults, {
-      series: [{ ...AWAY, title: LONG_TITLE, isConnected: true }],
+      found: byTitle([{ ...AWAY, title: LONG_TITLE, isConnected: true }]),
       count: 1,
       isComplete: true,
       onNearEnd: () => undefined,
@@ -509,6 +528,67 @@ test.each(["ltr", "rtl"] as const)(
     await expect
       .element(found)
       .toHaveAccessibleName(new RegExp(`^${LONG_TITLE}`));
+  },
+);
+
+test.each([
+  { direction: "ltr", scale: "1", lines: 1 },
+  { direction: "rtl", scale: "1", lines: 1 },
+  { direction: "ltr", scale: "2", lines: 2 },
+  { direction: "rtl", scale: "2", lines: 2 },
+] as const)(
+  "fits a long matched line in $lines line(s) ending with an ellipsis on an Android phone, $direction, at text scale $scale",
+  async ({ direction, scale, lines }) => {
+    await page.viewport(390, 800);
+    document.documentElement.dir = direction;
+    document.documentElement.style.setProperty("--text-scale", scale);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    const screen = await render(SearchResults, {
+      found: [
+        {
+          series: { ...AWAY, isConnected: true, volumeCount: 8 },
+          matched: [
+            { field: "tag", name: `${LONG_TITLE} ${LONG_TITLE}` },
+            { field: "person", name: "Author Harbour", role: "writer" },
+          ],
+          place: null,
+        },
+      ],
+      count: 1,
+      isComplete: true,
+      onNearEnd: () => undefined,
+      coverUrl: fakeCoverUrl,
+      usesStandIns: false,
+      listId: "results",
+      activeKey: undefined,
+      onOpen: () => undefined,
+      onSelect: () => undefined,
+      onFind: () => undefined,
+      words: "harbour",
+      view: undefined,
+      adultTreatment: "show",
+    });
+
+    const line = screen.container.querySelector("[data-matched-in]");
+    if (!(line instanceof HTMLElement)) {
+      throw new Error("the result names no matched field");
+    }
+    await expect
+      .poll(() =>
+        Math.round(
+          line.clientHeight /
+            Number.parseFloat(getComputedStyle(line).lineHeight),
+        ),
+      )
+      .toBe(lines);
+    const isCut =
+      line.scrollWidth > line.clientWidth ||
+      line.scrollHeight > line.clientHeight;
+    document.documentElement.removeAttribute("dir");
+    document.documentElement.style.removeProperty("--text-scale");
+
+    expect(isCut).toBe(true);
   },
 );
 

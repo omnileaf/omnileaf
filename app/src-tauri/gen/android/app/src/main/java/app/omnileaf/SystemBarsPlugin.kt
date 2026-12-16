@@ -60,12 +60,20 @@ class SystemBarsPlugin(
     @Command
     fun showBackground(invoke: Invoke) {
         val background = invoke.parseArgs(WindowBackground::class.java)
-        val color = background.shown.color()
         val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
-        RememberedTheme(shownActivity).keep(background.remembered)
-        shownActivity.keepStartingTheme(background.remembered)
-        shownActivity.runOnUiThread { shownActivity.showPageBackground(color) }
-        invoke.resolve()
+        val appearance = invoke.getArgs().optJSONObject("shell")?.let(::decodeShellAppearance)
+        val colours = appearance?.colour?.preference() ?: remembered.colours()
+        val saved = remembered.keep(background.remembered, colours)
+        shownActivity.runOnUiThread {
+            shownActivity.keepStartingTheme(background.remembered)
+            val shown = background.shown.color()
+            val shownTheme =
+                if (shown == shownActivity.getColor(R.color.page_background_dark)) SurfaceTheme.DARK else SurfaceTheme.LIGHT
+            val shownSurface = PageSurface(shown, shownTheme.fixedRecents)
+            val surface = appearance?.surface(shownSurface) { shownActivity.shellSurface(it.theme, it.colours) }
+            shownActivity.showPageBackground(surface ?: shownSurface)
+            if (saved) invoke.resolve() else invoke.reject("could not keep the starting appearance")
+        }
     }
 }
 

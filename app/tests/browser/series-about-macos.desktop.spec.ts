@@ -35,8 +35,6 @@ const MACOS = {
   pathFontSize: "11px",
   control: 24,
   rowGap: 8,
-  selectIcon: 13,
-  chevron: 11,
   buttonIcon: 13,
   booksGap: "14px",
 };
@@ -174,31 +172,22 @@ test.describe("the series' side column on macOS", () => {
     expect((await typeOf(path)).fontSize).toBe(MACOS.pathFontSize);
   });
 
-  test("fills the column with the reading state, then Tags and Mark read 14 below", async ({
+  test("fills the column with Tags and Mark read, 8 apart", async ({
     page,
   }) => {
     await openSeries(page);
-    const state = about(page).getByRole("button", { name: /^Reading state/ });
     const tags = about(page).getByRole("button", { name: "Tags" });
     const mark = about(page).getByRole("button", { name: "Mark read" });
 
     const side = await roundedBoxOf(about(page));
-    const select = await roundedBoxOf(state);
     const left = await roundedBoxOf(tags);
     const right = await roundedBoxOf(mark);
 
-    expect([select.width, select.height]).toEqual([MACOS.side, MACOS.control]);
-    expect(left.y - (select.y + select.height)).toBe(MACOS.sideGap);
+    expect(left.height).toBe(MACOS.control);
     expect(left.x).toBe(side.x);
     expect(right.x + right.width).toBe(side.x + side.width);
     expect(right.x - (left.x + left.width)).toBe(MACOS.rowGap);
     expect(left.width).toBe(right.width);
-    expect((await roundedBoxOf(state.locator("svg"))).width).toBe(
-      MACOS.selectIcon,
-    );
-    expect(
-      (await roundedBoxOf(state.locator("[data-icon=chevrons-up-down]"))).width,
-    ).toBe(MACOS.chevron);
     expect((await roundedBoxOf(tags.locator("svg"))).width).toBe(
       MACOS.buttonIcon,
     );
@@ -416,8 +405,8 @@ test.describe("the series' skeleton turning into the side column on macOS", () =
           .locator("p")
           .filter({ has: page.getByRole("img", { name: "Folder" }) }),
       );
-      const state = await roundedBoxOf(
-        about(page).getByRole("button", { name: /^Reading state/ }),
+      const actions = await roundedBoxOf(
+        about(page).getByRole("button", { name: "Tags" }),
       );
       if (
         standIn === undefined ||
@@ -443,7 +432,7 @@ test.describe("the series' skeleton turning into the side column on macOS", () =
         byline.y - (loadedTitle.y + loadedTitle.height),
       );
       expect(control.y - (meta.y + meta.height)).toBe(
-        state.y - (path.y + path.height),
+        actions.y - (path.y + path.height),
       );
     });
   }

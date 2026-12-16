@@ -373,6 +373,7 @@ function chapterHit(): ChapterHit {
     position: 4,
     title: "The Lighthouse Chapter",
     matchedIn: "fileName",
+    volume: null,
     file: { kind: "present" },
     cover: null,
     isAdult: false,

@@ -3,8 +3,8 @@ use std::sync::{Mutex, PoisonError};
 use std::{io, path::PathBuf};
 
 use omnileaf_engine::{
-    Core, Library, LocalDay, LogStandIns, ProblemReport, ProblemReportPreview, RecentLog,
-    ReportCode, SavedPlace, SavedProblemReport,
+    Core, Library, LogStandIns, ProblemReport, ProblemReportPreview, RecentLog, ReportCode,
+    ReportTime, SavedPlace, SavedProblemReport,
 };
 use omnileaf_relay_proto::StatusKey;
 use tauri::{AppHandle, Manager};
@@ -30,6 +30,11 @@ impl ShownProblemReport {
         let preview = report.preview();
         *self.shown.lock().unwrap_or_else(PoisonError::into_inner) = Some(report);
         preview
+    }
+
+    /// The report already on screen, so returning to it keeps its code and log instead of gathering a new one.
+    pub(crate) fn shown_preview(&self) -> Option<ProblemReportPreview> {
+        self.shown().map(|report| report.preview())
     }
 
     fn shown(&self) -> Option<ProblemReport> {
@@ -101,11 +106,15 @@ pub(crate) async fn shown_or_gathered(app: &AppHandle) -> Result<ProblemReport, 
 pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
-    today: LocalDay,
+    at: ReportTime,
+    screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
+    if screenshot_id.is_some() {
+        return Err(screenshot_unavailable());
+    }
     let (folder, place) = report_folder(app).map_err(|error| IpcError::report_not_saved(&error))?;
     let path = report
-        .save_in(&folder, today)
+        .save_in(&folder, at)
         .map_err(|error| IpcError::report_not_saved(&error))?;
     let file = file_name_of(&path);
     app.state::<ShownProblemReport>().remember_saved(path);
@@ -116,11 +125,18 @@ pub(crate) fn save(
 pub(crate) fn save(
     app: &AppHandle,
     report: &ProblemReport,
-    today: LocalDay,
+    at: ReportTime,
+    screenshot_id: Option<&str>,
 ) -> Result<SavedProblemReport, IpcError> {
     const DOWNLOADS: &str = "Downloads";
-    let file = crate::report_downloads::save(app, &report.file_name_on(today), &report.to_string())
-        .map_err(|error| IpcError::report_not_saved(&error))?;
+    let file = crate::report_downloads::save(
+        app,
+        &report.file_name_at(at),
+        &report.to_string(),
+        &report.code().to_string(),
+        screenshot_id,
+    )
+    .map_err(|error| IpcError::report_not_saved(&error))?;
     Ok(SavedProblemReport {
         place: SavedPlace::Folder {
             folder: DOWNLOADS.to_owned(),
@@ -174,6 +190,10 @@ fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
     Ok((folder, SavedPlace::AppFiles))
 }
 
+pub(crate) fn screenshot_unavailable() -> IpcError {
+    IpcError::internal(&std::io::Error::other("report screenshot is unavailable"))
+}
+
 fn random_code() -> Result<ReportCode, IpcError> {
     let mut random = [0; 5];
     getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
@@ -183,6 +203,34 @@ fn random_code() -> Result<ReportCode, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn report(code: [u8; 5]) -> ProblemReport {
+        ProblemReport::new(
+            ReportCode::from_random(code),
+            crate::version_details::current(omnileaf_engine::AppInfo {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                platform: omnileaf_engine::Platform::Android,
+                source_code: "repo.example.org/omnileaf".to_owned(),
+                is_development_build: true,
+                window_backdrop: omnileaf_engine::WindowBackdrop::None,
+                checks_for_updates: false,
+            }),
+            LogStandIns::default().clean_log(&["INFO a line".to_owned()]),
+        )
+    }
+
+    #[test]
+    fn has_no_report_to_return_to_before_one_is_shown() {
+        assert_eq!(ShownProblemReport::default().shown_preview(), None);
+    }
+
+    #[test]
+    fn returns_to_the_report_last_shown_with_its_code() {
+        let shown = ShownProblemReport::default();
+        let first = shown.show(report([1, 2, 3, 4, 5]));
+
+        assert_eq!(shown.shown_preview(), Some(first));
+    }
 
     #[test]
     fn keeps_one_status_key_for_a_report_sent_again() {

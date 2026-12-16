@@ -23,6 +23,7 @@
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { SeriesBookListing } from "#lib/ipc/bindings.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -118,6 +119,17 @@
 
   const isShownReplaced = $derived(
     searchPlace === "inPlaceOfShown" && isSearching,
+  );
+
+  endsOnBack(
+    () =>
+      platform === "android" &&
+      phonePlatform === undefined &&
+      !isWide.current &&
+      isSearching,
+    () => {
+      void closeSearch();
+    },
   );
 
   const phone = $derived(
@@ -419,6 +431,7 @@
       {/if}
       {#if !isWide.current}
         <Tooltip
+          bind:ref={findButton}
           label={m.series_find_book()}
           type="button"
           aria-label={m.series_find_book()}

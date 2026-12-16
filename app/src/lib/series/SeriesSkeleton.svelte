@@ -81,7 +81,10 @@
           {/each}
         </div>
       </div>
-      <Skeleton class={ANDROID_SKELETON.actions} />
+      <div class={ANDROID_SKELETON.actions}>
+        <Skeleton class={ANDROID_SKELETON.action} />
+        <Skeleton class={ANDROID_SKELETON.action} />
+      </div>
       <Skeleton class={ANDROID_SKELETON.note} />
       <Skeleton class={ANDROID_SKELETON.card} />
       <div class={ANDROID_SKELETON.books}>
