@@ -21,10 +21,6 @@
   } from "#lib/library/label-failures.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
-  import {
-    FolderRemovals,
-    shareFolderRemovals,
-  } from "#lib/library/folder-removals.ts";
   import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     setTapOpenTabSetting,
@@ -137,7 +133,6 @@
     }
   }
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
-  shareFolderRemovals(new FolderRemovals());
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
   const needsAttention = setNeedsAttention(

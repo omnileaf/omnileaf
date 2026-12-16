@@ -5,6 +5,7 @@ import { noticeFailure } from "#lib/notices/notice-failure.ts";
 import { Notices, UNDO_WINDOW_MS } from "#lib/notices/notices.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 
+import { ownExcursions } from "./own-excursions";
 import {
   libraryBookFileShower,
   openedFromLabel,
@@ -13,6 +14,7 @@ import {
   showBookFile,
   showFolderLabel,
   showLibraryFolder,
+  showSeriesFolder,
   showsLibraryFolders,
 } from "./show-file";
 
@@ -212,4 +214,86 @@ test("on Android lets the library folder warning lapse and keeps the next warnin
   const moveWarning = notices.onScreen[0];
   vi.advanceTimersByTime(UNDO_WINDOW_MS);
   expect(notices.onScreen).toEqual([moveWarning]);
+});
+
+const FOLDER = "7" as LibraryFolder["id"];
+
+async function folderRescannedOnReturn(
+  show: () => void | Promise<void>,
+): Promise<unknown[]> {
+  ownExcursions.hidden();
+  ownExcursions.returned();
+  await show();
+  await new Promise((settled) => setTimeout(settled, 0));
+  ownExcursions.hidden();
+  return [...(ownExcursions.returned()?.folders ?? [])];
+}
+
+test("marks the folder a series' Show the folder opened for a rescan on the way back", async () => {
+  vi.spyOn(commands, "showSeriesInFolder").mockResolvedValue({
+    status: "ok",
+    data: FOLDER,
+  });
+  vi.spyOn(commands, "showBookInFolder").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+  vi.spyOn(commands, "showLibraryFolderInFileManager").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+
+  const rescanned = await folderRescannedOnReturn(() => {
+    showSeriesFolder(
+      "s" as Parameters<typeof showSeriesFolder>[0],
+      new Notices(),
+    );
+  });
+
+  expect(rescanned).toEqual([FOLDER]);
+});
+
+test("marks the folder holding a book whose file Show the file opened for a rescan on the way back", async () => {
+  vi.spyOn(commands, "showSeriesInFolder").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+  vi.spyOn(commands, "showBookInFolder").mockResolvedValue({
+    status: "ok",
+    data: FOLDER,
+  });
+  vi.spyOn(commands, "showLibraryFolderInFileManager").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+
+  const rescanned = await folderRescannedOnReturn(() => {
+    showBookFile("b" as Parameters<typeof showBookFile>[0], new Notices());
+  });
+
+  expect(rescanned).toEqual([FOLDER]);
+});
+
+test("marks a library folder Show the folder opened for a rescan on the way back", async () => {
+  vi.spyOn(commands, "showSeriesInFolder").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+  vi.spyOn(commands, "showBookInFolder").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+  vi.spyOn(commands, "showLibraryFolderInFileManager").mockResolvedValue({
+    status: "ok",
+    data: null,
+  });
+
+  const rescanned = await folderRescannedOnReturn(() => {
+    void showLibraryFolder(
+      { id: FOLDER, name: "Sample Comics" },
+      new Notices(),
+    );
+  });
+
+  expect(rescanned).toEqual([FOLDER]);
 });

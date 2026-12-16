@@ -1,3 +1,7 @@
+mod android_importing;
+
+pub use android_importing::AndroidImport;
+
 use std::{
     collections::{BTreeMap, btree_map},
     fs, io, mem,
@@ -17,9 +21,9 @@ use omnileaf_db::{
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
         SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, TreeUri, add_root,
-        book_bookmarks, book_copy_after, book_to_read, bookmarked_roots, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page,
-        choose_root_again, cover_location, emptied_series_place,
+        book_bookmarks, book_copy_after, book_file_root, book_to_read, bookmarked_roots,
+        category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, in_one_read, library_root, library_roots,
@@ -67,6 +71,7 @@ use crate::{
     SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare,
     UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
+    android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
@@ -154,6 +159,7 @@ pub struct Library {
     screenshot_mode: AtomicBool,
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
+    android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     pub(crate) opened_files: OpenedFiles,
@@ -241,6 +247,10 @@ pub enum LibraryError {
     ReadTypeKept { file_type: FileType },
     #[error("move library folder {id} to a folder the library already reads")]
     FolderAlreadyInLibrary { id: FolderId },
+    #[error("queue an Android folder already being imported")]
+    AndroidImportAlreadyQueued,
+    #[error("the Android folder import was cancelled")]
+    AndroidImportCancelled,
     #[error("remove library folder {id}, the home folder the library always keeps")]
     HomeFolderKept { id: FolderId },
     #[error("search for {chars} characters, more than the {max} a search reads")]
@@ -304,6 +314,7 @@ impl Library {
             screenshot_mode: AtomicBool::new(false),
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
+            android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
             opened_files: OpenedFiles::default(),
@@ -1885,6 +1896,37 @@ impl Library {
         Ok(FolderShown::from(root.locator))
     }
 
+    /// The folder holding the copy of a series' first book that showing the series opens, or the folder it was emptied from.
+    pub async fn series_folder(&self, id: SeriesId) -> Result<Option<FolderId>, LibraryError> {
+        match self.series_place(id).await? {
+            Some(SeriesPlace::Book(book)) => self.folder_of_file(book.file).await,
+            Some(SeriesPlace::Emptied(_)) => Ok(self
+                .store
+                .database()
+                .read(move |connection| emptied_series_place(connection, id.0))
+                .await?
+                .map(|place| FolderId(place.root))),
+            None => Ok(None),
+        }
+    }
+
+    /// The folder holding the copy of a book that showing its file opens.
+    pub async fn book_folder(&self, id: BookId) -> Result<Option<FolderId>, LibraryError> {
+        match self.stored_book_to_read(id.0).await? {
+            Some(book) => self.folder_of_file(book.file).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn folder_of_file(&self, file: BookFileId) -> Result<Option<FolderId>, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| book_file_root(connection, file))
+            .await?
+            .map(FolderId))
+    }
+
     pub async fn series_shown(&self, id: SeriesId) -> Result<Option<SeriesShown>, LibraryError> {
         Ok(self.series_place(id).await?.map(SeriesPlace::shown))
     }
@@ -2280,6 +2322,7 @@ impl Library {
             .database()
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
+        self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
     }
@@ -2647,8 +2690,12 @@ impl Library {
 
     #[tracing::instrument(skip_all)]
     pub async fn rescan_folders(&self) -> Result<Vec<FolderRescan>, LibraryError> {
+        let filings = self.android_imports.filings();
         let mut rescans = Vec::new();
         for id in self.folder_ids().await? {
+            if self.android_imports.is_filing_or_filed_since(id, filings) {
+                continue;
+            }
             rescans.extend(unless_removed(self.rescan_folder(id).await)?);
         }
         Ok(rescans)

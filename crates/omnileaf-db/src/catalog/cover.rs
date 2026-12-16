@@ -7,7 +7,7 @@ use crate::{
     Error,
     catalog::{
         native_path,
-        root::{RootLocator, stored_locator},
+        root::{RootId, RootLocator, stored_locator},
         stored_id::stored_id,
     },
 };
@@ -31,6 +31,14 @@ pub(crate) use join_series_cover;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BookFileId(pub(crate) i64);
+
+pub fn book_file_root(connection: &Connection, file: BookFileId) -> Result<Option<RootId>, Error> {
+    let root = connection
+        .prepare_cached("SELECT root_id FROM book_file WHERE id = ?1")?
+        .query_row([file.0], |row| row.get(0))
+        .optional()?;
+    Ok(root.map(RootId))
+}
 
 impl BookFileId {
     /// Stands for a file the catalog doesn't keep, since its rows count from 1.

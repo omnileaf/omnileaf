@@ -23,6 +23,7 @@ import {
   sampleLibrary,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { TROUBLED_FOLDERS } from "../../src/lib/sample-library/sample-states.ts";
 import { searchQuery } from "../../src/lib/search/search-route.ts";
 import {
   CommandFailure,
@@ -347,6 +348,16 @@ function longNamesOn(platform: Platform): FakeBackend {
 
 function firstLaunchOn(platform: Platform): FakeBackend {
   return { ...longFoldersOn(platform), firstLaunchFinished: () => false };
+}
+
+/** A spinner turns for as long as its folder counts, which no settle step can wait out, so these screens hold it still as reduced motion does. */
+async function stillSpinners(page: Page): Promise<void> {
+  await serveSampleArt(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
+
+function twoFoldersCountingOn(platform: Platform): FakeBackend {
+  return sampleLibraryOn(platform, { folders: "importing" });
 }
 
 function libraryFoundOn(platform: Platform): FakeBackend {
@@ -758,6 +769,15 @@ export const SCREENS: readonly Screen[] = [
     ],
     excusedIcons: alertIconOffItsLine,
   },
+  {
+    ...sampleScreen(
+      "library settings with two folders counting",
+      "/settings/library",
+      [heading(english.library_title), text(TROUBLED_FOLDERS.waiting.name)],
+    ),
+    backend: twoFoldersCountingOn,
+    prepare: stillSpinners,
+  },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
   ]),
@@ -948,6 +968,22 @@ export const SCREENS: readonly Screen[] = [
     4,
     filledIn(english.first_launch_ready_found_title),
   ),
+  {
+    ...firstLaunchStep(
+      "first launch folder linking with two folders counting",
+      2,
+      english.first_launch_link_title,
+    ),
+    backend: (platform) => ({
+      ...twoFoldersCountingOn(platform),
+      firstLaunchFinished: () => false,
+    }),
+    prepare: stillSpinners,
+    shows: [
+      heading(english.first_launch_link_title),
+      text(TROUBLED_FOLDERS.waiting.name),
+    ],
+  },
   {
     ...firstLaunchStep(
       "first launch with a library already there",

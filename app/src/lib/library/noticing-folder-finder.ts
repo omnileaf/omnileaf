@@ -1,6 +1,7 @@
 import { commands } from "#lib/ipc/bindings.ts";
 import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
+import { leavingTheApp } from "#lib/page/own-excursions.ts";
 
 import { FolderFinder } from "./folder-finder.svelte";
 import { folderFindFailure } from "./folder-find-failure.ts";
@@ -15,7 +16,7 @@ export function noticingFolderFinder(
   usesStandIns: () => boolean,
 ): FolderFinder {
   return new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id),
+    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
     {
       onError: (error) => {
         noticeFailureOf(notices, error, folderFindFailure(error));

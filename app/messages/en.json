@@ -699,6 +699,8 @@
     }
   ],
   "library_folder_no_books": "Found no books in {name}.",
+  "library_import_removed_files_stay": "The files stay where they are.",
+  "library_folder_waiting_to_count": "Waiting to count",
   "library_folder_counting": "Counting…",
   "library_folder_counting_so_far": [
     {

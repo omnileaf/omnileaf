@@ -84,7 +84,7 @@ pub use chapter_search::{
 pub use chapter_volumes::{ChapterVolume, series_chapter_volumes};
 pub use closest_chapter_title_words::{ChapterSuggestion, closest_chapter_title};
 pub use closest_title_words::closest_title_words;
-pub use cover::{BookFileId, Cover, CoverLocation, cover_file, cover_location};
+pub use cover::{BookFileId, Cover, CoverLocation, book_file_root, cover_file, cover_location};
 pub use cursor::Cursor;
 pub use emptied_series_place::{EmptiedPlace, emptied_series_place};
 pub use filter_choices::{FilterChoices, filter_choices};
@@ -123,7 +123,7 @@ pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
 pub use renamed_series::{FolderRenameProof, SeriesFolderScan, record_renamed_folder};
 pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
-    add_root, relocate_root, remove_root,
+    add_root, relocate_root, remove_root, root_at_tree, root_trees,
 };
 pub use root_availability::{
     mark_root_available, mark_root_unavailable, note_root_looks_empty, root_looks_empty,

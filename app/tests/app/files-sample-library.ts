@@ -44,7 +44,7 @@ function pickerFolder(name: string): Locator {
   return xpath(`//*[@resource-id='android:id/title'][@text='${name}']`);
 }
 
-interface SampleLibraryFixture {
+export interface SampleLibraryFixture {
   readonly name: string;
   readonly parent: string;
   moveAway(): Promise<void>;
@@ -115,7 +115,7 @@ export function useSampleLibraryFromFiles(appSession: () => Session): void {
 }
 
 /** Walks the Files picker from the device's own storage, since it reopens where it was last left. */
-async function pickSampleLibrary(
+export async function pickSampleLibrary(
   session: Session,
   sample: SampleLibraryFixture,
 ): Promise<void> {

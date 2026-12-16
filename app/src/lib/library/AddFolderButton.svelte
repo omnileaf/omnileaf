@@ -90,7 +90,7 @@
   bind:ref={element}
   label={isInHeading ? m.library_add_folder() : undefined}
   type="button"
-  disabled={adding.isAdding}
+  disabled={adding.isPickDisabled}
   onclick={() => {
     void adding.add();
   }}

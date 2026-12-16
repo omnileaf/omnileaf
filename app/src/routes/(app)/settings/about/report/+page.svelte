@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { CircleAlert } from "@lucide/svelte";
 
   import { invalidate } from "$app/navigation";
@@ -39,7 +40,7 @@
   const platform = $derived(data.appInfo.platform);
 
   async function showSaved(): Promise<void> {
-    const shown = await commands.showSavedProblemReport();
+    const shown = await leavingTheApp(commands.showSavedProblemReport)();
     if (shown.status === "error") {
       notices.show({
         tone: "warning",

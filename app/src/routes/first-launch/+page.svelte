@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount } from "svelte";
 
@@ -101,7 +102,7 @@
   );
   const homeChange = new HomeFolderChange(
     {
-      choose: commands.chooseHomeFolder,
+      choose: leavingTheApp(commands.chooseHomeFolder),
       use: commands.useFoundLibrary,
       move: commands.moveHomeFolder,
     },

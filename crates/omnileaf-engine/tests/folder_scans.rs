@@ -195,7 +195,7 @@ async fn tells_whether_a_page_or_the_app_itself_started_an_add() {
     let mut starters: Vec<StartedBy> = std::iter::from_fn(|| told.try_recv().ok())
         .filter_map(|state| match state.task {
             ScanTask::Adding { started_by, .. } => Some(started_by),
-            ScanTask::Rescanning { .. } => None,
+            ScanTask::Rescanning { .. } | ScanTask::Importing { .. } => None,
         })
         .collect();
     starters.dedup();

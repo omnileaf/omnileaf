@@ -4029,3 +4029,33 @@ test("counts the volumes of each sample series as its series page does, and its 
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
 });
+
+test("draws one folder counting and one waiting its turn, keeping the waiting one until Remove cancels it", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step.kind }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const waiting = before.find(({ step }) => step === "queued");
+  await backend.forgetFolderScans(before.map(({ scan }) => scan));
+  await backend.cancelLibraryFolderImport(
+    waiting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(before.map(({ name, step }) => [name, step])).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "queued"],
+  ]);
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "cancelled"],
+  ]);
+});

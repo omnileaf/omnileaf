@@ -1,4 +1,5 @@
 mod adult_content;
+mod android_imports;
 mod app_info;
 mod app_language;
 mod background_lane;
@@ -125,8 +126,8 @@ pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_w
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;
 pub use folder_scans::{
-    FolderBeingAdded, FolderScanState, FolderScans, ResultKept, ScanCount, ScanEnded, ScanFailure,
-    ScanId, ScanStep, ScanTask, StartedBy,
+    FolderBeingAdded, FolderScanState, FolderScans, ImportStep, ResultKept, ScanCount, ScanEnded,
+    ScanFailure, ScanId, ScanStep, ScanTask, StartedBy,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};
@@ -140,7 +141,8 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree, ShownOnDisk,
+    AndroidImport, Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree,
+    ShownOnDisk,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,

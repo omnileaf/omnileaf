@@ -231,6 +231,7 @@ type MissingKind = (typeof MISSING_KINDS)[number];
 const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
   "counting",
   "counting-further",
+  "importing",
 ]);
 const FURTHER_COUNT = 120;
 const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
@@ -977,6 +978,17 @@ export function sampleBackend(
         return countingScan(counting.found);
       case "counting-further":
         return countingScan(FURTHER_COUNT);
+      case "importing":
+        return scans
+          .startImport(counting, {
+            kind: "running",
+            count: { stage: "finding", found: counting.found },
+          })
+          .then(() =>
+            scans.startImport(content.troubledFolders.waiting, {
+              kind: "queued",
+            }),
+          );
       case "trouble":
         return scans
           .rescan(empty.id, "untilForgotten", () =>
@@ -3393,6 +3405,7 @@ export function sampleBackend(
       return null;
     },
     removeLibraryFolder: () => null,
+    cancelLibraryFolderImport: (scan) => scans.cancelImport(scan),
     previewRemoval: (targets) => {
       const books = distinctBooksOf(targets).size;
       return {

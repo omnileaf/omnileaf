@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_folder_import;
 mod android_setting;
 mod app_lock;
 mod app_updates;
@@ -25,6 +27,8 @@ mod folder_storage;
 #[cfg(desktop)]
 mod folder_watch;
 mod full_screen;
+#[cfg(any(target_os = "android", test))]
+mod grant_gate;
 mod home_folder;
 mod icon_actions;
 mod ipc_error;
@@ -254,6 +258,10 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
         &library,
     ));
     app.manage(library);
+    #[cfg(target_os = "android")]
+    app.manage(android_folder_import::AndroidFolderImports::default());
+    #[cfg(target_os = "android")]
+    android_folder_import::release_unused_at_launch(app.handle().clone());
     app.manage(ScheduledRescans::start(app.handle().clone()));
     #[cfg(desktop)]
     app.manage(folder_watch::FolderWatching::start(

@@ -69,7 +69,8 @@ public class FolderAccessPlugin
     ) : Plugin(activity) {
         private val scope = CoroutineScope(SupervisorJob() + dispatcher)
         private val host = activity
-        private val trees = DocumentTrees(activity)
+        private val grants = TreeGrants(activity.contentResolver)
+        private val trees = DocumentTrees(activity, grants)
         private val handedDocuments = HandedDocuments(activity)
         private var isPicking = false
 
@@ -102,7 +103,9 @@ public class FolderAccessPlugin
                 return invoke.resolve()
             }
             answer(invoke) {
-                scope.withinBound(LISTING_BOUND, discard = { trees.release(tree) }) { signal -> trees.keep(tree, signal) }
+                val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
+                grants.keep(tree)
+                described
             }
         }
 
@@ -162,14 +165,14 @@ public class FolderAccessPlugin
 
         @Command
         public fun persistedGrants(invoke: Invoke) {
-            answer(invoke) { trees.persistedGrants() }
+            answer(invoke) { grants.all() }
         }
 
         @Command
         public fun releaseGrant(invoke: Invoke) {
             val args = invoke.parseArgs(GrantArgs::class.java)
             answer(invoke) {
-                trees.release(args.uri.toUri())
+                grants.release(args.uri.toUri())
                 null
             }
         }

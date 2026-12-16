@@ -10,10 +10,8 @@ export const commands = {
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
 	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
-	addLibraryFolder: (kept: ResultKept) => typedError<{
-	scan: number & { readonly __brand: "ScanId" },
-	failure: ScanFailure | null,
-} | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	addLibraryFolder: (kept: ResultKept) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	cancelLibraryFolderImport: (scan: number & { readonly __brand: "ScanId" }) => typedError<null, IpcError>(__TAURI_INVOKE("cancel_library_folder_import", { scan })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
 	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme })),
@@ -209,8 +207,8 @@ export const commands = {
 	skippedTypes?: SkippedType[],
 } | null, IpcError>(__TAURI_INVOKE("relocate_library_folder", { id })),
 	signInToLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<SignInOutcome, IpcError>(__TAURI_INVOKE("sign_in_to_library_folder", { id })),
-	showSeriesInFolder: (series: string & { readonly __brand: "SeriesId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_series_in_folder", { series })),
-	showBookInFolder: (book: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_book_in_folder", { book })),
+	showSeriesInFolder: (series: string & { readonly __brand: "SeriesId" }) => typedError<string & { readonly __brand: "FolderId" } | null, IpcError>(__TAURI_INVOKE("show_series_in_folder", { series })),
+	showBookInFolder: (book: string & { readonly __brand: "BookId" }) => typedError<string & { readonly __brand: "FolderId" } | null, IpcError>(__TAURI_INVOKE("show_book_in_folder", { book })),
 	showLibraryFolderInFileManager: (id: string & { readonly __brand: "FolderId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_library_folder_in_file_manager", { id })),
 	removeLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<null, IpcError>(__TAURI_INVOKE("remove_library_folder", { id })),
 	previewRemoval: (targets: RemovalTarget[]) => typedError<RemovalPreview, IpcError>(__TAURI_INVOKE("preview_removal", { targets })),
@@ -303,6 +301,8 @@ export type AccentColours = {
 	lightText: number,
 	darkText: number,
 };
+
+export type AddedFolder = { scan: number & { readonly __brand: "ScanId" } } | ScanEnded;
 
 /**  How the library treats series that count as 18+, and whether an adult age rating in their details makes them count. */
 export type AdultContent = {
@@ -721,6 +721,8 @@ export type IconActionsMenu = {
 	searchLibrary: string,
 };
 
+export type ImportStep = { kind: "queued" } | { kind: "running"; count: ScanCount } | { kind: "finished"; result: FolderScan } | { kind: "failed"; failure: ScanFailure } | { kind: "cancelled" };
+
 export type Inclusion = "any" | "only" | "hide";
 
 export type InterfaceError = {
@@ -1118,7 +1120,7 @@ export type ScanFailure = "folderUnreadable" | "folderNotFound" | "folderAlready
 
 export type ScanStep<Finished> = { kind: "running"; count: ScanCount } | { kind: "finished"; result: Finished } | { kind: "failed"; failure: ScanFailure };
 
-export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
+export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "importing"; beingAdded: FolderBeingAdded; folder: string & { readonly __brand: "FolderId" } | null; step: ImportStep } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */

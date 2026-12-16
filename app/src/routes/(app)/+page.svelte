@@ -2,6 +2,7 @@
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
+  import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -148,7 +149,7 @@
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
-  import { showLibraryFolder } from "#lib/page/show-file.ts";
+  import { folderShown, showLibraryFolder } from "#lib/page/show-file.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -437,7 +438,7 @@
   );
 
   const folderFinder = new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id),
+    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
     {
       onError: (error) => {
         noticeFailureOf(notices, error, folderFindFailure(error));
@@ -532,15 +533,17 @@
     hiddenSeries = hidden.status === "ok" ? hidden.data : 0;
   }
 
+  const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);
+
   function showInFolder(series: LibrarySeries): void {
-    void commands.showSeriesInFolder(series.id).then((shown) => {
+    void showSeries(series.id).then((shown) => {
       noticeIfFailed(notices, shown, m.show_file_failed(), MAY_LAPSE);
     });
   }
 
   async function showPickedInFolder(): Promise<void> {
     const shown = await Promise.allSettled(
-      Array.from(selection.picked, (id) => commands.showSeriesInFolder(id)),
+      Array.from(selection.picked, (id) => showSeries(id)),
     );
     let hasFolderFailure = false;
     for (const result of shown) {

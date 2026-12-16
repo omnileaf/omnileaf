@@ -57,11 +57,12 @@ enum Place {
 pub(crate) fn find_books(
     storage: &dyn Storage,
     root: &Path,
-    mut on_found: impl FnMut(usize),
+    mut on_found: impl FnMut(usize) -> io::Result<()>,
 ) -> io::Result<Layout> {
     let mut layout = Layout::default();
     let mut pending = vec![(root.to_path_buf(), Place::Root)];
     while let Some((folder, place)) = pending.pop() {
+        on_found(layout.books.len())?;
         if let Ok(location) = folder.strip_prefix(root) {
             layout.folders.insert(location.to_path_buf());
         }
@@ -79,7 +80,7 @@ pub(crate) fn find_books(
                         .collect();
                 }
                 if layout.books.len() > found_before {
-                    on_found(layout.books.len());
+                    on_found(layout.books.len())?;
                 }
             }
             Err(error) if place == Place::Root => return Err(error),

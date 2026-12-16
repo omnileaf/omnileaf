@@ -216,7 +216,8 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::FolderNotFound,
                 "that folder isn't in the library",
             ),
-            LibraryError::FolderAlreadyInLibrary { .. } => (
+            LibraryError::FolderAlreadyInLibrary { .. }
+            | LibraryError::AndroidImportAlreadyQueued => (
                 IpcErrorCode::FolderAlreadyInLibrary,
                 "the library already reads that folder",
             ),
@@ -255,6 +256,7 @@ impl From<LibraryError> for IpcError {
             | LibraryError::Database(_)
             | LibraryError::StoredView(_)
             | LibraryError::Interrupted(_)
+            | LibraryError::AndroidImportCancelled
             | LibraryError::ReadingStopped => return Self::internal(&error),
         };
         tracing::warn!(error = %describe_error(&error), "library command refused");

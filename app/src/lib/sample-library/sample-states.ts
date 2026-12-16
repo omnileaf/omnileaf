@@ -17,6 +17,7 @@ export const FOLDER_KINDS = [
   "trouble",
   "counting",
   "counting-further",
+  "importing",
   "unreadable",
 ] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;
@@ -102,6 +103,10 @@ export const TROUBLED_FOLDERS = {
     name: "Sample Weekly",
     location: "/media/Sample Weekly",
     found: 38,
+  },
+  waiting: {
+    name: "Sample Monthly",
+    location: "/media/Sample Monthly",
   },
 } as const;
 
