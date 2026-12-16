@@ -25,6 +25,7 @@ import {
   type SignInOutcome,
   type SmartFilter,
   type SourcedLanguage,
+  type StandInKind,
   type WindowBackdrop,
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
@@ -76,6 +77,7 @@ import {
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
+import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
   type UpdateKind,
   UPDATE_KINDS,
@@ -269,13 +271,29 @@ const SAMPLE_SYSTEMS = {
   windows: "Windows 11",
   linux: "Fedora 43",
 } as const satisfies Record<Platform, string>;
-const SAMPLE_LOG = [
-  "INFO omnileaf_app: open the library",
-  "INFO omnileaf_engine::scan: found 24 books in Folder 731",
-  "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
-  "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
-  "INFO omnileaf_engine::rescan: Series 68 gained a book",
-];
+const LOGGED_SERIES = 4;
+
+function numberedWord(word: string, number: number | undefined): string {
+  return number === undefined
+    ? word
+    : `${word} ${String(number).padStart(2, "0")}`;
+}
+
+/** The log lines a report carries, naming the folder and the series by the stand-ins the screens show, as the engine's do. */
+function sampleLog(
+  folderNumber: number | undefined,
+  seriesNumber: number | undefined,
+): string[] {
+  const folder = numberedWord("Folder", folderNumber);
+  const series = numberedWord("Series", seriesNumber);
+  return [
+    "INFO omnileaf_app: open the library",
+    `INFO omnileaf_engine::scan: found 24 books in ${folder}`,
+    "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
+    "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
+    `INFO omnileaf_engine::rescan: ${series} gained a book`,
+  ];
+}
 
 const SAMPLE_REPORT_CODE = "R-8M4T";
 const SAVED_REPORT = "omnileaf-report-2026-10-16-142507";
@@ -1122,6 +1140,50 @@ export function sampleBackend(
     detailEdits.get(series.number)?.title ?? series.title;
   const peopleOf = (series: SampleSeries): readonly SampleCreator[] =>
     detailEdits.get(series.number)?.people ?? series.creators;
+
+  const sampleStandIns = new SampleStandIns();
+
+  function folderNamesShown(): string[] {
+    const missing =
+      scenario.missing === "none" ? [] : [MISSING_FOLDERS[scenario.missing]];
+    const { empty, counting, waiting } = content.troubledFolders;
+    const named = [
+      { name: "Omnileaf", location: homeLocation },
+      content.libraryFolder,
+      ...linkedFolders,
+      ...missing,
+      empty,
+      counting,
+      waiting,
+    ];
+    return [
+      ...named.flatMap(({ name, location }) => [name, ...placeParts(location)]),
+      ...library.map((series) => series.title),
+    ];
+  }
+
+  /** Numbers every name the sample holds as the engine numbers a library's, forgetting those it no longer holds. */
+  function numberTheLibrary(): void {
+    const held = [
+      ["series", library.map((series) => sampleSeriesId(series.number))],
+      [
+        "person",
+        library.flatMap((series) => peopleOf(series).map(({ name }) => name)),
+      ],
+      ["tag", library.flatMap(tagsOf)],
+      ["category", everyCategory().map(({ id }) => id)],
+    ] as const satisfies readonly (readonly [StandInKind, string[]])[];
+    for (const [kind, names] of held) {
+      sampleStandIns.keepOnly(kind, names);
+      sampleStandIns.number(kind, names);
+    }
+    sampleStandIns.number("folder", folderNamesShown());
+  }
+
+  function numberOf(kind: StandInKind, name: string): number | undefined {
+    numberTheLibrary();
+    return sampleStandIns.numbersOf(kind, [name])[0]?.number;
+  }
 
   function categoryChangesOf(category: string) {
     const changes = categoryChanges.get(category) ?? {
@@ -3625,13 +3687,26 @@ export function sampleBackend(
       return undefined;
     },
     getScreenshotMode: () => screenshotMode,
+    standInNumbers: (asked) => {
+      numberTheLibrary();
+      return asked.map(({ kind, names }) => {
+        sampleStandIns.number(kind, names);
+        return { kind, numbers: sampleStandIns.numbersOf(kind, names) };
+      });
+    },
     copyVersionDetails: () => null,
     openProjectLink: () => null,
     problemReport: () => ({
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
       system: SAMPLE_SYSTEMS[scenario.platform],
-      log: [...(content.reportLog ?? SAMPLE_LOG)],
+      log: [
+        ...(content.reportLog ??
+          sampleLog(
+            numberOf("folder", content.libraryFolder.name),
+            numberOf("series", sampleSeriesId(LOGGED_SERIES)),
+          )),
+      ],
     }),
     shownProblemReport: () => null,
     copyProblemReport: () => null,
