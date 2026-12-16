@@ -28,6 +28,7 @@
     type SpellingSuggestion,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
@@ -179,10 +180,19 @@
         }
       : page;
   });
+  const countFailures = new CountFailures((error) => {
+    reportError(error);
+  });
+  $effect(() => {
+    countFailures.settle();
+  });
+  onDestroy(() => {
+    countFailures.stop();
+  });
   const found = new LibrarySeriesCount(
     () => commands.librarySearchCount(query.search),
     (error) => {
-      reportError(error);
+      countFailures.hold(error, () => results.list.kind);
     },
   );
 
