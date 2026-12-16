@@ -146,7 +146,7 @@ export async function cancelFilesPicker(session: Session): Promise<void> {
 
 export async function addSampleLibraryFromFiles(
   session: Session,
-  sample: SampleLibraryFixture,
+  sample: FolderInFiles,
 ): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();

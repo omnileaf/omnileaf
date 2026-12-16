@@ -3,14 +3,19 @@ import { expect, test } from "vitest";
 import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
 import { ANDROID_TEST_APP_ID } from "./android-settings.ts";
-import { describeOnEmulator, mainNavigationLink } from "./app-session.ts";
+import { describeOnEmulator } from "./app-session.ts";
 import {
   addSampleLibraryFromFiles,
   cancelFilesPicker,
   pickSampleLibrary,
   withSampleLibraryOnDevice,
 } from "./files-sample-library.ts";
-import { ELEMENT_TIMEOUT_MS, type Session, xpath } from "./webdriver.ts";
+import {
+  ELEMENT_TIMEOUT_MS,
+  type KeySource,
+  type Session,
+  xpath,
+} from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 360_000;
 const REFRESH_TIMEOUT_MS = 60_000;
@@ -18,7 +23,6 @@ const STAYS_IN_BACKGROUND = -1;
 const IN_FOREGROUND = 4;
 const IN_BACKGROUND = 3;
 
-const SEARCH_LINK = mainNavigationLink("Search");
 const QUERY = "series 01";
 const TITLE = "Sample Series 01";
 const SEARCH_FIELD = 'input[type="search"][aria-label="Search your library"]';
@@ -29,6 +33,7 @@ const CONNECTED_RESULT = `${RESULTS} a[aria-label^="${TITLE}"]`;
 const SERIES_HEADING = xpath(`//main//h1[normalize-space()='${TITLE}']`);
 
 const ARROW_DOWN = "\uE015";
+const CONTROL = "\uE009";
 const TAB = "\uE004";
 const ENTER = "\uE007";
 const SPACE = "\uE00D";
@@ -36,17 +41,21 @@ const SPACE = "\uE00D";
 async function pressKeys(
   session: Session,
   keys: readonly string[],
+  modifier?: string,
 ): Promise<void> {
-  await session.perform([
-    {
-      type: "key",
-      id: "keyboard",
-      actions: keys.flatMap((value) => [
-        { type: "keyDown", value },
-        { type: "keyUp", value },
-      ]),
-    },
+  const presses: KeySource["actions"] = keys.flatMap((value) => [
+    { type: "keyDown", value },
+    { type: "keyUp", value },
   ]);
+  const actions: KeySource["actions"] =
+    modifier === undefined
+      ? presses
+      : [
+          { type: "keyDown", value: modifier },
+          ...presses,
+          { type: "keyUp", value: modifier },
+        ];
+  await session.perform([{ type: "key", id: "keyboard", actions }]);
 }
 
 async function waitForFocus(
@@ -96,15 +105,21 @@ describeOnEmulator("Android tablet search folder recovery", (appSession) => {
 
       await withSampleLibraryOnDevice(async (sample) => {
         await addSampleLibraryFromFiles(session, sample);
-        const moved = await sample.moveAway();
-        await leaveAndReturn(session);
-        await (await session.waitFor(SEARCH_LINK)).click();
+        await pressKeys(session, ["f"], CONTROL);
         await waitForFocus(session, SEARCH_FIELD);
         await pressKeys(session, Array.from(QUERY));
+        await session.waitFor({
+          using: "css selector",
+          value: CONNECTED_RESULT,
+        });
+
+        const moved = await sample.moveAway();
+        await leaveAndReturn(session);
         await session.waitFor(
           { using: "css selector", value: DISCONNECTED_RESULT },
           REFRESH_TIMEOUT_MS,
         );
+        await waitForFocus(session, SEARCH_FIELD);
 
         await pressKeys(session, [ARROW_DOWN]);
         await waitForFocus(session, DISCONNECTED_RESULT);
