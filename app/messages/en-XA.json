@@ -1748,6 +1748,34 @@
   "search_scope_manga": "⟦Ṁáñĝá··⟧",
   "search_scope_books": "⟦Ɓööķš··⟧",
   "search_matched_title": "⟦Ţíţļé··⟧",
+  "search_matched_in": "⟦{field}: {words}·······⟧",
+  "search_matched_tag": "⟦Ţáĝ··⟧",
+  "search_matched_writer": "⟦Ŵŕíţéŕ···⟧",
+  "search_matched_penciller": "⟦Þéñçíļļéŕ····⟧",
+  "search_matched_inker": "⟦Íñķéŕ··⟧",
+  "search_matched_colourist": "⟦Çöļöûŕíšţ····⟧",
+  "search_matched_letterer": "⟦Ļéţţéŕéŕ····⟧",
+  "search_matched_cover_artist": "⟦Çöṽéŕ áŕţíšţ·····⟧",
+  "search_matched_editor": "⟦Éðíţöŕ···⟧",
+  "search_matched_translator": "⟦Ţŕáñšļáţöŕ····⟧",
+  "search_matched_creator": "⟦Çŕéáţöŕ···⟧",
+  "search_matched_fields": "⟦{first} · {second}········⟧",
+  "search_count_and_place": "⟦{count} · {place}·······⟧",
+  "search_reading_place": [
+    {
+      "declarations": [
+        "input book",
+        "input page",
+        "local formattedPage = page: number"
+      ],
+      "match": {
+        "*": "⟦{book}, þáĝé {formattedPage}············⟧"
+      }
+    }
+  ],
+  "search_chapter_in_book": "⟦{series} · {book}·······⟧",
+  "search_result_name": "⟦{title}, {matched}, {count}···········⟧",
+  "search_result_name_unmatched": "⟦{title}, {count}·······⟧",
   "search_results": "⟦Šéŕíéš ƒöûñð·····⟧",
   "search_found": [
     {

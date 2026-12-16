@@ -11,6 +11,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const CATALOG = sampleSeries(6);
 const CHIP_HEIGHT = 32;
@@ -32,6 +33,7 @@ const CHAPTER_HITS = [1, 2].map((position) => ({
   position,
   title: `Harbour chapter ${String(position)}`,
   matchedIn: "fileName" as const,
+  volume: null,
   file: { kind: "present" as const },
   cover: CATALOG[0]?.cover ?? null,
   isAdult: false,
@@ -42,7 +44,7 @@ test.use({
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
     librarySearch: (_after, search) => ({
-      series: search.text.includes(NOTHING) ? [] : CATALOG,
+      series: foundByTitle(search.text.includes(NOTHING) ? [] : CATALOG),
       next: null,
     }),
     librarySearchCount: (search) =>
@@ -951,7 +953,10 @@ for (const [bar, inset] of [
         backend: {
           ...DEFAULT_BACKEND,
           librarySeries: () => ({ series: LONG_CATALOG, next: null }),
-          librarySearch: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearch: () => ({
+            series: foundByTitle(LONG_CATALOG),
+            next: null,
+          }),
           librarySearchCount: () => LONG_CATALOG.length,
         },
       });
@@ -1044,7 +1049,7 @@ test.describe(
       backend: {
         ...DEFAULT_BACKEND,
         librarySeries: () => ({ series: CATALOG, next: null }),
-        librarySearch: () => ({ series: [], next: null }),
+        librarySearch: () => ({ series: foundByTitle([]), next: null }),
         librarySearchCount: () => 0,
         librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
         librarySpellingSuggestion: () => ({

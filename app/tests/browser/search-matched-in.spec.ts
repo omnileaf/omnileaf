@@ -1,0 +1,145 @@
+import type { FoundSeries } from "../../src/lib/ipc/bindings.ts";
+import type { Wire } from "../../src/lib/ipc/fake-backend.ts";
+import {
+  accessibilityViolations,
+  DEFAULT_BACKEND,
+  expect,
+  MEDIUM_MIN_WIDTH,
+  test,
+} from "./fixtures.ts";
+import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+
+const [FIRST, SECOND] = sampleSeries(2) as [WireSeries, WireSeries];
+const BEING_READ = "0190a3e4-0000-8000-8000-000000000203";
+
+const FOUND: Wire<FoundSeries>[] = [
+  {
+    series: {
+      ...FIRST,
+      bookCount: 8,
+      volumeCount: 8,
+      continuesFrom: BEING_READ,
+    },
+    matched: [
+      { field: "tag", name: "Harbour life" },
+      { field: "person", name: "Author Harbour", role: "writer" },
+    ],
+    place: {
+      book: BEING_READ,
+      position: 3,
+      title: "Sample Series 0001 v03",
+      kind: "volume",
+      numbers: { first: 3, last: 3 },
+      page: 14,
+    },
+  },
+  {
+    series: { ...SECOND, bookCount: 3 },
+    matched: [{ field: "title" }],
+    place: null,
+  },
+];
+
+const CHAPTER = {
+  series: FIRST.id,
+  seriesNumber: 1,
+  seriesTitle: FIRST.title,
+  book: "0190a3e4-0000-8000-8000-000000000204",
+  position: 4,
+  title: "Chapter 12 · The Harbour Gate at Night",
+  matchedIn: "fileName" as const,
+  volume: 3,
+  file: { kind: "present" as const },
+  cover: null,
+  isAdult: false,
+};
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    librarySearch: () => ({ series: FOUND, next: null }),
+    librarySearchCount: () => FOUND.length,
+    librarySearchChapters: () => ({ hits: [CHAPTER], next: null, count: 1 }),
+  },
+});
+
+test.describe(
+  "a search result says where it matched",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto("/search");
+      const main = page.getByRole("main");
+      const name = "Search your library";
+      await main
+        .getByRole("combobox", { name })
+        .or(main.getByRole("searchbox", { name }))
+        .fill("harbour");
+    });
+
+    test("names the fields the words matched, with the words marked, on every platform", async ({
+      page,
+    }) => {
+      const lines = page.locator("[data-matched-in]");
+
+      await expect(lines).toHaveText([
+        "Tag: Harbour life · Writer: Author Harbour",
+        "Title",
+      ]);
+      await expect(lines.first().locator("mark")).toHaveText([
+        "Harbour",
+        "Harbour",
+      ]);
+    });
+
+    test("counts the books by their kind, and says where reading stands where the platform's designs do", async ({
+      page,
+      platform,
+    }) => {
+      const width = page.viewportSize()?.width ?? 0;
+      const isAndroid = platform === "android";
+      const showsPlace =
+        platform === "ios" || (isAndroid && width < MEDIUM_MIN_WIDTH);
+      const count = isAndroid ? "8 volumes" : "8 books";
+
+      await expect(page.locator("[data-count-line]").first()).toHaveText(
+        showsPlace ? `${count} · Volume 3, page 14` : count,
+      );
+    });
+
+    test("names the volume a found chapter is read inside, where chapter titles are listed", async ({
+      page,
+      platform,
+    }) => {
+      const width = page.viewportSize()?.width ?? 0;
+      test.skip(
+        platform !== "macos" &&
+          !(platform === "android" && width < MEDIUM_MIN_WIDTH),
+        "only the Mac and the Android phone list chapter titles",
+      );
+
+      await expect(page.locator("[data-chapter-book]")).toHaveText(
+        "Sample Series 0001 · Volume 3",
+      );
+    });
+
+    test("reads each result's title, where it matched, its count and place once, in that order, on an Android phone", async ({
+      page,
+      platform,
+    }) => {
+      const width = page.viewportSize()?.width ?? 0;
+      test.skip(
+        platform !== "android" || width >= MEDIUM_MIN_WIDTH,
+        "the Android phone's results are links",
+      );
+
+      await expect(
+        page.getByRole("link", {
+          name: "Sample Series 0001, Tag: Harbour life · Writer: Author Harbour, 8 volumes · Volume 3, page 14",
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(await accessibilityViolations(page)).toEqual([]);
+    });
+  },
+);

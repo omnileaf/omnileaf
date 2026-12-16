@@ -5,6 +5,7 @@ import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { refused } from "./failed-actions.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const CATALOG = sampleSeries(3).map((series, index) => ({
   ...series,
@@ -23,6 +24,7 @@ const CHAPTER_HITS = [
     position: 1,
     title: ADULT_CHAPTER,
     matchedIn: "fileName" as const,
+    volume: null,
     file: { kind: "present" as const },
     cover: ADULT?.cover ?? null,
     isAdult: true,
@@ -36,7 +38,7 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
-    librarySearch: () => ({ series: CATALOG, next: null }),
+    librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
     librarySearchCount: () => CATALOG.length,
     librarySearchChapters: () => ({
       hits: CHAPTER_HITS,

@@ -23,6 +23,7 @@ import {
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const PAGES = [
   ...APP_PAGES,
@@ -350,7 +351,10 @@ for (const platform of PLATFORMS) {
       test.use({
         backend: {
           ...onPlatform(platform).backend,
-          librarySearch: () => ({ series: sampleSeries(3), next: null }),
+          librarySearch: () => ({
+            series: foundByTitle(sampleSeries(3)),
+            next: null,
+          }),
           librarySearchCount: () => 3,
         },
       });

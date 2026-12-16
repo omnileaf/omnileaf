@@ -17,6 +17,7 @@ const AWAY: ChapterHit = {
   position: 4,
   title: "Salt and Harbour Lights",
   matchedIn: "fileName",
+  volume: null,
   file: { kind: "notConnected" },
   cover: null,
   isAdult: false,

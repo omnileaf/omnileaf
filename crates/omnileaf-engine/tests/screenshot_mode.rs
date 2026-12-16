@@ -17,10 +17,10 @@ use std::sync::{
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf, Inclusion,
-    LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy, ListedTitles,
-    ProbedFormat, ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing, SortDirection,
-    UtcOffset,
+    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, FoundDetail, HistoryOf,
+    Inclusion, LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy,
+    ListedTitles, ProbedFormat, ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing,
+    SortDirection, UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -339,7 +339,7 @@ impl Scanned {
                     .series,
             ),
             series_count: library.series_count(filter.clone()).await.unwrap(),
-            found: titles(library.search(search.clone(), None).await.unwrap().series),
+            found: found_titles(library, search.clone()).await,
             found_count: library.search_count(search.clone()).await.unwrap(),
             chapters_found: chapters
                 .hits
@@ -402,6 +402,14 @@ fn support_day() -> omnileaf_engine::LocalDay {
 
 fn titles(series: Vec<omnileaf_engine::LibrarySeries>) -> Vec<String> {
     series.into_iter().map(|series| series.title).collect()
+}
+
+async fn found_titles(library: &omnileaf_engine::Library, search: LibrarySearch) -> Vec<String> {
+    let page = library
+        .search(search, None, FoundDetail::Reasons)
+        .await
+        .unwrap();
+    titles(page.series.into_iter().map(|found| found.series).collect())
 }
 
 fn names(titles: &[&str]) -> Vec<String> {
@@ -874,7 +882,7 @@ async fn ignores_a_chosen_18_plus_only_filter_while_the_setting_is_hide() {
         .series_count(only_adult.filter.clone())
         .await
         .unwrap();
-    let found = titles(scanned.library.search(search, None).await.unwrap().series);
+    let found = found_titles(&scanned.library, search).await;
 
     assert_eq!(listed, names(&[SHOWN, OTHER]));
     assert_eq!(counted, 2);
@@ -1012,12 +1020,16 @@ impl Scanned {
             text: title.to_owned(),
             filter: LibraryListing::default().filter,
         };
-        let found = library.search(search.clone(), None).await.unwrap().series;
+        let found = library
+            .search(search.clone(), None, FoundDetail::Reasons)
+            .await
+            .unwrap()
+            .series;
         numbers.extend(
             found
                 .iter()
-                .filter(|one| one.id == id)
-                .map(|one| one.local_number),
+                .filter(|one| one.series.id == id)
+                .map(|one| one.series.local_number),
         );
         let chapters = library
             .search_chapters(

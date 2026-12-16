@@ -12,6 +12,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const PHONE_WIDTH = 390;
 const FIND_BUTTON = 40;
@@ -51,6 +52,7 @@ const CHAPTER_HITS = [
     position: 1,
     title: "The Harbour Gate at Night",
     matchedIn: "fileName" as const,
+    volume: null,
     cover: null,
     isAdult: false,
     file: { kind: "present" as const },
@@ -63,6 +65,7 @@ const CHAPTER_HITS = [
     position: 4,
     title: AWAY_CHAPTER,
     matchedIn: "fileName" as const,
+    volume: null,
     cover: null,
     isAdult: false,
     file: { kind: "notConnected" as const },
@@ -75,7 +78,7 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
-    librarySearch: () => ({ series: CATALOG, next: null }),
+    librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
     librarySearchCount: () => CATALOG.length,
     librarySearchChapters: () => ({
       hits: CHAPTER_HITS,

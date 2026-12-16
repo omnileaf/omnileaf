@@ -28,7 +28,7 @@ function seriesOf(
   };
 }
 
-function bookStandIn(position: number): string {
+export function bookStandIn(position: number): string {
   return m.stand_in_series_book({
     number: new Intl.NumberFormat(getLocale()).format(position),
   });

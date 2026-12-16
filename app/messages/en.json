@@ -1748,6 +1748,34 @@
   "search_scope_manga": "Manga",
   "search_scope_books": "Books",
   "search_matched_title": "Title",
+  "search_matched_in": "{field}: {words}",
+  "search_matched_tag": "Tag",
+  "search_matched_writer": "Writer",
+  "search_matched_penciller": "Penciller",
+  "search_matched_inker": "Inker",
+  "search_matched_colourist": "Colourist",
+  "search_matched_letterer": "Letterer",
+  "search_matched_cover_artist": "Cover artist",
+  "search_matched_editor": "Editor",
+  "search_matched_translator": "Translator",
+  "search_matched_creator": "Creator",
+  "search_matched_fields": "{first} · {second}",
+  "search_count_and_place": "{count} · {place}",
+  "search_reading_place": [
+    {
+      "declarations": [
+        "input book",
+        "input page",
+        "local formattedPage = page: number"
+      ],
+      "match": {
+        "*": "{book}, page {formattedPage}"
+      }
+    }
+  ],
+  "search_chapter_in_book": "{series} · {book}",
+  "search_result_name": "{title}, {matched}, {count}",
+  "search_result_name_unmatched": "{title}, {count}",
   "search_results": "Series found",
   "search_found": [
     {

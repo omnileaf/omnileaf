@@ -29,6 +29,7 @@ import {
 } from "./fake-backend.ts";
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
+import { foundByTitle } from "./found-series.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -123,7 +124,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryFolders: () => ({ folders: [], next: null }),
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
-  librarySearch: () => ({ series: [], next: null }),
+  librarySearch: () => ({ series: foundByTitle([]), next: null }),
   librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
   folderSeries: () => ({ series: [], next: null }),
   folderSeriesCount: () => 0,

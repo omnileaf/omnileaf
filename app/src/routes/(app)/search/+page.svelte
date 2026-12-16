@@ -19,6 +19,7 @@
     type ChapterHit,
     type ChapterHitPage,
     commands,
+    type FoundSeries,
     type LibrarySearch,
     type LibrarySeries,
     type LibraryView,
@@ -36,7 +37,7 @@
     type FilterCondition,
     filtersOn,
   } from "#lib/library/library-listing.ts";
-  import { librarySeriesList } from "#lib/library/library-series.svelte.ts";
+  import type { SeriesCursor } from "#lib/library/library-series.svelte.ts";
   import { LibrarySeriesCount } from "#lib/library/library-series-count.svelte.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -142,9 +143,15 @@
 
   const query = new SearchQuery(filterWords(), getLocale());
 
-  const results = librarySeriesList((after) =>
-    commands.librarySearch(after, query.search),
-  );
+  const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
+    const page = await commands.librarySearch(after, query.search, "reasons");
+    return page.status === "ok"
+      ? {
+          status: "ok",
+          data: { items: page.data.series, next: page.data.next },
+        }
+      : page;
+  });
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
     readonly key: string;
@@ -356,7 +363,9 @@
   let drawnKey: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
   const shown: readonly LibrarySeries[] = $derived(
-    results.list.kind === "loaded" ? results.list.items : [],
+    results.list.kind === "loaded"
+      ? results.list.items.map((one) => one.series)
+      : [],
   );
   const activeIndex = $derived.by(() => {
     const index = shown.findIndex((series) => series.id === activeKey);
@@ -774,7 +783,7 @@
         onRevealReady={(reveal: Reveal) => {
           revealResult = reveal;
         }}
-        series={results.list.items}
+        found={results.list.items}
         count={found.count}
         isComplete={results.list.isComplete}
         onNearEnd={() => {

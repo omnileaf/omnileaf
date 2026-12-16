@@ -4,6 +4,7 @@
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import type {
     AdultTreatment,
+    FoundSeries,
     LibrarySeries,
     LibraryView,
   } from "#lib/ipc/bindings.ts";
@@ -13,19 +14,23 @@
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import RowActionButton from "#lib/library/RowActionButton.svelte";
   import { SCREEN_SIZES } from "#lib/library/library-view.ts";
+  import { seriesCountLine } from "#lib/library/series-count-line.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { Reveal } from "#lib/virtual-grid/grid-keys.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
+  import type { TitlePart } from "./matched-words";
   import { matchedWords } from "./matched-words";
+  import { countAndPlace, matchedLine, resultName } from "./result-lines";
   import { type NotConnectedResultLook, searchLook } from "./search-look";
 
   let {
-    series,
+    found,
     count,
     isComplete,
     onNearEnd,
@@ -41,7 +46,7 @@
     view,
     adultTreatment,
   }: {
-    series: readonly LibrarySeries[];
+    found: readonly FoundSeries[];
     count: number | undefined;
     isComplete: boolean;
     onNearEnd: () => void;
@@ -66,15 +71,51 @@
     !look.isListbox
       ? undefined
       : look.selectsOnClick
-        ? { id: listId, activeKey, onChoose: onSelect, onActivate: onOpen }
-        : { id: listId, activeKey, onChoose: onOpen },
+        ? {
+            id: listId,
+            activeKey,
+            onChoose: (one: FoundSeries) => {
+              onSelect(one.series);
+            },
+            onActivate: (one: FoundSeries) => {
+              onOpen(one.series);
+            },
+          }
+        : {
+            id: listId,
+            activeKey,
+            onChoose: (one: FoundSeries) => {
+              onOpen(one.series);
+            },
+          },
   );
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
+  const showsPlace = $derived(platform === "ios" || phone === "android");
+  const textScale = new TextScale();
+  const whyFits = $derived(textScale.isLarge ? "line-clamp-2" : "truncate");
+
+  function countLineOf(one: FoundSeries): string {
+    return countAndPlace(
+      seriesCountLine(one.series, platform),
+      one.place,
+      showsPlace,
+      usesStandIns,
+    );
+  }
+
+  function nameOf(one: FoundSeries): string {
+    return resultName(
+      lookOf(one.series).title,
+      one,
+      countLineOf(one),
+      words,
+      usesStandIns,
+    );
+  }
 
   const headingId = $props.id();
   const locale = getLocale();
   const numbers = $derived(new Intl.NumberFormat(locale));
-  const hasWords = $derived(words.trim() !== "");
   const coversTrack = $derived(
     view === undefined || view.fitsCoversToWidth
       ? look.coversFit
@@ -90,15 +131,30 @@
   );
 </script>
 
+{#snippet marked(
+  parts: readonly TitlePart[],
+  away: NotConnectedResultLook | undefined,
+)}
+  {#each parts as part, index (index)}
+    {#if part.isMatch}
+      <mark class={cn(look.mark, away?.mark)}>{part.text}</mark>
+    {:else}
+      {part.text}
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet coverAndWords(
-  one: LibrarySeries,
+  found: FoundSeries,
   away: NotConnectedResultLook | undefined,
   isInButton = false,
 )}
+  {@const one = found.series}
   {@const block = isInButton ? "span" : "div"}
   {@const line = isInButton ? "span" : "p"}
   {@const shown = lookOf(one)}
   {@const isChosen = one.id === activeKey}
+  {@const why = matchedLine(found.matched, words, usesStandIns)}
   <ListCover
     cover={shown.cover}
     {coverUrl}
@@ -118,24 +174,27 @@
         away?.title,
       ]}
     >
-      {#each matchedWords(shown.title, words) as part, index (index)}
-        {#if part.isMatch}
-          <mark class={cn(look.mark, away?.mark)}>{part.text}</mark>
-        {:else}
-          {part.text}
-        {/if}
-      {/each}
+      {@render marked(matchedWords(shown.title, words), away)}
     </svelte:element>
-    {#if hasWords}
-      <svelte:element this={line} class={[isInButton && "block", look.line]}>
-        {m.search_matched_title()}
+    {#if why.length > 0}
+      <svelte:element
+        this={line}
+        data-matched-in
+        class={[
+          isInButton && !textScale.isLarge && "block",
+          whyFits,
+          look.line,
+        ]}
+      >
+        {@render marked(why, away)}
       </svelte:element>
     {/if}
     <svelte:element
       this={line}
+      data-count-line
       class={[isInButton && "block", look.line, away?.line]}
     >
-      {m.library_series_books({ count: one.bookCount })}
+      {countLineOf(found)}
       {#if away !== undefined}
         <NotConnectedTag class={away.tag} />
       {/if}
@@ -143,27 +202,30 @@
   </svelte:element>
 {/snippet}
 
-{#snippet listed(one: LibrarySeries, away: NotConnectedResultLook | undefined)}
+{#snippet listed(found: FoundSeries, away: NotConnectedResultLook | undefined)}
+  {@const one = found.series}
   {#if away === undefined}
     <a
       href={resolve("/(app)/series/[id]", { id: one.id })}
+      aria-label={nameOf(found)}
       class={look.opens}
       onclick={(event) => {
         event.preventDefault();
         onOpen(one);
       }}
     >
-      {@render coverAndWords(one, away)}
+      {@render coverAndWords(found, away)}
     </a>
   {:else}
     <button
       type="button"
+      aria-label={`${nameOf(found)}, ${m.library_not_connected()}`}
       class={[away.opens, "text-start active:bg-accent-soft", ROW_FOCUS_RING]}
       onclick={() => {
         onOpen(one);
       }}
     >
-      {@render coverAndWords(one, away, true)}
+      {@render coverAndWords(found, away, true)}
     </button>
     <RowActionButton
       label={m.missing_find_folder_for({ title: lookOf(one).title })}
@@ -178,15 +240,16 @@
   {/if}
 {/snippet}
 
-{#snippet found(one: LibrarySeries)}
+{#snippet result(found: FoundSeries)}
+  {@const one = found.series}
   {@const away = one.isConnected ? undefined : look.notConnected}
   {#if !look.isListbox}
-    {@render listed(one, away)}
+    {@render listed(found, away)}
   {:else if away === undefined}
-    {@render coverAndWords(one, away)}
+    {@render coverAndWords(found, away)}
   {:else}
     <div data-away class={away.opens}>
-      {@render coverAndWords(one, away)}
+      {@render coverAndWords(found, away)}
     </div>
     <span
       aria-hidden="true"
@@ -210,15 +273,15 @@
   </h2>
   <VirtualGrid
     {onRevealReady}
-    items={series}
-    key={(one: LibrarySeries) => one.id}
+    items={found}
+    key={(one: FoundSeries) => one.series.id}
     label={m.search_results()}
     {isComplete}
     {onNearEnd}
     class={[look.grid, coversTrack]}
     {...coversPerRow === undefined ? {} : { style: coversPerRow }}
     itemClass={look.result}
-    cell={found}
+    cell={result}
     {listbox}
   />
 </section>

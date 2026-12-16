@@ -8,6 +8,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const WINDOW = { width: 1280, height: 800 };
 const NARROW_WINDOW = { width: 800, height: 800 };
@@ -34,7 +35,7 @@ test.use({
     librarySearch: (_after, search) =>
       search.text === SPELLING_ONLY
         ? { series: [], next: null }
-        : { series: FOUND, next: null },
+        : { series: foundByTitle(FOUND), next: null },
     librarySearchCount: () => FOUND.length,
     librarySearchChapters: (search) =>
       search.text === SPELLING_ONLY

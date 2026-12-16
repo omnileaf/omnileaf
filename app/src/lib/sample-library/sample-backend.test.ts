@@ -22,6 +22,14 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { shownRole } from "#lib/series/creator-role.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -1548,7 +1556,7 @@ test("leaves adult series out of the list, its count and search once they're hid
   });
 
   const page = await backend.librarySeries(null, NEWEST_FIRST);
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "Sample Series 1",
     filter: NEWEST_FIRST.filter,
   });
@@ -1615,7 +1623,7 @@ test.each(HIDING_WAYS)(
       history: (await backend.readingHistory(null, everything)).entries,
       historySeries: await backend.historySeries(),
       found: (
-        await backend.librarySearch(null, {
+        await listedBy(backend, {
           text: "Sample Series 1",
           filter: NEWEST_FIRST.filter,
         })
@@ -3590,6 +3598,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 1,
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/19-4",
         isAdult: false,
@@ -3602,6 +3611,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 148,
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/11-1",
         isAdult: false,
@@ -3940,7 +3950,7 @@ async function searchedSeries(
   formats: LibraryFilter["formats"],
 ) {
   const search = { text, filter: { ...EVERY_SERIES, formats } };
-  const page = await backend.librarySearch(null, search);
+  const page = await listedBy(backend, search);
   return {
     titles: page.series.map((series) => series.title).toSorted(),
     count: await backend.librarySearchCount(search),

@@ -19,8 +19,8 @@ use std::fs;
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource,
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, ListedTitles,
-    ReadMark, SeriesFormat, SpellingSuggestion,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    ListedTitles, ReadMark, SeriesFormat, SpellingSuggestion,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -372,10 +372,10 @@ async fn finds_series_by_text_only_in_the_format_chosen_and_none_for_the_book_fo
             };
             let page = shelf
                 .library
-                .search(search(text, formats), None)
+                .search(search(text, formats), None, FoundDetail::Reasons)
                 .await
                 .unwrap();
-            found.extend(page.series.into_iter().map(|series| series.title));
+            found.extend(page.series.into_iter().map(|found| found.series.title));
         }
         series_by_format.push(found);
     }
@@ -535,7 +535,7 @@ async fn found_and_suggested(
 ) -> (usize, usize, Option<SpellingSuggestion>) {
     let series = shelf
         .library
-        .search(search(text, every_series()), None)
+        .search(search(text, every_series()), None, FoundDetail::Reasons)
         .await
         .unwrap()
         .series
@@ -793,7 +793,7 @@ async fn refuses_a_cursor_given_out_for_a_list_of_series() {
     let shelf = Shelf::many_series("chapter-series-cursor").await;
     let series = shelf
         .library
-        .search(search("shelf", every_series()), None)
+        .search(search("shelf", every_series()), None, FoundDetail::Reasons)
         .await
         .unwrap();
     let series_cursor = String::from(series.next.unwrap());
