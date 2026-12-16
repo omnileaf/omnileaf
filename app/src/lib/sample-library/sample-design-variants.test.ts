@@ -450,6 +450,9 @@ test("makes Series 07 a webtoon of 142 chapters and Series 02 five volumes in th
   expect(seven[137]?.reading.state).toBe("started");
   expect(seven[140]?.isNew).toBe(true);
   expect(seven[141]?.isNew).toBe(true);
+  expect(
+    [seven[136], seven[137], seven[138]].map((chapter) => chapter?.pageCount),
+  ).toEqual([64, 64, 58]);
   expect(two.map(({ reading }) => reading.state)).toEqual([
     "read",
     "read",

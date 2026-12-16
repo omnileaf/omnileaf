@@ -7,6 +7,7 @@ import type { MissingFolder } from "#lib/ipc/bindings.ts";
 import type { Notices, ToastHandle } from "#lib/notices/notices.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
 import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
 import { wordingOf } from "./missing-folder-wording.ts";
@@ -69,30 +70,38 @@ function shownMissing(
   return usesStandIns ? standInMissingFolder(missing) : missing;
 }
 
-export function noticeFolderBack(
+export async function noticeFolderBack(
   notices: Notices,
   missing: MissingFolder,
   usesStandIns: boolean,
-): void {
-  const shown = shownMissing(missing, usesStandIns);
+): Promise<void> {
+  const words = await standInNumbers.composed(() => {
+    const shown = shownMissing(missing, usesStandIns);
+    return {
+      title: m.missing_back_title({ name: shown.folder.name }),
+      body: m.missing_back_body({ share: placeOf(shown) }),
+    };
+  });
   notices.show({
     tone: "plain",
     icon: FolderCheck,
-    title: m.missing_back_title({ name: shown.folder.name }),
-    body: m.missing_back_body({ share: placeOf(shown) }),
+    ...words,
     runsIntoTitle: true,
   });
 }
 
-export function noticeFolderStillMissing(
+export async function noticeFolderStillMissing(
   notices: Notices,
   missing: MissingFolder,
   usesStandIns: boolean,
-): void {
+): Promise<void> {
+  const words = await standInNumbers.composed(() =>
+    wordingOf(shownMissing(missing, usesStandIns), true),
+  );
   notices.show({
     tone: "warning",
     icon: TriangleAlert,
-    ...wordingOf(shownMissing(missing, usesStandIns), true),
+    ...words,
   });
 }
 
@@ -152,7 +161,7 @@ export class MissingFolderNotices {
 
   back(missing: MissingFolder, usesStandIns: boolean): void {
     this.#withdraw(missing.folder.id);
-    noticeFolderBack(this.notices, missing, usesStandIns);
+    void noticeFolderBack(this.notices, missing, usesStandIns);
   }
 
   withdrawAll(): void {

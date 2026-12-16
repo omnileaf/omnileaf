@@ -39,6 +39,7 @@ mod renamed_series;
 mod root;
 mod root_availability;
 mod root_files;
+mod root_names;
 mod root_share;
 mod scanned_book;
 mod search_findings;
@@ -55,10 +56,12 @@ mod series_page;
 mod series_search;
 mod series_titles;
 mod series_volume;
+mod share_address;
 mod spelling_candidates;
 mod spelling_slips;
 mod spelling_trigrams;
 mod staged_rows;
+mod stand_ins;
 pub(crate) mod stored_id;
 mod value_list;
 mod volume_count;
@@ -132,6 +135,10 @@ pub use root_availability::{
 pub use root_files::{
     StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
 };
+pub use root_names::{
+    PLACE_SEPARATOR, folder_name, root_folder, shown_root_location, shown_root_name,
+    shown_tree_location,
+};
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
@@ -162,6 +169,12 @@ pub use series_page::{SeriesSummary, series_page};
 pub use series_search::{SeriesSearch, search_count, search_page};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};
+pub use share_address::{share_host_and_path, share_server};
+pub(crate) use stand_ins::settle_stand_ins;
+pub use stand_ins::{
+    StandIn, StandInKind, number_library_stand_ins, number_stand_ins, place_parts,
+    prune_stand_ins_soon, shown_root_names, stand_in_numbers, stand_ins,
+};
 pub(crate) use volume_count::settle_volume_counts;
 pub use volumes_read::VolumesRead;
 pub use writer_series::{writer_series_count, writer_series_page};

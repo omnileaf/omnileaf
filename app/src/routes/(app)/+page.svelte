@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
-  import { onMount, type Snippet, tick, untrack } from "svelte";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
 
@@ -31,6 +31,7 @@
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
+  import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
   import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
@@ -92,7 +93,6 @@
   import {
     type AdultSeen,
     filtersOn,
-    selectedTags,
     tagChoice,
     withoutFilters,
     NEW_LIBRARY_LISTING,
@@ -190,7 +190,7 @@
     folderStandIn,
     OWN_NAME,
     standInCategory,
-    tagStandIns,
+    tagStandIn,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -331,10 +331,19 @@
   const chosenTabKey = $derived(
     chosenTab === undefined ? ALL_SERIES : tabKey(chosenTab),
   );
+  const countFailures = new CountFailures((error) => {
+    reportError(error);
+  });
+  $effect(() => {
+    countFailures.settle();
+  });
+  onDestroy(() => {
+    countFailures.stop();
+  });
   const pages = new TabPages(
     listedBy,
-    (error) => {
-      reportError(error);
+    (error, listShown) => {
+      countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
   );
@@ -692,9 +701,7 @@
       return OWN_NAME;
     }
     const aliases = filterChoices.tagAliases;
-    const selected = selectedTags(chosenListing?.filter.tags ?? [], aliases);
-    const standIn = tagStandIns([...filterChoices.tags, ...selected.keys()]);
-    return (tag: string) => standIn(tagChoice(tag, aliases));
+    return (tag: string) => tagStandIn(tagChoice(tag, aliases));
   });
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
@@ -748,7 +755,11 @@
     (tab) => countOf(tab, NEW_LIBRARY_LISTING),
     (error, key) => {
       if (tabsCountedForChosen.some((tab) => tabKey(tab) === key)) {
-        reportError(error);
+        const held = pages.held.find((shown) => shown.key === key);
+        countFailures.hold(
+          error,
+          () => held?.page.series.list.kind ?? "loaded",
+        );
       }
     },
     returnedTo?.unfilteredCounts,
@@ -1280,7 +1291,7 @@
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data, screenshotMode.isOn);
+    void noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     recountSeries();
     pages.refreshBeside();

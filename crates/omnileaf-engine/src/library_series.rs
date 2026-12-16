@@ -10,7 +10,7 @@ use crate::{AdultContent, BookId, CoverPath, ipc_brand::branded_string};
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySeries {
     pub id: SeriesId,
-    /// Grows in the order series join the library and never changes, so Screenshot mode numbers a series the same on every screen.
+    /// Grows in the order series join the library and never changes.
     pub local_number: u32,
     pub title: String,
     pub book_count: u32,

@@ -354,8 +354,8 @@ test.each(["android", "ios"] as const)(
       ["Colours", "Author D"],
       ["Letters", "Author E"],
       ["Cover", "Author F"],
-      ["Editing", "Author J"],
       ["Translation", "Author G"],
+      ["Editing", "Author J"],
       ["By", "Author N"],
       ["Format", "Manga"],
     ]);

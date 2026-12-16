@@ -1,9 +1,10 @@
-import type { LibraryCategory, SeriesLabels } from "#lib/ipc/bindings.ts";
+import type { LibraryCategory } from "#lib/ipc/bindings.ts";
 import {
   categoryStandIn,
+  DRAFT_CATEGORY_STAND_IN,
   type NameOf,
   OWN_NAME,
-  tagStandIns,
+  tagStandIn,
 } from "#lib/screenshot-mode/stand-ins.ts";
 
 export interface LabelNames {
@@ -18,15 +19,10 @@ export const REAL_LABEL_NAMES: LabelNames = {
   tag: OWN_NAME,
 };
 
-export function standInLabelNames(
-  labels: Pick<SeriesLabels, "tags" | "suggestedTags"> | undefined,
-): LabelNames {
+export function standInLabelNames(): LabelNames {
   return {
     category: ({ id }) => categoryStandIn(id),
-    draftCategory: categoryStandIn,
-    tag: tagStandIns([
-      ...(labels?.tags ?? []).map(({ tag }) => tag),
-      ...(labels?.suggestedTags ?? []),
-    ]),
+    draftCategory: DRAFT_CATEGORY_STAND_IN,
+    tag: tagStandIn,
   };
 }

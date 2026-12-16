@@ -166,7 +166,7 @@ for (const { path, region } of FOLDER_PLACES) {
     await addFolder(page, region);
 
     await expect(
-      page.getByText("Added 4 books from Folder 848", { exact: true }),
+      page.getByText("Added 4 books from Folder 01", { exact: true }),
     ).toBeVisible();
     await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
   });

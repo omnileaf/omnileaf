@@ -55,6 +55,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { PageProps } from "./$types";
@@ -156,11 +157,13 @@
     resumingAt = undefined;
   }
 
-  function showHomeArrival(): void {
-    const notice = homeArrivalNotice(homeArrival, folders.list, {
-      platform: data.appInfo.platform,
-      usesStandIns: screenshotMode.isOn,
-    });
+  async function showHomeArrival(): Promise<void> {
+    const notice = await standInNumbers.composed(() =>
+      homeArrivalNotice(homeArrival, folders.list, {
+        platform: data.appInfo.platform,
+        usesStandIns: screenshotMode.isOn,
+      }),
+    );
     if (notice !== undefined) {
       notices.show(notice);
     }

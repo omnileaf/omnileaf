@@ -1,5 +1,12 @@
 import { tick } from "svelte";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { type Locator, page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -16,6 +23,10 @@ import Toasts from "#lib/notices/Toasts.svelte";
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import { compositedContrast } from "../../../tests/components/contrast-ratio";
 import { FakeScanSource } from "../../../tests/components/fake-scan-source";
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 
 import type { AddFolder } from "./add-folder";
 import "../../app.css";
@@ -169,7 +180,9 @@ test("reports the books the scan added from the picked folder", async () => {
     .toBeVisible();
 });
 
-test("names the folder with the stand-in its name gives it while Screenshot mode is on", async () => {
+test("names the folder by the number the library keeps for its name while Screenshot mode is on", async () => {
+  keepStandIns({ folders: [{ name: "Sample Library", number: 6 }] });
+  onTestFinished(forgetStandIns);
   const { button } = await renderWith(answering(scanned({})), {
     usesStandIns: true,
   });
@@ -177,7 +190,7 @@ test("names the folder with the stand-in its name gives it while Screenshot mode
   await button.click();
 
   await expect
-    .element(toastSaying("Added 7 books from Folder 571"))
+    .element(toastSaying("Added 7 books from Folder 06"))
     .toBeVisible();
 });
 

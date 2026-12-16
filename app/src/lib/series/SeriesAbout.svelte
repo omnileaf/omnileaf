@@ -247,7 +247,7 @@
           aria-label={m.series_tags()}
           class="flex flex-wrap gap-icon-gap android:max-medium:gap-sm"
         >
-          {#each overview.tags as tag (tag)}
+          {#each overview.tags as tag, index (index)}
             <li>
               <a
                 href={resolve("/(app)")}

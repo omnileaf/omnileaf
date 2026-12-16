@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { ReadingPlace, SeriesMatch } from "#lib/ipc/bindings.ts";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import { countAndPlace, matchedLine, resultName } from "./result-lines";
+
+afterEach(forgetStandIns);
 
 const TAG: SeriesMatch = { field: "tag", name: "Harbour life" };
 const WRITER: SeriesMatch = {
@@ -51,9 +57,14 @@ describe("matchedLine", () => {
   });
 
   it("names stand-ins in Screenshot mode, so no real tag or person shows", () => {
+    keepStandIns({
+      tags: [{ name: "Harbour life", number: 3 }],
+      people: [{ name: "Author Harbour", number: 5 }],
+    });
+
     const line = shown(matchedLine([TAG, WRITER], "harbour", true));
 
-    expect(line).toMatch(/^Tag: Tag 1 · Writer: Writer \d+$/u);
+    expect(line).toBe("Tag: Tag 3 · Writer: Writer 05");
   });
 });
 
