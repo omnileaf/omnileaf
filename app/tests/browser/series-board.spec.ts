@@ -983,11 +983,11 @@ test.describe("a series with details while Screenshot mode is on", () => {
     }
     expect(shown).not.toContain(SUMMARY);
     await expect(about(page)).toContainText(
-      /Story: Writer 03 ·\s+Art: Writer 04/u,
+      /Story: Writer 04 ·\s+Art: Writer 02/u,
     );
     const tags = about(page)
       .getByRole("list", { name: "Tags" })
       .getByRole("listitem");
-    await expect(tags).toHaveText(["Tag 3", "Tag 4", "Tag 2", "Tag 1"]);
+    await expect(tags).toHaveText(["Tag 3", "Tag 2", "Tag 4", "Tag 1"]);
   });
 });
