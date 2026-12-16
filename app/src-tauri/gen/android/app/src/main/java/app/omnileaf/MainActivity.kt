@@ -1,17 +1,31 @@
 package app.omnileaf
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 
 class MainActivity : TauriActivity() {
     private var pageBackground: Int? = null
     private var webView: WebView? = null
+    internal val reportWebView: WebView?
+        get() =
+            webView?.takeIf { view ->
+                val appIsActive = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus()
+                val webViewIsVisible = appIsActive && view.isAttachedToWindow && view.isShown
+                val deviceIsUnlocked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+                val contentIsUnlocked = deviceIsUnlocked && !appLock.isCovering
+                val windowIsSecure = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+                webViewIsVisible && contentIsUnlocked && !windowIsSecure
+            }
     private var orientation: ScreenOrientation = ScreenOrientation.PortraitOnPhones
+    internal val reportScreenshots = ReportScreenshots()
     internal val volumeKeys = VolumeKeyCapture()
     internal val launchRequests = LaunchRequests(ChosenIconActions)
     private val insetsController
@@ -27,7 +41,11 @@ class MainActivity : TauriActivity() {
                 onStatusBarChanged = statusBarAppearance::showCover,
                 onCovered = { isCovered ->
                     backNavigation?.followCover(isCovered)
-                    if (isCovered) webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
+                    if (isCovered) {
+                        reportScreenshots.clear()
+                        webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
+                        webView?.evaluateJavascript(REPORT_SCREENSHOTS_FORGOTTEN, null)
+                    }
                 },
             )
         AppLockGate(this, coverCallbacks)
@@ -49,6 +67,7 @@ class MainActivity : TauriActivity() {
         showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
+        lifecycle.addObserver(reportScreenshots)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,6 +139,7 @@ class MainActivity : TauriActivity() {
 
 /** Chromium draws an open select's options in a window of its own, above anything drawn over the page. */
 private const val BLUR_FOCUSED_FIELD = "document.activeElement?.blur()"
+private const val REPORT_SCREENSHOTS_FORGOTTEN = "dispatchEvent(new Event('omnileaf-report-screenshots-forgotten'))"
 
 private const val OPEN_ROUTE_KEY = "app.omnileaf.OPEN_ROUTE"
 

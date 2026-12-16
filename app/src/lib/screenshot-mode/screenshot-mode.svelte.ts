@@ -21,6 +21,10 @@ import {
 } from "./screenshot-mode";
 
 const PREFERENCE_KEY = "omnileaf.screenshotMode";
+/** Marks a report capture holding the engine on, so a start that finds it left by a reload or a killed app turns the engine back off. */
+const REPORT_HOLD_KEY = "omnileaf.screenshotModeReportHold";
+const HELD = "held";
+const ENDED = "ended";
 
 export interface Clock {
   now(): number;
@@ -34,7 +38,9 @@ export interface ScreenshotModeEngine {
 
 export class ScreenshotMode {
   #settings: ScreenshotModeSettings = $state.raw(DEFAULT_SCREENSHOT_MODE);
+  #reportHolds = $state(0);
   #cancelTurningOff: (() => void) | undefined;
+  #engineIsMasked = false;
   #engineReady: Promise<void> = Promise.resolve();
 
   constructor(
@@ -46,6 +52,12 @@ export class ScreenshotMode {
       readPreference(store, PREFERENCE_KEY),
     );
     this.#apply(settle(stored, clock.now()));
+    if (readPreference(store, REPORT_HOLD_KEY) === HELD) {
+      rememberPreference(store, REPORT_HOLD_KEY, ENDED);
+      if (!this.isOn) {
+        this.#engineReady = this.#tellEngine(false);
+      }
+    }
   }
 
   get engineReady(): Promise<void> {
@@ -57,11 +69,14 @@ export class ScreenshotMode {
   }
 
   get options(): ScreenshotModeOptions {
-    return this.#settings.options;
+    const options = this.#settings.options;
+    return this.#reportHolds === 0
+      ? options
+      : { ...options, blankReaderPages: true };
   }
 
   get isOn(): boolean {
-    return this.#settings.activity.kind !== "off";
+    return this.activity.kind !== "off" || this.#reportHolds > 0;
   }
 
   get showsLabel(): boolean {
@@ -70,10 +85,35 @@ export class ScreenshotMode {
 
   toggle(): void {
     this.#apply(
-      this.isOn
+      this.activity.kind !== "off"
         ? turnOff(this.#settings)
         : turnOn(this.#settings, this.clock.now()),
     );
+  }
+
+  holdForReport(): () => void {
+    const wasOn = this.isOn;
+    this.#reportHolds++;
+    rememberPreference(this.store, REPORT_HOLD_KEY, HELD);
+    this.#syncEngine(wasOn);
+    let held = true;
+    return () => {
+      if (!held) {
+        return;
+      }
+      held = false;
+      const wasOn = this.isOn;
+      this.#reportHolds--;
+      if (this.#reportHolds === 0) {
+        rememberPreference(this.store, REPORT_HOLD_KEY, ENDED);
+      }
+      this.#syncEngine(wasOn);
+    };
+  }
+
+  async reportMaskIsReady(): Promise<boolean> {
+    await this.#engineReady;
+    return this.#reportHolds > 0 && this.#engineIsMasked;
   }
 
   choose(choice: OptionChoice): void {
@@ -88,19 +128,26 @@ export class ScreenshotMode {
   #apply(settings: ScreenshotModeSettings): void {
     const wasOn = this.isOn;
     this.#settings = settings;
-    if (this.isOn !== wasOn) {
-      this.#engineReady = this.#tellEngine(this.isOn);
-    }
+    this.#syncEngine(wasOn);
     rememberPreference(this.store, PREFERENCE_KEY, JSON.stringify(settings));
     this.#scheduleTurningOff(settings.activity);
+  }
+
+  #syncEngine(wasOn: boolean): void {
+    const isOn = this.isOn;
+    if (isOn !== wasOn) {
+      this.#engineReady = this.#engineReady.then(() => this.#tellEngine(isOn));
+    }
   }
 
   async #tellEngine(isOn: boolean): Promise<void> {
     try {
       await this.engine.setOn(isOn);
+      this.#engineIsMasked = isOn;
     } catch (error) {
+      this.#engineIsMasked = false;
       this.engine.reportFailure(error);
-      if (isOn) {
+      if (isOn && this.activity.kind !== "off") {
         this.#apply(turnOff(this.#settings));
       }
     }

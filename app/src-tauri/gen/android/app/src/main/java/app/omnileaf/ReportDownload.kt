@@ -5,13 +5,16 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal fun interface DownloadWriter {
     fun write(
         name: String,
         mime: String,
-        text: String,
+        bytes: ByteArray,
     ): String
 }
 
@@ -19,7 +22,28 @@ internal fun saveToDownloads(
     writer: DownloadWriter,
     name: String,
     text: String,
-): String = writer.write(name, "text/plain", text)
+    screenshot: ByteArray? = null,
+): String {
+    val report = text.toByteArray()
+    if (screenshot == null) return writer.write(name, "text/plain", report)
+
+    val archive = ByteArrayOutputStream()
+    ZipOutputStream(archive).use { zip ->
+        zip.writeEntry(name, report)
+        zip.writeEntry("screenshot.png", screenshot)
+    }
+    val zipName = "${name.removeSuffix(".txt")}.zip"
+    return writer.write(zipName, "application/zip", archive.toByteArray())
+}
+
+private fun ZipOutputStream.writeEntry(
+    name: String,
+    bytes: ByteArray,
+) {
+    putNextEntry(ZipEntry(name))
+    write(bytes)
+    closeEntry()
+}
 
 internal fun interface ViewStarter {
     /** Answers false when no app on the phone takes the view. */
@@ -38,7 +62,7 @@ internal class MediaStoreDownloads(
     override fun write(
         name: String,
         mime: String,
-        text: String,
+        bytes: ByteArray,
     ): String {
         val details =
             ContentValues().apply {
@@ -50,15 +74,20 @@ internal class MediaStoreDownloads(
         val uri =
             resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details)
                 ?: throw IOException("the Downloads collection refused the new file")
-        try {
-            val stream = resolver.openOutputStream(uri) ?: throw IOException("open the new file in Downloads")
-            stream.use { it.write(text.toByteArray()) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-            return keptName(uri) ?: name
-        } catch (failure: IOException) {
-            resolver.delete(uri, null, null)
-            throw failure
-        }
+        return finishDownload(
+            write = {
+                val stream = resolver.openOutputStream(uri) ?: throw IOException("open the new file in Downloads")
+                stream.use { it.write(bytes) }
+            },
+            nameInDownloads = { keptName(uri) },
+            publish = {
+                val published = resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                if (published != 1) throw IOException("publish the new file in Downloads")
+            },
+            rollback = {
+                if (resolver.delete(uri, null, null) != 1) throw IOException("remove the failed file from Downloads")
+            },
+        )
     }
 
     private fun keptName(uri: android.net.Uri): String? =
@@ -66,3 +95,19 @@ internal class MediaStoreDownloads(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
 }
+
+internal fun finishDownload(
+    write: () -> Unit,
+    nameInDownloads: () -> String?,
+    publish: () -> Unit,
+    rollback: () -> Unit,
+): String =
+    runCatching {
+        write()
+        if (nameInDownloads() == null) throw IOException("read the pending file name in Downloads")
+        publish()
+        nameInDownloads() ?: throw IOException("read the published file name in Downloads")
+    }.getOrElse { failure ->
+        runCatching(rollback).exceptionOrNull()?.let(failure::addSuppressed)
+        throw failure
+    }

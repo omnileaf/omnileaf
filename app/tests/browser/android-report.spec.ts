@@ -322,7 +322,7 @@ test.describe(
     }) => {
       await page.goto("/settings/about/report");
       const rows = page.getByRole("main").getByRole("listitem");
-      await expect(rows).toHaveCount(ROWS.length);
+      await expect(rows).toHaveCount(ROWS.length + 1);
 
       const edges = await rows.evaluateAll((items) =>
         items.flatMap((item) => [

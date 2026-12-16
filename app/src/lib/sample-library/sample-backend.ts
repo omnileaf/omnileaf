@@ -3580,6 +3580,7 @@ export function sampleBackend(
       system: SAMPLE_SYSTEMS[scenario.platform],
       log: [...(content.reportLog ?? SAMPLE_LOG)],
     }),
+    shownProblemReport: () => null,
     copyProblemReport: () => null,
     sendProblemReport: () => ({
       code: SAMPLE_REPORT_CODE,
@@ -3589,12 +3590,25 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
+    captureProblemReportScreenshot: () => {
+      throw new CommandFailure({
+        code: "internal",
+        message: "report screenshots need the Android app",
+      });
+    },
+    discardProblemReportScreenshot: () => null,
+    saveProblemReportWithScreenshot: () => {
+      throw new CommandFailure({
+        code: "reportNotSaved",
+        message: "no saved screenshot is available",
+      });
+    },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"
           ? { kind: "appFiles" }
           : { kind: "folder", folder: SAMPLE_DOWNLOADS[scenario.platform] },
-      file: "omnileaf-report-2026-10-16.txt",
+      file: "omnileaf-report-2026-10-16-142507.txt",
     }),
     showSavedProblemReport: () => null,
     offerSavedCrashReport: () => null,

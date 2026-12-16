@@ -735,7 +735,7 @@
   {/if}
   {#if !isLookingFor}
     <SearchStart
-      recent={recent.entries}
+      recent={screenshotMode.isOn ? [] : recent.entries}
       nowMs={Date.now()}
       isGrouped={isIPhone}
       onRun={type}

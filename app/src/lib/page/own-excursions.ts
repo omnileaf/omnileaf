@@ -16,6 +16,7 @@ class Leaving implements Excursion {
 }
 
 class OwnExcursions {
+  #opened = 0;
   #leaving:
     { readonly untilMs: number; readonly excursion: Leaving } | undefined;
   #away: { readonly sinceMs: number; readonly excursion: Leaving } | undefined;
@@ -28,6 +29,24 @@ class OwnExcursions {
         : new Leaving();
     this.#leaving = { untilMs: Date.now() + LEAVING_WINDOW_MS, excursion };
     return excursion;
+  }
+
+  /** True while a picker or file manager the app asked for has not answered yet, so it may still be in front of the app. */
+  get isOpen(): boolean {
+    return this.#opened > 0;
+  }
+
+  /** Counts a screen as open until the command that opened it answers or fails. */
+  whileOpen<Result>(opened: Result): Result {
+    if (!(opened instanceof Promise)) {
+      return opened;
+    }
+    this.#opened += 1;
+    const closed = (): void => {
+      this.#opened -= 1;
+    };
+    opened.then(closed, closed);
+    return opened;
   }
 
   hidden(): void {
@@ -56,7 +75,7 @@ export function leavingTheApp<Args extends unknown[], Result>(
 ): (...args: Args) => Result {
   return (...args) => {
     ownExcursions.leaving();
-    return open(...args);
+    return ownExcursions.whileOpen(open(...args));
   };
 }
 
@@ -66,7 +85,7 @@ export function leavingToShow<Args extends unknown[], Shown>(
 ): (...args: Args) => Promise<Shown> {
   return async (...args) => {
     const excursion = ownExcursions.leaving();
-    const shown = await open(...args);
+    const shown = await ownExcursions.whileOpen(open(...args));
     const folder = folderShown(shown, ...args);
     if (folder !== null) {
       excursion.folders.add(folder);

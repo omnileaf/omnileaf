@@ -16,7 +16,7 @@ use omnileaf_engine::{
     LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
     OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
     ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ResourceRouter, ResultKept, RootLocator,
+    RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
     SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
     SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
     ShownOnDisk, SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
@@ -246,12 +246,16 @@ macro_rules! app_commands {
             copy_version_details,
             open_project_link,
             problem_report,
+            shown_problem_report,
             copy_problem_report,
             send_problem_report,
             problem_report_statuses,
             copy_problem_report_code,
             open_problem_report_issue,
+            capture_problem_report_screenshot,
+            discard_problem_report_screenshot,
             save_problem_report,
+            save_problem_report_with_screenshot,
             show_saved_problem_report,
             offer_saved_crash_report,
             offer_interface_error_report,
@@ -1936,6 +1940,16 @@ async fn problem_report(app: AppHandle) -> Result<ProblemReportPreview, IpcError
 
 #[tauri::command]
 #[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands command arguments over by value"
+)]
+fn shown_problem_report(shown: State<'_, ShownProblemReport>) -> Option<ProblemReportPreview> {
+    shown.shown_preview()
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn copy_problem_report(app: AppHandle) -> Result<(), IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
     off_the_runtime(move || {
@@ -1977,12 +1991,70 @@ async fn copy_problem_report_code(app: AppHandle, code: ReportCode) -> Result<()
 
 #[tauri::command]
 #[specta::specta]
+async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result<String, IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        if !app
+            .try_state::<Library>()
+            .is_some_and(|library| library.screenshot_mode())
+        {
+            return Err(problem_reporting::screenshot_unavailable());
+        }
+        let report = problem_reporting::shown_or_gathered(&app).await?;
+        crate::report_downloads::capture(&app, &id, &report.code().to_string())
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Err(problem_reporting::screenshot_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn discard_problem_report_screenshot(app: AppHandle, id: String) -> Result<(), IpcError> {
+    #[cfg(target_os = "android")]
+    {
+        crate::report_downloads::discard(&app, &id)
+            .await
+            .map_err(|error| IpcError::internal(&error))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, id);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn save_problem_report(
     app: AppHandle,
-    today: LocalDay,
+    at: ReportTime,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, at, None).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn save_problem_report_with_screenshot(
+    app: AppHandle,
+    at: ReportTime,
+    screenshot_id: String,
+) -> Result<SavedProblemReport, IpcError> {
+    save_report_to_file(app, at, Some(screenshot_id)).await
+}
+
+async fn save_report_to_file(
+    app: AppHandle,
+    at: ReportTime,
+    screenshot_id: Option<String>,
 ) -> Result<SavedProblemReport, IpcError> {
     let report = problem_reporting::shown_or_gathered(&app).await?;
-    off_the_runtime(move || problem_reporting::save(&app, &report, today)).await
+    off_the_runtime(move || problem_reporting::save(&app, &report, at, screenshot_id.as_deref()))
+        .await
 }
 
 #[tauri::command]

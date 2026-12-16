@@ -243,12 +243,21 @@ export const commands = {
 	copyVersionDetails: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_version_details")),
 	openProjectLink: (link: ProjectLink) => typedError<null, IpcError>(__TAURI_INVOKE("open_project_link", { link })),
 	problemReport: () => typedError<ProblemReportPreview, IpcError>(__TAURI_INVOKE("problem_report")),
+	shownProblemReport: () => __TAURI_INVOKE<{
+	code: ReportCode,
+	version: string,
+	system: string | null,
+	log: string[],
+} | null>("shown_problem_report"),
 	copyProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_problem_report")),
 	sendProblemReport: (replyTo: string | null) => typedError<SentProblemReport, IpcError>(__TAURI_INVOKE("send_problem_report", { replyTo })),
 	problemReportStatuses: (reports: SentReportKey[]) => typedError<ProblemReportStatus[], IpcError>(__TAURI_INVOKE("problem_report_statuses", { reports })),
 	copyProblemReportCode: (code: ReportCode) => typedError<null, IpcError>(__TAURI_INVOKE("copy_problem_report_code", { code })),
 	openProblemReportIssue: () => typedError<null, IpcError>(__TAURI_INVOKE("open_problem_report_issue")),
-	saveProblemReport: (today: number) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { today })),
+	captureProblemReportScreenshot: (id: string) => typedError<string, IpcError>(__TAURI_INVOKE("capture_problem_report_screenshot", { id })),
+	discardProblemReportScreenshot: (id: string) => typedError<null, IpcError>(__TAURI_INVOKE("discard_problem_report_screenshot", { id })),
+	saveProblemReport: (at: ReportTime) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { at })),
+	saveProblemReportWithScreenshot: (at: ReportTime, screenshotId: string) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report_with_screenshot", { at, screenshotId })),
 	showSavedProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("show_saved_problem_report")),
 	offerSavedCrashReport: () => typedError<{
 	details: string,
@@ -1095,6 +1104,12 @@ export type RemovalTarget = { kind: "series"; id: string & { readonly __brand: "
 export type ReportCode = string;
 
 export type ReportReview = { kind: "received" } | { kind: "reviewing" } | { kind: "published"; issue: number } | { kind: "duplicate"; issue: number } | { kind: "closed" } | { kind: "unknown" };
+
+/**  When a report is saved, on the device's own clock, so each report of a day gets a name of its own. */
+export type ReportTime = {
+	day: number,
+	secondOfDay: number,
+};
 
 export type RescanOutcome = {
 	kind: "rescanned",

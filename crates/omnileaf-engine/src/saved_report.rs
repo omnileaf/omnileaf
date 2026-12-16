@@ -4,14 +4,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Serialize;
-use specta::Type;
+use serde::{Deserialize, Serialize};
+use specta::{Type, Types, datatype::DataType};
 
 use crate::{LocalDay, Platform, ProblemReport};
 
 const FILE_PREFIX: &str = "omnileaf-report-";
 const FILE_EXTENSION: &str = "txt";
-const MOST_FILES_A_DAY: u32 = 100;
+const MOST_FILES_A_SECOND: u32 = 100;
+const SECONDS_A_DAY: u32 = 86_400;
+const SECONDS_AN_HOUR: u32 = 3_600;
+const SECONDS_A_MINUTE: u32 = 60;
 const HOME_MARK: &str = "~";
 const DAYS_FROM_ERA_START_TO_1970: i64 = 719_468;
 const DAYS_PER_YEAR: i64 = 365;
@@ -41,16 +44,60 @@ pub enum SavedPlace {
     AppFiles,
 }
 
+/// A second of the day on the clock of the device saving a report, from midnight, crossing IPC as a whole number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "u32", try_from = "u32")]
+pub struct SecondOfDay(u32);
+
+impl SecondOfDay {
+    #[must_use]
+    pub const fn new(second: u32) -> Option<Self> {
+        if second < SECONDS_A_DAY {
+            Some(Self(second))
+        } else {
+            None
+        }
+    }
+}
+
+impl TryFrom<u32> for SecondOfDay {
+    type Error = String;
+
+    fn try_from(second: u32) -> Result<Self, Self::Error> {
+        Self::new(second).ok_or_else(|| format!("{second} is past the end of a day"))
+    }
+}
+
+impl From<SecondOfDay> for u32 {
+    fn from(second: SecondOfDay) -> Self {
+        second.0
+    }
+}
+
+impl Type for SecondOfDay {
+    fn definition(types: &mut Types) -> DataType {
+        u32::definition(types)
+    }
+}
+
+/// When a report is saved, on the device's own clock, so each report of a day gets a name of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportTime {
+    pub day: LocalDay,
+    pub second_of_day: SecondOfDay,
+}
+
 impl ProblemReport {
     #[must_use]
-    pub fn file_name_on(&self, day: LocalDay) -> String {
-        file_name(&stem_on(day), 1)
+    pub fn file_name_at(&self, time: ReportTime) -> String {
+        file_name(&stem_at(time), 1)
     }
 
-    pub fn save_in(&self, folder: &Path, day: LocalDay) -> io::Result<PathBuf> {
-        let stem = stem_on(day);
+    pub fn save_in(&self, folder: &Path, time: ReportTime) -> io::Result<PathBuf> {
+        let stem = stem_at(time);
         let text = self.to_string();
-        for copy in 1..=MOST_FILES_A_DAY {
+        for copy in 1..=MOST_FILES_A_SECOND {
             let path = folder.join(file_name(&stem, copy));
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(file) => return write_new(file, &path, &text).map(|()| path),
@@ -61,14 +108,21 @@ impl ProblemReport {
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!(
-                "save a problem report: {MOST_FILES_A_DAY} files named {stem} are there already"
+                "save a problem report: {MOST_FILES_A_SECOND} files named {stem} are there already"
             ),
         ))
     }
 }
 
-fn stem_on(day: LocalDay) -> String {
-    format!("{FILE_PREFIX}{}", CalendarDate::of(day))
+fn stem_at(time: ReportTime) -> String {
+    let second = time.second_of_day.0;
+    format!(
+        "{FILE_PREFIX}{}-{:02}{:02}{:02}",
+        CalendarDate::of(time.day),
+        second / SECONDS_AN_HOUR,
+        second % SECONDS_AN_HOUR / SECONDS_A_MINUTE,
+        second % SECONDS_A_MINUTE,
+    )
 }
 
 fn file_name(stem: &str, copy: u32) -> String {

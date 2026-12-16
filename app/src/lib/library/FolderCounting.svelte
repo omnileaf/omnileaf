@@ -58,6 +58,7 @@
 {/snippet}
 
 <span
+  data-report-capture-changing
   class={[
     "flex",
     place === undefined ? "items-center" : "items-start",

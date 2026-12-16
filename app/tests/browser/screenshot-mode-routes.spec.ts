@@ -1,10 +1,9 @@
-import { readdirSync } from "node:fs";
-
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import {
   sampleBookId,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { addressOf, everyRoute } from "./app-routes.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   expectNothingReal,
@@ -19,9 +18,6 @@ import {
   settleOnceAnswered,
 } from "./screens.ts";
 
-const ROUTES = new URL("../../src/routes/", import.meta.url);
-const PAGE_FILE = "+page.svelte";
-const ROUTE_GROUP = /^\(.+\)$/;
 const SERIES_WITH_EVERYTHING = 4;
 const SAMPLE_WRITER = "Author A";
 
@@ -43,31 +39,9 @@ const SKIPPED: Readonly<Record<string, string>> = {
     "release notes ship with the app and name nothing from a library",
 };
 
-function routeOf(file: string): string {
-  const segments = file
-    .slice(0, -PAGE_FILE.length)
-    .split("/")
-    .filter((segment) => segment !== "" && !ROUTE_GROUP.test(segment));
-  return `/${segments.join("/")}`;
-}
-
-function everyRoute(): string[] {
-  return readdirSync(ROUTES, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(PAGE_FILE))
-    .map(routeOf)
-    .toSorted();
-}
-
-function addressOf(route: string): string | undefined {
-  const segments = route
-    .split("/")
-    .map((segment) => (segment.startsWith("[") ? FILLED_IN[segment] : segment));
-  return segments.includes(undefined) ? undefined : segments.join("/");
-}
-
 function checkRoute(route: string): void {
   test(`${route} shows no real name`, async ({ page }) => {
-    const address = addressOf(route);
+    const address = addressOf(route, FILLED_IN);
     expect(
       address,
       `fill in ${route}'s address in FILLED_IN, or skip it with a reason`,

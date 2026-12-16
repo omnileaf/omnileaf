@@ -334,6 +334,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     system: FAKE_SYSTEM,
     log: [],
   }),
+  shownProblemReport: () => null,
   copyProblemReport: () => null,
   sendProblemReport: () => ({
     code: FAKE_REPORT_CODE,
@@ -343,6 +344,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     reports.map(({ code }) => ({ code, review: { kind: "received" } })),
   copyProblemReportCode: () => null,
   openProblemReportIssue: () => null,
+  captureProblemReportScreenshot: () => {
+    throw new CommandFailure({
+      code: "internal",
+      message: "no screenshot fixture was installed",
+    });
+  },
+  discardProblemReportScreenshot: () => null,
+  saveProblemReportWithScreenshot: () => {
+    throw new CommandFailure({
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    });
+  },
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",

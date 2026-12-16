@@ -253,6 +253,7 @@
 
 {#if offersEditing}
   <div
+    data-report-capture-refuses="editing"
     data-ground={isIosPhone ? "grouped" : undefined}
     class={[
       "flex flex-1 flex-col min-block-none",

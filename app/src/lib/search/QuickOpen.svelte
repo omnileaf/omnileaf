@@ -121,7 +121,7 @@
         {
           name: "recent",
           label: m.quick_open_recent(),
-          choices: recent.map((searched): Choice => ({
+          choices: (usesStandIns ? [] : recent).map((searched): Choice => ({
             kind: "search",
             text: searched,
             isRecent: true,
