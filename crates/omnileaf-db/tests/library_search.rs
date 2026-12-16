@@ -831,3 +831,46 @@ async fn names_a_tag_matched_across_letter_case_beyond_ascii() {
         [named("Market Lanterns", vec![tag("Rue des ÉCLAIRS")])]
     );
 }
+
+/// Enough matching titles for many pages, each series read at most once across them.
+const MANY_HARBOUR_TITLES: u32 = 1_100;
+
+#[tokio::test]
+async fn pages_through_a_thousand_matching_titles_in_title_order_and_counts_them() {
+    let titles: Vec<String> = (1..=MANY_HARBOUR_TITLES)
+        .map(|number| format!("Harbour {number:04}"))
+        .collect();
+    let mut shelf: Vec<SeriesSeed<'_>> = titles
+        .iter()
+        .map(|title| SeriesSeed::named(title))
+        .collect();
+    shelf.extend(SHELF);
+    let library = Library::with("many-matching-titles", &shelf).await;
+    library
+        .credit("Lantern Market", "tag", "harbour towns")
+        .await;
+    library.mark_read("Harbour 0002").await;
+    library.mark_read("Lantern Market").await;
+    let mut expected: Vec<String> = titles.clone();
+    expected.push("Harbour Gate".to_owned());
+    expected.sort();
+    expected.push("Lantern Market".to_owned());
+
+    let found = library
+        .pages(&search("harbour", SeriesFilter::NONE), 50)
+        .await;
+    let counted = library.count(search("harbour", SeriesFilter::NONE)).await;
+    let found_finished = library
+        .pages(&search("harbour", finished(Inclusion::Only)), 50)
+        .await
+        .concat();
+    let finished_count = library
+        .count(search("harbour", finished(Inclusion::Only)))
+        .await;
+
+    assert!(found.iter().all(|page| page.len() <= 50));
+    assert_eq!(found.concat(), expected);
+    assert_eq!(counted, u32::try_from(expected.len()).unwrap());
+    assert_eq!(found_finished, ["Harbour 0002", "Lantern Market"]);
+    assert_eq!(finished_count, 2);
+}
