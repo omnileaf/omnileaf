@@ -6,6 +6,8 @@ export interface Pose {
   readonly centreY: number;
   readonly scale: string;
   readonly shadow: string;
+  readonly paddingStart: string;
+  readonly paddingEnd: string;
 }
 
 export function durationMs(duration: string): number {
@@ -18,11 +20,13 @@ export function durationMs(duration: string): number {
 
 export function poseOf(row: HTMLElement): Pose {
   const { top, height } = row.getBoundingClientRect();
-  const { scale, boxShadow } = getComputedStyle(row);
+  const style = getComputedStyle(row);
   return {
     centreY: top + height / 2,
-    scale,
-    shadow: boxShadow,
+    scale: style.scale,
+    shadow: style.boxShadow,
+    paddingStart: style.paddingInlineStart,
+    paddingEnd: style.paddingInlineEnd,
   };
 }
 
@@ -38,7 +42,9 @@ export function settleRow(
     duration === 0 ||
     (distance === 0 &&
       lifted.scale === rest.scale &&
-      lifted.shadow === rest.shadow)
+      lifted.shadow === rest.shadow &&
+      lifted.paddingStart === rest.paddingStart &&
+      lifted.paddingEnd === rest.paddingEnd)
   ) {
     return undefined;
   }
@@ -48,8 +54,16 @@ export function settleRow(
         translate: `0 ${String(distance)}px`,
         scale: lifted.scale,
         boxShadow: lifted.shadow,
+        paddingInlineStart: lifted.paddingStart,
+        paddingInlineEnd: lifted.paddingEnd,
       },
-      { translate: "0 0", scale: rest.scale, boxShadow: rest.shadow },
+      {
+        translate: "0 0",
+        scale: rest.scale,
+        boxShadow: rest.shadow,
+        paddingInlineStart: rest.paddingStart,
+        paddingInlineEnd: rest.paddingEnd,
+      },
     ],
     { duration, easing: style.getPropertyValue(MOVE_EASING).trim() },
   );

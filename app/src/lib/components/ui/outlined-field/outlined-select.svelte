@@ -92,6 +92,6 @@
   <Icon
     name="arrow-drop-down"
     size={ARROW_SIZE}
-    class="pointer-events-none absolute inset-e-md inset-bs-1/2 -translate-y-1/2 text-muted"
+    class="pointer-events-none absolute inset-e-md inset-bs-1/2 -translate-y-1/2 text-muted android:duration-morph android:ease-emphasized android:group-has-aria-expanded/outlined-select:rotate-180 android:motion-navigation:transition-transform"
   />
 </div>

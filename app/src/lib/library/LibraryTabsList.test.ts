@@ -533,3 +533,27 @@ test.each([
     delete document.documentElement.dataset.systemMotion;
   }
 });
+
+test("eases an Android phone's dropped tab from its lifted inset back to its resting one", async () => {
+  const { row } = await liftReading("android");
+  const lifted = getComputedStyle(row).paddingInlineStart;
+  press(row, FIRST_POINTER, "pointerup", NUDGE);
+  await tick();
+  await tick();
+
+  const [settle] = row.getAnimations();
+  const frames =
+    settle?.effect instanceof KeyframeEffect
+      ? settle.effect.getKeyframes()
+      : [];
+  settle?.finish();
+  await tick();
+
+  expect(frames.map((frame) => frame.paddingInlineStart)).toEqual([
+    lifted,
+    getComputedStyle(row).paddingInlineStart,
+  ]);
+  expect(Number.parseFloat(lifted)).toBeGreaterThan(
+    Number.parseFloat(getComputedStyle(row).paddingInlineStart),
+  );
+});
