@@ -340,11 +340,12 @@ test.describe(
       page,
     }) => {
       await startCapturingThenOpen(page, "/search");
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+      const main = page.getByRole("main");
+      await main
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("Sample");
-      await expect(page.getByRole("main").getByRole("listbox")).toBeVisible();
+      const results = main.getByRole("list", { name: "Series found" });
+      await expect(results.getByRole("link").first()).toBeVisible();
 
       await expectPicturedWithNothingOwn(page, "a tablet's search", NAMES);
     });
