@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { emitFakeEvent } from "./fake-backend.ts";
 import { expect, fakeAppInfo, openFakeApp, test } from "./fixtures.ts";
 import { folderRow, goToStep } from "./first-launch-steps.ts";
+import { takeReportPicture } from "./report-picture.ts";
 import { serveSampleArt } from "./screens.ts";
 import {
   sampleBackend,
@@ -54,15 +55,6 @@ async function startCapturing(page: Page): Promise<void> {
   ).toBeFocused();
 }
 
-async function captureAndCheck(page: Page): Promise<Locator> {
-  await captureControls(page).getByRole("button", { name: "Capture" }).click();
-  const check = page.getByRole("dialog", { name: "Check screenshot" });
-  await expect(
-    check.getByRole("button", { name: "Use screenshot" }),
-  ).toBeEnabled();
-  return check;
-}
-
 function drawnSize(picture: Locator) {
   return picture.evaluate((image: HTMLImageElement) => ({
     width: image.naturalWidth,
@@ -88,7 +80,7 @@ test.describe(
         });
         await startCapturing(page);
 
-        const check = await captureAndCheck(page);
+        const check = await takeReportPicture(page);
         const picture = check.getByRole("img", {
           name: "Taken in Screenshot mode",
         });
@@ -105,7 +97,7 @@ test.describe(
           capture: "stand-in",
         });
         await startCapturing(page);
-        const check = await captureAndCheck(page);
+        const check = await takeReportPicture(page);
 
         await check.getByRole("button", { name: "Use screenshot" }).click();
 
@@ -128,7 +120,7 @@ test.describe(
           capture: "stand-in",
         });
         await startCapturing(page);
-        const check = await captureAndCheck(page);
+        const check = await takeReportPicture(page);
         await check.getByRole("button", { name: "Use screenshot" }).click();
 
         await page.getByRole("button", { name: "Save as a file" }).click();

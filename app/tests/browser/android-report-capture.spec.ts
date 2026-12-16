@@ -14,6 +14,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { takeReportPicture } from "./report-picture.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
 import {
   sampleBookId,
@@ -173,10 +174,8 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
 
   async function takeAndUse(page: Page): Promise<void> {
     await startCapturing(page);
-    await captureButton(page).click();
-    const use = page.getByRole("button", { name: "Use screenshot" });
-    await expect(use).toBeEnabled();
-    await use.click();
+    const check = await takeReportPicture(page);
+    await check.getByRole("button", { name: "Use screenshot" }).click();
   }
 
   test("pictures the screen the person goes to, then brings it back to check", async ({
