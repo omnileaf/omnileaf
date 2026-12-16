@@ -2314,7 +2314,26 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TABLE root_replacement_file;
+            "DROP TABLE stand_in;
+         DROP TABLE stand_in_last_number;
+         DROP TRIGGER stand_ins_pruned_after_library_root_share_address_update;
+         DROP TABLE stand_in_prune;
+         DROP TRIGGER stand_ins_pruned_after_library_root_delete;
+         DROP TRIGGER stand_ins_pruned_after_library_root_share_delete;
+         DROP TRIGGER stand_ins_pruned_after_series_folder_delete;
+         DROP TRIGGER stand_ins_pruned_after_book_file_delete;
+         DROP TRIGGER stand_ins_pruned_after_series_delete;
+         DROP TRIGGER stand_ins_pruned_after_series_person_delete;
+         DROP TRIGGER stand_ins_pruned_after_book_person_delete;
+         DROP TRIGGER stand_ins_pruned_after_series_tag_delete;
+         DROP TRIGGER stand_ins_pruned_after_book_tag_delete;
+         DROP TRIGGER stand_ins_pruned_after_label_tag_delete;
+         DROP TRIGGER stand_ins_pruned_after_category_delete;
+         DROP TRIGGER stand_ins_pruned_after_library_root_location_update;
+         DROP TRIGGER stand_ins_pruned_after_series_folder_location_update;
+         DROP TRIGGER stand_ins_pruned_after_book_file_location_update;
+         DROP TRIGGER stand_ins_pruned_after_label_tag_name_update;
+         DROP TABLE root_replacement_file;
          DROP TABLE root_replacement_series;
          ALTER TABLE series_folder DROP COLUMN replacement_pending;
          ALTER TABLE library_root DROP COLUMN was_replaced;

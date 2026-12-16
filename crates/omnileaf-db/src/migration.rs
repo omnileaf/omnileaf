@@ -116,6 +116,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0080_isolate_replaced_library_roots"),
     migration!("0081_keep_pre_replacement_membership"),
     migration!("0082_invalidate_ambiguous_legacy_files"),
+    migration!("0083_number_the_stand_ins_of_screenshot_mode"),
 ];
 
 pub(crate) fn pending(
