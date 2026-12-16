@@ -21,6 +21,14 @@ const TODAYS_PILL =
 const ANDROID_PILL =
   "rounded-full px-md py-xs text-native-tab leading-native-tab font-native-tab tracking-native-tab whitespace-nowrap tabular-nums";
 
+const ANDROID_RAISED_PILL = cn(
+  ANDROID_PILL,
+  "bg-native-top-bar-scrolled text-foreground shadow-android-level-2",
+);
+
+const TODAYS_ZOOM_PILL =
+  "rounded-shadcn-control bg-chip px-md py-2xs text-caption font-medium text-foreground tabular-nums";
+
 const TODAYS_LOOK: RestingCountLook = {
   place: "inset-be-reader-bar-bottom",
   pill: cn(TODAYS_PILL, "bg-reader-glass text-reader-muted"),
@@ -34,10 +42,7 @@ const FLOATING_LOOK: RestingCountLook = {
 
 const ANDROID_PAGED_LOOK: RestingCountLook = {
   place: "inset-be-reader-count-bottom",
-  pill: cn(
-    ANDROID_PILL,
-    "bg-native-top-bar-scrolled text-foreground shadow-android-level-2",
-  ),
+  pill: ANDROID_RAISED_PILL,
   wording: "position",
 };
 
@@ -56,4 +61,10 @@ export function restingCountLook(
     return view === "strip" ? ANDROID_STRIP_LOOK : ANDROID_PAGED_LOOK;
   }
   return floatsReaderBars(platform, width) ? FLOATING_LOOK : TODAYS_LOOK;
+}
+
+export function zoomPillLook(platform: Platform, width: WidthClass): string {
+  return phoneOf(platform, width) === "android"
+    ? ANDROID_RAISED_PILL
+    : TODAYS_ZOOM_PILL;
 }

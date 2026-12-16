@@ -15,6 +15,7 @@ import {
   BOOK_TITLE,
   openLongStrip,
   PAGE_COUNT,
+  pinchTo,
   readerBackend,
   servePages,
   tallStripBook,
@@ -102,6 +103,43 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
       await expect(pill).toHaveCSS("box-shadow", ELEVATION_TWO);
       await expect(pill).toHaveText(`14 / ${String(PAGE_COUNT)}`);
     });
+
+    for (const theme of ["dark", "light"] as const) {
+      test(`draws the zoom level in the same 24 tall pill, raised to elevation 2, ${theme}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript(
+          ({ guides, look }) => {
+            for (const guide of guides) {
+              localStorage.setItem(guide, "seen");
+            }
+            localStorage.setItem("omnileaf.readerSettings.all", look);
+          },
+          {
+            guides: GUIDES_SEEN,
+            look: JSON.stringify({
+              controls: theme === "dark" ? "dark" : "matchApp",
+            }),
+          },
+        );
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await hideTheControls(page);
+        const zoomPill = page.getByText("200% · Double-tap to fit");
+
+        await pinchTo(page, 2);
+
+        await expect(zoomPill).toBeVisible();
+        expect((await boxOf(zoomPill)).height).toBeCloseTo(PILL_HEIGHT, 0);
+        await expectPillType(zoomPill);
+        await expect(zoomPill).toHaveCSS(
+          "background-color",
+          await tokenColour(page, "--native-color-top-bar-scrolled", theme),
+        );
+        await expect(zoomPill).toHaveCSS("box-shadow", ELEVATION_TWO);
+      });
+    }
   });
 
   test.describe("in a long strip", () => {

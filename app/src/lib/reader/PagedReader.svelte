@@ -105,7 +105,10 @@
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
-  import { restingCountLook } from "#lib/reader/resting-count-look.ts";
+  import {
+    restingCountLook,
+    zoomPillLook,
+  } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
     setReaderChrome,
@@ -2097,9 +2100,7 @@
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
-        <span
-          class="rounded-shadcn-control bg-chip px-md py-2xs text-caption font-medium text-foreground tabular-nums"
-        >
+        <span class={zoomPillLook(platform, chrome.width)}>
           {isPointer(platform)
             ? m.reader_zoom_key_to_fit({
                 percent: percent.format(zoom),
