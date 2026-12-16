@@ -10,7 +10,6 @@ const INVERSE_SURFACE_ON_DARK = "rgb(247, 250, 245)";
 const INVERSE_INK_ON_DARK = "rgb(82, 86, 82)";
 const TOOLTIP_HEIGHT = 24;
 const BELOW_THE_BAR = 24;
-const BAR_UNDER_THE_ARROW = 8;
 const FROM_THE_EDGE = 12;
 const STATUS_BAR_INSET = 24;
 const BACK_SIZE = 40;
@@ -84,14 +83,13 @@ test.describe(
       page,
     }) => {
       const tooltip = await pointAtTheBackArrow(page);
-      const back = await boxOf(page.getByRole("link", { name: BACK_LABEL }));
+      const bar = await boxOf(
+        page.getByRole("link", { name: BACK_LABEL }).locator("xpath=.."),
+      );
 
       const box = await boxOf(tooltip);
 
-      expect(box.y - (back.y + back.height)).toBeCloseTo(
-        BAR_UNDER_THE_ARROW + BELOW_THE_BAR,
-        0,
-      );
+      expect(box.y - (bar.y + bar.height)).toBeCloseTo(BELOW_THE_BAR, 0);
       expect(box.x).toBeCloseTo(FROM_THE_EDGE, 0);
     });
 
@@ -113,6 +111,7 @@ test.describe(
         const back = await openReader(page);
         const reader = page.url();
         const box = await boxOf(back);
+        const bar = await boxOf(back.locator("xpath=.."));
         const tooltip = page
           .getByText(BACK_LABEL, { exact: true })
           .locator("..");
@@ -138,10 +137,7 @@ test.describe(
         });
         const tip = await boxOf(tooltip);
         expect(tip.x).toBeCloseTo(FROM_THE_EDGE, 0);
-        expect(tip.y - box.y - box.height).toBeCloseTo(
-          BAR_UNDER_THE_ARROW + BELOW_THE_BAR,
-          0,
-        );
+        expect(tip.y - (bar.y + bar.height)).toBeCloseTo(BELOW_THE_BAR, 0);
         expect(tip.y).toBeGreaterThan(STATUS_BAR_INSET);
 
         await session.send("Input.dispatchTouchEvent", {

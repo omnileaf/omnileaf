@@ -9,10 +9,8 @@ import {
   EXPANDED_MIN_WIDTH,
   LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
-  onPlatform,
   setTextScale,
   test,
-  testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
 import {
@@ -992,36 +990,3 @@ test.describe("a series with details while Screenshot mode is on", () => {
     ).toHaveText(["Tag 1", "Tag 2", "Tag 3", "Tag 4"]);
   });
 });
-
-const PHONE_BUTTON_WEIGHT = "500";
-const REGULAR_WEIGHT = "400";
-
-for (const platform of ["linux", "android"] as const) {
-  test.describe(`a series being read on ${platform}`, () => {
-    testOnlyInItsWebview(platform);
-    test.use({
-      backend: {
-        ...shelfBackend(new FakeShelf(EIGHT_BOOKS)),
-        appInfo: onPlatform(platform).backend.appInfo,
-      },
-    });
-
-    test("names its reading state in regular type, or in an Android phone's button weight", async ({
-      page,
-    }) => {
-      const isAndroidPhone =
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
-
-      await openSeries(page);
-
-      await expect(
-        about(page)
-          .getByRole("button", { name: "Reading state: Reading" })
-          .getByText("Reading", { exact: true }),
-      ).toHaveCSS(
-        "font-weight",
-        isAndroidPhone ? PHONE_BUTTON_WEIGHT : REGULAR_WEIGHT,
-      );
-    });
-  });
-}

@@ -27,6 +27,8 @@ const MUTED = "rgb(88, 97, 90)";
 
 const STARTED = "Harbour Lights";
 const TAG_SIDES = 8;
+const SHAPE_SETTLES_MS = 600;
+const DISC = 40;
 const UNOPENED = "Salt Roads";
 
 async function listed(): Promise<readonly LibrarySeries[]> {
@@ -227,6 +229,53 @@ test.each([
     }).toEqual({ size: [disc, disc], mark, inset: [4, 4] });
   },
 );
+
+function hold(element: Element | null): HTMLElement {
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("no element to hold");
+  }
+  element.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  return element;
+}
+
+test("squares a held Continue on an Android phone cover to 8px corners under the pressed tint, from round at rest", async () => {
+  await drawn("grid");
+  const button = cellOf(STARTED).querySelector('a[href^="/read/"]');
+  const resting = getComputedStyle(button ?? document.body);
+  const rest = {
+    round: Number.parseFloat(resting.borderTopLeftRadius) >= DISC / 2,
+    layer: resting.backgroundImage,
+  };
+
+  const held = getComputedStyle(hold(button));
+
+  await vi.waitFor(() => {
+    expect(held.borderTopLeftRadius).toBe("8px");
+  });
+  expect(rest).toEqual({ round: true, layer: "none" });
+  expect(held.backgroundImage).toContain("linear-gradient");
+});
+
+test("keeps a held Continue round on an Android tablet cover", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await drawn("grid");
+  const button = cellOf(STARTED).querySelector('a[href^="/read/"]');
+
+  const held = getComputedStyle(hold(button));
+  await new Promise((settled) => setTimeout(settled, SHAPE_SETTLES_MS));
+
+  expect(Number.parseFloat(held.borderTopLeftRadius)).toBeGreaterThan(8);
+  expect(held.backgroundImage).toBe("none");
+});
 
 test("insets Continue 4px into the corner of an Android phone's stacked cover", async () => {
   await drawn("grid", 3, true);

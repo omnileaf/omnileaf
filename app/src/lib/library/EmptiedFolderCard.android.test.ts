@@ -279,3 +279,45 @@ test.each([
     expect(enabled).toEqual([]);
   },
 );
+
+function partOf(card: HTMLElement, slot: string): DOMRect {
+  const part = card.querySelector(`[data-slot=${slot}]`);
+  if (part === null) {
+    throw new Error(`the card has no ${slot}`);
+  }
+  return part.getBoundingClientRect();
+}
+
+test.each(["light", "dark"] as const)(
+  "draws a looks-empty card's sentence in the warning ink on a %s Android phone",
+  async (theme) => {
+    document.documentElement.dataset.theme = theme;
+    await cardOn("android", PHONE);
+
+    expect(getComputedStyle(cardBody()).color).toBe(
+      resolvedColour("--color-on-warning", "color"),
+    );
+  },
+);
+
+test("sets a looks-empty card's title on its own 20px line, the sentence 4px under it and Show the folder 8px under that on an Android phone", async () => {
+  const card = await cardOn("android", PHONE);
+  const title = partOf(card, "alert-title");
+  const sentence = partOf(card, "alert-description");
+  const actions = partOf(card, "alert-actions");
+
+  expect({
+    title: title.height,
+    sentence: sentence.top - title.bottom,
+    actions: actions.top - sentence.bottom,
+  }).toEqual({ title: 20, sentence: 4, actions: 8 });
+});
+
+test("keeps a looks-empty card's sentence in the page's ink on an Android tablet", async () => {
+  document.documentElement.dataset.theme = "light";
+  await cardOn("android", TABLET);
+
+  expect(getComputedStyle(cardBody()).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+});
