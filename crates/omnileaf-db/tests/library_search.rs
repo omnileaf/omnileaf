@@ -905,3 +905,68 @@ async fn searches_twice_in_a_row_on_a_connection_opened_the_plain_way() {
         .map(|titles| titles.map(str::to_owned).to_vec())
     );
 }
+
+#[tokio::test]
+async fn counts_the_hidden_and_adult_series_matched_by_a_name_as_the_listing_shows_them() {
+    let library = Library::with("named-hidden-adult", &SHELF).await;
+    library.credit("Harbour Gate", "tag", "Lighthouse").await;
+    library
+        .credit("Écho du Port", "writer", "Ada Lighthouse")
+        .await;
+    library
+        .credit("100% Sample", "tag", "lighthouse keepers")
+        .await;
+    library
+        .credit("Sample_Series", "writer", "Lighthouse Press")
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1, marked_adult = 1 WHERE title = ?1",
+            vec!["Harbour Gate".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1 WHERE title = ?1",
+            vec!["Écho du Port".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET is_out_of_reach = 1 WHERE title IN (?1, ?2)",
+            vec!["100% Sample".to_owned(), "Sample_Series".to_owned()],
+        )
+        .await;
+    let filters = [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
+    ];
+
+    let mut listed = Vec::new();
+    for filter in filters {
+        let titles = library
+            .pages(&search("lighthouse", filter.clone()), WHOLE_LIBRARY)
+            .await
+            .concat();
+        let counted = library.count(search("lighthouse", filter)).await;
+        listed.push((titles, counted));
+    }
+
+    let expected: [&[&str]; 5] = [
+        &["Écho du Port", "Harbour Gate"],
+        &[],
+        &["Écho du Port"],
+        &["Écho du Port", "Harbour Gate"],
+        &["Harbour Gate"],
+    ];
+    assert_eq!(
+        listed,
+        expected.map(|titles| (
+            titles.iter().map(|title| (*title).to_owned()).collect(),
+            u32::try_from(titles.len()).unwrap()
+        ))
+    );
+}
