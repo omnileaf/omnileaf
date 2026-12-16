@@ -4059,3 +4059,32 @@ test("draws one folder counting and one waiting its turn, keeping the waiting on
     ["Sample Monthly", "cancelled"],
   ]);
 });
+
+test("starts the folder waiting its turn once Remove cancels the one counting, as the engine does", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const counting = before.find(({ step }) => step.kind === "running");
+
+  await backend.cancelLibraryFolderImport(
+    counting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", { kind: "cancelled" }],
+    [
+      "Sample Monthly",
+      { kind: "running", count: { stage: "finding", found: 0 } },
+    ],
+  ]);
+});

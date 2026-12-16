@@ -84,13 +84,36 @@ export class FakeFolderScans {
   }
 
   readonly cancelImport = async (scan: number): Promise<null> => {
+    const wasCounting = this.#entries.some(
+      ({ state }) =>
+        state.scan === scan &&
+        state.task.kind === "importing" &&
+        state.task.step.kind === "running",
+    );
     await this.#change(scan, (task) =>
       task.kind === "importing"
         ? { ...task, step: { kind: "cancelled" } }
         : task,
     );
+    if (wasCounting) {
+      await this.#startNextImport();
+    }
     return null;
   };
+
+  /** The engine counts one import at a time, so the first one waiting starts once the one counting ends. */
+  async #startNextImport(): Promise<void> {
+    const next = this.#entries.find(
+      ({ state }) =>
+        state.task.kind === "importing" && state.task.step.kind === "queued",
+    );
+    if (next !== undefined) {
+      await this.#change(next.state.scan, (task) => ({
+        ...task,
+        step: NOTHING_FOUND_YET,
+      }));
+    }
+  }
 
   clear(): void {
     this.#entries = [];

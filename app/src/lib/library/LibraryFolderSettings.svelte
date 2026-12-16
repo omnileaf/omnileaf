@@ -396,7 +396,7 @@
       class={[
         "mbs-sm text-muted",
         android.isOn
-          ? FLUSH_NOTE
+          ? `${FLUSH_NOTE} max-medium:mbs-none max-medium:after-worded-status:mbs-sm`
           : isNative
             ? "px-lg text-native-notice-body/native-notice-body"
             : "px-xs text-caption",

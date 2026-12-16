@@ -521,10 +521,16 @@ async function openReportWithScreenshot(
     await page
       .getByRole("button", { name: english.report_screenshot_add })
       .click();
+    await expect(
+      page.getByRole("button", { name: english.report_capture }),
+    ).toBeVisible();
+    await settleOnceAnswered(page);
     await page.getByRole("button", { name: english.report_capture }).click();
-    await page
-      .getByRole("button", { name: english.report_screenshot_use })
-      .click();
+    const use = page.getByRole("button", {
+      name: english.report_screenshot_use,
+    });
+    await expect(use, "the picture is taken, not refused").toBeVisible();
+    await use.click();
   }
 }
 

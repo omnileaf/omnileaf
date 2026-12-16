@@ -57,7 +57,7 @@
       class={[
         "flex flex-wrap items-center",
         android.isOn
-          ? `${FLUSH_BLEED} py-native-row-block ps-native-row-start pe-native-row-end`
+          ? `${FLUSH_BLEED} py-native-row-block ps-native-row-start pe-native-row-end max-medium:py-md max-medium:min-block-native-row-two`
           : [
               "gap-md rounded-card border border-border bg-card px-lg py-md",
               CARD_PLATE,
@@ -85,7 +85,12 @@
             <HardDrive size={ICON_SIZE} />
           </span>
         {/if}
-        <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+        <div
+          class={[
+            "flex flex-1 flex-col gap-2xs min-inline-none",
+            android.isOn && "max-medium:gap-none",
+          ]}
+        >
           <h2
             id={headingId}
             class={isNative || android.isOn

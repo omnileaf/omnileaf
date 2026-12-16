@@ -160,6 +160,7 @@
 @custom-variant closed (&[data-state="closed"]);
 @custom-variant status-empty (&:has(> [role="status"]:empty));
 @custom-variant status-worded (&:has(> [role="status"] > p));
+@custom-variant after-worded-status (:has(> [role="status"] > p) + &);
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
 @custom-variant motion-safe {

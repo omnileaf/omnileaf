@@ -1,7 +1,17 @@
 import type { Page } from "@playwright/test";
 
+import {
+  sampleBackend,
+  scenarioFrom,
+} from "../../src/lib/sample-library/sample-backend.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
-import { expect, onPlatform, openFakeApp, test } from "./fixtures.ts";
+import {
+  expect,
+  fakeAppInfo,
+  onPlatform,
+  openFakeApp,
+  test,
+} from "./fixtures.ts";
 import { folderRow, goToStep, openFolderGuide } from "./first-launch-steps.ts";
 
 const FIRST = { name: "Comics", location: "Internal storage › Comics" };
@@ -148,3 +158,46 @@ for (const entry of ["first launch", "Settings Library"] as const) {
     });
   });
 }
+
+test.describe("the sample's folders being imported", { tag: "@native" }, () => {
+  test("starts the folder waiting its turn once the Undo for the counting one closes", async ({
+    context,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android imports");
+    const told: { page?: Page } = {};
+    const page = await openFakeApp(context, {
+      ...sampleBackend(
+        scenarioFrom(
+          new URLSearchParams({ platform: "android", folders: "importing" }),
+        ),
+        {
+          emit: (event, payload) => {
+            if (told.page !== undefined) {
+              void emitFakeEvent(told.page, event, payload).catch(
+                () => undefined,
+              );
+            }
+          },
+        },
+      ),
+      appInfo: () => fakeAppInfo("android"),
+    });
+    told.page = page;
+    await page.clock.install();
+    await page.goto("/settings/library");
+    const counting = folderRow(page, "Sample Weekly");
+    const waiting = folderRow(page, "Sample Monthly");
+    await expect(waiting.getByText(/Waiting to count/)).toBeVisible();
+
+    await counting
+      .getByRole("button", { name: "Remove Sample Weekly" })
+      .click();
+    await expect(counting).toHaveCount(0);
+    await page.clock.runFor(UNDO_WINDOW_MS - 1_000);
+    await expect(waiting.getByText(/Waiting to count/)).toBeVisible();
+    await page.clock.runFor(1_000);
+
+    await expect(waiting.getByText(/Counting/)).toBeVisible();
+  });
+});
