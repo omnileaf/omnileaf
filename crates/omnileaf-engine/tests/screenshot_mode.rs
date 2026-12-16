@@ -20,7 +20,7 @@ use omnileaf_engine::{
     AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, FoundDetail, HistoryOf,
     Inclusion, LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy,
     ListedTitles, ProbedFormat, ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing,
-    SortDirection, UtcOffset,
+    SortDirection, StandInKind, StandInsAsked, UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -1119,13 +1119,25 @@ async fn numbers_a_series_the_same_on_every_screen_whatever_the_sort_or_filter()
         .await
         .unwrap()
         .clean(&format!("INFO scan: found {SHOWN}"));
+    let id = scanned.series_named(SHOWN).await.to_string();
+    let [kept] = scanned
+        .library
+        .stand_in_numbers(vec![StandInsAsked {
+            kind: StandInKind::Series,
+            names: vec![id],
+        }])
+        .await
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let stand_in = kept.numbers[0].number;
 
     assert_eq!(numbers.len(), 22, "{numbers:?}");
     assert!(
         numbers.iter().all(|number| *number == listed),
         "{numbers:?}"
     );
-    assert_eq!(logged, format!("INFO scan: found Series {listed:02}"));
+    assert_eq!(logged, format!("INFO scan: found Series {stand_in:02}"));
 }
 
 #[tokio::test]
