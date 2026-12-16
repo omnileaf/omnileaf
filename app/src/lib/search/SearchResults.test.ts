@@ -663,3 +663,95 @@ test.each<[string, Platform, number]>([
     }).toEqual({ listbox: 1, options: 2 });
   },
 );
+
+async function renderReason(
+  platform: Platform,
+  {
+    width = 390,
+    theme = "light",
+    scale = "1",
+    isConnected = true,
+  }: {
+    width?: number;
+    theme?: "light" | "dark";
+    scale?: "1" | "2";
+    isConnected?: boolean;
+  } = {},
+) {
+  await page.viewport(width, 800);
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.setProperty("--text-scale", scale);
+  followCorePlatform(platform);
+  const screen = await render(SearchResults, {
+    found: [
+      {
+        series: { ...AWAY, title: "Night Letters", isConnected },
+        matched: [{ field: "tag", name: "Harbour gate" }],
+        place: null,
+      },
+    ],
+    count: 1,
+    isComplete: true,
+    onNearEnd: () => undefined,
+    coverUrl: fakeCoverUrl,
+    usesStandIns: false,
+    listId: "results",
+    activeKey: undefined,
+    onOpen: () => undefined,
+    onSelect: () => undefined,
+    onFind: () => undefined,
+    words: "harbour",
+    view: undefined,
+    adultTreatment: "show",
+  });
+  const line = screen.container.querySelector("[data-matched-in]");
+  const mark = line?.querySelector("mark");
+  if (!(line instanceof HTMLElement) || !(mark instanceof HTMLElement)) {
+    throw new Error("the result marks no word in its reason line");
+  }
+  document.documentElement.style.removeProperty("--text-scale");
+  return {
+    line: getComputedStyle(line).color,
+    mark: getComputedStyle(mark).color,
+  };
+}
+
+test.each([
+  { theme: "light", scale: "1", isConnected: true },
+  { theme: "dark", scale: "1", isConnected: true },
+  { theme: "light", scale: "2", isConnected: true },
+  { theme: "light", scale: "1", isConnected: false },
+  { theme: "dark", scale: "1", isConnected: false },
+] as const)(
+  "draws the reason line's matched word in ink on its muted line on an Android phone, $theme, text scale $scale, connected $isConnected",
+  async (options) => {
+    const colours = await renderReason("android", options);
+
+    expect(colours).toEqual({
+      line: resolvedColour("--color-muted", "color"),
+      mark: resolvedColour("--color-foreground", "color"),
+    });
+  },
+);
+
+test.each<[string, Platform, number, "inherits" | "ink" | "warning"]>([
+  ["an iPhone", "ios", 390, "inherits"],
+  ["an Android tablet", "android", 900, "ink"],
+  ["Windows", "windows", 1280, "ink"],
+  ["Linux", "linux", 1280, "ink"],
+  ["a Mac", "macos", 1280, "warning"],
+])(
+  "keeps the reason line's matched word in its own platform's colour on %s",
+  async (_, platform, width, ink) => {
+    const colours = await renderReason(platform, { width });
+
+    expect(colours.mark).toBe(
+      ink === "inherits"
+        ? colours.line
+        : resolvedColour(
+            ink === "ink" ? "--color-foreground" : "--color-on-warning",
+            "color",
+          ),
+    );
+  },
+);

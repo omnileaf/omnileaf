@@ -53,7 +53,7 @@ export interface SearchLook {
 
 const TODAYS_MARK = "rounded-badge bg-chip text-foreground";
 const NATIVE_MARK = "rounded-none bg-native-accent-soft text-inherit";
-const ANDROID_MARK = "rounded-none bg-transparent font-medium text-inherit";
+const ANDROID_MARK = "rounded-none bg-transparent font-medium text-foreground";
 
 export const TODAYS_SEARCH_LOOK: SearchLook = {
   heading: "font-semibold",
