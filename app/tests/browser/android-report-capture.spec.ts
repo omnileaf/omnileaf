@@ -686,6 +686,70 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     await expect(title).toHaveValue("A title being typed");
   });
 
+  /** The tabs the bottom bar draws chosen and the tabs it marks as the current page. */
+  function tabsShown(
+    page: Page,
+  ): Promise<{ chosen: string[]; current: string[] }> {
+    return page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
+      const tabs = [...bar.querySelectorAll<HTMLElement>("a[data-tab]")];
+      const isDrawnChosen = (tab: HTMLElement): boolean => {
+        const pill = tab.querySelector('[data-slot="navigation-pill"]');
+        return pill !== null && getComputedStyle(pill).opacity === "1";
+      };
+      return {
+        chosen: tabs.filter(isDrawnChosen).map((tab) => tab.dataset.tab ?? ""),
+        current: tabs
+          .filter((tab) => tab.getAttribute("aria-current") === "page")
+          .map((tab) => tab.dataset.tab ?? ""),
+      };
+    });
+  }
+
+  async function expectTabChosen(page: Page, section: string): Promise<void> {
+    await expect
+      .poll(() => tabsShown(page))
+      .toEqual({ chosen: [section], current: [section] });
+  }
+
+  test("the bottom bar chooses the page's own tab on every screen while capturing, and back on the report", async ({
+    page,
+  }) => {
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await openReport(page);
+    await startCapturing(page);
+    await expectTabChosen(page, "library");
+
+    await bar.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/u);
+    await expectTabChosen(page, "settings");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /^Library/u })
+      .click();
+    await expect(page).toHaveURL(/\/settings\/library$/u);
+    await expectTabChosen(page, "settings");
+    for (const [name, section, path] of [
+      ["Browse", "browse", /\/browse$/u],
+      ["History", "history", /\/history$/u],
+      ["Library", "library", /\/$/u],
+    ] as const) {
+      await bar.getByRole("link", { name }).click();
+      await expect(page).toHaveURL(path);
+      await expectTabChosen(page, section);
+    }
+    await openASeries(page);
+    await expectTabChosen(page, "library");
+    await bar.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/u);
+    await expectTabChosen(page, "settings");
+    await bar.getByRole("link", { name: "Library" }).click();
+    await expect(page).toHaveURL(/\/$/u);
+    await controls(page).getByRole("button", { name: "Cancel" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`${REPORT}$`, "u"));
+    await expectTabChosen(page, "settings");
+  });
+
   test("Back from the report after a capture leads to About, as before", async ({
     page,
   }) => {
