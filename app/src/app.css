@@ -893,6 +893,8 @@
   --container-segmented-touch: 30rem;
   --container-crash-report: 26.25rem;
   --container-preview-sides: 18em;
+  /* A row of Report a problem narrower than this, in its title's text size, puts its action under its words. */
+  --container-included-row: 16em;
   --container-cover-title: calc(2.125em + 0.6875rem);
   --container-cover-continue: 4.5rem;
   --container-cover-disc: 6rem;
