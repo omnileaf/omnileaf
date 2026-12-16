@@ -744,13 +744,19 @@ test.describe(
         await search(page);
         const list = page.getByRole("list", { name: "Series found" });
         const open = list.getByRole("button", {
-          name: /^Series 02.*Not connected/,
+          name: /^Series \d{2,}, .*Not connected$/u,
         });
+        await expect(open).toBeVisible();
+        const label = (await open.getAttribute("aria-label")) ?? "";
+        const [standIn = ""] = label.split(",");
         const find = list.getByRole("button", {
-          name: "Find the folder for Series 02",
+          name: `Find the folder for ${standIn}`,
           exact: true,
         });
 
+        expect(standIn).toMatch(/^Series \d{2,}$/u);
+        await expect(open).toContainText(standIn);
+        await expect(find).toBeVisible();
         expect(await list.ariaSnapshot()).not.toContain(AWAY_TITLE);
         const openBox = await boxOf(open);
         const findBox = await boxOf(find);
