@@ -487,6 +487,7 @@ const CREATORS_BY_GROUP: ReadonlyMap<number, readonly SampleCreator[]> =
 
 const WEBTOON_CHAPTERS = 142;
 const WEBTOON_PAGES = 64;
+const WEBTOON_UNREAD_PAGES = 58;
 const WEBTOON_CURRENT = 138;
 
 function webtoonChapters(): SampleBook[] {
@@ -499,7 +500,11 @@ function webtoonChapters(): SampleBook[] {
           ? started(WEBTOON_PAGES / 2)
           : NOT_STARTED;
     return {
-      ...book(`Chapter ${String(number)}`, WEBTOON_PAGES, reading),
+      ...book(
+        `Chapter ${String(number)}`,
+        number > WEBTOON_CURRENT ? WEBTOON_UNREAD_PAGES : WEBTOON_PAGES,
+        reading,
+      ),
       isNew: number > WEBTOON_CHAPTERS - 2,
     };
   });
