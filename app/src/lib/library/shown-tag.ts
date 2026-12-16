@@ -7,8 +7,8 @@ export function shownTags(
   tags: readonly LibraryTag[],
   usesStandIns: boolean,
 ): ShownTag[] {
-  return tags.map((tag, position) => ({
+  return tags.map((tag) => ({
     ...tag,
-    label: usesStandIns ? tagStandIn(position) : tag.name,
+    label: usesStandIns ? tagStandIn(tag.name) : tag.name,
   }));
 }

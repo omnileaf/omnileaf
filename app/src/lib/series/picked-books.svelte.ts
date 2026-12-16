@@ -116,7 +116,11 @@ export class PickedBooks {
     this.isRemoving = false;
     this.removing = undefined;
     if (report !== undefined) {
-      noteRemoval(this.#options.notices, report, this.#options.usesStandIns());
+      void noteRemoval(
+        this.#options.notices,
+        report,
+        this.#options.usesStandIns(),
+      );
       await this.#options.onRemoved();
     }
   }

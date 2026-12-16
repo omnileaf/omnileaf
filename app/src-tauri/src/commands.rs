@@ -19,8 +19,8 @@ use omnileaf_engine::{
     RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
     SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
     SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
-    ShownOnDisk, SpellingSuggestion, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
-    WhatsNewNotice, WriterCursor, WriterPage,
+    ShownOnDisk, SpellingSuggestion, StandInsAsked, StandInsFound, StorageUse,
+    UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -243,6 +243,7 @@ macro_rules! app_commands {
             set_learns_reading_speed,
             set_screenshot_mode,
             get_screenshot_mode,
+            stand_in_numbers,
             copy_version_details,
             open_project_link,
             problem_report,
@@ -1921,6 +1922,15 @@ fn set_screenshot_mode(library: State<'_, Library>, on: bool) {
 )]
 fn get_screenshot_mode(library: State<'_, Library>) -> bool {
     library.screenshot_mode()
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn stand_in_numbers(
+    library: State<'_, Library>,
+    asked: Vec<StandInsAsked>,
+) -> Result<Vec<StandInsFound>, IpcError> {
+    Ok(library.stand_in_numbers(asked).await?)
 }
 
 #[tauri::command]

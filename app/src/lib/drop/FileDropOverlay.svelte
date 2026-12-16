@@ -67,7 +67,7 @@
     <p class="text-muted">
       {hint[0]}<Kbd>{m.drop_key_alt()}</Kbd>{hint[1]}
     </p>
-    {#each skippedLines(state.summary.refused, shownName) as line (line)}
+    {#each skippedLines(state.summary.refused, shownName) as line, index (index)}
       <p class="text-detail text-muted">{line}</p>
     {/each}
   </div>
@@ -84,7 +84,7 @@
         class="macos:text-muted windows:text-danger"
       />
       <p class="font-semibold">{m.drop_nothing_added()}</p>
-      {#each refusalLines(state.refused, shownName) as line (line)}
+      {#each refusalLines(state.refused, shownName) as line, index (index)}
         <p class="text-muted">{line}</p>
       {/each}
       <p class="text-muted">{m.drop_what_it_reads()}</p>

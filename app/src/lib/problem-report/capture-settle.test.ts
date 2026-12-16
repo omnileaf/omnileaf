@@ -14,6 +14,8 @@ function steps(overrides: Partial<SettleSteps> = {}): SettleSteps & {
     maskIsReady: () => Promise.resolve(true),
     libraryRefreshed: undefined,
     pendingCommands: () => 0,
+    standInsAnswered: () => true,
+    standInsFailed: () => false,
     nextFrame: () =>
       new Promise((resolve) => {
         frame += 1;
@@ -72,6 +74,39 @@ test("waits for the library to refresh after Screenshot mode changed it", async 
   refreshed();
 
   expect(await settling).toBe("settled");
+});
+
+test("waits for every stand-in's number before calling the screen settled", async () => {
+  let answered = false;
+  const settling = settledForCapture(
+    steps({ standInsAnswered: () => answered }),
+    DEADLINE_MS * 4,
+  );
+  let isSettled = false;
+  void settling.then(() => {
+    isSettled = true;
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, DEADLINE_MS / 2));
+  expect(isSettled).toBe(false);
+  answered = true;
+
+  expect(await settling).toBe("settled");
+});
+
+test("refuses the capture when the stand-ins' numbers never come", async () => {
+  expect(
+    await settledForCapture(
+      steps({ standInsAnswered: () => false }),
+      DEADLINE_MS,
+    ),
+  ).toBe("changing");
+});
+
+test("refuses the capture when a stand-in's number could not be had", async () => {
+  expect(
+    await settledForCapture(steps({ standInsFailed: () => true }), DEADLINE_MS),
+  ).toBe("unnumbered");
 });
 
 test("calls the screen still changing when the library never refreshes", async () => {

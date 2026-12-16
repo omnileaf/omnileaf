@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import { shownFolderName } from "./shown-folder-name.ts";
 
 test("names a folder as it is", () => {
@@ -15,8 +19,11 @@ test("names the home folder by the app", () => {
 });
 
 test("names a folder by its stand-in in Screenshot mode, never by its own name", () => {
+  keepStandIns({ folders: [{ name: "Private", number: 3 }] });
+  onTestFinished(forgetStandIns);
+
   const shown = shownFolderName({ kind: "linked", name: "Private" }, true);
 
-  expect(shown).toMatch(/^Folder \d+$/u);
+  expect(shown).toBe("Folder 03");
   expect(shown).not.toContain("Private");
 });

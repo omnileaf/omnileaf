@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -16,15 +16,26 @@ import {
 import type { CoverPath } from "#lib/library/cover-url.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import SearchResults from "./SearchResults.svelte";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 const REAL_TITLE = "Hidden Story";
 const REAL_ID = "0190a3e4-0000-8000-8000-0000000000a1" as LibrarySeries["id"];
-const STAND_IN = /^Series \d{2,3}$/;
+const STAND_IN = "Series 04";
+
+beforeEach(() => {
+  keepStandIns({
+    series: [{ name: "0190a3e4-0000-8000-8000-0000000000a1", number: 4 }],
+  });
+});
 
 afterEach(() => {
   clearMocks();
+  forgetStandIns();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
 });

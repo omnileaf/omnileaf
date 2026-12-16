@@ -242,7 +242,7 @@ function walkOn(platform: Platform): void {
     ]);
   });
 
-  test.describe("with two creators who share a stand-in", () => {
+  test.describe("with two creators whose names differ by one number", () => {
     const first = "Sample Writer 8";
     const second = "Sample Writer 74";
     const backend = backendOn(platform);
@@ -259,7 +259,7 @@ function walkOn(platform: Platform): void {
       },
     });
 
-    test("keeps both creator destinations even when their labels match", async ({
+    test("gives each creator a stand-in and a destination of their own", async ({
       page,
     }) => {
       await turnOnScreenshotMode(page);
@@ -267,6 +267,9 @@ function walkOn(platform: Platform): void {
       const creators = page.locator("[data-credit]").getByRole("link");
 
       await expect(creators).toHaveText([STAND_IN_WRITER, STAND_IN_WRITER]);
+      await expect
+        .poll(async () => new Set(await creators.allInnerTexts()).size)
+        .toBe(2);
       await expect(creators.nth(0)).toHaveAttribute(
         "href",
         new RegExp(encodeURIComponent(first)),
@@ -274,9 +277,6 @@ function walkOn(platform: Platform): void {
       await expect(creators.nth(1)).toHaveAttribute(
         "href",
         new RegExp(encodeURIComponent(second)),
-      );
-      expect(await creators.nth(0).innerText()).toBe(
-        await creators.nth(1).innerText(),
       );
     });
   });

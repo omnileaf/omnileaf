@@ -4,6 +4,10 @@ export interface SettleSteps {
   /** Resolves when the library has been read again after Screenshot mode changed what it holds back; absent when the mode was already on. */
   readonly libraryRefreshed: Promise<void> | undefined;
   pendingCommands(): number;
+  /** Whether every stand-in on the screen has its number from the library, so no capture shows a name before it is numbered. */
+  standInsAnswered(): boolean;
+  /** Whether a stand-in's number could not be had, so the screen may show a name by its word alone. */
+  standInsFailed(): boolean;
   nextFrame(): Promise<void>;
   finishAnimations(): void;
 }
@@ -11,7 +15,7 @@ export interface SettleSteps {
 const QUIET_FRAMES = 2;
 
 /** Settled, Screenshot mode could not be turned on, or the screen was still changing at the deadline. */
-export type SettleOutcome = "settled" | "failed" | "changing";
+export type SettleOutcome = "settled" | "failed" | "changing" | "unnumbered";
 
 function deadlineAfter(ms: number): Promise<false> {
   return new Promise((resolve) =>
@@ -45,7 +49,11 @@ export async function settledForCapture(
   while (performance.now() - startedAt < deadlineMs) {
     steps.finishAnimations();
     await steps.nextFrame();
-    quietFrames = steps.pendingCommands() === 0 ? quietFrames + 1 : 0;
+    if (steps.standInsFailed()) {
+      return "unnumbered";
+    }
+    const isQuiet = steps.pendingCommands() === 0 && steps.standInsAnswered();
+    quietFrames = isQuiet ? quietFrames + 1 : 0;
     if (quietFrames >= QUIET_FRAMES) {
       return "settled";
     }

@@ -1,15 +1,11 @@
 use std::path::Path;
 
-use omnileaf_db::catalog::AndroidTree;
+use omnileaf_db::catalog::{AndroidTree, share_host_and_path, share_server};
 use serde::Serialize;
 use specta::Type;
 use tokio::task::spawn_blocking;
 
 const SHARE_SEPARATOR: char = '/';
-const SCHEME_END: &str = "://";
-const USER_END: char = '@';
-const HOST_END: char = ':';
-const LOCAL_SERVICE_START: &str = "._";
 const SOURCE_SEPARATORS: [char; 2] = ['/', '\\'];
 const CONTENT_SCHEME: &str = "content://";
 const ANDROID_DEVICE_PROVIDERS: [&str; 3] = [
@@ -61,9 +57,7 @@ impl ShareAddress {
 
 impl NetworkShare {
     pub(crate) fn on(server: &str, path: &str) -> Self {
-        let server = server
-            .split_once(LOCAL_SERVICE_START)
-            .map_or(server, |(name, _)| name);
+        let server = share_server(server);
         let folders: Vec<&str> = path
             .split(SOURCE_SEPARATORS)
             .filter(|folder| !folder.is_empty())
@@ -80,25 +74,8 @@ impl NetworkShare {
     }
 
     pub(crate) fn from_mount_source(source: &str) -> Self {
-        let after_scheme = source
-            .split_once(SCHEME_END)
-            .map_or(source, |(_, rest)| rest);
-        let unslashed = after_scheme.trim_start_matches(SOURCE_SEPARATORS);
-        let without_user = match unslashed.split_once(USER_END) {
-            Some((user, rest)) if !user.contains(SOURCE_SEPARATORS) => rest,
-            _ => unslashed,
-        };
-        match without_user.split_once(HOST_END) {
-            Some((host, rest)) if !host.contains(SOURCE_SEPARATORS) => {
-                Self::on(host, without_port(rest))
-            }
-            _ => {
-                let (host, path) = without_user
-                    .split_once(SOURCE_SEPARATORS)
-                    .unwrap_or((without_user, ""));
-                Self::on(host, path)
-            }
-        }
+        let (host, path) = share_host_and_path(source);
+        Self::on(host, path)
     }
 
     pub(crate) fn from_mount_point(point: &Path) -> Self {
@@ -148,15 +125,6 @@ pub(crate) fn share_of_tree(tree: &AndroidTree) -> Option<NetworkShare> {
         },
         place => NetworkShare::on(place, tree.name()),
     })
-}
-
-fn without_port(rest: &str) -> &str {
-    let (port, after) = rest.split_once(SHARE_SEPARATOR).unwrap_or((rest, ""));
-    if !port.is_empty() && port.chars().all(|digit| digit.is_ascii_digit()) {
-        after
-    } else {
-        rest
-    }
 }
 
 #[cfg(test)]

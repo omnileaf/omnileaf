@@ -3,9 +3,12 @@ import type {
   LibraryCategory,
   LibraryFolder,
   MissingFolder,
+  StandInKind as NumberedKind,
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
+
+import { standInNumbers } from "./stand-in-numbers.ts";
 
 export type StandInKind =
   "series" | "folder" | "file" | "writer" | "category" | "server";
@@ -19,6 +22,24 @@ const STAND_IN_NAMES = {
   server: m.stand_in_server,
 } satisfies Record<StandInKind, (inputs: { number: string }) => string>;
 
+const UNNUMBERED_NAMES = {
+  series: m.stand_in_unnumbered_series,
+  folder: m.stand_in_unnumbered_folder,
+  file: m.stand_in_unnumbered_file,
+  writer: m.stand_in_unnumbered_writer,
+  category: m.stand_in_unnumbered_category,
+  server: m.stand_in_unnumbered_server,
+} satisfies Record<StandInKind, () => string>;
+
+const NUMBERED_KINDS = {
+  series: "series",
+  folder: "folder",
+  file: "file",
+  writer: "person",
+  category: "category",
+  server: "server",
+} as const satisfies Record<StandInKind, NumberedKind>;
+
 const MINIMUM_DIGITS = 2;
 
 export function standInNumber(number: number): string {
@@ -28,52 +49,50 @@ export function standInNumber(number: number): string {
   }).format(number);
 }
 
-export function standInName(kind: StandInKind, ownNumber: number): string {
-  return STAND_IN_NAMES[kind]({ number: standInNumber(ownNumber) });
+/** A stand-in whose number the library has not given yet shows the kind's word alone, never a number of its own making. */
+export function standInName(
+  kind: StandInKind,
+  ownNumber: number | undefined,
+): string {
+  return ownNumber === undefined
+    ? UNNUMBERED_NAMES[kind]()
+    : STAND_IN_NAMES[kind]({ number: standInNumber(ownNumber) });
 }
 
-const FNV_OFFSET_BASIS = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
-const STAND_IN_NUMBERS = 999;
-
-function fnv1a(text: string): number {
-  let hash = FNV_OFFSET_BASIS;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME) >>> 0;
-  }
-  return hash;
+function numberedStandIn(kind: StandInKind, name: string): string {
+  return standInName(kind, standInNumbers.numberOf(NUMBERED_KINDS[kind], name));
 }
 
-export function standInNumberFor(id: string): number {
-  return (fnv1a(id) % STAND_IN_NUMBERS) + 1;
+export function seriesStandIn(id: string): string {
+  return numberedStandIn("series", id);
 }
 
-/** A folder's stand-in, drawn from its name since a folder shows by name wherever it appears. */
 export function folderStandIn(name: string): string {
-  return standInName("folder", standInNumberFor(name));
+  return numberedStandIn("folder", name);
 }
-
-const EXTENSION = /\.[^.\s]+$/;
 
 export function fileStandIn(name: string): string {
-  const extension = EXTENSION.exec(name)?.[0] ?? "";
-  return `${standInName("file", standInNumberFor(name))}${extension}`;
+  return numberedStandIn("file", name);
 }
 
 export function writerStandIn(name: string): string {
-  return standInName("writer", standInNumberFor(name));
+  return numberedStandIn("writer", name);
 }
 
 export function categoryStandIn(id: string): string {
-  return standInName("category", standInNumberFor(id));
+  return numberedStandIn("category", id);
 }
 
 export function standInCategory(category: LibraryCategory): LibraryCategory {
   return { ...category, name: categoryStandIn(category.id) };
 }
 
+/** A category made but not saved yet has no number until the library keeps it. */
+export const DRAFT_CATEGORY_STAND_IN: NameOf = () =>
+  m.stand_in_unnumbered_category();
+
 export function serverStandIn(name: string): string {
-  return standInName("server", standInNumberFor(name));
+  return numberedStandIn("server", name);
 }
 
 const PLACE_SEPARATORS = /( › |[/\\])/;
@@ -87,10 +106,13 @@ export function placeStandIn(place: string): string {
     .join("");
 }
 
-export function tagStandIn(position: number): string {
-  return m.stand_in_tag({
-    number: new Intl.NumberFormat(getLocale()).format(position + 1),
-  });
+export function tagStandIn(name: string): string {
+  const number = standInNumbers.numberOf("tag", name);
+  return number === undefined
+    ? m.stand_in_unnumbered_tag()
+    : m.stand_in_tag({
+        number: new Intl.NumberFormat(getLocale()).format(number),
+      });
 }
 
 function standInProblem(problem: FolderProblem): FolderProblem {
@@ -131,15 +153,3 @@ export function standInMissingFolder(missing: MissingFolder): MissingFolder {
 export type NameOf = (name: string) => string;
 
 export const OWN_NAME: NameOf = (name) => name;
-
-export function tagStandIns(tags: readonly string[]): NameOf {
-  const positions = new Map<string, number>();
-  for (const tag of tags) {
-    positions.set(tag, positions.get(tag) ?? positions.size);
-  }
-  return (tag) => {
-    const position = positions.get(tag) ?? positions.size;
-    positions.set(tag, position);
-    return tagStandIn(position);
-  };
-}

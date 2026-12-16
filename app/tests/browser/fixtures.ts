@@ -20,6 +20,10 @@ import {
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "../../src/lib/library/library-tabs.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import {
+  placeParts,
+  SampleStandIns,
+} from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
@@ -262,6 +266,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   removeLibraryCategory: () => null,
   setScreenshotMode: () => undefined,
   getScreenshotMode: () => false,
+  standInNumbers: (asked) => asked.map(({ kind }) => ({ kind, numbers: [] })),
   libraryAdultContent: () => NEW_ADULT_CONTENT,
   setLibraryAdultContent: () => null,
   libraryView: () => DEFAULT_LIBRARY_VIEW,
@@ -950,6 +955,67 @@ async function markReaderGuideSeen(page: Page): Promise<void> {
   });
 }
 
+async function answeredOr<Answer>(
+  ask: () => Answer | Promise<Answer>,
+  fallback: Answer,
+): Promise<Answer> {
+  try {
+    return await ask();
+  } catch {
+    return fallback;
+  }
+}
+
+/** Numbers the names a test's backend holds as the engine numbers a library's, so the screens show them as they would. */
+async function numberHeldNames(
+  backend: FakeBackend,
+  kept: SampleStandIns,
+): Promise<void> {
+  const tags = await answeredOr(() => backend.libraryTags(), []);
+  const choiceTags = await answeredOr(
+    async () => (await backend.libraryFilterChoices()).tags,
+    [],
+  );
+  const categories = await answeredOr(() => backend.libraryCategories(), []);
+  const folders = await answeredOr(
+    async () => (await backend.libraryFolders(null)).folders,
+    [],
+  );
+  const missing = await answeredOr(() => backend.missingLibraryFolders(), []);
+  const held = [
+    ["tag", [...tags.map(({ name }) => name), ...choiceTags]],
+    ["category", categories.map(({ id }) => id)],
+  ] as const;
+  for (const [kind, names] of held) {
+    kept.keepOnly(kind, names);
+    kept.number(kind, names);
+  }
+  kept.number(
+    "folder",
+    [...folders, ...missing.map(({ folder }) => folder)].flatMap(
+      ({ name, location }) => [name, ...placeParts(location)],
+    ),
+  );
+}
+
+/** Gives each page a stand-in table of its own unless the test brings one, so no number carries from one test to the next. */
+function withOwnStandIns(backend: FakeBackend): FakeBackend {
+  if (backend.standInNumbers !== DEFAULT_BACKEND.standInNumbers) {
+    return backend;
+  }
+  const kept = new SampleStandIns();
+  return {
+    ...backend,
+    standInNumbers: async (asked) => {
+      await numberHeldNames(backend, kept);
+      return asked.map(({ kind, names }) => {
+        kept.number(kind, names);
+        return { kind, numbers: kept.numbersOf(kind, names) };
+      });
+    },
+  };
+}
+
 export async function openFakeApp(
   context: BrowserContext,
   backend: FakeBackend,
@@ -958,7 +1024,7 @@ export async function openFakeApp(
   drawAfterEachResize(page);
   await markReaderGuideSeen(page);
   tellScansTo(page);
-  await installFakeBackend(page, backend);
+  await installFakeBackend(page, withOwnStandIns(backend));
   return page;
 }
 
@@ -978,9 +1044,11 @@ export const test = base.extend<{
     tellScansTo(page);
     await installFakeBackend(
       page,
-      platform === undefined
-        ? backend
-        : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      withOwnStandIns(
+        platform === undefined
+          ? backend
+          : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      ),
     );
     await use(page);
   },

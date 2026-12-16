@@ -65,6 +65,7 @@
   import NeedsAttentionSheet from "#lib/problems/NeedsAttentionSheet.svelte";
   import NeedsAttentionSidebarItem from "#lib/problems/NeedsAttentionSidebarItem.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import QuickOpen from "#lib/search/QuickOpen.svelte";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import {
@@ -228,10 +229,12 @@
       commands.libraryFolderBookCount,
     );
     await folders.load();
-    const notice = homeArrivalNotice(arrival, folders.list, {
-      platform: data.appInfo.platform,
-      usesStandIns: screenshotMode.isOn,
-    });
+    const notice = await standInNumbers.composed(() =>
+      homeArrivalNotice(arrival, folders.list, {
+        platform: data.appInfo.platform,
+        usesStandIns: screenshotMode.isOn,
+      }),
+    );
     if (notice !== undefined) {
       notices.show(notice);
     }

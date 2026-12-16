@@ -22,10 +22,10 @@ export function noticingFolderFinder(
         noticeFailureOf(notices, error, folderFindFailure(error));
       },
       onShareStillUnreachable: (missing) => {
-        noticeFolderStillMissing(notices, missing, usesStandIns());
+        void noticeFolderStillMissing(notices, missing, usesStandIns());
       },
       onShareBack: (missing) => {
-        noticeFolderBack(notices, missing, usesStandIns());
+        void noticeFolderBack(notices, missing, usesStandIns());
       },
       onSettled,
     },

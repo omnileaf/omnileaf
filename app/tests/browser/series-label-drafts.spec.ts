@@ -380,7 +380,7 @@ test(
       page.getByText("Screenshot mode is on", { exact: true }),
     ).toBeAttached();
     await expect(
-      dialog.getByRole("checkbox", { name: /^Category \d+$/ }),
+      dialog.getByRole("checkbox", { name: "Category", exact: true }),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: /^Remove Tag \d+$/ }),

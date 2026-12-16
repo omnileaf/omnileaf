@@ -240,6 +240,7 @@ export const commands = {
 	setLearnsReadingSpeed: (isOn: boolean) => __TAURI_INVOKE<void>("set_learns_reading_speed", { isOn }),
 	setScreenshotMode: (on: boolean) => __TAURI_INVOKE<void>("set_screenshot_mode", { on }),
 	getScreenshotMode: () => __TAURI_INVOKE<boolean>("get_screenshot_mode"),
+	standInNumbers: (asked: StandInsAsked[]) => typedError<StandInsFound[], IpcError>(__TAURI_INVOKE("stand_in_numbers", { asked })),
 	copyVersionDetails: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_version_details")),
 	openProjectLink: (link: ProjectLink) => typedError<null, IpcError>(__TAURI_INVOKE("open_project_link", { link })),
 	problemReport: () => typedError<ProblemReportPreview, IpcError>(__TAURI_INVOKE("problem_report")),
@@ -841,7 +842,7 @@ export type LibrarySearch = {
 
 export type LibrarySeries = {
 	id: string & { readonly __brand: "SeriesId" },
-	/**  Grows in the order series join the library and never changes, so Screenshot mode numbers a series the same on every screen. */
+	/**  Grows in the order series join the library and never changes. */
 	localNumber: number,
 	title: string,
 	bookCount: number,
@@ -945,6 +946,11 @@ export type NumberRange = {
 export type NumberRangeSummary = {
 	ranges: NumberRange[],
 	moreRanges: number,
+};
+
+export type NumberedName = {
+	name: string,
+	number: number,
 };
 
 export type OnCovers = {
@@ -1350,6 +1356,19 @@ export type SpellingSuggestion = {
 	text: string,
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
+};
+
+/**  What Screenshot mode stands in for by a number of its own, each kind numbered from one; a series and a category go by their ids. */
+export type StandInKind = "series" | "person" | "folder" | "file" | "tag" | "category" | "server";
+
+export type StandInsAsked = {
+	kind: StandInKind,
+	names: string[],
+};
+
+export type StandInsFound = {
+	kind: StandInKind,
+	numbers: NumberedName[],
 };
 
 export type StartedBy = "page" | "app";
