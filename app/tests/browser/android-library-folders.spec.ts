@@ -897,6 +897,33 @@ test.describe(
         expect(words - (spinner.x + spinner.width)).toBe(SPINNER_TO_WORDS);
       });
 
+      test("draws the counting indicator as an accent arc that stands still while the system removes animations", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
+        const spinner = row.locator('[data-slot="spinner"]');
+        const accent = await tokenColour(page, "--color-native-progress-fill");
+        const turns = () =>
+          spinner.evaluate((element) =>
+            element
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSAnimation)
+              .map((animation) => animation.animationName),
+          );
+
+        await expect(spinner.locator("[data-part=arc]")).toHaveCSS(
+          "stroke",
+          accent,
+        );
+        await expect(spinner.locator("[data-part=track]")).toHaveCount(0);
+        const moving = await turns();
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expect.poll(turns).toEqual([]);
+
+        expect(moving).toEqual(["spin"]);
+      });
+
       test("keeps the spinner beside the first line when the count and path wrap", async ({
         page,
       }) => {
