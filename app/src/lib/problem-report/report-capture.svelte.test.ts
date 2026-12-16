@@ -15,8 +15,10 @@ function captureWith(
   overrides: Partial<CaptureEnvironment> = {},
   isReady = true,
   why?: CaptureFailure,
+  { lands = true }: { readonly lands?: boolean } = {},
 ) {
   const visited: string[] = [];
+  let arrive: (path: string) => void = () => undefined;
   const released: boolean[] = [];
   const discarded: string[] = [];
   const backend: ScreenshotBackend = {
@@ -30,6 +32,9 @@ function captureWith(
   const environment: CaptureEnvironment = {
     goTo: (path) => {
       visited.push(path);
+      if (lands) {
+        arrive(path);
+      }
       return Promise.resolve();
     },
     refusal: () => undefined,
@@ -38,6 +43,9 @@ function captureWith(
     },
     goToReport: () => {
       visited.push(REPORT);
+      if (lands) {
+        arrive(REPORT);
+      }
       return Promise.resolve();
     },
     prepareCapture: () => ({
@@ -51,6 +59,9 @@ function captureWith(
     ...overrides,
   };
   const capture = new ReportCapture(backend, environment);
+  arrive = (path) => {
+    capture.followNavigation(path);
+  };
   return { capture, visited, discarded, released };
 }
 
@@ -241,3 +252,256 @@ test("ends a capture under way on any trip out, the app's own too", async () => 
 
   expect([capture.phase, visited]).toEqual(["off", ["/", REPORT]]);
 });
+
+async function withAPicture(
+  capture: ReportCapture,
+): Promise<string | undefined> {
+  capture.replyTo = "reader@example.org";
+  await capture.screenshot.capture(() => Promise.resolve(true));
+  await capture.screenshot.decodePreview(
+    capture.screenshot.checking?.id ?? "",
+    DECODED,
+  );
+  capture.screenshot.accept();
+  return capture.screenshot.accepted?.id;
+}
+
+function draftOf(capture: ReportCapture) {
+  return {
+    replyTo: capture.replyTo,
+    keepsReport: capture.keepsReport,
+    picture: capture.screenshot.accepted?.id,
+    included: capture.screenshot.included,
+  };
+}
+
+test("holds Capture until the move off the report has landed, saying why", async () => {
+  const { capture, visited } = captureWith({}, true, undefined, {
+    lands: false,
+  });
+  capture.followNavigation(REPORT);
+  await capture.start("add");
+
+  await capture.take();
+  const whileMoving = capture.phase;
+  capture.followNavigation("/");
+
+  expect([whileMoving, capture.phase, visited]).toEqual([
+    "leaving",
+    "choosing",
+    ["/", "told: report"],
+  ]);
+  expect(capture.screenshot.checking).toBeUndefined();
+});
+
+test("refuses to picture the report itself and stays capturing", async () => {
+  const { capture, visited } = captureWith();
+  await capture.start("add");
+  capture.followNavigation(REPORT);
+
+  await capture.take();
+
+  expect([capture.phase, visited]).toEqual(["choosing", ["/", "told: report"]]);
+});
+
+for (const [ordering, end] of [
+  [
+    "Cancel before the move lands",
+    (capture: ReportCapture) => capture.cancel(),
+  ],
+  [
+    "Back before the move lands",
+    (capture: ReportCapture) => {
+      capture.followNavigation("/settings/about", "back");
+      return Promise.resolve();
+    },
+  ],
+  [
+    "the app going to the background before the move lands",
+    (capture: ReportCapture) => capture.leaveForBackground(),
+  ],
+] as const) {
+  test(`keeps the draft and the earlier picture through ${ordering}`, async () => {
+    const { capture } = captureWith({}, true, undefined, { lands: false });
+    capture.followNavigation(REPORT);
+    const earlier = await withAPicture(capture);
+    await capture.start("retake");
+
+    await end(capture);
+    capture.reportLeft();
+    capture.followNavigation("/");
+    capture.reportLeft();
+    capture.followNavigation(REPORT);
+
+    expect(draftOf(capture)).toEqual({
+      replyTo: "reader@example.org",
+      keepsReport: true,
+      picture: earlier,
+      included: true,
+    });
+  });
+}
+
+test("holds the draft while the way back to the report is still pending", async () => {
+  const { capture } = captureWith({}, true, undefined, { lands: false });
+  capture.followNavigation(REPORT);
+  const earlier = await withAPicture(capture);
+  await capture.start("retake");
+  capture.followNavigation("/");
+
+  await capture.take();
+  const onTheWay = capture.phase;
+  capture.reportLeft();
+  capture.followNavigation(REPORT);
+
+  expect([onTheWay, capture.phase]).toEqual(["returning", "off"]);
+  expect(draftOf(capture)).toEqual({
+    replyTo: "reader@example.org",
+    keepsReport: true,
+    picture: earlier,
+    included: true,
+  });
+  expect(capture.screenshot.checking).toBeDefined();
+});
+
+type Phase = ReportCapture["phase"];
+
+/** A capture brought to `phase`, with every move and picture held where it is so the next event alone decides what follows. */
+async function inPhase(phase: Phase): Promise<ReportCapture> {
+  const { capture } = captureWith(
+    {
+      prepareCapture: () => ({
+        ready: () => new Promise<boolean>(() => undefined),
+        isUndisturbed: () => true,
+        failure: () => undefined,
+        release: () => undefined,
+      }),
+    },
+    true,
+    undefined,
+    { lands: false },
+  );
+  capture.followNavigation(REPORT);
+  capture.replyTo = "reader@example.org";
+  if (phase === "off") {
+    return capture;
+  }
+  await capture.start("add");
+  if (phase === "leaving") {
+    return capture;
+  }
+  capture.followNavigation("/");
+  if (phase === "choosing") {
+    return capture;
+  }
+  if (phase === "capturing") {
+    void capture.take();
+    return capture;
+  }
+  await capture.cancel();
+  return capture;
+}
+
+const EVENTS: Readonly<Record<string, (capture: ReportCapture) => unknown>> = {
+  "a move elsewhere": (capture) => {
+    capture.followNavigation("/series/7");
+  },
+  Back: (capture) => {
+    capture.followNavigation("/settings/about", "back");
+  },
+  "an app-made step back elsewhere": (capture) => {
+    capture.followNavigation("/settings/about", "app");
+  },
+  "an app-made step onto the report": (capture) => {
+    capture.followNavigation(REPORT, "app");
+  },
+  "arrival on the report": (capture) => {
+    capture.followNavigation(REPORT);
+  },
+  Cancel: (capture) => capture.cancel(),
+  Capture: (capture) => {
+    void capture.take();
+  },
+  background: (capture) => capture.leaveForBackground(),
+  "pictures forgotten": (capture) => {
+    capture.picturesForgotten();
+  },
+};
+
+const NEXT: Readonly<Record<Phase, Readonly<Record<string, Phase>>>> = {
+  off: {
+    "an app-made step back elsewhere": "off",
+    "a move elsewhere": "off",
+    Back: "off",
+    "an app-made step onto the report": "off",
+    "arrival on the report": "off",
+    Cancel: "off",
+    Capture: "off",
+    background: "off",
+    "pictures forgotten": "off",
+  },
+  leaving: {
+    "an app-made step back elsewhere": "choosing",
+    "a move elsewhere": "choosing",
+    Back: "returning",
+    "an app-made step onto the report": "leaving",
+    "arrival on the report": "leaving",
+    Cancel: "returning",
+    Capture: "leaving",
+    background: "returning",
+    "pictures forgotten": "returning",
+  },
+  choosing: {
+    "an app-made step back elsewhere": "choosing",
+    "a move elsewhere": "choosing",
+    Back: "choosing",
+    "an app-made step onto the report": "choosing",
+    "arrival on the report": "choosing",
+    Cancel: "returning",
+    Capture: "capturing",
+    background: "returning",
+    "pictures forgotten": "returning",
+  },
+  capturing: {
+    "an app-made step back elsewhere": "capturing",
+    "a move elsewhere": "capturing",
+    Back: "capturing",
+    "an app-made step onto the report": "capturing",
+    "arrival on the report": "capturing",
+    Cancel: "returning",
+    Capture: "capturing",
+    background: "returning",
+    "pictures forgotten": "returning",
+  },
+  returning: {
+    "an app-made step back elsewhere": "returning",
+    "a move elsewhere": "returning",
+    Back: "returning",
+    "an app-made step onto the report": "returning",
+    "arrival on the report": "off",
+    Cancel: "returning",
+    Capture: "returning",
+    background: "returning",
+    "pictures forgotten": "returning",
+  },
+};
+
+for (const [phase, nexts] of Object.entries(NEXT) as [
+  Phase,
+  Readonly<Record<string, Phase>>,
+][]) {
+  for (const [event, next] of Object.entries(nexts)) {
+    test(`${phase} after ${event} is ${next}, holding the draft unless off`, async () => {
+      const capture = await inPhase(phase);
+      const reached = capture.phase;
+
+      await EVENTS[event]?.(capture);
+      await Promise.resolve();
+      const after = capture.phase;
+      capture.reportLeft();
+
+      expect([reached, after]).toEqual([phase, next]);
+      expect(capture.replyTo).toBe(after === "off" ? "" : "reader@example.org");
+    });
+  }
+}
