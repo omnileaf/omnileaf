@@ -4,6 +4,7 @@ import type {
   LibraryTabId,
 } from "#lib/ipc/bindings.ts";
 
+import type { ListOutcome } from "./count-failures.svelte.ts";
 import { type KeptTabPage, TabPage } from "./tab-page.svelte.ts";
 import { tabKey } from "./library-tabs.ts";
 import { isSameValue } from "./same-value.ts";
@@ -53,7 +54,10 @@ export class TabPages {
 
   constructor(
     private readonly listedBy: () => LibraryListing,
-    private readonly onFailure: (error: IpcError) => void,
+    private readonly onFailure: (
+      error: IpcError,
+      listShown: () => ListOutcome,
+    ) => void,
     kept?: KeptTabPages,
   ) {
     this.#idle = this.#open({ kind: "all" });
@@ -156,7 +160,7 @@ export class TabPages {
         listedBy: this.listedBy,
         onFailure: (error) => {
           if (this.#heldFor(this.#chosen) === page) {
-            this.onFailure(error);
+            this.onFailure(error, () => page.series.list.kind);
           }
         },
       },

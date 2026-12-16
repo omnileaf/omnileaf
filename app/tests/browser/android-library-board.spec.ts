@@ -381,8 +381,83 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("when only its count fails", () => {
+    const readable = sampleLibraryOn("android");
+    test.use({
+      backend: {
+        ...readable,
+        librarySeriesCount: () => {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the count couldn't be read",
+          });
+        },
+      },
+    });
+
+    test("still offers to report the problem, since the page doesn't say", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expect(
+        page.getByRole("heading", { name: "Something went wrong" }),
+      ).toBeVisible();
+    });
+  });
+
   test.describe("when it fails to load", () => {
-    test.use({ backend: sampleLibraryOn("android", { library: "failed" }) });
+    const unreadable = sampleLibraryOn("android", { library: "failed" });
+    let countsRefused = 0;
+    test.use({
+      backend: {
+        ...unreadable,
+        librarySeriesCount: async (filter) => {
+          try {
+            return await unreadable.librarySeriesCount(filter);
+          } finally {
+            countsRefused += 1;
+          }
+        },
+      },
+    });
+
+    for (const [way, open] of [
+      ["opened", (page: Page) => page.goto("/")],
+      [
+        "reached from Settings",
+        async (page: Page) => {
+          await page.goto("/settings");
+          await page.getByRole("heading", { name: "Settings" }).waitFor();
+          await page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link", { name: "Library" })
+            .click();
+        },
+      ],
+    ] as const) {
+      test(`shows its own failure and no problem report over it when ${way}`, async ({
+        page,
+      }) => {
+        countsRefused = 0;
+
+        await open(page);
+
+        await expect(
+          page.getByRole("heading", { name: /^Couldn’t load/ }),
+        ).toBeVisible();
+        await expect.poll(() => countsRefused).toBeGreaterThan(0);
+        await page.evaluate(
+          () =>
+            new Promise((done) => {
+              requestAnimationFrame(() => requestAnimationFrame(done));
+            }),
+        );
+        await expect(
+          page.getByRole("heading", { name: "Something went wrong" }),
+        ).toHaveCount(0);
+      });
+    }
 
     test("sets the failure 24px in from the screen's edges", async ({
       page,
