@@ -97,6 +97,9 @@ import {
   SEARCH_KINDS,
   type SearchKind,
   SYSTEM_CLOCKS,
+  SYSTEM_CONTRAST_KINDS,
+  SYSTEM_CONTRASTS,
+  type SystemContrastKind,
   EMPTIED_FOLDER_SERIES,
   WALLPAPER_KINDS,
   type WallpaperKind,
@@ -137,6 +140,7 @@ export interface SampleScenario {
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
   readonly build: BuildKind;
+  readonly systemContrast: SystemContrastKind;
 }
 
 export interface SampleEvents {
@@ -384,6 +388,11 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
     build: oneOf(BUILD_KINDS, search.get("build"), "development"),
+    systemContrast: oneOf(
+      SYSTEM_CONTRAST_KINDS,
+      search.get("systemcontrast"),
+      "unreported",
+    ),
     shownMissing: oneOf(
       SHOWN_MISSING_KINDS,
       search.get("shownmissing"),
@@ -2095,7 +2104,13 @@ export function sampleBackend(
     followBackHistory: () => null,
     watchBackSwipes: () => null,
     allowBackSwipe: () => null,
-    watchSystemContrast: () => null,
+    watchSystemContrast: (onChange) => {
+      const reported = SYSTEM_CONTRASTS[scenario.systemContrast];
+      if (scenario.platform === "android" && reported !== undefined) {
+        void onChange.send(reported);
+      }
+      return null;
+    },
     systemAppLanguage: () => ({ offered: false, tag: null }),
     savedRoute: () => null,
     openingPageShown: () => null,

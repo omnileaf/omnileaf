@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { LibraryFilter } from "#lib/ipc/bindings.ts";
+import type { LibraryFilter, SystemContrast } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
@@ -511,13 +511,14 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     folders: "healthy",
     hidden: "none",
     build: "development",
+    systemContrast: "unreported",
   };
 
   expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x&systemcontrast=x",
       ),
     ),
   ).toMatchObject(off);
@@ -664,4 +665,30 @@ test("keeps a desktop's add for the counting folder in the trouble state, as bef
   ).libraryFolderScans();
 
   expect(counting?.task.kind).toBe("adding");
+});
+
+function contrastsReported(search: string): SystemContrast[] {
+  const reported: SystemContrast[] = [];
+  void backendFor(search).watchSystemContrast({
+    send: (contrast) => {
+      reported.push(contrast);
+      return Promise.resolve();
+    },
+  });
+  return reported;
+}
+
+test("reports no system contrast until asked, as before", () => {
+  expect(contrastsReported("?platform=android")).toEqual([]);
+});
+
+test("reports each contrast level Android has when asked, on Android only", () => {
+  for (const level of ["standard", "medium", "high"] as const) {
+    expect(
+      contrastsReported(`?platform=android&systemcontrast=${level}`),
+    ).toEqual([level]);
+    expect(
+      contrastsReported(`?platform=linux&systemcontrast=${level}`),
+    ).toEqual([]);
+  }
 });
