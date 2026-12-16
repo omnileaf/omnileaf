@@ -8,7 +8,6 @@
     $props();
 </script>
 
-<!-- At large text the row grows: its action moves under the words rather than squeeze them. -->
 <Item look="row-static" class="@container text-native-row-title">
   <span
     class="flex items-center gap-native-row-gap inline-full @max-included-row:flex-col @max-included-row:items-stretch"
