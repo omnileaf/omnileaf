@@ -43,6 +43,7 @@ import {
   settle,
 } from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
   BOOK_ID,
@@ -521,16 +522,12 @@ async function openReportWithScreenshot(
     await page
       .getByRole("button", { name: english.report_screenshot_add })
       .click();
-    await expect(
-      page.getByRole("button", { name: english.report_capture }),
-    ).toBeVisible();
+    await arriveToCapture(page, /\/$/u);
     await settleOnceAnswered(page);
-    await page.getByRole("button", { name: english.report_capture }).click();
-    const use = page.getByRole("button", {
-      name: english.report_screenshot_use,
-    });
-    await expect(use, "the picture is taken, not refused").toBeVisible();
-    await use.click();
+    const check = await takeReportPicture(page);
+    await check
+      .getByRole("button", { name: english.report_screenshot_use })
+      .click();
   }
 }
 
