@@ -155,6 +155,7 @@
           choices={ROLE_CHOICES}
           value={word}
           placeholder={m.edit_details_choose_role()}
+          makesRoom
           onChoose={chooseRole}
         />
       {:else}

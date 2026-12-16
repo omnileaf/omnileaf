@@ -6,9 +6,12 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
+    MENU_ANCHOR_GAP_PX,
     type SelectChoice,
     SelectMenu,
   } from "#lib/components/ui/select-menu/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { OUTLINED_FIELD_LABEL } from "./looks.ts";
 
@@ -22,6 +25,7 @@
     value,
     placeholder,
     menuNote,
+    makesRoom = false,
     onChoose,
     ...triggerProps
   }: Omit<
@@ -35,12 +39,50 @@
     value: Value;
     placeholder?: string | undefined;
     menuNote?: string | undefined;
+    makesRoom?: boolean;
     onChoose: (value: Value) => void;
   } = $props();
+
+  const platform = currentPlatform();
+  const width = new WindowWidth();
+  const roomsOnPhone = $derived(
+    makesRoom && phoneOf(platform, width.current) === "android",
+  );
+  let field = $state<HTMLDivElement>();
+  let room = $state(0);
 
   const id = $props.id();
   const labelId = `${id}-label`;
   const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
+
+  function tallestOf(panel: HTMLElement): number {
+    const limit = getComputedStyle(panel).maxBlockSize;
+    if (limit === "none") {
+      return window.innerHeight;
+    }
+    const probe = document.createElement("div");
+    probe.style.cssText = `position: fixed; visibility: hidden; block-size: ${limit}`;
+    (panel.parentElement ?? document.body).append(probe);
+    const tallest = probe.offsetHeight;
+    probe.remove();
+    return tallest;
+  }
+
+  function holdRoomFor(menuHeight: number | undefined): void {
+    const panel = field?.closest<HTMLElement>("[role=dialog]");
+    if (
+      !roomsOnPhone ||
+      menuHeight === undefined ||
+      panel === null ||
+      panel === undefined
+    ) {
+      room = 0;
+      return;
+    }
+    const wanted = menuHeight + MENU_ANCHOR_GAP_PX;
+    const spare = tallestOf(panel) - (panel.offsetHeight - room);
+    room = spare < wanted ? 0 : wanted;
+  }
 
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
@@ -51,8 +93,10 @@
 </script>
 
 <div
+  bind:this={field}
   data-slot="outlined-select"
   class={cn("group/outlined-select relative min-inline-none", className)}
+  style:margin-block-end={room === 0 ? undefined : `${String(room)}px`}
 >
   <label
     id={labelId}
@@ -85,6 +129,7 @@
     <SelectMenu
       {choices}
       note={menuNote}
+      onNaturalHeight={makesRoom ? holdRoomFor : undefined}
       aria-labelledby={labelId}
       class="inline-(--bits-select-anchor-width)"
     />

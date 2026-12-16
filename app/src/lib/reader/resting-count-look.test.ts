@@ -10,7 +10,11 @@ import {
   ratioOf,
 } from "../../../tests/components/contrast-ratio";
 
-import { type CountedView, restingCountLook } from "./resting-count-look.ts";
+import {
+  type CountedView,
+  restingCountLook,
+  zoomPillLook,
+} from "./resting-count-look.ts";
 
 const BODY_TEXT_CONTRAST = 4.5;
 const ELEVATION_TWO =
@@ -64,5 +68,28 @@ test.each<[string, Platform, "compact" | "medium" | "expanded", CountedView]>([
     expect(drawnPill(platform, width, view, "light").boxShadow).not.toMatch(
       ELEVATION_TWO,
     );
+  },
+);
+
+test.each<[string, Platform, "compact" | "medium" | "expanded"]>([
+  ["an Android tablet", "android", "medium"],
+  ["an iPhone", "ios", "compact"],
+  ["Windows", "windows", "expanded"],
+  ["a Mac", "macos", "expanded"],
+])(
+  "keeps the zoom pill 20 tall with 8 px corners and no shadow on %s",
+  (_, platform, width) => {
+    followCorePlatform(platform);
+    const pill = document.createElement("span");
+    pill.className = zoomPillLook(platform, width);
+    pill.textContent = "200% · Double-tap to fit";
+    document.body.append(pill);
+    pill.style.display = "inline-block";
+
+    const style = getComputedStyle(pill);
+
+    expect(pill.getBoundingClientRect().height).toBe(20);
+    expect(style.borderTopLeftRadius).toBe("8px");
+    expect(style.boxShadow).toBe("none");
   },
 );

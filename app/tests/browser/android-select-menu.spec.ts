@@ -67,6 +67,36 @@ test.describe(
       expect((await boxOf(chosen)).height).toBeCloseTo(MENU_ITEM_PX, 0);
     });
 
+    test("lights the chosen mode when a mouse opens the menu, as before", async ({
+      page,
+    }) => {
+      const field = readingMode(await openReadingSettings(page));
+
+      await field.click();
+
+      const menu = page.getByRole("listbox", { name: "Reading mode" });
+      await expect(
+        menu.getByRole("option", { selected: true }),
+      ).toHaveAttribute("data-highlighted");
+    });
+
+    test("lights no mode when a tap opens the menu, the chosen one keeping its tint", async ({
+      page,
+    }) => {
+      const field = readingMode(await openReadingSettings(page));
+
+      await field.tap();
+
+      const menu = page.getByRole("listbox", { name: "Reading mode" });
+      const chosen = menu.getByRole("option", { selected: true });
+      await expect(menu).toBeVisible();
+      await expect(menu.locator("[data-highlighted]")).toHaveCount(0);
+      await expect(chosen).toHaveCSS(
+        "background-color",
+        await tokenColour(page, "--native-color-menu-chosen", READER_THEME),
+      );
+    });
+
     test("takes the mode chosen from the menu and closes it", async ({
       page,
     }) => {
