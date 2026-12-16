@@ -310,3 +310,26 @@ for (const size of Object.keys(RESTING_RADIUS)) {
     expect(spinner?.getBoundingClientRect().width).toBe(SPINNER_SIZE);
   });
 }
+
+test("draws a busy Android phone button's arc in its label's colour over a faint track", async () => {
+  await page.viewport(390, 800);
+  const button = await renderButton("android", "light", {
+    variant: "primary",
+    onClickPromise: () => new Promise<void>(() => undefined),
+  });
+
+  button.click();
+  await expect.poll(() => button.getAttribute("aria-busy")).toBe("true");
+  const spinner = button.querySelector("[data-slot=spinner]");
+  const stroke = (part: string) => {
+    const drawn = spinner?.querySelector(`[data-part=${part}]`);
+    return drawn instanceof SVGElement
+      ? [getComputedStyle(drawn).stroke, getComputedStyle(drawn).strokeOpacity]
+      : undefined;
+  };
+
+  expect({ arc: stroke("arc"), track: stroke("track") }).toEqual({
+    arc: [getComputedStyle(button).color, "1"],
+    track: [getComputedStyle(button).color, "0.24"],
+  });
+});

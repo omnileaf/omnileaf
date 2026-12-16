@@ -90,7 +90,7 @@
 
 {#snippet content()}
   {#if isBusy}
-    <Spinner size={busyIconSize} class="shrink-0" />
+    <Spinner size={busyIconSize} inButton class="shrink-0" />
   {/if}
   {#if !(isBusy && iconOnly)}
     {@render children?.()}
