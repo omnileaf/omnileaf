@@ -120,8 +120,8 @@ describe("creatorsByWord", () => {
       { word: "colours", creators: [colours] },
       { word: "letters", creators: [letters] },
       { word: "cover", creators: [cover] },
-      { word: "editing", creators: [editor] },
       { word: "translation", creators: [translation] },
+      { word: "editing", creators: [editor] },
     ]);
   });
 

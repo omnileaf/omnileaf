@@ -253,8 +253,8 @@ test("lists the seven role words in the edit list's order, with nothing chosen",
       "Colours",
       "Letters",
       "Cover",
-      "Editing",
       "Translation",
+      "Editing",
     ]);
 });
 

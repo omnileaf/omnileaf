@@ -58,8 +58,8 @@ export const ROLE_WORD_ORDER: readonly RoleWord[] = [
   "colours",
   "letters",
   "cover",
-  "editing",
   "translation",
+  "editing",
 ];
 
 export function roleWord(role: CreditRole): RoleWord {
