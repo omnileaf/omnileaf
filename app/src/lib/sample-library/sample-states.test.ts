@@ -6,6 +6,7 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { isHeldSampleArt, sampleArt } from "./sample-art.ts";
+import { STAND_IN_SCREENSHOT } from "./sample-screenshot.ts";
 import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
 async function listedBy(
@@ -511,6 +512,7 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     folders: "healthy",
     hidden: "none",
     build: "development",
+    capture: "unavailable",
     systemContrast: "unreported",
   };
 
@@ -518,7 +520,7 @@ test("leaves every new state off unless asked, and takes an unknown value for th
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x&systemcontrast=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x&capture=x&systemcontrast=x",
       ),
     ),
   ).toMatchObject(off);
@@ -665,6 +667,122 @@ test("keeps a desktop's add for the counting folder in the trouble state, as bef
   ).libraryFolderScans();
 
   expect(counting?.task.kind).toBe("adding");
+});
+
+const FRAME_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const OTHER_FRAME_ID = "1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const THIRD_FRAME_ID = "2a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const REPORT_TIME = { day: 20_742, secondOfDay: 52_000 };
+
+async function captureFails(
+  backend: FakeBackend,
+  id = FRAME_ID,
+): Promise<unknown> {
+  try {
+    await backend.captureProblemReportScreenshot(id);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+async function saveFails(
+  backend: FakeBackend,
+  id = FRAME_ID,
+): Promise<unknown> {
+  try {
+    await backend.saveProblemReportWithScreenshot(REPORT_TIME, id);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+async function pictureSize(png: string) {
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
+test("refuses a report's screenshot and its save as before unless asked for the stand-in", async () => {
+  const backend = backendFor("?platform=android");
+  await backend.setScreenshotMode(true);
+
+  expect(await captureFails(backend)).toMatchObject({
+    error: {
+      code: "internal",
+      message: "report screenshots need the Android app",
+    },
+  });
+  expect(await saveFails(backend)).toMatchObject({
+    error: {
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    },
+  });
+});
+
+test("refuses the stand-in on any platform but Android, whatever the address asks", async () => {
+  for (const platform of ["linux", "windows", "macos", "ios"]) {
+    const backend = backendFor(`?platform=${platform}&capture=stand-in`);
+    await backend.setScreenshotMode(true);
+
+    expect(await captureFails(backend)).toMatchObject({
+      error: { message: "report screenshots need the Android app" },
+    });
+  }
+});
+
+test("takes the stand-in only in Screenshot mode and for a well-formed picture, as Android does", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+
+  expect(await captureFails(backend)).toMatchObject({
+    error: { code: "internal", message: "report screenshot is unavailable" },
+  });
+  await backend.setScreenshotMode(true);
+  expect(await captureFails(backend, "not-a-picture")).toMatchObject({
+    error: { code: "internal", message: "invalid report screenshot frame" },
+  });
+  expect(await captureFails(backend)).toBeUndefined();
+});
+
+test("hands over a stand-in PNG the size of a phone's capture", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+  await backend.setScreenshotMode(true);
+
+  const png = await backend.captureProblemReportScreenshot(FRAME_ID);
+
+  expect(STAND_IN_SCREENSHOT).toEqual({ width: 473, height: 1002 });
+  expect(await pictureSize(png)).toEqual(STAND_IN_SCREENSHOT);
+});
+
+test("saves a report with a kept stand-in to Downloads as an archive, and refuses one discarded or forgotten", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+  await backend.setScreenshotMode(true);
+  await backend.captureProblemReportScreenshot(FRAME_ID);
+
+  expect(
+    await backend.saveProblemReportWithScreenshot(REPORT_TIME, FRAME_ID),
+  ).toEqual({
+    place: { kind: "folder", folder: "Downloads" },
+    file: "omnileaf-report-2026-10-16-142507.zip",
+  });
+  await backend.discardProblemReportScreenshot(FRAME_ID);
+  expect(await saveFails(backend)).toMatchObject({
+    error: {
+      code: "reportNotSaved",
+      message: "the report screenshot is no longer available",
+    },
+  });
+  await backend.captureProblemReportScreenshot(FRAME_ID);
+  await backend.captureProblemReportScreenshot(OTHER_FRAME_ID);
+  await backend.captureProblemReportScreenshot(THIRD_FRAME_ID);
+  expect(await saveFails(backend, FRAME_ID)).toMatchObject({
+    error: { code: "reportNotSaved" },
+  });
+  expect(await saveFails(backend, OTHER_FRAME_ID)).toBeUndefined();
+  expect(await saveFails(backend, THIRD_FRAME_ID)).toBeUndefined();
 });
 
 function contrastsReported(search: string): SystemContrast[] {

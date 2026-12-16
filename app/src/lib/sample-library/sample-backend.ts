@@ -75,6 +75,7 @@ import {
 } from "./sample-content.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import { standInScreenshot } from "./sample-screenshot.ts";
 import {
   type UpdateKind,
   UPDATE_KINDS,
@@ -83,6 +84,8 @@ import {
 import {
   BUILD_KINDS,
   type BuildKind,
+  CAPTURE_KINDS,
+  type CaptureKind,
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
@@ -140,6 +143,7 @@ export interface SampleScenario {
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
   readonly build: BuildKind;
+  readonly capture: CaptureKind;
   readonly systemContrast: SystemContrastKind;
 }
 
@@ -274,6 +278,11 @@ const SAMPLE_LOG = [
 ];
 
 const SAMPLE_REPORT_CODE = "R-8M4T";
+const SAVED_REPORT = "omnileaf-report-2026-10-16-142507";
+const REPORT_FRAME_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** Android keeps the picture in use and the one being checked, and forgets older ones. */
+const KEPT_SCREENSHOTS = 2;
 const SAMPLE_STATUS_KEY = "c2FtcGxlLWtleQ";
 const SAMPLE_DOWNLOADS = {
   android: "Downloads",
@@ -388,6 +397,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
     build: oneOf(BUILD_KINDS, search.get("build"), "development"),
+    capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
     systemContrast: oneOf(
       SYSTEM_CONTRAST_KINDS,
       search.get("systemcontrast"),
@@ -1347,6 +1357,10 @@ export function sampleBackend(
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
   let screenshotMode = false;
+  /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
+  const capturesStandIn =
+    scenario.capture === "stand-in" && scenario.platform === "android";
+  const keptScreenshots: string[] = [];
   let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
     screenshotMode || adultContent.treatment === "hide";
@@ -3629,25 +3643,61 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
-    captureProblemReportScreenshot: () => {
-      throw new CommandFailure({
-        code: "internal",
-        message: "report screenshots need the Android app",
-      });
+    captureProblemReportScreenshot: async (id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshots need the Android app",
+        });
+      }
+      if (!screenshotMode) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshot is unavailable",
+        });
+      }
+      if (!REPORT_FRAME_ID.test(id)) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "invalid report screenshot frame",
+        });
+      }
+      const png = await standInScreenshot();
+      keptScreenshots.push(id);
+      keptScreenshots.splice(0, keptScreenshots.length - KEPT_SCREENSHOTS);
+      return png;
     },
-    discardProblemReportScreenshot: () => null,
-    saveProblemReportWithScreenshot: () => {
-      throw new CommandFailure({
-        code: "reportNotSaved",
-        message: "no saved screenshot is available",
-      });
+    discardProblemReportScreenshot: (id) => {
+      const kept = keptScreenshots.indexOf(id);
+      if (kept !== -1) {
+        keptScreenshots.splice(kept, 1);
+      }
+      return null;
+    },
+    saveProblemReportWithScreenshot: (_at, id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "no saved screenshot is available",
+        });
+      }
+      if (!keptScreenshots.includes(id)) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "the report screenshot is no longer available",
+        });
+      }
+      return {
+        place: { kind: "folder", folder: SAMPLE_DOWNLOADS.android },
+        file: `${SAVED_REPORT}.zip`,
+      };
     },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"
           ? { kind: "appFiles" }
           : { kind: "folder", folder: SAMPLE_DOWNLOADS[scenario.platform] },
-      file: "omnileaf-report-2026-10-16-142507.txt",
+      file: `${SAVED_REPORT}.txt`,
     }),
     showSavedProblemReport: () => null,
     offerSavedCrashReport: () => null,

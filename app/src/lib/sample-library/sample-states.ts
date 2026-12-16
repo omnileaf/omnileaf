@@ -27,6 +27,7 @@ export const FOLDER_KINDS = [
 export const SEARCH_KINDS = ["none", "harbour"] as const;
 export const DETAIL_KINDS = ["folder", "file"] as const;
 export const BUILD_KINDS = ["development", "release"] as const;
+export const CAPTURE_KINDS = ["unavailable", "stand-in"] as const;
 export const SYSTEM_CONTRAST_KINDS = [
   "unreported",
   "standard",
@@ -47,6 +48,7 @@ export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 export type ReaderKind = (typeof READER_KINDS)[number];
 export type BuildKind = (typeof BUILD_KINDS)[number];
+export type CaptureKind = (typeof CAPTURE_KINDS)[number];
 export type SystemContrastKind = (typeof SYSTEM_CONTRAST_KINDS)[number];
 
 /** The level Android reports for each contrast the address can ask for; unreported sends none, as the sample always did. */
