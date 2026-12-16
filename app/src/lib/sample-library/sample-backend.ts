@@ -75,6 +75,7 @@ import {
 } from "./sample-content.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import { standInScreenshot } from "./sample-screenshot.ts";
 import {
   type UpdateKind,
   UPDATE_KINDS,
@@ -83,6 +84,8 @@ import {
 import {
   BUILD_KINDS,
   type BuildKind,
+  CAPTURE_KINDS,
+  type CaptureKind,
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
@@ -97,6 +100,9 @@ import {
   SEARCH_KINDS,
   type SearchKind,
   SYSTEM_CLOCKS,
+  SYSTEM_CONTRAST_KINDS,
+  SYSTEM_CONTRASTS,
+  type SystemContrastKind,
   EMPTIED_FOLDER_SERIES,
   WALLPAPER_KINDS,
   type WallpaperKind,
@@ -137,6 +143,8 @@ export interface SampleScenario {
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
   readonly build: BuildKind;
+  readonly capture: CaptureKind;
+  readonly systemContrast: SystemContrastKind;
 }
 
 export interface SampleEvents {
@@ -232,6 +240,17 @@ const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
   "counting",
   "counting-further",
   "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
+]);
+const FOLDERS_FOUND_EMPTY: ReadonlySet<FolderKind> = new Set([
+  "trouble",
+  "importing-beside-empty",
+]);
+const LISTS_THE_EMPTY_FOLDER: ReadonlySet<FolderKind> = new Set([
+  ...FOLDERS_FOUND_EMPTY,
+  "unreadable",
 ]);
 const FURTHER_COUNT = 120;
 const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
@@ -259,6 +278,11 @@ const SAMPLE_LOG = [
 ];
 
 const SAMPLE_REPORT_CODE = "R-8M4T";
+const SAVED_REPORT = "omnileaf-report-2026-10-16-142507";
+const REPORT_FRAME_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** Android keeps the picture in use and the one being checked, and forgets older ones. */
+const KEPT_SCREENSHOTS = 2;
 const SAMPLE_STATUS_KEY = "c2FtcGxlLWtleQ";
 const SAMPLE_DOWNLOADS = {
   android: "Downloads",
@@ -373,6 +397,12 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
     build: oneOf(BUILD_KINDS, search.get("build"), "development"),
+    capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
+    systemContrast: oneOf(
+      SYSTEM_CONTRAST_KINDS,
+      search.get("systemcontrast"),
+      "unreported",
+    ),
     shownMissing: oneOf(
       SHOWN_MISSING_KINDS,
       search.get("shownmissing"),
@@ -965,11 +995,30 @@ export function sampleBackend(
     });
   }
 
+  /** Android imports every folder it is given, one at a time, so a folder being counted is an import rather than a desktop's add. */
+  function importing(found: number): Promise<number> {
+    return scans.startImport(content.troubledFolders.counting, {
+      kind: "running",
+      count: { stage: "finding", found },
+    });
+  }
+
+  function foundEmpty(): ReturnType<FakeFolderScans["rescan"]> {
+    const { empty } = content.troubledFolders;
+    return scans.rescan(empty.id, "untilForgotten", () =>
+      Promise.resolve({
+        id: empty.id,
+        name: empty.name,
+        outcome: { kind: "foundEmpty" },
+      }),
+    );
+  }
+
   const troubledScans = (() => {
     if (library.length === 0) {
       return undefined;
     }
-    const { empty, counting } = content.troubledFolders;
+    const { counting } = content.troubledFolders;
     switch (scenario.folders) {
       case "healthy":
       case "unreadable":
@@ -979,26 +1028,19 @@ export function sampleBackend(
       case "counting-further":
         return countingScan(FURTHER_COUNT);
       case "importing":
-        return scans
-          .startImport(counting, {
-            kind: "running",
-            count: { stage: "finding", found: counting.found },
-          })
-          .then(() =>
-            scans.startImport(content.troubledFolders.waiting, {
-              kind: "queued",
-            }),
-          );
+        return importing(counting.found).then(() =>
+          scans.startImport(content.troubledFolders.waiting, {
+            kind: "queued",
+          }),
+        );
+      case "importing-one":
+        return importing(counting.found);
+      case "importing-further":
+        return importing(FURTHER_COUNT);
       case "trouble":
-        return scans
-          .rescan(empty.id, "untilForgotten", () =>
-            Promise.resolve({
-              id: empty.id,
-              name: empty.name,
-              outcome: { kind: "foundEmpty" },
-            }),
-          )
-          .then(() => countingScan(counting.found));
+        return foundEmpty().then(() => countingScan(counting.found));
+      case "importing-beside-empty":
+        return foundEmpty().then(() => importing(counting.found));
     }
   })();
 
@@ -1315,6 +1357,10 @@ export function sampleBackend(
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
   let screenshotMode = false;
+  /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
+  const capturesStandIn =
+    scenario.capture === "stand-in" && scenario.platform === "android";
+  const keptScreenshots: string[] = [];
   let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
     screenshotMode || adultContent.treatment === "hide";
@@ -1332,7 +1378,8 @@ export function sampleBackend(
   };
   const emptiedFolder = { isShownAnyway: false };
   const isEmptied = (series: SampleSeries): boolean =>
-    scenario.folders === "trouble" && EMPTIED_FOLDER_SERIES.has(series.number);
+    FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+    EMPTIED_FOLDER_SERIES.has(series.number);
   const isOutOfReach = (series: SampleSeries): boolean =>
     (!missingFolder.isFound &&
       !missingFolder.isShownAnyway &&
@@ -2071,7 +2118,13 @@ export function sampleBackend(
     followBackHistory: () => null,
     watchBackSwipes: () => null,
     allowBackSwipe: () => null,
-    watchSystemContrast: () => null,
+    watchSystemContrast: (onChange) => {
+      const reported = SYSTEM_CONTRASTS[scenario.systemContrast];
+      if (scenario.platform === "android" && reported !== undefined) {
+        void onChange.send(reported);
+      }
+      return null;
+    },
     systemAppLanguage: () => ({ offered: false, tag: null }),
     savedRoute: () => null,
     openingPageShown: () => null,
@@ -2150,8 +2203,7 @@ export function sampleBackend(
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
-              ...(scenario.folders === "trouble" ||
-              scenario.folders === "unreadable"
+              ...(LISTS_THE_EMPTY_FOLDER.has(scenario.folders)
                 ? [troubledFolder()]
                 : []),
             ]),
@@ -2189,7 +2241,8 @@ export function sampleBackend(
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
         : [missingFolderEntry(scenario.missing)]),
-      ...(scenario.folders === "trouble" && troubledScans !== undefined
+      ...(FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+      troubledScans !== undefined
         ? [emptiedFolderEntry()]
         : []),
     ],
@@ -3590,25 +3643,61 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
-    captureProblemReportScreenshot: () => {
-      throw new CommandFailure({
-        code: "internal",
-        message: "report screenshots need the Android app",
-      });
+    captureProblemReportScreenshot: async (id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshots need the Android app",
+        });
+      }
+      if (!screenshotMode) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshot is unavailable",
+        });
+      }
+      if (!REPORT_FRAME_ID.test(id)) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "invalid report screenshot frame",
+        });
+      }
+      const png = await standInScreenshot();
+      keptScreenshots.push(id);
+      keptScreenshots.splice(0, keptScreenshots.length - KEPT_SCREENSHOTS);
+      return png;
     },
-    discardProblemReportScreenshot: () => null,
-    saveProblemReportWithScreenshot: () => {
-      throw new CommandFailure({
-        code: "reportNotSaved",
-        message: "no saved screenshot is available",
-      });
+    discardProblemReportScreenshot: (id) => {
+      const kept = keptScreenshots.indexOf(id);
+      if (kept !== -1) {
+        keptScreenshots.splice(kept, 1);
+      }
+      return null;
+    },
+    saveProblemReportWithScreenshot: (_at, id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "no saved screenshot is available",
+        });
+      }
+      if (!keptScreenshots.includes(id)) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "the report screenshot is no longer available",
+        });
+      }
+      return {
+        place: { kind: "folder", folder: SAMPLE_DOWNLOADS.android },
+        file: `${SAVED_REPORT}.zip`,
+      };
     },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"
           ? { kind: "appFiles" }
           : { kind: "folder", folder: SAMPLE_DOWNLOADS[scenario.platform] },
-      file: "omnileaf-report-2026-10-16-142507.txt",
+      file: `${SAVED_REPORT}.txt`,
     }),
     showSavedProblemReport: () => null,
     offerSavedCrashReport: () => null,
