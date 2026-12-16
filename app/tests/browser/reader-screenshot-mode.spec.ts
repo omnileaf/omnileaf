@@ -369,7 +369,7 @@ test.describe(
         await page.goto(`/read/${BOOK_ID}`);
 
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-        await expect(page.getByText(/\.cbr is a CBR file/)).toBeVisible();
+        await expect(page.getByText(/^File 01 is a CBR file/u)).toBeVisible();
         await expectNoRealName(page);
       });
     });

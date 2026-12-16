@@ -8,11 +8,15 @@ import {
   type MissingFolder,
 } from "#lib/ipc/bindings.ts";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import QuickOpenOptionHarness from "./QuickOpenOptionHarness.svelte";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 const REAL_TITLE = "Hidden Story";
-const STAND_IN = /^Series \d{2,3}$/;
+const STAND_IN = "Series 04";
 
 async function found(): Promise<LibrarySeries> {
   mockIPC(() => ({
@@ -50,10 +54,14 @@ async function found(): Promise<LibrarySeries> {
 
 beforeEach(() => {
   mockConvertFileSrc("linux");
+  keepStandIns({
+    series: [{ name: "0190a3e4-0000-8000-8000-0000000000a1", number: 4 }],
+  });
 });
 
 afterEach(() => {
   clearMocks();
+  forgetStandIns();
 });
 
 async function renderSeries(usesStandIns: boolean) {

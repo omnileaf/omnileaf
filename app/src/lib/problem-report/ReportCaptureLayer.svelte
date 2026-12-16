@@ -27,6 +27,7 @@
     changing: m.report_capture_changing,
     unavailable: m.report_capture_unavailable,
     failed: m.report_screenshot_failed,
+    unnumbered: m.report_capture_unnumbered,
   };
 
   let { platform }: { platform: Platform } = $props();

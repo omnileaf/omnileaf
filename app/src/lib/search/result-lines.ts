@@ -63,25 +63,25 @@ function fieldName(match: SeriesMatch): string {
 
 function shownName(
   match: Exclude<SeriesMatch, { field: "title" }>,
-  index: number,
   usesStandIns: boolean,
 ): string {
   if (!usesStandIns) {
     return match.name;
   }
-  return match.field === "tag" ? tagStandIn(index) : writerStandIn(match.name);
+  return match.field === "tag"
+    ? tagStandIn(match.name)
+    : writerStandIn(match.name);
 }
 
 function fieldParts(
   match: SeriesMatch,
-  index: number,
   typed: string,
   usesStandIns: boolean,
 ): TitlePart[] {
   if (match.field === "title") {
     return plain(fieldName(match));
   }
-  const name = shownName(match, index, usesStandIns);
+  const name = shownName(match, usesStandIns);
   return filled(
     m.search_matched_in({ field: fieldName(match), words: FIRST_SLOT }),
     usesStandIns ? plain(name) : matchedWords(name, typed),
@@ -94,8 +94,8 @@ export function matchedLine(
   typed: string,
   usesStandIns: boolean,
 ): TitlePart[] {
-  const [first, second] = matched.map((match, index) =>
-    fieldParts(match, index, typed, usesStandIns),
+  const [first, second] = matched.map((match) =>
+    fieldParts(match, typed, usesStandIns),
   );
   if (first === undefined) {
     return [];

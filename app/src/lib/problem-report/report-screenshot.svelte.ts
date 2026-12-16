@@ -6,7 +6,8 @@ export type ScreenshotBackend = Pick<
 >;
 
 /** Why a picture was not taken: the screen kept changing, commands could not be followed to know when it had settled, or the phone could not take it. */
-export type CaptureFailure = "changing" | "unavailable" | "failed";
+export type CaptureFailure =
+  "changing" | "unavailable" | "failed" | "unnumbered";
 
 interface ReportImage {
   readonly id: string;

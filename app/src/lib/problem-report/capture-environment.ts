@@ -1,6 +1,8 @@
 import type { CommandActivity } from "#lib/ipc/ipc-activity.ts";
 import type { ScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
+import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
+
 import { settledForCapture } from "./capture-settle.ts";
 import { blankTypedText } from "./typed-text.ts";
 import type {
@@ -163,6 +165,8 @@ function preparation(sources: CaptureSources): CapturePreparation {
           libraryRefreshed,
           pendingCommands: () =>
             sources.commands.isCounting ? sources.commands.pending : 1,
+          standInsAnswered: () => standInNumbers.isSettled,
+          standInsFailed: () => standInNumbers.hasFailed,
           nextFrame,
           finishAnimations,
         },

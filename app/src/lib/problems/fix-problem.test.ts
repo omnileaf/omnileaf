@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import type { LibraryFolder, MissingFolder } from "#lib/ipc/bindings.ts";
 
 import { notFixedWords } from "./fix-problem.ts";
@@ -31,13 +35,15 @@ test("says the rescan failed when the share needed mounting", () => {
 });
 
 test("names the folder by its stand-in in Screenshot mode, never by its own name", () => {
+  keepStandIns({ folders: [{ name: "Private Comics", number: 2 }] });
+  onTestFinished(forgetStandIns);
   const words = [
     notFixedWords(missing({ kind: "needsSignIn", share: SHARE }), true),
     notFixedWords(missing({ kind: "needsMounting", share: SHARE }), true),
   ];
 
   for (const sentence of words) {
-    expect(sentence).toMatch(/Folder \d+/u);
+    expect(sentence).toContain("Folder 02");
     expect(sentence).not.toContain("Private");
   }
 });

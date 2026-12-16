@@ -83,7 +83,7 @@
   const android = new AndroidPhone();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
-    screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
+    screenshotMode.isOn ? standInLabelNames() : REAL_LABEL_NAMES,
   );
   const idBase = $props.id();
   const suggestedLabelId = `${idBase}-suggested`;

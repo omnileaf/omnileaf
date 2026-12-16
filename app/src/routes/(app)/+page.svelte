@@ -92,7 +92,6 @@
   import {
     type AdultSeen,
     filtersOn,
-    selectedTags,
     tagChoice,
     withoutFilters,
     NEW_LIBRARY_LISTING,
@@ -190,7 +189,7 @@
     folderStandIn,
     OWN_NAME,
     standInCategory,
-    tagStandIns,
+    tagStandIn,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -692,9 +691,7 @@
       return OWN_NAME;
     }
     const aliases = filterChoices.tagAliases;
-    const selected = selectedTags(chosenListing?.filter.tags ?? [], aliases);
-    const standIn = tagStandIns([...filterChoices.tags, ...selected.keys()]);
-    return (tag: string) => standIn(tagChoice(tag, aliases));
+    return (tag: string) => tagStandIn(tagChoice(tag, aliases));
   });
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
@@ -1280,7 +1277,7 @@
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data, screenshotMode.isOn);
+    void noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     recountSeries();
     pages.refreshBeside();

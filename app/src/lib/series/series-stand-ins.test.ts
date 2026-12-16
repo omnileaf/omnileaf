@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 
 import type {
   ChapterHit,
@@ -18,6 +18,10 @@ import {
 } from "#lib/screenshot-mode/stand-ins.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
+import {
   standInBook,
   standInBookPlace,
   standInChapterHit,
@@ -28,6 +32,17 @@ import {
 } from "#lib/series/series-stand-ins.ts";
 
 const SERIES = "0190a3e4-0000-8000-8000-0000000000a1" as SeriesId;
+
+beforeEach(() => {
+  keepStandIns({
+    series: [
+      { name: SERIES, number: 7 },
+      { name: "0190a3e4-0000-8000-8000-0000000000f9", number: 3 },
+    ],
+  });
+});
+
+afterEach(forgetStandIns);
 
 function readEntry(): HistoryEntry {
   const book = bookIdIn("0190a3e4-0000-8000-8000-0000000000b1");
@@ -166,7 +181,7 @@ test("names a history entry's series as the library does and its book by its pla
   const standIn = standInHistoryEntry(entry);
 
   expect([standIn.seriesTitle, standIn.bookTitle]).toEqual([
-    "Series 01",
+    "Series 07",
     "Book 4",
   ]);
 });
@@ -380,14 +395,14 @@ function chapterHit(): ChapterHit {
   };
 }
 
-test("numbers a series by the library's own number for it, whatever its id", () => {
+test("numbers a series by the number the library keeps for its id, whatever its place in the library", () => {
   const named = [SERIES, OTHER_SERIES].map(
     (id) =>
       standInLook({ id, localNumber: LIBRARY_NUMBER, title: "", cover: null })
         .title,
   );
 
-  expect(named).toEqual(["Series 07", "Series 07"]);
+  expect(named).toEqual(["Series 07", "Series 03"]);
 });
 
 test("names a series the same in the library, History, search, its page, the reader and a book's place", () => {

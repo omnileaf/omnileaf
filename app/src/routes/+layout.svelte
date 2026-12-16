@@ -96,6 +96,9 @@
     screenshotModeForDocument,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
+  import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
+  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
@@ -171,12 +174,21 @@
       : followedWallpaper?.surfaces,
   );
   const language = setLanguageSetting(languageSettingForDocument());
+  standInNumbers.connect(standInSource(reportFailure));
   const screenshotMode = setScreenshotMode(
     screenshotModeForDocument({
       setOn: (isOn) => commands.setScreenshotMode(isOn),
       reportFailure,
     }),
   );
+  $effect(() => {
+    if (!screenshotMode.isOn) {
+      return undefined;
+    }
+    return listenForLibraryChanges(() => {
+      standInNumbers.refresh();
+    }, reportFailure);
+  });
   const startsInScreenshotMode = screenshotMode.isOn;
   const engineReadyAtStart = screenshotMode.engineReady;
   const screenshotModeShortcut = setScreenshotModeShortcut(

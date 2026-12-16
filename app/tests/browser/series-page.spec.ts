@@ -2100,7 +2100,7 @@ test.describe("while Screenshot mode is on", () => {
         name: "Continue Book 4 at page 15",
       }),
     ).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("Folder 571");
+    await expect(page.getByRole("main")).toContainText("Folder 01");
     const shown = (await page.getByRole("main").textContent()) ?? "";
     expect(shown).not.toContain(SERIES_TITLE);
     expect(shown).not.toContain(SERIES_FOLDER);

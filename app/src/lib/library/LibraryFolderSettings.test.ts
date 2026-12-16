@@ -21,6 +21,10 @@ import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
 import { FakeScanSource } from "../../../tests/components/fake-scan-source";
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { AddFolder } from "./add-folder";
@@ -131,6 +135,16 @@ const scanSource = new FakeScanSource();
 
 beforeEach(() => {
   scanSource.clear();
+  keepStandIns({
+    folders: [
+      { name: "Sample Comics", number: 3 },
+      { name: "media", number: 1 },
+      { name: "Sample Library", number: 4 },
+      { name: "Omnileaf", number: 2 },
+      { name: "data", number: 5 },
+      { name: "Sample Manga", number: 6 },
+    ],
+  });
 });
 
 function rescanning(outcome: RescanOutcome): RescanFolder {
@@ -159,6 +173,7 @@ class PendingRescan {
 }
 
 afterEach(async () => {
+  forgetStandIns();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   await clearToasts();
@@ -299,7 +314,9 @@ test("masks loaded folders while a new folder listing is still pending", async (
   expect(
     folders.getByText(COMICS.location, { exact: true }).query(),
   ).toBeNull();
-  await expect.element(folders.getByText(/^Folder \d+$/)).toBeVisible();
+  await expect
+    .element(folders.getByText("Folder 03", { exact: true }))
+    .toBeVisible();
   pending.resolve(listing);
 });
 
@@ -315,7 +332,7 @@ test("masks the path in the confirmation for a found home folder", async () => {
   await screen.rerender({ usesStandIns: true });
 
   expect(dialog.getByText(CHOSEN_HOME).query()).toBeNull();
-  await expect.element(dialog.getByText(/Folder \d+/)).toBeVisible();
+  await expect.element(dialog.getByText("/Folder 01/Folder 04")).toBeVisible();
   await dialog.getByRole("button", { name: "Use this library" }).click();
   expect(asked.uses).toBe(1);
 });
@@ -342,7 +359,7 @@ test("masks a remove-books dialog and a notice from a removal already in progres
   await dialog.getByRole("button", { name: "Remove 342 books" }).click();
   pending.resolve({ status: "ok", data: { kind: "removed", books: 3 } });
   await expect
-    .element(toasts.getByText(/^Removed 3 books of Folder \d+$/))
+    .element(toasts.getByText("Removed 3 books of Folder 03", { exact: true }))
     .toBeVisible();
 });
 
@@ -362,11 +379,13 @@ test("masks a rescan already in progress and its report", async () => {
 
   expect(folders.getByText(/Checking Sample Comics/).query()).toBeNull();
   await expect
-    .element(folders.getByText(/^Checking Folder \d+ for changes$/))
+    .element(
+      folders.getByText("Checking Folder 03 for changes", { exact: true }),
+    )
     .toBeVisible();
   pending.finish({ kind: "rescanned", ...NO_CHANGES });
   await expect
-    .element(folders.getByText(/^Folder \d+ is up to date/))
+    .element(folders.getByText(/^Folder 03 is up to date/))
     .toBeVisible();
 });
 
@@ -391,9 +410,7 @@ test("masks an unlink failure that arrives after the mode is enabled", async () 
   });
 
   await expect
-    .element(
-      folders.getByRole("alert").getByText(/^Couldn’t remove Folder \d+/),
-    )
+    .element(folders.getByRole("alert").getByText(/^Couldn’t remove Folder 03/))
     .toBeVisible();
 });
 
