@@ -150,10 +150,7 @@ impl EntryKind {
 }
 
 pub(crate) fn folder_name(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    omnileaf_db::catalog::folder_name(folder)
 }
 
 pub(crate) fn is_comic(name: &OsStr) -> bool {

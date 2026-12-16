@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -20,22 +20,24 @@ use omnileaf_db::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
         PlaceInSeries, RelatedSeriesWanted, RootChoice, RootId, RootKind, RootLocator,
-        SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, TreeUri, add_root,
-        book_bookmarks, book_copy_after, book_file_root, book_to_read, bookmarked_roots,
-        category_series_count, category_series_page, categoryless_series_count,
+        SeriesFilter, SeriesFindings, SeriesOverview as StoredOverview, StandInKind as StoredKind,
+        TreeUri, add_root, book_bookmarks, book_copy_after, book_file_root, book_to_read,
+        bookmarked_roots, category_series_count, category_series_page, categoryless_series_count,
         categoryless_series_page, choose_root_again, cover_location, emptied_series_place,
         filter_choices as stored_filter_choices, folder_group_series_count,
         folder_group_series_page, folder_groups, folder_series_count, folder_series_page,
         hidden_series_count, home_root, in_one_read, library_root, library_roots,
         mark_root_available, mark_root_unavailable, missing_root_of_book, missing_root_of_series,
-        missing_roots, note_root_looks_empty, page_dimensions, person_series, place_in_series,
-        record_page_count, related_series, remember_root_share, remove_book_files,
-        remove_books_without_files, remove_root, root_book_count, root_files, root_share,
-        root_was_replaced, series_books, series_chapter_volumes, series_count, series_file_details,
-        series_numberings, series_overview, series_page, series_people, series_sections_read,
-        series_titles, series_volume, series_volumes_read, show_root_while_missing,
-        store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
-        writer_series_page, writerless_series_count, writerless_series_page, writers,
+        missing_roots, note_root_looks_empty, number_library_stand_ins, number_stand_ins,
+        page_dimensions, person_series, place_in_series, prune_stand_ins_soon, record_page_count,
+        related_series, remember_root_share, remove_book_files, remove_books_without_files,
+        remove_root, root_book_count, root_files, root_share, root_was_replaced, series_books,
+        series_chapter_volumes, series_count, series_file_details, series_numberings,
+        series_overview, series_page, series_people, series_sections_read, series_titles,
+        series_volume, series_volumes_read, show_root_while_missing, shown_root_names,
+        stand_in_numbers, store_page_dimensions, unread_books, up_next, visible_root_book_count,
+        writer_series_count, writer_series_page, writerless_series_count, writerless_series_page,
+        writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -68,8 +70,8 @@ use crate::{
     LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary, ReadingWeek,
     RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress,
     SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
-    SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, UnreachableShare,
-    UtcOffset, WriterCursor, WriterPage,
+    SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked,
+    StandInsFound, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
@@ -106,6 +108,7 @@ use crate::{
     scan_target::Target,
     series_details::shown_details,
     series_overview::SeriesDetailSources,
+    stand_ins::found,
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -157,6 +160,8 @@ pub struct Library {
     schedule_gate: watch::Sender<ScheduleGate>,
     learns_reading_speed: AtomicBool,
     screenshot_mode: AtomicBool,
+    catalog_generation: AtomicU64,
+    stand_ins_caught_up_at: AtomicU64,
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
     android_imports: Arc<AndroidImports>,
@@ -312,6 +317,8 @@ impl Library {
             schedule_gate: watch::Sender::new(ScheduleGate::default()),
             learns_reading_speed: AtomicBool::new(true),
             screenshot_mode: AtomicBool::new(false),
+            catalog_generation: AtomicU64::new(0),
+            stand_ins_caught_up_at: AtomicU64::new(u64::MAX),
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
             android_imports: Arc::default(),
@@ -320,6 +327,7 @@ impl Library {
             opened_files: OpenedFiles::default(),
         };
         library.set_home(home).await?;
+        library.store.database().write(prune_stand_ins_soon).await?;
         Ok(library)
     }
 
@@ -499,24 +507,66 @@ impl Library {
         })
     }
 
+    /// The numbers Screenshot mode shows for the names asked about: every name the library holds is numbered first, in one batch per kind whenever the catalog has changed, and a name it does not hold is numbered in the batch that asks for it.
+    pub async fn stand_in_numbers(
+        &self,
+        asked: Vec<StandInsAsked>,
+    ) -> Result<Vec<StandInsFound>, LibraryError> {
+        let generation = self.catalog_generation.load(Ordering::Acquire);
+        let is_caught_up = self.stand_ins_caught_up_at.load(Ordering::Acquire) == generation;
+        let found = self
+            .store
+            .database()
+            .write(move |transaction| {
+                if !is_caught_up {
+                    number_library_stand_ins(transaction, &StoredKind::HELD_BY_THE_LIBRARY)?;
+                }
+                asked
+                    .into_iter()
+                    .map(|asked| {
+                        number_stand_ins(transaction, asked.kind.into(), &asked.names)?;
+                        let numbered =
+                            stand_in_numbers(transaction, asked.kind.into(), &asked.names)?;
+                        Ok(found(asked.kind, numbered))
+                    })
+                    .collect::<Result<Vec<_>, omnileaf_db::Error>>()
+            })
+            .await?;
+        self.stand_ins_caught_up_at
+            .store(generation, Ordering::Release);
+        Ok(found)
+    }
+
+    /// Stand-ins for the names a report's log lines can hold: the library's series and its folders.
     pub async fn log_stand_ins(&self) -> Result<LogStandIns, LibraryError> {
-        let titles = self.store.database().read(series_titles).await?;
-        let mut folders = Vec::new();
-        let mut after = None;
-        loop {
-            let page = self.folders(after).await?;
-            folders.extend(page.folders.into_iter().map(|folder| folder.name));
-            match page.next {
-                Some(next) => after = Some(next),
-                None => break,
-            }
-        }
-        Ok(LogStandIns::new(
-            titles
-                .into_iter()
-                .map(|series| (series.local_number, series.title)),
-            folders,
-        ))
+        let (series, folders) = self
+            .store
+            .database()
+            .write(|transaction| {
+                number_library_stand_ins(transaction, &[StoredKind::Series, StoredKind::Folder])?;
+                let titles = series_titles(transaction)?;
+                let ids: Vec<String> = titles.iter().map(|series| series.id.to_string()).collect();
+                let series_numbers = stand_in_numbers(transaction, StoredKind::Series, &ids)?;
+                let roots = shown_root_names(transaction)?;
+                let folder_numbers = stand_in_numbers(transaction, StoredKind::Folder, &roots)?;
+                let series = titles
+                    .into_iter()
+                    .zip(ids)
+                    .filter_map(|(series, id)| {
+                        series_numbers
+                            .iter()
+                            .find(|numbered| numbered.name == id)
+                            .map(|numbered| (numbered.number, series.title))
+                    })
+                    .collect::<Vec<_>>();
+                let folders = folder_numbers
+                    .into_iter()
+                    .map(|numbered| (numbered.number, numbered.name))
+                    .collect::<Vec<_>>();
+                Ok((series, folders))
+            })
+            .await?;
+        Ok(LogStandIns::new(series, folders))
     }
 
     pub async fn series(
@@ -2899,6 +2949,7 @@ impl Library {
     }
 
     fn note_catalog_written(&self) {
+        self.catalog_generation.fetch_add(1, Ordering::AcqRel);
         if self.catalog_writes.send(CatalogWritten).is_err() {
             tracing::trace!("no one is listening for library changes");
         }

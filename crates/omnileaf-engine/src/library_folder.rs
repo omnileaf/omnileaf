@@ -4,13 +4,14 @@ use std::{
     str::FromStr,
 };
 
-use omnileaf_db::catalog::{AndroidTree, Cursor, LibraryRoot, RootId, RootKind, RootLocator};
+use omnileaf_db::catalog::{
+    self, AndroidTree, Cursor, LibraryRoot, RootId, RootKind, RootLocator, shown_root_location,
+    shown_root_name, shown_tree_location,
+};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
-use crate::{ipc_brand::branded_string, library_layout::folder_name};
-
-const PLACE_SEPARATOR: &str = " › ";
+use crate::ipc_brand::branded_string;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -53,7 +54,7 @@ impl From<LibraryRoot> for LibraryFolder {
                 RootKind::Home => FolderKind::Home,
                 RootKind::Linked => FolderKind::Linked,
             },
-            name: folder_name(&root_folder(&root.locator)),
+            name: shown_root_name(&root.locator),
             location,
             is_available: root.unavailable_since_ms.is_none(),
         }
@@ -88,28 +89,15 @@ pub fn home_tree_location(tree: &AndroidTree) -> String {
 }
 
 pub(crate) fn folder_location(locator: &RootLocator) -> String {
-    match locator {
-        RootLocator::Path(path) | RootLocator::AppleBookmark { path, .. } => {
-            path.display().to_string()
-        }
-        RootLocator::AndroidTree(tree) => tree_location(tree),
-    }
+    shown_root_location(locator)
 }
 
 pub(crate) fn root_folder(locator: &RootLocator) -> PathBuf {
-    match locator {
-        RootLocator::Path(folder) | RootLocator::AppleBookmark { path: folder, .. } => {
-            folder.clone()
-        }
-        RootLocator::AndroidTree(tree) => PathBuf::from(tree.name()),
-    }
+    catalog::root_folder(locator)
 }
 
 fn tree_location(tree: &AndroidTree) -> String {
-    match tree.place() {
-        "" => tree.name().to_owned(),
-        place => format!("{place}{PLACE_SEPARATOR}{}", tree.name()),
-    }
+    shown_tree_location(tree)
 }
 
 impl fmt::Display for FolderId {
