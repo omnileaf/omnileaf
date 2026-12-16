@@ -55,7 +55,7 @@ const NOTE_MATCHES: &str = concat!(
     matching_series!()
 );
 
-/// Matches the phrases once for all three stages, rather than once in each.
+/// Lists each stage's series found in the table of the search's matches, which `note_matches` fills once for the page.
 const MATCHED: Listing<TitlePlace> = listing! {
     with: "",
     condition: " AND series.local_id IN (SELECT local_id FROM temp.search_matches)",
@@ -126,6 +126,9 @@ pub fn search_page(
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
     let lookup = &search.text.0;
+    if connection.is_autocommit() {
+        keep_search_matches(connection)?;
+    }
     let _snapshot = snapshot(connection)?;
     let bound: &[(&str, &dyn ToSql)] = match lookup {
         Lookup::Phrases(phrases) => {
@@ -175,15 +178,12 @@ fn one_answer<T: rusqlite::types::FromSql>(
         .query_row(params.as_slice(), |row| row.get(0))?)
 }
 
-/// Makes the table of a search's matches on a connection that reads the library, outside any transaction, since a page's own transaction is rolled back and would take the table with it.
+/// Makes the table of a search's matches, only ever outside a transaction, since a page's own transaction is rolled back and would take the table with it.
 pub(crate) fn keep_search_matches(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute(KEEP_MATCHES, []).map(drop)
 }
 
 fn note_matches(connection: &Connection, phrases: &str) -> Result<(), Error> {
-    if connection.prepare_cached(FORGET_MATCHES).is_err() {
-        keep_search_matches(connection)?;
-    }
     connection.prepare_cached(FORGET_MATCHES)?.execute([])?;
     connection
         .prepare_cached(NOTE_MATCHES)?

@@ -874,3 +874,34 @@ async fn pages_through_a_thousand_matching_titles_in_title_order_and_counts_them
     assert_eq!(found_finished, ["Harbour 0002", "Lantern Market"]);
     assert_eq!(finished_count, 2);
 }
+
+#[tokio::test]
+async fn searches_twice_in_a_row_on_a_connection_opened_the_plain_way() {
+    let library = Library::with("plain-connection", &SHELF).await;
+    let connection =
+        rusqlite::Connection::open(library.folder.path().join("library.sqlite")).unwrap();
+    let search = search("market", SeriesFilter::NONE);
+    let request = || PageRequest {
+        after: None,
+        size: PageSize::try_from(WHOLE_LIBRARY).unwrap(),
+    };
+    let titles = |request| -> Vec<String> {
+        search_page(&connection, &search, &request)
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|series| series.title)
+            .collect()
+    };
+
+    let found = [titles(request()), titles(request())];
+
+    assert_eq!(
+        found,
+        [
+            ["Lantern Market", "Market Lanterns"],
+            ["Lantern Market", "Market Lanterns"]
+        ]
+        .map(|titles| titles.map(str::to_owned).to_vec())
+    );
+}
