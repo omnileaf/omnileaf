@@ -35,9 +35,15 @@ impl ScratchLibrary {
     }
 
     pub(crate) fn query_plan(&self, sql: &str) -> Vec<String> {
+        self.query_plan_after("", sql)
+    }
+
+    /// The plan of a statement that reads what `setup` made on the same connection, such as a temporary table.
+    pub(crate) fn query_plan_after(&self, setup: &str, sql: &str) -> Vec<String> {
         drop(Database::open(&self.config).unwrap());
         let connection = Connection::open(&self.config.path).unwrap();
         add_fold_case(&connection).unwrap();
+        connection.execute_batch(setup).unwrap();
         let mut statement = connection
             .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
             .unwrap();

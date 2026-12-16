@@ -166,6 +166,7 @@ pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };
 pub use series_page::{SeriesSummary, series_page};
+pub(crate) use series_search::keep_search_matches;
 pub use series_search::{SeriesSearch, search_count, search_page};
 pub use series_titles::{SeriesTitle, series_titles};
 pub use series_volume::{VolumeOverview, series_volume};

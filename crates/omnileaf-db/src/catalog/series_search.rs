@@ -1,4 +1,4 @@
-use rusqlite::{Connection, ToSql};
+use rusqlite::{Connection, ToSql, named_params};
 
 use crate::{
     Error,
@@ -44,10 +44,21 @@ macro_rules! named_series {
     };
 }
 
+/// Holds the series a search matched while its page is read, keyed so each stage looks a series up in it rather than building a list of its own.
+const KEEP_MATCHES: &str =
+    "CREATE TEMP TABLE IF NOT EXISTS search_matches (local_id INTEGER PRIMARY KEY)";
+
+const FORGET_MATCHES: &str = "DELETE FROM temp.search_matches";
+
+const NOTE_MATCHES: &str = concat!(
+    "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
+    matching_series!()
+);
+
 /// Matches the phrases once for all three stages, rather than once in each.
 const MATCHED: Listing<TitlePlace> = listing! {
-    with: concat!("WITH matched AS MATERIALIZED (", matching_series!(), ") "),
-    condition: " AND series.local_id IN matched",
+    with: "",
+    condition: " AND series.local_id IN (SELECT local_id FROM temp.search_matches)",
     seek: "(series.title_key, series.id) > (:after_key, :after_id)",
     order: "title_key, id",
     sort_position: title_place,
@@ -115,14 +126,20 @@ pub fn search_page(
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
     let lookup = &search.text.0;
-    let bound = lookup.bound();
     let _snapshot = snapshot(connection)?;
+    let bound: &[(&str, &dyn ToSql)] = match lookup {
+        Lookup::Phrases(phrases) => {
+            note_matches(connection, phrases)?;
+            &[]
+        }
+        Lookup::Characters(characters) => &[(":characters", characters)],
+    };
     let read = Read {
         connection,
         filter: &search.filter,
         tags: TagParams::read(connection, &search.filter)?,
         limit: request.size.rows_to_fetch(),
-        bound: &bound,
+        bound,
     };
     let after = request.after.as_ref().map(|cursor| &cursor.0);
     let rows = title_rows(&read, lookup.listing(), after)?;
@@ -156,6 +173,22 @@ fn one_answer<T: rusqlite::types::FromSql>(
     Ok(connection
         .prepare_cached(sql)?
         .query_row(params.as_slice(), |row| row.get(0))?)
+}
+
+/// Makes the table of a search's matches on a connection that reads the library, outside any transaction, since a page's own transaction is rolled back and would take the table with it.
+pub(crate) fn keep_search_matches(connection: &Connection) -> rusqlite::Result<()> {
+    connection.execute(KEEP_MATCHES, []).map(drop)
+}
+
+fn note_matches(connection: &Connection, phrases: &str) -> Result<(), Error> {
+    if connection.prepare_cached(FORGET_MATCHES).is_err() {
+        keep_search_matches(connection)?;
+    }
+    connection.prepare_cached(FORGET_MATCHES)?.execute([])?;
+    connection
+        .prepare_cached(NOTE_MATCHES)?
+        .execute(named_params! { ":phrases": phrases })?;
+    Ok(())
 }
 
 impl Lookup {
@@ -238,9 +271,9 @@ mod tests {
             .collect()
     }
 
-    /// The numbers SQLite gives each stage's list of series carrying a chosen tag, and its list of matched series.
-    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(6, 9), (14, 17), (20, 23)];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (11, 12);
+    /// The numbers SQLite gives each stage's probes of a series' chosen tags.
+    const TAG_PROBES_OF_EACH_MATCHED_STAGE: [u8; 3] = [2, 10, 16];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (7, 8);
 
     fn matching_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = matched_stages(series_step);
@@ -251,22 +284,16 @@ mod tests {
         ])
     }
 
+    /// Each stage looks a series up in the table of the search's matches, rather than listing them again.
     fn matched_stages(series_step: &str) -> [Vec<String>; 3] {
-        SUBQUERIES_OF_EACH_MATCHED_STAGE.map(|(tags, list)| {
-            let matched_once: Vec<&str> = if list == SUBQUERIES_OF_EACH_MATCHED_STAGE[0].1 {
-                ["MATERIALIZE matched"]
-                    .into_iter()
-                    .chain(MATCHING_TITLES_TAGS_AND_PEOPLE)
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let steps = [series_step.to_owned(), format!("LIST SUBQUERY {list}")]
-                .into_iter()
-                .chain(matched_once.iter().map(|&step| step.to_owned()))
-                .chain(["SCAN matched", "CREATE BLOOM FILTER"].map(ToOwned::to_owned))
-                .chain(tag_probe_steps(tags))
-                .collect();
+        TAG_PROBES_OF_EACH_MATCHED_STAGE.map(|tags| {
+            let steps = [
+                series_step.to_owned(),
+                "USING ROWID SEARCH ON TABLE search_matches FOR IN-OPERATOR".to_owned(),
+            ]
+            .into_iter()
+            .chain(tag_probe_steps(tags))
+            .collect();
             with_covers(steps)
         })
     }
@@ -276,8 +303,8 @@ mod tests {
         let scratch = ScratchLibrary::new("matched-plan");
 
         let plans = [
-            scratch.query_plan(MATCHED.first_page_query),
-            scratch.query_plan(MATCHED.next_page_query),
+            scratch.query_plan_after(KEEP_MATCHES, MATCHED.first_page_query),
+            scratch.query_plan_after(KEEP_MATCHES, MATCHED.next_page_query),
         ];
 
         assert_eq!(
@@ -286,6 +313,16 @@ mod tests {
                 matching_each_stage(FIRST_TITLES),
                 matching_each_stage(TITLES_AFTER)
             ]
+        );
+    }
+
+    #[test]
+    fn notes_the_matches_of_the_title_tags_and_people_once_for_the_page() {
+        let scratch = ScratchLibrary::new("note-matches-plan");
+
+        assert_eq!(
+            scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES),
+            MATCHING_TITLES_TAGS_AND_PEOPLE
         );
     }
 
