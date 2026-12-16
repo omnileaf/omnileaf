@@ -140,6 +140,7 @@ export async function pickSampleLibrary(
 export async function cancelFilesPicker(session: Session): Promise<void> {
   await session.inNativeContext(async () => {
     await session.waitFor(USE_THIS_FOLDER, PICKER_APPEARS_TIMEOUT_MS);
+    await (await session.waitFor(DEVICE_STORAGE_CRUMB)).click();
     await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
   });
 }

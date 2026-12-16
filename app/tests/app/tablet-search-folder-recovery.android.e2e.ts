@@ -91,6 +91,26 @@ async function leaveAndReturn(session: Session): Promise<void> {
   await waitForAppState(session, IN_FOREGROUND);
 }
 
+/** Android's missing-access notice offers folder recovery without a visibility toggle. */
+async function showDisconnectedFixture(
+  session: Session,
+  name: string,
+): Promise<void> {
+  await session.waitUntil(
+    `return window.__TAURI_INTERNALS__.invoke("missing_library_folders").then(async (folders) => {
+      const missing = folders.find(({ folder }) => folder.name === ${JSON.stringify(name)});
+      if (missing === undefined) return false;
+      await window.__TAURI_INTERNALS__.invoke("show_missing_library_folder", {
+        id: missing.folder.id,
+        isShown: true,
+      });
+      return true;
+    });`,
+    `the disconnected library fixture ${name} to be shown`,
+    REFRESH_TIMEOUT_MS,
+  );
+}
+
 describeOnEmulator("Android tablet search folder recovery", (appSession) => {
   test(
     "keeps keyboard navigation working after cancelling Files and finding the folder",
@@ -100,7 +120,12 @@ describeOnEmulator("Android tablet search folder recovery", (appSession) => {
       const usesTabletSearch = await session.run(
         `return matchMedia(${JSON.stringify(MEDIUM_QUERY)}).matches;`,
       );
-      context.skip(usesTabletSearch === false, "the WebView uses phone search");
+      if (process.env.OMNILEAF_REQUIRE_TABLET_LAYOUT !== "1") {
+        context.skip(
+          usesTabletSearch === false,
+          "the WebView uses phone search",
+        );
+      }
       expect(usesTabletSearch).toBe(true);
 
       await withSampleLibraryOnDevice(async (sample) => {
@@ -115,6 +140,7 @@ describeOnEmulator("Android tablet search folder recovery", (appSession) => {
 
         const moved = await sample.moveAway();
         await leaveAndReturn(session);
+        await showDisconnectedFixture(session, sample.name);
         await session.waitFor(
           { using: "css selector", value: DISCONNECTED_RESULT },
           REFRESH_TIMEOUT_MS,
