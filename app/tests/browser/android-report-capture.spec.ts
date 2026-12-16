@@ -1,8 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 
+import english from "../../messages/en.json" with { type: "json" };
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import type { FakeBackend } from "./fake-backend.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
-import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
+import {
+  accessibilityViolations,
+  boxOf,
+  expect,
+  LARGEST_TEXT_SCALE,
+  setTextScale,
+  sidewaysOverflow,
+  test,
+  testOnlyInItsWebview,
+} from "./fixtures.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
 import {
   sampleBookId,
@@ -929,5 +940,101 @@ test.describe(
 
       expect(await coveredByTheControl(page)).toEqual([]);
     });
+  },
+);
+
+test.describe(
+  "Android report screenshots with the largest text",
+  { tag: "@native" },
+  () => {
+    test.skip(
+      ({ isMobile }) => !isMobile,
+      "the system text size reaches phones and tablets",
+    );
+    testOnlyInItsWebview("android");
+    test.use({ backend: captureBackend() });
+
+    test.beforeEach(async ({ page }) => {
+      startAfresh(page);
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+    });
+
+    function bar(page: Page): Locator {
+      return page.locator("section[data-keeps-overlays-open]");
+    }
+
+    const WORDS = { en: english, "en-XA": pseudo } as const;
+
+    async function choosing(
+      page: Page,
+      language: keyof typeof WORDS,
+    ): Promise<void> {
+      await page.addInitScript((chosen) => {
+        window.localStorage.setItem("omnileaf.language", chosen);
+      }, language);
+      await page.goto(REPORT);
+      await page
+        .getByRole("button", {
+          name: WORDS[language].report_screenshot_add,
+          exact: true,
+        })
+        .click();
+      await expect(bar(page)).toBeVisible();
+    }
+
+    for (const language of ["en", "en-XA"] as const) {
+      test(`the capture bar fits in ${language}`, async ({ page }) => {
+        await choosing(page, language);
+
+        expect(
+          await sidewaysOverflow(page, "section[data-keeps-overlays-open]"),
+        ).toEqual([]);
+        expect(await targetsTooSmall(page)).toEqual([]);
+      });
+
+      test(`the review dialog fits in ${language}`, async ({ page }) => {
+        await choosing(page, language);
+        await bar(page).getByRole("button").last().click();
+
+        await expect(page.getByRole("dialog")).toBeVisible();
+        expect(await sidewaysOverflow(page, "[role=dialog]")).toEqual([]);
+      });
+
+      test(`the Screenshot row with a picture taken fits in ${language}`, async ({
+        page,
+      }) => {
+        await choosing(page, language);
+        await bar(page).getByRole("button").last().click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button").last().click();
+        await expect(dialog).toHaveCount(0);
+
+        expect(await sidewaysOverflow(page, "main")).toEqual([]);
+      });
+
+      test(`a refusal's notice fits in ${language}`, async ({ page }) => {
+        await choosing(page, language);
+        const edit = `/series/${sampleSeriesId(SERIES)}/edit`;
+        await page.evaluate((href) => {
+          const link = document.createElement("a");
+          link.href = href;
+          document.body.append(link);
+          link.click();
+          link.remove();
+        }, edit);
+        await expect(page).toHaveURL((url) => url.pathname === edit);
+        await bar(page).getByRole("button").last().click();
+
+        await expect(
+          page.locator("[data-notice-region] li").first(),
+        ).toBeVisible();
+        expect(await sidewaysOverflow(page, "[data-notice-region]")).toEqual(
+          [],
+        );
+        expect(
+          await sidewaysOverflow(page, "section[data-keeps-overlays-open]"),
+        ).toEqual([]);
+      });
+    }
   },
 );
