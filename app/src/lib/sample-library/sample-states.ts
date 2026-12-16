@@ -18,6 +18,9 @@ export const FOLDER_KINDS = [
   "counting",
   "counting-further",
   "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
   "unreadable",
 ] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;

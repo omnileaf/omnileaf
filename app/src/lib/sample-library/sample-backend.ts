@@ -232,6 +232,17 @@ const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
   "counting",
   "counting-further",
   "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
+]);
+const FOLDERS_FOUND_EMPTY: ReadonlySet<FolderKind> = new Set([
+  "trouble",
+  "importing-beside-empty",
+]);
+const LISTS_THE_EMPTY_FOLDER: ReadonlySet<FolderKind> = new Set([
+  ...FOLDERS_FOUND_EMPTY,
+  "unreadable",
 ]);
 const FURTHER_COUNT = 120;
 const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
@@ -965,11 +976,30 @@ export function sampleBackend(
     });
   }
 
+  /** Android imports every folder it is given, one at a time, so a folder being counted is an import rather than a desktop's add. */
+  function importing(found: number): Promise<number> {
+    return scans.startImport(content.troubledFolders.counting, {
+      kind: "running",
+      count: { stage: "finding", found },
+    });
+  }
+
+  function foundEmpty(): ReturnType<FakeFolderScans["rescan"]> {
+    const { empty } = content.troubledFolders;
+    return scans.rescan(empty.id, "untilForgotten", () =>
+      Promise.resolve({
+        id: empty.id,
+        name: empty.name,
+        outcome: { kind: "foundEmpty" },
+      }),
+    );
+  }
+
   const troubledScans = (() => {
     if (library.length === 0) {
       return undefined;
     }
-    const { empty, counting } = content.troubledFolders;
+    const { counting } = content.troubledFolders;
     switch (scenario.folders) {
       case "healthy":
       case "unreadable":
@@ -979,26 +1009,19 @@ export function sampleBackend(
       case "counting-further":
         return countingScan(FURTHER_COUNT);
       case "importing":
-        return scans
-          .startImport(counting, {
-            kind: "running",
-            count: { stage: "finding", found: counting.found },
-          })
-          .then(() =>
-            scans.startImport(content.troubledFolders.waiting, {
-              kind: "queued",
-            }),
-          );
+        return importing(counting.found).then(() =>
+          scans.startImport(content.troubledFolders.waiting, {
+            kind: "queued",
+          }),
+        );
+      case "importing-one":
+        return importing(counting.found);
+      case "importing-further":
+        return importing(FURTHER_COUNT);
       case "trouble":
-        return scans
-          .rescan(empty.id, "untilForgotten", () =>
-            Promise.resolve({
-              id: empty.id,
-              name: empty.name,
-              outcome: { kind: "foundEmpty" },
-            }),
-          )
-          .then(() => countingScan(counting.found));
+        return foundEmpty().then(() => countingScan(counting.found));
+      case "importing-beside-empty":
+        return foundEmpty().then(() => importing(counting.found));
     }
   })();
 
@@ -1332,7 +1355,8 @@ export function sampleBackend(
   };
   const emptiedFolder = { isShownAnyway: false };
   const isEmptied = (series: SampleSeries): boolean =>
-    scenario.folders === "trouble" && EMPTIED_FOLDER_SERIES.has(series.number);
+    FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+    EMPTIED_FOLDER_SERIES.has(series.number);
   const isOutOfReach = (series: SampleSeries): boolean =>
     (!missingFolder.isFound &&
       !missingFolder.isShownAnyway &&
@@ -2150,8 +2174,7 @@ export function sampleBackend(
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
-              ...(scenario.folders === "trouble" ||
-              scenario.folders === "unreadable"
+              ...(LISTS_THE_EMPTY_FOLDER.has(scenario.folders)
                 ? [troubledFolder()]
                 : []),
             ]),
@@ -2189,7 +2212,8 @@ export function sampleBackend(
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
         : [missingFolderEntry(scenario.missing)]),
-      ...(scenario.folders === "trouble" && troubledScans !== undefined
+      ...(FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+      troubledScans !== undefined
         ? [emptiedFolderEntry()]
         : []),
     ],

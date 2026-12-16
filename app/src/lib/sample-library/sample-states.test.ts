@@ -587,3 +587,81 @@ test("is a build its store updated to 0.2.0, with the notes and no update check 
     notes: { version: "0.2.0" },
   });
 });
+
+test("counts one folder Android is importing with nothing queued after it, when asked for one import", async () => {
+  const backend = backendFor(
+    "?platform=android&content=designs-first-launch&folders=importing-one",
+  );
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual(["Omnileaf", "Manga"]);
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "importing",
+      beingAdded: { name: "Comics", location: "Internal storage › Comics" },
+      folder: null,
+      step: { kind: "running", count: { stage: "finding", found: 38 } },
+    },
+  ]);
+  expect(await backend.libraryFolderScans()).toEqual(scans);
+});
+
+test("counts the one import further on when asked for an import counted to 120", async () => {
+  const scans = await backendFor(
+    "?platform=android&content=designs-first-launch&folders=importing-further",
+  ).libraryFolderScans();
+
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "importing",
+      step: { kind: "running", count: { stage: "finding", found: 120 } },
+    },
+  ]);
+});
+
+test("imports one folder beside a folder found empty, hiding that folder's series as the engine does", async () => {
+  const backend = backendFor(
+    "?platform=android&content=designs-settings-folders&folders=importing-beside-empty",
+  );
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Comics", true],
+    ["Old comics", false],
+  ]);
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "rescanning",
+      folder: folders[2]?.id,
+      step: { kind: "finished", result: { outcome: { kind: "foundEmpty" } } },
+    },
+    {
+      kind: "importing",
+      beingAdded: { name: "Manga", location: "SD card › Manga" },
+      folder: null,
+      step: { kind: "running", count: { stage: "finding", found: 38 } },
+    },
+  ]);
+  expect(
+    (await backend.missingLibraryFolders()).map(({ folder, problem }) => [
+      folder.name,
+      problem.kind,
+    ]),
+  ).toEqual([["Old comics", "looksEmpty"]]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(
+    await backendFor(
+      "?platform=android&content=designs-settings-folders&folders=trouble",
+    ).libraryHiddenSeriesCount(),
+  );
+});
+
+test("keeps a desktop's add for the counting folder in the trouble state, as before", async () => {
+  const [, counting] = await backendFor(
+    "?platform=android&content=designs-settings-folders&folders=trouble",
+  ).libraryFolderScans();
+
+  expect(counting?.task.kind).toBe("adding");
+});
