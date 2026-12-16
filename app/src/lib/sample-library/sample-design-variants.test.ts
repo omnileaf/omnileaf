@@ -131,6 +131,7 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-harbour-search",
     "designs-more-categories",
     "designs-edit-details-two-people",
+    "designs-chapter-not-connected",
   ]);
   const unknown = backendFor("designs-sideways");
 
@@ -1259,4 +1260,47 @@ test("offers the designs' file summary back in the base's Edit details, and the 
   expect(await summaryOf("sample")).toBe(
     "A lighthouse keeper’s apprentice spends a winter writing letters.",
   );
+});
+
+async function webtoonTilesApart(kind: string): Promise<string[]> {
+  const [webtoon, variant] = await Promise.all([
+    tiles(backendFor("designs-webtoon")),
+    tiles(backendFor(kind)),
+  ]);
+  return variant
+    .filter(
+      (tile) =>
+        JSON.stringify(tile) !==
+        JSON.stringify(webtoon.find(({ id }) => id === tile.id)),
+    )
+    .map(({ title }) => title);
+}
+
+test("leaves only the chapter being read of Series 07 not connected, once a folder is missing", async () => {
+  const backend = backendFor(
+    "designs-chapter-not-connected",
+    "&platform=android&missing=drive",
+  );
+  const overview = await backend.seriesOverview(sampleSeriesId(7));
+  const books = await booksOf(backend, 7);
+  const away = books.filter(({ file }) => file.kind === "notConnected");
+
+  expect(overview.connection).toEqual({
+    kind: "partlyConnected",
+    booksNotConnected: 1,
+  });
+  expect(overview.sections.map(({ section }) => section)).toEqual(["chapters"]);
+  expect(books).toHaveLength(142);
+  expect(away.map(({ title, reading }) => [title, reading])).toEqual([
+    ["Chapter 138", { state: "started", page: 32 }],
+  ]);
+  expect(await backend.bookMissingFolder(sampleBookId(7, 138))).not.toBeNull();
+  expect(await backend.bookMissingFolder(sampleBookId(7, 137))).toBeNull();
+});
+
+test("keeps every chapter of Series 07 connected while no folder is missing, and the library as the webtoon variant draws it", async () => {
+  const books = await booksOf(backendFor("designs-chapter-not-connected"), 7);
+
+  expect(books.every(({ file }) => file.kind === "present")).toBe(true);
+  expect(await webtoonTilesApart("designs-chapter-not-connected")).toEqual([]);
 });

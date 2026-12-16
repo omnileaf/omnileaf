@@ -64,6 +64,7 @@ export const DESIGN_VARIANT_KINDS = [
   "designs-harbour-search",
   "designs-more-categories",
   "designs-edit-details-two-people",
+  "designs-chapter-not-connected",
 ] as const;
 
 type Rewrite = (series: SampleSeries) => SampleSeries;
@@ -504,6 +505,20 @@ function webtoonChapters(): SampleBook[] {
   });
 }
 
+const WEBTOON_SERIES = 7;
+const CURRENT_CHAPTER = `Chapter ${String(WEBTOON_CURRENT)}`;
+
+/** The chapter being read sits on a drive that is away while the rest of the series stays connected. */
+const awayCurrentChapter: Rewrite = (one) =>
+  withBooks(
+    one,
+    one.books.map((each) =>
+      each.title === CURRENT_CHAPTER
+        ? { ...each, inMissingFolder: true }
+        : each,
+    ),
+  );
+
 const SERIES_02_PAGES = [180, 187, 190, 201, 185] as const;
 
 const webtoonLibrary: ShelfRewrite = inOrder(
@@ -521,7 +536,7 @@ const webtoonLibrary: ShelfRewrite = inOrder(
       { number: 6, reason: { kind: "sharedTag", tag: "Slice of life" } },
     ],
   })),
-  rewriting(7, (one) => ({
+  rewriting(WEBTOON_SERIES, (one) => ({
     ...withBooks(one, webtoonChapters()),
     format: "Webtoon",
     isStrip: true,
@@ -996,6 +1011,10 @@ export const DESIGN_VARIANTS = {
   }),
   "designs-more-categories": moreCategories(),
   "designs-edit-details-two-people": editDetails(SAMPLE_FILE_CONTENT.people),
+  "designs-chapter-not-connected": derived(
+    inOrder(webtoonLibrary, rewriting(WEBTOON_SERIES, awayCurrentChapter)),
+    { missingFolderSeries: new Set() },
+  ),
 } as const satisfies Record<
   (typeof DESIGN_VARIANT_KINDS)[number],
   SampleContent
