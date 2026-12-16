@@ -136,6 +136,35 @@ function startAfresh(page: Page): void {
   finishCapture = () => undefined;
 }
 
+/** Scrolls the page until `target` sits under `cover`, as a slower runner's layout leaves the report's last rows under a warning, and says whether a tap there would reach the cover. */
+async function scrollUnder(
+  page: Page,
+  target: Locator,
+  cover: Locator,
+): Promise<boolean> {
+  const targetBox = await target.boundingBox();
+  const coverBox = await cover.boundingBox();
+  if (targetBox === null || coverBox === null) {
+    return false;
+  }
+  const by =
+    targetBox.y + targetBox.height / 2 - (coverBox.y + coverBox.height / 2);
+  await page.locator("main").evaluate((main, dy) => {
+    main.scrollBy(0, dy);
+  }, by);
+  const box = await target.boundingBox();
+  if (box === null) {
+    return false;
+  }
+  return cover.evaluate(
+    (element, point) =>
+      element
+        .closest("[data-notice-region]")
+        ?.contains(document.elementFromPoint(point.x, point.y)) === true,
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+}
+
 test.describe("Android report screenshots", { tag: "@native" }, () => {
   test.use({ backend: captureBackend() });
 
@@ -639,8 +668,15 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
 
     await captureButton(page).click();
 
-    await expect(page.getByText(FAILED)).toBeVisible();
-    await page.getByRole("button", { name: "Save as a file" }).click();
+    const warning = page.locator("[data-notice-region]").getByText(FAILED);
+    await expect(warning).toBeVisible();
+    const save = page.getByRole("button", { name: "Save as a file" });
+    expect(await scrollUnder(page, save, warning)).toBe(true);
+    await page
+      .locator("[data-notice-region]")
+      .getByRole("button", { name: "Dismiss" })
+      .click();
+    await save.click();
     await expect.poll(() => saved).toEqual([null]);
   });
 
