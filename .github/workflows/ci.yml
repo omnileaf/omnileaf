@@ -957,6 +957,9 @@ jobs:
           script: |
             cargo xtask check --only android
             if [ "$RUN_SLOW_SPECS" = true ]; then pnpm --dir app test:android:slow; fi
+            adb -e shell wm size 1600x2560
+            adb -e shell wm density 320
+            OMNILEAF_REQUIRE_TABLET_LAYOUT=1 pnpm --dir app test:android tablet-search-folder-recovery.android.e2e.ts
 
       - name: Keep the Appium log of failed tests
         if: failure()

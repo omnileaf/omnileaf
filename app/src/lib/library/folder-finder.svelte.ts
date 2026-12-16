@@ -45,22 +45,26 @@ export class FolderFinder {
     return this.#choosingAgain?.folder.id === id;
   }
 
-  find(missing: MissingFolder): void {
+  find(missing: MissingFolder, onChooseShare?: () => void): void {
     if (missing.problem.kind === "shareUnreachable") {
+      onChooseShare?.();
       this.#choosingAgain = missing;
       return;
     }
     void this.relocate(missing);
   }
 
-  async findFrom(lookup: MissingFolderLookup): Promise<void> {
+  async findFrom(
+    lookup: MissingFolderLookup,
+    onChooseShare?: () => void,
+  ): Promise<void> {
     const missing = await lookup;
     if (missing.status === "error") {
       this.#reportError(missing.error);
     } else if (missing.data === null) {
       await this.events.onSettled();
     } else {
-      this.find(missing.data);
+      this.find(missing.data, onChooseShare);
     }
   }
 

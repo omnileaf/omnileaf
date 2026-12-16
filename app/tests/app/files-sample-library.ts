@@ -16,6 +16,7 @@ import {
 import { createSampleLibrary, SAMPLE_LIBRARY } from "./sample-library.ts";
 import { type Locator, type Session, xpath } from "./webdriver.ts";
 
+const BACK_KEY = 4;
 const ADB_TIMEOUT_MS = 30_000;
 const PICKER_APPEARS_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
@@ -44,10 +45,13 @@ function pickerFolder(name: string): Locator {
   return xpath(`//*[@resource-id='android:id/title'][@text='${name}']`);
 }
 
-export interface SampleLibraryFixture {
+interface FolderInFiles {
   readonly name: string;
   readonly parent: string;
-  moveAway(): Promise<void>;
+}
+
+export interface SampleLibraryFixture extends FolderInFiles {
+  moveAway(): Promise<FolderInFiles>;
   empty(): Promise<void>;
   remove(): Promise<void>;
 }
@@ -67,7 +71,9 @@ async function fillSampleLibrary(
     name,
     parent: fixture.name,
     moveAway: async () => {
-      await adbShell("mv", `'${path}'`, `'${path} moved away'`);
+      const movedName = `${name} moved away`;
+      await adbShell("mv", `'${path}'`, `'${fixture.path}/${movedName}'`);
+      return { name: movedName, parent: fixture.name };
     },
     empty: async () => {
       await adbShell("rm", "-rf", `'${path}'/*`);
@@ -117,7 +123,7 @@ export function useSampleLibraryFromFiles(appSession: () => Session): void {
 /** Walks the Files picker from the device's own storage, since it reopens where it was last left. */
 export async function pickSampleLibrary(
   session: Session,
-  sample: SampleLibraryFixture,
+  sample: FolderInFiles,
 ): Promise<void> {
   await session.inNativeContext(async () => {
     await (
@@ -131,9 +137,17 @@ export async function pickSampleLibrary(
   });
 }
 
+export async function cancelFilesPicker(session: Session): Promise<void> {
+  await session.inNativeContext(async () => {
+    await session.waitFor(USE_THIS_FOLDER, PICKER_APPEARS_TIMEOUT_MS);
+    await (await session.waitFor(DEVICE_STORAGE_CRUMB)).click();
+    await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
+  });
+}
+
 export async function addSampleLibraryFromFiles(
   session: Session,
-  sample: SampleLibraryFixture,
+  sample: FolderInFiles,
 ): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();

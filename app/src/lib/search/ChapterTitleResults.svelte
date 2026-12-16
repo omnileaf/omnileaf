@@ -27,6 +27,7 @@
     count,
     isComplete,
     hasFailed,
+    isCurrent = true,
     onShowAll,
     onNotConnected,
     onFind,
@@ -39,9 +40,10 @@
     count: ChapterCount;
     isComplete: boolean;
     hasFailed: boolean;
+    isCurrent?: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
-    onFind: (hit: ChapterHit) => void;
+    onFind: (hit: ChapterHit, opener: HTMLButtonElement) => void;
     words: string;
     coverUrl: CoverUrl;
     usesStandIns: boolean;
@@ -114,8 +116,10 @@
         variant="link"
         size="small"
         onclick={() => {
-          isExpanded = true;
-          onShowAll();
+          if (isCurrent) {
+            isExpanded = true;
+            onShowAll();
+          }
         }}
       >
         {m.search_show_all()}
@@ -131,7 +135,15 @@
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
       <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
-          <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
+          <a
+            href={resolve("/read/[book]", { book: hit.book })}
+            class={rowLook}
+            onclick={(event) => {
+              if (!isCurrent) {
+                event.preventDefault();
+              }
+            }}
+          >
             {@render chapter(hit, away)}
           </a>
         {:else}
@@ -139,7 +151,9 @@
             type="button"
             class={[rowLook, "text-start", away.chapterOpens]}
             onclick={() => {
-              onNotConnected(hit);
+              if (isCurrent) {
+                onNotConnected(hit);
+              }
             }}
           >
             {@render chapter(hit, away)}
@@ -148,8 +162,12 @@
             label={m.missing_find_folder_for({ title: hit.seriesTitle })}
             tooltip={m.missing_find_folder()}
             class={away.chapterFind}
-            onclick={() => {
-              onFind(hit);
+            onclick={(
+              event: MouseEvent & { currentTarget: HTMLButtonElement },
+            ) => {
+              if (isCurrent) {
+                onFind(hit, event.currentTarget);
+              }
             }}
           >
             <Icon name="folder-search" />

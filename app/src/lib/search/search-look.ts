@@ -24,7 +24,6 @@ export interface NotConnectedResultLook {
   readonly mark: string;
   readonly line: string;
   readonly tag: string;
-  readonly find: string;
   readonly findButton: string;
   readonly chapterItem: string;
   readonly chapterOpens: string;
@@ -87,15 +86,16 @@ export const NATIVE_SEARCH_LOOK: SearchLook = {
   line: ROW_SUBTITLE_MUTED_TYPE,
 };
 
+const ANDROID_TABLET_OPENS = `flex flex-1 items-center gap-md self-stretch rounded-card text-start min-inline-none active:bg-accent-soft large:flex-col large:items-stretch large:gap-sm large:rounded-cover ${ROW_FOCUS_RING}`;
+
 const ANDROID_NOT_CONNECTED_RESULT: NotConnectedResultLook = {
-  opens: "contents",
+  opens: ANDROID_TABLET_OPENS,
   cover: "opacity-45",
   title: "text-muted",
   mark: "",
   line: "flex flex-wrap items-center gap-sm",
   tag: "ms-auto",
-  find: "flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:tint-hover active:tint-pressed",
-  findButton: "",
+  findButton: "text-muted",
   chapterItem: "",
   chapterOpens: "",
   chapterFind: "",
@@ -138,6 +138,8 @@ export const ANDROID_SEARCH_LOOK: SearchLook = {
 
 export const ANDROID_TABLET_SEARCH_LOOK: SearchLook = {
   ...TODAYS_SEARCH_LOOK,
+  isListbox: false,
+  opens: ANDROID_TABLET_OPENS,
   notConnected: ANDROID_NOT_CONNECTED_RESULT,
 };
 
