@@ -39,7 +39,7 @@ macro_rules! summary_columns {
     };
 }
 
-/// SQLite plans a statement again whenever the bindings are cleared of a compared parameter or a LIMIT whose value its plan read, as rusqlite's statement cache does on every reuse, and a unary plus keeps the value out of the plan.
+/// SQLite plans a statement again whenever a compared parameter or a LIMIT whose value its plan read is bound again or cleared, which every reuse from rusqlite's statement cache does, and a unary plus keeps the value out of the plan.
 macro_rules! unplanned {
     ($parameter:literal) => {
         concat!("+", $parameter)

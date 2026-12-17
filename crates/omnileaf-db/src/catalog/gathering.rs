@@ -429,25 +429,22 @@ pub(crate) fn stages_holding_matches(
     {
         return Ok(StageParams::of(filter));
     }
-    let mut forgotten = connection.prepare_cached(FORGOTTEN_AT_STAGE)?;
-    let mut duplicated = connection.prepare_cached(DUPLICATED_AT_STAGE)?;
-    let mut quick = connection.prepare_cached(QUICK_AT_STAGE)?;
     StageParams::of(filter).keeping(|stage| {
         let holds_forgotten = match filter.last_read_before_ms {
-            Some(before) => forgotten.query_row(
+            Some(before) => connection.prepare_cached(FORGOTTEN_AT_STAGE)?.query_row(
                 named_params! { ":stage": stage, ":last_read_before_ms": before },
                 |row| row.get(0),
             )?,
             None => true,
         };
         let holds_duplicated = match filter.duplicates {
-            Inclusion::Only => {
-                duplicated.query_row(named_params! { ":stage": stage }, |row| row.get(0))?
-            }
+            Inclusion::Only => connection
+                .prepare_cached(DUPLICATED_AT_STAGE)?
+                .query_row(named_params! { ":stage": stage }, |row| row.get(0))?,
             Inclusion::Any | Inclusion::Hide => true,
         };
         let holds_quick_reads = match filter.pages_left_at_most {
-            Some(pages_left) => quick.query_row(
+            Some(pages_left) => connection.prepare_cached(QUICK_AT_STAGE)?.query_row(
                 named_params! { ":stage": stage, ":pages_left_at_most": pages_left },
                 |row| row.get(0),
             )?,
