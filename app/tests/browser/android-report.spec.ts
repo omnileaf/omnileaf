@@ -24,7 +24,11 @@ const ROWS = [
 
 const REPLY_EMAIL = "Email for a reply (optional)";
 
-const WAYS = ["Open on GitHub", "Copy report", "Save as a file"] as const;
+const WAYS = [
+  { name: "Open on GitHub", role: "link" },
+  { name: "Copy report", role: "button" },
+  { name: "Save as a file", role: "button" },
+] as const;
 
 const TABLET = { width: MEDIUM_MIN_WIDTH + 100, height: 1000 };
 const PHONE = { width: 390, height: 844 };
@@ -299,12 +303,12 @@ test.describe(
       });
     }
 
-    for (const name of WAYS) {
+    for (const { name, role } of WAYS) {
       test(`rings ${name} in the accent like a Settings row when the keyboard reaches it`, async ({
         page,
       }) => {
         await page.goto("/settings/about/report");
-        const row = page.getByRole("button", { name: new RegExp(`^${name}`) });
+        const row = page.getByRole(role, { name: new RegExp(`^${name}`) });
 
         await page.getByRole("textbox", { name: REPLY_EMAIL }).focus();
         await tabTo(page, row);

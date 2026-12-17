@@ -13,6 +13,7 @@
 
 <Button
   type="button"
+  role={opensBrowser ? "link" : undefined}
   look="row"
   class={[
     "gap-md px-lg py-md inline-full min-block-touch-target",

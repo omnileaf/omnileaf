@@ -50,6 +50,7 @@
     <Button
       {...props}
       type="button"
+      role={opensBrowser ? "link" : undefined}
       look="row"
       aria-busy={isBusy}
       onclick={onPress}
