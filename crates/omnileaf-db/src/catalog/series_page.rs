@@ -351,6 +351,8 @@ mod tests {
         scratch::ScratchLibrary,
     };
 
+    type PickGathering = fn(&Gatherings<Position>) -> &Directions<Position>;
+
     const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (6, 7);
     const QUICK_PAGES_LEFT: u32 = 60;
     const LANGUAGE_LIST: &str = "[\"ja\"]";
@@ -364,9 +366,7 @@ mod tests {
         ]
     }
 
-    fn few_gathered_in_every_order(
-        pick: fn(&Gatherings<Position>) -> &Directions<Position>,
-    ) -> Vec<&'static str> {
+    fn few_gathered_in_every_order(pick: PickGathering) -> Vec<&'static str> {
         [
             BY_DATE_ADDED,
             BY_LAST_READ,
@@ -865,7 +865,7 @@ mod tests {
             &BY_TITLE.few_manga,
             &BY_TITLE.few_bookmarked,
         ];
-        let few: [fn(&Gatherings<Position>) -> &Directions<Position>; 8] = [
+        let few: [PickGathering; 8] = [
             |gatherings| &gatherings.few_forgotten,
             |gatherings| &gatherings.few_duplicated,
             |gatherings| &gatherings.few_quick,
