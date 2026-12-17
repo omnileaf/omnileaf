@@ -1,4 +1,4 @@
-use omnileaf_db::catalog::Numbering;
+use omnileaf_db::catalog::{Numbering, ValueSource};
 
 use serde::Serialize;
 use specta::Type;
@@ -22,28 +22,80 @@ pub struct NumberRangeSummary {
     pub more_ranges: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NumberSources {
+    pub(crate) volumes: Option<ValueSource>,
+    pub(crate) loose_chapters: Option<ValueSource>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct SourceTally {
+    folder_name: u32,
+    file_name: u32,
+    files: u32,
+}
+
 impl SeriesNumbering {
-    pub(crate) fn from_placed(placed: &[Numbering]) -> Self {
+    pub(crate) fn from_placed(placed: &[Numbering]) -> (Self, NumberSources) {
         let mut volumes = Vec::new();
         let mut loose_chapters = Vec::new();
+        let mut volume_sources = SourceTally::default();
+        let mut chapter_sources = SourceTally::default();
         for numbering in placed {
-            if let Some((first, last)) = volumes_held(numbering) {
-                volumes.push(NumberRange {
-                    first: first.into(),
-                    last: last.into(),
-                });
+            if let Some(held) = volumes_held(numbering) {
+                volumes.push(held.value.into());
+                volume_sources.count(held.source);
             } else if let Numbering::Chapter {
                 volume: None,
                 number: Some(chapter),
             } = numbering
             {
                 loose_chapters.push(chapter.value.into());
+                chapter_sources.count(chapter.source);
             }
         }
-        Self {
-            volumes: NumberRangeSummary::from_ranges(volumes),
-            loose_chapters: NumberRangeSummary::from_ranges(loose_chapters),
-        }
+        (
+            Self {
+                volumes: NumberRangeSummary::from_ranges(volumes),
+                loose_chapters: NumberRangeSummary::from_ranges(loose_chapters),
+            },
+            NumberSources {
+                volumes: volume_sources.most_shared(),
+                loose_chapters: chapter_sources.most_shared(),
+            },
+        )
+    }
+}
+
+impl SourceTally {
+    const fn count(&mut self, source: ValueSource) {
+        let counted = match source {
+            ValueSource::FolderName => &mut self.folder_name,
+            ValueSource::FileName => &mut self.file_name,
+            ValueSource::Files => &mut self.files,
+        };
+        *counted = counted.saturating_add(1);
+    }
+
+    fn most_shared(self) -> Option<ValueSource> {
+        [
+            (ValueSource::FolderName, self.folder_name),
+            (ValueSource::FileName, self.file_name),
+            (ValueSource::Files, self.files),
+        ]
+        .into_iter()
+        .filter(|&(_, count)| count > 0)
+        .max_by_key(|&(source, count)| (count, precedence(source)))
+        .map(|(source, _)| source)
+    }
+}
+
+/// The order a book's own numbers win in when its sources compete, as `number_book` applies it: the files over the file name over the folder name.
+const fn precedence(source: ValueSource) -> u8 {
+    match source {
+        ValueSource::FolderName => 0,
+        ValueSource::FileName => 1,
+        ValueSource::Files => 2,
     }
 }
 
