@@ -669,10 +669,11 @@ for (const platform of PLATFORMS) {
         },
       });
 
-      test("says nothing changed and offers Try again in place of Add a folder", async ({
+      test("says nothing changed, offers Try again in place of Add a folder, and keeps only Search and More on an Android phone", async ({
         page,
       }) => {
         await page.goto("/");
+        const keepsSearchAndMore = platform === "android" && isPhoneWide(page);
 
         const problem = page.getByRole("alert");
 
@@ -689,12 +690,17 @@ for (const platform of PLATFORMS) {
           page.getByRole("button", { name: english.library_add_folder }),
         ).toHaveCount(0);
         const main = page.getByRole("main");
-        await expect(searchEntryIn(main)).toHaveCount(0);
+        await expect(searchEntryIn(main)).toHaveCount(
+          keepsSearchAndMore ? 1 : 0,
+        );
+        await expect(
+          main.getByRole("button", { name: english.library_more }),
+        ).toHaveCount(keepsSearchAndMore ? 1 : 0);
         await expect(
           main.getByRole("button", { name: english.library_filter_and_sort }),
         ).toHaveCount(0);
         await expect(
-          main.getByRole("button", { name: english.library_more }),
+          main.getByRole("button", { name: english.library_view_options }),
         ).toHaveCount(0);
       });
     });
