@@ -1,3 +1,4 @@
+import english from "../../messages/en.json" with { type: "json" };
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -66,8 +67,14 @@ const APP_OWN_WORDS: Readonly<Record<string, string>> = {
     "the folder guide's examples are the app's own words, written like the sample library's names",
 };
 
-/** The only screen a capture refuses with nothing open: the person is editing there. */
-const REFUSED_SCREENS: ReadonlySet<string> = new Set(["/series/[id]/edit"]);
+/** The screens a capture refuses with nothing open: the person is editing there, or it is the report the picture is for. */
+const REFUSED_SCREENS: ReadonlySet<string> = new Set([
+  "/series/[id]/edit",
+  REPORT,
+]);
+/** What the app says when Capture is pressed on the report itself, which is also the capture bar's own hint. */
+const NOT_ON_THE_REPORT = english.report_capture_started;
+const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\]/gu;
 
 let captured: string[];
 let finishCapture: () => void;
@@ -133,7 +140,14 @@ async function startCapturingThenOpen(
 /** Presses Capture through the DOM, as a press that reaches the control, and answers once the capture was either taken or refused. */
 async function pressCapture(page: Page): Promise<"pictured" | "refused"> {
   await captureButton(page).dispatchEvent("click");
-  const refused = page.getByText(A_REFUSAL);
+  const refused = page
+    .locator("[data-notice-region]")
+    .getByText(
+      new RegExp(
+        `${A_REFUSAL.source}|${NOT_ON_THE_REPORT.replaceAll(REGEXP_SYNTAX, String.raw`\$&`)}`,
+        "u",
+      ),
+    );
   await expect
     .poll(async () => captured.length > 0 || (await refused.count()) > 0)
     .toBe(true);

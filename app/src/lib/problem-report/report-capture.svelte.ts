@@ -13,9 +13,14 @@ export interface HistoryModel {
   readonly isPassingThrough: boolean;
 }
 
-export type CapturePhase = "off" | "choosing" | "capturing";
+/** Off; leaving the report for the first screen; choosing a screen; taking the picture; on the way back to the report. The draft is held in every phase but off. */
+export type CapturePhase =
+  "off" | "leaving" | "choosing" | "capturing" | "returning";
 
 export type CaptureStart = "add" | "retake";
+
+/** How a screen was reached: the person's own Back, a step the app took through history itself, or any other move. */
+export type ArrivedBy = "back" | "app" | "move";
 
 export interface CapturePreparation {
   /** Answers once the screen has drawn in Screenshot mode for the picture `id`; false refuses the picture. */
@@ -29,7 +34,7 @@ export interface CapturePreparation {
 }
 
 /** Why a picture cannot be taken: before Capture's press changes anything, or after the attempt, told once back on the report. */
-export type CaptureRefusal = "editing" | "overlay" | CaptureFailure;
+export type CaptureRefusal = "report" | "editing" | "overlay" | CaptureFailure;
 
 export interface CaptureEnvironment {
   /** Why this screen cannot be pictured now, checked before anything changes, so nothing open or typed is lost. */
@@ -42,6 +47,11 @@ export interface CaptureEnvironment {
 
 const LIBRARY = "/";
 const SETTINGS = "/settings";
+const REPORT = "/settings/about/report";
+
+function isReport(path: string): boolean {
+  return path.split("?")[0] === REPORT;
+}
 
 function isInSettings(path: string): boolean {
   return path === SETTINGS || path.startsWith(`${SETTINGS}/`);
@@ -86,8 +96,18 @@ export class ReportCapture {
     this.environment = environment;
   }
 
+  /** The capture bar shows from the press of Add a screenshot until the way back to the report starts. */
   get isActive(): boolean {
-    return this.phase !== "off";
+    return (
+      this.phase === "leaving" ||
+      this.phase === "choosing" ||
+      this.phase === "capturing"
+    );
+  }
+
+  /** Capture can be pressed only once capturing has landed on a screen other than the report. */
+  get canTake(): boolean {
+    return this.phase === "choosing" && !isReport(this.#shownPath);
   }
 
   /** Back ends capturing only on the screen it started on; elsewhere it moves through the app as usual. */
@@ -95,10 +115,18 @@ export class ReportCapture {
     return this.phase === "choosing" && this.#shownPath === this.#firstScreen;
   }
 
-  followNavigation(path: string): void {
+  /** Follows the screen shown: the person's Back while the move off the report is pending ends capturing, any other screen reached starts choosing, and the report shown on the way back ends it unless the app is only stepping through it. */
+  followNavigation(path: string, by: ArrivedBy = "move"): void {
     this.#shownPath = path;
     if (!isInSettings(path)) {
       this.#lastOutsideSettings = path;
+    }
+    if (this.phase === "leaving" && by === "back") {
+      void this.cancel();
+    } else if (this.phase === "leaving" && !isReport(path)) {
+      this.phase = "choosing";
+    } else if (this.phase === "returning" && isReport(path) && by !== "app") {
+      this.phase = "off";
     }
   }
 
@@ -109,11 +137,18 @@ export class ReportCapture {
     this.screenshot.failure = undefined;
     this.#firstScreen = this.#lastOutsideSettings ?? LIBRARY;
     this.needsFocus = true;
-    this.phase = "choosing";
+    this.phase = "leaving";
     await this.environment.goTo(this.#firstScreen);
   }
 
   async take(): Promise<void> {
+    if (
+      this.phase === "leaving" ||
+      (this.phase === "choosing" && !this.canTake)
+    ) {
+      this.environment.sayRefused("report");
+      return;
+    }
     if (this.phase !== "choosing") {
       return;
     }
@@ -147,7 +182,7 @@ export class ReportCapture {
   }
 
   async cancel(): Promise<void> {
-    if (this.phase === "off") {
+    if (!this.isActive) {
       return;
     }
     this.screenshot.abandon();
@@ -163,7 +198,7 @@ export class ReportCapture {
     await this.cancel();
   }
 
-  /** The report page went away: unless a capture took the person elsewhere, its draft goes too. */
+  /** The report page went away: unless capturing holds the draft, on any of its moves, the draft goes too. */
   reportLeft(): void {
     if (this.phase !== "off") {
       return;
@@ -176,7 +211,7 @@ export class ReportCapture {
 
   picturesForgotten(): void {
     this.screenshot.forget();
-    if (this.phase !== "off") {
+    if (this.isActive) {
       void this.cancel();
     }
   }
@@ -185,8 +220,9 @@ export class ReportCapture {
     return this.phase === "capturing";
   }
 
+  /** Holds the draft until the report is shown again, so a way back cut short leaves no bar and keeps the draft for the next time Report a problem is opened. */
   async #returnToReport(): Promise<void> {
-    this.phase = "off";
+    this.phase = "returning";
     await this.environment.goToReport();
   }
 }

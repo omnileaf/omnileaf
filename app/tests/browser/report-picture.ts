@@ -5,6 +5,7 @@ import { expect } from "./fixtures.ts";
 
 /** Every sentence the app says when it will not picture a screen, in its own words. */
 const REFUSALS = [
+  english.report_capture_started,
   english.report_capture_editing,
   english.report_capture_overlay,
   english.report_capture_changing,
@@ -24,7 +25,7 @@ function captureButton(page: Page): Locator {
   });
 }
 
-/** Waits until capturing has left the report for the screen it starts on, since Capture shows at once and a picture taken before the move is of the report itself. */
+/** Waits until capturing has landed on the screen it starts on and Capture can be pressed. */
 export async function arriveToCapture(
   page: Page,
   firstScreen: RegExp,
@@ -33,6 +34,7 @@ export async function arriveToCapture(
     firstScreen,
   );
   await expect(captureButton(page)).toBeVisible();
+  await expect(captureButton(page)).not.toHaveAttribute("aria-disabled");
 }
 
 /** Takes the picture and waits for its check on the report, ending at once with the app's own sentence when the picture is refused. */
@@ -41,14 +43,16 @@ export async function takeReportPicture(page: Page): Promise<Locator> {
   const check = page.getByRole("dialog", {
     name: english.report_screenshot_check,
   });
-  const refusal = page.getByText(
-    new RegExp(
-      REFUSALS.map((sentence) =>
-        sentence.replaceAll(REGEXP_SYNTAX, String.raw`\$&`),
-      ).join("|"),
-      "u",
-    ),
-  );
+  const refusal = page
+    .locator("[data-notice-region]")
+    .getByText(
+      new RegExp(
+        REFUSALS.map((sentence) =>
+          sentence.replaceAll(REGEXP_SYNTAX, String.raw`\$&`),
+        ).join("|"),
+        "u",
+      ),
+    );
   await expect(check.or(refusal).first()).toBeVisible();
   if (await refusal.first().isVisible()) {
     throw new Error(

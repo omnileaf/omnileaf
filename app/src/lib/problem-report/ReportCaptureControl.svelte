@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { afterNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -15,7 +14,10 @@
   /** While a screen is being chosen the bar keeps its strip, so nothing a person taps sits under it; while the picture is taken the strip goes, so the picture shows the screen as it is. */
   $effect(() => {
     const root = document.documentElement;
-    if (capture.phase === "choosing" && barHeight > 0) {
+    if (
+      (capture.phase === "leaving" || capture.phase === "choosing") &&
+      barHeight > 0
+    ) {
       root.style.setProperty(BAR, `${String(barHeight)}px`);
     } else {
       root.style.removeProperty(BAR);
@@ -25,10 +27,15 @@
     };
   });
 
-  afterNavigate(() => {
-    if (capture.phase === "choosing" && capture.needsFocus) {
+  /** Capture takes focus once capturing has landed on its first screen, when it can first be pressed. */
+  $effect(() => {
+    if (
+      capture.phase === "choosing" &&
+      capture.needsFocus &&
+      captureButton !== null
+    ) {
       capture.needsFocus = false;
-      captureButton?.focus();
+      captureButton.focus();
     }
   });
 </script>
@@ -38,6 +45,7 @@
     data-report-capture-hidden
     data-keeps-overlays-open
     aria-label={m.report_capture_controls()}
+    aria-busy={capture.phase === "leaving" || undefined}
     bind:offsetHeight={barHeight}
     class="pointer-events-auto fixed inset-x-none inset-be-system-bottom z-notice flex flex-wrap items-center justify-end gap-sm bg-native-tab-bar px-page-end py-xs"
   >
@@ -48,6 +56,8 @@
     <Button
       bind:ref={captureButton}
       aria-describedby={hintId}
+      aria-disabled={!capture.canTake || undefined}
+      class="aria-disabled:bg-native-control-disabled aria-disabled:text-native-on-control-disabled"
       disabled={capture.phase === "capturing"}
       onclick={() => void capture.take()}
     >
