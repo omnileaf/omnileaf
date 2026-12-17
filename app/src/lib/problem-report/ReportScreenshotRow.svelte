@@ -4,19 +4,32 @@
   import { tick } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { alertLook } from "#lib/components/ui/dialog/alert-look.ts";
   import {
     DialogContent,
     DialogTitle,
   } from "#lib/components/ui/dialog/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import IncludedRow from "./IncludedRow.svelte";
   import type { CaptureStart, ReportCapture } from "./report-capture.svelte.ts";
 
+  const PANEL =
+    "inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
+  const PHONE_PANEL =
+    "max-medium:gap-lg max-medium:bg-dialog max-medium:shadow-dialog max-medium:inline-android-dialog-limit max-medium:max-block-android-dialog-limit";
+  const PICTURE = "object-contain inline-full min-block-none";
+  const PHONE_PICTURE =
+    "max-medium:self-center max-medium:rounded-list-cover max-medium:outline max-medium:-outline-offset-1 max-medium:outline-border max-medium:inline-auto max-medium:max-inline-full max-medium:block-report-screenshot-check";
+
   let { capture }: { capture: ReportCapture } = $props();
+
+  const look = alertLook(currentPlatform());
 
   const screenshot = $derived(capture.screenshot);
   let isPreviewShown = $state(false);
@@ -141,15 +154,18 @@
   }}
 >
   <DialogContent
+    overlayClass={look.scrim}
     onCloseAutoFocus={(event: Event) => {
       event.preventDefault();
       void focusRow(focusAfterClose);
       focusAfterClose = "start";
     }}
-    class="inset-none m-auto flex flex-col gap-md overflow-auto rounded-card bg-background p-lg shadow-raised block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
+    class={cn(PANEL, look.surface, PHONE_PANEL)}
   >
-    <DialogTitle>{m.report_screenshot_check()}</DialogTitle>
-    <Dialog.Description class="text-detail text-muted">
+    <DialogTitle class={cn(look.title, "max-medium:pbe-none")}>
+      {m.report_screenshot_check()}
+    </DialogTitle>
+    <Dialog.Description class={cn("text-detail text-muted", look.description)}>
       {m.report_screenshot_local()}
     </Dialog.Description>
     {#if preview !== undefined}
@@ -158,19 +174,20 @@
         <img
           src={image.source}
           alt={m.report_screenshot_taken()}
-          class="object-contain inline-full min-block-none"
+          class={cn(PICTURE, PHONE_PICTURE)}
           {@attach (element: HTMLImageElement) => {
             void screenshot.decodePreview(image.id, element);
           }}
         />
       {/key}
     {/if}
-    <div class="flex flex-wrap justify-end gap-sm">
+    <div class={cn("flex flex-wrap justify-end gap-sm", look.actions)}>
       {#if screenshot.checking !== undefined}
-        <Button variant="plain" onclick={close}>
+        <Button variant="plain" class={look.cancel} onclick={close}>
           {m.report_screenshot_cancel()}
         </Button>
         <Button
+          class={look.confirm}
           disabled={!screenshot.canAccept}
           onclick={() => {
             focusAfterClose = "thumbnail";
@@ -181,7 +198,9 @@
           {m.report_screenshot_use()}
         </Button>
       {:else}
-        <Button onclick={close}>{m.report_screenshot_done()}</Button>
+        <Button class={look.confirm} onclick={close}>
+          {m.report_screenshot_done()}
+        </Button>
       {/if}
     </div>
   </DialogContent>

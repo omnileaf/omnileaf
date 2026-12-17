@@ -10,12 +10,14 @@ import {
   expect,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { takeReportPicture } from "./report-picture.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
+import { devToolsFinger } from "./touch-finger.ts";
 import {
   sampleBookId,
   sampleSeriesId,
@@ -28,8 +30,9 @@ import {
 
 const REPORT = "/settings/about/report";
 const REPLY_EMAIL = "Email for a reply (optional)";
+/** A blank 390 by 844 picture, the shape of the phone it was taken on. */
 const PREVIEW_PNG =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+  "iVBORw0KGgoAAAANSUhEUgAAAYYAAANMAQAAAABwFzezAAAAmElEQVR42u3LMREAAAgEILV/ZU8z/A47fZXZqZRhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGIZhGJkHOzUIlKoY0WoAAAAASUVORK5CYII=";
 const FAILED = "Couldn’t take a screenshot. Try again.";
 const CHANGING = "The screen was still changing. Try again.";
 const TYPED = "Lighthouse Keeper";
@@ -633,6 +636,96 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     await expect(thumbnail).toBeFocused();
   });
 
+  test("checks the picture in Android's dialog, the picture 411px tall in a dialog 599px tall", async ({
+    page,
+  }) => {
+    await openReport(page);
+    await startCapturing(page);
+    const check = await takeReportPicture(page);
+    const picture = check.getByRole("img", {
+      name: "Taken in Screenshot mode",
+    });
+    await settle(check);
+    const dialog = await boxOf(check);
+    const shown = await boxOf(picture);
+    const look = await check.evaluate((element) => {
+      const panel = getComputedStyle(element);
+      const title = getComputedStyle(element.querySelector("h2") ?? element);
+      const use = [...element.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Use screenshot",
+      );
+      return {
+        corners: panel.borderTopLeftRadius,
+        padding: panel.padding,
+        title: `${title.fontSize}/${title.lineHeight}`,
+        useFill: use === undefined ? "" : getComputedStyle(use).backgroundColor,
+      };
+    });
+
+    expect({
+      dialog: [Math.round(dialog.width), Math.round(dialog.height)],
+      picture: [Math.round(shown.width), Math.round(shown.height)],
+      pictureCentred: Math.round(
+        shown.x + shown.width / 2 - (dialog.x + dialog.width / 2),
+      ),
+      ...look,
+    }).toEqual({
+      dialog: [342, 599],
+      picture: [190, 411],
+      pictureCentred: 0,
+      corners: "28px",
+      padding: "24px",
+      title: "24px/32px",
+      useFill: "rgba(0, 0, 0, 0)",
+    });
+  });
+
+  test("puts focus on the new picture without a focus edge after a finger taps Use screenshot", async ({
+    page,
+  }) => {
+    await openReport(page);
+    await startCapturing(page);
+    const check = await takeReportPicture(page);
+    await settle(check);
+    const use = await boxOf(
+      check.getByRole("button", { name: "Use screenshot" }),
+    );
+    const finger = await devToolsFinger(
+      page,
+      { x: use.x + use.width / 2, y: use.y + use.height / 2 },
+      { steps: 1 },
+    );
+    await finger.release();
+    await expect(check).toHaveCount(0);
+
+    const thumbnail = page.getByRole("button", { name: "Preview screenshot" });
+    await expect(thumbnail).toBeFocused();
+    expect(
+      await thumbnail.evaluate((element) => ({
+        focusVisible: element.matches(":focus-visible"),
+        edge: getComputedStyle(element).outlineStyle,
+      })),
+    ).toEqual({ focusVisible: false, edge: "none" });
+  });
+
+  test("puts focus on the new picture with its focus edge after Use screenshot from the keyboard", async ({
+    page,
+  }) => {
+    await openReport(page);
+    await startCapturing(page);
+    const check = await takeReportPicture(page);
+    await settle(check);
+    await check.getByRole("button", { name: "Use screenshot" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(check).toHaveCount(0);
+
+    const thumbnail = page.getByRole("button", { name: "Preview screenshot" });
+    await expect(thumbnail).toBeFocused();
+    expect(
+      await thumbnail.evaluate((element) => element.matches(":focus-visible")),
+    ).toBe(true);
+  });
+
   test("leaves the picture out after a tap near the edge of the 48px include target", async ({
     page,
   }) => {
@@ -881,6 +974,31 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
 
 /** CI's Android emulator: on a screen this small a floating control covers whatever row sits under it. */
 const SMALLEST_PHONE = { width: 320, height: 640 };
+const PICTURE_AS_DRAWN = 411;
+
+interface CheckFit {
+  readonly scrolls: boolean;
+  readonly actionsOnScreen: boolean;
+  readonly picture: number;
+}
+
+/** Measures whether the check's actions stay on screen with nothing to scroll, and how tall its picture is drawn. */
+async function fitOfCheck(check: Locator): Promise<CheckFit> {
+  await settle(check);
+  return check.evaluate((dialog) => {
+    const picture = dialog.querySelector("img");
+    const actions = [...dialog.querySelectorAll("button")].map((button) =>
+      button.getBoundingClientRect(),
+    );
+    return {
+      scrolls: dialog.scrollHeight > dialog.clientHeight,
+      actionsOnScreen: actions.every(
+        (box) => box.top >= 0 && box.bottom <= innerHeight,
+      ),
+      picture: picture?.getBoundingClientRect().height ?? 0,
+    };
+  });
+}
 const SERIES = 4;
 
 /** A tap zone the size of half a page stays tappable beside the control; a row's button under it does not. */
@@ -987,6 +1105,26 @@ test.describe(
       }
     });
 
+    test("the review dialog's picture gives way so its actions stay on screen with nothing to scroll", async ({
+      page,
+    }) => {
+      await page.goto(REPORT);
+      await page.getByRole("button", { name: "Add a screenshot" }).click();
+      await expect(smallCaptureButton(page)).toBeFocused();
+      await smallCaptureButton(page).click();
+      const check = page.getByRole("dialog", { name: "Check screenshot" });
+      await expect(check).toBeVisible();
+
+      const fit = await fitOfCheck(check);
+
+      expect({
+        scrolls: fit.scrolls,
+        actionsOnScreen: fit.actionsOnScreen,
+      }).toEqual({ scrolls: false, actionsOnScreen: true });
+      expect(fit.picture).toBeGreaterThan(0);
+      expect(fit.picture).toBeLessThan(PICTURE_AS_DRAWN);
+    });
+
     test("a refusal's notice leaves Capture and Cancel free to tap", async ({
       page,
     }) => {
@@ -1073,6 +1211,50 @@ test.describe(
       ).toBeVisible();
 
       expect(await coveredByTheControl(page)).toEqual([]);
+    });
+  },
+);
+
+test.describe(
+  "Android report screenshots on a tablet",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: captureBackend(),
+      viewport: { width: 820, height: 1180 },
+    });
+
+    test.beforeEach(({ page, platform }) => {
+      test.skip(platform !== "android", "Android report screenshots");
+      startAfresh(page);
+    });
+
+    test("keeps the review dialog's own corners, padding and filled Use screenshot", async ({
+      page,
+    }) => {
+      await page.goto(REPORT);
+      await page.getByRole("button", { name: "Add a screenshot" }).click();
+      const check = await takeReportPicture(page);
+      await settle(check);
+
+      const look = await check.evaluate((element) => {
+        const use = [...element.querySelectorAll("button")].find(
+          (button) => button.textContent.trim() === "Use screenshot",
+        );
+        return {
+          corners: getComputedStyle(element).borderTopLeftRadius,
+          padding: getComputedStyle(element).padding,
+          useFilled:
+            use !== undefined &&
+            getComputedStyle(use).backgroundColor !== "rgba(0, 0, 0, 0)",
+        };
+      });
+
+      expect(look).toEqual({
+        corners: "12px",
+        padding: "16px",
+        useFilled: true,
+      });
     });
   },
 );
@@ -1168,6 +1350,31 @@ test.describe(
         expect(
           await sidewaysOverflow(page, "section[data-keeps-overlays-open]"),
         ).toEqual([]);
+      });
+    }
+
+    for (const size of [undefined, SMALLEST_PHONE]) {
+      test(`the review dialog keeps its actions on screen, the picture giving way, ${size === undefined ? "on the phone" : "at 320 by 640"}`, async ({
+        page,
+      }) => {
+        if (size !== undefined) {
+          await page.setViewportSize(size);
+        }
+        await choosing(page, "en");
+        await bar(page).getByRole("button").last().click();
+        const check = page.getByRole("dialog", { name: "Check screenshot" });
+        await expect(check).toBeVisible();
+
+        const fit = await fitOfCheck(check);
+
+        expect({
+          scrolls: fit.scrolls,
+          actionsOnScreen: fit.actionsOnScreen,
+        }).toEqual({
+          scrolls: false,
+          actionsOnScreen: true,
+        });
+        expect(fit.picture).toBeGreaterThan(0);
       });
     }
   },
