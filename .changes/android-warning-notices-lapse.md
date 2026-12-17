@@ -4,4 +4,4 @@ area: notices
 credit: [kaiserbh]
 ---
 
-On Android, a warning that something couldn't be opened or shown now goes away after the Undo time, so the notices waiting behind it can show.
+On Android, a warning that only answers something you just did, such as a save or a bookmark that failed, now goes away by itself, so it no longer stays in the way of later notices until closed.
