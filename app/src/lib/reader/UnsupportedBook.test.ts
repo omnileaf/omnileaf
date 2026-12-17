@@ -94,6 +94,7 @@ async function shown(
   return {
     screen,
     fileTypes,
+    notices,
     hide: screen.getByRole("button", { name: "Hide files like this" }),
   };
 }
@@ -222,6 +223,27 @@ test("keeps Hide on offer, without reporting, when hiding fails", async () => {
     .toBeVisible();
   await expect.element(hide).not.toHaveAttribute("aria-disabled", "true");
   expect(reported).not.toHaveBeenCalled();
+});
+
+test("lets the warning that hiding failed lapse, as Hide stays on offer", async () => {
+  vi.spyOn(window, "reportError").mockReturnValue(undefined);
+  const fileTypes = new FileTypes();
+  fileTypes.answer = Promise.resolve({ status: "error", error: BOOK_GONE });
+  const { hide, notices } = await shown(CBR_FILE, { fileTypes });
+  const show = vi.spyOn(notices, "show");
+
+  await hide.click();
+
+  await expect
+    .poll(() => show.mock.calls)
+    .toEqual([
+      [
+        expect.objectContaining({
+          title: "Couldn’t hide that file type. Try again.",
+          mayLapse: true,
+        }),
+      ],
+    ]);
 });
 
 test("says hiding keeps files of the type out of the library, and where to bring them back", async () => {

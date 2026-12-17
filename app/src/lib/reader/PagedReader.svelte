@@ -26,7 +26,7 @@
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
@@ -624,7 +624,7 @@
   async function writeManualRead(): Promise<void> {
     const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
-      noticeFailureOf(notices, marked.error, m.reader_mark_failed());
+      noticeFailureOf(notices, marked.error, m.reader_mark_failed(), MAY_LAPSE);
       return;
     }
     if (marked.data !== null) {
@@ -1047,6 +1047,7 @@
         icon: BookmarkX,
         title: m.reader_bookmark_failed(),
         body: m.reader_bookmark_failed_body(),
+        mayLapse: true,
       });
       return false;
     }
