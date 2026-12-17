@@ -4,4 +4,4 @@ area: settings
 credit: [kaiserbh]
 ---
 
-On Android phones, Check screenshot in Report a problem is an Android dialog with text buttons, and its picture shrinks so Cancel and Use screenshot stay on screen.
+On Android phones, Check screenshot in Report a problem now looks like an Android dialog, and its picture shrinks so the buttons stay on screen.
