@@ -1,4 +1,4 @@
-use omnileaf_db::catalog::{Numbering, ValueSource};
+use omnileaf_db::catalog::{Numbering, Sourced, ValueSource};
 
 use serde::Serialize;
 use specta::Type;
@@ -39,29 +39,33 @@ impl SeriesNumbering {
     pub(crate) fn from_placed(placed: &[Numbering]) -> (Self, NumberSources) {
         let mut volumes = Vec::new();
         let mut loose_chapters = Vec::new();
-        let mut volume_sources = SourceTally::default();
-        let mut chapter_sources = SourceTally::default();
         for numbering in placed {
             if let Some(held) = volumes_held(numbering) {
-                volumes.push(held.value.into());
-                volume_sources.count(held.source);
+                volumes.push(Sourced {
+                    value: held.value.into(),
+                    source: held.source,
+                });
             } else if let Numbering::Chapter {
                 volume: None,
                 number: Some(chapter),
             } = numbering
             {
-                loose_chapters.push(chapter.value.into());
-                chapter_sources.count(chapter.source);
+                loose_chapters.push(Sourced {
+                    value: chapter.value.into(),
+                    source: chapter.source,
+                });
             }
         }
+        let (volumes, volume_source) = NumberRangeSummary::summed(volumes);
+        let (loose_chapters, chapter_source) = NumberRangeSummary::summed(loose_chapters);
         (
             Self {
-                volumes: NumberRangeSummary::from_ranges(volumes),
-                loose_chapters: NumberRangeSummary::from_ranges(loose_chapters),
+                volumes,
+                loose_chapters,
             },
             NumberSources {
-                volumes: volume_sources.most_shared(),
-                loose_chapters: chapter_sources.most_shared(),
+                volumes: volume_source,
+                loose_chapters: chapter_source,
             },
         )
     }
@@ -100,23 +104,44 @@ const fn precedence(source: ValueSource) -> u8 {
 }
 
 impl NumberRangeSummary {
-    fn from_ranges(mut ranges: Vec<NumberRange>) -> Self {
-        ranges.sort_unstable_by_key(|range| range.first);
-        let mut sorted = ranges.into_iter();
+    /// Merges the held numbers into runs and names the source most distinct numbers share, each number voting once with the source most of the books holding it share.
+    fn summed(mut held: Vec<Sourced<NumberRange>>) -> (Self, Option<ValueSource>) {
+        held.sort_unstable_by_key(|held| (held.value.first, held.value.last));
         let mut summary = Self::default();
-        let Some(mut current) = sorted.next() else {
-            return summary;
-        };
-        for next in sorted {
-            if touches(current, next) {
-                current.last = current.last.max(next.last);
-            } else {
-                summary.push(current);
-                current = next;
+        let mut votes = SourceTally::default();
+        let mut run: Option<NumberRange> = None;
+        let mut number: Option<(NumberRange, SourceTally)> = None;
+        for Sourced { value, source } in held {
+            match &mut number {
+                Some((counted, books)) if *counted == value => books.count(source),
+                _ => {
+                    if let Some(vote) = number.and_then(|(_, books)| books.most_shared()) {
+                        votes.count(vote);
+                    }
+                    let mut books = SourceTally::default();
+                    books.count(source);
+                    number = Some((value, books));
+                }
             }
+            run = match run {
+                Some(current) if touches(current, value) => Some(NumberRange {
+                    first: current.first,
+                    last: current.last.max(value.last),
+                }),
+                Some(current) => {
+                    summary.push(current);
+                    Some(value)
+                }
+                None => Some(value),
+            };
         }
-        summary.push(current);
-        summary
+        if let Some(vote) = number.and_then(|(_, books)| books.most_shared()) {
+            votes.count(vote);
+        }
+        if let Some(current) = run {
+            summary.push(current);
+        }
+        (summary, votes.most_shared())
     }
 
     fn push(&mut self, range: NumberRange) {

@@ -611,32 +611,37 @@ mod tests {
         );
     }
 
-    fn one_number(source: catalog::ValueSource) -> catalog::Sourced<catalog::NumberRange> {
+    fn numbered(
+        number: u32,
+        source: catalog::ValueSource,
+    ) -> catalog::Sourced<catalog::NumberRange> {
         catalog::Sourced {
-            value: catalog::NumberRange::single(catalog::BookNumber::from_thousandths(1000)),
+            value: catalog::NumberRange::single(catalog::BookNumber::from_thousandths(
+                number * 1000,
+            )),
             source,
         }
     }
 
-    fn volume_from(source: catalog::ValueSource) -> Numbering {
+    fn volume_from(number: u32, source: catalog::ValueSource) -> Numbering {
         Numbering::Volume {
-            numbers: one_number(source),
+            numbers: numbered(number, source),
         }
     }
 
-    fn chapter_in_volume_from(source: catalog::ValueSource) -> Numbering {
+    fn chapter_in_volume_from(volume: u32, source: catalog::ValueSource) -> Numbering {
         Numbering::Chapter {
-            number: Some(one_number(catalog::ValueSource::Files)),
+            number: Some(numbered(1, catalog::ValueSource::Files)),
             volume: Some(catalog::Sourced {
-                value: catalog::BookNumber::from_thousandths(2000),
+                value: catalog::BookNumber::from_thousandths(volume * 1000),
                 source,
             }),
         }
     }
 
-    fn loose_chapter_from(source: catalog::ValueSource) -> Numbering {
+    fn loose_chapter_from(number: u32, source: catalog::ValueSource) -> Numbering {
         Numbering::Chapter {
-            number: Some(one_number(source)),
+            number: Some(numbered(number, source)),
             volume: None,
         }
     }
@@ -651,10 +656,10 @@ mod tests {
     #[test]
     fn names_the_one_source_every_counted_volume_and_chapter_number_comes_from() {
         let placed = [
-            volume_from(catalog::ValueSource::FileName),
-            chapter_in_volume_from(catalog::ValueSource::FileName),
-            loose_chapter_from(catalog::ValueSource::Files),
-            loose_chapter_from(catalog::ValueSource::Files),
+            volume_from(1, catalog::ValueSource::FileName),
+            chapter_in_volume_from(2, catalog::ValueSource::FileName),
+            loose_chapter_from(10, catalog::ValueSource::Files),
+            loose_chapter_from(11, catalog::ValueSource::Files),
         ];
 
         assert_eq!(
@@ -669,12 +674,12 @@ mod tests {
     #[test]
     fn names_the_source_most_counted_numbers_share_when_they_differ() {
         let placed = [
-            chapter_in_volume_from(catalog::ValueSource::FolderName),
-            volume_from(catalog::ValueSource::Files),
-            chapter_in_volume_from(catalog::ValueSource::FolderName),
-            loose_chapter_from(catalog::ValueSource::FileName),
-            loose_chapter_from(catalog::ValueSource::Files),
-            loose_chapter_from(catalog::ValueSource::FileName),
+            chapter_in_volume_from(2, catalog::ValueSource::FolderName),
+            volume_from(1, catalog::ValueSource::Files),
+            chapter_in_volume_from(3, catalog::ValueSource::FolderName),
+            loose_chapter_from(10, catalog::ValueSource::FileName),
+            loose_chapter_from(11, catalog::ValueSource::Files),
+            loose_chapter_from(12, catalog::ValueSource::FileName),
         ];
 
         assert_eq!(
@@ -688,7 +693,8 @@ mod tests {
 
     #[test]
     fn breaks_a_tie_by_the_source_that_wins_when_a_books_own_sources_compete() {
-        let tie = |first, second| number_sources(&[volume_from(first), volume_from(second)]).0;
+        let tie =
+            |first, second| number_sources(&[volume_from(1, first), volume_from(2, second)]).0;
 
         assert_eq!(
             (
@@ -711,12 +717,47 @@ mod tests {
     }
 
     #[test]
+    fn counts_a_volume_held_in_many_chapter_files_once() {
+        let placed: Vec<_> = std::iter::repeat_n(
+            chapter_in_volume_from(10, catalog::ValueSource::FolderName),
+            30,
+        )
+        .chain((1..=9).map(|number| volume_from(number, catalog::ValueSource::FileName)))
+        .collect();
+
+        assert_eq!(
+            number_sources(&placed).0,
+            Some(SeriesDetailSource::FileName)
+        );
+    }
+
+    #[test]
+    fn counts_a_number_held_in_two_formats_once_with_the_source_its_books_share() {
+        let placed = [
+            volume_from(3, catalog::ValueSource::FolderName),
+            volume_from(3, catalog::ValueSource::FileName),
+            volume_from(4, catalog::ValueSource::FolderName),
+            loose_chapter_from(5, catalog::ValueSource::FileName),
+            loose_chapter_from(5, catalog::ValueSource::FileName),
+            loose_chapter_from(6, catalog::ValueSource::Files),
+        ];
+
+        assert_eq!(
+            number_sources(&placed),
+            (
+                Some(SeriesDetailSource::FileName),
+                Some(SeriesDetailSource::Files)
+            )
+        );
+    }
+
+    #[test]
     fn names_no_number_source_when_no_book_is_counted_by_its_number() {
         let placed = [
             chapter(),
             special(),
             Numbering::Special {
-                number: Some(one_number(catalog::ValueSource::FileName)),
+                number: Some(numbered(1, catalog::ValueSource::FileName)),
             },
         ];
 
@@ -725,7 +766,7 @@ mod tests {
 
     #[test]
     fn names_only_the_chapters_source_in_a_series_of_loose_chapters() {
-        let placed = [loose_chapter_from(catalog::ValueSource::FileName)];
+        let placed = [loose_chapter_from(10, catalog::ValueSource::FileName)];
 
         assert_eq!(
             number_sources(&placed),
@@ -736,8 +777,8 @@ mod tests {
     #[test]
     fn names_only_the_volumes_source_in_a_series_of_volumes() {
         let placed = [
-            volume_from(catalog::ValueSource::FileName),
-            chapter_in_volume_from(catalog::ValueSource::FileName),
+            volume_from(1, catalog::ValueSource::FileName),
+            chapter_in_volume_from(2, catalog::ValueSource::FileName),
         ];
 
         assert_eq!(
@@ -758,7 +799,7 @@ mod tests {
 
         let overview = sample_overview()
             .described_by(SeriesFileDetails::default(), described)
-            .numbered_by(&[volume_from(catalog::ValueSource::FileName)]);
+            .numbered_by(&[volume_from(1, catalog::ValueSource::FileName)]);
 
         assert_eq!(
             serde_json::to_value(overview).unwrap()["detailSources"],
