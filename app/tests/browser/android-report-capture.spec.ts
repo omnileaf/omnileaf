@@ -1098,10 +1098,11 @@ test.describe(
       const check = page.getByRole("dialog", { name: "Check screenshot" });
       await expect(check).toBeVisible();
       for (const name of ["Cancel", "Use screenshot"]) {
-        expect(
-          await isTappable(check.getByRole("button", { name })),
-          name,
-        ).toBe(true);
+        await expect
+          .poll(() => isTappable(check.getByRole("button", { name })), {
+            message: name,
+          })
+          .toBe(true);
       }
     });
 
@@ -1114,6 +1115,9 @@ test.describe(
       await smallCaptureButton(page).click();
       const check = page.getByRole("dialog", { name: "Check screenshot" });
       await expect(check).toBeVisible();
+      await expect
+        .poll(async () => (await fitOfCheck(check)).actionsOnScreen)
+        .toBe(true);
 
       const fit = await fitOfCheck(check);
 
@@ -1364,6 +1368,9 @@ test.describe(
         await bar(page).getByRole("button").last().click();
         const check = page.getByRole("dialog", { name: "Check screenshot" });
         await expect(check).toBeVisible();
+        await expect
+          .poll(async () => (await fitOfCheck(check)).actionsOnScreen)
+          .toBe(true);
 
         const fit = await fitOfCheck(check);
 
