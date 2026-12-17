@@ -49,7 +49,7 @@
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -368,7 +368,12 @@
       rescanFolderReportingFailure,
     );
     if (checked.status === "error") {
-      noticeFailureOf(notices, checked.error, m.series_check_failed());
+      noticeFailureOf(
+        notices,
+        checked.error,
+        m.series_check_failed(),
+        MAY_LAPSE,
+      );
     } else if (checked.data === "stillAway") {
       notices.show({
         tone: "plain",

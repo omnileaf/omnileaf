@@ -150,7 +150,7 @@
     if (sent === editing) {
       problem = { message: said, at: JSON.stringify(sent.draft) };
     } else {
-      noticeFailure(notices, said);
+      noticeFailure(notices, said, MAY_LAPSE);
     }
   }
 

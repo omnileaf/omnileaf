@@ -9,6 +9,8 @@ import {
   ErrorReports,
   expectOnlyTheFailureNotice as expectOnlyTheFailure,
   expectTheFailureSaidIn,
+  expectTheNoticeToLapse,
+  expectTheNoticeToStay,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -109,7 +111,7 @@ test.describe(
     });
 
     for (const action of ["Mark read", "Mark unread"]) {
-      test(`says ${action} on picked covers failed, in one notice and no error dialog`, async ({
+      test(`says ${action} on picked covers failed, in one notice that goes by itself and no error dialog`, async ({
         page,
       }) => {
         const actions = await pickFirstCover(page);
@@ -120,13 +122,18 @@ test.describe(
           page,
           "Couldn’t mark those books. Try again.",
         );
+        await expectTheNoticeToLapse(
+          page,
+          "Couldn’t mark those books. Try again.",
+        );
       });
     }
 
-    test("says marking the selected series read failed, in one notice and no error dialog", async ({
+    test("says marking the selected series read failed, in one notice that goes by itself and no error dialog", async ({
       page,
     }) => {
       await selectSecondSeries(page);
+      await page.clock.install();
 
       await selectedSeries(page)
         .getByRole("button", { name: "Mark as read" })
@@ -135,6 +142,10 @@ test.describe(
       await expectOnlyTheFailureNotice(
         page,
         "Couldn’t mark the series as read",
+      );
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t mark the series as read. Try again.",
       );
     });
 
@@ -190,10 +201,11 @@ test.describe(
       marksAllowed = 1;
     });
 
-    test("says the Undo failed, in a notice and with no error dialog", async ({
+    test("says the Undo failed, in a notice that stays and with no error dialog", async ({
       page,
       platform,
     }) => {
+      await page.clock.install();
       await page.goto(`/series/${SERIES_ID}`);
       await expect(
         page.getByRole("heading", { level: 1, name: SERIES_TITLE }),
@@ -218,6 +230,10 @@ test.describe(
       await framesPassed(page);
       await expect(page.getByText("Something went wrong")).toHaveCount(0);
       expect(reports.offered).toEqual([]);
+      await expectTheNoticeToStay(
+        page,
+        "Couldn’t mark those books. Try again.",
+      );
     });
   },
 );
