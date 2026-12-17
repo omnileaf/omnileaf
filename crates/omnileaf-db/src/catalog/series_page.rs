@@ -340,23 +340,20 @@ impl<P> Directions<P> {
 
 #[cfg(test)]
 mod tests {
-    use rusqlite::ToSql;
-
     use super::*;
     use crate::{
-        Database,
-        catalog::series_listing::{FilterParams, SeriesFilter},
+        catalog::series_listing::SeriesFilter,
         catalog::staged_rows::plans::{
-            continuing_from_the_book_up_next, merging_each_stage, tag_list_steps, tag_probe_steps,
-            times_planned_again_on_reuse, with_covers, with_tag_probe,
+            connection_to_an_empty_library, continuing_from_the_book_up_next, merging_each_stage,
+            tag_list_steps, tag_probe_steps, times_a_page_is_planned_again_on_reuse, with_covers,
+            with_tag_probe,
         },
-        letter_case::add_fold_case,
         scratch::ScratchLibrary,
     };
 
     const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (6, 7);
     const QUICK_PAGES_LEFT: u32 = 60;
-    const PAGE_ROWS: i64 = 101;
+    const LANGUAGE_LIST: &str = "[\"ja\"]";
 
     fn every_page_query_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
         [
@@ -849,28 +846,61 @@ mod tests {
     }
 
     fn planned_again_on_reuse(connection: &Connection, query: &str) -> i32 {
-        let filter = SeriesFilter::NONE.with_pages_left_at_most(Some(QUICK_PAGES_LEFT));
-        let tags = TagParams::read(connection, &filter).unwrap();
-        let filter_params = FilterParams::of(&filter, &tags);
-        let after_id = [0_u8; 16];
-        let bound: Vec<(&str, &dyn ToSql)> = filter_params
-            .named()
+        times_a_page_is_planned_again_on_reuse(
+            connection,
+            query,
+            &SeriesFilter::NONE.with_pages_left_at_most(Some(QUICK_PAGES_LEFT)),
+            &[(":language_list", &LANGUAGE_LIST)],
+        )
+    }
+
+    fn every_page_query_gathering_few() -> Vec<&'static str> {
+        let few_by_title = [
+            &BY_TITLE.few_forgotten,
+            &BY_TITLE.few_duplicated,
+            &BY_TITLE.few_quick,
+            &BY_TITLE.few_in_languages,
+            &BY_TITLE.few_rated_adult,
+            &BY_TITLE.few_tagged,
+            &BY_TITLE.few_manga,
+            &BY_TITLE.few_bookmarked,
+        ];
+        let few: [fn(&Gatherings<Position>) -> &Directions<Position>; 8] = [
+            |gatherings| &gatherings.few_forgotten,
+            |gatherings| &gatherings.few_duplicated,
+            |gatherings| &gatherings.few_quick,
+            |gatherings| &gatherings.few_in_languages,
+            |gatherings| &gatherings.few_rated_adult,
+            |gatherings| &gatherings.few_tagged,
+            |gatherings| &gatherings.few_manga,
+            |gatherings| &gatherings.few_bookmarked,
+        ];
+        few_by_title
             .into_iter()
-            .chain([
-                (":limit", &PAGE_ROWS as &dyn ToSql),
-                (":after_key", &0_i64),
-                (":after_id", &after_id),
-            ])
+            .flat_map(every_page_query_of)
+            .chain(few.into_iter().flat_map(few_gathered_in_every_order))
+            .collect()
+    }
+
+    #[test]
+    fn reuses_each_page_query_gathering_few_series_from_the_statement_cache_without_planning_it_again()
+     {
+        let scratch = ScratchLibrary::new("few-gathered-page-reuse");
+        let connection = connection_to_an_empty_library(&scratch);
+        let queries = every_page_query_gathering_few();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| planned_again_on_reuse(&connection, query))
             .collect();
-        times_planned_again_on_reuse(connection, query, &bound)
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
     }
 
     #[test]
     fn reuses_each_stage_s_page_query_from_the_statement_cache_without_planning_it_again() {
         let scratch = ScratchLibrary::new("stage-page-reuse");
-        drop(Database::open(&scratch.config).unwrap());
-        let connection = Connection::open(&scratch.config.path).unwrap();
-        add_fold_case(&connection).unwrap();
+        let connection = connection_to_an_empty_library(&scratch);
         let queries = every_page_query_of_each_stage_in_order();
 
         let planned_again: Vec<i32> = queries

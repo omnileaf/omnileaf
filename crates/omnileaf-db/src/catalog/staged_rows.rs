@@ -290,6 +290,15 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
 pub(crate) mod plans {
     use rusqlite::{Connection, StatementStatus, ToSql};
 
+    use crate::{
+        Database,
+        catalog::series_listing::{FilterParams, SeriesFilter, TagParams},
+        letter_case::add_fold_case,
+        scratch::ScratchLibrary,
+    };
+
+    const PAGE_ROWS: i64 = 101;
+
     const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 9, 14];
     const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (6, 7);
 
@@ -407,6 +416,36 @@ pub(crate) mod plans {
             .prepare_cached(query)
             .unwrap()
             .get_status(StatementStatus::RePrepare)
+    }
+
+    /// Reads a page `query` twice through the statement cache under `filter`, binding `also` beside the filter, the limit and a cursor, and returns how often SQLite planned it again.
+    pub(crate) fn times_a_page_is_planned_again_on_reuse(
+        connection: &Connection,
+        query: &str,
+        filter: &SeriesFilter,
+        also: &[(&str, &dyn ToSql)],
+    ) -> i32 {
+        let tags = TagParams::read(connection, filter).unwrap();
+        let filter_params = FilterParams::of(filter, &tags);
+        let after_id = [0_u8; 16];
+        let bound: Vec<(&str, &dyn ToSql)> = filter_params
+            .named()
+            .into_iter()
+            .chain([
+                (":limit", &PAGE_ROWS as &dyn ToSql),
+                (":after_key", &0_i64),
+                (":after_id", &after_id),
+            ])
+            .chain(also.iter().copied())
+            .collect();
+        times_planned_again_on_reuse(connection, query, &bound)
+    }
+
+    pub(crate) fn connection_to_an_empty_library(scratch: &ScratchLibrary) -> Connection {
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        add_fold_case(&connection).unwrap();
+        connection
     }
 
     pub(crate) fn merging([unstarted, in_progress, finished]: [Vec<String>; 3]) -> Vec<String> {
