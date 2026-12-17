@@ -39,6 +39,13 @@ macro_rules! summary_columns {
     };
 }
 
+/// SQLite plans a statement again whenever the bindings are cleared of a compared parameter or a LIMIT whose value its plan read, as rusqlite's statement cache does on every reuse, and a unary plus keeps the value out of the plan.
+macro_rules! unplanned {
+    ($parameter:literal) => {
+        concat!("+", $parameter)
+    };
+}
+
 /// The listed series at the stage bound as `$stage` that meet `$condition`, which hold at least one book.
 macro_rules! series_at_stage {
     (
@@ -53,7 +60,7 @@ macro_rules! series_at_stage {
             FROM series ",
             $crate::catalog::cover::join_series_cover!(),
             " WHERE series.reading_stage = ",
-            $stage,
+            $crate::catalog::staged_rows::unplanned!($stage),
             $crate::catalog::series_listing::smart_conditions!(),
             $condition
         )
@@ -91,7 +98,8 @@ macro_rules! listing {
                 },
                 " ORDER BY ",
                 $order,
-                " LIMIT :limit"
+                " LIMIT ",
+                $crate::catalog::staged_rows::unplanned!(":limit")
             ),
             next_page_query: concat!(
                 $with,
@@ -120,7 +128,8 @@ macro_rules! listing {
                 $seek,
                 " ORDER BY ",
                 $order,
-                " LIMIT :limit"
+                " LIMIT ",
+                $crate::catalog::staged_rows::unplanned!(":limit")
             ),
             sort_position: $position,
         }
@@ -130,6 +139,7 @@ macro_rules! listing {
 pub(crate) use listing;
 pub(crate) use series_at_stage;
 pub(crate) use summary_columns;
+pub(crate) use unplanned;
 
 pub(crate) struct Read<'c> {
     pub(crate) connection: &'c Connection,
@@ -278,6 +288,8 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
 
 #[cfg(test)]
 pub(crate) mod plans {
+    use rusqlite::{Connection, StatementStatus, ToSql};
+
     const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 9, 14];
     const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (6, 7);
 
@@ -374,6 +386,27 @@ pub(crate) mod plans {
             .into_iter()
             .chain(["SEARCH cover USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN".to_owned()])
             .collect()
+    }
+
+    /// Reads `query` twice through the statement cache, binding each parameter it names from `bound`, and returns how often SQLite planned it again.
+    pub(crate) fn times_planned_again_on_reuse(
+        connection: &Connection,
+        query: &str,
+        bound: &[(&str, &dyn ToSql)],
+    ) -> i32 {
+        for _ in 0..2 {
+            let mut statement = connection.prepare_cached(query).unwrap();
+            for index in 1..=statement.parameter_count() {
+                let name = statement.parameter_name(index).unwrap();
+                let (_, value) = bound.iter().find(|(bound, _)| *bound == name).unwrap();
+                statement.raw_bind_parameter(index, *value).unwrap();
+            }
+            statement.raw_query().next().unwrap();
+        }
+        connection
+            .prepare_cached(query)
+            .unwrap()
+            .get_status(StatementStatus::RePrepare)
     }
 
     pub(crate) fn merging([unstarted, in_progress, finished]: [Vec<String>; 3]) -> Vec<String> {

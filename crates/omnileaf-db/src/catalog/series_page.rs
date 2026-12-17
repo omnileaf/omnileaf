@@ -340,16 +340,23 @@ impl<P> Directions<P> {
 
 #[cfg(test)]
 mod tests {
+    use rusqlite::ToSql;
+
     use super::*;
     use crate::{
+        Database,
+        catalog::series_listing::{FilterParams, SeriesFilter},
         catalog::staged_rows::plans::{
             continuing_from_the_book_up_next, merging_each_stage, tag_list_steps, tag_probe_steps,
-            with_covers, with_tag_probe,
+            times_planned_again_on_reuse, with_covers, with_tag_probe,
         },
+        letter_case::add_fold_case,
         scratch::ScratchLibrary,
     };
 
     const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (6, 7);
+    const QUICK_PAGES_LEFT: u32 = 60;
+    const PAGE_ROWS: i64 = 101;
 
     fn every_page_query_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
         [
@@ -830,5 +837,47 @@ mod tests {
             "SEARCH series USING INDEX series_bookmarked_by_stage (reading_stage=?)",
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
+    }
+
+    fn every_page_query_of_each_stage_in_order() -> Vec<&'static str> {
+        every_page_query_of(&BY_TITLE.each_stage_in_order)
+            .into_iter()
+            .chain(few_gathered_in_every_order(|gatherings| {
+                &gatherings.each_stage_in_order
+            }))
+            .collect()
+    }
+
+    fn planned_again_on_reuse(connection: &Connection, query: &str) -> i32 {
+        let filter = SeriesFilter::NONE.with_pages_left_at_most(Some(QUICK_PAGES_LEFT));
+        let tags = TagParams::read(connection, &filter).unwrap();
+        let filter_params = FilterParams::of(&filter, &tags);
+        let after_id = [0_u8; 16];
+        let bound: Vec<(&str, &dyn ToSql)> = filter_params
+            .named()
+            .into_iter()
+            .chain([
+                (":limit", &PAGE_ROWS as &dyn ToSql),
+                (":after_key", &0_i64),
+                (":after_id", &after_id),
+            ])
+            .collect();
+        times_planned_again_on_reuse(connection, query, &bound)
+    }
+
+    #[test]
+    fn reuses_each_stage_s_page_query_from_the_statement_cache_without_planning_it_again() {
+        let scratch = ScratchLibrary::new("stage-page-reuse");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        add_fold_case(&connection).unwrap();
+        let queries = every_page_query_of_each_stage_in_order();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| planned_again_on_reuse(&connection, query))
+            .collect();
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
     }
 }
