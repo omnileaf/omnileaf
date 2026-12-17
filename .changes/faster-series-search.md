@@ -4,4 +4,4 @@ area: search
 credit: [kaiserbh]
 ---
 
-Searching for words that many titles hold answers faster.
+Search is faster for words that many titles share.
