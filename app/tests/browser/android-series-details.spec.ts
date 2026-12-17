@@ -595,6 +595,7 @@ test.describe(
               title: sourcesEdited ? "edited" : "folderName",
               year: sourcesEdited ? "files" : "folderName",
               creators: sourcesEdited ? "edited" : "files",
+              format: "files",
             },
           };
         },
@@ -679,6 +680,9 @@ test.describe(
       );
       await expect(detailFor(page, "Story")).toContainText(
         /Gale Rowan.*ComicInfo/s,
+      );
+      await expect(detailFor(page, "Format")).toContainText(
+        /Manga.*From the files \(ComicInfo\.xml\)/s,
       );
       await expect(
         about(page).getByText(/Other (edition|Writer)|1981/),

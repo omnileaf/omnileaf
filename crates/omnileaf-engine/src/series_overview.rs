@@ -57,6 +57,15 @@ pub struct SeriesDetailSources {
     pub title: Option<SeriesDetailSource>,
     pub year: Option<SeriesDetailSource>,
     pub creators: Option<SeriesDetailSource>,
+    /// Where most of the volume numbers the Volumes total counts came from.
+    #[specta(optional)]
+    pub volumes: Option<SeriesDetailSource>,
+    /// Where most of the loose chapter numbers the Chapters total counts came from.
+    #[specta(optional)]
+    pub chapters: Option<SeriesDetailSource>,
+    /// Always the files when a format shows, since Edit details has no format to edit.
+    #[specta(optional)]
+    pub format: Option<SeriesDetailSource>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -99,6 +108,9 @@ impl SeriesDetailSources {
             } else {
                 (!files.people.is_empty()).then_some(SeriesDetailSource::Files)
             },
+            volumes: None,
+            chapters: None,
+            format: files.format.is_some().then_some(SeriesDetailSource::Files),
         }
     }
 }
@@ -222,7 +234,11 @@ impl SeriesOverview {
         detail_sources: SeriesDetailSources,
     ) -> Self {
         Self {
-            detail_sources,
+            detail_sources: SeriesDetailSources {
+                volumes: self.detail_sources.volumes,
+                chapters: self.detail_sources.chapters,
+                ..detail_sources
+            },
             format: details.format,
             creators: details
                 .people
@@ -321,10 +337,16 @@ impl SeriesOverview {
     }
 
     pub(crate) fn numbered_by(self, placed: &[Numbering]) -> Self {
+        let (numbering, number_sources) = SeriesNumbering::from_placed(placed);
         Self {
+            detail_sources: SeriesDetailSources {
+                volumes: number_sources.volumes.map(SeriesDetailSource::from),
+                chapters: number_sources.loose_chapters.map(SeriesDetailSource::from),
+                ..self.detail_sources
+            },
             sections: counted_sections(placed),
             missing_volumes: missing_volumes(placed),
-            numbering: SeriesNumbering::from_placed(placed),
+            numbering,
             last_volume: last_volume(placed),
             ..self
         }
@@ -592,6 +614,254 @@ mod tests {
             volumes,
             &serde_json::json!({ "ranges": ranges, "moreRanges": 1988 })
         );
+    }
+
+    fn numbered(
+        number: u32,
+        source: catalog::ValueSource,
+    ) -> catalog::Sourced<catalog::NumberRange> {
+        catalog::Sourced {
+            value: catalog::NumberRange::single(catalog::BookNumber::from_thousandths(
+                number * 1000,
+            )),
+            source,
+        }
+    }
+
+    fn volume_from(number: u32, source: catalog::ValueSource) -> Numbering {
+        Numbering::Volume {
+            numbers: numbered(number, source),
+        }
+    }
+
+    fn chapter_in_volume_from(volume: u32, source: catalog::ValueSource) -> Numbering {
+        Numbering::Chapter {
+            number: Some(numbered(1, catalog::ValueSource::Files)),
+            volume: Some(catalog::Sourced {
+                value: catalog::BookNumber::from_thousandths(volume * 1000),
+                source,
+            }),
+        }
+    }
+
+    fn loose_chapter_from(number: u32, source: catalog::ValueSource) -> Numbering {
+        Numbering::Chapter {
+            number: Some(numbered(number, source)),
+            volume: None,
+        }
+    }
+
+    fn number_sources(
+        placed: &[Numbering],
+    ) -> (Option<SeriesDetailSource>, Option<SeriesDetailSource>) {
+        let sources = sample_overview().numbered_by(placed).detail_sources;
+        (sources.volumes, sources.chapters)
+    }
+
+    #[test]
+    fn names_the_one_source_every_counted_volume_and_chapter_number_comes_from() {
+        let placed = [
+            volume_from(1, catalog::ValueSource::FileName),
+            chapter_in_volume_from(2, catalog::ValueSource::FileName),
+            loose_chapter_from(10, catalog::ValueSource::Files),
+            loose_chapter_from(11, catalog::ValueSource::Files),
+        ];
+
+        assert_eq!(
+            number_sources(&placed),
+            (
+                Some(SeriesDetailSource::FileName),
+                Some(SeriesDetailSource::Files)
+            )
+        );
+    }
+
+    #[test]
+    fn names_the_source_most_counted_numbers_share_when_they_differ() {
+        let placed = [
+            chapter_in_volume_from(2, catalog::ValueSource::FolderName),
+            volume_from(1, catalog::ValueSource::Files),
+            chapter_in_volume_from(3, catalog::ValueSource::FolderName),
+            loose_chapter_from(10, catalog::ValueSource::FileName),
+            loose_chapter_from(11, catalog::ValueSource::Files),
+            loose_chapter_from(12, catalog::ValueSource::FileName),
+        ];
+
+        assert_eq!(
+            number_sources(&placed),
+            (
+                Some(SeriesDetailSource::FolderName),
+                Some(SeriesDetailSource::FileName)
+            )
+        );
+    }
+
+    #[test]
+    fn breaks_a_tie_by_the_source_that_wins_when_a_books_own_sources_compete() {
+        let tie =
+            |first, second| number_sources(&[volume_from(1, first), volume_from(2, second)]).0;
+
+        assert_eq!(
+            (
+                tie(
+                    catalog::ValueSource::FolderName,
+                    catalog::ValueSource::FileName
+                ),
+                tie(catalog::ValueSource::FileName, catalog::ValueSource::Files),
+                tie(
+                    catalog::ValueSource::Files,
+                    catalog::ValueSource::FolderName
+                ),
+            ),
+            (
+                Some(SeriesDetailSource::FileName),
+                Some(SeriesDetailSource::Files),
+                Some(SeriesDetailSource::Files)
+            )
+        );
+    }
+
+    #[test]
+    fn counts_a_volume_held_in_many_chapter_files_once() {
+        let placed: Vec<_> = std::iter::repeat_n(
+            chapter_in_volume_from(10, catalog::ValueSource::FolderName),
+            30,
+        )
+        .chain((1..=9).map(|number| volume_from(number, catalog::ValueSource::FileName)))
+        .collect();
+
+        assert_eq!(
+            number_sources(&placed).0,
+            Some(SeriesDetailSource::FileName)
+        );
+    }
+
+    #[test]
+    fn counts_a_number_held_in_two_formats_once_with_the_source_its_books_share() {
+        let placed = [
+            volume_from(3, catalog::ValueSource::FolderName),
+            volume_from(3, catalog::ValueSource::FileName),
+            volume_from(4, catalog::ValueSource::FolderName),
+            loose_chapter_from(5, catalog::ValueSource::FileName),
+            loose_chapter_from(5, catalog::ValueSource::FileName),
+            loose_chapter_from(6, catalog::ValueSource::Files),
+        ];
+
+        assert_eq!(
+            number_sources(&placed),
+            (
+                Some(SeriesDetailSource::FileName),
+                Some(SeriesDetailSource::Files)
+            )
+        );
+    }
+
+    #[test]
+    fn names_no_number_source_when_no_book_is_counted_by_its_number() {
+        let placed = [
+            chapter(),
+            special(),
+            Numbering::Special {
+                number: Some(numbered(1, catalog::ValueSource::FileName)),
+            },
+        ];
+
+        assert_eq!(number_sources(&placed), (None, None));
+    }
+
+    #[test]
+    fn names_only_the_chapters_source_in_a_series_of_loose_chapters() {
+        let placed = [loose_chapter_from(10, catalog::ValueSource::FileName)];
+
+        assert_eq!(
+            number_sources(&placed),
+            (None, Some(SeriesDetailSource::FileName))
+        );
+    }
+
+    #[test]
+    fn names_only_the_volumes_source_in_a_series_of_volumes() {
+        let placed = [
+            volume_from(1, catalog::ValueSource::FileName),
+            chapter_in_volume_from(2, catalog::ValueSource::FileName),
+        ];
+
+        assert_eq!(
+            number_sources(&placed),
+            (Some(SeriesDetailSource::FileName), None)
+        );
+    }
+
+    const EVERY_SOURCE: SeriesDetailSources = SeriesDetailSources {
+        title: Some(SeriesDetailSource::Edited),
+        year: Some(SeriesDetailSource::FolderName),
+        creators: Some(SeriesDetailSource::Files),
+        volumes: None,
+        chapters: None,
+        format: Some(SeriesDetailSource::Files),
+    };
+
+    #[test]
+    fn keeps_all_six_sources_whichever_comes_first_the_details_or_the_numbers() {
+        let placed = [
+            volume_from(1, catalog::ValueSource::FileName),
+            loose_chapter_from(10, catalog::ValueSource::Files),
+        ];
+        let described_first = sample_overview()
+            .described_by(SeriesFileDetails::default(), EVERY_SOURCE)
+            .numbered_by(&placed);
+        let numbered_first = sample_overview()
+            .numbered_by(&placed)
+            .described_by(SeriesFileDetails::default(), EVERY_SOURCE);
+        let all_six = serde_json::json!({
+            "title": "edited",
+            "year": "folderName",
+            "creators": "files",
+            "volumes": "fileName",
+            "chapters": "files",
+            "format": "files"
+        });
+
+        assert_eq!(
+            [described_first, numbered_first]
+                .map(|overview| serde_json::to_value(overview).unwrap()["detailSources"].clone()),
+            [all_six.clone(), all_six]
+        );
+    }
+
+    fn format_source(format: Option<&str>, edits: &SeriesEdits) -> Option<SeriesDetailSource> {
+        let files = SeriesFileDetails {
+            format: format.map(str::to_owned),
+            ..SeriesFileDetails::default()
+        };
+        SeriesDetailSources::of(&catalog_overview(), &files, edits).format
+    }
+
+    #[test]
+    fn says_the_format_comes_from_the_files_even_when_other_details_are_edited() {
+        let everything_edited = SeriesEdits {
+            title: Some("Edited title".to_owned()),
+            summary: Some("Edited summary.".to_owned()),
+            people: Some(Vec::new()),
+            tags: Some(Vec::new()),
+            is_adult: true,
+        };
+
+        assert_eq!(
+            (
+                format_source(Some("Manga"), &SeriesEdits::default()),
+                format_source(Some("Manga"), &everything_edited),
+            ),
+            (
+                Some(SeriesDetailSource::Files),
+                Some(SeriesDetailSource::Files)
+            )
+        );
+    }
+
+    #[test]
+    fn names_no_format_source_when_the_files_give_no_format() {
+        assert_eq!(format_source(None, &SeriesEdits::default()), None);
     }
 
     #[test]

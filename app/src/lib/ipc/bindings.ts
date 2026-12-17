@@ -1212,6 +1212,12 @@ export type SeriesDetailSources = {
 	title: SeriesDetailSource | null,
 	year: SeriesDetailSource | null,
 	creators: SeriesDetailSource | null,
+	/**  Where most of the volume numbers the Volumes total counts came from. */
+	volumes?: SeriesDetailSource | null,
+	/**  Where most of the loose chapter numbers the Chapters total counts came from. */
+	chapters?: SeriesDetailSource | null,
+	/**  Always the files when a format shows, since Edit details has no format to edit. */
+	format?: SeriesDetailSource | null,
 };
 
 /**  A series' details as its files give them, each with the edit kept over it, which is never written into the files. */
