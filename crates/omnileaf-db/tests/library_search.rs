@@ -831,3 +831,142 @@ async fn names_a_tag_matched_across_letter_case_beyond_ascii() {
         [named("Market Lanterns", vec![tag("Rue des ÉCLAIRS")])]
     );
 }
+
+/// Enough matching titles for many pages, each series read at most once across them.
+const MANY_HARBOUR_TITLES: u32 = 1_100;
+
+#[tokio::test]
+async fn pages_through_a_thousand_matching_titles_in_title_order_and_counts_them() {
+    let titles: Vec<String> = (1..=MANY_HARBOUR_TITLES)
+        .map(|number| format!("Harbour {number:04}"))
+        .collect();
+    let mut shelf: Vec<SeriesSeed<'_>> = titles
+        .iter()
+        .map(|title| SeriesSeed::named(title))
+        .collect();
+    shelf.extend(SHELF);
+    let library = Library::with("many-matching-titles", &shelf).await;
+    library
+        .credit("Lantern Market", "tag", "harbour towns")
+        .await;
+    library.mark_read("Harbour 0002").await;
+    library.mark_read("Lantern Market").await;
+    let mut expected: Vec<String> = titles.clone();
+    expected.push("Harbour Gate".to_owned());
+    expected.sort();
+    expected.push("Lantern Market".to_owned());
+
+    let found = library
+        .pages(&search("harbour", SeriesFilter::NONE), 50)
+        .await;
+    let counted = library.count(search("harbour", SeriesFilter::NONE)).await;
+    let found_finished = library
+        .pages(&search("harbour", finished(Inclusion::Only)), 50)
+        .await
+        .concat();
+    let finished_count = library
+        .count(search("harbour", finished(Inclusion::Only)))
+        .await;
+
+    assert!(found.iter().all(|page| page.len() <= 50));
+    assert_eq!(found.concat(), expected);
+    assert_eq!(counted, u32::try_from(expected.len()).unwrap());
+    assert_eq!(found_finished, ["Harbour 0002", "Lantern Market"]);
+    assert_eq!(finished_count, 2);
+}
+
+#[tokio::test]
+async fn searches_twice_in_a_row_on_a_connection_opened_the_plain_way() {
+    let library = Library::with("plain-connection", &SHELF).await;
+    let connection =
+        rusqlite::Connection::open(library.folder.path().join("library.sqlite")).unwrap();
+    let search = search("market", SeriesFilter::NONE);
+    let request = || PageRequest {
+        after: None,
+        size: PageSize::try_from(WHOLE_LIBRARY).unwrap(),
+    };
+    let titles = |request| -> Vec<String> {
+        search_page(&connection, &search, &request)
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|series| series.title)
+            .collect()
+    };
+
+    let found = [titles(request()), titles(request())];
+
+    assert_eq!(
+        found,
+        [
+            ["Lantern Market", "Market Lanterns"],
+            ["Lantern Market", "Market Lanterns"]
+        ]
+        .map(|titles| titles.map(str::to_owned).to_vec())
+    );
+}
+
+#[tokio::test]
+async fn counts_the_hidden_and_adult_series_matched_by_a_name_as_the_listing_shows_them() {
+    let library = Library::with("named-hidden-adult", &SHELF).await;
+    library.credit("Harbour Gate", "tag", "Lighthouse").await;
+    library
+        .credit("Écho du Port", "writer", "Ada Lighthouse")
+        .await;
+    library
+        .credit("100% Sample", "tag", "lighthouse keepers")
+        .await;
+    library
+        .credit("Sample_Series", "writer", "Lighthouse Press")
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1, marked_adult = 1 WHERE title = ?1",
+            vec!["Harbour Gate".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1 WHERE title = ?1",
+            vec!["Écho du Port".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET is_out_of_reach = 1 WHERE title IN (?1, ?2)",
+            vec!["100% Sample".to_owned(), "Sample_Series".to_owned()],
+        )
+        .await;
+    let filters = [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
+    ];
+
+    let mut listed = Vec::new();
+    for filter in filters {
+        let titles = library
+            .pages(&search("lighthouse", filter.clone()), WHOLE_LIBRARY)
+            .await
+            .concat();
+        let counted = library.count(search("lighthouse", filter)).await;
+        listed.push((titles, counted));
+    }
+
+    let expected: [&[&str]; 5] = [
+        &["Écho du Port", "Harbour Gate"],
+        &[],
+        &["Écho du Port"],
+        &["Écho du Port", "Harbour Gate"],
+        &["Harbour Gate"],
+    ];
+    assert_eq!(
+        listed,
+        expected.map(|titles| (
+            titles.iter().map(|title| (*title).to_owned()).collect(),
+            u32::try_from(titles.len()).unwrap()
+        ))
+    );
+}

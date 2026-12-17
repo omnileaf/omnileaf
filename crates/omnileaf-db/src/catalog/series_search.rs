@@ -1,4 +1,4 @@
-use rusqlite::{Connection, ToSql};
+use rusqlite::{Connection, ToSql, named_params};
 
 use crate::{
     Error,
@@ -14,9 +14,18 @@ use crate::{
 /// The series whose title, or one tag or one person's name, holds every phrase.
 macro_rules! matching_series {
     () => {
-        "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases
-        UNION ALL
-        SELECT series_tag.series_local_id FROM search_name_fts
+        concat!(
+            "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases
+            UNION ALL ",
+            named_series!()
+        )
+    };
+}
+
+/// The series one of whose tags or people's names holds every phrase.
+macro_rules! named_series {
+    () => {
+        "SELECT series_tag.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'tag'
             JOIN series_tag ON series_tag.name = search_name.name
             WHERE search_name_fts MATCH :phrases
@@ -35,10 +44,21 @@ macro_rules! matching_series {
     };
 }
 
-/// Matches the phrases once for all three stages, rather than once in each.
+/// Holds the series a search matched while its page is read, keyed so each stage looks a series up in it rather than building a list of its own.
+const KEEP_MATCHES: &str =
+    "CREATE TEMP TABLE IF NOT EXISTS search_matches (local_id INTEGER PRIMARY KEY)";
+
+const FORGET_MATCHES: &str = "DELETE FROM temp.search_matches";
+
+const NOTE_MATCHES: &str = concat!(
+    "INSERT OR IGNORE INTO temp.search_matches (local_id) ",
+    matching_series!()
+);
+
+/// Lists each stage's series found in the table of the search's matches, which `note_matches` fills once for the page.
 const MATCHED: Listing<TitlePlace> = listing! {
-    with: concat!("WITH matched AS MATERIALIZED (", matching_series!(), ") "),
-    condition: " AND series.local_id IN matched",
+    with: "",
+    condition: " AND series.local_id IN (SELECT local_id FROM temp.search_matches)",
     seek: "(series.title_key, series.id) > (:after_key, :after_id)",
     order: "title_key, id",
     sort_position: title_place,
@@ -52,13 +72,20 @@ const CONTAINING: Listing<TitlePlace> = listing! {
     sort_position: title_place,
 };
 
+/// Counts the series matched by title from the title index's own matches, then those matched only by a tag or a person.
 const MATCHED_COUNT: &str = concat!(
-    "SELECT count(*) FROM series INDEXED BY series_by_stage_and_time_left
-    WHERE reading_stage IN (:unstarted, :in_progress, :finished)
-        AND local_id IN (",
-    matching_series!(),
-    ")",
-    counted_conditions!()
+    "SELECT (SELECT count(*) FROM series_fts
+        CROSS JOIN series ON series.local_id = series_fts.rowid
+        WHERE series_fts MATCH :phrases
+            AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    counted_conditions!(),
+    ") + (SELECT count(*) FROM (SELECT DISTINCT series_local_id AS local_id FROM (",
+    named_series!(),
+    ")) AS named
+        CROSS JOIN series ON series.local_id = named.local_id
+        WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    counted_conditions!(),
+    " AND series.local_id NOT IN (SELECT rowid FROM series_fts WHERE series_fts MATCH :phrases))"
 );
 
 const CONTAINING_COUNT: &str = concat!(
@@ -99,14 +126,23 @@ pub fn search_page(
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
     let lookup = &search.text.0;
-    let bound = lookup.bound();
+    if connection.is_autocommit() {
+        keep_search_matches(connection)?;
+    }
     let _snapshot = snapshot(connection)?;
+    let bound: &[(&str, &dyn ToSql)] = match lookup {
+        Lookup::Phrases(phrases) => {
+            note_matches(connection, phrases)?;
+            &[]
+        }
+        Lookup::Characters(characters) => &[(":characters", characters)],
+    };
     let read = Read {
         connection,
         filter: &search.filter,
         tags: TagParams::read(connection, &search.filter)?,
         limit: request.size.rows_to_fetch(),
-        bound: &bound,
+        bound,
     };
     let after = request.after.as_ref().map(|cursor| &cursor.0);
     let rows = title_rows(&read, lookup.listing(), after)?;
@@ -138,8 +174,21 @@ fn one_answer<T: rusqlite::types::FromSql>(
     let mut params = filter.named().to_vec();
     params.extend_from_slice(&lookup.bound());
     Ok(connection
-        .prepare(sql)?
+        .prepare_cached(sql)?
         .query_row(params.as_slice(), |row| row.get(0))?)
+}
+
+/// Makes the table of a search's matches, only ever outside a transaction, since a page's own transaction is rolled back and would take the table with it.
+pub(crate) fn keep_search_matches(connection: &Connection) -> rusqlite::Result<()> {
+    connection.execute(KEEP_MATCHES, []).map(drop)
+}
+
+fn note_matches(connection: &Connection, phrases: &str) -> Result<(), Error> {
+    connection.prepare_cached(FORGET_MATCHES)?.execute([])?;
+    connection
+        .prepare_cached(NOTE_MATCHES)?
+        .execute(named_params! { ":phrases": phrases })?;
+    Ok(())
 }
 
 impl Lookup {
@@ -222,9 +271,9 @@ mod tests {
             .collect()
     }
 
-    /// The numbers SQLite gives each stage's list of series carrying a chosen tag, and its list of matched series.
-    const SUBQUERIES_OF_EACH_MATCHED_STAGE: [(u8, u8); 3] = [(6, 9), (14, 17), (20, 23)];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (11, 12);
+    /// The numbers SQLite gives each stage's probes of a series' chosen tags.
+    const TAG_PROBES_OF_EACH_MATCHED_STAGE: [u8; 3] = [2, 10, 16];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (7, 8);
 
     fn matching_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = matched_stages(series_step);
@@ -235,22 +284,16 @@ mod tests {
         ])
     }
 
+    /// Each stage looks a series up in the table of the search's matches, rather than listing them again.
     fn matched_stages(series_step: &str) -> [Vec<String>; 3] {
-        SUBQUERIES_OF_EACH_MATCHED_STAGE.map(|(tags, list)| {
-            let matched_once: Vec<&str> = if list == SUBQUERIES_OF_EACH_MATCHED_STAGE[0].1 {
-                ["MATERIALIZE matched"]
-                    .into_iter()
-                    .chain(MATCHING_TITLES_TAGS_AND_PEOPLE)
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let steps = [series_step.to_owned(), format!("LIST SUBQUERY {list}")]
-                .into_iter()
-                .chain(matched_once.iter().map(|&step| step.to_owned()))
-                .chain(["SCAN matched", "CREATE BLOOM FILTER"].map(ToOwned::to_owned))
-                .chain(tag_probe_steps(tags))
-                .collect();
+        TAG_PROBES_OF_EACH_MATCHED_STAGE.map(|tags| {
+            let steps = [
+                series_step.to_owned(),
+                "USING ROWID SEARCH ON TABLE search_matches FOR IN-OPERATOR".to_owned(),
+            ]
+            .into_iter()
+            .chain(tag_probe_steps(tags))
+            .collect();
             with_covers(steps)
         })
     }
@@ -260,8 +303,8 @@ mod tests {
         let scratch = ScratchLibrary::new("matched-plan");
 
         let plans = [
-            scratch.query_plan(MATCHED.first_page_query),
-            scratch.query_plan(MATCHED.next_page_query),
+            scratch.query_plan_after(KEEP_MATCHES, MATCHED.first_page_query),
+            scratch.query_plan_after(KEEP_MATCHES, MATCHED.next_page_query),
         ];
 
         assert_eq!(
@@ -270,6 +313,16 @@ mod tests {
                 matching_each_stage(FIRST_TITLES),
                 matching_each_stage(TITLES_AFTER)
             ]
+        );
+    }
+
+    #[test]
+    fn notes_the_matches_of_the_title_tags_and_people_once_for_the_page() {
+        let scratch = ScratchLibrary::new("note-matches-plan");
+
+        assert_eq!(
+            scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES),
+            MATCHING_TITLES_TAGS_AND_PEOPLE
         );
     }
 
@@ -296,26 +349,64 @@ mod tests {
     fn counts_through_the_stretches_of_an_index_holding_the_stages_the_filter_lets_through() {
         let scratch = ScratchLibrary::new("search-count-plan");
 
-        let plans = [
-            scratch.query_plan(MATCHED_COUNT),
-            scratch.query_plan(CONTAINING_COUNT),
-        ];
+        let plan = scratch.query_plan(CONTAINING_COUNT);
 
         let by_stage = "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)";
         assert_eq!(
-            plans,
-            [
-                [by_stage.to_owned(), "LIST SUBQUERY 4".to_owned(),]
-                    .into_iter()
-                    .chain(matching_titles_tags_and_people_for_a_count())
-                    .chain(tag_list_steps(6))
-                    .collect::<Vec<_>>(),
-                [by_stage.to_owned()]
-                    .into_iter()
-                    .chain(tag_list_steps(2))
-                    .collect::<Vec<_>>(),
-            ]
+            plan,
+            [by_stage.to_owned()]
+                .into_iter()
+                .chain(tag_list_steps(2))
+                .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn counts_the_titles_from_the_title_index_and_then_the_series_matched_only_by_a_name() {
+        let scratch = ScratchLibrary::new("search-count-matched-plan");
+
+        let plan = scratch.query_plan(MATCHED_COUNT);
+
+        let series = "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)";
+        let named = ["COMPOUND QUERY", "LEFT-MOST SUBQUERY"]
+            .into_iter()
+            .chain(MATCHING_TITLES_TAGS_AND_PEOPLE.into_iter().skip(4));
+        let expected: Vec<String> = [
+            "SCAN CONSTANT ROW",
+            "SCALAR SUBQUERY 3",
+            "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
+            series,
+        ]
+        .into_iter()
+        .map(ToOwned::to_owned)
+        .chain(tag_list_steps(2))
+        .chain(
+            [
+                "SCALAR SUBQUERY 11",
+                "CO-ROUTINE named",
+                "CO-ROUTINE (subquery-6)",
+            ]
+            .into_iter()
+            .chain(named)
+            .chain([
+                "SCAN (subquery-6)",
+                "USE TEMP B-TREE FOR DISTINCT",
+                "SCAN named",
+                series,
+            ])
+            .map(ToOwned::to_owned),
+        )
+        .chain(tag_list_steps(9))
+        .chain(
+            [
+                "LIST SUBQUERY 10",
+                "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
+                "CREATE BLOOM FILTER",
+            ]
+            .map(ToOwned::to_owned),
+        )
+        .collect();
+        assert_eq!(plan, expected);
     }
 
     #[test]
