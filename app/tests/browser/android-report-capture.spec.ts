@@ -671,7 +671,7 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     const warning = page.locator("[data-notice-region]").getByText(FAILED);
     await expect(warning).toBeVisible();
     const save = page.getByRole("button", { name: "Save as a file" });
-    expect(await scrollUnder(page, save, warning)).toBe(true);
+    await expect.poll(() => scrollUnder(page, save, warning)).toBe(true);
     await page
       .locator("[data-notice-region]")
       .getByRole("button", { name: "Dismiss" })
