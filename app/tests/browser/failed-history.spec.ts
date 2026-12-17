@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheNoticeToLapse,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -59,25 +60,30 @@ async function openHistory(page: Page): Promise<void> {
   await expect(rows(page)).toHaveCount(BOOKS.length);
 }
 
-test("says an entry couldn't be removed from History, keeps it and offers no error dialog", async ({
-  page,
-}) => {
-  await openHistory(page);
+async function removeTheSecondEntry(page: Page): Promise<void> {
   await rows(page)
     .filter({ hasText: seriesTitle(7) })
     .getByRole("button", {
       name: `More for ${seriesTitle(7)}, ${bookTitle(7)}`,
     })
     .click();
-  const menu = isDesktop(page)
-    ? page.getByRole("menu")
-    : page.getByRole("dialog");
 
-  await (
-    isDesktop(page)
-      ? menu.getByRole("menuitem", { name: "Remove from History" })
-      : menu.getByRole("button", { name: "Remove from History" })
-  ).click();
+  await page
+    .getByRole("menuitem", { name: "Remove from History" })
+    .or(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Remove from History" }),
+    )
+    .click();
+}
+
+test("says an entry couldn't be removed from History, keeps it and offers no error dialog", async ({
+  page,
+}) => {
+  await openHistory(page);
+
+  await removeTheSecondEntry(page);
 
   await expectOnlyTheFailureNotice(
     page,
@@ -101,6 +107,38 @@ test("says History couldn't be cleared, keeps it and offers no error dialog", as
   );
   await expect(rows(page)).toHaveCount(BOOKS.length);
 });
+
+test.describe(
+  "History that can't be changed, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await page.clock.install({ time: THURSDAY_EVENING });
+      await page.goto("/history");
+      await expect(rows(page)).toHaveCount(BOOKS.length);
+    });
+
+    test("lets the warning that an entry couldn't be removed go by itself", async ({
+      page,
+    }) => {
+      await removeTheSecondEntry(page);
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t remove it from History. Try again.",
+      );
+    });
+
+    test("lets the warning that History couldn't be cleared go by itself", async ({
+      page,
+    }) => {
+      await page.getByRole("button", { name: "Clear History" }).click();
+
+      await expectTheNoticeToLapse(page, "Couldn’t clear History. Try again.");
+    });
+  },
+);
 
 test.describe("History when its Undo is refused", () => {
   test.use({
