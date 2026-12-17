@@ -58,10 +58,7 @@
       tone="warning"
       icon={TriangleAlert}
       iconName="triangle-alert"
-      class={[
-        "rounded-card",
-        android.isOn && "items-start gap-y-xs *:data-icon:row-span-3",
-      ]}
+      class="rounded-card"
     >
       <AlertTitle
         class={android.isOn

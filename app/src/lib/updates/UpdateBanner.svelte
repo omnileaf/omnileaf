@@ -25,10 +25,10 @@
   const ICON_SIZE = 16;
   const MORE_BUTTON =
     "absolute inset-e-xs inset-bs-xs block-native-button inline-native-button";
-  const ANDROID_PHONE_BANNER =
-    "android:max-medium:gap-y-none android:max-medium:bg-android-container-high";
+  const ANDROID_PHONE_BANNER = "android:max-medium:bg-android-container-high";
   const ANDROID_PHONE_LINE = "android:max-medium:text-foreground";
-  const ANDROID_PHONE_ACTIONS = "android:max-medium:-ms-md";
+  const ANDROID_PHONE_ACTIONS =
+    "android:max-medium:-ms-md android:max-medium:mbs-xs";
   const ANDROID_PHONE_ACTION = "android:max-medium:px-md";
   const MENU_ICON_SIZE = 20;
 
