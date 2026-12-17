@@ -49,6 +49,7 @@
     makesRoom && phoneOf(platform, width.current) === "android",
   );
   let field = $state<HTMLDivElement>();
+  let trigger = $state<HTMLButtonElement | null>(null);
   let room = $state(0);
 
   const id = $props.id();
@@ -84,6 +85,12 @@
     room = spare < wanted ? 0 : wanted;
   }
 
+  function focusTriggerOnOpen(isOpen: boolean): void {
+    if (isOpen && trigger !== null && document.activeElement !== trigger) {
+      trigger.focus({ preventScroll: true });
+    }
+  }
+
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
     if (choice !== undefined) {
@@ -113,10 +120,12 @@
     type="single"
     {value}
     onValueChange={choose}
+    onOpenChange={focusTriggerOnOpen}
     items={[...choices]}
   >
     <SelectPrimitive.Trigger
       {id}
+      bind:ref={trigger}
       class="flex items-center rounded-native-outlined-field border border-native-button-outline-edge bg-transparent ps-lg pe-select-end text-start text-body outline-none block-native-outlined-field inline-full focus-visible:border-accent aria-expanded:border-accent android:max-medium:tracking-native-row-title android:max-medium:aria-expanded:inset-ring android:max-medium:aria-expanded:inset-ring-accent"
       {...triggerProps}
     >
