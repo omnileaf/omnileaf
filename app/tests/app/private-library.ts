@@ -107,13 +107,9 @@ export function usePrivateLibrary(appSession: () => Session): void {
     setup = (async () => {
       documents = await createDocumentsFixture("Omnileaf E2E");
       const name = await pushPrivateLibrary(documents);
-      const done = (): Promise<void> => Promise.resolve();
       await addSampleLibraryFromFiles(appSession(), {
         name,
         parent: documents.name,
-        moveAway: done,
-        empty: done,
-        remove: done,
       });
     })();
     return setup;

@@ -444,7 +444,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("sample");
 
       await expect(

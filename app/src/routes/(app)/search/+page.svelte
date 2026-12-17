@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft } from "@lucide/svelte";
-  import { onDestroy, onMount, type Snippet, untrack } from "svelte";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto } from "$app/navigation";
@@ -31,6 +31,7 @@
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import type { MissingFolderLookup } from "#lib/library/folder-finder.svelte.ts";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
@@ -144,8 +145,9 @@
 
   const query = new SearchQuery(filterWords(), getLocale());
 
+  let listedSearch = query.search;
   const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
-    const page = await commands.librarySearch(after, query.search, "reasons");
+    const page = await commands.librarySearch(after, listedSearch, "reasons");
     return page.status === "ok"
       ? {
           status: "ok",
@@ -153,6 +155,7 @@
         }
       : page;
   });
+  let listedChapterSearch = query.search;
   let latestChapterFirstPage = 0;
   let chapterTotal = $state<{
     readonly key: string;
@@ -162,10 +165,12 @@
     ChapterHit,
     NonNullable<ChapterHitPage["next"]>
   >(async (after) => {
-    const search = query.search;
-    const key = searchKey;
+    const key = chaptersAskedKey;
     const firstPage = after === null ? ++latestChapterFirstPage : null;
-    const page = await commands.librarySearchChapters(search, after);
+    const page = await commands.librarySearchChapters(
+      listedChapterSearch,
+      after,
+    );
     if (
       page.status === "ok" &&
       firstPage === latestChapterFirstPage &&
@@ -212,6 +217,9 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
+  const isAndroidTablet = $derived(
+    data.appInfo.platform === "android" && !isAndroidPhone,
+  );
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
   const shownLook = $derived(
     searchLook(
@@ -223,7 +231,7 @@
   const notices = getNotices();
   const folderFinder = noticingFolderFinder(
     notices,
-    () => lookAgain(searchKey),
+    refreshAfterFindingFolder,
     () => screenshotMode.isOn,
   );
   const listsChapterTitles = $derived(
@@ -238,7 +246,7 @@
   /** The search as typed with its edges trimmed, so a space after the words changes nothing. */
   const searchKey = $derived(JSON.stringify(query.search));
   let answeredKey: string | undefined = $state();
-  let latestLook = 0;
+  let latestSeriesRead = 0;
   const isAnswered = $derived(answeredKey === searchKey);
   let chaptersAnsweredKey: string | undefined = $state();
   let chaptersAskedKey: string | undefined;
@@ -372,6 +380,8 @@
   let activeKey: string | undefined = $state();
   let drawnKey: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
+  let searchInput = $state<HTMLInputElement | null>(null);
+  let folderOpener: HTMLButtonElement | undefined;
   const shown: readonly LibrarySeries[] = $derived(
     results.list.kind === "loaded"
       ? results.list.items.map((one) => one.series)
@@ -422,20 +432,61 @@
     void goto(resolve("/(app)/series/[id]", { id: series.id }));
   }
 
-  function findSeriesFolder(series: LibrarySeries): void {
-    void folderFinder.findFrom(commands.seriesMissingFolder(series.id));
+  function findSeriesFolder(
+    series: LibrarySeries,
+    opener?: HTMLButtonElement,
+  ): void {
+    if (opener === undefined || isAnswered) {
+      findFolder(commands.seriesMissingFolder(series.id), opener);
+    }
   }
 
-  function findChapterFolder(hit: ChapterHit): void {
-    void folderFinder.findFrom(commands.bookMissingFolder(hit.book));
+  function findFolder(
+    lookup: MissingFolderLookup,
+    opener: HTMLButtonElement | undefined,
+  ): void {
+    void folderFinder.findFrom(lookup, () => {
+      folderOpener = opener;
+    });
+  }
+
+  async function refreshAfterFindingFolder(): Promise<void> {
+    if (!isAndroidTablet) {
+      await lookAgain(searchKey);
+      return;
+    }
+    await Promise.all([readSeries(), found.load()]);
+  }
+
+  function returnFocusFromFolderSheet(event: Event): void {
+    if (folderFinder.shareToChoose !== undefined) {
+      event.preventDefault();
+      return;
+    }
+    const opener = folderOpener;
+    folderOpener = undefined;
+    if (opener === undefined) {
+      return;
+    }
+    event.preventDefault();
+    void tick().then(() => {
+      if (opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      } else {
+        focusField();
+      }
+    });
+  }
+
+  function findChapterFolder(
+    hit: ChapterHit,
+    opener?: HTMLButtonElement,
+  ): void {
+    findFolder(commands.bookMissingFolder(hit.book), opener);
   }
 
   function focusField(): void {
-    document
-      .querySelector<HTMLElement>(
-        `[role="combobox"][aria-controls="${listId}"]`,
-      )
-      ?.focus();
+    searchInput?.focus();
   }
 
   function select(series: LibrarySeries): void {
@@ -463,9 +514,26 @@
     }
   }
 
-  function navigate(event: KeyboardEvent): boolean {
+  async function focusResult(
+    series: LibrarySeries,
+    index: number,
+  ): Promise<void> {
+    const from = document.activeElement;
+    const drawn = await revealResult?.(index);
+    const target = drawn?.firstElementChild;
     if (
-      !shownLook.isListbox ||
+      activeKey === series.id &&
+      (document.activeElement === from ||
+        document.activeElement === document.body) &&
+      target instanceof HTMLElement
+    ) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function navigate(event: KeyboardEvent, from?: LibrarySeries): boolean {
+    if (
+      (!shownLook.isListbox && !isAndroidTablet) ||
       event.shiftKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -478,13 +546,19 @@
       return false;
     }
     if (key === "Enter") {
+      if (!shownLook.isListbox) {
+        return false;
+      }
       if (activeSeries !== undefined) {
         open(activeSeries);
       }
       return activeSeries !== undefined;
     }
     const list = document.getElementById(listId);
-    const next = movedTo(key, activeIndex, {
+    const index = isAndroidTablet
+      ? shown.findIndex((series) => series.id === from?.id)
+      : activeIndex;
+    const next = movedTo(key, index === -1 ? undefined : index, {
       count: shown.length,
       columns: list === null ? 1 : columnsOf(list),
     });
@@ -496,22 +570,72 @@
       return false;
     }
     activeKey = series.id;
-    void reveal(series, next);
+    if (isAndroidTablet) {
+      void focusResult(series, next);
+    } else {
+      void reveal(series, next);
+    }
     return true;
+  }
+
+  function navigateFromResult(
+    event: KeyboardEvent,
+    series: LibrarySeries,
+  ): void {
+    if (navigate(event, series)) {
+      event.preventDefault();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      focusField();
+    }
   }
 
   async function lookAgain(key: string): Promise<void> {
     activeKey = undefined;
-    const look = ++latestLook;
     void found.load();
     if (listsChapterTitles) {
-      void lookForChapters(key);
+      void readChapters(key);
     }
-    await results.start();
-    if (look === latestLook) {
-      answeredKey = key;
-    }
+    await readSeries();
   }
+
+  async function readSeries(): Promise<void> {
+    const key = searchKey;
+    const read = ++latestSeriesRead;
+    listedSearch = query.search;
+    if (answeredKey === key) {
+      await results.load();
+    } else {
+      answeredKey = undefined;
+      await results.start();
+    }
+    if (read !== latestSeriesRead || key !== searchKey) {
+      return;
+    }
+    answeredKey = key;
+  }
+
+  function keepSeriesResultFocus(): void {
+    const focused = document.activeElement;
+    if (
+      !isAndroidTablet ||
+      !(focused instanceof HTMLElement) ||
+      document.getElementById(listId)?.contains(focused) !== true
+    ) {
+      return;
+    }
+    void tick().then(() => {
+      if (!focused.isConnected && document.activeElement === document.body) {
+        focusField();
+      }
+    });
+  }
+
+  $effect.pre(() => {
+    if (results.list.kind !== "loading") {
+      untrack(keepSeriesResultFocus);
+    }
+  });
 
   function showAllChapters(): void {
     if (chapters.list.kind === "loaded") {
@@ -523,17 +647,26 @@
   }
 
   async function readAllChaptersAgain(): Promise<void> {
-    await chapters.start();
-    await chapters.loadAll();
+    if (await readChapters(searchKey)) {
+      await chapters.loadAll();
+    }
   }
 
-  async function lookForChapters(key: string): Promise<void> {
+  async function readChapters(key: string): Promise<boolean> {
     chaptersAskedKey = key;
+    listedChapterSearch = query.search;
     const look = ++latestChapterLook;
-    await chapters.start();
-    if (look === latestChapterLook) {
-      chaptersAnsweredKey = key;
+    if (chaptersAnsweredKey === key) {
+      await chapters.load();
+    } else {
+      chaptersAnsweredKey = undefined;
+      await chapters.start();
     }
+    if (look !== latestChapterLook || key !== searchKey) {
+      return false;
+    }
+    chaptersAnsweredKey = key;
+    return true;
   }
 
   /** Reads the whole address rather than its query, so arriving at the same one again still starts over. */
@@ -560,7 +693,7 @@
     if (listsChapterTitles) {
       untrack(() => {
         if (isLookingFor && chaptersAskedKey !== searchKey) {
-          void lookForChapters(searchKey);
+          void readChapters(searchKey);
         }
       });
     }
@@ -586,10 +719,10 @@
   onMount(() =>
     listenForLibraryChanges(() => {
       if (isLookingFor) {
-        void results.load();
+        void readSeries();
         void found.load();
         if (listsChapterTitles) {
-          void chapters.load();
+          void readChapters(searchKey);
         }
       }
     }, reportFailure),
@@ -598,6 +731,7 @@
 
 {#snippet searchField()}
   <SearchField
+    bind:input={searchInput}
     text={query.text}
     conditions={query.conditions}
     {filterPlace}
@@ -626,6 +760,7 @@
     {count}
     {isComplete}
     {hasFailed}
+    isCurrent={chaptersAnsweredKey === searchKey}
     onShowAll={() => {
       showAllChapters();
     }}
@@ -797,7 +932,9 @@
         count={found.count}
         isComplete={results.list.isComplete}
         onNearEnd={() => {
-          void results.loadMore();
+          if (isAnswered) {
+            void results.loadMore();
+          }
         }}
         {coverUrl}
         usesStandIns={screenshotMode.isOn}
@@ -806,6 +943,7 @@
         onOpen={choose}
         onSelect={select}
         onFind={findSeriesFolder}
+        onResultKey={isAndroidTablet ? navigateFromResult : undefined}
         words={query.search.text}
         {adultTreatment}
         view={libraryView.reading.kind === "read"
@@ -822,4 +960,8 @@
   <KeyHints platform={data.appInfo.platform} class="mbs-auto" />
 </div>
 
-<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+<FindFolderSheet
+  finder={folderFinder}
+  platform={data.appInfo.platform}
+  onCloseAutoFocus={returnFocusFromFolderSheet}
+/>

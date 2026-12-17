@@ -470,7 +470,7 @@ test("finds the folder from the icon that ends a series that isn't connected, wi
   });
 });
 
-test("tags no series off an Android phone", async () => {
+test("tags no series on Windows", async () => {
   const screen = await renderAway("windows");
 
   expect(screen.getByText("Not connected").elements()).toHaveLength(0);
@@ -484,9 +484,11 @@ test("dims and tags a series that isn't connected on an Android tablet", async (
     900,
   );
 
-  const away = screen.getByRole("option", { name: /The Harbour Letters/ });
+  const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
   const cover = away.element().querySelector('[data-slot="list-cover"]');
-  await screen.getByTitle("Find the folder").first().click();
+  await screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .click();
 
   await expect.element(away.getByText("Not connected")).toBeVisible();
   expect({
@@ -659,7 +661,6 @@ test("reaches an Android phone's Find the folder by keyboard right after its row
 });
 
 test.each<[string, Platform, number]>([
-  ["an Android tablet", "android", 900],
   ["an iPhone", "ios", 390],
   ["Windows", "windows", 1280],
   ["a Mac", "macos", 1280],

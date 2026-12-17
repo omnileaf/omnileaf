@@ -42,6 +42,7 @@
     onOpen,
     onSelect,
     onFind,
+    onResultKey,
     words,
     view,
     adultTreatment,
@@ -57,7 +58,9 @@
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     onOpen: (series: LibrarySeries) => void;
     onSelect: (series: LibrarySeries) => void;
-    onFind: (series: LibrarySeries) => void;
+    onFind: (series: LibrarySeries, opener: HTMLButtonElement) => void;
+    onResultKey?:
+      ((event: KeyboardEvent, series: LibrarySeries) => void) | undefined;
     words: string;
     view: LibraryView | undefined;
     adultTreatment: AdultTreatment;
@@ -204,11 +207,18 @@
 
 {#snippet listed(found: FoundSeries, away: NotConnectedResultLook | undefined)}
   {@const one = found.series}
+  {@const onkeydown =
+    onResultKey === undefined
+      ? undefined
+      : (event: KeyboardEvent) => {
+          onResultKey(event, one);
+        }}
   {#if away === undefined}
     <a
       href={resolve("/(app)/series/[id]", { id: one.id })}
       aria-label={nameOf(found)}
       class={look.opens}
+      {onkeydown}
       onclick={(event) => {
         event.preventDefault();
         onOpen(one);
@@ -221,6 +231,7 @@
       type="button"
       aria-label={`${nameOf(found)}, ${m.library_not_connected()}`}
       class={[away.opens, "text-start active:bg-accent-soft", ROW_FOCUS_RING]}
+      {onkeydown}
       onclick={() => {
         onOpen(one);
       }}
@@ -231,8 +242,8 @@
       label={m.missing_find_folder_for({ title: lookOf(one).title })}
       tooltip={m.missing_find_folder()}
       class={away.findButton}
-      onclick={() => {
-        onFind(one);
+      onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+        onFind(one, event.currentTarget);
       }}
     >
       <Icon name="folder-search" />
@@ -245,23 +256,8 @@
   {@const away = one.isConnected ? undefined : look.notConnected}
   {#if !look.isListbox}
     {@render listed(found, away)}
-  {:else if away === undefined}
-    {@render coverAndWords(found, away)}
   {:else}
-    <div data-away class={away.opens}>
-      {@render coverAndWords(found, away)}
-    </div>
-    <span
-      aria-hidden="true"
-      title={m.missing_find_folder()}
-      class={away.find}
-      onclick={(event) => {
-        event.stopPropagation();
-        onFind(one);
-      }}
-    >
-      <Icon name="folder-search" />
-    </span>
+    {@render coverAndWords(found, away)}
   {/if}
 {/snippet}
 
@@ -273,6 +269,7 @@
   </h2>
   <VirtualGrid
     {onRevealReady}
+    id={listId}
     items={found}
     key={(one: FoundSeries) => one.series.id}
     label={m.search_results()}
