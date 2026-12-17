@@ -13,6 +13,17 @@ const BAR_UNDER_ACTIONS = 12;
 const SETTLE_MS = 300;
 const SLOW_READ_MS = 1500;
 const TAB_ROW_HEIGHT = 48;
+const BAR_ACTIONS: BarActions = {
+  search: [294, 12, 40, 40],
+  more: [342, 12, 40, 40],
+  targets: ["48px 48px", "48px 48px"],
+};
+const OFFERED_WITHOUT_SERIES = [
+  "Edit categories",
+  "Manage tags",
+  "Library settings",
+];
+const OFFERED_WITHOUT_LABELS = ["Edit categories", "Library settings"];
 
 function firstCover(page: Page): Locator {
   return page
@@ -108,6 +119,39 @@ function framesThatMoved(frames: readonly HeadFrame[]): HeadFrame[] {
       !same(frame.head, last?.head) ||
       (frame.countText !== "" && frame.countText !== last?.countText),
   );
+}
+
+interface BarActions {
+  readonly search: readonly number[];
+  readonly more: readonly number[];
+  readonly targets: readonly string[];
+}
+
+async function barActions(page: Page): Promise<BarActions> {
+  const header = page.locator("[data-title-bar]");
+  const search = header.getByRole("link", { name: "Search" });
+  const more = header.getByRole("button", { name: "More for the library" });
+  const placeOf = async (action: Locator): Promise<number[]> => {
+    const box = await boxOf(action);
+    return [box.x, box.y, box.width, box.height].map(Math.round);
+  };
+  const targetOf = (action: Locator): Promise<string> =>
+    action.evaluate((element) => {
+      const target = getComputedStyle(element, "::before");
+      return `${target.width} ${target.height}`;
+    });
+  return {
+    search: await placeOf(search),
+    more: await placeOf(more),
+    targets: [await targetOf(search), await targetOf(more)],
+  };
+}
+
+async function moreOffers(page: Page): Promise<string[]> {
+  await page.getByRole("button", { name: "More for the library" }).click();
+  const items = page.getByRole("menuitem");
+  await expect(items).not.toHaveCount(0);
+  return (await items.allTextContents()).map((text) => text.trim());
 }
 
 async function pressOf(link: Locator): Promise<string> {
@@ -365,6 +409,7 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         header.getByRole("button", { name: "More for the library" }),
       ).toBeVisible();
       await expect(header.getByRole("button")).toHaveCount(1);
+      expect(await barActions(page)).toEqual(BAR_ACTIONS);
     });
 
     test("leaves Select series out of More when there is nothing to select", async ({
@@ -378,6 +423,12 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       await expect(
         page.getByRole("menuitem", { name: "Select series" }),
       ).toHaveCount(0);
+    });
+
+    test("offers the library's settings in More", async ({ page }) => {
+      await page.goto("/");
+
+      expect(await moreOffers(page)).toEqual(OFFERED_WITHOUT_SERIES);
     });
   });
 
@@ -458,6 +509,45 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         ).toHaveCount(0);
       });
     }
+
+    test("keeps Search and More in the top bar where the empty library has them, and nothing else", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      const header = page.locator("[data-title-bar]");
+
+      await expect(header.getByRole("button")).toHaveCount(1);
+      expect(await barActions(page)).toEqual(BAR_ACTIONS);
+    });
+
+    test("opens search from the top bar", async ({ page }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      await page
+        .locator("[data-title-bar]")
+        .getByRole("link", { name: "Search" })
+        .click();
+
+      await expect(page).toHaveURL(/\/search/);
+    });
+
+    test("offers the library's settings in More, and nothing that needs series", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      expect(await moreOffers(page)).toEqual(OFFERED_WITHOUT_LABELS);
+    });
 
     test("sets the failure 24px in from the screen's edges", async ({
       page,

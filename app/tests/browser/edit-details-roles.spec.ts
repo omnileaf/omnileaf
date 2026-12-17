@@ -281,6 +281,50 @@ test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
     await expect(list.locator("[data-highlighted]")).toHaveText("Story");
   });
 
+  test("moves focus and the focused look from Name to Role when a finger opens the role list, and back to Role when it closes", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES}/edit`);
+    await page
+      .getByRole("group", { name: "People" })
+      .getByRole("button", { name: "Add a person" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add a person" });
+    await expect(dialog).toBeVisible();
+    await settled(page);
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    const role = dialog.getByRole("combobox", { name: "Role" });
+    const nameField = dialog.locator("[data-slot=outlined-field]", {
+      has: page.getByRole("textbox", { name: "Name" }),
+    });
+    const nameLabel = nameField.locator("label");
+    await name.fill("Person A");
+    await expect(name).toBeFocused();
+    const restingEdge = await role.evaluate(
+      (element) => getComputedStyle(element).boxShadow,
+    );
+    const restingLabel = await dialog
+      .locator("[data-slot=outlined-select] label")
+      .evaluate((element) => getComputedStyle(element).color);
+    const session = await page.context().newCDPSession(page);
+    const roleAt = centreOf(await boxOf(role));
+
+    await fingerAt(session, "touchStart", roleAt);
+    await fingerAt(session, "touchEnd", roleAt);
+    const list = page.getByRole("listbox", { name: "Role" });
+    await expect(list).toBeVisible();
+    await settled(page);
+
+    await expect(name).not.toBeFocused();
+    await expect(nameField).toHaveCSS("box-shadow", "none");
+    await expect(nameLabel).toHaveCSS("color", restingLabel);
+    await expect(role).not.toHaveCSS("box-shadow", restingEdge);
+
+    await page.keyboard.press("Escape");
+    await expect(list).toHaveCount(0);
+    await expect(role).toBeFocused();
+  });
+
   test("keeps every role untinted while a finger presses one, then picks it", async ({
     page,
   }) => {

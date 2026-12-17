@@ -1779,7 +1779,7 @@
             selection.begin();
           }}
         />
-      {:else if isEmpty && androidPhone.isOn}
+      {:else if (isEmpty || library.list.kind === "failed") && androidPhone.isOn}
         <LibrarySearchEntry platform={data.appInfo.platform} />
         <LibraryMore
           bind:trigger={moreTrigger}
