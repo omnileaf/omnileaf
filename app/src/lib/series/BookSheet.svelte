@@ -54,7 +54,7 @@
     icon: "",
   } as const;
   const OFF =
-    "aria-disabled:cursor-default aria-disabled:text-foreground/38 aria-disabled:hover:bg-transparent";
+    "aria-disabled:cursor-default aria-disabled:text-foreground/38 aria-disabled:hover:bg-transparent aria-disabled:[&>:is(svg,[data-icon])]:text-current";
   const ACTION =
     "gap-md rounded-control px-sm text-body font-medium min-block-touch-target ios:flex-row-reverse ios:justify-between ios:rounded-none ios:px-lg";
 
