@@ -794,6 +794,7 @@ export const TOKEN_THEME = {
     "ready-seal-leaf-lift",
     "ready-seal-leaf-reach",
     "related-cover",
+    "report-screenshot-check",
     "result-card",
     "result-cover",
     "result-cover-wide",

@@ -636,6 +636,50 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     await expect(thumbnail).toBeFocused();
   });
 
+  test("checks the picture in Android's dialog, the picture 411px tall in a dialog 599px tall", async ({
+    page,
+  }) => {
+    await openReport(page);
+    await startCapturing(page);
+    const check = await takeReportPicture(page);
+    const picture = check.getByRole("img", {
+      name: "Taken in Screenshot mode",
+    });
+    await settle(check);
+    const dialog = await boxOf(check);
+    const shown = await boxOf(picture);
+    const look = await check.evaluate((element) => {
+      const panel = getComputedStyle(element);
+      const title = getComputedStyle(element.querySelector("h2") ?? element);
+      const use = [...element.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Use screenshot",
+      );
+      return {
+        corners: panel.borderTopLeftRadius,
+        padding: panel.padding,
+        title: `${title.fontSize}/${title.lineHeight}`,
+        useFill: use === undefined ? "" : getComputedStyle(use).backgroundColor,
+      };
+    });
+
+    expect({
+      dialog: [Math.round(dialog.width), Math.round(dialog.height)],
+      picture: [Math.round(shown.width), Math.round(shown.height)],
+      pictureCentred: Math.round(
+        shown.x + shown.width / 2 - (dialog.x + dialog.width / 2),
+      ),
+      ...look,
+    }).toEqual({
+      dialog: [342, 599],
+      picture: [190, 411],
+      pictureCentred: 0,
+      corners: "28px",
+      padding: "24px",
+      title: "24px/32px",
+      useFill: "rgba(0, 0, 0, 0)",
+    });
+  });
+
   test("puts focus on the new picture without a focus edge after a finger taps Use screenshot", async ({
     page,
   }) => {
