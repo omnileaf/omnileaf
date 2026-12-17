@@ -7,7 +7,7 @@
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
 
-  import { bookSummary, justReadWords } from "./book-reading";
+  import { bookSummary, justReadWords, progressOf } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
   import JustReadBadge from "./JustReadBadge.svelte";
@@ -29,15 +29,18 @@
   const summary = $derived(
     isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
   );
+  const hasStrip = $derived(
+    progress === "below" && progressOf(book) !== undefined,
+  );
   const summaryLook = $derived(
     isJustRead ? "wrap-anywhere text-native-on-row-current" : "truncate",
   );
 </script>
 
-<ItemContent class="gap-2xs min-inline-none">
+<ItemContent class="gap-2xs min-inline-none android:gap-none android:py-xs">
   <span
     class={[
-      "flex items-center gap-icon-gap min-inline-none",
+      "flex items-center gap-icon-gap min-inline-none android:gap-sm",
       isJustRead && "flex-wrap",
     ]}
   >
@@ -72,8 +75,8 @@
   {:else}
     <ItemDescription class={summaryLook}>{summary}</ItemDescription>
   {/if}
-  {#if progress === "below"}
-    <span class="mbs-xs flex block-progress-thin">
+  {#if hasStrip}
+    <span class="mbs-sm flex block-progress-thin">
       <BookProgress
         {book}
         class="inline-native-book-progress max-inline-full"
