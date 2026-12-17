@@ -588,7 +588,7 @@
               <deed.icon
                 size={swipeLook.iconSize}
                 aria-hidden="true"
-                class="shrink-0"
+                class={["shrink-0", swipeLook.icon]}
               />
               {#if swipeLook.showsLabel && !isFittedIconOnly}
                 {deed.label}
