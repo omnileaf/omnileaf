@@ -10,6 +10,7 @@ import {
   ErrorReports,
   expectOnlyTheFailureNotice,
   expectTheFailureSaidIn,
+  expectTheNoticeToLapse,
   notices,
   refused,
 } from "./failed-actions.ts";
@@ -157,6 +158,36 @@ test.describe("saving details that the core refuses", () => {
   });
 });
 
+test.describe(
+  "saving details that the core refuses, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: seriesBackend({ editSeriesDetailsUndoable: refused }),
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await page.clock.install();
+    });
+
+    test("lets the warning that the details weren't saved go by itself", async ({
+      page,
+    }) => {
+      await askForEditor(page);
+      const shown = editor(page);
+      await shown.getByRole("textbox", { name: "Title" }).fill("The Gate");
+
+      await shown.getByRole("button", { name: "Save" }).click();
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t save the details. Try again.",
+      );
+    });
+  },
+);
+
 test.describe("opening details the core can't read", () => {
   test.use({ backend: seriesBackend({ seriesDetails: refused }) });
 
@@ -275,9 +306,10 @@ test.describe(
       test.skip(platform !== "android", "Android's Not connected card");
     });
 
-    test("says the folder couldn't be checked, in one notice and no error dialog", async ({
+    test("says the folder couldn't be checked, in one notice that goes by itself and no error dialog", async ({
       page,
     }) => {
+      await page.clock.install();
       await openSeries(page);
 
       await page.getByRole("button", { name: "Check again" }).click();
@@ -286,6 +318,10 @@ test.describe(
         page,
         "Couldn’t check the folder. Try again.",
         reports,
+      );
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t check the folder. Try again.",
       );
     });
   },
@@ -440,9 +476,10 @@ test.describe(
       test.skip(platform !== "android", "Android's Not connected card");
     });
 
-    test("says the folder couldn't be used, in one notice and no error dialog", async ({
+    test("says the folder couldn't be used, in one notice that goes by itself and no error dialog", async ({
       page,
     }) => {
+      await page.clock.install();
       await openSeries(page);
 
       await page.getByRole("button", { name: "Find the folder" }).click();
@@ -451,6 +488,10 @@ test.describe(
         page,
         "Couldn’t use that folder. Try again.",
         reports,
+      );
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t use that folder. Try again.",
       );
     });
   },

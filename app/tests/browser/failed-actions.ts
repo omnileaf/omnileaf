@@ -9,6 +9,8 @@ import {
   isUncovered,
 } from "./fixtures.ts";
 
+const UNDO_WINDOW_MS = 10_000;
+
 export const WRITE_REFUSED = new CommandFailure({
   code: "internal",
   message: "the catalog couldn't be written",
@@ -66,4 +68,26 @@ export async function expectOnlyTheFailureNotice(
   await expect(notices(page)).toHaveCount(shownBefore + 1);
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   expect(reports.offered).toEqual([]);
+}
+
+export async function expectTheNoticeToLapse(
+  page: Page,
+  failure: string,
+): Promise<void> {
+  const notice = notices(page).filter({ hasText: failure });
+  await expect(notice).toHaveCount(1);
+  await page.clock.runFor(UNDO_WINDOW_MS / 2);
+  await expect(notice).toHaveCount(1);
+  await page.clock.runFor(UNDO_WINDOW_MS);
+  await expect(notice).toHaveCount(0);
+}
+
+export async function expectTheNoticeToStay(
+  page: Page,
+  failure: string,
+): Promise<void> {
+  const notice = notices(page).filter({ hasText: failure });
+  await expect(notice.first()).toBeVisible();
+  await page.clock.runFor(UNDO_WINDOW_MS * 2);
+  await expect(notice.first()).toBeVisible();
 }

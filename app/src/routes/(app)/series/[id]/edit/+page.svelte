@@ -239,7 +239,7 @@
     }
     const saved = await saveDetails(series.id, editing, notices);
     if (saved.kind === "failed" && saved.said !== undefined) {
-      noticeFailure(notices, saved.said);
+      noticeFailure(notices, saved.said, MAY_LAPSE);
     }
     if (saved.kind !== "saved") {
       return;

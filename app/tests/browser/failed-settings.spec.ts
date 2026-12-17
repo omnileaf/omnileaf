@@ -11,6 +11,7 @@ import {
   ErrorReports,
   expectOnlyTheFailureNotice,
   expectTheFailureSaidIn,
+  expectTheNoticeToLapse,
   refused,
 } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
@@ -293,6 +294,82 @@ test.describe("library tabs the core refuses to change", () => {
     );
   });
 });
+
+test.describe(
+  "library tabs and tags the core refuses to change, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: settingsBackend({
+        removeLibraryCategory: refused,
+        setLibraryTabs: refused,
+        labelSeries: refused,
+        removeLibraryTag: refused,
+      }),
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await page.clock.install();
+    });
+
+    test("lets the warning that a category couldn't be deleted go by itself", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tabs");
+      await chooseFromMenu(page, "Manga", "Delete");
+
+      await page
+        .getByRole("alertdialog", { name: "Delete Manga?" })
+        .getByRole("button", { name: "Delete" })
+        .click();
+
+      await expectTheNoticeToLapse(page, "Couldn’t delete Manga. Try again.");
+    });
+
+    test("lets the warning that the tabs weren't changed go by itself", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tabs");
+      await expect(tabList(page).getByRole("listitem")).toHaveCount(5);
+
+      await chooseFromMenu(page, "Reading", "Move down");
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t change the tabs. Try again.",
+      );
+    });
+
+    test("lets the warning that a category couldn't be added go by itself", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tabs");
+      await page.getByRole("button", { name: "New category" }).click();
+      const dialog = page.getByRole("dialog", { name: "New category" });
+      await dialog.getByRole("textbox", { name: "Name" }).fill("Seinen");
+
+      await dialog.getByRole("button", { name: "Add" }).click();
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t change the categories and tags. Try again.",
+      );
+    });
+
+    test("lets the warning that a tag couldn't be deleted go by itself", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library/tags");
+
+      await rowOfTag(page, "Sea")
+        .getByRole("button", { name: "Delete Sea" })
+        .click();
+
+      await expectTheNoticeToLapse(page, "Couldn’t delete Sea. Try again.");
+    });
+  },
+);
 
 test.describe("tags the core refuses to change", () => {
   test.use({

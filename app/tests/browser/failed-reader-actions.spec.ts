@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheNoticeToLapse,
   refused,
 } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
@@ -45,31 +46,40 @@ async function openBook(page: Page): Promise<void> {
   ).toBeAttached();
 }
 
+const REFUSING_WRITES: FakeBackend = {
+  ...readerBackend(DEFAULT_BACKEND),
+  openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
+  markBooksUndoable: refused,
+  bookmarkPages: refused,
+  offerInterfaceErrorReport: reports.offer,
+};
+
+async function markReadFromMore(page: Page): Promise<void> {
+  await page.getByRole("button", { name: READER_MORE }).click();
+  const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
+  await settle(more);
+  await more
+    .getByRole("menuitem", { name: "Mark read" })
+    .or(more.getByRole("button", { name: "Mark read" }))
+    .click();
+}
+
+async function bookmarkThisPage(page: Page): Promise<void> {
+  await page
+    .locator("main > header")
+    .getByRole("button", { name: "Bookmark this page" })
+    .click();
+}
+
 test.describe("a book in a library that refuses writes", () => {
-  test.use({
-    backend: {
-      ...readerBackend(DEFAULT_BACKEND),
-      openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
-      markBooksUndoable: refused,
-      bookmarkPages: refused,
-      offerInterfaceErrorReport: reports.offer,
-    },
-  });
+  test.use({ backend: REFUSING_WRITES });
 
   test("says Mark read failed, in one notice and no error dialog", async ({
     page,
   }) => {
     await openBook(page);
-    await page.getByRole("button", { name: READER_MORE }).click();
-    const more = isWide(page)
-      ? page.getByRole("menu")
-      : page.getByRole("dialog");
-    await settle(more);
 
-    await more
-      .getByRole("menuitem", { name: "Mark read" })
-      .or(more.getByRole("button", { name: "Mark read" }))
-      .click();
+    await markReadFromMore(page);
 
     await expectOnlyTheFailureNotice(
       page,
@@ -83,10 +93,7 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await page
-      .locator("main > header")
-      .getByRole("button", { name: "Bookmark this page" })
-      .click();
+    await bookmarkThisPage(page);
 
     await expectOnlyTheFailureNotice(
       page,
@@ -95,6 +102,42 @@ test.describe("a book in a library that refuses writes", () => {
     );
   });
 });
+
+test.describe(
+  "a book in a library that refuses writes, on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: REFUSING_WRITES });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await page.clock.install();
+    });
+
+    test("lets the warning that Mark read failed go by itself", async ({
+      page,
+    }) => {
+      await openBook(page);
+
+      await markReadFromMore(page);
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t mark the book as read. Try again.",
+      );
+    });
+
+    test("lets the warning that the bookmark wasn't kept go by itself", async ({
+      page,
+    }) => {
+      await openBook(page);
+
+      await bookmarkThisPage(page);
+
+      await expectTheNoticeToLapse(page, "Couldn’t keep the bookmark");
+    });
+  },
+);
 
 const FILE_NAME = `${BOOK_TITLE}.cbr`;
 const SHOW_FILE_BUTTON = /^Show (the file|in folder)$/;

@@ -1,4 +1,4 @@
-import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -8,7 +8,7 @@ export function choiceNotKept(
   notices: Pick<Notices, "show">,
   error: unknown,
 ): void {
-  noticeFailureOf(notices, error, m.choice_not_kept());
+  noticeFailureOf(notices, error, m.choice_not_kept(), MAY_LAPSE);
 }
 
 export function choiceFailures(notices: Pick<Notices, "show">): ChoiceFailures {
