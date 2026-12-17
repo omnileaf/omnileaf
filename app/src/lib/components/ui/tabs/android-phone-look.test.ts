@@ -56,18 +56,21 @@ afterEach(() => {
 });
 
 for (const theme of THEMES) {
-  test(`runs an Android phone's tabs edge to edge, ruled underneath with no track in the ${theme} theme`, async () => {
+  test(`runs an Android phone's tabs edge to edge, ruled inside their 48px foot with no track in the ${theme} theme`, async () => {
     const { list } = await tabsOnAndroid(theme, PHONE_WIDTH);
 
     const style = getComputedStyle(list);
 
     expect(list.getBoundingClientRect().left).toBe(0);
     expect(widthOf(list)).toBe(PHONE_WIDTH);
+    expect(list.getBoundingClientRect().height).toBe(TAB_HEIGHT);
     expect(style.backgroundColor).toBe(TRANSPARENT);
-    expect(style.borderBottomWidth).toBe("1px");
-    expect(style.borderBottomColor).toBe(
-      resolvedColour("--native-color-tab-rule", "color"),
-    );
+    expect(style.borderBottomWidth).toBe("0px");
+    expect(
+      style.boxShadow.startsWith(
+        `${resolvedColour("--native-color-tab-rule", "color")} 0px -1px 0px 0px inset`,
+      ),
+    ).toBe(true);
     expect(style.borderTopLeftRadius).toBe("0px");
   });
 
