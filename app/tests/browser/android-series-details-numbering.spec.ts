@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import type { SeriesDetailSources } from "../../src/lib/ipc/bindings.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   expect,
@@ -17,6 +18,14 @@ import {
 import { SERIES_ID } from "./series-shelf.ts";
 
 const SERIES = `/series/${SERIES_ID}`;
+const NO_SOURCES: SeriesDetailSources = {
+  title: null,
+  year: null,
+  creators: null,
+  volumes: null,
+  chapters: null,
+  format: null,
+};
 const MISSING = [{ first: 5, last: 6 }];
 const FIRST_PAGE_SIZE = 100;
 const LARGE_CATALOG_SIZE = 2_000;
@@ -57,7 +66,23 @@ test.describe("numbering in Android Series Details", { tag: "@native" }, () => {
       ],
       MISSING,
     );
-    test.use({ backend: shelf.backend() });
+    const backend = shelf.backend();
+    let sent: SeriesDetailSources | undefined;
+    test.use({
+      backend: {
+        ...backend,
+        seriesOverview: async (id) => {
+          const overview = await backend.seriesOverview(id);
+          return sent === undefined
+            ? overview
+            : { ...overview, detailSources: sent };
+        },
+      },
+    });
+
+    test.beforeEach(() => {
+      sent = undefined;
+    });
 
     test("shows confirmed and missing volumes and loose chapters with no invented source", async ({
       page,
@@ -82,6 +107,44 @@ test.describe("numbering in Android Series Details", { tag: "@native" }, () => {
         );
       expect(await fits("Volumes")).toBe(true);
       expect(await fits("Chapters")).toBe(true);
+    });
+
+    test("draws no number source when the engine sends none for them", async ({
+      page,
+    }) => {
+      sent = { ...NO_SOURCES, title: "folderName" };
+      await showDetails(page);
+
+      await expect(value(page, "Title")).toContainText("From the folder name");
+      await expect(value(page, "Volumes")).toHaveText(
+        "1–4 and 7–12 · 5–6 not in the folder",
+      );
+      await expect(value(page, "Chapters")).toHaveText(
+        "97–102, after Volume 12",
+      );
+      await expect(
+        panel(page).getByText("From the file names", { exact: true }),
+      ).toHaveCount(0);
+    });
+
+    test("says where the volume and chapter numbers came from when the engine sends it", async ({
+      page,
+    }) => {
+      sent = { ...NO_SOURCES, volumes: "fileName", chapters: "files" };
+      await showDetails(page);
+
+      const volumes = value(page, "Volumes");
+      await expect(volumes).toContainText(
+        "1–4 and 7–12 · 5–6 not in the folder",
+      );
+      await expect(
+        volumes.getByText("From the file names", { exact: true }),
+      ).toBeVisible();
+      const chapters = value(page, "Chapters");
+      await expect(chapters).toContainText("97–102, after Volume 12");
+      await expect(
+        chapters.getByText("From the files (ComicInfo.xml)", { exact: true }),
+      ).toBeVisible();
     });
   });
 

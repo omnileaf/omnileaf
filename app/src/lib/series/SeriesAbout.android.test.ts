@@ -443,6 +443,105 @@ test("keeps an iPhone's details without the order line or source icons", async (
   expect(source.querySelector("[data-icon]")).toBeNull();
 });
 
+const NUMBERED: SeriesOverview = {
+  ...OVERVIEW,
+  year: 2019,
+  numbering: {
+    volumes: { ranges: [{ first: 1, last: 3 }], moreRanges: 0 },
+    looseChapters: { ranges: [{ first: 97, last: 99 }], moreRanges: 0 },
+  },
+  lastVolume: 3,
+};
+const NUMBERS_SOURCED: SeriesDetailSources = {
+  title: null,
+  year: "folderName",
+  creators: null,
+  volumes: "fileName",
+  chapters: "fileName",
+  format: "files",
+};
+const NOTHING_SOURCED: SeriesDetailSources = {
+  title: null,
+  year: null,
+  creators: null,
+};
+
+function sourceUnder(term: string) {
+  const row = [...document.querySelectorAll("dt")].find(
+    (shown) => shown.textContent.trim() === term,
+  );
+  const line = row?.nextElementSibling?.querySelector("span");
+  if (row === undefined) {
+    throw new Error(`the details drew no ${term} row`);
+  }
+  return line === null || line === undefined
+    ? null
+    : {
+        words: line.textContent.trim(),
+        icon: line.querySelector("[data-icon]")?.getAttribute("data-icon"),
+        looksAsUnderYear:
+          line.className === sourceUnderYear()?.className &&
+          line.className !== "",
+      };
+}
+
+function sourceUnderYear() {
+  return [...document.querySelectorAll("dt")]
+    .find((shown) => shown.textContent.trim() === "Year")
+    ?.nextElementSibling?.querySelector("span");
+}
+
+async function numberedDetailsOn(
+  platform: Platform,
+  sources?: SeriesDetailSources,
+) {
+  await heroOn(platform, sources, NUMBERED);
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect
+    .element(page.getByRole("term").filter({ hasText: "Format" }))
+    .toBeVisible();
+}
+
+test("says where an Android phone's Volumes, Chapters and Format came from as under Year", async () => {
+  await numberedDetailsOn("android", NUMBERS_SOURCED);
+
+  expect(
+    ["Volumes", "Chapters", "Format"].map((term) => sourceUnder(term)),
+  ).toEqual([
+    { words: "From the file names", icon: "file-text", looksAsUnderYear: true },
+    { words: "From the file names", icon: "file-text", looksAsUnderYear: true },
+    {
+      words: "From the files (ComicInfo.xml)",
+      icon: "file-text",
+      looksAsUnderYear: true,
+    },
+  ]);
+});
+
+test.each([
+  ["no source for them", NOTHING_SOURCED],
+  ["no sources at all", undefined],
+])(
+  "draws no line under an Android phone's Volumes, Chapters or Format given %s",
+  async (_, sources) => {
+    await numberedDetailsOn("android", sources);
+
+    expect(
+      ["Volumes", "Chapters", "Format"].map((term) => sourceUnder(term)),
+    ).toEqual([null, null, null]);
+  },
+);
+
+test("says where an iPhone's Format came from as under Year, without an icon", async () => {
+  await numberedDetailsOn("ios", NUMBERS_SOURCED);
+
+  expect(sourceUnder("Format")).toEqual({
+    words: "From the files (ComicInfo.xml)",
+    icon: undefined,
+    looksAsUnderYear: true,
+  });
+});
+
 const TABLET = { width: 900, height: 800 } as const;
 
 const EVERY_KIND: SeriesOverview = {
