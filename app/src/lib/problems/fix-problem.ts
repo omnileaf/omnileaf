@@ -8,6 +8,7 @@ import { shownFolderName } from "#lib/library/shown-folder-name.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
 import { showsLibraryFolders } from "#lib/page/show-file.ts";
 import {
+  MAY_LAPSE,
   noticeFailure,
   noticeIfFailed,
   type Outcome,
@@ -31,9 +32,9 @@ export async function fixProblem(
   const fixed = await fixFolder(problem.missing, finder);
   const title = notFixedWords(problem.missing, screenshotMode.isOn);
   if (fixed.status === "failed") {
-    noticeFailure(notices, title);
+    noticeFailure(notices, title, MAY_LAPSE);
   } else {
-    noticeIfFailed(notices, fixed, title);
+    noticeIfFailed(notices, fixed, title, MAY_LAPSE);
   }
 }
 

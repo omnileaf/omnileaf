@@ -147,7 +147,7 @@
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
-  import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
+  import { noticeFolderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
   import { folderShown, showLibraryFolder } from "#lib/page/show-file.ts";
   import {
@@ -384,6 +384,7 @@
             m.missing_show_failed({
               name: shownFolderName(folder, screenshotMode.isOn),
             }),
+            MAY_LAPSE,
           );
         })
         .then(loadMissingFolders);
@@ -398,6 +399,7 @@
             m.missing_hide_failed({
               name: shownFolderName(folder, screenshotMode.isOn),
             }),
+            MAY_LAPSE,
           );
         })
         .then(loadMissingFolders);
@@ -450,7 +452,7 @@
     leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
     {
       onError: (error) => {
-        noticeFailureOf(notices, error, folderFindFailure(error));
+        noticeFolderFindFailure(notices, error);
       },
       onShareStillUnreachable: (missing) => {
         folderNotices.stillFailing(missing);
@@ -512,6 +514,7 @@
           m.library_rescan_failed({
             name: shownFolderName(folder, screenshotMode.isOn),
           }),
+          MAY_LAPSE,
         );
       })
       .then(loadMissingFolders);
@@ -582,6 +585,7 @@
       m.library_remove_folder_failed({
         name: shownFolderName(folder, screenshotMode.isOn),
       }),
+      MAY_LAPSE,
     );
     await loadMissingFolders();
   }
@@ -1287,7 +1291,12 @@
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
-      noticeFailureOf(notices, removed.error, m.library_remove_failed());
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.library_remove_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     selection.end();
@@ -1309,7 +1318,12 @@
   async function markRead(series: SeriesId[]): Promise<void> {
     const marked = await commands.markSeriesRead(series);
     if (marked.status !== "ok") {
-      noticeFailureOf(notices, marked.error, m.library_mark_read_failed());
+      noticeFailureOf(
+        notices,
+        marked.error,
+        m.library_mark_read_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     selection.end();

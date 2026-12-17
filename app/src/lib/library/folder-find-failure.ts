@@ -1,4 +1,6 @@
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
+import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export function folderFindFailure(error: unknown): string {
@@ -11,4 +13,18 @@ export function folderFindFailure(error: unknown): string {
     default:
       return m.missing_find_failed();
   }
+}
+
+export function noticeFolderFindFailure(
+  notices: Pick<Notices, "show">,
+  error: unknown,
+): void {
+  const hasNoChooser =
+    isCoreFailure(error) && error.code === "folderChooserMissing";
+  noticeFailureOf(
+    notices,
+    error,
+    folderFindFailure(error),
+    hasNoChooser ? {} : MAY_LAPSE,
+  );
 }
