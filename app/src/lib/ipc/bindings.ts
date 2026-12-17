@@ -1216,6 +1216,7 @@ export type SeriesDetailSources = {
 	volumes?: SeriesDetailSource | null,
 	/**  Where most of the loose chapter numbers the Chapters total counts came from. */
 	chapters?: SeriesDetailSource | null,
+	/**  Always the files when a format shows, since Edit details has no format to edit. */
 	format?: SeriesDetailSource | null,
 };
 

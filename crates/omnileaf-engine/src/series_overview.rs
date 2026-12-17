@@ -63,6 +63,7 @@ pub struct SeriesDetailSources {
     /// Where most of the loose chapter numbers the Chapters total counts came from.
     #[specta(optional)]
     pub chapters: Option<SeriesDetailSource>,
+    /// Always the files when a format shows, since Edit details has no format to edit.
     #[specta(optional)]
     pub format: Option<SeriesDetailSource>,
 }
@@ -233,7 +234,11 @@ impl SeriesOverview {
         detail_sources: SeriesDetailSources,
     ) -> Self {
         Self {
-            detail_sources,
+            detail_sources: SeriesDetailSources {
+                volumes: self.detail_sources.volumes,
+                chapters: self.detail_sources.chapters,
+                ..detail_sources
+            },
             format: details.format,
             creators: details
                 .people
@@ -787,30 +792,40 @@ mod tests {
         );
     }
 
-    #[test]
-    fn keeps_the_title_year_and_people_sources_beside_the_number_sources() {
-        let described = SeriesDetailSources {
-            title: Some(SeriesDetailSource::Edited),
-            year: Some(SeriesDetailSource::FolderName),
-            creators: Some(SeriesDetailSource::Files),
-            format: Some(SeriesDetailSource::Files),
-            ..SeriesDetailSources::default()
-        };
+    const EVERY_SOURCE: SeriesDetailSources = SeriesDetailSources {
+        title: Some(SeriesDetailSource::Edited),
+        year: Some(SeriesDetailSource::FolderName),
+        creators: Some(SeriesDetailSource::Files),
+        volumes: None,
+        chapters: None,
+        format: Some(SeriesDetailSource::Files),
+    };
 
-        let overview = sample_overview()
-            .described_by(SeriesFileDetails::default(), described)
-            .numbered_by(&[volume_from(1, catalog::ValueSource::FileName)]);
+    #[test]
+    fn keeps_all_six_sources_whichever_comes_first_the_details_or_the_numbers() {
+        let placed = [
+            volume_from(1, catalog::ValueSource::FileName),
+            loose_chapter_from(10, catalog::ValueSource::Files),
+        ];
+        let described_first = sample_overview()
+            .described_by(SeriesFileDetails::default(), EVERY_SOURCE)
+            .numbered_by(&placed);
+        let numbered_first = sample_overview()
+            .numbered_by(&placed)
+            .described_by(SeriesFileDetails::default(), EVERY_SOURCE);
+        let all_six = serde_json::json!({
+            "title": "edited",
+            "year": "folderName",
+            "creators": "files",
+            "volumes": "fileName",
+            "chapters": "files",
+            "format": "files"
+        });
 
         assert_eq!(
-            serde_json::to_value(overview).unwrap()["detailSources"],
-            serde_json::json!({
-                "title": "edited",
-                "year": "folderName",
-                "creators": "files",
-                "volumes": "fileName",
-                "chapters": null,
-                "format": "files"
-            })
+            [described_first, numbered_first]
+                .map(|overview| serde_json::to_value(overview).unwrap()["detailSources"].clone()),
+            [all_six.clone(), all_six]
         );
     }
 
