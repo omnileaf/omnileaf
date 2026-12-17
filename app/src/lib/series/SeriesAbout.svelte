@@ -374,7 +374,7 @@
                 bind:ref={details}
               />
               {#if isAndroidPhone && editing.kind === "offered"}
-                <div class="ps-native-row-start pe-native-row-end pbs-sm">
+                <div class="px-native-row-start pbs-sm">
                   <Button
                     variant="secondary"
                     class="inline-full"
