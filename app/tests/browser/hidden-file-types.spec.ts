@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FileType } from "../../src/lib/ipc/bindings.ts";
+import { expectTheNoticeToLapse } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, sidewaysOverflow, test } from "./fixtures.ts";
 import {
@@ -15,6 +16,7 @@ const rescansSaw: FileType[][] = [];
 const heldRescans: (() => void)[] = [];
 let holdsRescans = false;
 let failsListing = false;
+let failsShowing = false;
 
 function listed(): FileType[] {
   return [...hidden].toSorted();
@@ -47,6 +49,12 @@ test.use({
       return null;
     },
     showFileType: (fileType) => {
+      if (failsShowing) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the hidden file types could not be written",
+        });
+      }
       hidden.delete(fileType);
       return null;
     },
@@ -75,6 +83,7 @@ test.beforeEach(() => {
   heldRescans.length = 0;
   holdsRescans = false;
   failsListing = false;
+  failsShowing = false;
 });
 
 function hiddenTypesRow(page: Page): Locator {
@@ -135,6 +144,26 @@ test(
     await expect(typeRows(page)).toHaveCount(0);
     expect([...hidden]).toEqual([]);
     await expect.poll(() => rescansSaw.length).toBe(LAUNCH_RESCANS + 1);
+  },
+);
+
+test(
+  "lets the warning that a type couldn't be shown again go by itself on an Android phone",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(platform !== "android", "Android shows one notice at a time");
+    await page.clock.install();
+    hidden.add("rar");
+    failsShowing = true;
+    await openHiddenTypes(page);
+
+    await page.getByRole("button", { name: "Show RAR files again" }).click();
+
+    await expectTheNoticeToLapse(
+      page,
+      "Couldn’t show RAR files again. Try again.",
+    );
+    await expect(typeRows(page)).toHaveText(["RAR Files ending in .rar"]);
   },
 );
 

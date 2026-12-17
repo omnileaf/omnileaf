@@ -41,6 +41,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import {
     failureTitleOf,
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -173,7 +174,7 @@
         if (said !== undefined && renaming?.id.id === tab.id.id) {
           renameFailure = { name: to, message: said };
         } else if (said !== undefined) {
-          noticeFailure(notices, said);
+          noticeFailure(notices, said, MAY_LAPSE);
         }
         return;
       }
@@ -224,6 +225,7 @@
         m.library_tabs_delete_failed({
           tab: tabNameShown(tab, screenshotMode.isOn),
         }),
+        MAY_LAPSE,
       );
       return;
     }
@@ -279,7 +281,12 @@
     const saved = await commands.setLibraryTabs([...keptTabs]);
     if (saved.status === "error") {
       keptTabs = before;
-      noticeFailureOf(notices, saved.error, m.library_tabs_arrange_failed());
+      noticeFailureOf(
+        notices,
+        saved.error,
+        m.library_tabs_arrange_failed(),
+        MAY_LAPSE,
+      );
     }
   }
 
@@ -329,7 +336,12 @@
       tagsRemoved: [],
     });
     if (added.status === "error") {
-      noticeFailureOf(notices, added.error, m.library_labels_failed());
+      noticeFailureOf(
+        notices,
+        added.error,
+        m.library_labels_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     await loadCategories();

@@ -25,6 +25,7 @@
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import {
     failureTitleOf,
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -119,7 +120,7 @@
         if (said !== undefined && renaming === tag) {
           renameFailure = { name: to, message: said };
         } else if (said !== undefined) {
-          noticeFailure(notices, said);
+          noticeFailure(notices, said, MAY_LAPSE);
         }
         return;
       }
@@ -152,6 +153,7 @@
         await standInNumbers.composed(() =>
           m.manage_tags_delete_failed({ tag: shownTag() }),
         ),
+        MAY_LAPSE,
       );
       return;
     }

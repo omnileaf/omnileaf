@@ -9,7 +9,7 @@
   } from "#lib/app-lock/app-lock-setting.svelte.ts";
   import type { LockAfter } from "#lib/ipc/bindings.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -33,7 +33,7 @@
   const setting = $derived(
     new AppLockSetting(data.appLock, APP_LOCK_CHANGES, {
       onFailure: (error) => {
-        noticeFailureOf(notices, error, m.app_lock_change_failed());
+        noticeFailureOf(notices, error, m.app_lock_change_failed(), MAY_LAPSE);
       },
       onNoScreenLock: () => {
         notices.show({
@@ -41,6 +41,7 @@
           icon: CircleAlert,
           title: m.app_lock_no_screen_lock(),
           body: m.app_lock_no_screen_lock_body(),
+          mayLapse: true,
         });
       },
     }),
