@@ -3068,6 +3068,7 @@ export function sampleBackend(
         isRead: isRead(book),
       }));
       const numberings = readNumberings.map(({ numbering }) => numbering);
+      const numbering = numberingSummary(numberings);
       return {
         id,
         localNumber: series.number,
@@ -3082,11 +3083,15 @@ export function sampleBackend(
                 ? null
                 : "files"
               : "edited",
+          volumes: numbering.volumes.ranges.length === 0 ? null : "fileName",
+          chapters:
+            numbering.looseChapters.ranges.length === 0 ? null : "fileName",
+          format: "files",
         },
         sections: sectionsOf(readNumberings),
         volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
-        numbering: numberingSummary(numberings),
+        numbering,
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
         readCount: booksOf(series).filter(isRead).length,

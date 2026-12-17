@@ -621,6 +621,25 @@ test("keeps demo provenance with the values it displays after a source-only edit
   });
 });
 
+test("says the sample's volume and chapter numbers came from the file names and its format from the files", async () => {
+  const { backend } = backendFor();
+  const sourcesOf = async (number: number) =>
+    (await backend.seriesOverview(sampleSeriesId(number))).detailSources;
+
+  expect([await sourcesOf(4), await sourcesOf(11)]).toEqual([
+    expect.objectContaining({
+      volumes: "fileName",
+      chapters: null,
+      format: "files",
+    }),
+    expect.objectContaining({
+      volumes: null,
+      chapters: "fileName",
+      format: "files",
+    }),
+  ]);
+});
+
 test("includes the held ranges in the same overview that names missing volumes", async () => {
   const { backend } = backendFor();
 
