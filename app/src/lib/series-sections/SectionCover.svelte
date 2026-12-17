@@ -110,7 +110,9 @@
       {/if}
       {#if showsFinish}
         <JustReadBadge />
-        <span class="text-native-tile-meta/native-tile-meta wrap-anywhere">
+        <span
+          class="text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta wrap-anywhere"
+        >
           {justReadWords(book.pageCount)}
         </span>
       {:else if isAway}
