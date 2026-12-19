@@ -276,7 +276,9 @@ test(
     hidden.add(longType);
     await openHiddenTypes(page);
 
-    const title = page.getByText(longType.toUpperCase(), { exact: true });
+    const title = page
+      .getByRole("main")
+      .getByText(longType.toUpperCase(), { exact: true });
 
     expect(
       await title.evaluate((shown) => shown.scrollWidth - shown.clientWidth),
