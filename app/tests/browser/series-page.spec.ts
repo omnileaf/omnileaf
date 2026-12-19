@@ -40,6 +40,7 @@ const LIBRARY_CHANGED = "library-changed";
 const LATER_PAGE = 11;
 const READING_SAVED = "reading-saved";
 const JUST_UNDER = 6;
+const TITLE_FRACTION_TOLERANCE = 0.02;
 const SHORT_PHONE_HEIGHT = 600;
 const SWIPED_PAST_HALFWAY = 0.7;
 const SWIPED_PART_WAY = 0.3;
@@ -1669,11 +1670,23 @@ for (const { platform, statusBar, target, tapped } of [
       if (platform === "android") {
         await expect
           .poll(() =>
-            barTitle(page).evaluate((title) =>
-              Number(getComputedStyle(title).opacity),
-            ),
+            barTitle(page).evaluate((shown) => {
+              const pageTitle = shown.closest("main")?.querySelector("h1");
+              const header = shown.closest("header");
+              if (pageTitle === null || pageTitle === undefined || !header) {
+                return Number.NaN;
+              }
+              const { top, height } = pageTitle.getBoundingClientRect();
+              const goneUnder = Math.min(
+                Math.max((header.clientHeight - top) / height, 0),
+                1,
+              );
+              return Math.abs(
+                Number(getComputedStyle(shown).opacity) - goneUnder,
+              );
+            }),
           )
-          .toBeLessThan(1);
+          .toBeLessThan(TITLE_FRACTION_TOLERANCE);
       } else {
         await expect(barTitle(page)).toHaveCSS("opacity", "0");
       }
