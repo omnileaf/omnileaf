@@ -607,6 +607,7 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
   }) => {
     await openReport(page);
     await takeAndUse(page);
+    await settle(page.getByRole("main"));
 
     const row = page
       .getByRole("listitem")
@@ -1365,6 +1366,7 @@ test.describe(
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("button").last().click();
         await expect(dialog).toHaveCount(0);
+        await settle(page.getByRole("main"));
 
         expect(await sidewaysOverflow(page, "main")).toEqual([]);
       });
