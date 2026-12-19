@@ -568,7 +568,7 @@ impl Evidence {
             let Some(content) = learn_digest(file, own_tried, digest, identities) else {
                 return provisional;
             };
-            if is_v1_file {
+            if is_v1_file && group.known_content().is_none() {
                 group.verified = Some(content);
                 identities.verified.insert(v1, content);
                 return v1;

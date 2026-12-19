@@ -299,11 +299,15 @@ mod tests {
             RootKind, RootLocator, add_root, identify_books, record_identified_books,
             remove_book_files, remove_books_without_files,
         },
+        store::{Store, reading_state},
     };
     use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry, PagesDigest};
+    use std::sync::Arc;
+
     use omnileaf_testkit::ScratchFolder;
 
     use super::*;
+    use crate::SystemClock;
 
     const HOLDER: &str = "Sample Series 01/Volume 01.cbz";
     const SPLIT: &str = "Sample Series 02/Volume 01.cbz";
@@ -384,6 +388,94 @@ mod tests {
             (recording.replaced, recording.displaced),
             (Vec::new(), vec![holder])
         );
+    }
+
+    #[tokio::test]
+    async fn moves_an_overwritten_holder_file_to_its_split_and_leaves_the_holder_s_state() {
+        let folder = ScratchFolder::new("overwritten-holder-file");
+        let store = Store::new(
+            Database::open(&Config {
+                path: folder.path().join("library.sqlite"),
+                backup_dir: folder.path().join("backups"),
+                mmap_size_bytes: 0,
+            })
+            .unwrap(),
+            SystemClock,
+        );
+        let root = store
+            .database()
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                        added_at_ms: 0,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        let first = vec![book(root, HOLDER), book(root, SPLIT)];
+        store
+            .database()
+            .write(move |transaction| {
+                let identities = identify_books(transaction, &to_identify(&first), digest)?;
+                record_identified_books(transaction, &first, &identities)
+            })
+            .await
+            .unwrap();
+        let mut overwritten = book(root, HOLDER);
+        overwritten.file.modified_at_ms = 1;
+        let holder = BookId::local(&overwritten.fingerprint);
+        let split = BookId::split(&overwritten.fingerprint, &pages(2)).unwrap();
+        store
+            .write(move |writer| writer.set_position(holder, 3))
+            .await
+            .unwrap();
+        let files = to_identify(std::slice::from_ref(&overwritten));
+        let identities = store
+            .database()
+            .read(move |connection| identify_books(connection, &files, |_, _| Ok(pages(2))))
+            .await
+            .unwrap();
+        let mut plan = Plan {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: Vec::new(),
+            gone_books: BTreeMap::new(),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        };
+        let recording = plan.sort(
+            vec![ReadBook {
+                book: Ok(overwritten),
+                known: Known::Changed(KnownFile {
+                    book: holder,
+                    location: PathBuf::from(HOLDER),
+                }),
+            }],
+            &BTreeSet::new(),
+            identities,
+        );
+
+        store
+            .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
+            .await
+            .unwrap();
+
+        let (holder_state, split_state) = store
+            .database()
+            .read(move |connection| {
+                Ok((
+                    reading_state(connection, holder)?.and_then(|state| state.position_page),
+                    reading_state(connection, split)?,
+                ))
+            })
+            .await
+            .unwrap();
+        assert_eq!((holder_state, split_state), (Some(3), None));
     }
 
     async fn moved_split_book(holder_gone: bool) -> (usize, usize, u32) {

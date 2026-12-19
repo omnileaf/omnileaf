@@ -765,3 +765,43 @@ async fn rename_the_split_folder(library: &Library, disk: &Disk) -> ((bool, bool
     library.remove_file(NEWCOMER).await;
     renamed.unwrap()
 }
+
+#[tokio::test]
+async fn invariant_one_content_never_holds_two_book_ids() {
+    let library = Library::open("identity-invariant-one-content").await;
+    let disk = holding_two_contents();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    let overwritten = Disk::holding(&[(HOLDER, Ok(pages(OTHER_PAGES)))]);
+
+    let changed = library.book(FIRST_SERIES, HOLDER, CHANGED_AT_MS);
+    let moved = library.scan(&[changed], &overwritten).await;
+
+    assert_eq!(moved, [split(OTHER_PAGES)]);
+    assert!(library.contents_with_two_books().await.is_empty());
+}
+
+#[tokio::test]
+async fn invariant_no_existing_book_id_is_rewritten() {
+    let library = Library::open("identity-invariant-no-rewrite").await;
+    let disk = holding_two_contents();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    let before = library.book_digests().await;
+    let overwritten = Disk::holding(&[(HOLDER, Ok(pages(THIRD_PAGES)))]);
+
+    let changed = library.book(FIRST_SERIES, HOLDER, CHANGED_AT_MS);
+    let moved = library.scan(&[changed], &overwritten).await;
+    let holder_content = Disk::holding(&[(THIRD, Ok(pages(HOLDER_PAGES)))]);
+    let returned = library.scan(&[library.third()], &holder_content).await;
+
+    let after = library.book_digests().await;
+    assert_eq!((moved, returned), (vec![split(THIRD_PAGES)], vec![v1()]));
+    for (book, digest) in &before {
+        if let Some(now) = after.get(book) {
+            assert_eq!(now, digest, "{book}");
+        }
+    }
+}

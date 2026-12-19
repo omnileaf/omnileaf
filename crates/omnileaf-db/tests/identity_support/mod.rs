@@ -352,6 +352,40 @@ impl Library {
             .unwrap();
     }
 
+    pub(crate) async fn contents_with_two_books(&self) -> Vec<Vec<Value>> {
+        self.store
+            .database()
+            .read(|connection| {
+                Ok(rows(
+                    connection,
+                    "SELECT content_fp, pages_digest FROM book
+                     WHERE pages_digest IS NOT NULL AND ?1 IS NOT NULL
+                     GROUP BY content_fp, pages_digest HAVING count(*) > 1",
+                    v1(),
+                ))
+            })
+            .await
+            .unwrap()
+    }
+
+    pub(crate) async fn book_digests(&self) -> BTreeMap<BookId, Vec<u8>> {
+        self.store
+            .database()
+            .read(|connection| {
+                Ok(connection
+                    .prepare("SELECT id, pages_digest FROM book WHERE pages_digest IS NOT NULL")?
+                    .query_map([], |row| {
+                        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(id, digest)| (BookId::try_from(id.as_slice()).unwrap(), digest))
+            .collect()
+    }
+
     pub(crate) async fn unsettled(&self) -> Vec<UnsettledFile> {
         self.store.database().read(unsettled_files).await.unwrap()
     }
