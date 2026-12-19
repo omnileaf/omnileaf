@@ -681,6 +681,7 @@ async function countingWords(page: Page): Promise<string> {
 
 const leftOut = { screenshotMode: false, hidden: false };
 const FOUND_SO_FAR = 812;
+const HELD_FOLDER = "Sample Extras";
 let heldAdd: PromiseWithResolvers<undefined> | undefined;
 
 const scanningBackend: FakeBackend = {
@@ -716,11 +717,16 @@ test.describe(
         addLibraryFolder: adding(async (report) => {
           const held = heldAdd;
           if (held !== undefined) {
+            await report({
+              stage: "adding",
+              name: HELD_FOLDER,
+              location: `/media/${HELD_FOLDER}`,
+            });
             await report({ stage: "finding", found: FOUND_SO_FAR });
             await held.promise;
           }
           return {
-            name: "Sample Comics",
+            name: held === undefined ? "Sample Comics" : HELD_FOLDER,
             series: 1,
             books: ADDED_BOOKS,
             unreadableBooks: 0,
@@ -762,7 +768,7 @@ test.describe(
       await expect(scanNumbers(page)).toHaveCount(0);
       heldAdd.resolve(undefined);
       await expect(
-        page.getByText("Added books from Sample Comics", { exact: true }),
+        page.getByText(`Added books from ${HELD_FOLDER}`, { exact: true }),
       ).toBeVisible();
       await expect(scanNumbers(page)).toHaveCount(0);
     });
