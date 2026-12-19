@@ -24,7 +24,49 @@
     type SheetStops,
     sheetLook,
   } from "./sheet.ts";
+  import { A_THIRD } from "./drag.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
+
+  interface SheetMotion {
+    readonly offScreen: string;
+    readonly settles: string;
+    readonly returns: string;
+    readonly stops: string;
+    readonly noStops: string;
+    readonly scrim: string;
+    readonly scrimFollowsSheet: boolean;
+    readonly reduced: string;
+  }
+
+  const TODAYS_SETTLE =
+    "motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out";
+
+  const TODAYS_MOTION: SheetMotion = {
+    offScreen:
+      "motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+    settles: TODAYS_SETTLE,
+    returns: TODAYS_SETTLE,
+    stops: "motion-sheets:transition-sheet-stop",
+    noStops: "motion-sheets:transition-transform",
+    scrim: "fade-motion",
+    scrimFollowsSheet: false,
+    reduced: "",
+  };
+
+  const ANDROID_PHONE_MOTION: SheetMotion = {
+    offScreen:
+      "motion-surface:data-starting-style:translate-y-full motion-surface:starting:translate-y-full motion-surface:closed:translate-y-full",
+    settles:
+      "motion-surface:duration-sheet-in motion-surface:ease-sheet-in motion-surface:closed:duration-sheet-out motion-surface:closed:ease-sheet-out",
+    returns:
+      "motion-surface:duration-fast-spatial motion-surface:ease-fast-spatial motion-surface:closed:duration-sheet-out motion-surface:closed:ease-sheet-out",
+    stops: "motion-surface:transition-sheet-stop",
+    noStops: "motion-surface:transition-transform",
+    scrim:
+      "motion-surface:transition-opacity motion-surface:data-starting-style:opacity-0 motion-surface:starting:opacity-0 motion-surface:closed:opacity-0",
+    scrimFollowsSheet: true,
+    reduced: "fade-when-reduced",
+  };
 
   let {
     ref = $bindable(null),
@@ -35,6 +77,7 @@
     backdrop = "dimmed",
     ground = "plain",
     stops,
+    movesWith = "sheets",
     onOpenAutoFocus,
     onCloseAutoFocus,
     onInteractOutside,
@@ -47,6 +90,7 @@
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
     stops?: SheetStops | undefined;
+    movesWith?: "sheets" | "reader";
     children: Snippet;
   } = $props();
 
@@ -59,6 +103,12 @@
   const width = new WindowWidth();
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
+  );
+  const motion = $derived(
+    isAndroidPhone ? ANDROID_PHONE_MOTION : TODAYS_MOTION,
+  );
+  const movingGroup = $derived(
+    isAndroidPhone && movesWith === "reader" ? movesWith : undefined,
   );
   let handle = $state<HTMLElement | null>(null);
   let firstControlFrame: number | undefined;
@@ -78,6 +128,7 @@
 
   function expand(): void {
     if (canExpand) {
+      drag.settled();
       isExpanded = true;
     }
   }
@@ -97,9 +148,19 @@
       : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
   );
 
-  const drag = new SheetDrag(() => {
-    onDismiss();
-  }, expand);
+  const drag = new SheetDrag(
+    () => {
+      onDismiss();
+    },
+    expand,
+    () => (isAndroidPhone ? A_THIRD : undefined),
+  );
+  const timing = $derived(
+    drag.ended === "returning" ? motion.returns : motion.settles,
+  );
+  const fadesWhenReduced = $derived(
+    drag.ended === "closing" ? undefined : motion.reduced,
+  );
   const back = new SheetBackPreview(() => ref);
 
   const growsWithDrag = $derived(canExpand && drag.offset < 0);
@@ -208,11 +269,16 @@
 
 <DialogPrimitive.Portal {to}>
   <DialogPrimitive.Overlay
+    data-moves-with={movingGroup}
     class={cn(
       "fixed inset-none z-dialog bg-scrim",
       look.scrim,
       look.backdrops[backdrop],
-      !drag.isDragging && "fade-motion",
+      !drag.isDragging && [
+        motion.scrim,
+        motion.scrimFollowsSheet && timing,
+        fadesWhenReduced,
+      ],
       stopSizes !== undefined && "touch-none",
     )}
     style={drag.isDragging
@@ -226,18 +292,19 @@
     {@attach closesOnBackFollowedBy(back)}
     {@attach stopSizes === undefined ? undefined : consumesDragZoneMoves}
     data-back={back.phase}
+    data-moves-with={movingGroup}
     class={cn(
-      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border motion-sheets:data-starting-style:translate-y-full motion-sheets:starting:translate-y-full motion-sheets:closed:translate-y-full",
+      "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border",
+      motion.offScreen,
       stopSizes !== undefined ? "touch-auto" : "touch-none",
       look.surface,
       look.grounds[ground],
       look.heights[height],
-      !drag.isDragging &&
-        "motion-sheets:duration-sheet-in motion-sheets:ease-sheet-in motion-sheets:closed:duration-sheet-out motion-sheets:closed:ease-sheet-out",
-      !drag.isDragging &&
-        (stopSizes !== undefined
-          ? "motion-sheets:transition-sheet-stop"
-          : "motion-sheets:transition-transform"),
+      !drag.isDragging && [
+        timing,
+        stopSizes !== undefined ? motion.stops : motion.noStops,
+        fadesWhenReduced,
+      ],
       className,
     )}
     {style}
@@ -245,6 +312,11 @@
     onpointermove={move}
     onpointerup={(event) => {
       drag.released(event);
+    }}
+    ontransitionend={(event) => {
+      if (event.target === event.currentTarget) {
+        drag.settled();
+      }
     }}
     onpointercancel={(event) => {
       drag.cancelled(event);

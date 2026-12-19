@@ -340,6 +340,10 @@ test.each([
     await page.getByRole("combobox", { name: "Role" }).click();
     const last = page.getByRole("option", { name: "Translation" });
     await expect.element(last).toBeVisible();
+    const menu = page.getByRole("listbox").element();
+    for (const animation of menu.getAnimations()) {
+      animation.finish();
+    }
 
     const box = last.element().getBoundingClientRect();
     const onTop = document.elementFromPoint(
