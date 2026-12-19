@@ -8,7 +8,6 @@ use crate::{
     catalog::SeriesListing,
     library_tabs::{StoredTab, TabPlace},
     library_view::StoredLibraryView,
-    limits::cleaned_within,
     store::{EditedPerson, SeriesEdits},
 };
 
@@ -26,7 +25,7 @@ use super::{
             MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
             PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
         },
-        rules::{is_clean_name, is_clean_text, is_file_type, is_valid_edit},
+        rules::{cleaned_within, is_clean_name, is_clean_text, is_file_type, is_valid_edit},
     },
 };
 
@@ -487,10 +486,51 @@ fn writable_name(name: &str) -> String {
     }
 }
 
+/// Fits a series edit to format 2 by its own rules: names cleaned and cut, empty ones and repeats left out, lists and the summary cut to their limits.
 fn writable_edits(edits: SeriesEdits) -> SeriesEdits {
-    let name = |name: String| cleaned_within(&name, MOST_NAME_BYTES);
+    let name =
+        |name: &str| Some(cleaned_within(name, MOST_NAME_BYTES)).filter(|name| !name.is_empty());
+    let people = edits.people.map(|people| {
+        let mut kept: Vec<EditedPerson> = Vec::new();
+        let mut index_of = BTreeMap::new();
+        for person in people {
+            let Some(name) = name(&person.name) else {
+                continue;
+            };
+            let index = match index_of.get(&name) {
+                Some(&index) => index,
+                None if kept.len() < MOST_LISTED_NAMES => {
+                    index_of.insert(name.clone(), kept.len());
+                    kept.push(EditedPerson {
+                        name,
+                        roles: Vec::new(),
+                    });
+                    kept.len() - 1
+                }
+                None => continue,
+            };
+            if let Some(kept) = kept.get_mut(index) {
+                for role in person.roles {
+                    if !kept.roles.contains(&role) {
+                        kept.roles.push(role);
+                    }
+                }
+            }
+        }
+        kept
+    });
+    let tags = edits.tags.map(|tags| {
+        let mut kept: Vec<String> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for tag in tags.iter().filter_map(|tag| name(tag)) {
+            if kept.len() < MOST_LISTED_NAMES && seen.insert(tag.clone()) {
+                kept.push(tag);
+            }
+        }
+        kept
+    });
     SeriesEdits {
-        title: edits.title.map(name),
+        title: edits.title.as_deref().and_then(name),
         summary: edits.summary.map(|mut summary| {
             let mut end = summary.len().min(MOST_SUMMARY_BYTES);
             while !summary.is_char_boundary(end) {
@@ -499,22 +539,10 @@ fn writable_edits(edits: SeriesEdits) -> SeriesEdits {
             summary.truncate(end);
             summary
         }),
-        people: edits.people.map(|people| {
-            people
-                .into_iter()
-                .take(MOST_LISTED_NAMES)
-                .map(|person| EditedPerson {
-                    name: name(person.name),
-                    roles: person.roles,
-                })
-                .collect()
-        }),
-        tags: edits
-            .tags
-            .map(|tags| tags.into_iter().take(MOST_LISTED_NAMES).map(name).collect()),
+        people,
+        tags,
         is_adult: edits.is_adult,
     }
-    .normalized()
 }
 
 fn within(count: u8, range: &std::ops::RangeInclusive<u8>) -> u8 {
@@ -586,6 +614,47 @@ mod tests {
 
         assert_eq!(names[0], "t");
         assert_eq!(names[19_999], "t (20000)");
+    }
+
+    #[test]
+    fn writes_every_name_and_series_edit_as_format_two_reads_them() {
+        for code in (0..=0x10_FFFF).step_by(7).chain(0..=0x3000) {
+            let Some(character) = char::from_u32(code) else {
+                continue;
+            };
+            let name = writable_name(&format!(" a{character}{character}b "));
+            assert!(is_clean_name(&name), "U+{code:04X}: {name:?}");
+        }
+        let messy = SeriesEdits {
+            title: Some("  Sample\u{202E}\nTitle ".into()),
+            summary: Some("x".repeat(MOST_SUMMARY_BYTES + 5)),
+            people: Some(vec![
+                EditedPerson {
+                    name: "Sample\tWriter".into(),
+                    roles: vec![crate::catalog::PersonRole::Writer],
+                },
+                EditedPerson {
+                    name: "Sample Writer".into(),
+                    roles: vec![
+                        crate::catalog::PersonRole::Writer,
+                        crate::catalog::PersonRole::Inker,
+                    ],
+                },
+                EditedPerson {
+                    name: "\u{7}".into(),
+                    roles: Vec::new(),
+                },
+            ]),
+            tags: Some(vec!["Genre".into(), " Genre".into(), String::new()]),
+            is_adult: false,
+        };
+
+        let written = writable_edits(messy);
+
+        assert!(is_valid_edit(&written), "{written:?}");
+        assert_eq!(written.title.as_deref(), Some("Sample Title"));
+        assert_eq!(written.people.as_ref().map(Vec::len), Some(1));
+        assert_eq!(written.tags, Some(vec!["Genre".to_owned()]));
     }
 
     #[test]

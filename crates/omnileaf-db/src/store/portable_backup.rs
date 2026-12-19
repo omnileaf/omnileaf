@@ -12,7 +12,6 @@ use rusqlite::Connection;
 
 use crate::{
     Error,
-    limits::cleaned_within,
     store::{
         Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
     },
@@ -188,7 +187,10 @@ impl Store {
 
 fn header(making: &BackupMaking, profile: ProfileId, data: &model::LibraryData) -> BackupHeader {
     BackupHeader {
-        app_version: cleaned_within(&making.app_version, v2::limits::MOST_APP_VERSION_BYTES),
+        app_version: v2::rules::cleaned_within(
+            &making.app_version,
+            v2::limits::MOST_APP_VERSION_BYTES,
+        ),
         made_at_ms: making
             .made_at_ms
             .min(v2::limits::MOST_TIME_MS.unsigned_abs()),
@@ -196,7 +198,7 @@ fn header(making: &BackupMaking, profile: ProfileId, data: &model::LibraryData) 
             -v2::limits::MOST_UTC_OFFSET_MINUTES,
             v2::limits::MOST_UTC_OFFSET_MINUTES,
         ),
-        device: cleaned_within(&making.device, v2::limits::MOST_DEVICE_BYTES),
+        device: v2::rules::cleaned_within(&making.device, v2::limits::MOST_DEVICE_BYTES),
         profile,
         level: v2::LEVEL,
         counts: making.tells_counts.then(|| data.record_counts()),

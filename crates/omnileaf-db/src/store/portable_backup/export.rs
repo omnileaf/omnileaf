@@ -11,7 +11,6 @@ use crate::{
     library_listing::library_listing,
     library_tabs::library_tabs,
     library_view::library_view,
-    limits::{cleaned_name, cleaned_within},
     store::series_edit::series_edits,
 };
 
@@ -20,10 +19,13 @@ use super::{
         Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
         LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
     },
-    v2::limits::{
-        MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
-        MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
-        MOST_TAGS,
+    v2::{
+        limits::{
+            MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
+            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
+            MOST_TAGS,
+        },
+        rules::{cleaned, cleaned_within},
     },
 };
 
@@ -74,14 +76,14 @@ pub(super) fn read(connection: &Connection, profile: ProfileId) -> Result<Librar
         categories: rows(connection, CATEGORIES, MOST_CATEGORIES, |row| {
             Ok(Category {
                 id: id(row, 0)?,
-                name: cleaned_name(&row.get::<_, String>(1)?),
+                name: cleaned(&row.get::<_, String>(1)?),
                 order: row.get(2)?,
             })
         })?,
         tags: rows(connection, TAGS, MOST_TAGS, |row| {
             Ok(Tag {
                 id: id(row, 0)?,
-                name: cleaned_name(&row.get::<_, String>(1)?),
+                name: cleaned(&row.get::<_, String>(1)?),
             })
         })?,
         category_members: rows(connection, CATEGORY_MEMBERS, MOST_MEMBERS, |row| {

@@ -51,6 +51,17 @@ pub(in crate::store::portable_backup) fn cleaned(text: &str) -> String {
     cleaned
 }
 
+/// Cleans text as `cleaned` does and cuts it to `most` bytes at a character boundary, the way the writer fits text to its limit.
+pub(in crate::store::portable_backup) fn cleaned_within(text: &str, most: usize) -> String {
+    let mut cleaned = cleaned(text);
+    let mut end = cleaned.len().min(most);
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned.truncate(end);
+    cleaned.trim_end_matches(' ').to_owned()
+}
+
 /// A name as format 2 holds it: cleaned, not empty and within its limit.
 pub(in crate::store::portable_backup) fn is_clean_name(name: &str) -> bool {
     !name.is_empty() && is_clean_text(name, MOST_NAME_BYTES)
