@@ -64,6 +64,7 @@ async function showPageOn(
     isBlank: false,
     slide: 0,
     isSettling: false,
+    settle: "curve",
     startAt: undefined,
     showsLoadingAtOnce: false,
     isSliderHeld: false,

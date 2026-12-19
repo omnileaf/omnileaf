@@ -33,6 +33,7 @@
     spreadToHold,
   } from "#lib/reader/page-cells.ts";
   import {
+    type SlideSettle,
     type SlideStart,
     slideTiming,
     turnsOnScreen,
@@ -83,6 +84,7 @@
     isBlank,
     slide,
     isSettling,
+    settle,
     startAt,
     showsLoadingAtOnce,
     isSliderHeld,
@@ -107,6 +109,7 @@
     isBlank: boolean;
     slide: number;
     isSettling: boolean;
+    settle: SlideSettle;
     startAt: SpreadPlace | undefined;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
@@ -442,7 +445,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving.start);
+    const timing = slideTiming(scroller, leaving.start, settle);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();

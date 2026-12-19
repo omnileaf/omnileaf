@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { turnsOnScreen } from "./page-flight";
+import { slideTiming, turnsOnScreen } from "./page-flight";
 
 const WIDTH = 400;
 const LEFT_TO_RIGHT = 1;
@@ -46,4 +46,45 @@ test("shows only the page itself before the space is measured", () => {
   const onScreen = turnsOnScreen({ from: 100, to: 0 }, 0, LEFT_TO_RIGHT);
 
   expect(onScreen).toEqual({ low: 0, high: 0 });
+});
+
+function timedElement(): HTMLElement {
+  const element = document.createElement("div");
+  element.style.setProperty("--transition-duration-slide", "350ms");
+  element.style.setProperty("--ease-emphasized", "cubic-bezier(0.2, 0, 0, 1)");
+  element.style.setProperty("--ease-out", "cubic-bezier(0, 0, 0.58, 1)");
+  element.style.setProperty("--transition-duration-fast-spatial", "383ms");
+  element.style.setProperty("--ease-fast-spatial", "linear(0, 1.09 38%, 1)");
+  document.body.append(element);
+  return element;
+}
+
+test("settles on the emphasized curve from rest and eases out of a drag", () => {
+  const element = timedElement();
+
+  const timings = [
+    slideTiming(element, "fromRest", "curve"),
+    slideTiming(element, "inMotion", "curve"),
+  ];
+  element.remove();
+
+  expect(timings).toEqual([
+    { duration: 350, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    { duration: 350, easing: "cubic-bezier(0, 0, 0.58, 1)" },
+  ]);
+});
+
+test("settles on the fast spatial spring however the slide starts", () => {
+  const element = timedElement();
+
+  const timings = [
+    slideTiming(element, "fromRest", "spring"),
+    slideTiming(element, "inMotion", "spring"),
+  ];
+  element.remove();
+
+  expect(timings).toEqual([
+    { duration: 383, easing: "linear(0, 1.09 38%, 1)" },
+    { duration: 383, easing: "linear(0, 1.09 38%, 1)" },
+  ]);
 });
