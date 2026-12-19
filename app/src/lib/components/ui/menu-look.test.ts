@@ -640,6 +640,7 @@ function settled(menu: Element): Element {
   for (const animation of menu.getAnimations()) {
     animation.finish();
   }
+  style(menu).getPropertyValue("clip-path");
   return menu;
 }
 
