@@ -317,7 +317,7 @@ test("settles a turn on the curve while the page past it has not loaded", async 
   expect(turned.easings).toEqual([expect.stringMatching(CURVE)]);
 });
 
-test("settles a turn made while the last one still slides on the curve", async () => {
+test("settles a turn made while the last one still slides on the curve over the slide time", async () => {
   const shown = await showBook(0, [PAGE, PAGE, PAGE, PAGE]);
   await shown.rerender({ spreads: [[0], [1], [2], [3]] });
   await settledOrFailed(3);
@@ -340,7 +340,22 @@ test("settles a turn made while the last one still slides on the curve", async (
       CURVE.test(String(animation.effect?.getTiming().easing)),
     ),
   ).not.toContain(false);
+  expect(
+    new Set(
+      slidingPages().map((animation) =>
+        Number(animation.effect?.getTiming().duration),
+      ),
+    ),
+  ).toEqual(new Set([slideMs()]));
 });
+
+function slideMs(): number {
+  return Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--transition-duration-slide",
+    ),
+  );
+}
 
 const LONG_BOOK = Array.from({ length: 8 }, () => PAGE);
 
