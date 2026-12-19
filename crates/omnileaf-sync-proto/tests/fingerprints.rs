@@ -245,6 +245,37 @@ fn books_with_different_pages_get_different_ids() {
     );
 }
 
+#[test]
+fn a_split_book_never_takes_the_id_its_fingerprint_gives_the_book_holding_it() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+
+    let split = BookId::split(&fingerprint, &[0x5a; 32]);
+    let split_by_its_own_bytes = BookId::split(&fingerprint, fingerprint.as_bytes());
+
+    assert_ne!(split, BookId::local(&fingerprint));
+    assert_ne!(split_by_its_own_bytes, BookId::local(&fingerprint));
+}
+
+#[test]
+fn split_books_of_one_fingerprint_get_one_id_for_each_content() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+
+    let split = BookId::split(&fingerprint, &[0x5a; 32]);
+
+    assert_eq!(split, BookId::split(&fingerprint, &[0x5a; 32]));
+    assert_ne!(split, BookId::split(&fingerprint, &[0x5b; 32]));
+}
+
+#[test]
+fn split_books_of_different_fingerprints_get_different_ids_for_the_same_content() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+    let other = Fingerprint::pmf1([page(0x9999, 1)]).unwrap();
+
+    let split = BookId::split(&fingerprint, &[0x5a; 32]);
+
+    assert_ne!(split, BookId::split(&other, &[0x5a; 32]));
+}
+
 fn sampled(size: u64, digest_byte: u8) -> PageSample {
     PageSample {
         size,
@@ -402,6 +433,20 @@ proptest! {
         let changed = edited(original.clone(), index, edit);
 
         prop_assert_ne!(PagesDigest::pgs1(changed).unwrap(), PagesDigest::pgs1(original).unwrap());
+    }
+
+    #[test]
+    fn split_ids_never_equal_the_local_id_and_follow_the_content(
+        pages in entries(),
+        content in any::<[u8; 32]>(),
+        other_content in any::<[u8; 32]>(),
+    ) {
+        let fingerprint = Fingerprint::pmf1(pages).unwrap();
+
+        let split = BookId::split(&fingerprint, &content);
+
+        prop_assert_ne!(split, BookId::local(&fingerprint));
+        prop_assert_eq!(split == BookId::split(&fingerprint, &other_content), content == other_content);
     }
 
     #[test]

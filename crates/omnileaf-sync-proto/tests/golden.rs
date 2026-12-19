@@ -85,6 +85,11 @@ fn ids_match_the_golden_vectors() {
                     .unwrap()
                     .to_string()
             }
+            ("book.split.v1", None, Some([fingerprint, content_digest])) => BookId::split(
+                &v1_fingerprint(fingerprint).unwrap(),
+                &unhex(content_digest).try_into().unwrap(),
+            )
+            .to_string(),
             ("bookmark.v1", None, Some([book, page])) => {
                 BookmarkId::of(book.parse().unwrap(), page.parse().unwrap()).to_string()
             }
@@ -146,6 +151,13 @@ fn fingerprint_of(input: &FingerprintInput) -> Option<Fingerprint> {
         FingerprintInput::Pgs1 { .. } => return None,
     };
     Some(fingerprint)
+}
+
+fn v1_fingerprint(hex_digest: &str) -> Option<Fingerprint> {
+    golden::<FingerprintVector>(include_str!("golden/fingerprints.json"))
+        .iter()
+        .filter(|vector| vector.fingerprint == hex_digest)
+        .find_map(|vector| fingerprint_of(&vector.input))
 }
 
 fn pages_digest_of(input: &FingerprintInput) -> Option<PagesDigest> {

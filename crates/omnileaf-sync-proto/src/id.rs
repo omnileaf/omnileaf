@@ -7,6 +7,7 @@ use crate::{Fingerprint, Hlc, NodeId, norm};
 const ENTITY_ID_CONTEXT: &str = "omnileaf.app 2026-09 entity-id v1";
 const DERIVED_VERSION: usize = 8;
 const LOCAL_BOOK_KEY: KeyName = KeyName::new("book.local.v1");
+const SPLIT_BOOK_KEY: KeyName = KeyName::new("book.split.v1");
 const LOCAL_SERIES_KEY: KeyName = KeyName::new("series.local.v1");
 const FOLDER_SERIES_KEY: KeyName = KeyName::new("series.folder.v1");
 const NAMED_SERIES_KEY: KeyName = KeyName::new("series.named.v1");
@@ -96,6 +97,17 @@ impl BookId {
         Self(
             NaturalKey::new(LOCAL_BOOK_KEY)
                 .fixed_part(fingerprint.as_bytes())
+                .id(),
+        )
+    }
+
+    /// The ID of a book whose content differs from the book that already holds its version-1 fingerprint's ID: the entity-id derivation under `book.split.v1` over two 32-byte parts, that fingerprint and then the book's content digest.
+    #[must_use]
+    pub fn split(fingerprint: &Fingerprint, content_digest: &[u8; 32]) -> Self {
+        Self(
+            NaturalKey::new(SPLIT_BOOK_KEY)
+                .fixed_part(fingerprint.as_bytes())
+                .fixed_part(content_digest)
                 .id(),
         )
     }
