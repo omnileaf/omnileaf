@@ -9,11 +9,21 @@ const SHARE_OF_GAP_PER_STEP = 3;
 export function scanCount(step: () => ScanStep): {
   readonly label: string | undefined;
 } {
+  const isUncounted = $derived.by(() => {
+    const current = step();
+    return current.kind === "finding" && current.found === null;
+  });
   const foundSoFar = $derived.by(() => {
     const current = step();
     return current.kind === "finding" ? (current.found ?? 0) : 0;
   });
   let foundShown = $state(0);
+
+  $effect(() => {
+    if (isUncounted) {
+      foundShown = 0;
+    }
+  });
 
   const easing = useRamp({
     increment: () => {
@@ -42,7 +52,7 @@ export function scanCount(step: () => ScanStep): {
       const read = readSoFar(current);
       return read === undefined ? undefined : m.library_scan_progress(read);
     }
-    return foundShown > 0
+    return !isUncounted && foundShown > 0
       ? m.library_scan_found_so_far({ found: foundShown })
       : undefined;
   });

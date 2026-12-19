@@ -33,6 +33,7 @@
 
   const removals = folderRemovals();
   const importRevisions = new SvelteMap<ScanId, number>();
+  const importToasts = new SvelteMap<ScanId, { outcome: FolderOutcome }>();
 
   function followImport({ scan, revision, task }: FolderScanState): void {
     if (task.kind !== "importing") {
@@ -43,13 +44,21 @@
       return;
     }
     importRevisions.set(scan, revision);
-    if (
+    if (task.step.kind !== "finished") {
+      return;
+    }
+    const outcome: FolderOutcome = { kind: "scanned", scan: task.step.result };
+    const shown = importToasts.get(scan);
+    if (shown !== undefined) {
+      shown.outcome = outcome;
+    } else if (
       before !== undefined &&
-      task.step.kind === "finished" &&
       addsBooks(task.step.result) &&
       !removals.hasImport(scan)
     ) {
-      followInToast({ outcome: { kind: "scanned", scan: task.step.result } });
+      const adding = $state({ outcome });
+      importToasts.set(scan, adding);
+      followInToast(adding);
     }
   }
 

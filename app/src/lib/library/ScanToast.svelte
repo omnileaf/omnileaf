@@ -41,6 +41,9 @@
       : NOT_STARTED,
   );
   const count = scanCount(() => step);
+  const shownScan: FolderScan | undefined = $derived(
+    adding.outcome.kind === "scanned" ? adding.outcome.scan : finished,
+  );
 
   function settle(scan: FolderScan): void {
     if (addsBooks(scan)) {
@@ -64,7 +67,7 @@
   });
 </script>
 
-{#if finished === undefined}
+{#if finished === undefined || shownScan === undefined}
   <ToastCard tone="plain" title={findingTitle} onDismiss={toast.dismiss}>
     {#snippet icon()}
       <Spinner
@@ -82,8 +85,8 @@
 {:else}
   <ToastCard
     tone="plain"
-    title={addedTitle(finished, folderName(finished))}
-    body={problemsIn(finished)}
+    title={addedTitle(shownScan, folderName(shownScan))}
+    body={problemsIn(shownScan)}
     action={onShow === undefined
       ? undefined
       : { label: m.library_scan_show(), run: onShow }}
