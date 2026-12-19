@@ -189,6 +189,26 @@ test.describe(
       await expect(showing(page)).toHaveCount(1);
     });
 
+    test("holds a snackbar a finger tapped once something focuses it without a pointer", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const shown = await showSnackbar(page);
+      const finger = await fingerOnWords(page, shown);
+      await finger.release();
+
+      await shown.evaluate((toast) => {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        toast.focus();
+      });
+      await expect(shown).toBeFocused();
+      await page.clock.runFor(HELD_LONG_MS);
+
+      await expect(showing(page)).toHaveCount(1);
+    });
+
     test("lets a snackbar a finger has tapped go on its own", async ({
       page,
     }) => {

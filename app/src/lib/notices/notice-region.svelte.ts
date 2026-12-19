@@ -81,6 +81,7 @@ export class NoticeRegion {
   noteFocusArriving = (event: FocusEvent): void => {
     this.#isFocusWithin =
       !this.#isFocusFromTouch(event.target) || isFromKeyboard(event.target);
+    this.#touched = undefined;
     const from = event.relatedTarget;
     if (from instanceof HTMLElement && !this.#isInside(from)) {
       this.#cameFrom = from;
