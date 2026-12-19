@@ -43,6 +43,7 @@
     FolderRemovals,
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
+  import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
     followHistoryEntries,
@@ -246,6 +247,11 @@
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
+  $effect(() =>
+    data.appInfo.platform === "android"
+      ? followPressRipples(document)
+      : undefined,
+  );
   afterNavigate(({ type }) => {
     if (type === "enter") {
       void showOpeningPage(data.pageToRestore, data.appInfo.platform);

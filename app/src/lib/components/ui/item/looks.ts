@@ -1,3 +1,5 @@
+import { RIPPLE_ROW } from "../ripple/press-ripple.ts";
+
 export const ROW_TITLE_TYPE =
   "text-native-row-title/native-row-title font-native-row-title tracking-native-row-title";
 
@@ -6,20 +8,20 @@ export const ROW_SUBTITLE_TYPE =
 
 export const ROW_SUBTITLE_MUTED_TYPE = `${ROW_SUBTITLE_TYPE} text-muted`;
 
-const ABOUT_ROW =
-  "flex inline-full items-center px-list-row text-start transition-control hover:bg-hover active:bg-pressed";
+const ABOUT_ROW = `flex inline-full items-center px-list-row text-start transition-control hover:bg-hover active:bg-pressed ${RIPPLE_ROW}`;
 
 export const ROW_FOCUS_RING =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
 const ROW = [
+  RIPPLE_ROW,
   "flex inline-full items-center gap-native-row-gap text-start transition-control not-aria-disabled:hover:bg-hover not-aria-disabled:active:bg-native-row-selected data-picked:bg-native-row-selected py-native-row-block ps-native-row-start pe-native-row-end min-block-native-row has-data-[slot=item-description]:min-block-native-row-two",
   "**:data-[slot=item-title]:text-native-row-title **:data-[slot=item-title]:leading-native-row-title **:data-[slot=item-title]:font-native-row-title **:data-[slot=item-title]:tracking-native-row-title",
   "**:data-[slot=item-description]:text-native-row-subtitle **:data-[slot=item-description]:leading-native-row-subtitle **:data-[slot=item-description]:tracking-native-row-subtitle",
   "not-aria-disabled:active:[--secondary-text:var(--native-color-on-row-selected-muted)] data-picked:[--secondary-text:var(--native-color-on-row-selected-muted)]",
 ].join(" ");
 
-const PRESS_STATES = /(?:^|:)(?:hover|active):|^data-picked:/;
+const PRESS_STATES = /(?:^|:)(?:hover|active):|^data-picked:|^ripple$/;
 
 const STATIC_ROW = ROW.split(" ")
   .filter((name) => !PRESS_STATES.test(name))
@@ -30,14 +32,12 @@ export const ITEM_LOOKS = {
   "row-static": STATIC_ROW,
   folder:
     "flex items-center gap-md py-sm ps-md pe-sm min-block-row expanded:min-block-row-compact",
-  "settings-section":
-    "flex items-center gap-list-row py-sm ps-list-row pe-md transition-control min-block-4xl hover:bg-hover active:bg-pressed android:gap-lg android:px-lg android:min-block-settings-entry ios:gap-md ios:py-xs ios:ps-lg ios:pe-md ios:min-block-settings-row desktop:gap-md",
+  "settings-section": `flex items-center gap-list-row py-sm ps-list-row pe-md transition-control min-block-4xl hover:bg-hover active:bg-pressed android:gap-lg android:px-lg android:min-block-settings-entry ios:gap-md ios:py-xs ios:ps-lg ios:pe-md ios:min-block-settings-row desktop:gap-md ${RIPPLE_ROW}`,
   "about-phone": `${ABOUT_ROW} gap-list-row py-sm min-block-4xl`,
   "about-pane": `${ABOUT_ROW} gap-md py-xs min-block-phone-row`,
   "about-version":
     "flex flex-wrap items-center gap-md py-sm ps-list-row pe-sm min-block-4xl",
-  "history-phone":
-    "flex flex-1 items-center gap-md ps-md pe-xs transition-control min-inline-none min-block-history-row hover:bg-hover active:bg-pressed desktop:large:hidden",
+  "history-phone": `flex flex-1 items-center gap-md ps-md pe-xs transition-control min-inline-none min-block-history-row hover:bg-hover active:bg-pressed desktop:large:hidden ${RIPPLE_ROW}`,
   "reader-sheet-action":
     "flex items-center gap-md rounded-control px-md text-body font-medium min-block-touch-target not-aria-disabled:hover:bg-hover",
   "reader-jump-row":
