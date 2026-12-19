@@ -2776,7 +2776,7 @@
         var(--ease-fast-spatial), var(--ease-fast-spatial);
 
       &[data-mounted="false"] {
-        translate: 0 var(--spacing-lg);
+        translate: 0 100%;
       }
 
       &[data-swiping="true"] {
