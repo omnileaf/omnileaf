@@ -34,6 +34,7 @@ const PHONE_IN_PORTRAIT = { width: 360, height: 800 };
 const LIBRARY_CHANGED = "library-changed";
 const SEARCH_VIEW_HEIGHT = 56;
 const GAP_ABOVE_SEARCH_VIEW = 12;
+const GAP_ABOVE_FIRST_ROW = 12;
 const TOUCH_TARGET = 48;
 
 function isWide(page: Page): boolean {
@@ -192,6 +193,35 @@ test.describe("a series of chapters only", () => {
     await expect(kinds(page)).toHaveCount(0);
   });
 });
+
+test.describe(
+  "a series of chapters only on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      platform: "android",
+      backend: new SectionShelf(chapters(1, 2, 3)).backend(),
+      viewport: PHONE_IN_PORTRAIT,
+    });
+
+    test("starts the chapter list 12px under the Show choices", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      const list = page.getByRole("list", { name: "Books" });
+      await expect(list.getByRole("listitem").first()).toBeVisible();
+
+      const [choices, books] = await Promise.all([
+        boxOf(page.getByRole("radiogroup", { name: "Show" })),
+        boxOf(list),
+      ]);
+      expect(books.y - (choices.y + choices.height)).toBeCloseTo(
+        GAP_ABOVE_FIRST_ROW,
+        0,
+      );
+    });
+  },
+);
 
 test.describe("a series whose chapters come in late", () => {
   const shelf = new SectionShelf(EVERY_KIND);
@@ -472,6 +502,31 @@ test.describe(
           .or(page.getByRole("list", { name: "Books" })),
       ).toContainText(/chapter 13/);
       await expect(covers(page, "Volumes")).toHaveCount(0);
+    });
+
+    test("starts the chapter rows 12px under a 48px tab bar", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await kinds(page)
+        .getByRole("tab", { name: /Chapters/ })
+        .click();
+      const firstRow = page
+        .getByRole("list", { name: "Books" })
+        .getByRole("listitem")
+        .first();
+      await expect(firstRow).toContainText(/chapter 13/);
+
+      const [tabs, row] = await Promise.all([
+        boxOf(kinds(page)),
+        boxOf(firstRow),
+      ]);
+      expect(tabs.height).toBeCloseTo(TOUCH_TARGET, 0);
+      expect(row.y - (tabs.y + tabs.height)).toBeCloseTo(
+        GAP_ABOVE_FIRST_ROW,
+        0,
+      );
     });
 
     test("shows no note under the Specials tab", async ({ page }) => {

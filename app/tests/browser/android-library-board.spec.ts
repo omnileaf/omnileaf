@@ -224,6 +224,26 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
 
       expect(compact.split("\n")[0]).toBe(grid.split("\n")[0]);
     });
+
+    test("starts a list's first row 8px under a 48px tab row", async ({
+      page,
+    }) => {
+      display = "list";
+      await page.goto("/");
+      const row = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("listitem")
+        .first();
+      await expect(row).toBeVisible();
+      const tabRow = page
+        .getByRole("tablist", { name: "Categories" })
+        .locator("xpath=..");
+
+      const [tabs, first] = await Promise.all([boxOf(tabRow), boxOf(row)]);
+
+      expect(tabs.height).toBe(TAB_ROW_HEIGHT);
+      expect(first.y - (tabs.y + tabs.height)).toBe(8);
+    });
   });
 
   test.describe("while it loads", () => {

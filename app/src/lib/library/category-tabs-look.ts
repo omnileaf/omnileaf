@@ -1,6 +1,9 @@
 import type { ButtonVariant } from "#lib/components/ui/button/looks.ts";
 import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
-import { WINDOWS_SELECTOR_BAR_LOOK } from "#lib/components/ui/tabs/looks.ts";
+import {
+  ANDROID_TAB_RULE,
+  WINDOWS_SELECTOR_BAR_LOOK,
+} from "#lib/components/ui/tabs/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { isPhone } from "#lib/page/platform.ts";
@@ -83,8 +86,7 @@ const SHARED_PHONE_LOOK: CategoryTabsLook = {
   },
 };
 
-const ANDROID_PHONE_ROW =
-  "-ms-page-start -me-page-end flex items-center inset-shadow-[0_-1px_0_var(--color-native-tab-rule)]";
+const ANDROID_PHONE_ROW = `-ms-page-start -me-page-end flex items-center ${ANDROID_TAB_RULE}`;
 
 export const TAB_ROW_ROOM = `${ANDROID_PHONE_ROW} block-touch-target`;
 
