@@ -9,6 +9,7 @@ mod fingerprint;
 mod folder;
 mod limits;
 mod natural;
+mod pages_digest;
 #[cfg(feature = "rar")]
 mod rar_book;
 #[cfg(feature = "rar")]
@@ -35,6 +36,7 @@ pub use error::{FormatError, UnsupportedArchive};
 pub use fingerprint::{fingerprint_book, fingerprint_book_with};
 pub use limits::Limits;
 pub use natural::natural_cmp;
+pub use pages_digest::{pages_digest, pages_digest_with};
 #[cfg(feature = "rar")]
 pub use rar_book::RarBook;
 #[cfg(feature = "rar")]

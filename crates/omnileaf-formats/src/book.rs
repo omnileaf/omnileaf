@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::Fingerprint;
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 
 #[cfg(feature = "rar")]
 use crate::rar_book::RarBook;
@@ -185,6 +185,17 @@ impl Book {
             Self::Salvaged(book) => book.fingerprint(),
             #[cfg(feature = "rar")]
             Self::Rar(book) => book.fingerprint(),
+        }
+    }
+
+    pub fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        match self {
+            Self::Archive(book) => book.pages_digest(),
+            Self::SevenZip(book) => book.pages_digest(),
+            Self::Folder(book) => book.pages_digest(),
+            Self::Salvaged(book) => book.pages_digest(),
+            #[cfg(feature = "rar")]
+            Self::Rar(book) => book.pages_digest(),
         }
     }
 }

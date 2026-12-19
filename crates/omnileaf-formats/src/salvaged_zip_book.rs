@@ -5,23 +5,24 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::{Fingerprint, ImageEntry};
-use zip::{read::read_zipfile_from_stream, result::ZipError};
+use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
+use zip::{CompressionMethod, read::read_zipfile_from_stream, result::ZipError};
 
 use crate::{
     FormatError, Limits, Page,
     block_reader::BlockReader,
     book::in_reading_order,
-    entries::{is_contained_page, is_fingerprinted_image},
+    entries::is_contained_page,
     error::read_failed,
-    fingerprint::{fingerprint_failed, raw_fingerprint},
+    fingerprint::{fingerprint_failed, is_counted_zip_entry, raw_fingerprint},
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::{file_digest, pages_of, sample_by_range, sample_stream},
     zip_book::{check_page, corrupt},
 };
 
 /// The ZIP spec's local file header holds a four-byte signature and 22 bytes of fields, then the name's and the extra field's lengths.
-const LOCAL_HEADER_SIGNATURE: [u8; 4] = *b"PK\x03\x04";
-const LOCAL_HEADER_LENGTH: usize = 30;
+pub(crate) const LOCAL_HEADER_SIGNATURE: [u8; 4] = *b"PK\x03\x04";
+pub(crate) const LOCAL_HEADER_LENGTH: usize = 30;
 
 #[derive(Debug)]
 pub struct SalvagedZipBook {
@@ -31,15 +32,17 @@ pub struct SalvagedZipBook {
     pages: Vec<Page>,
     headers: Vec<u64>,
     comic_info: Option<u64>,
-    images: Vec<ImageEntry>,
+    images: Vec<Survivor>,
     limits: Limits,
 }
 
+#[derive(Clone, Debug)]
 struct Survivor {
     header: u64,
     end: u64,
     name: String,
     is_dir: bool,
+    is_stored: bool,
     size: u64,
     compressed_size: u64,
     crc32: u32,
@@ -89,12 +92,8 @@ impl SalvagedZipBook {
                 .find(|survivor| survivor.name.eq_ignore_ascii_case(COMIC_INFO_NAME))
                 .map(|survivor| survivor.header),
             images: survivors
-                .iter()
-                .filter(|survivor| !survivor.is_dir && is_fingerprinted_image(&survivor.name))
-                .map(|survivor| ImageEntry {
-                    crc32: survivor.crc32,
-                    size: survivor.size,
-                })
+                .into_iter()
+                .filter(|survivor| is_counted_zip_entry(survivor.is_dir, &survivor.name))
                 .collect(),
             limits: *limits,
         }))
@@ -112,8 +111,38 @@ impl SalvagedZipBook {
         if self.images.is_empty() {
             return raw_fingerprint(&self.path, &*self.file);
         }
-        Fingerprint::pmf1(self.images.clone())
-            .map_err(|source| fingerprint_failed(&self.path, source))
+        Fingerprint::pmf1(self.images.iter().map(|image| ImageEntry {
+            crc32: image.crc32,
+            size: image.size,
+        }))
+        .map_err(|source| fingerprint_failed(&self.path, source))
+    }
+
+    pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        if self.images.is_empty() {
+            return file_digest(&self.path, &mut &*self.file);
+        }
+        let length = self
+            .reader
+            .seek(SeekFrom::End(0))
+            .map_err(read_failed(&self.path))?;
+        let mut samples = Vec::with_capacity(self.images.len());
+        for image in self.images.clone() {
+            let sample = if image.is_stored {
+                let start = image.end - image.compressed_size;
+                sample_by_range(&mut &*self.file, start, image.size, length)
+                    .map_err(|source| corrupt(&self.path, ZipError::Io(source)))?
+            } else {
+                let page = Page {
+                    name: image.name.clone(),
+                    size: image.size,
+                };
+                check_page(&self.path, &page, image.compressed_size, &self.limits)?;
+                self.read_entry(image.header, |entry| sample_stream(entry, image.size))?
+            };
+            samples.push(sample);
+        }
+        pages_of(&self.path, samples)
     }
 
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
@@ -221,6 +250,7 @@ fn survivor_at(reader: &mut BlockReader<Arc<File>>, header: u64, length: u64) ->
         end,
         name: entry.name().ok()?.into_owned(),
         is_dir: entry.is_dir(),
+        is_stored: entry.compression() == CompressionMethod::Stored,
         size: entry.size(),
         compressed_size: entry.compressed_size(),
         crc32: entry.crc32(),

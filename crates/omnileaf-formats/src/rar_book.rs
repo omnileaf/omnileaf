@@ -7,9 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use flate2::Crc;
+use flate2::{Crc, CrcReader};
 use omnileaf_libarchive::{DEFAULT_LIMIT_BYTES, Entry, EntryKind, Error, Reader};
-use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     error::read_failed,
     fingerprint::{fingerprint_failed, raw_fingerprint},
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::{file_digest, pages_of, sample_stream},
 };
 
 const ENDS_EARLY: &str = "libarchive found fewer entries than the headers list";
@@ -58,13 +59,18 @@ impl fmt::Debug for Cursor {
 
 impl RarBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
-        let cloned = file.try_clone().map_err(read_failed(path))?;
-        let (source, listing) = read_listing(cloned, path, limits)?;
-        if listing.pages.is_empty() {
+        let book = Self::with_any_pages(file, path, limits)?;
+        if book.listing.pages.is_empty() {
             return Err(FormatError::NoPages {
                 path: path.to_owned(),
             });
         }
+        Ok(book)
+    }
+
+    fn with_any_pages(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+        let cloned = file.try_clone().map_err(read_failed(path))?;
+        let (source, listing) = read_listing(cloned, path, limits)?;
         Ok(Self {
             path: path.to_owned(),
             file,
@@ -89,6 +95,51 @@ impl RarBook {
 
     pub(crate) fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
         listing_fingerprint(&self.path, &self.listing, &mut self.source)
+    }
+
+    /// A RAR decodes only forwards, so one walk samples every counted image in stored order, each decoded whole and checked against its header's CRC-32.
+    pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        let images = match counted_images(&self.listing) {
+            Some(images) if !images.is_empty() => images,
+            Some(_) | None => return file_digest(&self.path, &mut self.source),
+        };
+        let mut wanted = HashMap::new();
+        for (entry, crc32) in images {
+            if entry.unpacked_size > self.limits.max_page_bytes {
+                return Err(FormatError::PageTooLarge {
+                    path: self.path.clone(),
+                    name: entry.name.clone(),
+                    limit: self.limits.max_page_bytes,
+                });
+            }
+            wanted.insert(entry.index, crc32);
+        }
+        let path = self.path.clone();
+        let samples = self.with_walk(0, |walk| {
+            let mut samples = Vec::with_capacity(wanted.len());
+            while samples.len() < wanted.len() {
+                let entry = walk.next_file()?;
+                let Some(&expected_crc32) = wanted.get(&entry.index) else {
+                    continue;
+                };
+                let (sample, crc32) = walk
+                    .read(|contents| {
+                        let mut checked = CrcReader::new(contents);
+                        let sample = sample_stream(&mut checked, entry.unpacked_size);
+                        Ok(sample.map(|sample| (sample, checked.crc().sum())))
+                    })?
+                    .map_err(|error| match error.downcast::<Error>() {
+                        Ok(error) => failed(&path, error),
+                        Err(other) => corrupt(&path, other.to_string()),
+                    })?;
+                if crc32 != expected_crc32 {
+                    return Err(corrupt(&path, different_from_header(entry.index)));
+                }
+                samples.push(sample);
+            }
+            Ok(samples)
+        })?;
+        pages_of(&self.path, samples)
     }
 
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
@@ -393,23 +444,34 @@ fn listing_fingerprint(
     listing: &RarListing,
     source: &mut Source,
 ) -> Result<Fingerprint, FormatError> {
-    let images: Option<Vec<ImageEntry>> = listing
-        .entries
-        .iter()
-        .filter(|entry| is_fingerprinted_image(&entry.name))
-        .map(|entry| {
-            Some(ImageEntry {
-                crc32: entry.crc32?,
-                size: entry.unpacked_size,
-            })
-        })
-        .collect();
-    match images {
+    match counted_images(listing) {
         Some(images) if !images.is_empty() => {
-            Fingerprint::pmf1(images).map_err(|source| fingerprint_failed(path, source))
+            Fingerprint::pmf1(images.into_iter().map(|(entry, crc32)| ImageEntry {
+                crc32,
+                size: entry.unpacked_size,
+            }))
+            .map_err(|source| fingerprint_failed(path, source))
         }
         Some(_) | None => raw_fingerprint(path, source),
     }
+}
+
+/// A RAR 5 entry may carry a BLAKE2 hash in place of a CRC-32, and a book with such an image takes raw1, so this gives none.
+fn counted_images(listing: &RarListing) -> Option<Vec<(&RarEntry, u32)>> {
+    listing
+        .entries
+        .iter()
+        .filter(|entry| is_fingerprinted_image(&entry.name))
+        .map(|entry| Some((entry, entry.crc32?)))
+        .collect()
+}
+
+pub(crate) fn pages_digest(
+    file: File,
+    path: &Path,
+    limits: &Limits,
+) -> Result<ContentDigest, FormatError> {
+    RarBook::with_any_pages(file, path, limits)?.pages_digest()
 }
 
 fn page_too_large(path: &Path, listing: &RarListing, limits: &Limits, index: usize) -> FormatError {

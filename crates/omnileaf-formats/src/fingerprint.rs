@@ -54,7 +54,7 @@ pub(crate) fn archive_fingerprint<R: Read + Seek>(
             .by_index_raw(index)
             .map_err(|source| corrupt(path, source))?;
         let name = entry.name().map_err(|source| corrupt(path, source))?;
-        if !entry.is_dir() && is_fingerprinted_image(&name) {
+        if is_counted_zip_entry(entry.is_dir(), &name) {
             images.push(ImageEntry {
                 crc32: entry.crc32(),
                 size: entry.size(),
@@ -67,27 +67,34 @@ pub(crate) fn archive_fingerprint<R: Read + Seek>(
     Fingerprint::pmf1(images).map_err(|source| fingerprint_failed(path, source))
 }
 
+pub(crate) fn is_counted_zip_entry(is_dir: bool, name: &str) -> bool {
+    !is_dir && is_fingerprinted_image(name)
+}
+
+pub(crate) fn folder_images(path: &Path, entries: &[Entry]) -> Vec<(FolderImage, PathBuf)> {
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let EntryKind::File { size } = entry.kind else {
+                return None;
+            };
+            let name = entry.name.to_string_lossy().into_owned();
+            is_fingerprinted_image(&name)
+                .then(|| (FolderImage { name, size }, path.join(&entry.name)))
+        })
+        .collect()
+}
+
 pub(crate) fn folder_fingerprint(
     storage: &dyn Storage,
     path: &Path,
     entries: &[Entry],
 ) -> Result<Fingerprint, FormatError> {
-    let mut files = BTreeMap::new();
-    let mut images = Vec::new();
-    for entry in entries {
-        let EntryKind::File { size } = entry.kind else {
-            continue;
-        };
-        let name = entry.name.to_string_lossy().into_owned();
-        if !is_fingerprinted_image(&name) {
-            continue;
-        }
-        images.push(FolderImage {
-            name: name.clone(),
-            size,
-        });
-        files.insert(name, path.join(&entry.name));
-    }
+    let (images, files): (Vec<FolderImage>, BTreeMap<String, PathBuf>) =
+        folder_images(path, entries)
+            .into_iter()
+            .map(|(image, file)| (image.clone(), (image.name, file)))
+            .unzip();
     let manifest =
         FolderManifest::new(images).map_err(|source| fingerprint_failed(path, source))?;
     let head = read_image_range(storage, &files, manifest.first(), manifest.head_range())?;
